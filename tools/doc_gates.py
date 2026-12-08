@@ -5,7 +5,7 @@ from pathlib import Path
 
 SRS = Path("SRS.md")
 MODULE_TARGETS = {
-    "SYS": 14, "PLT": 16, "MDM": 14, "INV": 24, "PRC": 18,
+    "SYS": 14, "PLT": 17, "MDM": 14, "INV": 24, "PRC": 18,
     "MFD": 22, "SLS": 16, "QLT": 12, "ACC": 26, "RPT": 10,
 }
 TARGET_NFR = 24

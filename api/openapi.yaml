@@ -840,6 +840,9 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
           x-error-codes: [PLATFORM_AUTHENTICATION_LOCKED, PLATFORM_MFA_REQUIRED]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_MEMBERSHIP_SELECTION_REQUIRED]
   /sessions/refresh:
     post:
       tags: [Platform]
@@ -7085,12 +7088,13 @@ components:
     Session:
       type: object
       additionalProperties: false
-      required: [id, userId, tenantId, membershipId, issuedAt, expiresAt, idleExpiresAt, tokens]
+      required: [id, userId, scope, tenantId, membershipId, issuedAt, expiresAt, idleExpiresAt, tokens]
       properties:
         id: {type: string, format: uuid}
         userId: {type: string, format: uuid}
-        tenantId: {type: string, format: uuid}
-        membershipId: {type: string, format: uuid}
+        scope: {type: string, enum: [platform, tenant]}
+        tenantId: {type: [string, 'null'], format: uuid}
+        membershipId: {type: [string, 'null'], format: uuid}
         issuedAt: {type: string, format: date-time}
         expiresAt: {type: string, format: date-time}
         idleExpiresAt: {type: string, format: date-time}
@@ -7113,6 +7117,7 @@ components:
         email: {type: string, format: email}
         password: {type: string, minLength: 1, maxLength: 256}
         totpCode: {type: string, pattern: '^[0-9]{6}$'}
+        tenantCode: {type: string, maxLength: 32}
     SessionRefresh:
       type: object
       additionalProperties: false

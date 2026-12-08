@@ -1356,6 +1356,7 @@ The decisions below are normative for the whole product. Every requirement confo
 | DEC-28 | Posted and financial records are never deleted. Master data is deactivated, not deleted. Ledger tables carry no soft-delete column. |
 | DEC-29 | Concurrency: aggregates carry a `version` column with optimistic concurrency. Stock availability is checked and applied under row lock inside the posting transaction; a conflicting reservation is retried once, then fails with `INVENTORY_CONCURRENCY_CONFLICT`. |
 | DEC-30 | Observability: structured JSON logs with correlation ID and tenant ID and no PII; outbox lag alert threshold 60 s; every integration event is replayable by event ID. |
+| DEC-32 | Platform scope and sign-in selection: a platform operator holds a role assignment whose scope is the platform, needs no membership, and answers `platform.*` permissions against the platform itself; every other identity signs in against exactly one membership. Sign-in binds the tenant when the identity holds one active membership, accepts an explicit tenant code when it holds several, and otherwise rejects with `PLATFORM_MEMBERSHIP_SELECTION_REQUIRED`. |
 | DEC-31 | User interface: a Blazor Web App with interactive server rendering and Tailwind CSS, in its own project, consuming the REST contract of DEC-26. Its screens are specified in a User Interface clause added to Part II before implementation, and the client is built after the platform, inventory, and procurement slices run. Until the client ships, the six end-to-end slices of §19.3 are driven through the API, and `NFR-USAB-001` and `NFR-USAB-002` are deferred to the release that ships it. |
 
 #### 24.3 Identifier scheme
@@ -1833,7 +1834,7 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 - A session record exists with tenant identifier, issue time, and expiry; sign-out stores a revocation timestamp.
 - No session outlives the deactivation of its user.
 
-**Requirements.** REQ-PLT-006, REQ-PLT-008
+**Requirements.** REQ-PLT-006, REQ-PLT-008, REQ-PLT-017
 
 #### UC-PLT-06 — Configure a document series
 
@@ -2155,6 +2156,20 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 - Threshold `1000.0000` with one approver role saves, so `999.9999` bypasses approval and `1000.0000` requires it.
 
 **Source.** §19.2; DEC-17; IV-WF-02; IV-WF-03
+
+#### REQ-PLT-017 — Sign-in binds exactly one tenant, or the platform scope
+
+**Requirement.** The system shall bind every session to exactly one tenant membership, or to the platform scope for a platform operator, rejecting a sign-in whose identity holds more than one active membership and names no tenant.
+
+**Priority.** MVP
+**Verification.** Test
+**Acceptance.**
+- An identity with one active membership receives a session carrying that tenant and that membership.
+- An identity with two active memberships and no tenant code is rejected with `PLATFORM_MEMBERSHIP_SELECTION_REQUIRED` and no session row is written.
+- The same identity naming the tenant code of its second membership receives a session for that tenant only, and the token carries no permission of the first.
+- A platform operator receives a session with the platform scope, a null tenant, and a null membership, and provisions a tenant with it.
+
+**Source.** §4.3; §25.2; DEC-03, DEC-32; IV-ORG-04
 
 #### 26.5 Module invariants
 
@@ -6481,6 +6496,7 @@ Every identifier in this matrix is defined in a clause: requirement blocks in §
 | `REQ-PLT-014` | UC-PLT-01 | §17 | — | Test |
 | `REQ-PLT-015` | UC-PLT-06 | §7.3 | — | Test |
 | `REQ-PLT-016` | UC-PLT-07 | §19.2 | IV-WF-02, IV-WF-03 | Test |
+| `REQ-PLT-017` | UC-PLT-05 | §4.3 | IV-ORG-04 | Test |
 
 #### 38.3 Master Data
 
@@ -6751,7 +6767,7 @@ Every use case below is exercised by the requirements it names, and those requir
 | `UC-QLT-03` | Trigger an in-process or final inspection from a production output | `REQ-QLT-003`, `REQ-QLT-004` |
 | `UC-PLT-04` | Assign membership and role | `REQ-PLT-004`, `REQ-PLT-005`, `REQ-PLT-012` |
 | `UC-QLT-04` | Record inspection results | `REQ-QLT-002`, `REQ-QLT-006`, `REQ-QLT-007` |
-| `UC-PLT-05` | Sign in and manage a session | `REQ-PLT-006`, `REQ-PLT-008` |
+| `UC-PLT-05` | Sign in and manage a session | `REQ-PLT-006`, `REQ-PLT-008`, `REQ-PLT-017` |
 | `UC-QLT-05` | Record a nonconformance | `REQ-QLT-006`, `REQ-QLT-008` |
 | `UC-PLT-06` | Configure a document series | `REQ-PLT-015` |
 | `UC-QLT-06` | Decide a disposition | `REQ-QLT-009`, `REQ-QLT-010` |
@@ -6794,7 +6810,7 @@ Every use case below is exercised by the requirements it names, and those requir
 | Clause | Identifier family | Requirements | MVP | Later | Unclassified |
 |---|---|---|---|---|---|
 | System-wide | `REQ-SYS` | 14 | 14 | 0 | 0 |
-| Platform & Administration | `REQ-PLT` | 16 | 16 | 0 | 0 |
+| Platform & Administration | `REQ-PLT` | 17 | 17 | 0 | 0 |
 | Master Data | `REQ-MDM` | 14 | 14 | 0 | 0 |
 | Inventory & Warehouse | `REQ-INV` | 24 | 24 | 0 | 0 |
 | Procurement | `REQ-PRC` | 18 | 15 | 3 | 0 |
@@ -6804,6 +6820,6 @@ Every use case below is exercised by the requirements it names, and those requir
 | Accounting | `REQ-ACC` | 26 | 26 | 0 | 0 |
 | Reporting & Analytics | `REQ-RPT` | 10 | 10 | 0 | 0 |
 | Non-functional | `NFR-*` | 24 | 22 | 2 | 0 |
-| **Total** | | **196** | **191** | **5** | **0** |
+| **Total** | | **197** | **192** | **5** | **0** |
 
-The matrix carries 196 requirement blocks, 89 use cases, and 27 business invariants. Every invariant of §16 is cited by at least one requirement row.
+The matrix carries 197 requirement blocks, 89 use cases, and 27 business invariants. Every invariant of §16 is cited by at least one requirement row.

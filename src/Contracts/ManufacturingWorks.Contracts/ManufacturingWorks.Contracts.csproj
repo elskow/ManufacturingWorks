@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ManufacturingWorks.Contracts</RootNamespace>
+  </PropertyGroup>
+</Project>

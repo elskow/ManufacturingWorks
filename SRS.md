@@ -1185,6 +1185,7 @@ The following decisions should be recorded as Architecture Decision Records (ADR
 | ADR-020 | Tax model | Per-entity tax codes with rate, inclusivity, accounts, and recoverability; one jurisdiction for the MVP | Decided (DEC-22) |
 | ADR-021 | Material planning ownership | Manufacturing owns MRP and publishes requisition suggestions for Procurement | Decided (DEC-19) |
 | ADR-022 | Landed cost | Excluded from MVP valuation; revisit before valuation schema freeze | Proposed (OI-003) |
+| ADR-023 | User interface | Blazor Web App with interactive server rendering plus Tailwind CSS, consuming the REST API; screens specified in a dedicated Part II clause | Decided (DEC-31) |
 
 ### 20.1 Questions for the product owners
 
@@ -1355,6 +1356,7 @@ The decisions below are normative for the whole product. Every requirement confo
 | DEC-28 | Posted and financial records are never deleted. Master data is deactivated, not deleted. Ledger tables carry no soft-delete column. |
 | DEC-29 | Concurrency: aggregates carry a `version` column with optimistic concurrency. Stock availability is checked and applied under row lock inside the posting transaction; a conflicting reservation is retried once, then fails with `INVENTORY_CONCURRENCY_CONFLICT`. |
 | DEC-30 | Observability: structured JSON logs with correlation ID and tenant ID and no PII; outbox lag alert threshold 60 s; every integration event is replayable by event ID. |
+| DEC-31 | User interface: a Blazor Web App with interactive server rendering and Tailwind CSS, in its own project, consuming the REST contract of DEC-26. Its screens are specified in a User Interface clause added to Part II before implementation, and the client is built after the platform, inventory, and procurement slices run. Until the client ships, the six end-to-end slices of §19.3 are driven through the API, and `NFR-USAB-001` and `NFR-USAB-002` are deferred to the release that ships it. |
 
 #### 24.3 Identifier scheme
 
@@ -6226,25 +6228,25 @@ Non-functional requirements apply to the whole product. Each states a measurable
 
 **Requirement.** The system shall allow every step of the six end-to-end workflows of §19.3 to be completed with the keyboard only.
 
-**Priority.** MVP
+**Priority.** Later
 **Verification.** Demonstration
 **Acceptance.**
 - A scripted keyboard-only run completes each of the six slices with no pointer input and no step that requires hover.
 - Focus order follows the visual order on every form used by those slices, and focus is never trapped outside a modal.
 - The run is recorded and stored with the release record.
-**Source.** §19.3
+**Source.** §19.3; DEC-31
 
 #### NFR-USAB-002 — Core workflows meet WCAG 2.1 AA
 
 **Requirement.** The system shall meet WCAG 2.1 Level AA for the six end-to-end workflows of §19.3.
 
-**Priority.** MVP
+**Priority.** Later
 **Verification.** Inspection
 **Acceptance.**
 - An automated accessibility scan of every screen in those workflows reports zero level A and level AA violations.
 - Every text and background pairing used in those screens has a contrast ratio of at least 4.5:1, and at least 3:1 for text of 18 points or larger.
 - Every input has a programmatic label, and every error message is announced together with its field.
-**Source.** §19.3
+**Source.** §19.3; DEC-31
 
 #### NFR-USAB-003 — Destructive actions are confirmed and validation errors name the field
 
@@ -6379,7 +6381,7 @@ The first commercial release ships only when every condition below holds on the 
 
 1. Every requirement of §25–§34 with priority `MVP` is implemented and its evidence of §36.1 exists.
 2. Every requirement whose method is `Test` has a green tagged test, and the traceability extract has no gap.
-3. The six end-to-end slices of §19.3 pass.
+3. The six end-to-end slices of §19.3 pass, driven through the public API while no client exists, and through the client from the release that ships it (DEC-31).
 4. Part II contains no unresolved placeholder and no requirement without a matrix row in §38.
 5. Every decision of §24.2 is reflected in the product, each with a test, an inspection record, or a configuration entry named in the release record.
 6. The document checks of §36.5 report zero findings.
@@ -6801,7 +6803,7 @@ Every use case below is exercised by the requirements it names, and those requir
 | Quality Management | `REQ-QLT` | 12 | 12 | 0 | 0 |
 | Accounting | `REQ-ACC` | 26 | 26 | 0 | 0 |
 | Reporting & Analytics | `REQ-RPT` | 10 | 10 | 0 | 0 |
-| Non-functional | `NFR-*` | 24 | 24 | 0 | 0 |
-| **Total** | | **196** | **193** | **3** | **0** |
+| Non-functional | `NFR-*` | 24 | 22 | 2 | 0 |
+| **Total** | | **196** | **191** | **5** | **0** |
 
 The matrix carries 196 requirement blocks, 89 use cases, and 27 business invariants. Every invariant of §16 is cited by at least one requirement row.

@@ -10027,6 +10027,10 @@ components:
         legalEntityId: {type: string, format: uuid}
         itemId: {type: string, format: uuid}
         lotId: {type: string, format: uuid}
+        quantity:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
         status: {type: string, enum: [pending, in_progress, passed, failed]}
         inspectorId: {type: string, format: uuid}
         completedAt: {type: string, format: date-time}

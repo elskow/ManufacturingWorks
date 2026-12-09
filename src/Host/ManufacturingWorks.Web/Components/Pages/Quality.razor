@@ -398,11 +398,11 @@ else
                     <div class="filter-row">
                         <div class="field">
                             <label class="label" for="inspection-item">Item</label>
-                            <select id="inspection-item" class="input" @bind="_inspectionItemId" required>
+                            <select id="inspection-item" class="input" @bind="_inspectionItemId" @bind:after="InspectionItemChanged" required>
                                 <option value="">Choose an item</option>
-                                @foreach (var item in ActiveItems)
+                                @foreach (var item in _items.OrderBy(x => x.Code))
                                 {
-                                    <option value="@item.Id">@item.Code · @item.Name (@item.BaseUom)</option>
+                                    <option value="@item.Id">@item.Code · @item.Name</option>
                                 }
                             </select>
                         </div>
@@ -415,12 +415,17 @@ else
                             </select>
                         </div>
                         <div class="field">
-                            <label class="label" for="inspection-event">Source event</label>
-                            <input id="inspection-event" class="input mono" @bind="_inspectionSourceEventId" maxlength="128" placeholder="Receipt, output, or return event id" required />
+                            <label class="label" for="inspection-source-ref">Source reference</label>
+                            <input id="inspection-source-ref" class="input mono" @bind="_inspectionSourceEventId" maxlength="128" placeholder="Receipt, output, or return event id" required />
+                            <span class="muted small">The source reference must be unique per source type.</span>
                         </div>
                         <div class="field">
                             <label class="label" for="inspection-quantity">Quantity</label>
-                            <input id="inspection-quantity" class="input" @bind="_inspectionQuantity" inputmode="decimal" placeholder="1.000000" />
+                            <input id="inspection-quantity" class="input" type="number" min="0" step="any" @bind="_inspectionQuantity" inputmode="decimal" placeholder="1.000000" required />
+                        </div>
+                        <div class="field">
+                            <label class="label" for="inspection-uom">Unit of measure</label>
+                            <input id="inspection-uom" class="input" @bind="_inspectionUom" maxlength="16" required />
                         </div>
                     </div>
                     <div class="form-actions">
@@ -760,6 +765,7 @@ else
     private string _inspectionSourceType = "goods_receipt";
     private string _inspectionSourceEventId = "";
     private string _inspectionQuantity = "";
+    private string _inspectionUom = "";
 
     private Guid? _nonconformanceItemId;
     private Guid? _nonconformanceInspectionId;
@@ -1028,6 +1034,16 @@ else
         _revisionCharacteristics = [new()];
     }
 
+    private void InspectionItemChanged()
+    {
+        var item = _items.FirstOrDefault(x => x.Id == _inspectionItemId);
+
+        if (item is not null && !string.IsNullOrWhiteSpace(item.BaseUom))
+        {
+            _inspectionUom = item.BaseUom;
+        }
+    }
+
     private async Task CreateInspectionAsync()
     {
         _actionProblem = null;
@@ -1041,29 +1057,26 @@ else
 
         if (string.IsNullOrWhiteSpace(_inspectionSourceEventId))
         {
-            _actionProblem = Missing("sourceEventId", "Enter the source event identifier.");
+            _actionProblem = Missing("sourceEventId", "Enter the source reference.");
             return;
         }
 
-        var item = _items.FirstOrDefault(x => x.Id == itemId);
+        if (!TryPositive(_inspectionQuantity, out _))
+        {
+            _actionProblem = Missing("quantity", "Enter a quantity greater than zero.");
+            return;
+        }
 
-        if (item is null)
+        if (string.IsNullOrWhiteSpace(_inspectionUom))
+        {
+            _actionProblem = Missing("uom", "Enter the unit of measure.");
+            return;
+        }
+
+        if (_items.All(x => x.Id != itemId))
         {
             _actionProblem = Missing("itemId", "The item is no longer in this list.");
             return;
-        }
-
-        object? quantity = null;
-
-        if (!string.IsNullOrWhiteSpace(_inspectionQuantity))
-        {
-            if (!TryPositive(_inspectionQuantity, out _))
-            {
-                _actionProblem = Missing("quantity", "Enter a quantity greater than zero.");
-                return;
-            }
-
-            quantity = new { value = _inspectionQuantity, uom = item.BaseUom };
         }
 
         _busy = true;
@@ -1073,7 +1086,7 @@ else
             legalEntityId = entityId,
             sourceType = _inspectionSourceType,
             sourceEventId = _inspectionSourceEventId.Trim(),
-            quantity,
+            quantity = new { value = _inspectionQuantity.Trim(), uom = _inspectionUom.Trim() },
         });
         _busy = false;
 
@@ -1083,11 +1096,14 @@ else
             return;
         }
 
-        _success = $"Inspection {result.Value.InspectionNumber} opened.";
+        _success = result.Value.InspectionNumber;
         await LoadEntityAsync();
         _selectedInspection = _inspections.FirstOrDefault(x => x.Id == result.Value.Id);
+        _inspectionItemId = null;
+        _inspectionSourceType = "goods_receipt";
         _inspectionSourceEventId = "";
         _inspectionQuantity = "";
+        _inspectionUom = "";
     }
 
     private async Task StartResultsAsync(Inspection inspection)

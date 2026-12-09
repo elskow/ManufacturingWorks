@@ -74,6 +74,7 @@ internal sealed record InspectionView(
     Guid LegalEntityId,
     Guid ItemId,
     Guid? LotId,
+    QuantityView? Quantity,
     string Status,
     Guid? InspectorId,
     DateTimeOffset? CompletedAt,

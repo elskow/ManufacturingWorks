@@ -607,7 +607,7 @@ For example:
 
 This prevents Quality from becoming a second inventory ledger.
 
-The gate is normative policy (DEC-13). Quality exposes `RequiresInspection(itemId, sourceType, legalEntityId)`, which Inventory calls during goods receipt and during production-output posting; a true answer records the received quantity as `quality_hold`. Stock becomes releasable only through `ApplyDisposition`, which carries the inspection or nonconformance reference and the target status. Quality never writes a stock quantity or a stock status directly.
+The gate is normative policy (DEC-13). Quality exposes `RequiresInspection(itemId, sourceType, legalEntityId)`, which Inventory calls during goods receipt, production-output posting, and sales-return receipt; a true answer records the received quantity as `quality_hold`. Stock becomes releasable only through `ApplyDisposition`, which carries the inspection or nonconformance reference and the target status. Quality never writes a stock quantity or a stock status directly.
 
 ---
 
@@ -1338,7 +1338,7 @@ The decisions below are normative for the whole product. Every requirement confo
 | DEC-10 | Negative stock is prohibited and over-issue is rejected. There is no configuration flag in the MVP. |
 | DEC-11 | Stock balance key: tenant, legal entity, item, warehouse, storage location (mandatory; a default location is auto-created per warehouse), lot (lot-tracked items only), serial (serial-tracked items only), stock status. There is no ownership dimension; consignment is out of the MVP. |
 | DEC-12 | Stock status transitions: `available` → `quality_hold`, `blocked`, or `scrap`; `quality_hold` → `available`, `blocked`, or `scrap`; `blocked` → `available` or `scrap`; `in_transit` → `available` on destination receipt; `scrap` is terminal. A reservation is a separate fact, never a status. |
-| DEC-13 | Quality gate: Quality exposes `RequiresInspection(itemId, sourceType, legalEntityId)`. Inventory calls it during receipt and production-output posting and records `quality_hold` when the answer is true. Release happens only through `ApplyDisposition`. |
+| DEC-13 | Quality gate: Quality exposes `RequiresInspection(itemId, sourceType, legalEntityId)`. Inventory calls it during goods-receipt, production-output, and sales-return posting and records `quality_hold` when the answer is true. Release happens only through `ApplyDisposition`. |
 | DEC-14 | Quantity authority: posted Inventory movements are authoritative. Procurement, Sales, and Manufacturing store event-driven quantity projections. Commercial documents never mutate stock. A daily reconciliation job reports projection drift. |
 | DEC-15 | Posting consistency: the Accounting posting request is a synchronous in-process contract inside the source database transaction, and the source posting fails when Accounting rejects. The outbox carries facts to Reporting only. Idempotency key is `<module>:<docType>:<docId>:<version>`. Resolves ADR-010. |
 | DEC-16 | Document numbering: `DocumentSeries(tenant, module, docType, legalEntity)`; format `{PREFIX}-{YYYY}-{NNNNNN}`. Financial documents are gapless and allocated under row lock inside the posting transaction; non-financial documents tolerate gaps. |
@@ -3091,7 +3091,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 
 #### REQ-INV-018 — Receipt consults the inspection requirement
 
-**Requirement.** The system shall call `RequiresInspection(itemId, sourceType, legalEntityId)` during goods receipt and production-output posting and record the received quantity in `quality_hold` when the answer is true.
+**Requirement.** The system shall call `RequiresInspection(itemId, sourceType, legalEntityId)` during goods receipt, production-output posting, and sales-return receipt and record the received quantity in `quality_hold` when the answer is true.
 
 **Priority.** MVP
 **Verification.** Test
@@ -4707,7 +4707,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 | `RequestReservation` | Inventory | Reserve an order line quantity against a stock key and return reservation references or an insufficiency outcome. |
 | `ReleaseReservation` | Inventory | Release open reservations on order cancellation or line cancellation. |
 | `RequestDelivery` | Inventory | Request goods issue for validated delivery quantities; the response carries the request reference only. |
-| `RequestReturnReceipt` | Inventory | Post a sales return receipt into `quality_hold` for the authorized returned quantity. |
+| `RequestReturnReceipt` | Inventory | Post a sales return receipt through the Inventory quality gate for the authorized returned quantity. |
 | `GetAvailability` | Inventory | Read the eligible available quantity for a stock key before requesting a reservation. |
 | `GoodsIssuePosted` | Inventory | Provide the authoritative delivered quantity per delivery line. |
 | `GetCreditExposure` | Accounting | Read current Accounts Receivable exposure for a customer and legal entity at confirmation. |
@@ -4717,25 +4717,24 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 | `GetItem` | Master Data | Read item identity, base price, unit of measure, and tracking policy for order lines. |
 ## 32. Quality Management
 
-Quality Management owns inspection planning, inspection execution, nonconformance recording, disposition decisions, and corrective actions. It answers the inspection gate that Inventory calls during goods receipt and production-output posting, and it requests stock-status changes through `ApplyDisposition`. The module ends at that request: Inventory owns the stock status value and applies the transition, while quantity, valuation, and ledger effects belong to Inventory and Accounting.
+Quality Management owns inspection planning, inspection execution, nonconformance recording, disposition decisions, and corrective actions. It answers the inspection gate that Inventory calls during goods receipt, production-output, and sales-return posting, and it requests stock-status changes through `ApplyDisposition`. An inspection is opened on demand for a held source event; source type and source reference identify it, and the plan revision active at opening is pinned. The module ends at that request: Inventory owns the stock status value and applies the transition, while quantity, valuation, and ledger effects belong to Inventory and Accounting.
 
 #### 32.1 Purpose and scope
 
-This clause specifies the inspection plan, the inspection requirement, the inspection and its results, the nonconformance, the disposition, and the corrective action as the six owned aggregates. It covers the three inspection trigger points (goods receipt, production output, sales return), the synchronous `RequiresInspection` gate, and the outgoing `ApplyDisposition` request. It excludes stock quantity, stock status ownership, valuation, supplier scoring, cost posting, and customer claim settlement; those belong to §28, §33, §29, and §31 respectively. Inspection data is retained for the 7-year period of DEC-25 and is queryable for the traceability question in §15.5.
+This clause specifies the inspection plan, the inspection requirement, the inspection and its results, the nonconformance, the disposition, and the corrective action as the six owned aggregates. It covers the three inspection source types (goods receipt, production output, sales return), the synchronous `RequiresInspection` gate, the on-demand opening of inspections, and the outgoing `ApplyDisposition` request. It excludes stock quantity, stock status ownership, valuation, supplier scoring, cost posting, and customer claim settlement; those belong to §28, §33, §29, and §31 respectively. Inspection data is retained for the 7-year period of DEC-25 and is queryable for the traceability question in §15.5.
 
 #### 32.2 Actors
 
 | Actor | Description |
 |---|---|
 | Quality engineer | Defines, revises, and activates inspection plans for an item, source type, and legal entity. |
-| Quality inspector | Executes inspections, records measured values and observations, and raises nonconformances. |
+| Quality inspector | Opens inspections for held receipts, outputs, and returns, executes them, records measured values and observations, and raises nonconformances. |
 | Quality manager | Decides dispositions, opens and closes corrective actions, and reviews open nonconformances. |
 | Auditor | Holds read-only access to inspection history, nonconformances, dispositions, and corrective actions for a legal entity. |
 | Inventory module | System actor; calls `RequiresInspection` during receipt and output posting and applies `ApplyDisposition` status transitions. |
 | Manufacturing module | System actor; supplies the production-output facts that trigger in-process and final inspections. |
 | Procurement module | System actor; consumes inspection outcomes for supplier nonconformance follow-up. |
 | Sales module | System actor; consumes nonconformance and disposition facts for customer returns. |
-| Quality event consumer | System actor; subscribes to `GoodsReceiptPosted`, `ProductionOutputRecorded`, and `SalesReturnReceived` and creates inspection requirements. |
 
 #### 32.3 Use cases
 
@@ -4758,44 +4757,44 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - Revision 1 of the plan is active and available to the `RequiresInspection` gate; earlier revisions remain readable.
 **Requirements.** REQ-QLT-001
 
-#### UC-QLT-02 — Trigger an incoming inspection from a goods receipt
+#### UC-QLT-02 — Open an incoming inspection for a held goods receipt
 
-**Primary actor.** Quality event consumer
-**Trigger.** Inventory posts a goods receipt and publishes `GoodsReceiptPosted`.
+**Primary actor.** Quality inspector
+**Trigger.** A goods receipt is held for inspection, and the inspector decides to inspect it.
 **Preconditions.**
-- The event carries a source event identifier, item, legal entity, and receipt reference.
+- The receipt is posted, the item carries an active inspection plan for source type goods receipt, and the inspector holds `quality.inspect` for the legal entity.
 **Main flow.**
-1. The consumer receives `GoodsReceiptPosted` and reads the item, legal entity, and quantity.
-2. The consumer calls `RequiresInspection` for the item, source type goods receipt, and legal entity.
-3. The gate returns true with the plan identifier and the consumer pins the plan revision that is active at that instant.
-4. The consumer creates one inspection requirement in status Pending and publishes `InspectionRequirementCreated`.
-5. The requirement appears in the inspector worklist with the receipt reference and the pinned revision.
+1. The inspector selects the item, source type goods receipt, a source reference that identifies the receipt, and the received quantity with its unit.
+2. The system resolves the active plan for the item, source type, and legal entity and pins its current revision.
+3. The system creates one inspection in status Pending linked to the source reference and quantity.
+4. The system publishes `InspectionOpened` and returns the inspection number.
+5. The inspection appears in the console worklist with the source reference and the pinned revision.
 **Alternate flows.**
-- 2a. The gate returns false: no requirement is created and the receipt keeps the status that Inventory posted.
-- 3a. Two active plans match the same item, source type, and legal entity: no requirement is created and creation returns `QUALITY_DUPLICATE_INSPECTION`.
-- 1a. The same source event identifier is delivered a second time: the consumer returns the original inspection identifier and writes no second requirement.
+- 1a. The source reference is already used for the same source type: creation is rejected with `QUALITY_DUPLICATE_INSPECTION` and the existing inspection stays the only one.
+- 2a. No active plan covers the item, source type, and legal entity: creation is rejected with `QUALITY_PLAN_NOT_ACTIVE` and no inspection is written.
+- 1b. The item lacks company settings in the legal entity: creation is rejected with `MASTERDATA_ITEM_SETTINGS_MISSING`.
 **Postconditions.**
-- Exactly one inspection requirement references the goods receipt and the pinned plan revision.
+- Exactly one inspection references the goods receipt source reference and the pinned plan revision, in status Pending.
 **Requirements.** REQ-QLT-002, REQ-QLT-003, REQ-QLT-004, REQ-QLT-005
 
-#### UC-QLT-03 — Trigger an in-process or final inspection from a production output
+#### UC-QLT-03 — Open an in-process or final inspection for a production output
 
-**Primary actor.** Quality event consumer
-**Trigger.** Inventory posts a production output receipt and publishes `ProductionOutputRecorded` for the output lot.
+**Primary actor.** Quality inspector
+**Trigger.** A production output is held for inspection, and the inspector decides to inspect it.
 **Preconditions.**
-- The production order is `InProgress` or `Completed` and the output quantity is greater than 0.
+- The production order is `InProgress` or `Completed`, the output quantity is greater than 0, and the item carries an active plan for source type production output.
 **Main flow.**
-1. The consumer receives `ProductionOutputRecorded` with the production order, item, legal entity, lot, and quantity.
-2. The consumer calls `RequiresInspection` for the output item, source type production output, and legal entity.
-3. The gate returns true with the final-inspection plan identifier and the consumer pins the active revision.
-4. The consumer creates one inspection requirement linked to the output lot and publishes `InspectionRequirementCreated`.
-5. The output lot stays in `quality_hold` until a disposition is applied through `ApplyDisposition`.
+1. The inspector selects the item, source type production output, the production order or output lot as the source reference, and the output quantity with its unit.
+2. The system resolves the active plan and pins its current revision.
+3. The system creates one inspection in status Pending linked to the source reference and quantity.
+4. The system publishes `InspectionOpened` and returns the inspection number.
+5. The output stays in `quality_hold` until a disposition is applied through `ApplyDisposition`.
 **Alternate flows.**
-- 2a. No active plan matches the output item: no requirement is created and the output keeps the status that Inventory posted.
-- 1a. The output lot identifier is absent from the event: the requirement is rejected with `QUALITY_SOURCE_INVALID` and nothing is created.
+- 2a. No active plan matches the output item: creation is rejected with `QUALITY_PLAN_NOT_ACTIVE` and the output keeps the status Inventory posted.
+- 1a. The source reference is already used for the same source type: creation is rejected with `QUALITY_DUPLICATE_INSPECTION` and no second inspection is written.
 **Postconditions.**
-- One inspection requirement references the production order, the output lot, and the pinned plan revision.
-**Requirements.** REQ-QLT-003, REQ-QLT-004
+- One inspection references the production source reference and the pinned plan revision.
+**Requirements.** REQ-QLT-003, REQ-QLT-004, REQ-QLT-005
 
 #### UC-QLT-04 — Record inspection results
 
@@ -4934,28 +4933,29 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - Deleting the last active plan revision 3 for item `IT-1001` changes the answer for that item to `requiresInspection: false`.
 **Source.** §10.2; DEC-13; IV-MFG-03
 
-#### REQ-QLT-004 — Inspection requirements are created automatically from three source events
+#### REQ-QLT-004 — An inspection is opened on demand for a held source event
 
-**Requirement.** The system shall create at most one inspection requirement per source event when a matching active plan exists for `GoodsReceiptPosted`, `ProductionOutputRecorded`, or a sales-return receipt.
+**Requirement.** The system shall create at most one inspection per source type and source reference when an authorized user opens an inspection for a goods receipt, a production output, or a sales return that has a matching active plan.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- One `GoodsReceiptPosted` with quantity 120.000000 and a matching plan creates exactly 1 inspection requirement in status Pending.
-- A second matching active plan for the same item, source type, and legal entity makes creation fail with `QUALITY_DUPLICATE_INSPECTION` and leaves 0 requirements for that event.
-- A `ProductionOutputRecorded` for an item without an active plan creates 0 requirements.
+- Opening an inspection for a goods receipt of 120.000000 with source reference `GR-2026-000412` and a matching active plan creates exactly 1 inspection in status Pending.
+- Opening a second inspection for the same source type and source reference is rejected with `QUALITY_DUPLICATE_INSPECTION` and leaves exactly 1 inspection.
+- Opening an inspection for an item with no active plan for that source type is rejected with `QUALITY_PLAN_NOT_ACTIVE` and creates 0 inspections.
+- Opening an inspection for a production output stores the pinned plan revision identifier and the introduced quantity with its unit.
 **Source.** §13.2 rule 12; DEC-30; UC-QLT-02
 
-#### REQ-QLT-005 — Triggering is idempotent per source event identifier
+#### REQ-QLT-005 — The source reference is unique per source type
 
-**Requirement.** The system shall treat the source event identifier as the idempotency key for inspection creation, so a replay returns the original inspection identifier and writes no second requirement.
+**Requirement.** The system shall reject an inspection whose source type and source reference already exist in the tenant, returning `QUALITY_DUPLICATE_INSPECTION` and writing no second row.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- Replaying `GoodsReceiptPosted` with source event identifier `evt-77a1` returns inspection `INSP-2026-000118`, the identifier created by the first delivery.
-- After 3 replays of one event, the count of requirements for that source event is 1.
-- A replay after the inspection reached status Passed with 4 recorded results returns the same identifier and leaves the status at Passed.
+- Opening two inspections for source type goods receipt and source reference `GR-2026-000412` returns `QUALITY_DUPLICATE_INSPECTION` on the second call and leaves the count at 1.
+- The same source reference under a different source type, for example `sales_return`, is accepted and creates a separate inspection.
+- A rejected duplicate writes no `InspectionOpened` event.
 **Source.** DEC-30; §19.2; UC-QLT-02
 
 #### REQ-QLT-006 — A failed characteristic forces a nonconformance
@@ -5057,7 +5057,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 
 | Event or contract | Direction | Counterpart | Payload essential fields |
 |---|---|---|---|
-| `InspectionRequirementCreated` | Outbound | Inventory, Manufacturing, Reporting | inspectionId, sourceEventId, sourceType, itemId, legalEntityId, lotId, planRevisionId, status |
+| `InspectionOpened` | Outbound | Inventory, Manufacturing, Reporting | inspectionId, sourceEventId, sourceType, itemId, legalEntityId, lotId, planRevisionId, status |
 | `InspectionCompleted` | Outbound | Inventory, Procurement, Manufacturing, Reporting | inspectionId, planRevisionId, status, failedCharacteristicCodes, inspectorId, completedAt |
 | `NonconformanceRecorded` | Outbound | Inventory, Procurement, Sales, Reporting | nonconformanceId, itemId, legalEntityId, lotId, quantityAffected, reasonCode, detectedAt |
 | `DispositionDecided` | Outbound | Inventory, Accounting, Reporting | nonconformanceId, dispositionType, quantity, targetStockStatus, decidedBy, decidedAt |
@@ -5068,9 +5068,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 | Event or contract | Direction | Counterpart | Payload essential fields |
 |---|---|---|---|
 | `GetLotContext` | Inbound | Inventory | lotId, itemId, legalEntityId, warehouseId, storageLocationId, stockStatus, quantityOnHand |
-| `GoodsReceiptPosted` | Inbound | Inventory | eventId, goodsReceiptId, itemId, legalEntityId, lotId, quantity, postedAt |
-| `ProductionOutputRecorded` | Inbound | Manufacturing and Inventory | eventId, productionOrderId, itemId, legalEntityId, lotId, quantity, postedAt |
-| `SalesReturnReceived` | Inbound | Inventory | eventId, salesReturnId, itemId, legalEntityId, lotId, quantity, receivedAt |
+
 ## 33. Accounting
 
 Accounting owns the chart of accounts, posting rules, journals and the general ledger, the AP and AR subledgers, cash and bank reconciliation, tax postings, fiscal periods, control-account reconciliation, and financial statements. It is the only writer of financial records: every operational module submits facts through `PostOperationalEvent` inside its own database transaction, and Accounting either posts or rejects. Reporting reads Accounting at request time and holds no posting path. Foreign currency conversion, standard cost, consolidation with eliminations, and budgeting are outside this clause.
@@ -6440,6 +6438,7 @@ An open issue is a product or commercial decision that is still owned by a named
 | OI-010 | What legal retention and legal-hold rules apply beyond the stated period? | Legal with finance lead | Seven years for financial and audit records, hold flag per legal entity (DEC-25) | No blocker |
 | OI-011 | Is multi-step or matrix approval needed in the first release? | Product owner with finance lead | One step with an optional amount threshold (DEC-17) | Blocks Stage 6 approval scope |
 | OI-012 | Is consignment or vendor-managed inventory in scope? | Product owner with supply-chain lead | Excluded from the MVP; no ownership dimension in the stock key (DEC-11) | No blocker; adding it changes the stock key |
+| OI-013 | Are inspection requirements opened automatically from inventory events instead of on demand? | Quality lead with operations lead | Opened on demand by an inspector for a held source event (REQ-QLT-004); automatic event consumption is later work | No blocker; both paths share the source-type and source-reference uniqueness rule |
 
 #### 37.1 Effect of a changed default
 

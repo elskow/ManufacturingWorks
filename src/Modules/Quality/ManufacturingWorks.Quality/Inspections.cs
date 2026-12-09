@@ -62,6 +62,7 @@ internal static class InspectionViews
         inspection.LegalEntityId,
         inspection.ItemId,
         inspection.LotId,
+        inspection.Quantity is { } quantity ? QualityFormat.Quantity(quantity, inspection.Uom) : null,
         inspection.Status,
         inspection.InspectorId,
         inspection.CompletedAt,

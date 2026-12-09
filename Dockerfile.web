@@ -1,0 +1,20 @@
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props ManufacturingWorks.sln ./
+COPY src/Host/ManufacturingWorks.Web/ManufacturingWorks.Web.csproj src/Host/ManufacturingWorks.Web/
+
+RUN dotnet restore src/Host/ManufacturingWorks.Web/ManufacturingWorks.Web.csproj
+
+COPY src/Host/ManufacturingWorks.Web/ src/Host/ManufacturingWorks.Web/
+RUN dotnet publish src/Host/ManufacturingWorks.Web/ManufacturingWorks.Web.csproj --configuration Release --no-restore --output /app
+
+FROM mcr.microsoft.com/dotnet/aspnet:9.0
+WORKDIR /app
+
+COPY --from=build /app ./
+
+ENV ASPNETCORE_URLS=http://+:8080
+EXPOSE 8080
+
+ENTRYPOINT ["dotnet", "ManufacturingWorks.Web.dll"]

@@ -1,0 +1,798 @@
+@page "/structure"
+@inject ApiClient Api
+@inject SessionStore Session
+
+<PageTitle>Structure · ManufacturingWorks</PageTitle>
+
+<h1>Structure</h1>
+<p class="muted">Legal entities, facilities, warehouses, and storage locations for this tenant.</p>
+
+@if (_loading)
+{
+    <p role="status" class="muted">Loading structure…</p>
+}
+else
+{
+    <div class="feedback-stack">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="alert-success" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="stack-6">
+        <section class="card">
+            <div class="card-heading">
+                <div>
+                    <p class="eyebrow">Organisation</p>
+                    <h2>Legal entities</h2>
+                </div>
+                <span class="badge">@_entities.Count</span>
+            </div>
+
+            @if (_entities.Count == 0)
+            {
+                <p class="muted">No legal entity exists yet.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Code</th>
+                                <th scope="col">Name</th>
+                                <th scope="col">Country</th>
+                                <th scope="col">Time zone</th>
+                                <th scope="col">Currency</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entity in _entities)
+                            {
+                                <tr @key="entity.Id">
+                                    <td class="mono">@entity.Code</td>
+                                    <td>@entity.Name</td>
+                                    <td>@entity.CountryCode</td>
+                                    <td>@entity.TimeZone</td>
+                                    <td>@entity.BaseCurrency</td>
+                                    <td><span class="badge @BadgeClass(entity.Status)">@entity.Status</span></td>
+                                    <td class="actions">
+                                        @if (entity.Status == "active")
+                                        {
+                                            <ConfirmAction Label="Deactivate"
+                                                           Prompt="Deactivate this legal entity?"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => DeactivateEntityAsync(entity))" />
+                                        }
+                                        else
+                                        {
+                                            <span class="muted">Inactive</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <h3>Create a legal entity</h3>
+            <form class="form-grid" @onsubmit="CreateEntityAsync" @onsubmit:preventDefault>
+                <div class="field">
+                    <label class="label" for="le-organization">Organization</label>
+                    <select id="le-organization" class="input" @bind="_newEntityOrganizationId" required>
+                        <option value="">Choose an organization</option>
+                        @foreach (var organization in _organizations)
+                        {
+                            <option value="@organization.Id">@organization.Code · @organization.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="label" for="le-code">Code</label>
+                    <input id="le-code" class="input" @bind="_newEntityCode" maxlength="32" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="le-name">Name</label>
+                    <input id="le-name" class="input" @bind="_newEntityName" maxlength="200" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="le-country">Country code</label>
+                    <input id="le-country" class="input" @bind="_newEntityCountry" maxlength="2" placeholder="ID" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="le-timezone">IANA time zone</label>
+                    <input id="le-timezone" class="input" @bind="_newEntityTimeZone" placeholder="Asia/Jakarta" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="le-currency">Base currency</label>
+                    <input id="le-currency" class="input" @bind="_newEntityCurrency" maxlength="3" placeholder="IDR" required />
+                </div>
+                <div class="field form-actions">
+                    <button class="btn btn-primary" type="submit" disabled="@_busy">
+                        @(_busy ? "Working…" : "Create legal entity")
+                    </button>
+                </div>
+            </form>
+            @if (_organizations.Count == 0)
+            {
+                <p class="muted">No organization exists. Tenant provisioning creates the first one.</p>
+            }
+        </section>
+
+        <section class="card">
+            <div class="card-heading">
+                <div>
+                    <p class="eyebrow">Organisation</p>
+                    <h2>Facilities</h2>
+                </div>
+                <span class="badge">@_facilities.Count</span>
+            </div>
+
+            @if (_facilities.Count == 0)
+            {
+                <p class="muted">No facility exists yet.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Code</th>
+                                <th scope="col">Name</th>
+                                <th scope="col">Legal entity</th>
+                                <th scope="col">Address</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var facility in _facilities)
+                            {
+                                <tr @key="facility.Id">
+                                    <td class="mono">@facility.Code</td>
+                                    <td>@facility.Name</td>
+                                    <td class="mono">@EntityCode(facility.LegalEntityId)</td>
+                                    <td>@AddressText(facility.Address)</td>
+                                    <td><span class="badge @BadgeClass(facility.Status)">@facility.Status</span></td>
+                                    <td class="actions">
+                                        @if (facility.Status == "active")
+                                        {
+                                            <ConfirmAction Label="Deactivate"
+                                                           Prompt="Deactivate this facility?"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => DeactivateFacilityAsync(facility))" />
+                                        }
+                                        else
+                                        {
+                                            <span class="muted">Inactive</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <h3>Create a facility</h3>
+            <form class="form-grid" @onsubmit="CreateFacilityAsync" @onsubmit:preventDefault>
+                <div class="field">
+                    <label class="label" for="facility-entity">Legal entity</label>
+                    <select id="facility-entity" class="input" @bind="_newFacilityEntityId" required>
+                        <option value="">Choose a legal entity</option>
+                        @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                        {
+                            <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="label" for="facility-code">Code</label>
+                    <input id="facility-code" class="input" @bind="_newFacilityCode" maxlength="32" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="facility-name">Name</label>
+                    <input id="facility-name" class="input" @bind="_newFacilityName" maxlength="200" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="facility-line1">Address line 1</label>
+                    <input id="facility-line1" class="input" @bind="_newFacilityLine1" maxlength="200" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="facility-line2">Address line 2</label>
+                    <input id="facility-line2" class="input" @bind="_newFacilityLine2" maxlength="200" />
+                </div>
+                <div class="field">
+                    <label class="label" for="facility-city">City</label>
+                    <input id="facility-city" class="input" @bind="_newFacilityCity" maxlength="100" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="facility-postal">Postal code</label>
+                    <input id="facility-postal" class="input" @bind="_newFacilityPostalCode" maxlength="32" />
+                </div>
+                <div class="field">
+                    <label class="label" for="facility-country">Country code</label>
+                    <input id="facility-country" class="input" @bind="_newFacilityCountry" maxlength="2" placeholder="ID" required />
+                </div>
+                <div class="field form-actions">
+                    <button class="btn btn-primary" type="submit" disabled="@_busy">
+                        @(_busy ? "Working…" : "Create facility")
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <section class="card">
+            <div class="card-heading">
+                <div>
+                    <p class="eyebrow">Logistics</p>
+                    <h2>Warehouses</h2>
+                </div>
+                <span class="badge">@_warehouses.Count</span>
+            </div>
+
+            @if (_warehouses.Count == 0)
+            {
+                <p class="muted">No warehouse exists yet.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Code</th>
+                                <th scope="col">Name</th>
+                                <th scope="col">Legal entity</th>
+                                <th scope="col">Facility</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var warehouse in _warehouses)
+                            {
+                                <tr @key="warehouse.Id">
+                                    <td class="mono">@warehouse.Code</td>
+                                    <td>@warehouse.Name</td>
+                                    <td class="mono">@EntityCode(warehouse.LegalEntityId)</td>
+                                    <td class="mono">@FacilityCode(warehouse.FacilityId)</td>
+                                    <td><span class="badge @BadgeClass(warehouse.Status)">@warehouse.Status</span></td>
+                                    <td class="actions">
+                                        @if (warehouse.Status == "active")
+                                        {
+                                            <ConfirmAction Label="Deactivate"
+                                                           Prompt="Deactivate this warehouse and its locations?"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => DeactivateWarehouseAsync(warehouse))" />
+                                        }
+                                        else
+                                        {
+                                            <span class="muted">Inactive</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <h3>Create a warehouse</h3>
+            <form class="form-grid" @onsubmit="CreateWarehouseAsync" @onsubmit:preventDefault>
+                <div class="field">
+                    <label class="label" for="warehouse-facility">Facility</label>
+                    <select id="warehouse-facility" class="input" @bind="_newWarehouseFacilityId" required>
+                        <option value="">Choose an active facility</option>
+                        @foreach (var facility in _facilities.Where(x => x.Status == "active"))
+                        {
+                            <option value="@facility.Id">@facility.Code · @facility.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="label" for="warehouse-code">Code</label>
+                    <input id="warehouse-code" class="input" @bind="_newWarehouseCode" maxlength="32" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="warehouse-name">Name</label>
+                    <input id="warehouse-name" class="input" @bind="_newWarehouseName" maxlength="200" required />
+                </div>
+                <div class="field form-actions">
+                    <button class="btn btn-primary" type="submit" disabled="@(_busy || _facilities.All(x => x.Status != "active"))">
+                        @(_busy ? "Working…" : "Create warehouse")
+                    </button>
+                </div>
+            </form>
+            @if (_facilities.All(x => x.Status != "active"))
+            {
+                <p class="muted">Create an active facility first; a warehouse must belong to one.</p>
+            }
+        </section>
+
+        <section class="card">
+            <div class="card-heading">
+                <div>
+                    <p class="eyebrow">Logistics</p>
+                    <h2>Storage locations</h2>
+                </div>
+                <span class="badge">@_locations.Count</span>
+            </div>
+
+            <div class="field field-inline">
+                <label class="label" for="location-warehouse">Warehouse</label>
+                <select id="location-warehouse" class="input" @bind="_selectedWarehouseId" @bind:after="LoadLocationsAsync">
+                    <option value="">Choose a warehouse</option>
+                    @foreach (var warehouse in _warehouses)
+                    {
+                        <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
+                    }
+                </select>
+            </div>
+
+            @if (_selectedWarehouseId is null)
+            {
+                <p class="muted">Choose a warehouse to see its storage locations.</p>
+            }
+            else if (_locations.Count == 0)
+            {
+                <p class="muted">This warehouse has no storage location other than the default one.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Code</th>
+                                <th scope="col">Name</th>
+                                <th scope="col">Default</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var location in _locations)
+                            {
+                                <tr @key="location.Id">
+                                    <td class="mono">@location.Code</td>
+                                    <td>@location.Name</td>
+                                    <td>@(location.IsDefault ? "Yes" : "No")</td>
+                                    <td><span class="badge @BadgeClass(location.Status)">@location.Status</span></td>
+                                    <td class="actions">
+                                        @if (location.Status == "active")
+                                        {
+                                            <ConfirmAction Label="Deactivate"
+                                                           Prompt="Deactivate this storage location?"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => DeactivateLocationAsync(location))" />
+                                        }
+                                        else
+                                        {
+                                            <span class="muted">Inactive</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <h3>Create a storage location</h3>
+            <form class="form-grid" @onsubmit="CreateLocationAsync" @onsubmit:preventDefault>
+                <div class="field">
+                    <label class="label" for="location-code">Code</label>
+                    <input id="location-code" class="input" @bind="_newLocationCode" maxlength="32" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="location-name">Name</label>
+                    <input id="location-name" class="input" @bind="_newLocationName" maxlength="200" />
+                </div>
+                <div class="field form-actions">
+                    <button class="btn btn-primary" type="submit" disabled="@(_busy || _selectedWarehouseId is null)">
+                        @(_busy ? "Working…" : "Create storage location")
+                    </button>
+                </div>
+            </form>
+        </section>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private bool _busy;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
+
+    private List<Organization> _organizations = [];
+    private List<LegalEntity> _entities = [];
+    private List<Facility> _facilities = [];
+    private List<Warehouse> _warehouses = [];
+    private List<StorageLocation> _locations = [];
+
+    private Guid? _newEntityOrganizationId;
+    private string _newEntityCode = "";
+    private string _newEntityName = "";
+    private string _newEntityCountry = "";
+    private string _newEntityTimeZone = "";
+    private string _newEntityCurrency = "";
+
+    private Guid? _newFacilityEntityId;
+    private string _newFacilityCode = "";
+    private string _newFacilityName = "";
+    private string _newFacilityLine1 = "";
+    private string _newFacilityLine2 = "";
+    private string _newFacilityCity = "";
+    private string _newFacilityPostalCode = "";
+    private string _newFacilityCountry = "";
+
+    private Guid? _newWarehouseFacilityId;
+    private string _newWarehouseCode = "";
+    private string _newWarehouseName = "";
+
+    private Guid? _selectedWarehouseId;
+    private string _newLocationCode = "";
+    private string _newLocationName = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            return;
+        }
+
+        await LoadAllAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAllAsync()
+    {
+        if (!await LoadOrganizationsAsync()
+            || !await LoadEntitiesAsync()
+            || !await LoadFacilitiesAsync()
+            || !await LoadWarehousesAsync())
+        {
+            return;
+        }
+
+        await LoadLocationsAsync();
+    }
+
+    private async Task<bool> LoadOrganizationsAsync()
+    {
+        var result = await Api.GetAllAsync<Organization>("organizations");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return false;
+        }
+
+        _organizations = result.Value;
+        return true;
+    }
+
+    private async Task<bool> LoadEntitiesAsync()
+    {
+        var result = await Api.GetAllAsync<LegalEntity>("legal-entities");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return false;
+        }
+
+        _entities = result.Value;
+        return true;
+    }
+
+    private async Task<bool> LoadFacilitiesAsync()
+    {
+        var result = await Api.GetAllAsync<Facility>("facilities");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return false;
+        }
+
+        _facilities = result.Value;
+        return true;
+    }
+
+    private async Task<bool> LoadWarehousesAsync()
+    {
+        var result = await Api.GetAllAsync<Warehouse>("warehouses");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return false;
+        }
+
+        _warehouses = result.Value;
+
+        if (_selectedWarehouseId is null || _warehouses.All(x => x.Id != _selectedWarehouseId))
+        {
+            _selectedWarehouseId = _warehouses.FirstOrDefault()?.Id;
+        }
+
+        return true;
+    }
+
+    private async Task LoadLocationsAsync()
+    {
+        _locations = [];
+
+        if (_selectedWarehouseId is not { } warehouseId)
+        {
+            return;
+        }
+
+        var result = await Api.GetAllAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return;
+        }
+
+        _locations = result.Value;
+    }
+
+    private async Task CreateEntityAsync()
+    {
+        _busy = true;
+        _actionProblem = null;
+        _success = null;
+
+        if (_newEntityOrganizationId is not { } organizationId)
+        {
+            _actionProblem = Missing("organizationId", "Choose an organization.");
+            _busy = false;
+            return;
+        }
+
+        var result = await Api.PostAsync<LegalEntity>("legal-entities", new
+        {
+            organizationId,
+            code = _newEntityCode.Trim(),
+            name = _newEntityName.Trim(),
+            countryCode = _newEntityCountry.Trim(),
+            timeZone = _newEntityTimeZone.Trim(),
+            baseCurrency = _newEntityCurrency.Trim(),
+        });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Legal entity {result.Value.Code} created.";
+        _newEntityCode = "";
+        _newEntityName = "";
+        _newEntityCountry = "";
+        _newEntityTimeZone = "";
+        _newEntityCurrency = "";
+        await LoadAllAsync();
+    }
+
+    private async Task CreateFacilityAsync()
+    {
+        _busy = true;
+        _actionProblem = null;
+        _success = null;
+
+        if (_newFacilityEntityId is not { } entityId)
+        {
+            _actionProblem = Missing("legalEntityId", "Choose a legal entity.");
+            _busy = false;
+            return;
+        }
+
+        var result = await Api.PostAsync<Facility>("facilities", new
+        {
+            legalEntityId = entityId,
+            code = _newFacilityCode.Trim(),
+            name = _newFacilityName.Trim(),
+            address = new
+            {
+                line1 = _newFacilityLine1.Trim(),
+                line2 = NullIfEmpty(_newFacilityLine2),
+                city = _newFacilityCity.Trim(),
+                postalCode = NullIfEmpty(_newFacilityPostalCode),
+                countryCode = _newFacilityCountry.Trim(),
+            },
+        });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Facility {result.Value.Code} created.";
+        _newFacilityCode = "";
+        _newFacilityName = "";
+        _newFacilityLine1 = "";
+        _newFacilityLine2 = "";
+        _newFacilityCity = "";
+        _newFacilityPostalCode = "";
+        _newFacilityCountry = "";
+        await LoadAllAsync();
+    }
+
+    private async Task CreateWarehouseAsync()
+    {
+        _busy = true;
+        _actionProblem = null;
+        _success = null;
+
+        if (_newWarehouseFacilityId is not { } facilityId)
+        {
+            _actionProblem = Missing("facilityId", "Choose an active facility.");
+            _busy = false;
+            return;
+        }
+
+        var facility = _facilities.FirstOrDefault(x => x.Id == facilityId);
+
+        if (facility is null)
+        {
+            _actionProblem = Missing("facilityId", "The facility is no longer in this list.");
+            _busy = false;
+            return;
+        }
+
+        var result = await Api.PostAsync<Warehouse>("warehouses", new
+        {
+            facilityId,
+            legalEntityId = facility.LegalEntityId,
+            code = _newWarehouseCode.Trim(),
+            name = _newWarehouseName.Trim(),
+        });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Warehouse {result.Value.Code} created with its default storage location.";
+        _newWarehouseCode = "";
+        _newWarehouseName = "";
+        _selectedWarehouseId = result.Value.Id;
+        await LoadAllAsync();
+    }
+
+    private async Task CreateLocationAsync()
+    {
+        _busy = true;
+        _actionProblem = null;
+        _success = null;
+
+        if (_selectedWarehouseId is not { } warehouseId)
+        {
+            _actionProblem = Missing("warehouseId", "Choose a warehouse.");
+            _busy = false;
+            return;
+        }
+
+        var result = await Api.PostAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations", new
+        {
+            code = _newLocationCode.Trim(),
+            name = NullIfEmpty(_newLocationName),
+        });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Storage location {result.Value.Code} created.";
+        _newLocationCode = "";
+        _newLocationName = "";
+        await LoadLocationsAsync();
+    }
+
+    private async Task DeactivateEntityAsync(LegalEntity entity)
+    {
+        _actionProblem = null;
+        _success = null;
+        var result = await Api.PostAsync<LegalEntity>($"legal-entities/{entity.Id}/deactivate");
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Legal entity {entity.Code} deactivated.";
+        await LoadAllAsync();
+    }
+
+    private async Task DeactivateFacilityAsync(Facility facility)
+    {
+        _actionProblem = null;
+        _success = null;
+        var result = await Api.PostAsync<Facility>($"facilities/{facility.Id}/deactivate");
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Facility {facility.Code} deactivated.";
+        await LoadAllAsync();
+    }
+
+    private async Task DeactivateWarehouseAsync(Warehouse warehouse)
+    {
+        _actionProblem = null;
+        _success = null;
+        var result = await Api.PostAsync<Warehouse>($"warehouses/{warehouse.Id}/deactivate");
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Warehouse {warehouse.Code} deactivated.";
+        await LoadAllAsync();
+    }
+
+    private async Task DeactivateLocationAsync(StorageLocation location)
+    {
+        _actionProblem = null;
+        _success = null;
+        var result = await Api.PostAsync<StorageLocation>($"storage-locations/{location.Id}/deactivate");
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Storage location {location.Code} deactivated.";
+        await LoadLocationsAsync();
+    }
+
+    private string EntityCode(Guid id) =>
+        _entities.FirstOrDefault(x => x.Id == id)?.Code ?? "None";
+
+    private string FacilityCode(Guid? id) =>
+        id is null ? "None" : _facilities.FirstOrDefault(x => x.Id == id)?.Code ?? "None";
+
+    private static string AddressText(Address? address) =>
+        address is null ? "None" : $"{address.Line1}, {address.City}, {address.CountryCode}";
+
+    private static string? NullIfEmpty(string value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string BadgeClass(string status) =>
+        status == "active" ? "badge-ok" : "badge-muted";
+
+    private static ApiProblem Missing(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+}

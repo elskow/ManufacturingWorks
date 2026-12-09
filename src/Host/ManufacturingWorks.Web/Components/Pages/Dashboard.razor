@@ -1,0 +1,142 @@
+@page "/"
+@inject ApiClient Api
+@inject SessionStore Session
+
+<PageTitle>Dashboard · ManufacturingWorks</PageTitle>
+
+<h1>Dashboard</h1>
+<p class="muted">Tenant identity and the records this workspace can reach.</p>
+
+@if (_loading)
+{
+    <p role="status" class="muted">Loading tenant data…</p>
+}
+else
+{
+    <ProblemAlert Problem="@_problem" />
+
+    @if (_tenant is not null)
+    {
+        <section class="card stack">
+            <div class="card-heading">
+                <div>
+                    <p class="eyebrow">Tenant</p>
+                    <h2>@_tenant.LegalName</h2>
+                </div>
+                <span class="badge @BadgeClass(_tenant.Status)">@_tenant.Status</span>
+            </div>
+            <dl class="detail-grid">
+                <div><dt>Tenant identifier</dt><dd class="mono">@_tenant.Id</dd></div>
+                <div><dt>Country</dt><dd>@_tenant.CountryCode</dd></div>
+                <div><dt>Time zone</dt><dd>@_tenant.TimeZone</dd></div>
+                <div><dt>Base currency</dt><dd>@_tenant.BaseCurrency</dd></div>
+                <div><dt>Signed in as</dt><dd>@Session.Email</dd></div>
+                <div><dt>User identifier</dt><dd class="mono">@Session.UserId</dd></div>
+            </dl>
+        </section>
+    }
+
+    <section class="stat-grid" aria-label="Record counts">
+        <a class="card stat" href="/structure">
+            <span class="stat-label">Legal entities</span>
+            <span class="stat-value">@_legalEntities</span>
+            <span class="stat-note">Structure</span>
+        </a>
+        <a class="card stat" href="/structure">
+            <span class="stat-label">Warehouses</span>
+            <span class="stat-value">@_warehouses</span>
+            <span class="stat-note">Structure</span>
+        </a>
+        <a class="card stat" href="/items">
+            <span class="stat-label">Items</span>
+            <span class="stat-value">@_items</span>
+            <span class="stat-note">Master data</span>
+        </a>
+        <a class="card stat" href="/stock">
+            <span class="stat-label">Stock balances</span>
+            <span class="stat-value">@_stockBalances</span>
+            <span class="stat-note">Inventory</span>
+        </a>
+    </section>
+}
+
+@code {
+    private bool _loading = true;
+    private ApiProblem? _problem;
+    private Tenant? _tenant;
+    private int _legalEntities;
+    private int _warehouses;
+    private int _items;
+    private int _stockBalances;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            return;
+        }
+
+        var tenants = await Api.GetAllAsync<Tenant>("tenants");
+
+        if (!tenants.Ok || tenants.Value is null)
+        {
+            _problem = tenants.Problem;
+            _loading = false;
+            return;
+        }
+
+        _tenant = tenants.Value.FirstOrDefault(x => x.Id == Session.TenantId);
+
+        var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
+
+        if (!entities.Ok || entities.Value is null)
+        {
+            _problem = entities.Problem;
+            _loading = false;
+            return;
+        }
+
+        var warehouses = await Api.GetAllAsync<Warehouse>("warehouses");
+
+        if (!warehouses.Ok || warehouses.Value is null)
+        {
+            _problem = warehouses.Problem;
+            _loading = false;
+            return;
+        }
+
+        var items = await Api.GetAllAsync<Item>("items");
+
+        if (!items.Ok || items.Value is null)
+        {
+            _problem = items.Problem;
+            _loading = false;
+            return;
+        }
+
+        var balances = 0;
+
+        foreach (var entity in entities.Value)
+        {
+            var rows = await Api.GetAllAsync<StockBalanceRow>($"stock-balances?legalEntityId={entity.Id}");
+
+            if (!rows.Ok || rows.Value is null)
+            {
+                _problem = rows.Problem;
+                _loading = false;
+                return;
+            }
+
+            balances += rows.Value.Count;
+        }
+
+        _legalEntities = entities.Value.Count;
+        _warehouses = warehouses.Value.Count;
+        _items = items.Value.Count;
+        _stockBalances = balances;
+        _loading = false;
+    }
+
+    private static string BadgeClass(string status) =>
+        status == "active" ? "badge-ok" : "badge-muted";
+}

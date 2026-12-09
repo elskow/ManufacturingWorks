@@ -1,0 +1,118 @@
+@inject ApiClient Api
+
+<form class="settings-form" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <div class="settings-grid">
+        <label class="checkbox-row" for="settings-purchasable-@Entity.Id">
+            <input id="settings-purchasable-@Entity.Id" type="checkbox" @bind="_purchasable" />
+            <span>Purchasable</span>
+        </label>
+        <label class="checkbox-row" for="settings-sellable-@Entity.Id">
+            <input id="settings-sellable-@Entity.Id" type="checkbox" @bind="_sellable" />
+            <span>Sellable</span>
+        </label>
+        <label class="checkbox-row" for="settings-stock-@Entity.Id">
+            <input id="settings-stock-@Entity.Id" type="checkbox" @bind="_stockManaged" />
+            <span>Stock managed</span>
+        </label>
+        <div class="field">
+            <label class="label" for="settings-tax-@Entity.Id">Default tax code</label>
+            <input id="settings-tax-@Entity.Id" class="input" @bind="_taxCode" maxlength="32" placeholder="Optional" />
+        </div>
+        <div class="field form-actions">
+            <button class="btn btn-primary btn-sm" type="submit" disabled="@_busy">
+                @(_busy ? "Saving…" : Settings is null ? "Create settings" : "Save settings")
+            </button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <p class="inline-success" role="status">@_message</p>
+    }
+
+    <ProblemAlert Problem="@_problem" />
+</form>
+
+@code {
+    private bool _purchasable = true;
+    private bool _sellable;
+    private bool _stockManaged = true;
+    private string _taxCode = "";
+    private bool _busy;
+    private string? _message;
+    private ApiProblem? _problem;
+
+    private Item? _boundItem;
+    private LegalEntity? _boundEntity;
+    private ItemCompanySettings? _boundSettings;
+
+    [Parameter] public Item Item { get; set; } = default!;
+
+    [Parameter] public LegalEntity Entity { get; set; } = default!;
+
+    [Parameter] public ItemCompanySettings? Settings { get; set; }
+
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (_boundItem == Item && _boundEntity == Entity && _boundSettings == Settings)
+        {
+            return;
+        }
+
+        _boundItem = Item;
+        _boundEntity = Entity;
+        _boundSettings = Settings;
+
+        if (Settings is null)
+        {
+            _purchasable = true;
+            _sellable = false;
+            _stockManaged = true;
+            _taxCode = "";
+        }
+        else
+        {
+            _purchasable = Settings.Purchasable;
+            _sellable = Settings.Sellable;
+            _stockManaged = Settings.StockManaged;
+            _taxCode = Settings.DefaultTaxCode ?? "";
+        }
+
+        _message = null;
+        _problem = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        _problem = null;
+        _message = null;
+
+        var result = await Api.PutAsync<ItemCompanySettings>(
+            $"items/{Item.Id}/company-settings/{Entity.Id}",
+            new
+            {
+                purchasable = _purchasable,
+                sellable = _sellable,
+                stockManaged = _stockManaged,
+                defaultTaxCode = string.IsNullOrWhiteSpace(_taxCode) ? null : _taxCode.Trim(),
+            },
+            Settings?.Version);
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _message = Settings is null
+            ? $"Settings created for {Entity.Code}."
+            : $"Settings saved for {Entity.Code}.";
+
+        await OnSaved.InvokeAsync();
+    }
+}

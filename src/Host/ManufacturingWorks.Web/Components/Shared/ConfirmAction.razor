@@ -1,0 +1,47 @@
+@if (!_confirming)
+{
+    <button type="button" class="btn btn-danger btn-sm" @onclick="Start" disabled="@Disabled">@Label</button>
+}
+else
+{
+    <span class="confirm" role="group" aria-label="@Prompt">
+        <span class="confirm-text">@Prompt</span>
+        <button type="button" class="btn btn-danger btn-sm" @onclick="ConfirmAsync" disabled="@_busy">
+            @(_busy ? "Working…" : ConfirmLabel)
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" @onclick="Cancel" disabled="@_busy">Cancel</button>
+    </span>
+}
+
+@code {
+    private bool _confirming;
+    private bool _busy;
+
+    [Parameter] public string Label { get; set; } = "Deactivate";
+
+    [Parameter] public string Prompt { get; set; } = "Deactivate this record?";
+
+    [Parameter] public string ConfirmLabel { get; set; } = "Confirm";
+
+    [Parameter] public bool Disabled { get; set; }
+
+    [Parameter] public EventCallback OnConfirm { get; set; }
+
+    private void Start()
+    {
+        _confirming = true;
+    }
+
+    private void Cancel()
+    {
+        _confirming = false;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        _busy = true;
+        await OnConfirm.InvokeAsync();
+        _busy = false;
+        _confirming = false;
+    }
+}

@@ -1,0 +1,20 @@
+@if (Problem is not null)
+{
+    <div class="alert-error" role="alert">
+        <p class="alert-title">@Problem.Message</p>
+        <p class="alert-code">@Problem.Code</p>
+        @if (Problem.Fields.Count > 0)
+        {
+            <ul class="alert-fields">
+                @foreach (var field in Problem.Fields)
+                {
+                    <li @key="field.Key"><span class="font-semibold">@field.Key</span>: @field.Value</li>
+                }
+            </ul>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public ApiProblem? Problem { get; set; }
+}

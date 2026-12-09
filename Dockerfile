@@ -7,6 +7,7 @@ COPY src/BuildingBlocks/ManufacturingWorks.SharedKernel/ManufacturingWorks.Share
 COPY src/Modules/Platform/ManufacturingWorks.Platform/ManufacturingWorks.Platform.csproj src/Modules/Platform/ManufacturingWorks.Platform/
 COPY src/Modules/MasterData/ManufacturingWorks.MasterData/ManufacturingWorks.MasterData.csproj src/Modules/MasterData/ManufacturingWorks.MasterData/
 COPY src/Modules/Inventory/ManufacturingWorks.Inventory/ManufacturingWorks.Inventory.csproj src/Modules/Inventory/ManufacturingWorks.Inventory/
+COPY src/Modules/Procurement/ManufacturingWorks.Procurement/ManufacturingWorks.Procurement.csproj src/Modules/Procurement/ManufacturingWorks.Procurement/
 COPY src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj src/Host/ManufacturingWorks.Api/
 
 RUN dotnet restore src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj

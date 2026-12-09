@@ -1,0 +1,112 @@
+@page "/sign-in"
+@layout EmptyLayout
+@inject ApiClient Api
+@inject SessionStore Session
+@inject NavigationManager Nav
+
+<PageTitle>Sign in · ManufacturingWorks</PageTitle>
+
+<div class="auth-shell">
+    <section class="card auth-card">
+        <p class="eyebrow">ManufacturingWorks</p>
+        <h1>Sign in</h1>
+        <p class="muted">Tenant workspace for structure, items, units, stock, and audit.</p>
+
+        <form class="stack" @onsubmit="SignInAsync" @onsubmit:preventDefault>
+            <div class="field">
+                <label class="label" for="email">Email</label>
+                <input id="email" class="input" type="email" autocomplete="username" @bind="_email" required />
+            </div>
+
+            <div class="field">
+                <label class="label" for="password">Password</label>
+                <input id="password" class="input" type="password" autocomplete="current-password" @bind="_password" required />
+            </div>
+
+            <div class="field">
+                <label class="label" for="tenant">Tenant identifier <span class="label-hint">optional when the account belongs to one tenant</span></label>
+                <input id="tenant" class="input" type="text" inputmode="text" spellcheck="false" @bind="_tenantId" placeholder="00000000-0000-0000-0000-000000000000" />
+            </div>
+
+            <ProblemAlert Problem="@_problem" />
+
+            <button class="btn btn-primary btn-block" type="submit" disabled="@_busy">
+                @(_busy ? "Signing in…" : "Sign in")
+            </button>
+        </form>
+    </section>
+</div>
+
+@code {
+    private string _email = "";
+    private string _password = "";
+    private string _tenantId = "";
+    private bool _busy;
+    private ApiProblem? _problem;
+
+    protected override void OnInitialized()
+    {
+        if (Session.IsAuthenticated)
+        {
+            Nav.NavigateTo("/", replace: true);
+        }
+    }
+
+    private async Task SignInAsync()
+    {
+        _problem = null;
+        _busy = true;
+
+        Guid? tenantId = null;
+
+        if (!string.IsNullOrWhiteSpace(_tenantId))
+        {
+            if (!Guid.TryParse(_tenantId.Trim(), out var parsed))
+            {
+                _problem = new ApiProblem(
+                    "WEB_TENANT_INVALID",
+                    "The tenant identifier is not a GUID.",
+                    400,
+                    new Dictionary<string, string> { ["tenantId"] = "Enter a GUID or leave the field empty." });
+                _busy = false;
+                return;
+            }
+
+            tenantId = parsed;
+        }
+
+        var result = await Api.PostAsync<SessionResponse>("sessions", new
+        {
+            email = _email.Trim(),
+            password = _password,
+            tenantId,
+        });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = result.Problem ?? new ApiProblem("WEB_SIGN_IN_FAILED", "Sign-in did not complete.", 0, new Dictionary<string, string>());
+            return;
+        }
+
+        if (result.Value.TenantId is not { } sessionTenant)
+        {
+            _problem = new ApiProblem(
+                "WEB_TENANT_REQUIRED",
+                "This workspace signs in to a tenant. Enter the tenant identifier and try again.",
+                400,
+                new Dictionary<string, string> { ["tenantId"] = "A tenant session is required." });
+            return;
+        }
+
+        if (Session.TenantId is { } existingTenant && existingTenant != sessionTenant)
+        {
+            Session.Clear();
+        }
+
+        Session.Begin(result.Value, _email.Trim());
+        _password = "";
+        Nav.NavigateTo("/", replace: true);
+    }
+}

@@ -1,0 +1,108 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject SessionStore Session
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+@if (Session.IsAuthenticated)
+{
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="/">ManufacturingWorks</a>
+            <nav class="nav" aria-label="Main">
+                <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">Dashboard</NavLink>
+                <NavLink class="nav-link" href="/structure">Structure</NavLink>
+                <NavLink class="nav-link" href="/items">Items</NavLink>
+                <NavLink class="nav-link" href="/units">Units</NavLink>
+                <NavLink class="nav-link" href="/stock">Stock</NavLink>
+                <NavLink class="nav-link" href="/audit">Audit</NavLink>
+            </nav>
+            <div class="nav-mobile">
+                <button type="button" class="btn btn-secondary btn-sm" @onclick="ToggleMobileNav"
+                        aria-expanded="@(_mobileNavOpen ? "true" : "false")" aria-controls="mobile-nav">
+                    @(_mobileNavOpen ? "Close menu" : "Menu")
+                </button>
+                @if (_mobileNavOpen)
+                {
+                    <nav id="mobile-nav" class="nav-mobile-links" aria-label="Main">
+                        <NavLink class="nav-link" href="/" Match="NavLinkMatch.All" @onclick="CloseMobileNav">Dashboard</NavLink>
+                        <NavLink class="nav-link" href="/structure" @onclick="CloseMobileNav">Structure</NavLink>
+                        <NavLink class="nav-link" href="/items" @onclick="CloseMobileNav">Items</NavLink>
+                        <NavLink class="nav-link" href="/units" @onclick="CloseMobileNav">Units</NavLink>
+                        <NavLink class="nav-link" href="/stock" @onclick="CloseMobileNav">Stock</NavLink>
+                        <NavLink class="nav-link" href="/audit" @onclick="CloseMobileNav">Audit</NavLink>
+                    </nav>
+                }
+            </div>
+            <div class="session-chip">
+                <span class="session-identity" title="@Session.TenantId">@Session.Email</span>
+                <button type="button" class="btn btn-secondary btn-sm" @onclick="SignOutAsync" disabled="@_signingOut">
+                    @(_signingOut ? "Signing out…" : "Sign out")
+                </button>
+            </div>
+        </div>
+    </header>
+    <main id="main" class="page">
+        @Body
+    </main>
+}
+else
+{
+    <main id="main" class="page">
+        <p role="status" class="muted">Moving to sign-in…</p>
+    </main>
+}
+
+@code {
+    private bool _signingOut;
+    private bool _mobileNavOpen;
+
+    protected override void OnInitialized()
+    {
+        Session.Changed += HandleSessionChanged;
+
+        if (!Session.IsAuthenticated)
+        {
+            Nav.NavigateTo("/sign-in", replace: true);
+        }
+    }
+
+    private void HandleSessionChanged()
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (!Session.IsAuthenticated)
+            {
+                Nav.NavigateTo("/sign-in", replace: true);
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    private async Task SignOutAsync()
+    {
+        _signingOut = true;
+        await Api.DeleteAsync("sessions/current");
+        Session.Clear();
+        _signingOut = false;
+        Nav.NavigateTo("/sign-in", replace: true);
+    }
+
+    private void ToggleMobileNav()
+    {
+        _mobileNavOpen = !_mobileNavOpen;
+    }
+
+    private void CloseMobileNav()
+    {
+        _mobileNavOpen = false;
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= HandleSessionChanged;
+    }
+}

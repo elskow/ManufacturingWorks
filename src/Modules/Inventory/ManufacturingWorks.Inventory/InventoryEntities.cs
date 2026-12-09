@@ -58,6 +58,7 @@ public sealed record Reservation
     public string StockStatus { get; init; } = "";
     public decimal Quantity { get; init; }
     public decimal ReleasedQuantity { get; init; }
+    public decimal ConsumedQuantity { get; init; }
     public string Uom { get; init; } = "";
     public string DemandModule { get; init; } = "";
     public string DemandType { get; init; } = "";
@@ -67,6 +68,17 @@ public sealed record Reservation
     public DateTimeOffset? ReleasedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public int Version { get; init; }
+}
+
+public sealed record ReservationConsumptionRecord
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string IdempotencyKey { get; init; } = "";
+    public Guid ReservationId { get; init; }
+    public decimal Quantity { get; init; }
+    public decimal RemainingOpenQuantity { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
 }
 
 public sealed record Lot
@@ -234,6 +246,10 @@ public sealed record StockPosting
     public Guid ActorUserId { get; init; }
     public string CorrelationId { get; init; } = "";
     public string IdempotencyKey { get; init; } = "";
+    public string AccountingStatus { get; init; } = "not_applicable";
+    public Guid? JournalEntryId { get; init; }
+    public string? JournalEntryNumber { get; init; }
+    public string? AccountingCode { get; init; }
 }
 
 public sealed record PostingKey

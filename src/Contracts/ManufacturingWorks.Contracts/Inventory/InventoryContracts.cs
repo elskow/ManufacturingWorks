@@ -58,11 +58,23 @@ public sealed record Reservation(
     string Uom,
     DateTimeOffset ExpiresAt);
 
+public sealed record ReservationConsumptionRequest(
+    string IdempotencyKey,
+    Guid ReservationId,
+    decimal Quantity);
+
+public sealed record ReservationConsumption(
+    Guid ReservationId,
+    decimal ConsumedQuantity,
+    decimal RemainingQuantity);
+
 public interface IStockReservations
 {
     Task<Reservation> Reserve(ReservationRequest request, CancellationToken cancellationToken);
 
     Task Release(Guid reservationId, CancellationToken cancellationToken);
+
+    Task<ReservationConsumption> Consume(ReservationConsumptionRequest request, CancellationToken cancellationToken);
 }
 
 public sealed record StockMovementLine(

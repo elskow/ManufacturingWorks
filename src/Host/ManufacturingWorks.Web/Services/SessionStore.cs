@@ -1,6 +1,8 @@
+using System.Text.Json;
+
 namespace ManufacturingWorks.Web.Services;
 
-public sealed class SessionStore
+public sealed class SessionStore(WebSessionStore webSessions)
 {
     private sealed record State(
         string? AccessToken,
@@ -10,11 +12,14 @@ public sealed class SessionStore
         Guid? TenantId,
         Guid? UserId,
         Guid? SessionId,
-        string? Email);
+        string? Email,
+        IReadOnlySet<string> Permissions);
 
-    private static readonly State Empty = new(null, null, default, default, null, null, null, null);
+    private static readonly State Empty = new(null, null, default, default, null, null, null, null, new HashSet<string>(StringComparer.Ordinal));
 
     private volatile State _state = Empty;
+
+    private Guid? _sid;
 
     public event Action? Changed;
 
@@ -38,17 +43,22 @@ public sealed class SessionStore
 
     public bool IsAuthenticated => _state.RefreshToken is not null;
 
-    public void Begin(SessionResponse response, string email)
+    public bool HasPermission(string permission) => _state.Permissions.Contains(permission);
+
+    public void Adopt(WebSession webSession, Guid sid)
     {
+        _sid = sid;
+
         _state = new State(
-            response.Tokens.AccessToken,
-            response.Tokens.RefreshToken,
-            response.Tokens.AccessTokenExpiresAt,
-            response.Tokens.RefreshTokenExpiresAt,
-            response.TenantId,
-            response.UserId,
-            response.Id,
-            email);
+            webSession.AccessToken,
+            webSession.RefreshToken,
+            webSession.AccessTokenExpiresAt,
+            webSession.RefreshTokenExpiresAt,
+            webSession.TenantId,
+            webSession.UserId,
+            webSession.SessionId,
+            webSession.Email,
+            ReadPermissions(webSession.AccessToken));
 
         Changed?.Invoke();
     }
@@ -68,7 +78,13 @@ public sealed class SessionStore
             RefreshToken = tokens.RefreshToken,
             AccessTokenExpiresAt = tokens.AccessTokenExpiresAt,
             RefreshTokenExpiresAt = tokens.RefreshTokenExpiresAt,
+            Permissions = ReadPermissions(tokens.AccessToken),
         };
+
+        if (_sid is { } sid)
+        {
+            webSessions.UpdateTokens(sid, tokens);
+        }
 
         Changed?.Invoke();
     }
@@ -80,7 +96,59 @@ public sealed class SessionStore
             return;
         }
 
+        _sid = null;
         _state = Empty;
         Changed?.Invoke();
+    }
+
+    private static IReadOnlySet<string> ReadPermissions(string? accessToken)
+    {
+        var permissions = new HashSet<string>(StringComparer.Ordinal);
+
+        if (string.IsNullOrEmpty(accessToken))
+        {
+            return permissions;
+        }
+
+        var segments = accessToken.Split('.');
+
+        if (segments.Length < 2)
+        {
+            return permissions;
+        }
+
+        try
+        {
+            var payload = segments[1].Replace('-', '+').Replace('_', '/');
+            payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
+
+            using var document = JsonDocument.Parse(Convert.FromBase64String(payload));
+
+            if (!document.RootElement.TryGetProperty("perm", out var claim))
+            {
+                return permissions;
+            }
+
+            if (claim.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in claim.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String && item.GetString() is { } permission)
+                    {
+                        permissions.Add(permission);
+                    }
+                }
+            }
+            else if (claim.ValueKind == JsonValueKind.String && claim.GetString() is { } single)
+            {
+                permissions.Add(single);
+            }
+        }
+        catch (Exception exception) when (exception is FormatException or JsonException)
+        {
+            return permissions;
+        }
+
+        return permissions;
     }
 }

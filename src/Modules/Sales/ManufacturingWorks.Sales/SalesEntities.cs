@@ -1,0 +1,236 @@
+namespace ManufacturingWorks.Sales;
+
+public sealed record Quotation
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public string DocumentNumber { get; init; } = "";
+    public Guid LegalEntityId { get; init; }
+    public Guid CustomerId { get; init; }
+    public string Status { get; init; } = "";
+    public DateOnly QuotationDate { get; init; }
+    public DateOnly RequestedDeliveryDate { get; init; }
+    public DateOnly ValidityEndDate { get; init; }
+    public string Currency { get; init; } = "";
+    public decimal TotalAmount { get; init; }
+    public DateTimeOffset? AcceptedAt { get; init; }
+    public Guid CreatedBy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
+public sealed record QuotationLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid QuotationId { get; init; }
+    public int LineNumber { get; init; }
+    public Guid ItemId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal UnitPrice { get; init; }
+    public string PriceSource { get; init; } = "";
+    public decimal DiscountPercent { get; init; }
+    public decimal AppliedMaxDiscountPercent { get; init; }
+    public Guid? DiscountOverrideActorId { get; init; }
+    public string? DiscountOverrideReason { get; init; }
+    public string Currency { get; init; } = "";
+    public decimal LineAmount { get; init; }
+}
+
+public sealed record SalesOrder
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public string DocumentNumber { get; init; } = "";
+    public Guid LegalEntityId { get; init; }
+    public Guid CustomerId { get; init; }
+    public Guid? SourceQuotationId { get; init; }
+    public string Status { get; init; } = "";
+    public DateOnly OrderDate { get; init; }
+    public DateOnly RequestedDeliveryDate { get; init; }
+    public string Currency { get; init; } = "";
+    public decimal TotalAmount { get; init; }
+    public decimal? CreditExposure { get; init; }
+    public decimal? CreditLimit { get; init; }
+    public string? CreditDecision { get; init; }
+    public DateTimeOffset? CreditObservedAt { get; init; }
+    public Guid? CreditOverrideActorId { get; init; }
+    public string? CreditOverrideReason { get; init; }
+    public string? CancellationReason { get; init; }
+    public DateTimeOffset? ConfirmedAt { get; init; }
+    public DateTimeOffset? CancelledAt { get; init; }
+    public Guid CreatedBy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
+public sealed record SalesOrderLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid SalesOrderId { get; init; }
+    public int LineNumber { get; init; }
+    public Guid ItemId { get; init; }
+    public Guid WarehouseId { get; init; }
+    public Guid? StorageLocationId { get; init; }
+    public Guid? LotId { get; init; }
+    public string Uom { get; init; } = "";
+    public DateOnly RequiredDate { get; init; }
+    public decimal OrderedQuantity { get; init; }
+    public decimal ReservedQuantity { get; init; }
+    public decimal DeliveredQuantity { get; init; }
+    public decimal InvoicedQuantity { get; init; }
+    public decimal ReturnedQuantity { get; init; }
+    public decimal CancelledQuantity { get; init; }
+    public decimal BackorderQuantity { get; init; }
+    public Guid? ReservationId { get; init; }
+    public decimal UnitPrice { get; init; }
+    public string PriceSource { get; init; } = "";
+    public decimal DiscountPercent { get; init; }
+    public decimal AppliedMaxDiscountPercent { get; init; }
+    public Guid? DiscountOverrideActorId { get; init; }
+    public string? DiscountOverrideReason { get; init; }
+    public string Currency { get; init; } = "";
+    public decimal LineAmount { get; init; }
+    public decimal InvoicedAmount { get; init; }
+}
+
+public sealed record DeliveryRequest
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public string DocumentNumber { get; init; } = "";
+    public Guid SalesOrderId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid WarehouseId { get; init; }
+    public string Status { get; init; } = "";
+    public DateOnly ShipDate { get; init; }
+    public DateTimeOffset? ConfirmedAt { get; init; }
+    public Guid? StockPostingId { get; init; }
+    public string? StockPostingNumber { get; init; }
+    public Guid? InvoiceId { get; init; }
+    public string? InvoiceNumber { get; init; }
+    public Guid CreatedBy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
+public sealed record DeliveryRequestLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid DeliveryRequestId { get; init; }
+    public int LineNumber { get; init; }
+    public Guid SalesOrderLineId { get; init; }
+    public Guid ItemId { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid StorageLocationId { get; init; }
+    public decimal RequestedQuantity { get; init; }
+    public decimal DeliveredQuantity { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal UnitPrice { get; init; }
+    public decimal DiscountPercent { get; init; }
+    public string Currency { get; init; } = "";
+    public decimal LineAmount { get; init; }
+}
+
+public sealed record CustomerInvoiceRequest
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid SalesOrderId { get; init; }
+    public Guid DeliveryRequestId { get; init; }
+    public Guid CustomerId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string Currency { get; init; } = "";
+    public decimal NetAmount { get; init; }
+    public decimal TaxAmount { get; init; }
+    public decimal TotalAmount { get; init; }
+    public string Status { get; init; } = "";
+    public DateTimeOffset RequestedAt { get; init; }
+    public string? FailureCode { get; init; }
+    public Guid? InvoiceId { get; init; }
+    public string? InvoiceNumber { get; init; }
+    public Guid CreatedBy { get; init; }
+}
+
+public sealed record CustomerInvoiceRequestLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid CustomerInvoiceRequestId { get; init; }
+    public int LineNumber { get; init; }
+    public Guid SalesOrderLineId { get; init; }
+    public Guid ItemId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal UnitPrice { get; init; }
+    public decimal LineAmount { get; init; }
+    public string? TaxCode { get; init; }
+    public string? Description { get; init; }
+}
+
+public sealed record SalesReturn
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public string DocumentNumber { get; init; } = "";
+    public Guid SalesOrderId { get; init; }
+    public Guid DeliveryRequestId { get; init; }
+    public Guid CustomerId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string Status { get; init; } = "";
+    public string Reason { get; init; } = "";
+    public DateTimeOffset? AuthorizedAt { get; init; }
+    public Guid? StockPostingId { get; init; }
+    public string? StockPostingNumber { get; init; }
+    public Guid CreatedBy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
+public sealed record SalesReturnLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid SalesReturnId { get; init; }
+    public int LineNumber { get; init; }
+    public Guid SalesOrderLineId { get; init; }
+    public Guid DeliveryRequestLineId { get; init; }
+    public Guid ItemId { get; init; }
+    public Guid WarehouseId { get; init; }
+    public Guid StorageLocationId { get; init; }
+    public Guid? LotId { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal Quantity { get; init; }
+    public decimal UnitPrice { get; init; }
+    public decimal DiscountPercent { get; init; }
+    public string Currency { get; init; } = "";
+    public decimal LineAmount { get; init; }
+}
+
+public sealed record IdempotencyKey
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string Operation { get; init; } = "";
+    public string Key { get; init; } = "";
+    public Guid ResourceId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record OutboxMessage
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string Type { get; init; } = "";
+    public string Payload { get; init; } = "";
+    public DateTimeOffset OccurredAt { get; init; }
+    public string CorrelationId { get; init; } = "";
+    public DateTimeOffset? DispatchedAt { get; init; }
+}

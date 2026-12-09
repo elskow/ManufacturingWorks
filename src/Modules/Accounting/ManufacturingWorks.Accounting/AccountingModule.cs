@@ -20,6 +20,8 @@ public static class AccountingModule
         services.AddHttpContextAccessor();
         services.AddScoped<AccountingPosting>();
         services.AddScoped<IAccountingPosting>(provider => provider.GetRequiredService<AccountingPosting>());
+        services.AddScoped<ICustomerInvoicing, CustomerInvoicing>();
+        services.AddScoped<ICreditExposureReader, CreditExposureReader>();
 
         return services;
     }
@@ -47,6 +49,32 @@ public static class AccountingModule
         group.MapPost("/fiscal-periods", FiscalPeriodsEndpoints.Create);
         group.MapPost("/fiscal-periods/{fiscalPeriodId:guid}/close", FiscalPeriodsEndpoints.Close);
         group.MapPost("/fiscal-periods/{fiscalPeriodId:guid}/reopen", FiscalPeriodsEndpoints.Reopen);
+
+        group.MapGet("/tax-codes", TaxCodesEndpoints.List);
+        group.MapPost("/tax-codes", TaxCodesEndpoints.Create);
+
+        group.MapGet("/supplier-invoices", SupplierInvoicesEndpoints.List);
+        group.MapPost("/supplier-invoices", SupplierInvoicesEndpoints.Create);
+        group.MapPost("/supplier-invoices/{supplierInvoiceId:guid}/post", SupplierInvoicesEndpoints.Post);
+
+        group.MapGet("/supplier-payments", SupplierPaymentsEndpoints.List);
+        group.MapPost("/supplier-payments", SupplierPaymentsEndpoints.Create);
+        group.MapPost("/supplier-payments/{supplierPaymentId:guid}/post", SupplierPaymentsEndpoints.Post);
+
+        group.MapGet("/customer-invoices", CustomerInvoicesEndpoints.List);
+        group.MapPost("/customer-invoices", CustomerInvoicesEndpoints.Create);
+        group.MapPost("/customer-invoices/{customerInvoiceId:guid}/post", CustomerInvoicesEndpoints.Post);
+
+        group.MapGet("/customer-receipts", CustomerReceiptsEndpoints.List);
+        group.MapPost("/customer-receipts", CustomerReceiptsEndpoints.Create);
+        group.MapPost("/customer-receipts/{customerReceiptId:guid}/post", CustomerReceiptsEndpoints.Post);
+
+        group.MapGet("/bank-statements", BankStatementsEndpoints.List);
+        group.MapPost("/bank-statements", BankStatementsEndpoints.Create);
+        group.MapPost("/bank-statements/{bankStatementId:guid}/match", BankStatementsEndpoints.Match);
+        group.MapPost("/bank-statements/{bankStatementId:guid}/close", BankStatementsEndpoints.Close);
+
+        group.MapGet("/tax-reports", TaxReportsEndpoints.Get);
 
         return app;
     }

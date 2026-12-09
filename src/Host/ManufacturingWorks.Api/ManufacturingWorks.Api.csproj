@@ -11,6 +11,9 @@
     <ProjectReference Include="..\..\Modules\Procurement\ManufacturingWorks.Procurement\ManufacturingWorks.Procurement.csproj" />
     <ProjectReference Include="..\..\Modules\Manufacturing\ManufacturingWorks.Manufacturing\ManufacturingWorks.Manufacturing.csproj" />
     <ProjectReference Include="..\..\Modules\Accounting\ManufacturingWorks.Accounting\ManufacturingWorks.Accounting.csproj" />
+    <ProjectReference Include="..\..\Modules\Sales\ManufacturingWorks.Sales\ManufacturingWorks.Sales.csproj" />
+    <ProjectReference Include="..\..\Modules\Quality\ManufacturingWorks.Quality\ManufacturingWorks.Quality.csproj" />
+    <ProjectReference Include="..\..\Modules\Reporting\ManufacturingWorks.Reporting\ManufacturingWorks.Reporting.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.4" />

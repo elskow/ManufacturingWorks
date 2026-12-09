@@ -61,6 +61,8 @@ internal sealed record CreateReservationRequest(
 
 internal sealed record ReleaseReservationRequest(QuantityPayload? Quantity);
 
+internal sealed record ConsumeReservationRequest(string? Quantity);
+
 internal sealed record CreateStockDispositionRequest(
     Guid LegalEntityId,
     Guid ItemId,
@@ -179,6 +181,8 @@ internal sealed record ReservationView(
     Guid? SerialId,
     QuantityView Quantity,
     QuantityView ReleasedQuantity,
+    QuantityView ConsumedQuantity,
+    QuantityView OpenQuantity,
     string Status,
     DocumentRefView DemandRef,
     DateTimeOffset ExpiresAt,

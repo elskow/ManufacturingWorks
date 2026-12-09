@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
@@ -221,7 +222,7 @@ public sealed class StockReservations(
         var session = InventoryRequestContext.Session(httpContextAccessor);
         var tenantId = session.RequiredTenantId;
         var reservation = await LoadAsync(tenantId, reservationId, cancellationToken);
-        var remaining = reservation.Quantity - reservation.ReleasedQuantity;
+        var remaining = OpenQuantity(reservation);
 
         if (remaining <= 0)
         {
@@ -235,11 +236,195 @@ public sealed class StockReservations(
             cancellationToken);
     }
 
+    public async Task<ReservationConsumption> Consume(
+        ReservationConsumptionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var session = InventoryRequestContext.Session(httpContextAccessor);
+        var tenantId = session.RequiredTenantId;
+        var actorUserId = session.UserId;
+        var correlationId = InventoryRequestContext.CorrelationId(httpContextAccessor);
+        var now = DateTimeOffset.UtcNow;
+        var quantity = ValidateConsumption(request);
+
+        var stored = await FindConsumptionAsync(tenantId, request.IdempotencyKey, cancellationToken);
+
+        if (stored is not null)
+        {
+            return Replay(stored, request, quantity);
+        }
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var current = await LockReservationAsync(tenantId, request.ReservationId, cancellationToken)
+            ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No reservation matches the identifier.");
+
+        stored = await FindConsumptionAsync(tenantId, request.IdempotencyKey, cancellationToken);
+
+        if (stored is not null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return Replay(stored, request, quantity);
+        }
+
+        var open = OpenQuantity(current);
+
+        if (current.ReleasedAt is not null || current.ExpiresAt <= now || open <= 0)
+        {
+            throw new Rejection(
+                "INVENTORY_RESERVATION_NOT_OPEN",
+                "The reservation is not open for consumption.",
+                new Dictionary<string, string>
+                {
+                    ["reservationId"] = current.Id.ToString(),
+                    ["status"] = current.ReleasedAt is not null
+                        ? "released"
+                        : open <= 0 && current.ConsumedQuantity > 0
+                            ? "consumed"
+                            : current.ExpiresAt <= now
+                                ? "expired"
+                                : "closed",
+                });
+        }
+
+        if (quantity > open)
+        {
+            throw new Rejection(
+                "INVENTORY_RESERVATION_EXCEEDS_OPEN",
+                "The consumption exceeds the open quantity of the reservation.",
+                new Dictionary<string, string>
+                {
+                    ["open"] = open.ToString("0.000000"),
+                    ["requested"] = quantity.ToString("0.000000"),
+                });
+        }
+
+        var key = new StockKey(
+            current.ItemId,
+            current.WarehouseId,
+            current.StorageLocationId,
+            current.LotId,
+            current.SerialId,
+            current.StockStatus);
+
+        var balance = await InventoryBalances.LockExistingOneAsync(
+            database,
+            tenantId,
+            current.LegalEntityId,
+            key,
+            cancellationToken)
+            ?? throw new Rejection(
+                "INVENTORY_LEDGER_PROJECTION_MISMATCH",
+                "The reservation balance row is missing.",
+                new Dictionary<string, string> { ["reservationId"] = current.Id.ToString() });
+
+        var consumed = Valuation.RoundQuantity(current.ConsumedQuantity + quantity);
+        var remaining = Valuation.RoundQuantity(current.Quantity - current.ReleasedQuantity - consumed);
+
+        InventoryBalances.Set(
+            database,
+            balance,
+            balance with
+            {
+                Reserved = Math.Max(0, Valuation.RoundQuantity(balance.Reserved - quantity)),
+                Version = balance.Version + 1,
+            });
+
+        database.Entry(current).CurrentValues.SetValues(current with
+        {
+            ConsumedQuantity = consumed,
+            Version = current.Version + 1,
+        });
+
+        database.ReservationConsumptions.Add(new ReservationConsumptionRecord
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            IdempotencyKey = request.IdempotencyKey,
+            ReservationId = current.Id,
+            Quantity = quantity,
+            RemainingOpenQuantity = remaining,
+            CreatedAt = now,
+        });
+
+        var consumedEventId = Guid.NewGuid();
+
+        Outbox.Add(
+            database,
+            Outbox.Create(
+                tenantId,
+                consumedEventId,
+                "ReservationConsumed",
+                new
+                {
+                    eventId = consumedEventId,
+                    tenantId,
+                    legalEntityId = current.LegalEntityId,
+                    reservationId = current.Id,
+                    current.ItemId,
+                    current.WarehouseId,
+                    current.StorageLocationId,
+                    current.LotId,
+                    current.SerialId,
+                    quantity,
+                    consumedQuantity = consumed,
+                    remainingOpenQuantity = remaining,
+                    uom = current.Uom,
+                    demand = new
+                    {
+                        module = current.DemandModule,
+                        documentType = current.DemandType,
+                        documentId = current.DemandId,
+                    },
+                    occurredAt = now,
+                },
+                now,
+                correlationId));
+
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (InventoryErrors.IsUniqueViolation(exception))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            database.ChangeTracker.Clear();
+
+            var replay = await FindConsumptionAsync(tenantId, request.IdempotencyKey, cancellationToken)
+                ?? throw new Rejection(
+                    "INVENTORY_IDEMPOTENCY_KEY_REUSED",
+                    "The idempotency key is already in use.");
+
+            return Replay(replay, request, quantity);
+        }
+
+        if (actorUserId != Guid.Empty)
+        {
+            await InventoryAudit.AppendAsync(
+                services,
+                new AuditEntry(
+                    "consumed",
+                    "Reservation",
+                    current.Id,
+                    current.LegalEntityId,
+                    new { open, consumed = current.ConsumedQuantity, released = current.ReleasedQuantity },
+                    new { consumed = quantity, remainingOpen = remaining }),
+                cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return new ReservationConsumption(current.Id, quantity, remaining);
+    }
+
     internal async Task<int> ReleaseExpiredAsync(Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var expired = await database.Reservations
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ReleasedAt == null && x.ExpiresAt <= now)
+            .Where(x => x.TenantId == tenantId
+                && x.ReleasedAt == null
+                && x.ReleasedQuantity + x.ConsumedQuantity < x.Quantity
+                && x.ExpiresAt <= now)
             .OrderBy(x => x.CreatedAt)
             .Take(500)
             .ToListAsync(cancellationToken);
@@ -248,7 +433,7 @@ public sealed class StockReservations(
 
         foreach (var reservation in expired)
         {
-            var remaining = reservation.Quantity - reservation.ReleasedQuantity;
+            var remaining = OpenQuantity(reservation);
 
             if (remaining <= 0)
             {
@@ -283,12 +468,43 @@ public sealed class StockReservations(
             reservation.SerialId,
             InventoryFormat.Quantity(reservation.Quantity, reservation.Uom),
             InventoryFormat.Quantity(reservation.ReleasedQuantity, reservation.Uom),
-            reservation.ReleasedAt is null ? "active" : "released",
+            InventoryFormat.Quantity(reservation.ConsumedQuantity, reservation.Uom),
+            InventoryFormat.Quantity(OpenQuantity(reservation), reservation.Uom),
+            Status(reservation),
             new DocumentRefView(demandModule, demandType, reservation.DemandId, null, null),
             reservation.ExpiresAt,
             reservation.CreatedAt,
             reservation.Version);
     }
+
+    internal async Task<ReservationEntity?> LockReservationAsync(
+        Guid tenantId,
+        Guid reservationId,
+        CancellationToken cancellationToken)
+    {
+        var rows = await database.Reservations
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM inventory.reservations
+                WHERE tenant_id = {tenantId}
+                  AND id = {reservationId}
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .ToListAsync(cancellationToken);
+
+        return rows.SingleOrDefault();
+    }
+
+    internal Task<ReservationConsumptionRecord?> FindConsumptionAsync(
+        Guid tenantId,
+        string idempotencyKey,
+        CancellationToken cancellationToken) =>
+        database.ReservationConsumptions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey,
+                cancellationToken);
 
     internal async Task<ReservationEntity?> FindByKeyAsync(
         Guid tenantId,
@@ -319,7 +535,7 @@ public sealed class StockReservations(
         var actorUserId = session?.UserId ?? Guid.Empty;
         var correlationId = InventoryRequestContext.CorrelationId(httpContextAccessor);
         var now = DateTimeOffset.UtcNow;
-        var remaining = reservation.Quantity - reservation.ReleasedQuantity;
+        var remaining = OpenQuantity(reservation);
 
         if (quantity <= 0 || quantity > remaining)
         {
@@ -359,8 +575,8 @@ public sealed class StockReservations(
             return;
         }
 
-        var current = await database.Reservations
-            .FirstAsync(x => x.TenantId == reservation.TenantId && x.Id == reservation.Id, cancellationToken);
+        var current = await LockReservationAsync(reservation.TenantId, reservation.Id, cancellationToken)
+            ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No reservation matches the identifier.");
 
         if (current.ReleasedAt is not null)
         {
@@ -368,7 +584,7 @@ public sealed class StockReservations(
             return;
         }
 
-        var remainingNow = current.Quantity - current.ReleasedQuantity;
+        var remainingNow = current.Quantity - current.ReleasedQuantity - current.ConsumedQuantity;
 
         if (quantity > remainingNow)
         {
@@ -394,7 +610,7 @@ public sealed class StockReservations(
                 new Dictionary<string, string> { ["reservationId"] = current.Id.ToString() });
 
         var releasedQuantity = current.ReleasedQuantity + quantity;
-        var fullyReleased = releasedQuantity >= current.Quantity;
+        var fullyReleased = releasedQuantity + current.ConsumedQuantity >= current.Quantity;
 
         var updatedBalance = balance with
         {
@@ -447,7 +663,7 @@ public sealed class StockReservations(
                     "Reservation",
                     current.Id,
                     current.LegalEntityId,
-                    new { reserved = current.Quantity - current.ReleasedQuantity },
+                    new { open = current.Quantity - current.ReleasedQuantity - current.ConsumedQuantity, consumed = current.ConsumedQuantity },
                     new { released = quantity }),
                 cancellationToken);
         }
@@ -455,9 +671,67 @@ public sealed class StockReservations(
 
     private static ReservationContract Result(ReservationEntity reservation) => new(
         reservation.Id,
-        reservation.Quantity - reservation.ReleasedQuantity,
+        OpenQuantity(reservation),
         reservation.Uom,
         reservation.ExpiresAt);
+
+    internal static decimal OpenQuantity(ReservationEntity reservation) =>
+        Valuation.RoundQuantity(
+            reservation.Quantity - reservation.ReleasedQuantity - reservation.ConsumedQuantity);
+
+    internal static string Status(ReservationEntity reservation)
+    {
+        if (reservation.ReleasedAt is not null)
+        {
+            return "released";
+        }
+
+        return reservation.ConsumedQuantity > 0 && OpenQuantity(reservation) <= 0 ? "consumed" : "active";
+    }
+
+    private static ReservationConsumption Replay(
+        ReservationConsumptionRecord stored,
+        ReservationConsumptionRequest request,
+        decimal quantity)
+    {
+        if (stored.ReservationId != request.ReservationId || stored.Quantity != quantity)
+        {
+            throw new Rejection(
+                "INVENTORY_IDEMPOTENCY_KEY_REUSED",
+                "The idempotency key is already bound to a different reservation consumption.",
+                new Dictionary<string, string>
+                {
+                    ["idempotencyKey"] = stored.IdempotencyKey,
+                    ["reservationId"] = stored.ReservationId.ToString(),
+                    ["quantity"] = stored.Quantity.ToString("0.000000"),
+                });
+        }
+
+        return new ReservationConsumption(stored.ReservationId, stored.Quantity, stored.RemainingOpenQuantity);
+    }
+
+    private static decimal ValidateConsumption(ReservationConsumptionRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.IdempotencyKey) || request.IdempotencyKey.Length > 200)
+        {
+            throw new Rejection(
+                "PLATFORM_SETTING_VALUE_INVALID",
+                "An idempotency key is required and may not exceed 200 characters.",
+                new Dictionary<string, string> { ["IdempotencyKey"] = "Required, at most 200 characters." });
+        }
+
+        var quantity = Valuation.RoundQuantity(request.Quantity);
+
+        if (quantity <= 0)
+        {
+            throw new Rejection(
+                "INVENTORY_QUANTITY_INVALID",
+                "A reservation consumption requires a positive quantity.",
+                new Dictionary<string, string> { ["quantity"] = quantity.ToString("0.000000") });
+        }
+
+        return quantity;
+    }
 
     private static void Validate(ReservationRequest request)
     {
@@ -584,7 +858,9 @@ internal static class ReservationsEndpoints
                 row.SerialId,
                 InventoryFormat.Quantity(row.Quantity, row.Uom),
                 InventoryFormat.Quantity(row.ReleasedQuantity, row.Uom),
-                row.ReleasedAt is null ? "active" : "released",
+                InventoryFormat.Quantity(row.ConsumedQuantity, row.Uom),
+                InventoryFormat.Quantity(StockReservations.OpenQuantity(row), row.Uom),
+                StockReservations.Status(row),
                 new DocumentRefView(row.DemandModule, row.DemandType, row.DemandId, null, null),
                 row.ExpiresAt,
                 row.CreatedAt,
@@ -622,7 +898,7 @@ internal static class ReservationsEndpoints
             return Results.Ok(await reservations.ViewAsync(reservationId, cancellationToken));
         }
 
-        var remaining = reservation.Quantity - reservation.ReleasedQuantity;
+        var remaining = StockReservations.OpenQuantity(reservation);
         var requested = body.Quantity is null
             ? remaining
             : InventoryFormat.ParseQuantity(body.Quantity, "quantity").Value;
@@ -637,6 +913,35 @@ internal static class ReservationsEndpoints
         http.Response.Headers.ETag = current.Version.ToString();
 
         return Results.Ok(await reservations.ViewAsync(reservationId, cancellationToken));
+    }
+
+    internal static async Task<IResult> Consume(
+        Guid reservationId,
+        StockReservations reservations,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        ConsumeReservationRequest body,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(InventoryPermissions.ReservationManage);
+
+        if (string.IsNullOrWhiteSpace(body.Quantity)
+            || !decimal.TryParse(body.Quantity, NumberStyles.Number, CultureInfo.InvariantCulture, out var quantity))
+        {
+            throw new Rejection(
+                "INVENTORY_QUANTITY_INVALID",
+                "A decimal quantity is required.",
+                new Dictionary<string, string> { ["quantity"] = "A decimal quantity is required." });
+        }
+
+        return Results.Ok(
+            await reservations.Consume(
+                new ReservationConsumptionRequest(
+                    InventoryRequest.IdempotencyKey(request),
+                    reservationId,
+                    quantity),
+                cancellationToken));
     }
 }
 
@@ -662,7 +967,9 @@ public sealed class ReservationExpiryService(
 
                 var tenants = await database.Reservations
                     .AsNoTracking()
-                    .Where(x => x.ReleasedAt == null && x.ExpiresAt <= now)
+                    .Where(x => x.ReleasedAt == null
+                        && x.ReleasedQuantity + x.ConsumedQuantity < x.Quantity
+                        && x.ExpiresAt <= now)
                     .Select(x => x.TenantId)
                     .Distinct()
                     .ToListAsync(stoppingToken);

@@ -1,0 +1,1123 @@
+@page "/accounting"
+@using System.Globalization
+@inject ApiClient Api
+@inject SessionStore Session
+
+<PageTitle>Accounting · ManufacturingWorks</PageTitle>
+
+<h1>Accounting</h1>
+<p class="muted">Chart of accounts, posting rules, fiscal periods, and manual journals for one legal entity.</p>
+
+@if (_loading)
+{
+    <p role="status" class="muted">Loading accounting…</p>
+}
+else
+{
+    <div class="feedback-stack">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="alert-success" role="status">@_success</div>
+        }
+    </div>
+
+    <section class="card">
+        <h2>Scope</h2>
+        <div class="filter-row">
+            <div class="field">
+                <label class="label" for="accounting-entity">Legal entity</label>
+                <select id="accounting-entity" class="input" @bind="_entityId" @bind:after="EntityChangedAsync">
+                    <option value="">Choose a legal entity</option>
+                    @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                    {
+                        <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                    }
+                </select>
+            </div>
+        </div>
+
+        @if (_entityId is null)
+        {
+            <p class="muted">Choose a legal entity to load accounting data.</p>
+        }
+    </section>
+
+    @if (_entityId is not null)
+    {
+        <section class="card">
+            <div class="card-heading">
+                <h2>Chart of accounts</h2>
+                <span class="badge">@_accounts.Count</span>
+            </div>
+
+            @if (_accounts.Count == 0)
+            {
+                <p class="muted">No account exists for this legal entity.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Code</th>
+                                <th scope="col">Name</th>
+                                <th scope="col">Type</th>
+                                <th scope="col">Normal balance</th>
+                                <th scope="col">Control role</th>
+                                <th scope="col">Active</th>
+                                <th scope="col">Version</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var account in _accounts)
+                            {
+                                <tr @key="account.Id">
+                                    <td class="mono">@account.Code</td>
+                                    <td>@account.Name</td>
+                                    <td>@Display.Label(account.Type)</td>
+                                    <td>@Display.Label(account.NormalBalance)</td>
+                                    <td>@Display.Label(account.ControlRole ?? "none")</td>
+                                    <td><span class="badge @(account.Active ? "badge-ok" : "badge-muted")">@(account.Active ? "active" : "inactive")</span></td>
+                                    <td>@account.Version</td>
+                                    <td class="actions">
+                                        @if (_canAccountManage)
+                                        {
+                                            @if (account.Active)
+                                            {
+                                                <ConfirmAction Label="Deactivate"
+                                                               Prompt="Deactivate this account?"
+                                                               Disabled="@_busy"
+                                                               OnConfirm="@(() => ToggleAccountAsync(account))" />
+                                            }
+                                            else
+                                            {
+                                                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => ToggleAccountAsync(account)" disabled="@_busy">Activate</button>
+                                            }
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (_canAccountManage)
+            {
+                <h3>Create an account</h3>
+                <form class="form-grid" @onsubmit="CreateAccountAsync" @onsubmit:preventDefault>
+                    <div class="field">
+                        <label class="label" for="account-code">Code</label>
+                        <input id="account-code" class="input" @bind="_newAccountCode" maxlength="32" required />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="account-name">Name</label>
+                        <input id="account-name" class="input" @bind="_newAccountName" maxlength="128" required />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="account-type">Type</label>
+                        <select id="account-type" class="input" @bind="_newAccountType">
+                            <option value="asset">Asset</option>
+                            <option value="liability">Liability</option>
+                            <option value="equity">Equity</option>
+                            <option value="revenue">Revenue</option>
+                            <option value="expense">Expense</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="account-balance">Normal balance</label>
+                        <select id="account-balance" class="input" @bind="_newAccountBalance">
+                            <option value="debit">Debit</option>
+                            <option value="credit">Credit</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="account-control">Control role</label>
+                        <select id="account-control" class="input" @bind="_newAccountControlRole">
+                            <option value="">No control role</option>
+                            <option value="inventory">Inventory</option>
+                            <option value="wip">WIP</option>
+                            <option value="production_variance">Production variance</option>
+                            <option value="ap">Accounts payable</option>
+                            <option value="ar">Accounts receivable</option>
+                            <option value="tax">Tax</option>
+                        </select>
+                    </div>
+                    <div class="field form-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Create account")
+                        </button>
+                    </div>
+                </form>
+            }
+        </section>
+
+        <section class="card">
+            <div class="card-heading">
+                <h2>Posting rules</h2>
+                <span class="badge">@_postingRules.Count</span>
+            </div>
+
+            @if (_postingRules.Count == 0)
+            {
+                <p class="muted">No posting rule exists for this legal entity.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Source event</th>
+                                <th scope="col">Active version</th>
+                                <th scope="col">Rule version</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var rule in _postingRules)
+                            {
+                                <tr @key="rule.Id">
+                                    <td class="mono">@rule.SourceEventType</td>
+                                    <td>@rule.ActiveVersion</td>
+                                    <td>@rule.Version</td>
+                                    <td class="actions">
+                                        @if (_canAccountManage)
+                                        {
+                                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => SelectRule(rule)" disabled="@_busy">
+                                                @(_selectedRule?.Id == rule.Id ? "Selected" : "New version")
+                                            </button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (_selectedRule is { } selectedRule && _canAccountManage)
+            {
+                <h3>New version · @selectedRule.SourceEventType</h3>
+                <form class="form-grid" @onsubmit="CreateRuleVersionAsync" @onsubmit:preventDefault>
+                    <div class="field">
+                        <label class="label" for="rule-debit">Debit account code</label>
+                        <select id="rule-debit" class="input" @bind="_ruleDebitCode" required>
+                            <option value="">Choose an account</option>
+                            @foreach (var account in ActiveAccounts)
+                            {
+                                <option value="@account.Code">@account.Code · @account.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="rule-credit">Credit account code</label>
+                        <select id="rule-credit" class="input" @bind="_ruleCreditCode" required>
+                            <option value="">Choose an account</option>
+                            @foreach (var account in ActiveAccounts)
+                            {
+                                <option value="@account.Code">@account.Code · @account.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="rule-control">Control account code</label>
+                        <select id="rule-control" class="input" @bind="_ruleControlCode">
+                            <option value="">No control account</option>
+                            @foreach (var account in ActiveAccounts)
+                            {
+                                <option value="@account.Code">@account.Code · @account.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field form-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Activate version")
+                        </button>
+                        <button type="button" class="btn btn-secondary" @onclick="() => _selectedRule = null" disabled="@_busy">Cancel</button>
+                    </div>
+                </form>
+            }
+
+            @if (_canAccountManage)
+            {
+                <h3>Create a posting rule</h3>
+                <form class="form-grid" @onsubmit="CreatePostingRuleAsync" @onsubmit:preventDefault>
+                    <div class="field">
+                        <label class="label" for="posting-rule-event">Source event type</label>
+                        <input id="posting-rule-event" class="input mono" @bind="_newPostingEvent" maxlength="64" required />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="posting-rule-debit">Debit account code</label>
+                        <select id="posting-rule-debit" class="input" @bind="_newPostingDebit" required>
+                            <option value="">Choose an account</option>
+                            @foreach (var account in ActiveAccounts)
+                            {
+                                <option value="@account.Code">@account.Code · @account.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="posting-rule-credit">Credit account code</label>
+                        <select id="posting-rule-credit" class="input" @bind="_newPostingCredit" required>
+                            <option value="">Choose an account</option>
+                            @foreach (var account in ActiveAccounts)
+                            {
+                                <option value="@account.Code">@account.Code · @account.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="posting-rule-control">Control account code</label>
+                        <select id="posting-rule-control" class="input" @bind="_newPostingControl">
+                            <option value="">No control account</option>
+                            @foreach (var account in ActiveAccounts)
+                            {
+                                <option value="@account.Code">@account.Code · @account.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field form-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Create posting rule")
+                        </button>
+                    </div>
+                </form>
+            }
+        </section>
+
+        <section class="card">
+            <div class="card-heading">
+                <h2>Fiscal periods</h2>
+                <span class="badge">@_periods.Count</span>
+            </div>
+
+            @if (_periods.Count == 0)
+            {
+                <p class="muted">No fiscal period exists for this legal entity.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Period</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Closed by</th>
+                                <th scope="col">Closed at</th>
+                                <th scope="col">Version</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var period in _periods)
+                            {
+                                <tr @key="period.Id">
+                                    <td class="mono">@period.PeriodMonth</td>
+                                    <td><span class="badge @(period.Status == "open" ? "badge-ok" : "badge-muted")">@period.Status</span></td>
+                                    <td class="mono">@ShortId(period.ClosedBy)</td>
+                                    <td>@Display.Timestamp(period.ClosedAt)</td>
+                                    <td>@period.Version</td>
+                                    <td class="actions">
+                                        @if (_canJournalPost && period.Status == "open")
+                                        {
+                                            <ConfirmAction Label="Close"
+                                                           Prompt="Close this fiscal period?"
+                                                           ConfirmLabel="Close"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => TogglePeriodAsync(period))" />
+                                        }
+                                        else if (_canJournalPost && period.Status == "closed")
+                                        {
+                                            <ConfirmAction Label="Reopen"
+                                                           Prompt="Reopen this fiscal period?"
+                                                           ConfirmLabel="Reopen"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => TogglePeriodAsync(period))" />
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            @if (_canJournalPost)
+            {
+                <h3>Open a fiscal period</h3>
+                <form class="form-grid" @onsubmit="CreatePeriodAsync" @onsubmit:preventDefault>
+                    <div class="field">
+                        <label class="label" for="period-month">Period month</label>
+                        <input id="period-month" class="input" @bind="_newPeriodMonth" placeholder="2026-01" pattern="[0-9]{4}-(0[1-9]|1[0-2])" required />
+                    </div>
+                    <div class="field form-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Open period")
+                        </button>
+                    </div>
+                </form>
+            }
+        </section>
+
+        <section class="card">
+            <div class="card-heading">
+                <h2>Journal entries</h2>
+                <span class="badge">@_journals.Count</span>
+            </div>
+
+            @if (_journals.Count == 0)
+            {
+                <p class="muted">No journal entry exists for this legal entity.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Number</th>
+                                <th scope="col">Entry date</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Source</th>
+                                <th scope="col">Debit</th>
+                                <th scope="col">Credit</th>
+                                <th scope="col">Version</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in _journals)
+                            {
+                                <tr @key="entry.Id">
+                                    <td class="mono">@entry.DocumentNumber</td>
+                                    <td>@entry.EntryDate.ToString("yyyy-MM-dd")</td>
+                                    <td><span class="badge @(entry.Status == "posted" ? "badge-ok" : entry.Status == "reversed" ? "badge-warn" : "badge-muted")">@Display.Label(entry.Status)</span></td>
+                                    <td class="small">@Display.Label(entry.Source.Module) / @Display.Label(entry.Source.DocumentType)</td>
+                                    <td>@Display.Money(entry.TotalDebit)</td>
+                                    <td>@Display.Money(entry.TotalCredit)</td>
+                                    <td>@entry.Version</td>
+                                    <td class="actions">
+                                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => SelectJournal(entry)" disabled="@_busy">Lines</button>
+                                        @if (entry.Status == "draft" && _canJournalPost)
+                                        {
+                                            <ConfirmAction Label="Post"
+                                                           Prompt="Post this journal entry?"
+                                                           ConfirmLabel="Post"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => PostJournalAsync(entry))" />
+                                        }
+                                        @if (entry.Status == "posted" && _canJournalPost)
+                                        {
+                                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => StartReversal(entry)" disabled="@_busy">Reverse</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (_selectedJournal is { } selectedJournal)
+            {
+                <h3>@selectedJournal.DocumentNumber · lines</h3>
+                <p class="muted small">
+                    @selectedJournal.Currency · @Display.Text(selectedJournal.Reason) ·
+                    posted @Display.Timestamp(selectedJournal.PostedAt) ·
+                    reversal of @ShortId(selectedJournal.ReversesEntryId)
+                </p>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Account</th>
+                                <th scope="col">Description</th>
+                                <th scope="col">Debit</th>
+                                <th scope="col">Credit</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in selectedJournal.Lines)
+                            {
+                                <tr>
+                                    <td class="mono">@line.AccountCode</td>
+                                    <td>@Display.Text(line.Description)</td>
+                                    <td>@Display.Money(line.Debit)</td>
+                                    <td>@Display.Money(line.Credit)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (_reversalJournal is { } reversalJournal && _canJournalPost)
+            {
+                <h3>Reverse @reversalJournal.DocumentNumber</h3>
+                <form class="form-grid" @onsubmit="ReverseJournalAsync" @onsubmit:preventDefault>
+                    <div class="field">
+                        <label class="label" for="reversal-date">Reversal date</label>
+                        <input id="reversal-date" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_reversalDate" required />
+                    </div>
+                    <div class="field field-wide">
+                        <label class="label" for="reversal-reason">Reason</label>
+                        <input id="reversal-reason" class="input" @bind="_reversalReason" maxlength="512" required />
+                    </div>
+                    <div class="field form-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Reverse entry")
+                        </button>
+                        <button type="button" class="btn btn-secondary" @onclick="CancelReversal" disabled="@_busy">Cancel</button>
+                    </div>
+                </form>
+            }
+
+            @if (_canJournalManage)
+            {
+                <h3>Create a manual journal</h3>
+                <form @onsubmit="CreateJournalAsync" @onsubmit:preventDefault>
+                    <div class="filter-row">
+                        <div class="field">
+                            <label class="label" for="journal-date">Entry date</label>
+                            <input id="journal-date" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_journalDate" required />
+                        </div>
+                        <div class="field">
+                            <label class="label" for="journal-currency">Currency</label>
+                            <input id="journal-currency" class="input" @bind="_journalCurrency" maxlength="3" required />
+                        </div>
+                        <div class="field field-wide">
+                            <label class="label" for="journal-reason">Reason</label>
+                            <input id="journal-reason" class="input" @bind="_journalReason" maxlength="512" required />
+                        </div>
+                    </div>
+
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Account</th>
+                                    <th scope="col">Description</th>
+                                    <th scope="col">Debit</th>
+                                    <th scope="col">Credit</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var index = 0; index < _journalDraftLines.Count; index++)
+                                {
+                                    var line = _journalDraftLines[index];
+                                    <tr @key="line">
+                                        <td>
+                                            <select class="input" @bind="line.AccountCode" aria-label="@($"Journal line {index + 1} account")">
+                                                <option value="">Choose an account</option>
+                                                @foreach (var account in ActiveAccounts)
+                                                {
+                                                    <option value="@account.Code">@account.Code · @account.Name</option>
+                                                }
+                                            </select>
+                                        </td>
+                                        <td><input class="input" @bind="line.Description" maxlength="256" aria-label="@($"Journal line {index + 1} description")" /></td>
+                                        <td><input class="input" @bind="line.Debit" inputmode="decimal" placeholder="0.0000" aria-label="@($"Journal line {index + 1} debit")" /></td>
+                                        <td><input class="input" @bind="line.Credit" inputmode="decimal" placeholder="0.0000" aria-label="@($"Journal line {index + 1} credit")" /></td>
+                                        <td class="actions">
+                                            <button type="button" class="btn btn-danger btn-sm" @onclick="() => RemoveJournalLine(line)" disabled="@(_journalDraftLines.Count <= 2)">Remove</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-secondary" @onclick="AddJournalLine">Add line</button>
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Create draft journal")
+                        </button>
+                    </div>
+                </form>
+            }
+        </section>
+    }
+}
+
+@code {
+    private bool _loading = true;
+    private bool _busy;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
+
+    private List<LegalEntity> _entities = [];
+    private Guid? _entityId;
+
+    private List<Account> _accounts = [];
+    private List<PostingRule> _postingRules = [];
+    private List<FiscalPeriod> _periods = [];
+    private List<JournalEntry> _journals = [];
+
+    private PostingRule? _selectedRule;
+    private JournalEntry? _selectedJournal;
+    private JournalEntry? _reversalJournal;
+
+    private string _newAccountCode = "";
+    private string _newAccountName = "";
+    private string _newAccountType = "asset";
+    private string _newAccountBalance = "debit";
+    private string _newAccountControlRole = "";
+
+    private string _newPostingEvent = "";
+    private string _newPostingDebit = "";
+    private string _newPostingCredit = "";
+    private string _newPostingControl = "";
+
+    private string _ruleDebitCode = "";
+    private string _ruleCreditCode = "";
+    private string _ruleControlCode = "";
+
+    private string _journalDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _journalCurrency = "";
+    private string _journalReason = "";
+    private List<JournalLineDraft> _journalDraftLines = [new(), new()];
+    private string? _journalKey;
+
+    private string _reversalDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _reversalReason = "";
+    private string? _reversalKey;
+
+    private string _newPeriodMonth = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM");
+
+    private bool _canAccountManage => Session.HasPermission("accounting.account.manage");
+    private bool _canJournalManage => Session.HasPermission("accounting.journal.manage");
+    private bool _canJournalPost => Session.HasPermission("accounting.journal.post");
+
+    private IEnumerable<Account> ActiveAccounts =>
+        _accounts.Where(x => x.Active).OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            return;
+        }
+
+        var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
+
+        if (!entities.Ok || entities.Value is null)
+        {
+            _pageProblem = entities.Problem;
+            _loading = false;
+            return;
+        }
+
+        _entities = entities.Value;
+
+        if (_entities.Count > 0)
+        {
+            _entityId = _entities[0].Id;
+            _journalCurrency = _entities[0].BaseCurrency;
+            await LoadEntityAsync();
+        }
+
+        _loading = false;
+    }
+
+    private async Task EntityChangedAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+        _selectedRule = null;
+        _selectedJournal = null;
+        _reversalJournal = null;
+
+        var entity = _entities.FirstOrDefault(x => x.Id == _entityId);
+        _journalCurrency = entity?.BaseCurrency ?? "";
+        await LoadEntityAsync();
+    }
+
+    private async Task LoadEntityAsync()
+    {
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        _pageProblem = null;
+
+        var accounts = await Api.GetAllAsync<Account>($"accounts?legalEntityId={entityId}");
+        var rules = await Api.GetAllAsync<PostingRule>($"posting-rules?legalEntityId={entityId}");
+        var periods = await Api.GetAllAsync<FiscalPeriod>($"fiscal-periods?legalEntityId={entityId}");
+        var journals = await Api.GetAllAsync<JournalEntry>($"journal-entries?legalEntityId={entityId}");
+
+        if (!accounts.Ok || accounts.Value is null)
+        {
+            _pageProblem = accounts.Problem;
+            return;
+        }
+
+        if (!rules.Ok || rules.Value is null)
+        {
+            _pageProblem = rules.Problem;
+            return;
+        }
+
+        if (!periods.Ok || periods.Value is null)
+        {
+            _pageProblem = periods.Problem;
+            return;
+        }
+
+        if (!journals.Ok || journals.Value is null)
+        {
+            _pageProblem = journals.Problem;
+            return;
+        }
+
+        _accounts = accounts.Value.OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+        _postingRules = rules.Value.OrderBy(x => x.SourceEventType, StringComparer.Ordinal).ToList();
+        _periods = periods.Value.OrderByDescending(x => x.PeriodMonth, StringComparer.Ordinal).ToList();
+        _journals = journals.Value;
+    }
+
+    private void SelectRule(PostingRule rule)
+    {
+        _selectedRule = _selectedRule?.Id == rule.Id ? null : rule;
+        _ruleDebitCode = "";
+        _ruleCreditCode = "";
+        _ruleControlCode = "";
+    }
+
+    private void SelectJournal(JournalEntry entry) =>
+        _selectedJournal = _selectedJournal?.Id == entry.Id ? null : entry;
+
+    private async Task CreateAccountAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<Account>(
+            "accounts",
+            new
+            {
+                code = _newAccountCode.Trim(),
+                name = _newAccountName.Trim(),
+                legalEntityId = entityId,
+                type = _newAccountType,
+                normalBalance = _newAccountBalance,
+                controlRole = NullIfEmpty(_newAccountControlRole),
+            },
+            idempotencyKey: NewKey("account"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Account {result.Value.Code} created.";
+        _newAccountCode = "";
+        _newAccountName = "";
+        _newAccountControlRole = "";
+        await LoadEntityAsync();
+    }
+
+    private async Task ToggleAccountAsync(Account account)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PatchAsync<Account>(
+            $"accounts/{account.Id}",
+            new { active = !account.Active },
+            account.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Account {result.Value.Code} {(result.Value.Active ? "activated" : "deactivated")}.";
+        await LoadEntityAsync();
+    }
+
+    private async Task CreatePostingRuleAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<PostingRule>(
+            "posting-rules",
+            new
+            {
+                legalEntityId = entityId,
+                sourceEventType = _newPostingEvent.Trim(),
+                debitAccountCode = _newPostingDebit.Trim(),
+                creditAccountCode = _newPostingCredit.Trim(),
+                controlAccountCode = NullIfEmpty(_newPostingControl),
+            },
+            idempotencyKey: NewKey("posting_rule"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Posting rule for {result.Value.SourceEventType} created at version {result.Value.ActiveVersion}.";
+        _newPostingEvent = "";
+        _newPostingDebit = "";
+        _newPostingCredit = "";
+        _newPostingControl = "";
+        await LoadEntityAsync();
+    }
+
+    private async Task CreateRuleVersionAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selectedRule is not { } rule)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<PostingRuleVersion>(
+            $"posting-rules/{rule.Id}/versions",
+            new
+            {
+                debitAccountCode = _ruleDebitCode.Trim(),
+                creditAccountCode = _ruleCreditCode.Trim(),
+                controlAccountCode = NullIfEmpty(_ruleControlCode),
+            },
+            idempotencyKey: NewKey("posting_rule_version"),
+            ifMatch: rule.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Posting rule {result.Value.SourceEventType} version {result.Value.Version} activated.";
+        _selectedRule = null;
+        await LoadEntityAsync();
+    }
+
+    private async Task CreatePeriodAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        if (_newPeriodMonth.Length != 7 || _newPeriodMonth[4] != '-')
+        {
+            _actionProblem = Missing("periodMonth", "Enter the period month as yyyy-MM.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<FiscalPeriod>(
+            "fiscal-periods",
+            new { legalEntityId = entityId, periodMonth = _newPeriodMonth },
+            idempotencyKey: NewKey("fiscal_period_open"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Fiscal period {result.Value.PeriodMonth} opened.";
+        await LoadEntityAsync();
+    }
+
+    private async Task TogglePeriodAsync(FiscalPeriod period)
+    {
+        _actionProblem = null;
+        _success = null;
+
+        var action = period.Status == "open" ? "close" : "reopen";
+        _busy = true;
+
+        var result = await Api.PostAsync<FiscalPeriod>(
+            $"fiscal-periods/{period.Id}/{action}",
+            idempotencyKey: NewKey($"fiscal_period_{action}"),
+            ifMatch: period.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Fiscal period {result.Value.PeriodMonth} {result.Value.Status}.";
+        await LoadEntityAsync();
+    }
+
+    private void AddJournalLine() => _journalDraftLines.Add(new JournalLineDraft());
+
+    private void RemoveJournalLine(JournalLineDraft line)
+    {
+        if (line is null)
+        {
+            return;
+        }
+
+        _journalDraftLines.Remove(line);
+    }
+
+    private async Task CreateJournalAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        if (_journalDraftLines.Count < 2)
+        {
+            _actionProblem = Missing("lines", "A journal entry requires at least two lines.");
+            return;
+        }
+
+        if (!DateOnly.TryParse(_journalDate, CultureInfo.InvariantCulture, out _))
+        {
+            _actionProblem = Missing("entryDate", "Enter the entry date as yyyy-MM-dd.");
+            return;
+        }
+
+        var currency = _journalCurrency.Trim().ToUpperInvariant();
+
+        if (currency.Length != 3)
+        {
+            _actionProblem = Missing("currency", "Enter a three-letter currency code.");
+            return;
+        }
+
+        var lines = new List<object>();
+        decimal totalDebit = 0;
+        decimal totalCredit = 0;
+
+        foreach (var draft in _journalDraftLines)
+        {
+            if (string.IsNullOrWhiteSpace(draft.AccountCode))
+            {
+                _actionProblem = Missing("lines.accountCode", "Choose an account on every line.");
+                return;
+            }
+
+            var hasDebit = TryAmount(draft.Debit, out var debit);
+            var hasCredit = TryAmount(draft.Credit, out var credit);
+
+            if (hasDebit == hasCredit)
+            {
+                _actionProblem = Missing("lines.amount", "Enter exactly one of debit or credit on every line.");
+                return;
+            }
+
+            totalDebit += hasDebit ? decimal.Parse(debit, CultureInfo.InvariantCulture) : 0;
+            totalCredit += hasCredit ? decimal.Parse(credit, CultureInfo.InvariantCulture) : 0;
+
+            lines.Add(new
+            {
+                accountCode = draft.AccountCode.Trim(),
+                debit = new { amount = hasDebit ? debit : "0.0000", currency },
+                credit = new { amount = hasCredit ? credit : "0.0000", currency },
+                dimensions = new Dictionary<string, string>(),
+                description = NullIfEmpty(draft.Description),
+            });
+        }
+
+        if (totalDebit != totalCredit)
+        {
+            _actionProblem = Missing("lines", "Total debit must equal total credit.");
+            return;
+        }
+
+        _busy = true;
+        _journalKey ??= NewKey("journal_entry");
+
+        var result = await Api.PostAsync<JournalEntry>(
+            "journal-entries",
+            new
+            {
+                legalEntityId = entityId,
+                entryDate = _journalDate,
+                currency,
+                reason = _journalReason.Trim(),
+                lines,
+            },
+            idempotencyKey: _journalKey);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Journal {result.Value.DocumentNumber} created as a draft.";
+        _journalKey = null;
+        _journalReason = "";
+        _journalDraftLines = [new(), new()];
+        await LoadEntityAsync();
+        _selectedJournal = _journals.FirstOrDefault(x => x.Id == result.Value.Id);
+    }
+
+    private async Task PostJournalAsync(JournalEntry entry)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<JournalEntry>(
+            $"journal-entries/{entry.Id}/post",
+            idempotencyKey: NewKey("journal_post"),
+            ifMatch: entry.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Journal {result.Value.DocumentNumber} posted.";
+        await LoadEntityAsync();
+        _selectedJournal = _journals.FirstOrDefault(x => x.Id == entry.Id);
+    }
+
+    private void StartReversal(JournalEntry entry)
+    {
+        _reversalJournal = entry;
+        _selectedJournal = entry;
+        _reversalDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+        _reversalReason = "";
+    }
+
+    private void CancelReversal() => _reversalJournal = null;
+
+    private async Task ReverseJournalAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_reversalJournal is not { } entry)
+        {
+            return;
+        }
+
+        if (!DateOnly.TryParse(_reversalDate, CultureInfo.InvariantCulture, out _))
+        {
+            _actionProblem = Missing("reversalDate", "Enter the reversal date as yyyy-MM-dd.");
+            return;
+        }
+
+        _busy = true;
+        _reversalKey ??= NewKey("journal_reverse");
+
+        var result = await Api.PostAsync<JournalEntry>(
+            $"journal-entries/{entry.Id}/reverse",
+            new { reversalDate = _reversalDate, reason = _reversalReason.Trim() },
+            idempotencyKey: _reversalKey,
+            ifMatch: entry.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Reversal {result.Value.DocumentNumber} posted.";
+        _reversalKey = null;
+        _reversalJournal = null;
+        await LoadEntityAsync();
+        _selectedJournal = _journals.FirstOrDefault(x => x.Id == result.Value.Id);
+    }
+
+    private static string ShortId(Guid? id) =>
+        id is null ? "None" : id.Value.ToString()[..8];
+
+    private static string? NullIfEmpty(string value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string NewKey(string kind) =>
+        $"web:{kind}:{Guid.NewGuid():N}:1";
+
+    private static bool TryAmount(string raw, out string formatted)
+    {
+        formatted = "";
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        if (!decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || value <= 0)
+        {
+            return false;
+        }
+
+        formatted = value.ToString("0.0000", CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    private static ApiProblem Missing(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+
+    private sealed class JournalLineDraft
+    {
+        public string AccountCode { get; set; } = "";
+
+        public string Description { get; set; } = "";
+
+        public string Debit { get; set; } = "";
+
+        public string Credit { get; set; } = "";
+    }
+}

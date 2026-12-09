@@ -214,6 +214,10 @@ internal static class ProvisionTenant
             ("Accounting", "customer_invoice", "CI", true),
             ("Accounting", "payment", "PAY", true),
             ("Accounting", "receipt", "RCP", true),
+            ("Quality", "inspection_plan", "QLP", false),
+            ("Quality", "inspection", "QIN", false),
+            ("Quality", "nonconformance", "QNC", false),
+            ("Quality", "corrective_action", "QCA", false),
         ];
 
         foreach (var (module, documentType, prefix, financial) in types)

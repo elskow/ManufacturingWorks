@@ -1,0 +1,316 @@
+namespace ManufacturingWorks.Reporting;
+
+internal sealed record QuantityValue(string Value, string Uom);
+
+internal sealed record MoneyValue(string Amount, string Currency);
+
+internal sealed record InventoryBalanceRow(
+    Guid LegalEntityId,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    Guid WarehouseId,
+    string WarehouseCode,
+    string WarehouseName,
+    Guid StorageLocationId,
+    string StorageLocationCode,
+    string StorageLocationName,
+    Guid? LotId,
+    string? LotCode,
+    Guid? SerialId,
+    string StockStatus,
+    QuantityValue OnHand,
+    MoneyValue UnitCost,
+    MoneyValue Value);
+
+internal sealed record StockStatusTotal(
+    string Status,
+    int RowCount,
+    QuantityValue Quantity,
+    MoneyValue Value);
+
+internal sealed record InventoryBalanceReport(
+    ReportEnvelope Envelope,
+    IReadOnlyList<InventoryBalanceRow> Rows,
+    IReadOnlyList<StockStatusTotal> TotalsByStatus,
+    MoneyValue TotalValue);
+
+internal sealed record InventoryMovementRow(
+    Guid MovementId,
+    Guid LegalEntityId,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    Guid WarehouseId,
+    string WarehouseCode,
+    string WarehouseName,
+    Guid StorageLocationId,
+    string StorageLocationCode,
+    string StorageLocationName,
+    Guid? LotId,
+    string? LotCode,
+    Guid? SerialId,
+    string StockStatus,
+    string MovementType,
+    string SourceModule,
+    string SourceType,
+    Guid SourceId,
+    string DocumentNumber,
+    QuantityValue Quantity,
+    MoneyValue Value,
+    QuantityValue RunningBalance,
+    DateTimeOffset PostedAt);
+
+internal sealed record InventoryMovementReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<InventoryMovementRow> Rows);
+
+internal sealed record StockAgingRow(
+    Guid LegalEntityId,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    Guid WarehouseId,
+    string WarehouseCode,
+    string WarehouseName,
+    Guid StorageLocationId,
+    string StorageLocationCode,
+    string StorageLocationName,
+    Guid? LotId,
+    string? LotCode,
+    Guid? SerialId,
+    string StockStatus,
+    QuantityValue Quantity,
+    MoneyValue Value,
+    DateOnly? LastReceiptDate,
+    int DaysSinceReceipt,
+    string Bucket);
+
+internal sealed record StockAgingBucket(
+    string Bucket,
+    int StockKeyCount,
+    QuantityValue Quantity,
+    MoneyValue Value);
+
+internal sealed record StockAgingReconciliation(
+    MoneyValue ValuationTotal,
+    MoneyValue ControlBalance,
+    MoneyValue Difference,
+    bool Reconciled,
+    string? Code,
+    string Source);
+
+internal sealed record StockAgingReport(
+    ReportEnvelope Envelope,
+    DateOnly AsOf,
+    IReadOnlyList<StockAgingRow> Rows,
+    IReadOnlyList<StockAgingBucket> Buckets,
+    StockAgingReconciliation Reconciliation);
+
+internal sealed record LotGenealogyLot(
+    Guid LotId,
+    string Code,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ExpiresAt);
+
+internal sealed record LotGenealogyLink(
+    string Direction,
+    int Depth,
+    Guid LotId,
+    string LotCode,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    QuantityValue Quantity,
+    string SourceModule,
+    string SourceType,
+    Guid SourceId,
+    Guid? ProductionOrderId,
+    DateTimeOffset CreatedAt);
+
+internal sealed record LotGenealogyReport(
+    ReportEnvelope Envelope,
+    LotGenealogyLot Lot,
+    IReadOnlyList<LotGenealogyLink> Parents,
+    IReadOnlyList<LotGenealogyLink> Children,
+    bool Truncated,
+    int MaxDepthReached);
+
+internal sealed record ProcurementSpendRow(
+    Guid SupplierId,
+    string SupplierCode,
+    string SupplierName,
+    string Currency,
+    MoneyValue OrderedValue,
+    MoneyValue ReceivedValue);
+
+internal sealed record ProcurementSpendReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<ProcurementSpendRow> Rows);
+
+internal sealed record SupplierPerformanceRow(
+    Guid SupplierId,
+    string SupplierCode,
+    string SupplierName,
+    int ReceiptCount,
+    int OnTimeCount,
+    decimal? OnTimePercentage,
+    decimal? AverageDaysLate,
+    string? Reason);
+
+internal sealed record SupplierPerformanceReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<SupplierPerformanceRow> Rows);
+
+internal sealed record SalesFulfillmentRow(
+    Guid LegalEntityId,
+    Guid SalesOrderId,
+    string SalesOrderNumber,
+    Guid SalesOrderLineId,
+    int LineNumber,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Status,
+    QuantityValue Ordered,
+    QuantityValue Reserved,
+    QuantityValue Delivered,
+    QuantityValue Invoiced,
+    int? LeadTimeDays);
+
+internal sealed record SalesFulfillmentReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<SalesFulfillmentRow> Rows);
+
+internal sealed record OutstandingInvoiceRow(
+    Guid LegalEntityId,
+    Guid CustomerInvoiceId,
+    Guid CustomerId,
+    string CustomerCode,
+    string CustomerName,
+    string DocumentNumber,
+    DateOnly InvoiceDate,
+    DateOnly DueDate,
+    string Currency,
+    string Status,
+    int DaysOverdue,
+    MoneyValue GrossAmount,
+    MoneyValue OpenAmount);
+
+internal sealed record OutstandingInvoiceReport(
+    ReportEnvelope Envelope,
+    DateOnly AsOf,
+    IReadOnlyList<OutstandingInvoiceRow> Rows);
+
+internal sealed record ProductionOutputRow(
+    Guid LegalEntityId,
+    Guid ProductionOrderId,
+    string OrderNumber,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Status,
+    QuantityValue PlannedQuantity,
+    QuantityValue OutputQuantity,
+    QuantityValue ScrapQuantity,
+    decimal? YieldPercentage,
+    DateOnly PlannedStart,
+    DateOnly PlannedFinish,
+    DateTimeOffset? CompletedAt);
+
+internal sealed record ProductionOutputReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<ProductionOutputRow> Rows);
+
+internal sealed record ProductionVarianceMaterialRow(
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    QuantityValue PlannedQuantity,
+    QuantityValue ConsumedQuantity,
+    QuantityValue Variance);
+
+internal sealed record ProductionVarianceRow(
+    Guid LegalEntityId,
+    Guid ProductionOrderId,
+    string OrderNumber,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Status,
+    string MaterialUom,
+    QuantityValue PlannedMaterialQuantity,
+    QuantityValue ConsumedMaterialQuantity,
+    QuantityValue MaterialVariance,
+    QuantityValue PlannedOutputQuantity,
+    QuantityValue ReportedOutputQuantity,
+    QuantityValue OutputVariance,
+    QuantityValue ScrapQuantity,
+    IReadOnlyList<ProductionVarianceMaterialRow> Materials);
+
+internal sealed record ProductionVarianceReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<ProductionVarianceRow> Rows);
+
+internal sealed record GroupSummaryRow(
+    Guid LegalEntityId,
+    string LegalEntityCode,
+    string LegalEntityName,
+    string Currency,
+    int ActiveItemCount,
+    int OpenPurchaseOrderCount,
+    int OpenSalesOrderCount,
+    int ProductionOrdersInProgress,
+    MoneyValue InventoryValue);
+
+internal sealed record GroupSummaryReport(
+    ReportEnvelope Envelope,
+    IReadOnlyList<GroupSummaryRow> Rows);
+
+internal sealed record FinancialStatementLine(
+    Guid AccountId,
+    string AccountCode,
+    string AccountName,
+    string AccountType,
+    string NormalBalance,
+    MoneyValue Debit,
+    MoneyValue Credit,
+    MoneyValue Balance,
+    MoneyValue Amount,
+    bool Excluded,
+    string? ExclusionReason);
+
+internal sealed record FinancialStatementSection(
+    string Section,
+    MoneyValue Amount);
+
+internal sealed record FinancialStatementReport(
+    ReportEnvelope Envelope,
+    string Statement,
+    DateOnly From,
+    DateOnly To,
+    string Basis,
+    IReadOnlyList<FinancialStatementLine> Lines,
+    IReadOnlyList<FinancialStatementSection> Sections,
+    MoneyValue TotalDebit,
+    MoneyValue TotalCredit,
+    MoneyValue? NetAmount);

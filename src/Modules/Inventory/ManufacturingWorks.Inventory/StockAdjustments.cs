@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
@@ -27,7 +28,11 @@ internal sealed record AdjustmentInstruction(
     Guid? ReversalOfEntryId,
     string IdempotencyKey);
 
-internal sealed record AdjustmentOutcome(StockAdjustment Header, StockAdjustmentLine Line);
+internal sealed record AdjustmentOutcome(
+    StockAdjustment Header,
+    StockAdjustmentLine Line,
+    StockPosting Posting,
+    OutboxMessage Outbox);
 
 internal static class AdjustmentPoster
 {
@@ -230,7 +235,7 @@ internal static class AdjustmentPoster
             ReversalOfEntryId = instruction.ReversalOfEntryId,
         });
 
-        database.StockPostings.Add(new StockPosting
+        var posting = new StockPosting
         {
             Id = postingId,
             TenantId = tenantId,
@@ -238,7 +243,7 @@ internal static class AdjustmentPoster
             Kind = "stock_adjustment",
             DocumentNumber = number,
             SourceModule = "Inventory",
-            SourceType = "stock_adjustment",
+            SourceType = InventoryAccounting.StockAdjustmentDocumentType,
             SourceId = adjustmentId,
             TotalValue = Math.Abs(valueDelta),
             Currency = currency,
@@ -246,37 +251,129 @@ internal static class AdjustmentPoster
             ActorUserId = actorUserId,
             CorrelationId = correlationId,
             IdempotencyKey = instruction.IdempotencyKey,
-        });
+            AccountingStatus = InventoryAccounting.Pending,
+        };
 
-        Outbox.Add(
-            database,
-            Outbox.Create(
-                tenantId,
+        var outbox = Outbox.Create(
+            tenantId,
+            eventId,
+            "StockAdjusted",
+            new
+            {
                 eventId,
-                "StockAdjusted",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = instruction.LegalEntityId,
-                    adjustmentId,
-                    number,
-                    instruction.ItemId,
-                    instruction.WarehouseId,
-                    instruction.StorageLocationId,
-                    instruction.LotId,
-                    instruction.SerialId,
-                    stockStatus = instruction.StockStatus,
-                    quantityDelta = instruction.QuantityDelta,
-                    valueDelta,
-                    instruction.ReasonCode,
-                    instruction.ApprovalInstanceId,
-                    occurredAt = now,
-                },
-                now,
-                correlationId));
+                tenantId,
+                legalEntityId = instruction.LegalEntityId,
+                adjustmentId,
+                number,
+                accountingStatus = InventoryAccounting.Pending,
+                instruction.ItemId,
+                instruction.WarehouseId,
+                instruction.StorageLocationId,
+                instruction.LotId,
+                instruction.SerialId,
+                stockStatus = instruction.StockStatus,
+                quantityDelta = instruction.QuantityDelta,
+                valueDelta,
+                instruction.ReasonCode,
+                instruction.ApprovalInstanceId,
+                occurredAt = now,
+            },
+            now,
+            correlationId);
 
-        return new AdjustmentOutcome(header, line);
+        database.StockPostings.Add(posting);
+        Outbox.Add(database, outbox);
+
+        return new AdjustmentOutcome(header, line, posting, outbox);
+    }
+}
+
+internal static class AdjustmentAccounting
+{
+    internal static string Key(Guid adjustmentId) => $"inventory-adjustment:{adjustmentId}";
+
+    internal static Task<StockPosting> PostAsync(
+        IAccountingPosting accounting,
+        InventoryDbContext database,
+        LegalEntitySnapshot entity,
+        AdjustmentOutcome outcome,
+        CancellationToken cancellationToken) =>
+        InventoryAccounting.PostAsync(
+            accounting,
+            database,
+            entity,
+            outcome.Posting,
+            InventoryAccounting.AdjustmentEventType(outcome.Header.ValueDelta),
+            InventoryAccounting.StockAdjustmentDocumentType,
+            outcome.Header.Id,
+            Key(outcome.Header.Id),
+            InventoryAccounting.AdjustmentAmountCode,
+            Math.Abs(outcome.Header.ValueDelta),
+            outcome.Outbox,
+            cancellationToken);
+
+    internal static async Task RetryAsync(
+        InventoryDbContext database,
+        ILegalEntityDirectory legalEntities,
+        IServiceProvider services,
+        Guid tenantId,
+        Guid adjustmentId,
+        CancellationToken cancellationToken)
+    {
+        var valueDelta = await database.StockAdjustments
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == adjustmentId)
+            .Select(x => (decimal?)x.ValueDelta)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (valueDelta is null)
+        {
+            return;
+        }
+
+        var postingId = await database.StockAdjustmentLines
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.AdjustmentId == adjustmentId)
+            .Select(x => (Guid?)x.PostingId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (postingId is not { } id)
+        {
+            return;
+        }
+
+        var posting = await database.StockPostings
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
+
+        if (posting is null
+            || posting.AccountingStatus is not (InventoryAccounting.Pending or InventoryAccounting.Failed))
+        {
+            return;
+        }
+
+        if (valueDelta.Value == 0)
+        {
+            var outbox = await InventoryAccounting.FindOutboxAsync(database, tenantId, posting.Id, cancellationToken);
+            await InventoryAccounting.MarkPostedAsync(database, posting, outbox, cancellationToken);
+            return;
+        }
+
+        var entity = await legalEntities.Get(posting.LegalEntityId, cancellationToken);
+        var pendingOutbox = await InventoryAccounting.FindOutboxAsync(database, tenantId, posting.Id, cancellationToken);
+
+        await InventoryAccounting.PostAsync(
+            InventoryAccounting.Require(services),
+            database,
+            entity,
+            posting,
+            InventoryAccounting.AdjustmentEventType(valueDelta.Value),
+            InventoryAccounting.StockAdjustmentDocumentType,
+            adjustmentId,
+            Key(adjustmentId),
+            InventoryAccounting.AdjustmentAmountCode,
+            Math.Abs(valueDelta.Value),
+            pendingOutbox,
+            cancellationToken);
     }
 }
 
@@ -309,6 +406,7 @@ internal static class StockAdjustmentsEndpoints
 
         if (existing is not null)
         {
+            await AdjustmentAccounting.RetryAsync(database, legalEntities, services, tenantId, existing.PostingId, cancellationToken);
             return Results.Ok(await ViewAdjustmentAsync(database, legalEntities, tenantId, existing.PostingId, cancellationToken));
         }
 
@@ -372,6 +470,7 @@ internal static class StockAdjustmentsEndpoints
             await transaction.RollbackAsync(cancellationToken);
             var actual = await InventoryPostingKeys.FindAsync(database, tenantId, Kind, idempotencyKey, cancellationToken)
                 ?? throw new Rejection("INVENTORY_POSTING_REPLAY_FAILED", "The adjustment key exists without its adjustment.");
+            await AdjustmentAccounting.RetryAsync(database, legalEntities, services, tenantId, actual.PostingId, cancellationToken);
             return Results.Ok(await ViewAdjustmentAsync(database, legalEntities, tenantId, actual.PostingId, cancellationToken));
         }
 
@@ -407,8 +506,21 @@ internal static class StockAdjustmentsEndpoints
             entity.BaseCurrency,
             cancellationToken);
 
+        var accounting = outcome.Header.ValueDelta == 0
+            ? null
+            : InventoryAccounting.Require(services);
+
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
+        if (accounting is null)
+        {
+            await InventoryAccounting.MarkPostedAsync(database, outcome.Posting, outcome.Outbox, cancellationToken);
+        }
+        else
+        {
+            await AdjustmentAccounting.PostAsync(accounting, database, entity, outcome, cancellationToken);
+        }
 
         await InventoryAudit.AppendAsync(
             services,

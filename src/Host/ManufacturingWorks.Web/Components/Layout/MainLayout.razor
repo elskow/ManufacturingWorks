@@ -1,7 +1,7 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @inject SessionStore Session
-@inject ApiClient Api
+@inject WebSessionStore WebSessions
 @inject NavigationManager Nav
 
 <a class="skip-link" href="#main">Skip to content</a>
@@ -16,6 +16,10 @@
                 <NavLink class="nav-link" href="/structure">Structure</NavLink>
                 <NavLink class="nav-link" href="/items">Items</NavLink>
                 <NavLink class="nav-link" href="/units">Units</NavLink>
+                <NavLink class="nav-link" href="/partners">Partners</NavLink>
+                <NavLink class="nav-link" href="/procurement">Procurement</NavLink>
+                <NavLink class="nav-link" href="/manufacturing">Manufacturing</NavLink>
+                <NavLink class="nav-link" href="/accounting">Accounting</NavLink>
                 <NavLink class="nav-link" href="/stock">Stock</NavLink>
                 <NavLink class="nav-link" href="/audit">Audit</NavLink>
             </nav>
@@ -31,6 +35,10 @@
                         <NavLink class="nav-link" href="/structure" @onclick="CloseMobileNav">Structure</NavLink>
                         <NavLink class="nav-link" href="/items" @onclick="CloseMobileNav">Items</NavLink>
                         <NavLink class="nav-link" href="/units" @onclick="CloseMobileNav">Units</NavLink>
+                        <NavLink class="nav-link" href="/partners" @onclick="CloseMobileNav">Partners</NavLink>
+                        <NavLink class="nav-link" href="/procurement" @onclick="CloseMobileNav">Procurement</NavLink>
+                        <NavLink class="nav-link" href="/manufacturing" @onclick="CloseMobileNav">Manufacturing</NavLink>
+                        <NavLink class="nav-link" href="/accounting" @onclick="CloseMobileNav">Accounting</NavLink>
                         <NavLink class="nav-link" href="/stock" @onclick="CloseMobileNav">Stock</NavLink>
                         <NavLink class="nav-link" href="/audit" @onclick="CloseMobileNav">Audit</NavLink>
                     </nav>
@@ -38,9 +46,10 @@
             </div>
             <div class="session-chip">
                 <span class="session-identity" title="@Session.TenantId">@Session.Email</span>
-                <button type="button" class="btn btn-secondary btn-sm" @onclick="SignOutAsync" disabled="@_signingOut">
-                    @(_signingOut ? "Signing out…" : "Sign out")
-                </button>
+                <form method="post" action="/auth/sign-out">
+                    <AntiforgeryToken />
+                    <button type="submit" class="btn btn-secondary btn-sm">Sign out</button>
+                </form>
             </div>
         </div>
     </header>
@@ -56,17 +65,37 @@ else
 }
 
 @code {
-    private bool _signingOut;
+    [CascadingParameter] private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    private bool _bootstrapped;
     private bool _mobileNavOpen;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         Session.Changed += HandleSessionChanged;
 
-        if (!Session.IsAuthenticated)
+        if (Session.IsAuthenticated || _bootstrapped)
         {
-            Nav.NavigateTo("/sign-in", replace: true);
+            return;
         }
+
+        _bootstrapped = true;
+
+        var state = AuthenticationState is null ? null : await AuthenticationState;
+
+        if (Session.IsAuthenticated)
+        {
+            return;
+        }
+
+        if (Guid.TryParse(state?.User.FindFirst("sid")?.Value, out var sid) &&
+            WebSessions.Find(sid) is { } webSession)
+        {
+            Session.Adopt(webSession, sid);
+            return;
+        }
+
+        Nav.NavigateTo("/sign-in", forceLoad: true);
     }
 
     private void HandleSessionChanged()
@@ -75,20 +104,11 @@ else
         {
             if (!Session.IsAuthenticated)
             {
-                Nav.NavigateTo("/sign-in", replace: true);
+                Nav.NavigateTo("/sign-in", forceLoad: true);
             }
 
             StateHasChanged();
         });
-    }
-
-    private async Task SignOutAsync()
-    {
-        _signingOut = true;
-        await Api.DeleteAsync("sessions/current");
-        Session.Clear();
-        _signingOut = false;
-        Nav.NavigateTo("/sign-in", replace: true);
     }
 
     private void ToggleMobileNav()

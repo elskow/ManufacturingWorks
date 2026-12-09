@@ -1,0 +1,50 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ManufacturingWorks.Reporting;
+
+public static class ReportingModule
+{
+    public static IServiceCollection AddReportingModule(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("Reporting")
+            ?? configuration.GetConnectionString("Platform");
+
+        return services.AddReportingModule(connectionString);
+    }
+
+    public static IServiceCollection AddReportingModule(
+        this IServiceCollection services,
+        string? connectionString)
+    {
+        services.AddDbContext<ReportingDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddHttpContextAccessor();
+
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapReportingModule(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/v1").RequireAuthorization();
+
+        group.MapGet("/reports/inventory-balances", InventoryReports.InventoryBalances);
+        group.MapGet("/reports/inventory-movements", InventoryReports.InventoryMovements);
+        group.MapGet("/reports/stock-aging", InventoryReports.StockAging);
+        group.MapGet("/reports/procurement-spend", ProcurementReports.ProcurementSpend);
+        group.MapGet("/reports/supplier-performance", ProcurementReports.SupplierPerformance);
+        group.MapGet("/reports/sales-fulfillment", SalesReports.SalesFulfillment);
+        group.MapGet("/reports/outstanding-invoices", SalesReports.OutstandingInvoices);
+        group.MapGet("/reports/production-output", ManufacturingReports.ProductionOutput);
+        group.MapGet("/reports/production-variance", ManufacturingReports.ProductionVariance);
+        group.MapGet("/reports/group-summary", GroupReports.GroupSummary);
+        group.MapGet("/reports/lot-genealogy", InventoryReports.LotGenealogy);
+        group.MapGet("/reports/financial-statements/{statement}", FinancialReports.FinancialStatement);
+
+        return app;
+    }
+}

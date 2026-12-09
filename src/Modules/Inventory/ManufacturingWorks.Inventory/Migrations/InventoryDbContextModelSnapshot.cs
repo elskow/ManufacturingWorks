@@ -372,6 +372,11 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<decimal>("ConsumedQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("consumed_quantity");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -474,6 +479,57 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasDatabaseName("ix_reservations_tenant_id_legal_entity_id_item_id");
 
                     b.ToTable("reservations", "inventory");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Inventory.ReservationConsumptionRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<decimal>("RemainingOpenQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("remaining_open_quantity");
+
+                    b.Property<Guid>("ReservationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reservation_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reservation_consumptions");
+
+                    b.HasIndex("ReservationId")
+                        .HasDatabaseName("ix_reservation_consumptions_reservation_id");
+
+                    b.HasIndex("TenantId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_reservation_consumptions_tenant_id_idempotency_key");
+
+                    b.HasIndex("TenantId", "ReservationId")
+                        .HasDatabaseName("ix_reservation_consumptions_tenant_id_reservation_id");
+
+                    b.ToTable("reservation_consumptions", "inventory");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Inventory.SerialNumber", b =>
@@ -1032,6 +1088,17 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AccountingCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("accounting_code");
+
+                    b.Property<string>("AccountingStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("accounting_status");
+
                     b.Property<Guid>("ActorUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("actor_user_id");
@@ -1059,6 +1126,15 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("idempotency_key");
+
+                    b.Property<Guid?>("JournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("journal_entry_id");
+
+                    b.Property<string>("JournalEntryNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("journal_entry_number");
 
                     b.Property<string>("Kind")
                         .IsRequired()
@@ -1271,6 +1347,16 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasDatabaseName("ix_stock_transfer_lines_tenant_id_transfer_id");
 
                     b.ToTable("stock_transfer_lines", "inventory");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Inventory.ReservationConsumptionRecord", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Inventory.Reservation", null)
+                        .WithMany()
+                        .HasForeignKey("ReservationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reservation_consumptions_reservations_reservation_id");
                 });
 #pragma warning restore 612, 618
         }

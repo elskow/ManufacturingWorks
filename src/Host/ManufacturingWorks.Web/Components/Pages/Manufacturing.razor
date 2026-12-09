@@ -1,0 +1,1043 @@
+@page "/manufacturing"
+@using System.Globalization
+@inject ApiClient Api
+@inject SessionStore Session
+
+<PageTitle>Manufacturing · ManufacturingWorks</PageTitle>
+
+<h1>Manufacturing</h1>
+<p class="muted">Production definitions, work centers, production orders, and material planning for one legal entity.</p>
+
+@if (_loading)
+{
+    <p role="status" class="muted">Loading manufacturing…</p>
+}
+else
+{
+    <div class="feedback-stack">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="alert-success" role="status">@_success</div>
+        }
+    </div>
+
+    <section class="card">
+        <h2>Scope</h2>
+        <div class="filter-row">
+            <div class="field">
+                <label class="label" for="manufacturing-entity">Legal entity</label>
+                <select id="manufacturing-entity" class="input" @bind="_entityId" @bind:after="EntityChangedAsync">
+                    <option value="">Choose a legal entity</option>
+                    @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                    {
+                        <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                    }
+                </select>
+            </div>
+        </div>
+
+        @if (_entityId is null)
+        {
+            <p class="muted">Choose a legal entity to load manufacturing data.</p>
+        }
+    </section>
+
+    @if (_entityId is not null)
+    {
+        <section class="card">
+            <div class="card-heading">
+                <h2>Production definitions</h2>
+                <span class="badge">@_definitions.Count</span>
+            </div>
+
+            @if (_definitions.Count == 0)
+            {
+                <p class="muted">No production definition exists for this legal entity.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Code</th>
+                                <th scope="col">Name</th>
+                                <th scope="col">Item</th>
+                                <th scope="col">Model</th>
+                                <th scope="col">Facility</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Active revision</th>
+                                <th scope="col">Version</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var definition in _definitions)
+                            {
+                                <tr @key="definition.Id">
+                                    <td class="mono">@definition.Code</td>
+                                    <td>@definition.Name</td>
+                                    <td>@ItemLabel(definition.ItemId)</td>
+                                    <td>@Display.Label(definition.ProductionModel)</td>
+                                    <td class="mono">@(definition.FacilityId is { } facilityId ? FacilityCode(facilityId) : "Shared")</td>
+                                    <td><span class="badge @(definition.Status == "active" ? "badge-ok" : "badge-muted")">@definition.Status</span></td>
+                                    <td class="mono">@RevisionText(definition.ActiveRevisionId)</td>
+                                    <td>@definition.Version</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section class="card">
+            <div class="card-heading">
+                <h2>Work centers</h2>
+                <span class="badge">@_workCenters.Count</span>
+            </div>
+
+            @if (_workCenters.Count == 0)
+            {
+                <p class="muted">No work center exists for this legal entity.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Code</th>
+                                <th scope="col">Name</th>
+                                <th scope="col">Facility</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Rates</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var center in _workCenters)
+                            {
+                                <tr @key="center.Id">
+                                    <td class="mono">@center.Code</td>
+                                    <td>@center.Name</td>
+                                    <td class="mono">@FacilityCode(center.FacilityId)</td>
+                                    <td><span class="badge @(center.Status == "active" ? "badge-ok" : "badge-muted")">@center.Status</span></td>
+                                    <td>@center.Rates.Count</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <h3>Effective rates</h3>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Work center</th>
+                                <th scope="col">From</th>
+                                <th scope="col">To</th>
+                                <th scope="col">Labor / hour</th>
+                                <th scope="col">Machine / hour</th>
+                                <th scope="col">Overhead</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var center in _workCenters)
+                            {
+                                @foreach (var rate in center.Rates.OrderByDescending(x => x.EffectiveFrom))
+                                {
+                                    <tr @key="rate.Id">
+                                        <td class="mono">@center.Code</td>
+                                        <td>@rate.EffectiveFrom.ToString("yyyy-MM-dd")</td>
+                                        <td>@(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : "Open")</td>
+                                        <td>@Display.Money(rate.LaborRatePerHour)</td>
+                                        <td>@Display.Money(rate.MachineRatePerHour)</td>
+                                        <td>@rate.OverheadPercentage%</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        <section class="card">
+            <div class="card-heading">
+                <h2>Production orders</h2>
+                <span class="badge">@_orders.Count</span>
+            </div>
+
+            @if (_orders.Count == 0)
+            {
+                <p class="muted">No production order exists for this legal entity.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Order</th>
+                                <th scope="col">Output item</th>
+                                <th scope="col">Planned</th>
+                                <th scope="col">Output</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Start</th>
+                                <th scope="col">Finish</th>
+                                <th scope="col">Revision</th>
+                                <th scope="col">Version</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var order in _orders)
+                            {
+                                <tr @key="order.Id">
+                                    <td class="mono">@order.OrderNumber</td>
+                                    <td>@ItemLabel(order.OutputItemId)</td>
+                                    <td>@Display.Quantity(order.PlannedQuantity)</td>
+                                    <td>@Display.Quantity(order.OutputQuantity)</td>
+                                    <td><span class="badge @Display.BadgeClass(order.Status)">@Display.Label(order.Status)</span></td>
+                                    <td>@order.PlannedStart.ToString("yyyy-MM-dd")</td>
+                                    <td>@order.PlannedFinish.ToString("yyyy-MM-dd")</td>
+                                    <td class="mono">@order.RevisionCode</td>
+                                    <td>@order.Version</td>
+                                    <td class="actions">
+                                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => SelectOrder(order)" disabled="@_busy">Open</button>
+                                        @if ((order.Status is "draft" or "planned") && _canOrderManage && _canOrderApprove)
+                                        {
+                                            <ConfirmAction Label="Release"
+                                                           Prompt="Release this production order?"
+                                                           ConfirmLabel="Release"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => ReleaseOrderAsync(order))" />
+                                        }
+                                        @if (order.Status is "released" or "in_progress" && _canOrderManage)
+                                        {
+                                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => StartReport(order)" disabled="@_busy">Report</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (_selectedOrder is { } selectedOrder)
+            {
+                <h3>@selectedOrder.OrderNumber · version @selectedOrder.Version</h3>
+                <p class="muted small">
+                    @Display.Label(selectedOrder.ProductionModel) · @FacilityCode(selectedOrder.FacilityId) ·
+                    yield @Display.Text(selectedOrder.Yield) · scrap @Display.Quantity(selectedOrder.ScrapQuantity) ·
+                    loss @Display.Quantity(selectedOrder.LossQuantity) ·
+                    released @Display.Timestamp(selectedOrder.ReleasedAt) ·
+                    completed @Display.Timestamp(selectedOrder.CompletedAt)
+                </p>
+
+                @if (selectedOrder.MaterialRequirements.Count > 0)
+                {
+                    <h4>Material requirements</h4>
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Line</th>
+                                    <th scope="col">Item</th>
+                                    <th scope="col">Required</th>
+                                    <th scope="col">Issued</th>
+                                    <th scope="col">Consumed</th>
+                                    <th scope="col">Over-consumed</th>
+                                    <th scope="col">Issue policy</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var requirement in selectedOrder.MaterialRequirements)
+                                {
+                                    <tr @key="requirement.Id">
+                                        <td>@requirement.LineNumber</td>
+                                        <td>@ItemLabel(requirement.ItemId)</td>
+                                        <td>@Display.Quantity(requirement.RequiredQuantity)</td>
+                                        <td>@Display.Quantity(requirement.IssuedQuantity)</td>
+                                        <td>@Display.Quantity(requirement.ConsumedQuantity)</td>
+                                        <td>@Display.Quantity(requirement.OverConsumedQuantity)</td>
+                                        <td>@Display.Label(requirement.IssuePolicy)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                @if (selectedOrder.Operations.Count > 0)
+                {
+                    <h4>Operations</h4>
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Sequence</th>
+                                    <th scope="col">Work center</th>
+                                    <th scope="col">Planned</th>
+                                    <th scope="col">Started</th>
+                                    <th scope="col">Completed</th>
+                                    <th scope="col">Rejected</th>
+                                    <th scope="col">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var operation in selectedOrder.Operations)
+                                {
+                                    <tr @key="operation.Id">
+                                        <td>@operation.Sequence</td>
+                                        <td>@WorkCenterLabel(operation.WorkCenterId)</td>
+                                        <td>@Display.Quantity(operation.PlannedQuantity)</td>
+                                        <td>@Display.Quantity(operation.StartedQuantity)</td>
+                                        <td>@Display.Quantity(operation.CompletedQuantity)</td>
+                                        <td>@Display.Quantity(operation.RejectedQuantity)</td>
+                                        <td><span class="badge @Display.BadgeClass(operation.Status)">@Display.Label(operation.Status)</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                @if (selectedOrder.CostFacts is { } cost)
+                {
+                    <p class="muted small">
+                        WIP @Display.Money(cost.WipValue) · material @Display.Money(cost.MaterialValue) ·
+                        labor @Display.Money(cost.LaborValue) · machine @Display.Money(cost.MachineValue) ·
+                        overhead @Display.Money(cost.OverheadValue) ·
+                        variance @(selectedOrder.VarianceValue is { } variance ? Display.Money(variance) : "None")
+                    </p>
+                }
+            }
+
+            @if (_canOrderManage)
+            {
+                <h3>Create a production order</h3>
+                <form @onsubmit="CreateOrderAsync" @onsubmit:preventDefault>
+                    <div class="filter-row">
+                        <div class="field">
+                            <label class="label" for="order-definition">Production definition</label>
+                            <select id="order-definition" class="input" @bind="_newDefinitionId" @bind:after="DefinitionChanged" required>
+                                <option value="">Choose an active definition</option>
+                                @foreach (var definition in ActiveDefinitions)
+                                {
+                                    <option value="@definition.Id">@definition.Code · @definition.Name · @Display.Label(definition.ProductionModel)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label class="label" for="order-facility">Facility</label>
+                            <select id="order-facility" class="input" @bind="_newFacilityId" required>
+                                <option value="">Choose a facility</option>
+                                @foreach (var facility in FacilitiesForEntity)
+                                {
+                                    <option value="@facility.Id">@facility.Code · @facility.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label class="label" for="order-quantity">Planned quantity</label>
+                            <input id="order-quantity" class="input" @bind="_newQuantity" inputmode="decimal" placeholder="1.000000" required />
+                        </div>
+                        <div class="field">
+                            <label class="label" for="order-start">Planned start</label>
+                            <input id="order-start" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_newStart" required />
+                        </div>
+                        <div class="field">
+                            <label class="label" for="order-finish">Planned finish</label>
+                            <input id="order-finish" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_newFinish" required />
+                        </div>
+                    </div>
+
+                    @if (SelectedDefinition is { } chosenDefinition)
+                    {
+                        <p class="muted small">
+                            Output @ItemLabel(chosenDefinition.ItemId) · revision @RevisionText(chosenDefinition.ActiveRevisionId) ·
+                            model @Display.Label(chosenDefinition.ProductionModel).
+                        </p>
+                    }
+
+                    <div class="form-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Create production order")
+                        </button>
+                    </div>
+                </form>
+            }
+
+            @if (_reportOrder is { } reportOrder && _canOrderManage)
+            {
+                <h3>Report progress · @reportOrder.OrderNumber</h3>
+                <form class="form-grid" @onsubmit="ReportProgressAsync" @onsubmit:preventDefault>
+                    <div class="field">
+                        <label class="label" for="report-sequence">Operation sequence</label>
+                        <input id="report-sequence" class="input" type="number" min="1" max="9999" @bind="_reportSequence" required />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="report-started">Started quantity</label>
+                        <input id="report-started" class="input" @bind="_reportStarted" inputmode="decimal" required />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="report-completed">Completed quantity</label>
+                        <input id="report-completed" class="input" @bind="_reportCompleted" inputmode="decimal" required />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="report-rejected">Rejected quantity</label>
+                        <input id="report-rejected" class="input" @bind="_reportRejected" inputmode="decimal" required />
+                    </div>
+                    <div class="field form-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Record progress")
+                        </button>
+                        <button type="button" class="btn btn-secondary" @onclick="CancelReport" disabled="@_busy">Cancel</button>
+                    </div>
+                </form>
+            }
+        </section>
+
+        <section class="card">
+            <div class="card-heading">
+                <h2>Material planning</h2>
+                @if (_lastPlan is { } plan)
+                {
+                    <span class="badge">@plan.PurchaseSuggestionCount purchase suggestions</span>
+                }
+            </div>
+
+            @if (_canOrderManage)
+            {
+                <form @onsubmit="RunPlanningAsync" @onsubmit:preventDefault>
+                    <div class="filter-row">
+                        <div class="field">
+                            <label class="label" for="planning-key">Run key</label>
+                            <input id="planning-key" class="input mono" @bind="_planningRunKey" maxlength="64" required />
+                        </div>
+                        <div class="field">
+                            <label class="label" for="planning-start">Horizon start</label>
+                            <input id="planning-start" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_planningStart" required />
+                        </div>
+                        <div class="field">
+                            <label class="label" for="planning-end">Horizon end</label>
+                            <input id="planning-end" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_planningEnd" required />
+                        </div>
+                    </div>
+
+                    <h3>Demand</h3>
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Item</th>
+                                    <th scope="col">Quantity</th>
+                                    <th scope="col">Need date</th>
+                                    <th scope="col">Source reference</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var index = 0; index < _demandLines.Count; index++)
+                                {
+                                    var line = _demandLines[index];
+                                    <tr @key="line">
+                                        <td>
+                                            <select class="input" @bind="line.ItemId" aria-label="@($"Demand line {index + 1} item")">
+                                                <option value="">Choose an item</option>
+                                                @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                                {
+                                                    <option value="@item.Id">@item.Code · @item.Name</option>
+                                                }
+                                            </select>
+                                        </td>
+                                        <td><input class="input" @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" aria-label="@($"Demand line {index + 1} quantity")" /></td>
+                                        <td><input class="input" type="text" placeholder="yyyy-MM-dd" @bind="line.NeedDate" aria-label="@($"Demand line {index + 1} need date")" /></td>
+                                        <td><input class="input" @bind="line.SourceReference" maxlength="128" aria-label="@($"Demand line {index + 1} source reference")" /></td>
+                                        <td class="actions">
+                                            <button type="button" class="btn btn-danger btn-sm" @onclick="() => RemoveDemandLine(line)" disabled="@(_demandLines.Count == 1)">Remove</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-secondary" @onclick="AddDemandLine">Add demand line</button>
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Run material planning")
+                        </button>
+                    </div>
+                </form>
+            }
+
+            @if (_lastPlan is { } lastPlan)
+            {
+                <p class="muted">
+                    Run <span class="mono">@lastPlan.RunKey</span> @lastPlan.Status ·
+                    @lastPlan.PlannedOrderCount planned orders ·
+                    @lastPlan.PurchaseSuggestionCount purchase suggestions ·
+                    horizon @lastPlan.HorizonStart.ToString("yyyy-MM-dd") to @lastPlan.HorizonEnd.ToString("yyyy-MM-dd").
+                </p>
+
+                @if (lastPlan.WarningCodes.Count > 0)
+                {
+                    <p class="muted small">Warnings: @string.Join(", ", lastPlan.WarningCodes)</p>
+                }
+
+                <h3>Planned production</h3>
+                @if (PlanLines("produce").Count == 0)
+                {
+                    <p class="muted">The run produced no planned production.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Item</th>
+                                    <th scope="col">Net requirement</th>
+                                    <th scope="col">Need date</th>
+                                    <th scope="col">Demand source</th>
+                                    <th scope="col">Production order</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in PlanLines("produce"))
+                                {
+                                    <tr @key="line.Id">
+                                        <td>@ItemLabel(line.ItemId)</td>
+                                        <td>@Display.Quantity(line.NetRequirement)</td>
+                                        <td>@line.NeedDate.ToString("yyyy-MM-dd")</td>
+                                        <td class="mono small">@Display.Text(line.SourceReference)</td>
+                                        <td class="mono">@ShortId(line.ProductionOrderId)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                <h3>Purchase suggestions</h3>
+                @if (PlanLines("purchase").Count == 0)
+                {
+                    <p class="muted">The run produced no purchase suggestion.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Item</th>
+                                    <th scope="col">Net requirement</th>
+                                    <th scope="col">Need date</th>
+                                    <th scope="col">Demand source</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in PlanLines("purchase"))
+                                {
+                                    <tr @key="line.Id">
+                                        <td>@ItemLabel(line.ItemId)</td>
+                                        <td>@Display.Quantity(line.NetRequirement)</td>
+                                        <td>@line.NeedDate.ToString("yyyy-MM-dd")</td>
+                                        <td class="mono small">@Display.Text(line.SourceReference)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+        </section>
+    }
+}
+
+@code {
+    private bool _loading = true;
+    private bool _busy;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
+
+    private List<LegalEntity> _entities = [];
+    private List<Item> _items = [];
+    private List<Facility> _facilities = [];
+
+    private Guid? _entityId;
+    private List<ProductionDefinition> _definitions = [];
+    private List<WorkCenter> _workCenters = [];
+    private List<ProductionOrder> _orders = [];
+
+    private ProductionOrder? _selectedOrder;
+    private ProductionOrder? _reportOrder;
+    private MaterialPlan? _lastPlan;
+
+    private Guid? _newDefinitionId;
+    private Guid? _newFacilityId;
+    private string _newQuantity = "";
+    private string _newStart = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _newFinish = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
+
+    private int _reportSequence = 1;
+    private string _reportStarted = "";
+    private string _reportCompleted = "";
+    private string _reportRejected = "0";
+
+    private string _planningRunKey = $"web-{DateTime.UtcNow:yyyyMMddHHmmss}";
+    private string _planningStart = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _planningEnd = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(90)).ToString("yyyy-MM-dd");
+    private List<DemandLineDraft> _demandLines = [new()];
+    private string? _planningKey;
+
+    private bool _canOrderManage => Session.HasPermission("manufacturing.order.manage");
+    private bool _canOrderApprove => Session.HasPermission("manufacturing.order.approve");
+
+    private IEnumerable<Facility> FacilitiesForEntity =>
+        _facilities.Where(x => x.LegalEntityId == _entityId && x.Status == "active").OrderBy(x => x.Code);
+
+    private IEnumerable<ProductionDefinition> ActiveDefinitions =>
+        _definitions.Where(x => x.Status == "active" && x.ActiveRevisionId is not null).OrderBy(x => x.Code);
+
+    private ProductionDefinition? SelectedDefinition =>
+        ActiveDefinitions.FirstOrDefault(x => x.Id == _newDefinitionId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            return;
+        }
+
+        await LoadReferenceAsync();
+
+        if (_entities.Count > 0)
+        {
+            _entityId = _entities[0].Id;
+            await LoadEntityAsync();
+        }
+
+        _loading = false;
+    }
+
+    private async Task LoadReferenceAsync()
+    {
+        var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
+        var items = await Api.GetAllAsync<Item>("items");
+        var facilities = await Api.GetAllAsync<Facility>("facilities");
+
+        if (!entities.Ok || entities.Value is null)
+        {
+            _pageProblem = entities.Problem;
+            return;
+        }
+
+        if (!items.Ok || items.Value is null)
+        {
+            _pageProblem = items.Problem;
+            return;
+        }
+
+        if (!facilities.Ok || facilities.Value is null)
+        {
+            _pageProblem = facilities.Problem;
+            return;
+        }
+
+        _entities = entities.Value;
+        _items = items.Value;
+        _facilities = facilities.Value;
+    }
+
+    private async Task EntityChangedAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+        _selectedOrder = null;
+        _reportOrder = null;
+        _lastPlan = null;
+        _newDefinitionId = null;
+        _newFacilityId = null;
+        await LoadEntityAsync();
+    }
+
+    private async Task LoadEntityAsync()
+    {
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        _pageProblem = null;
+
+        var definitions = await Api.GetAllAsync<ProductionDefinition>($"production-definitions?legalEntityId={entityId}");
+        var centers = await Api.GetAllAsync<WorkCenter>($"work-centers?legalEntityId={entityId}");
+        var orders = await Api.GetAllAsync<ProductionOrder>($"production-orders?legalEntityId={entityId}");
+
+        if (!definitions.Ok || definitions.Value is null)
+        {
+            _pageProblem = definitions.Problem;
+            return;
+        }
+
+        if (!centers.Ok || centers.Value is null)
+        {
+            _pageProblem = centers.Problem;
+            return;
+        }
+
+        if (!orders.Ok || orders.Value is null)
+        {
+            _pageProblem = orders.Problem;
+            return;
+        }
+
+        _definitions = definitions.Value;
+        _workCenters = centers.Value;
+        _orders = orders.Value.OrderByDescending(x => x.CreatedAt).ToList();
+        _newFacilityId ??= FacilitiesForEntity.FirstOrDefault()?.Id;
+    }
+
+    private void SelectOrder(ProductionOrder order)
+    {
+        _selectedOrder = _selectedOrder?.Id == order.Id ? null : order;
+    }
+
+    private void StartReport(ProductionOrder order)
+    {
+        _reportOrder = order;
+        _selectedOrder = order;
+        var operation = order.Operations.OrderBy(x => x.Sequence).FirstOrDefault();
+        _reportSequence = operation?.Sequence ?? 1;
+        _reportStarted = order.PlannedQuantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture);
+        _reportCompleted = "";
+        _reportRejected = "0";
+    }
+
+    private void CancelReport() => _reportOrder = null;
+
+    private void DefinitionChanged()
+    {
+        if (SelectedDefinition?.FacilityId is { } facilityId)
+        {
+            _newFacilityId = facilityId;
+        }
+    }
+
+    private async Task CreateOrderAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId || _newFacilityId is not { } facilityId)
+        {
+            _actionProblem = Missing("facilityId", "Choose a production definition and a facility.");
+            return;
+        }
+
+        if (SelectedDefinition is not { } definition)
+        {
+            _actionProblem = Missing("definitionRevisionId", "Choose an active production definition.");
+            return;
+        }
+
+        if (definition.ActiveRevisionId is not { } revisionId)
+        {
+            _actionProblem = Missing("definitionRevisionId", "The definition has no active revision.");
+            return;
+        }
+
+        var item = _items.FirstOrDefault(x => x.Id == definition.ItemId);
+
+        if (item is null)
+        {
+            _actionProblem = Missing("outputItemId", "The definition's item is no longer in this list.");
+            return;
+        }
+
+        if (!TryQuantity(_newQuantity, out var quantity))
+        {
+            _actionProblem = Missing("plannedQuantity", "Enter a quantity greater than zero.");
+            return;
+        }
+
+        if (!DateOnly.TryParse(_newStart, CultureInfo.InvariantCulture, out _)
+            || !DateOnly.TryParse(_newFinish, CultureInfo.InvariantCulture, out _))
+        {
+            _actionProblem = Missing("plannedStart", "Enter planned start and finish dates as yyyy-MM-dd.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<ProductionOrder>(
+            "production-orders",
+            new
+            {
+                legalEntityId = entityId,
+                facilityId,
+                outputItemId = definition.ItemId,
+                plannedQuantity = new { value = quantity, uom = item.BaseUom },
+                productionModel = definition.ProductionModel,
+                definitionRevisionId = revisionId,
+                plannedStart = _newStart,
+                plannedFinish = _newFinish,
+            },
+            idempotencyKey: NewKey("production_order"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Production order {result.Value.OrderNumber} created.";
+        _newQuantity = "";
+        await LoadEntityAsync();
+        _selectedOrder = _orders.FirstOrDefault(x => x.Id == result.Value.Id);
+    }
+
+    private async Task ReleaseOrderAsync(ProductionOrder order)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<ProductionOrder>(
+            $"production-orders/{order.Id}/release",
+            idempotencyKey: NewKey("production_release"),
+            ifMatch: order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Production order {result.Value.OrderNumber} released.";
+        await LoadEntityAsync();
+        _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
+    }
+
+    private async Task ReportProgressAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_reportOrder is not { } order)
+        {
+            _actionProblem = Missing("productionOrder", "Choose a production order.");
+            return;
+        }
+
+        if (!TryQuantity(_reportStarted, out var started)
+            || !TryNonNegative(_reportCompleted, out var completed)
+            || !TryNonNegative(_reportRejected, out var rejected))
+        {
+            _actionProblem = Missing("quantities", "Enter started, completed, and rejected quantities.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<ProductionReport>(
+            $"production-orders/{order.Id}/report",
+            new
+            {
+                operationSequence = _reportSequence,
+                startedQuantity = new { value = started, uom = order.PlannedQuantity.Uom },
+                completedQuantity = new { value = completed, uom = order.PlannedQuantity.Uom },
+                rejectedQuantity = new { value = rejected, uom = order.PlannedQuantity.Uom },
+            },
+            idempotencyKey: NewKey("production_report"),
+            ifMatch: order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Production report {result.Value.ReportNumber} recorded.";
+        _reportOrder = null;
+        await LoadEntityAsync();
+        _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
+    }
+
+    private void AddDemandLine() => _demandLines.Add(new DemandLineDraft());
+
+    private void RemoveDemandLine(DemandLineDraft line)
+    {
+        if (line is null)
+        {
+            return;
+        }
+
+        _demandLines.Remove(line);
+    }
+
+    private async Task RunPlanningAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        if (!DateOnly.TryParse(_planningStart, CultureInfo.InvariantCulture, out _)
+            || !DateOnly.TryParse(_planningEnd, CultureInfo.InvariantCulture, out _))
+        {
+            _actionProblem = Missing("horizon", "Enter horizon dates as yyyy-MM-dd.");
+            return;
+        }
+
+        var demand = new List<object>();
+
+        foreach (var line in _demandLines)
+        {
+            if (line.ItemId is not { } itemId)
+            {
+                _actionProblem = Missing("demand.itemId", "Choose an item on every demand line.");
+                return;
+            }
+
+            if (!TryQuantity(line.Quantity, out var quantity))
+            {
+                _actionProblem = Missing("demand.quantity", "Enter a quantity greater than zero on every demand line.");
+                return;
+            }
+
+            if (!DateOnly.TryParse(line.NeedDate, CultureInfo.InvariantCulture, out _))
+            {
+                _actionProblem = Missing("demand.needDate", "Enter a need date on every demand line.");
+                return;
+            }
+
+            var item = _items.FirstOrDefault(x => x.Id == itemId);
+
+            if (item is null)
+            {
+                _actionProblem = Missing("demand.itemId", "A demand item is no longer in this list.");
+                return;
+            }
+
+            demand.Add(new
+            {
+                itemId,
+                quantity = new { value = quantity, uom = item.BaseUom },
+                needDate = line.NeedDate,
+                sourceReference = NullIfEmpty(line.SourceReference),
+            });
+        }
+
+        _busy = true;
+        _planningKey ??= NewKey("material_plan");
+
+        var result = await Api.PostAsync<MaterialPlan>(
+            "material-plans",
+            new
+            {
+                legalEntityId = entityId,
+                runKey = _planningRunKey.Trim(),
+                horizonStart = _planningStart,
+                horizonEnd = _planningEnd,
+                demand,
+            },
+            idempotencyKey: _planningKey);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Material plan {result.Value.RunKey} completed with {result.Value.PurchaseSuggestionCount} purchase suggestions.";
+        _lastPlan = result.Value;
+        _planningKey = null;
+        _planningRunKey = $"web-{DateTime.UtcNow:yyyyMMddHHmmss}";
+    }
+
+    private List<MaterialPlanLine> PlanLines(string action) =>
+        _lastPlan?.Lines.Where(x => x.Action == action).ToList() ?? [];
+
+    private string ItemLabel(Guid itemId)
+    {
+        var item = _items.FirstOrDefault(x => x.Id == itemId);
+        return item is null ? ShortId(itemId) : $"{item.Code} · {item.Name}";
+    }
+
+    private string FacilityCode(Guid facilityId) =>
+        _facilities.FirstOrDefault(x => x.Id == facilityId)?.Code ?? ShortId(facilityId);
+
+    private string WorkCenterLabel(Guid workCenterId) =>
+        _workCenters.FirstOrDefault(x => x.Id == workCenterId)?.Code ?? ShortId(workCenterId);
+
+    private static string RevisionText(Guid? revisionId) =>
+        revisionId is null ? "None" : revisionId.Value.ToString()[..8];
+
+    private static string ShortId(Guid? id) =>
+        id is null ? "None" : id.Value.ToString()[..8];
+
+    private static string? NullIfEmpty(string value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string NewKey(string kind) =>
+        $"web:{kind}:{Guid.NewGuid():N}:1";
+
+    private static bool TryQuantity(string raw, out string formatted)
+    {
+        formatted = "";
+
+        if (!decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || value <= 0)
+        {
+            return false;
+        }
+
+        formatted = value.ToString("0.000000", CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    private static bool TryNonNegative(string raw, out string formatted)
+    {
+        formatted = "";
+
+        if (!decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || value < 0)
+        {
+            return false;
+        }
+
+        formatted = value.ToString("0.000000", CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    private static ApiProblem Missing(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+
+    private sealed class DemandLineDraft
+    {
+        public Guid? ItemId { get; set; }
+
+        public string Quantity { get; set; } = "";
+
+        public string NeedDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
+
+        public string SourceReference { get; set; } = "";
+    }
+}

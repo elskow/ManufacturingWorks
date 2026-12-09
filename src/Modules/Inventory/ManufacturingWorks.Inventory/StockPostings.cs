@@ -20,23 +20,24 @@ public sealed class StockMovementPostings(
     IServiceProvider services) : IStockMovementPostings
 {
     private static readonly PostingDefinition GoodsReceipt =
-        new("goods_receipt", "GoodsReceiptPosted", "goods_receipt", InspectionSourceType.GoodsReceipt, true);
+        new("goods_receipt", "GoodsReceiptPosted", "goods_receipt", InspectionSourceType.GoodsReceipt, true, InventoryAccounting.GoodsReceipt);
 
     private static readonly PostingDefinition GoodsIssue =
-        new("goods_issue", "GoodsIssuePosted", "goods_issue", null, false);
+        new("goods_issue", "GoodsIssuePosted", "goods_issue", null, false, InventoryAccounting.GoodsIssue);
 
     private static readonly PostingDefinition ProductionOutput =
-        new("production_output", "ProductionOutputRecorded", "goods_receipt", InspectionSourceType.ProductionOutput, true);
+        new("production_output", "ProductionOutputRecorded", "goods_receipt", InspectionSourceType.ProductionOutput, true, InventoryAccounting.ProductionOutput);
 
     private static readonly PostingDefinition SalesReturnReceipt =
-        new("sales_return_receipt", "SalesReturnReceived", "goods_receipt", InspectionSourceType.SalesReturn, true);
+        new("sales_return_receipt", "SalesReturnReceived", "goods_receipt", InspectionSourceType.SalesReturn, true, InventoryAccounting.SalesReturnReceipt);
 
     private sealed record PostingDefinition(
         string Kind,
         string EventType,
         string DocumentType,
         InspectionSourceType? InspectionSource,
-        bool IsReceipt);
+        bool IsReceipt,
+        string AccountingEventType);
 
     private sealed record PostingLine(
         Guid ItemId,
@@ -82,12 +83,14 @@ public sealed class StockMovementPostings(
 
         ValidateRequest(request);
 
-        var replay = await LoadReplayAsync(tenantId, definition.Kind, request.IdempotencyKey, cancellationToken);
+        var replay = await LoadReplayAsync(tenantId, definition, request.IdempotencyKey, cancellationToken);
 
         if (replay is not null)
         {
             return replay;
         }
+
+        var accounting = InventoryAccounting.Require(services);
 
         var postingId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
@@ -193,7 +196,7 @@ public sealed class StockMovementPostings(
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            return await LoadReplayAsync(tenantId, definition.Kind, request.IdempotencyKey, cancellationToken)
+            return await LoadReplayAsync(tenantId, definition, request.IdempotencyKey, cancellationToken)
                 ?? throw new Rejection("INVENTORY_POSTING_REPLAY_FAILED", "The posting key exists without its posting.");
         }
 
@@ -372,45 +375,61 @@ public sealed class StockMovementPostings(
             ActorUserId = actorUserId,
             CorrelationId = correlationId,
             IdempotencyKey = request.IdempotencyKey,
+            AccountingStatus = InventoryAccounting.Pending,
         };
+
+        var outbox = Outbox.Create(
+            tenantId,
+            eventId,
+            definition.EventType,
+            new
+            {
+                eventId,
+                tenantId,
+                legalEntityId = request.LegalEntityId,
+                postingId,
+                documentNumber,
+                accountingStatus = InventoryAccounting.Pending,
+                source = Source(request.Source),
+                lines = entries.Select(x => new
+                {
+                    x.ItemId,
+                    x.WarehouseId,
+                    x.StorageLocationId,
+                    x.LotId,
+                    x.SerialId,
+                    x.StockStatus,
+                    x.Quantity,
+                    x.UnitCost,
+                    x.Value,
+                }),
+                totalValue = posting.TotalValue,
+                currency = entity.BaseCurrency,
+                occurredAt = now,
+            },
+            now,
+            correlationId);
 
         database.StockLedgerEntries.AddRange(entries);
         database.StockPostings.Add(posting);
-        Outbox.Add(
-            database,
-            Outbox.Create(
-                tenantId,
-                eventId,
-                definition.EventType,
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = request.LegalEntityId,
-                    postingId,
-                    documentNumber,
-                    source = Source(request.Source),
-                    lines = entries.Select(x => new
-                    {
-                        x.ItemId,
-                        x.WarehouseId,
-                        x.StorageLocationId,
-                        x.LotId,
-                        x.SerialId,
-                        x.StockStatus,
-                        x.Quantity,
-                        x.UnitCost,
-                        x.Value,
-                    }),
-                    totalValue = posting.TotalValue,
-                    currency = entity.BaseCurrency,
-                    occurredAt = now,
-                },
-                now,
-                correlationId));
+        Outbox.Add(database, outbox);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
+        posting = await InventoryAccounting.PostAsync(
+            accounting,
+            database,
+            entity,
+            posting,
+            definition.AccountingEventType,
+            InventoryAccounting.StockPostingDocumentType,
+            postingId,
+            $"inventory:{postingId}",
+            InventoryAccounting.PostingAmountCode,
+            posting.TotalValue,
+            outbox,
+            cancellationToken);
 
         await InventoryAudit.AppendAsync(
             services,
@@ -477,11 +496,11 @@ public sealed class StockMovementPostings(
 
     private async Task<StockMovement?> LoadReplayAsync(
         Guid tenantId,
-        string kind,
+        PostingDefinition definition,
         string idempotencyKey,
         CancellationToken cancellationToken)
     {
-        var key = await InventoryPostingKeys.FindAsync(database, tenantId, kind, idempotencyKey, cancellationToken);
+        var key = await InventoryPostingKeys.FindAsync(database, tenantId, definition.Kind, idempotencyKey, cancellationToken);
 
         if (key is null)
         {
@@ -489,11 +508,31 @@ public sealed class StockMovementPostings(
         }
 
         var posting = await database.StockPostings
-            .AsNoTracking()
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == key.PostingId, cancellationToken)
             ?? throw new Rejection(
                 "INVENTORY_POSTING_REPLAY_FAILED",
                 "The posting key exists without its posting.");
+
+        if (posting.AccountingStatus is InventoryAccounting.Pending or InventoryAccounting.Failed)
+        {
+            var accounting = InventoryAccounting.Require(services);
+            var entity = await legalEntities.Get(posting.LegalEntityId, cancellationToken);
+            var outbox = await InventoryAccounting.FindOutboxAsync(database, tenantId, posting.Id, cancellationToken);
+
+            posting = await InventoryAccounting.PostAsync(
+                accounting,
+                database,
+                entity,
+                posting,
+                definition.AccountingEventType,
+                InventoryAccounting.StockPostingDocumentType,
+                posting.Id,
+                $"inventory:{posting.Id}",
+                InventoryAccounting.PostingAmountCode,
+                posting.TotalValue,
+                outbox,
+                cancellationToken);
+        }
 
         var entryIds = await database.StockLedgerEntries
             .AsNoTracking()

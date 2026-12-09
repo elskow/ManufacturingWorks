@@ -16,6 +16,8 @@ internal static class AccountingPermissions
     internal const string JournalManage = "accounting.journal.manage";
     internal const string JournalPost = "accounting.journal.post";
     internal const string AccountManage = "accounting.account.manage";
+    internal const string SubledgerManage = "accounting.subledger.manage";
+    internal const string LedgerPost = "accounting.ledger.post";
 }
 
 internal static class AccountTypes
@@ -58,7 +60,29 @@ internal static class ControlKinds
         "ap",
         "ar",
         "tax",
+        ControlRoles.Ap,
+        ControlRoles.Ar,
+        ControlRoles.TaxOutput,
+        ControlRoles.TaxInput,
+        ControlRoles.Revenue,
+        ControlRoles.Expense,
+        ControlRoles.GrIr,
+        ControlRoles.Bank,
     };
+}
+
+internal static class ControlRoles
+{
+    internal const string Ar = "ar";
+    internal const string Ap = "ap";
+    internal const string TaxOutput = "tax_output";
+    internal const string TaxInput = "tax_input";
+    internal const string Revenue = "revenue";
+    internal const string Expense = "expense";
+    internal const string GrIr = "gr_ir";
+    internal const string Bank = "bank";
+
+    internal static string Describe(string role) => role.ToUpperInvariant();
 }
 
 internal static class JournalStatuses
@@ -264,6 +288,12 @@ internal static class AccountingFormat
     internal static decimal RoundMoney(decimal value) =>
         Math.Round(value, 4, MidpointRounding.AwayFromZero);
 
+    internal static decimal RoundRate(decimal value) =>
+        Math.Round(value, 8, MidpointRounding.AwayFromZero);
+
+    internal static decimal RoundQuantity(decimal value) =>
+        Math.Round(value, 6, MidpointRounding.AwayFromZero);
+
     internal static MoneyView Money(decimal value, string currency) =>
         new(value.ToString("0.0000", CultureInfo.InvariantCulture), currency);
 
@@ -311,6 +341,21 @@ internal static class AccountingFormat
                 "ACCOUNTING_AMOUNT_SIGN_INVALID",
                 "A journal line carries a non-negative amount.",
                 new Dictionary<string, string> { [$"{field}.amount"] = "Non-negative." });
+        }
+
+        return RoundMoney(amount);
+    }
+
+    internal static decimal ParseSignedAmount(MoneyPayload? payload, string field)
+    {
+        if (payload is null
+            || string.IsNullOrWhiteSpace(payload.Amount)
+            || !decimal.TryParse(payload.Amount, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
+        {
+            throw new Rejection(
+                "PLATFORM_SETTING_VALUE_INVALID",
+                "A monetary amount is required.",
+                new Dictionary<string, string> { [$"{field}.amount"] = "A decimal amount is required." });
         }
 
         return RoundMoney(amount);

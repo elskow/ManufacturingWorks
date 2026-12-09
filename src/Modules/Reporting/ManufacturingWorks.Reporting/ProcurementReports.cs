@@ -1,0 +1,353 @@
+using System.Security.Claims;
+using System.Text;
+using ManufacturingWorks.Contracts.Platform;
+using Microsoft.AspNetCore.Http;
+
+namespace ManufacturingWorks.Reporting;
+
+internal static class ProcurementReports
+{
+    internal static async Task<IResult> ProcurementSpend(
+        ReportingDbContext database,
+        ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        DateOnly? from,
+        DateOnly? to,
+        Guid? supplierId,
+        CancellationToken cancellationToken)
+    {
+        var session = ReportScope.Demand(principal);
+        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var (fromDate, toDate) = ReportScope.Period(from, to);
+        var tenantId = session.RequiredTenantId;
+        var spend = new Dictionary<(Guid SupplierId, string Currency), SpendEntry>();
+
+        foreach (var entity in entities)
+        {
+            var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
+
+            foreach (var row in await OrderedAsync(
+                         database,
+                         tenantId,
+                         entity.LegalEntityId,
+                         fromInstant,
+                         toInstant,
+                         supplierId,
+                         cancellationToken))
+            {
+                Accumulate(spend, row, true);
+            }
+
+            foreach (var row in await ReceivedAsync(
+                         database,
+                         tenantId,
+                         entity.LegalEntityId,
+                         fromInstant,
+                         toInstant,
+                         supplierId,
+                         cancellationToken))
+            {
+                Accumulate(spend, row, false);
+            }
+        }
+
+        var rows = spend.Values
+            .OrderBy(row => row.SupplierCode, StringComparer.Ordinal)
+            .ThenBy(row => row.Currency, StringComparer.Ordinal)
+            .Select(row => new ProcurementSpendRow(
+                row.SupplierId,
+                row.SupplierCode,
+                row.SupplierName,
+                row.Currency,
+                ReportFormat.Money(row.OrderedValue, row.Currency),
+                ReportFormat.Money(row.ReceivedValue, row.Currency)))
+            .ToList();
+
+        return Results.Ok(new ProcurementSpendReport(
+            ReportScope.Envelope(tenantId, entities, "Procurement", toDate, rows.Count),
+            fromDate,
+            toDate,
+            rows));
+    }
+
+    internal static async Task<IResult> SupplierPerformance(
+        ReportingDbContext database,
+        ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        DateOnly? from,
+        DateOnly? to,
+        CancellationToken cancellationToken)
+    {
+        var session = ReportScope.Demand(principal);
+        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var (fromDate, toDate) = ReportScope.Period(from, to);
+        var tenantId = session.RequiredTenantId;
+        var performance = new Dictionary<Guid, PerformanceEntry>();
+
+        foreach (var entity in entities)
+        {
+            var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
+
+            foreach (var row in await PerformanceAsync(
+                         database,
+                         tenantId,
+                         entity.LegalEntityId,
+                         fromInstant,
+                         toInstant,
+                         entity.TimeZone,
+                         cancellationToken))
+            {
+                if (performance.TryGetValue(row.SupplierId, out var existing))
+                {
+                    performance[row.SupplierId] = existing with
+                    {
+                        ReceiptCount = existing.ReceiptCount + row.ReceiptCount,
+                        OnTimeCount = existing.OnTimeCount + row.OnTimeCount,
+                        DaysLateTotal = existing.DaysLateTotal + row.DaysLateTotal,
+                    };
+                }
+                else
+                {
+                    performance[row.SupplierId] = row;
+                }
+            }
+        }
+
+        var rows = performance.Values
+            .OrderBy(row => row.SupplierCode, StringComparer.Ordinal)
+            .Select(row =>
+            {
+                var percentage = row.ReceiptCount == 0
+                    ? (decimal?)null
+                    : ReportFormat.RoundPercent(row.OnTimeCount * 100m / row.ReceiptCount);
+                var averageDaysLate = row.ReceiptCount == 0
+                    ? (decimal?)null
+                    : Math.Round(row.DaysLateTotal / row.ReceiptCount, 2, MidpointRounding.AwayFromZero);
+
+                return new SupplierPerformanceRow(
+                    row.SupplierId,
+                    row.SupplierCode,
+                    row.SupplierName,
+                    row.ReceiptCount,
+                    row.OnTimeCount,
+                    percentage,
+                    averageDaysLate,
+                    row.ReceiptCount == 0 ? "no_receipts" : null);
+            })
+            .ToList();
+
+        return Results.Ok(new SupplierPerformanceReport(
+            ReportScope.Envelope(tenantId, entities, "Procurement", toDate, rows.Count),
+            fromDate,
+            toDate,
+            rows));
+    }
+
+    private static async Task<List<SpendEntry>> OrderedAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        DateTimeOffset fromInstant,
+        DateTimeOffset toInstant,
+        Guid? supplierId,
+        CancellationToken cancellationToken)
+    {
+        var sql = new StringBuilder(
+            """
+            SELECT po.supplier_id, COALESCE(bp.code, ''), COALESCE(bp.name, ''), po.currency,
+                   COALESCE(SUM(po.ordered_total), 0)
+            FROM procurement.purchase_orders po
+            LEFT JOIN masterdata.business_partners bp
+                ON bp.id = po.supplier_id AND bp.tenant_id = po.tenant_id
+            WHERE po.tenant_id = @tenantId
+              AND po.legal_entity_id = @legalEntityId
+              AND po.status IN ('approved', 'issued', 'partially_received', 'fully_received', 'closed')
+              AND COALESCE(po.issued_at, po.created_at) >= @fromInstant
+              AND COALESCE(po.issued_at, po.created_at) < @toInstant
+            """);
+        var parameters = new List<ReportParameter>
+        {
+            new("@tenantId", tenantId),
+            new("@legalEntityId", legalEntityId),
+            new("@fromInstant", fromInstant),
+            new("@toInstant", toInstant),
+        };
+
+        if (supplierId is { } supplier)
+        {
+            sql.AppendLine("  AND po.supplier_id = @supplierId");
+            parameters.Add(new ReportParameter("@supplierId", supplier));
+        }
+
+        sql.AppendLine().AppendLine("GROUP BY po.supplier_id, bp.code, bp.name, po.currency");
+
+        return await ReportingQuery.ReadAsync(
+            database,
+            sql.ToString(),
+            parameters,
+            reader => new SpendEntry(
+                reader.Identifier(0),
+                reader.Text(1),
+                reader.Text(2),
+                reader.Text(3),
+                reader.Number(4),
+                0m),
+            cancellationToken);
+    }
+
+    private static async Task<List<SpendEntry>> ReceivedAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        DateTimeOffset fromInstant,
+        DateTimeOffset toInstant,
+        Guid? supplierId,
+        CancellationToken cancellationToken)
+    {
+        var sql = new StringBuilder(
+            """
+            SELECT po.supplier_id, COALESCE(bp.code, ''), COALESCE(bp.name, ''),
+                   COALESCE(NULLIF(grl.currency, ''), po.currency),
+                   COALESCE(SUM(grl.quantity * grl.unit_cost), 0)
+            FROM procurement.goods_receipts gr
+            JOIN procurement.goods_receipt_lines grl
+                ON grl.goods_receipt_id = gr.id AND grl.tenant_id = gr.tenant_id
+            JOIN procurement.purchase_orders po
+                ON po.id = gr.purchase_order_id AND po.tenant_id = gr.tenant_id
+            LEFT JOIN masterdata.business_partners bp
+                ON bp.id = po.supplier_id AND bp.tenant_id = po.tenant_id
+            WHERE gr.tenant_id = @tenantId
+              AND gr.legal_entity_id = @legalEntityId
+              AND gr.received_at >= @fromInstant
+              AND gr.received_at < @toInstant
+            """);
+        var parameters = new List<ReportParameter>
+        {
+            new("@tenantId", tenantId),
+            new("@legalEntityId", legalEntityId),
+            new("@fromInstant", fromInstant),
+            new("@toInstant", toInstant),
+        };
+
+        if (supplierId is { } supplier)
+        {
+            sql.AppendLine("  AND po.supplier_id = @supplierId");
+            parameters.Add(new ReportParameter("@supplierId", supplier));
+        }
+
+        sql.AppendLine().AppendLine("GROUP BY po.supplier_id, bp.code, bp.name, COALESCE(NULLIF(grl.currency, ''), po.currency)");
+
+        return await ReportingQuery.ReadAsync(
+            database,
+            sql.ToString(),
+            parameters,
+            reader => new SpendEntry(
+                reader.Identifier(0),
+                reader.Text(1),
+                reader.Text(2),
+                reader.Text(3),
+                0m,
+                reader.Number(4)),
+            cancellationToken);
+    }
+
+    private static async Task<List<PerformanceEntry>> PerformanceAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        DateTimeOffset fromInstant,
+        DateTimeOffset toInstant,
+        string timeZone,
+        CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT bp.id, COALESCE(bp.code, ''), COALESCE(bp.name, ''),
+                   COUNT(r.id)::int AS receipt_count,
+                   (COUNT(*) FILTER (WHERE r.id IS NOT NULL AND r.received_date <= r.promised_date))::int AS on_time_count,
+                   (COALESCE(SUM(GREATEST(0, r.received_date - r.promised_date)) FILTER (WHERE r.id IS NOT NULL), 0))::numeric AS days_late
+            FROM masterdata.business_partners bp
+            LEFT JOIN (
+                SELECT grl.id, po.supplier_id, pol.promised_date,
+                       (gr.received_at AT TIME ZONE @timeZone)::date AS received_date
+                FROM procurement.goods_receipt_lines grl
+                JOIN procurement.goods_receipts gr
+                    ON gr.id = grl.goods_receipt_id AND gr.tenant_id = grl.tenant_id
+                JOIN procurement.purchase_orders po
+                    ON po.id = gr.purchase_order_id AND po.tenant_id = gr.tenant_id
+                JOIN procurement.purchase_order_lines pol
+                    ON pol.id = grl.purchase_order_line_id AND pol.tenant_id = grl.tenant_id
+                WHERE grl.tenant_id = @tenantId
+                  AND gr.legal_entity_id = @legalEntityId
+                  AND gr.received_at >= @fromInstant
+                  AND gr.received_at < @toInstant
+            ) r ON r.supplier_id = bp.id
+            WHERE bp.tenant_id = @tenantId
+              AND bp.is_supplier
+              AND (bp.is_active OR r.id IS NOT NULL)
+            GROUP BY bp.id, bp.code, bp.name
+            ORDER BY bp.code
+            """;
+
+        return await ReportingQuery.ReadAsync(
+            database,
+            sql,
+            [
+                new ReportParameter("@tenantId", tenantId),
+                new ReportParameter("@legalEntityId", legalEntityId),
+                new ReportParameter("@fromInstant", fromInstant),
+                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@timeZone", timeZone),
+            ],
+            reader => new PerformanceEntry(
+                reader.Identifier(0),
+                reader.Text(1),
+                reader.Text(2),
+                reader.Integer(3),
+                reader.Integer(4),
+                reader.Number(5)),
+            cancellationToken);
+    }
+
+    private static void Accumulate(
+        Dictionary<(Guid SupplierId, string Currency), SpendEntry> spend,
+        SpendEntry row,
+        bool ordered)
+    {
+        var currency = row.Currency.Trim().ToUpperInvariant();
+        var key = (row.SupplierId, currency);
+
+        if (spend.TryGetValue(key, out var existing))
+        {
+            spend[key] = ordered
+                ? existing with { OrderedValue = existing.OrderedValue + row.OrderedValue }
+                : existing with { ReceivedValue = existing.ReceivedValue + row.ReceivedValue };
+            return;
+        }
+
+        spend[key] = row with
+        {
+            Currency = currency,
+            OrderedValue = ordered ? row.OrderedValue : 0m,
+            ReceivedValue = ordered ? 0m : row.ReceivedValue,
+        };
+    }
+
+    private sealed record SpendEntry(
+        Guid SupplierId,
+        string SupplierCode,
+        string SupplierName,
+        string Currency,
+        decimal OrderedValue,
+        decimal ReceivedValue);
+
+    private sealed record PerformanceEntry(
+        Guid SupplierId,
+        string SupplierCode,
+        string SupplierName,
+        int ReceiptCount,
+        int OnTimeCount,
+        decimal DaysLateTotal);
+}

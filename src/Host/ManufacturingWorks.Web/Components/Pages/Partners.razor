@@ -1,0 +1,1440 @@
+@page "/partners"
+@using System.Globalization
+@inject ApiClient Api
+@inject SessionStore Session
+
+<PageTitle>Partners · ManufacturingWorks</PageTitle>
+
+<h1>Partners</h1>
+<p class="muted">Business partner identities are tenant-wide; customer and supplier profiles carry the legal-entity defaults.</p>
+
+@if (_loading)
+{
+    <p role="status" class="muted">Loading partners…</p>
+}
+else
+{
+    <div class="feedback-stack">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="alert-success" role="status">@_success</div>
+        }
+    </div>
+
+    <section class="card">
+        <div class="card-heading">
+            <h2>Partner list</h2>
+            <span class="badge">@FilteredPartners.Count() of @_partners.Count</span>
+        </div>
+
+        <div class="filter-row">
+            <div class="field">
+                <label class="label" for="partner-filter-role">Role</label>
+                <select id="partner-filter-role" class="input" @bind="_roleFilter">
+                    <option value="all">All partners</option>
+                    <option value="customer">Customers</option>
+                    <option value="supplier">Suppliers</option>
+                    <option value="none">Without a role</option>
+                </select>
+            </div>
+            <div class="field">
+                <label class="label" for="partner-filter-search">Code or name</label>
+                <input id="partner-filter-search" class="input" @bind="_search" @bind:event="oninput" placeholder="Filter partners" />
+            </div>
+            <div class="field">
+                <label class="label" for="partner-filter-active">Active state</label>
+                <select id="partner-filter-active" class="input" @bind="_activeFilter">
+                    <option value="all">All partners</option>
+                    <option value="active">Active only</option>
+                    <option value="inactive">Inactive only</option>
+                </select>
+            </div>
+        </div>
+
+        @if (FilteredPartners.Any())
+        {
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Code</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Country</th>
+                            <th scope="col">Customer role</th>
+                            <th scope="col">Supplier role</th>
+                            <th scope="col">Active</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var partner in FilteredPartners)
+                        {
+                            <tr @key="partner.Id">
+                                <td class="mono">@partner.Code</td>
+                                <td>@partner.Name</td>
+                                <td>@partner.CountryCode</td>
+                                <td>@(partner.IsCustomer ? "Yes" : "No")</td>
+                                <td>@(partner.IsSupplier ? "Yes" : "No")</td>
+                                <td><span class="badge @(partner.IsActive ? "badge-ok" : "badge-muted")">@(partner.IsActive ? "active" : "inactive")</span></td>
+                                <td class="actions">
+                                    <button type="button" class="btn btn-secondary btn-sm" @onclick="() => SelectPartnerAsync(partner)" disabled="@_busy">
+                                        @(_selectedPartnerId == partner.Id ? "Selected" : "Open")
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <p class="muted">No partner matches these filters.</p>
+        }
+    </section>
+
+    @if (_canManage)
+    {
+        <section class="card">
+            <h2>Create a business partner</h2>
+            <p class="muted">Addresses and contacts are optional at creation; both commercial profiles are stored after the identity exists.</p>
+
+            <form class="form-grid" @onsubmit="CreatePartnerAsync" @onsubmit:preventDefault>
+                <div class="field">
+                    <label class="label" for="partner-code">Code</label>
+                    <input id="partner-code" class="input" @bind="_newCode" maxlength="48" pattern="[A-Za-z0-9._-]+" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="partner-name">Name</label>
+                    <input id="partner-name" class="input" @bind="_newName" maxlength="200" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="partner-country">Country code</label>
+                    <input id="partner-country" class="input" @bind="_newCountry" maxlength="2" placeholder="ID" required />
+                </div>
+                <div class="field">
+                    <label class="checkbox-row" for="partner-is-customer">
+                        <input id="partner-is-customer" type="checkbox" @bind="_newIsCustomer" />
+                        <span>Customer role</span>
+                    </label>
+                </div>
+                <div class="field">
+                    <label class="checkbox-row" for="partner-is-supplier">
+                        <input id="partner-is-supplier" type="checkbox" @bind="_newIsSupplier" />
+                        <span>Supplier role</span>
+                    </label>
+                </div>
+
+                <div class="field">
+                    <label class="label" for="partner-address-role">First address role <span class="label-hint">optional</span></label>
+                    <select id="partner-address-role" class="input" @bind="_newAddressRole">
+                        <option value="billing">Billing</option>
+                        <option value="shipping">Shipping</option>
+                        <option value="registered">Registered</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="label" for="partner-address-entity">Address legal entity <span class="label-hint">optional</span></label>
+                    <select id="partner-address-entity" class="input" @bind="_newAddressEntityId">
+                        <option value="">No address</option>
+                        @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                        {
+                            <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field field-wide">
+                    <label class="label" for="partner-address-line1">Address line 1</label>
+                    <input id="partner-address-line1" class="input" @bind="_newAddressLine1" maxlength="200" />
+                </div>
+                <div class="field">
+                    <label class="label" for="partner-address-city">City</label>
+                    <input id="partner-address-city" class="input" @bind="_newAddressCity" maxlength="120" />
+                </div>
+                <div class="field">
+                    <label class="label" for="partner-address-postal">Postal code</label>
+                    <input id="partner-address-postal" class="input" @bind="_newAddressPostal" maxlength="20" />
+                </div>
+                <div class="field">
+                    <label class="label" for="partner-address-country">Address country code</label>
+                    <input id="partner-address-country" class="input" @bind="_newAddressCountry" maxlength="2" placeholder="ID" />
+                </div>
+                <div class="field">
+                    <label class="checkbox-row" for="partner-address-billing">
+                        <input id="partner-address-billing" type="checkbox" @bind="_newAddressBilling" />
+                        <span>Default billing address</span>
+                    </label>
+                </div>
+                <div class="field">
+                    <label class="checkbox-row" for="partner-address-shipping">
+                        <input id="partner-address-shipping" type="checkbox" @bind="_newAddressShipping" />
+                        <span>Default shipping address</span>
+                    </label>
+                </div>
+
+                <div class="field">
+                    <label class="label" for="partner-contact-name">First contact name <span class="label-hint">optional</span></label>
+                    <input id="partner-contact-name" class="input" @bind="_newContactName" maxlength="120" />
+                </div>
+                <div class="field">
+                    <label class="label" for="partner-contact-email">Contact email</label>
+                    <input id="partner-contact-email" class="input" type="email" @bind="_newContactEmail" maxlength="254" />
+                </div>
+                <div class="field">
+                    <label class="label" for="partner-contact-phone">Contact phone</label>
+                    <input id="partner-contact-phone" class="input" @bind="_newContactPhone" maxlength="32" />
+                </div>
+                <div class="field form-actions">
+                    <button class="btn btn-primary" type="submit" disabled="@_busy">
+                        @(_busy ? "Working…" : "Create partner")
+                    </button>
+                </div>
+            </form>
+        </section>
+    }
+
+    @if (_selected is { } selected)
+    {
+        <section class="card">
+            <div class="card-heading">
+                <div>
+                    <p class="eyebrow">Identity</p>
+                    <h2>@selected.Code · @selected.Name</h2>
+                </div>
+                <span class="badge">v@(selected.Version)</span>
+            </div>
+
+            @if (_canManage)
+            {
+                <form class="form-grid" @onsubmit="UpdatePartnerAsync" @onsubmit:preventDefault>
+                    <div class="field">
+                        <label class="label" for="partner-edit-name">Name</label>
+                        <input id="partner-edit-name" class="input" @bind="_editName" maxlength="200" required />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="partner-edit-country">Country code</label>
+                        <input id="partner-edit-country" class="input" @bind="_editCountry" maxlength="2" required />
+                    </div>
+                    <div class="field">
+                        <label class="checkbox-row" for="partner-edit-customer">
+                            <input id="partner-edit-customer" type="checkbox" @bind="_editIsCustomer" />
+                            <span>Customer role</span>
+                        </label>
+                    </div>
+                    <div class="field">
+                        <label class="checkbox-row" for="partner-edit-supplier">
+                            <input id="partner-edit-supplier" type="checkbox" @bind="_editIsSupplier" />
+                            <span>Supplier role</span>
+                        </label>
+                    </div>
+                    <div class="field">
+                        <label class="checkbox-row" for="partner-edit-active">
+                            <input id="partner-edit-active" type="checkbox" @bind="_editIsActive" />
+                            <span>Active</span>
+                        </label>
+                    </div>
+                    <div class="field form-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Save identity")
+                        </button>
+                    </div>
+                </form>
+            }
+        </section>
+
+        <section class="card">
+            <div class="card-heading">
+                <h2>Addresses</h2>
+                <span class="badge">@_addresses.Count</span>
+            </div>
+
+            @if (_addresses.Count == 0)
+            {
+                <p class="muted">No address is stored for this partner.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Role</th>
+                                <th scope="col">Legal entity</th>
+                                <th scope="col">Address</th>
+                                <th scope="col">City</th>
+                                <th scope="col">Country</th>
+                                <th scope="col">Defaults</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var address in _addresses)
+                            {
+                                <tr @key="address.Id">
+                                    <td>@Display.Label(address.Role)</td>
+                                    <td class="mono">@EntityCode(address.LegalEntityId)</td>
+                                    <td>@address.Line1@(string.IsNullOrWhiteSpace(address.Line2) ? "" : $" · {address.Line2}")</td>
+                                    <td>@address.City</td>
+                                    <td>@address.CountryCode</td>
+                                    <td>@AddressDefaults(address)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (_canManage)
+            {
+                <h3>Add an address</h3>
+                <form class="form-grid" @onsubmit="AddAddressAsync" @onsubmit:preventDefault>
+                    <div class="field">
+                        <label class="label" for="address-role">Role</label>
+                        <select id="address-role" class="input" @bind="_addressRole">
+                            <option value="billing">Billing</option>
+                            <option value="shipping">Shipping</option>
+                            <option value="registered">Registered</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="address-entity">Legal entity</label>
+                        <select id="address-entity" class="input" @bind="_addressEntityId" required>
+                            <option value="">Choose an entity</option>
+                            @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                            {
+                                <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field field-wide">
+                        <label class="label" for="address-line1">Line 1</label>
+                        <input id="address-line1" class="input" @bind="_addressLine1" maxlength="200" required />
+                    </div>
+                    <div class="field field-wide">
+                        <label class="label" for="address-line2">Line 2</label>
+                        <input id="address-line2" class="input" @bind="_addressLine2" maxlength="200" />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="address-city">City</label>
+                        <input id="address-city" class="input" @bind="_addressCity" maxlength="120" required />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="address-postal">Postal code</label>
+                        <input id="address-postal" class="input" @bind="_addressPostal" maxlength="20" />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="address-country">Country code</label>
+                        <input id="address-country" class="input" @bind="_addressCountry" maxlength="2" required />
+                    </div>
+                    <div class="field">
+                        <label class="checkbox-row" for="address-billing">
+                            <input id="address-billing" type="checkbox" @bind="_addressBilling" />
+                            <span>Default billing</span>
+                        </label>
+                    </div>
+                    <div class="field">
+                        <label class="checkbox-row" for="address-shipping">
+                            <input id="address-shipping" type="checkbox" @bind="_addressShipping" />
+                            <span>Default shipping</span>
+                        </label>
+                    </div>
+                    <div class="field form-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">Add address</button>
+                    </div>
+                </form>
+            }
+        </section>
+
+        <section class="card">
+            <div class="card-heading">
+                <h2>Contacts</h2>
+                <span class="badge">@_contacts.Count</span>
+            </div>
+
+            @if (_contacts.Count == 0)
+            {
+                <p class="muted">No contact is stored for this partner.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Name</th>
+                                <th scope="col">Email</th>
+                                <th scope="col">Phone</th>
+                                <th scope="col">Role</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var contact in _contacts)
+                            {
+                                <tr @key="contact.Id">
+                                    <td>@contact.Name</td>
+                                    <td class="mono">@Display.Text(contact.Email)</td>
+                                    <td class="mono">@Display.Text(contact.Phone)</td>
+                                    <td>@Display.Text(contact.Role)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (_canManage)
+            {
+                <h3>Add a contact</h3>
+                <form class="form-grid" @onsubmit="AddContactAsync" @onsubmit:preventDefault>
+                    <div class="field">
+                        <label class="label" for="contact-name">Name</label>
+                        <input id="contact-name" class="input" @bind="_contactName" maxlength="120" required />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="contact-email">Email</label>
+                        <input id="contact-email" class="input" type="email" @bind="_contactEmail" maxlength="254" />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="contact-phone">Phone</label>
+                        <input id="contact-phone" class="input" @bind="_contactPhone" maxlength="32" />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="contact-role">Role</label>
+                        <input id="contact-role" class="input" @bind="_contactRole" maxlength="48" />
+                    </div>
+                    <div class="field form-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">Add contact</button>
+                    </div>
+                </form>
+            }
+        </section>
+
+        <section class="card">
+            <div class="card-heading">
+                <h2>Tax registrations</h2>
+                <span class="badge">@_taxes.Count</span>
+            </div>
+
+            @if (_taxes.Count == 0)
+            {
+                <p class="muted">No tax registration is stored for this partner.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Country</th>
+                                <th scope="col">Type</th>
+                                <th scope="col">Number</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var tax in _taxes)
+                            {
+                                <tr @key="tax.Id">
+                                    <td>@tax.CountryCode</td>
+                                    <td>@tax.TaxType</td>
+                                    <td class="mono">@tax.Number</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (_canManage)
+            {
+                <h3>Add a tax registration</h3>
+                <form class="form-grid" @onsubmit="AddTaxRegistrationAsync" @onsubmit:preventDefault>
+                    <div class="field">
+                        <label class="label" for="tax-country">Country code</label>
+                        <input id="tax-country" class="input" @bind="_taxCountry" maxlength="2" required />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="tax-type">Tax type</label>
+                        <select id="tax-type" class="input" @bind="_taxType">
+                            <option value="VAT">VAT</option>
+                            <option value="EXCISE">Excise</option>
+                            <option value="OTHER">Other</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="tax-number">Number</label>
+                        <input id="tax-number" class="input" @bind="_taxNumber" maxlength="32" required />
+                    </div>
+                    <div class="field form-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">Add registration</button>
+                    </div>
+                </form>
+            }
+        </section>
+
+        <section class="card">
+            <h2>Customer profile</h2>
+            <p class="muted">One customer profile per legal entity. The partner must carry the customer role.</p>
+
+            @if (!selected.IsCustomer)
+            {
+                <p class="muted">Set the customer role on the identity before storing a customer profile.</p>
+            }
+            else if (_canManage)
+            {
+                <form class="form-grid" @onsubmit="SaveCustomerProfileAsync" @onsubmit:preventDefault>
+                    <div class="field">
+                        <label class="label" for="customer-entity">Legal entity</label>
+                        <select id="customer-entity" class="input" @bind="_customerEntityId" @bind:after="CustomerEntityChangedAsync" required>
+                            <option value="">Choose an entity</option>
+                            @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                            {
+                                <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="customer-credit-limit">Credit limit</label>
+                        <input id="customer-credit-limit" class="input" @bind="_customerCreditLimit" inputmode="decimal" placeholder="0.0000" />
+                    </div>
+                    <div class="field">
+                        <label class="label" for="customer-terms">Payment terms</label>
+                        <select id="customer-terms" class="input" @bind="_customerTermCode">
+                            <option value="">No payment terms</option>
+                            @foreach (var term in _terms)
+                            {
+                                <option value="@term.Code">@term.Code · @term.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="customer-tax">Tax code</label>
+                        <input id="customer-tax" class="input" @bind="_customerTaxCode" maxlength="32" />
+                    </div>
+                    <div class="field">
+                        <label class="checkbox-row" for="customer-active">
+                            <input id="customer-active" type="checkbox" @bind="_customerActive" />
+                            <span>Active</span>
+                        </label>
+                    </div>
+                    <div class="field form-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Save customer profile")
+                        </button>
+                    </div>
+                </form>
+            }
+            else if (_customerProfile is not null)
+            {
+                <dl class="detail-list">
+                    <div><dt>Legal entity</dt><dd class="mono">@EntityCode(_customerProfile.LegalEntityId)</dd></div>
+                    <div><dt>Credit limit</dt><dd>@( _customerProfile.CreditLimit is { } limit ? limit.ToString("0.0000", CultureInfo.InvariantCulture) : "None")</dd></div>
+                    <div><dt>Payment terms</dt><dd>@Display.Text(_customerProfile.PaymentTermCode)</dd></div>
+                    <div><dt>Tax code</dt><dd>@Display.Text(_customerProfile.TaxCode)</dd></div>
+                    <div><dt>Active</dt><dd>@(_customerProfile.IsActive ? "Yes" : "No")</dd></div>
+                    <div><dt>Due date preview</dt><dd>@(_customerProfile.DueDatePreview is { } due ? due.ToString("yyyy-MM-dd") : "None")</dd></div>
+                </dl>
+            }
+            else
+            {
+                <p class="muted">No customer profile is stored for this legal entity.</p>
+            }
+        </section>
+
+        <section class="card">
+            <h2>Supplier profile</h2>
+            <p class="muted">One supplier profile per legal entity. The partner must carry the supplier role.</p>
+
+            @if (!selected.IsSupplier)
+            {
+                <p class="muted">Set the supplier role on the identity before storing a supplier profile.</p>
+            }
+            else if (_canManage)
+            {
+                <form class="form-grid" @onsubmit="SaveSupplierProfileAsync" @onsubmit:preventDefault>
+                    <div class="field">
+                        <label class="label" for="supplier-entity">Legal entity</label>
+                        <select id="supplier-entity" class="input" @bind="_supplierEntityId" @bind:after="SupplierEntityChangedAsync" required>
+                            <option value="">Choose an entity</option>
+                            @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                            {
+                                <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="label" for="supplier-terms">Payment terms</label>
+                        <select id="supplier-terms" class="input" @bind="_supplierTermCode">
+                            <option value="">No payment terms</option>
+                            @foreach (var term in _terms)
+                            {
+                                <option value="@term.Code">@term.Code · @term.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="checkbox-row" for="supplier-active">
+                            <input id="supplier-active" type="checkbox" @bind="_supplierActive" />
+                            <span>Active</span>
+                        </label>
+                    </div>
+                    <div class="field form-actions">
+                        <button class="btn btn-primary" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Save supplier profile")
+                        </button>
+                    </div>
+                </form>
+            }
+            else if (_supplierProfile is not null)
+            {
+                <dl class="detail-list">
+                    <div><dt>Legal entity</dt><dd class="mono">@EntityCode(_supplierProfile.LegalEntityId)</dd></div>
+                    <div><dt>Payment terms</dt><dd>@Display.Text(_supplierProfile.PaymentTermCode)</dd></div>
+                    <div><dt>Active</dt><dd>@(_supplierProfile.IsActive ? "Yes" : "No")</dd></div>
+                </dl>
+            }
+            else
+            {
+                <p class="muted">No supplier profile is stored for this legal entity.</p>
+            }
+        </section>
+    }
+
+    <section class="card">
+        <div class="card-heading">
+            <h2>Payment terms</h2>
+            <span class="badge">@_terms.Count</span>
+        </div>
+
+        @if (!_canManageTerms)
+        {
+            <p class="muted">Payment terms are visible with <code>masterdata.payment-term.manage</code>.</p>
+        }
+        else if (_termsProblem is not null)
+        {
+            <ProblemAlert Problem="@_termsProblem" />
+        }
+        else if (_terms.Count == 0)
+        {
+            <p class="muted">No payment terms exist yet.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Code</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Net days</th>
+                            <th scope="col">Due date rule</th>
+                            <th scope="col">Discount</th>
+                            <th scope="col">Active</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var term in _terms)
+                        {
+                            <tr @key="term.Id">
+                                <td class="mono">@term.Code</td>
+                                <td>@term.Name</td>
+                                <td>@term.NetDays</td>
+                                <td>@Display.Label(term.DueDateRule)</td>
+                                <td>@(term.DiscountPercent is { } percent ? $"{percent.ToString("0.####", CultureInfo.InvariantCulture)}% in {term.DiscountDays} days" : "None")</td>
+                                <td><span class="badge @(term.IsActive ? "badge-ok" : "badge-muted")">@(term.IsActive ? "active" : "inactive")</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (_canManageTerms)
+        {
+            <h3>Create payment terms</h3>
+            <form class="form-grid" @onsubmit="CreatePaymentTermsAsync" @onsubmit:preventDefault>
+                <div class="field">
+                    <label class="label" for="terms-code">Code</label>
+                    <input id="terms-code" class="input" @bind="_newTermCode" maxlength="48" pattern="[A-Za-z0-9._-]+" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="terms-name">Name</label>
+                    <input id="terms-name" class="input" @bind="_newTermName" maxlength="200" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="terms-net-days">Net days</label>
+                    <input id="terms-net-days" class="input" type="number" min="1" max="365" @bind="_newTermNetDays" required />
+                </div>
+                <div class="field">
+                    <label class="label" for="terms-rule">Due date rule</label>
+                    <select id="terms-rule" class="input" @bind="_newTermRule">
+                        <option value="invoice_date">Invoice date</option>
+                        <option value="end_of_month">End of month</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="label" for="terms-discount-days">Discount days <span class="label-hint">optional</span></label>
+                    <input id="terms-discount-days" class="input" type="number" min="1" max="364" @bind="_newTermDiscountDays" />
+                </div>
+                <div class="field">
+                    <label class="label" for="terms-discount">Discount percent <span class="label-hint">optional</span></label>
+                    <input id="terms-discount" class="input" @bind="_newTermDiscountPercent" placeholder="2.0000" />
+                </div>
+                <div class="field form-actions">
+                    <button class="btn btn-primary" type="submit" disabled="@_busy">Create terms</button>
+                </div>
+            </form>
+        }
+    </section>
+}
+
+@code {
+    private bool _loading = true;
+    private bool _busy;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private ApiProblem? _termsProblem;
+    private string? _success;
+
+    private List<LegalEntity> _entities = [];
+    private List<BusinessPartner> _partners = [];
+    private List<PaymentTerms> _terms = [];
+
+    private string _roleFilter = "all";
+    private string _search = "";
+    private string _activeFilter = "all";
+
+    private Guid? _selectedPartnerId;
+    private BusinessPartner? _selected;
+    private List<PartnerAddress> _addresses = [];
+    private List<PartnerContact> _contacts = [];
+    private List<TaxRegistration> _taxes = [];
+    private CustomerProfile? _customerProfile;
+    private SupplierProfile? _supplierProfile;
+
+    private string _editName = "";
+    private string _editCountry = "";
+    private bool _editIsCustomer;
+    private bool _editIsSupplier;
+    private bool _editIsActive;
+
+    private string _newCode = "";
+    private string _newName = "";
+    private string _newCountry = "";
+    private bool _newIsCustomer = true;
+    private bool _newIsSupplier = true;
+    private string _newAddressRole = "billing";
+    private Guid? _newAddressEntityId;
+    private string _newAddressLine1 = "";
+    private string _newAddressCity = "";
+    private string _newAddressPostal = "";
+    private string _newAddressCountry = "";
+    private bool _newAddressBilling;
+    private bool _newAddressShipping;
+    private string _newContactName = "";
+    private string _newContactEmail = "";
+    private string _newContactPhone = "";
+
+    private string _addressRole = "billing";
+    private Guid? _addressEntityId;
+    private string _addressLine1 = "";
+    private string _addressLine2 = "";
+    private string _addressCity = "";
+    private string _addressPostal = "";
+    private string _addressCountry = "";
+    private bool _addressBilling;
+    private bool _addressShipping;
+
+    private string _contactName = "";
+    private string _contactEmail = "";
+    private string _contactPhone = "";
+    private string _contactRole = "";
+
+    private string _taxCountry = "";
+    private string _taxType = "VAT";
+    private string _taxNumber = "";
+
+    private Guid? _customerEntityId;
+    private string _customerCreditLimit = "";
+    private string _customerTermCode = "";
+    private string _customerTaxCode = "";
+    private bool _customerActive = true;
+
+    private Guid? _supplierEntityId;
+    private string _supplierTermCode = "";
+    private bool _supplierActive = true;
+
+    private string _newTermCode = "";
+    private string _newTermName = "";
+    private int _newTermNetDays = 30;
+    private string _newTermRule = "invoice_date";
+    private string _newTermDiscountDays = "";
+    private string _newTermDiscountPercent = "";
+
+    private bool _canManage => Session.HasPermission("masterdata.partner.manage");
+
+    private bool _canManageTerms => Session.HasPermission("masterdata.payment-term.manage");
+
+    private IEnumerable<BusinessPartner> FilteredPartners =>
+        _partners
+            .Where(x => _activeFilter switch
+            {
+                "active" => x.IsActive,
+                "inactive" => !x.IsActive,
+                _ => true,
+            })
+            .Where(x => _roleFilter switch
+            {
+                "customer" => x.IsCustomer,
+                "supplier" => x.IsSupplier,
+                "none" => !x.IsCustomer && !x.IsSupplier,
+                _ => true,
+            })
+            .Where(x => string.IsNullOrWhiteSpace(_search)
+                || x.Code.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)
+                || x.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase))
+            .OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            return;
+        }
+
+        await LoadReferenceAsync();
+        await LoadPartnersAsync();
+        _loading = false;
+    }
+
+    private async Task LoadReferenceAsync()
+    {
+        var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
+
+        if (!entities.Ok || entities.Value is null)
+        {
+            _pageProblem = entities.Problem;
+            return;
+        }
+
+        _entities = entities.Value;
+
+        if (!_canManageTerms)
+        {
+            return;
+        }
+
+        var terms = await Api.GetAllAsync<PaymentTerms>("payment-terms");
+
+        if (terms.Ok && terms.Value is not null)
+        {
+            _terms = terms.Value.OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+        }
+        else
+        {
+            _termsProblem = terms.Problem;
+        }
+    }
+
+    private async Task LoadPartnersAsync()
+    {
+        _pageProblem = null;
+        var result = await Api.GetAllAsync<BusinessPartner>("business-partners");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return;
+        }
+
+        _partners = result.Value;
+    }
+
+    private async Task SelectPartnerAsync(BusinessPartner partner)
+    {
+        _actionProblem = null;
+        _success = null;
+        _selectedPartnerId = partner.Id;
+        _selected = partner;
+        _editName = partner.Name;
+        _editCountry = partner.CountryCode;
+        _editIsCustomer = partner.IsCustomer;
+        _editIsSupplier = partner.IsSupplier;
+        _editIsActive = partner.IsActive;
+        await LoadPartnerDetailAsync(partner.Id);
+    }
+
+    private async Task LoadPartnerDetailAsync(Guid partnerId)
+    {
+        _addresses = [];
+        _contacts = [];
+        _taxes = [];
+
+        var addresses = await Api.GetAllAsync<PartnerAddress>($"business-partners/{partnerId}/addresses");
+        var contacts = await Api.GetAllAsync<PartnerContact>($"business-partners/{partnerId}/contacts");
+        var taxes = await Api.GetAllAsync<TaxRegistration>($"business-partners/{partnerId}/tax-registrations");
+        var defaultEntity = _entities.FirstOrDefault(x => x.Status == "active");
+
+        if (!addresses.Ok || !contacts.Ok || !taxes.Ok)
+        {
+            _actionProblem = addresses.Problem ?? contacts.Problem ?? taxes.Problem;
+        }
+        else
+        {
+            _addresses = addresses.Value ?? [];
+            _contacts = contacts.Value ?? [];
+            _taxes = taxes.Value ?? [];
+        }
+
+        _customerEntityId = defaultEntity?.Id;
+        _supplierEntityId = defaultEntity?.Id;
+        await LoadCustomerProfileAsync();
+        await LoadSupplierProfileAsync();
+    }
+
+    private async Task LoadCustomerProfileAsync()
+    {
+        _customerProfile = null;
+        ResetCustomerForm();
+
+        if (_selected is not { } selected || _customerEntityId is not { } entityId)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<CustomerProfile>(
+            $"business-partners/{selected.Id}/customer-profile?legalEntityId={entityId}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            if (result.Status is not (404 or 0)
+                && result.Problem is { } problem
+                && problem.Code is not ("PLATFORM_RESOURCE_NOT_FOUND" or "MASTERDATA_SETTINGS_SCOPE_INVALID"))
+            {
+                _actionProblem = problem;
+            }
+
+            return;
+        }
+
+        _customerProfile = result.Value;
+        _customerEntityId = result.Value.LegalEntityId;
+        _customerCreditLimit = result.Value.CreditLimit?.ToString("0.0000", CultureInfo.InvariantCulture) ?? "";
+        _customerTermCode = result.Value.PaymentTermCode ?? "";
+        _customerTaxCode = result.Value.TaxCode ?? "";
+        _customerActive = result.Value.IsActive;
+    }
+
+    private async Task LoadSupplierProfileAsync()
+    {
+        _supplierProfile = null;
+        ResetSupplierForm();
+
+        if (_selected is not { } selected || _supplierEntityId is not { } entityId)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<SupplierProfile>(
+            $"business-partners/{selected.Id}/supplier-profile?legalEntityId={entityId}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            if (result.Status is not (404 or 0)
+                && result.Problem is { } problem
+                && problem.Code is not ("PLATFORM_RESOURCE_NOT_FOUND" or "MASTERDATA_SETTINGS_SCOPE_INVALID"))
+            {
+                _actionProblem = problem;
+            }
+
+            return;
+        }
+
+        _supplierProfile = result.Value;
+        _supplierEntityId = result.Value.LegalEntityId;
+        _supplierTermCode = result.Value.PaymentTermCode ?? "";
+        _supplierActive = result.Value.IsActive;
+    }
+
+    private void ResetCustomerForm()
+    {
+        _customerCreditLimit = "";
+        _customerTermCode = "";
+        _customerTaxCode = "";
+        _customerActive = true;
+    }
+
+    private void ResetSupplierForm()
+    {
+        _supplierTermCode = "";
+        _supplierActive = true;
+    }
+
+    private async Task CreatePartnerAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_newAddressEntityId is not null || !string.IsNullOrWhiteSpace(_newAddressLine1))
+        {
+            if (_newAddressEntityId is null
+                || string.IsNullOrWhiteSpace(_newAddressLine1)
+                || string.IsNullOrWhiteSpace(_newAddressCity)
+                || _newAddressCountry.Trim().Length != 2)
+            {
+                _actionProblem = Missing("addresses", "An address needs a legal entity, line 1, city, and a two-letter country code.");
+                return;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(_newContactName)
+            && string.IsNullOrWhiteSpace(_newContactEmail)
+            && string.IsNullOrWhiteSpace(_newContactPhone))
+        {
+            _actionProblem = Missing("contacts", "A contact needs an email or a phone.");
+            return;
+        }
+
+        _busy = true;
+
+        var addresses = new List<object>();
+
+        if (_newAddressEntityId is { } addressEntity)
+        {
+            addresses.Add(new
+            {
+                role = _newAddressRole,
+                legalEntityId = addressEntity,
+                line1 = _newAddressLine1.Trim(),
+                city = _newAddressCity.Trim(),
+                postalCode = NullIfEmpty(_newAddressPostal),
+                countryCode = _newAddressCountry.Trim().ToUpperInvariant(),
+                isDefault = _newAddressBilling || _newAddressShipping,
+                isDefaultBilling = _newAddressBilling,
+                isDefaultShipping = _newAddressShipping,
+            });
+        }
+
+        var contacts = new List<object>();
+
+        if (!string.IsNullOrWhiteSpace(_newContactName))
+        {
+            contacts.Add(new
+            {
+                name = _newContactName.Trim(),
+                email = NullIfEmpty(_newContactEmail),
+                phone = NullIfEmpty(_newContactPhone),
+            });
+        }
+
+        var body = new Dictionary<string, object?>
+        {
+            ["code"] = _newCode.Trim().ToUpperInvariant(),
+            ["name"] = _newName.Trim(),
+            ["countryCode"] = _newCountry.Trim().ToUpperInvariant(),
+            ["isCustomer"] = _newIsCustomer,
+            ["isSupplier"] = _newIsSupplier,
+        };
+
+        if (addresses.Count > 0)
+        {
+            body["addresses"] = addresses;
+        }
+
+        if (contacts.Count > 0)
+        {
+            body["contacts"] = contacts;
+        }
+
+        var result = await Api.PostAsync<BusinessPartner>("business-partners", body, idempotencyKey: NewKey("partner_create"));
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Partner {result.Value.Code} created.";
+        _newCode = "";
+        _newName = "";
+        _newCountry = "";
+        _newAddressLine1 = "";
+        _newAddressCity = "";
+        _newAddressPostal = "";
+        _newAddressCountry = "";
+        _newAddressBilling = false;
+        _newAddressShipping = false;
+        _newContactName = "";
+        _newContactEmail = "";
+        _newContactPhone = "";
+
+        await LoadPartnersAsync();
+        await SelectPartnerAsync(result.Value);
+    }
+
+    private async Task UpdatePartnerAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PatchAsync<BusinessPartner>(
+            $"business-partners/{selected.Id}",
+            new
+            {
+                name = _editName.Trim(),
+                countryCode = _editCountry.Trim().ToUpperInvariant(),
+                isCustomer = _editIsCustomer,
+                isSupplier = _editIsSupplier,
+                isActive = _editIsActive,
+            },
+            selected.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Partner {result.Value.Code} updated.";
+        await LoadPartnersAsync();
+        await SelectPartnerAsync(result.Value);
+    }
+
+    private async Task CustomerEntityChangedAsync() => await LoadCustomerProfileAsync();
+
+    private async Task SupplierEntityChangedAsync() => await LoadSupplierProfileAsync();
+
+    private async Task AddAddressAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected || _addressEntityId is null)
+        {
+            _actionProblem = Missing("legalEntityId", "Choose a legal entity for the address.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<PartnerAddress>(
+            $"business-partners/{selected.Id}/addresses",
+            new
+            {
+                role = _addressRole,
+                legalEntityId = _addressEntityId,
+                line1 = _addressLine1.Trim(),
+                line2 = NullIfEmpty(_addressLine2),
+                city = _addressCity.Trim(),
+                postalCode = NullIfEmpty(_addressPostal),
+                countryCode = _addressCountry.Trim().ToUpperInvariant(),
+                isDefault = _addressBilling || _addressShipping,
+                isDefaultBilling = _addressBilling,
+                isDefaultShipping = _addressShipping,
+            },
+            idempotencyKey: NewKey("partner_address"));
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Address stored.";
+        _addressLine1 = "";
+        _addressLine2 = "";
+        _addressCity = "";
+        _addressPostal = "";
+        _addressCountry = "";
+        _addressBilling = false;
+        _addressShipping = false;
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private async Task AddContactAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<PartnerContact>(
+            $"business-partners/{selected.Id}/contacts",
+            new
+            {
+                name = _contactName.Trim(),
+                email = NullIfEmpty(_contactEmail),
+                phone = NullIfEmpty(_contactPhone),
+                role = NullIfEmpty(_contactRole),
+            },
+            idempotencyKey: NewKey("partner_contact"));
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Contact stored.";
+        _contactName = "";
+        _contactEmail = "";
+        _contactPhone = "";
+        _contactRole = "";
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private async Task AddTaxRegistrationAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<TaxRegistration>(
+            $"business-partners/{selected.Id}/tax-registrations",
+            new
+            {
+                countryCode = _taxCountry.Trim().ToUpperInvariant(),
+                taxType = _taxType,
+                number = _taxNumber.Trim().ToUpperInvariant(),
+            },
+            idempotencyKey: NewKey("partner_tax"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Tax registration stored.";
+        _taxCountry = "";
+        _taxNumber = "";
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private async Task SaveCustomerProfileAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        if (_customerEntityId is not { } entityId)
+        {
+            _actionProblem = Missing("legalEntityId", "Choose a legal entity.");
+            return;
+        }
+
+        decimal? creditLimit = null;
+
+        if (!string.IsNullOrWhiteSpace(_customerCreditLimit))
+        {
+            if (!TryMoney(_customerCreditLimit, out var parsed))
+            {
+                _actionProblem = Missing("creditLimit", "Enter a credit limit of zero or more.");
+                return;
+            }
+
+            creditLimit = parsed;
+        }
+
+        _busy = true;
+
+        var result = await Api.PutAsync<CustomerProfile>(
+            $"business-partners/{selected.Id}/customer-profile",
+            new
+            {
+                legalEntityId = entityId,
+                creditLimit,
+                paymentTermCode = NullIfEmpty(_customerTermCode),
+                taxCode = NullIfEmpty(_customerTaxCode),
+                isActive = _customerActive,
+            });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Customer profile saved.";
+        _customerProfile = result.Value;
+        await LoadPartnersAsync();
+        _selected = _partners.FirstOrDefault(x => x.Id == selected.Id) ?? _selected;
+    }
+
+    private async Task SaveSupplierProfileAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        if (_supplierEntityId is not { } entityId)
+        {
+            _actionProblem = Missing("legalEntityId", "Choose a legal entity.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PutAsync<SupplierProfile>(
+            $"business-partners/{selected.Id}/supplier-profile",
+            new
+            {
+                legalEntityId = entityId,
+                paymentTermCode = NullIfEmpty(_supplierTermCode),
+                isActive = _supplierActive,
+            });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Supplier profile saved.";
+        _supplierProfile = result.Value;
+        await LoadPartnersAsync();
+        _selected = _partners.FirstOrDefault(x => x.Id == selected.Id) ?? _selected;
+    }
+
+    private async Task CreatePaymentTermsAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_newTermNetDays is < 1 or > 365)
+        {
+            _actionProblem = Missing("netDays", "Net days must be between 1 and 365.");
+            return;
+        }
+
+        int? discountDays = null;
+        decimal? discountPercent = null;
+        var hasDays = !string.IsNullOrWhiteSpace(_newTermDiscountDays);
+        var hasPercent = !string.IsNullOrWhiteSpace(_newTermDiscountPercent);
+
+        if (hasDays != hasPercent)
+        {
+            _actionProblem = Missing("discount", "Set both discount days and discount percent, or neither.");
+            return;
+        }
+
+        if (hasDays)
+        {
+            if (!int.TryParse(_newTermDiscountDays, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days)
+                || days < 1 || days >= _newTermNetDays)
+            {
+                _actionProblem = Missing("discountDays", "Discount days must be at least one and shorter than net days.");
+                return;
+            }
+
+            if (!decimal.TryParse(_newTermDiscountPercent, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent)
+                || percent <= 0 || percent >= 100)
+            {
+                _actionProblem = Missing("discountPercent", "Discount percent must be between zero and 100.");
+                return;
+            }
+
+            discountDays = days;
+            discountPercent = percent;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<PaymentTerms>(
+            "payment-terms",
+            new
+            {
+                code = _newTermCode.Trim().ToUpperInvariant(),
+                name = _newTermName.Trim(),
+                netDays = _newTermNetDays,
+                dueDateRule = _newTermRule,
+                discountDays,
+                discountPercent,
+            },
+            idempotencyKey: NewKey("payment_terms"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Payment terms {result.Value.Code} created.";
+        _newTermCode = "";
+        _newTermName = "";
+        _newTermNetDays = 30;
+        _newTermDiscountDays = "";
+        _newTermDiscountPercent = "";
+
+        var terms = await Api.GetAllAsync<PaymentTerms>("payment-terms");
+
+        if (terms.Ok && terms.Value is not null)
+        {
+            _terms = terms.Value.OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+            _termsProblem = null;
+        }
+    }
+
+    private string EntityCode(Guid entityId) =>
+        _entities.FirstOrDefault(x => x.Id == entityId)?.Code ?? entityId.ToString()[..8];
+
+    private static string AddressDefaults(PartnerAddress address) =>
+        address.IsDefaultBilling && address.IsDefaultShipping ? "billing · shipping"
+        : address.IsDefaultBilling ? "billing"
+        : address.IsDefaultShipping ? "shipping"
+        : address.IsDefault ? "default"
+        : "None";
+
+    private static string? NullIfEmpty(string value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string NewKey(string kind) =>
+        $"web:{kind}:{Guid.NewGuid():N}:1";
+
+    private static bool TryMoney(string raw, out decimal value) =>
+        decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value) && value >= 0;
+
+    private static ApiProblem Missing(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+}

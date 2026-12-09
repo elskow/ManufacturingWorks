@@ -1,8 +1,7 @@
 @page "/sign-in"
 @layout EmptyLayout
-@inject ApiClient Api
-@inject SessionStore Session
-@inject NavigationManager Nav
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [AllowAnonymous]
 
 <PageTitle>Sign in · ManufacturingWorks</PageTitle>
 
@@ -12,101 +11,54 @@
         <h1>Sign in</h1>
         <p class="muted">Tenant workspace for structure, items, units, stock, and audit.</p>
 
-        <form class="stack" @onsubmit="SignInAsync" @onsubmit:preventDefault>
+        <form class="stack" method="post" action="/auth/sign-in">
+            <AntiforgeryToken />
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+
             <div class="field">
                 <label class="label" for="email">Email</label>
-                <input id="email" class="input" type="email" autocomplete="username" @bind="_email" required />
+                <input id="email" name="email" class="input" type="email" autocomplete="username" value="@Email" required />
             </div>
 
             <div class="field">
                 <label class="label" for="password">Password</label>
-                <input id="password" class="input" type="password" autocomplete="current-password" @bind="_password" required />
+                <input id="password" name="password" class="input" type="password" autocomplete="current-password" required />
             </div>
 
             <div class="field">
                 <label class="label" for="tenant">Tenant identifier <span class="label-hint">optional when the account belongs to one tenant</span></label>
-                <input id="tenant" class="input" type="text" inputmode="text" spellcheck="false" @bind="_tenantId" placeholder="00000000-0000-0000-0000-000000000000" />
+                <input id="tenant" name="tenant" class="input" type="text" inputmode="text" spellcheck="false" value="@Tenant" placeholder="00000000-0000-0000-0000-000000000000" />
             </div>
 
             <ProblemAlert Problem="@_problem" />
 
-            <button class="btn btn-primary btn-block" type="submit" disabled="@_busy">
-                @(_busy ? "Signing in…" : "Sign in")
-            </button>
+            <button class="btn btn-primary btn-block" type="submit">Sign in</button>
         </form>
     </section>
 </div>
 
 @code {
-    private string _email = "";
-    private string _password = "";
-    private string _tenantId = "";
-    private bool _busy;
+    [SupplyParameterFromQuery] public string? Email { get; set; }
+
+    [SupplyParameterFromQuery] public string? Tenant { get; set; }
+
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery] public string? Error { get; set; }
+
+    [SupplyParameterFromQuery] public string? Detail { get; set; }
+
     private ApiProblem? _problem;
 
     protected override void OnInitialized()
     {
-        if (Session.IsAuthenticated)
-        {
-            Nav.NavigateTo("/", replace: true);
-        }
-    }
-
-    private async Task SignInAsync()
-    {
-        _problem = null;
-        _busy = true;
-
-        Guid? tenantId = null;
-
-        if (!string.IsNullOrWhiteSpace(_tenantId))
-        {
-            if (!Guid.TryParse(_tenantId.Trim(), out var parsed))
-            {
-                _problem = new ApiProblem(
-                    "WEB_TENANT_INVALID",
-                    "The tenant identifier is not a GUID.",
-                    400,
-                    new Dictionary<string, string> { ["tenantId"] = "Enter a GUID or leave the field empty." });
-                _busy = false;
-                return;
-            }
-
-            tenantId = parsed;
-        }
-
-        var result = await Api.PostAsync<SessionResponse>("sessions", new
-        {
-            email = _email.Trim(),
-            password = _password,
-            tenantId,
-        });
-
-        _busy = false;
-
-        if (!result.Ok || result.Value is null)
-        {
-            _problem = result.Problem ?? new ApiProblem("WEB_SIGN_IN_FAILED", "Sign-in did not complete.", 0, new Dictionary<string, string>());
-            return;
-        }
-
-        if (result.Value.TenantId is not { } sessionTenant)
+        if (!string.IsNullOrWhiteSpace(Error))
         {
             _problem = new ApiProblem(
-                "WEB_TENANT_REQUIRED",
-                "This workspace signs in to a tenant. Enter the tenant identifier and try again.",
-                400,
-                new Dictionary<string, string> { ["tenantId"] = "A tenant session is required." });
-            return;
+                Error,
+                string.IsNullOrWhiteSpace(Detail) ? "Sign-in did not complete." : Detail,
+                0,
+                new Dictionary<string, string>());
         }
-
-        if (Session.TenantId is { } existingTenant && existingTenant != sessionTenant)
-        {
-            Session.Clear();
-        }
-
-        Session.Begin(result.Value, _email.Trim());
-        _password = "";
-        Nav.NavigateTo("/", replace: true);
     }
 }

@@ -206,6 +206,7 @@ internal static class CycleCounts
 
         if (existing is not null)
         {
+            await RetryAccountingAsync(database, legalEntities, services, tenantId, cycleCountId, cancellationToken);
             http.Response.Headers.ETag = version.ToString();
             return Results.Ok(await ViewAsync(database, tenantId, cycleCountId, cancellationToken));
         }
@@ -237,11 +238,13 @@ internal static class CycleCounts
         if (!await InventoryPostingKeys.TryReserveAsync(database, postingKey, cancellationToken))
         {
             await transaction.RollbackAsync(cancellationToken);
+            await RetryAccountingAsync(database, legalEntities, services, tenantId, cycleCountId, cancellationToken);
             http.Response.Headers.ETag = version.ToString();
             return Results.Ok(await ViewAsync(database, tenantId, cycleCountId, cancellationToken));
         }
 
         var postedLines = new List<CycleCountLine>(lines.Count);
+        var outcomes = new List<AdjustmentOutcome>();
 
         foreach (var line in lines)
         {
@@ -308,7 +311,12 @@ internal static class CycleCounts
                 cancellationToken);
 
             postedLines.Add(line with { AdjustmentId = outcome.Header.Id });
+            outcomes.Add(outcome);
         }
+
+        var accounting = outcomes.Any(x => x.Header.ValueDelta != 0)
+            ? InventoryAccounting.Require(services)
+            : null;
 
         var updated = count with
         {
@@ -328,6 +336,18 @@ internal static class CycleCounts
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
+        foreach (var outcome in outcomes)
+        {
+            if (accounting is null)
+            {
+                await InventoryAccounting.MarkPostedAsync(database, outcome.Posting, outcome.Outbox, cancellationToken);
+            }
+            else
+            {
+                await AdjustmentAccounting.PostAsync(accounting, database, entity, outcome, cancellationToken);
+            }
+        }
 
         await InventoryAudit.AppendAsync(
             services,
@@ -471,6 +491,33 @@ internal static class CycleCounts
             ["ledgerQuantity"] = ledgerQuantity.ToString("0.000000"),
             ["projectedQuantity"] = projectedQuantity.ToString("0.000000"),
         });
+
+    private static async Task RetryAccountingAsync(
+        InventoryDbContext database,
+        ILegalEntityDirectory legalEntities,
+        IServiceProvider services,
+        Guid tenantId,
+        Guid cycleCountId,
+        CancellationToken cancellationToken)
+    {
+        var adjustmentIds = await database.CycleCountLines
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.CycleCountId == cycleCountId && x.AdjustmentId != null)
+            .OrderBy(x => x.Id)
+            .Select(x => x.AdjustmentId!.Value)
+            .ToListAsync(cancellationToken);
+
+        foreach (var adjustmentId in adjustmentIds)
+        {
+            await AdjustmentAccounting.RetryAsync(
+                database,
+                legalEntities,
+                services,
+                tenantId,
+                adjustmentId,
+                cancellationToken);
+        }
+    }
 
     private static async Task<CycleCountView> ViewAsync(
         InventoryDbContext database,

@@ -245,6 +245,11 @@ internal static class InventoryFormat
             throw new Rejection("INVENTORY_LEGAL_ENTITY_INACTIVE", "The legal entity is inactive.");
         }
     }
+
+    internal static DateOnly BusinessDate(string timeZone, DateTimeOffset instant) =>
+        TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var zone)
+            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, zone).DateTime)
+            : DateOnly.FromDateTime(instant.UtcDateTime);
 }
 
 internal static class InventoryItems

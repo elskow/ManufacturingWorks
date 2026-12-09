@@ -28,3 +28,35 @@ public interface ICreditExposureReader
 {
     Task<CreditExposure> Get(Guid customerId, Guid legalEntityId, CancellationToken cancellationToken);
 }
+
+public sealed record CustomerInvoiceLine(
+    Guid ItemId,
+    decimal Quantity,
+    string Uom,
+    decimal UnitPrice,
+    string? TaxCode = null,
+    string? Description = null);
+
+public sealed record CustomerInvoiceRequest(
+    string IdempotencyKey,
+    Guid LegalEntityId,
+    Guid CustomerId,
+    Guid DeliveryId,
+    string DeliveryNumber,
+    DateOnly InvoiceDate,
+    string Currency,
+    string? PaymentTermsCode,
+    IReadOnlyList<CustomerInvoiceLine> Lines);
+
+public sealed record CustomerInvoiceResult(
+    Guid InvoiceId,
+    string Number,
+    decimal NetAmount,
+    decimal TaxAmount,
+    decimal TotalAmount,
+    string Currency);
+
+public interface ICustomerInvoicing
+{
+    Task<CustomerInvoiceResult> RequestInvoice(CustomerInvoiceRequest request, CancellationToken cancellationToken);
+}

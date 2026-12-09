@@ -9,6 +9,18 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
     public DbSet<JournalLine> JournalLines => Set<JournalLine>();
     public DbSet<PostingRule> PostingRules => Set<PostingRule>();
+    public DbSet<TaxCode> TaxCodes => Set<TaxCode>();
+    public DbSet<SupplierInvoice> SupplierInvoices => Set<SupplierInvoice>();
+    public DbSet<SupplierInvoiceLine> SupplierInvoiceLines => Set<SupplierInvoiceLine>();
+    public DbSet<CustomerInvoice> CustomerInvoices => Set<CustomerInvoice>();
+    public DbSet<CustomerInvoiceLine> CustomerInvoiceLines => Set<CustomerInvoiceLine>();
+    public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
+    public DbSet<SupplierPaymentAllocation> SupplierPaymentAllocations => Set<SupplierPaymentAllocation>();
+    public DbSet<CustomerReceipt> CustomerReceipts => Set<CustomerReceipt>();
+    public DbSet<CustomerReceiptAllocation> CustomerReceiptAllocations => Set<CustomerReceiptAllocation>();
+    public DbSet<BankStatement> BankStatements => Set<BankStatement>();
+    public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
+    public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -77,6 +89,161 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
                 .HasFilter("is_active");
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.EventType, x.IsActive });
             entity.Property(x => x.EventType).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<TaxCode>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Code }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.IsActive });
+            entity.Property(x => x.Code).HasMaxLength(32);
+            entity.Property(x => x.Kind).HasMaxLength(16);
+            entity.Property(x => x.Rate).HasPrecision(18, 8);
+        });
+
+        modelBuilder.Entity<SupplierInvoice>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.SupplierId, x.SupplierInvoiceNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status, x.InvoiceDate });
+            entity.HasIndex(x => new { x.TenantId, x.SupplierId, x.Status });
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
+            entity.Property(x => x.Number).HasMaxLength(32);
+            entity.Property(x => x.SupplierInvoiceNumber).HasMaxLength(64);
+            entity.Property(x => x.PaymentTermsCode).HasMaxLength(32);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.Status).HasMaxLength(24);
+            entity.Property(x => x.OverrideReason).HasMaxLength(512);
+            entity.Property(x => x.NetAmount).HasPrecision(19, 4);
+            entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
+            entity.Property(x => x.GrossAmount).HasPrecision(19, 4);
+            entity.Property(x => x.OpenAmount).HasPrecision(19, 4);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<SupplierInvoiceLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.SupplierInvoiceId, x.LineNo }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.ItemId });
+            entity.Property(x => x.Description).HasMaxLength(256);
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.TaxCode).HasMaxLength(32);
+            entity.Property(x => x.AccountRole).HasMaxLength(16);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            entity.Property(x => x.NetAmount).HasPrecision(19, 4);
+            entity.Property(x => x.TaxRate).HasPrecision(18, 8);
+            entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
+            entity.Property(x => x.GrossAmount).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<CustomerInvoice>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.DeliveryId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status, x.InvoiceDate });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.CustomerId, x.Status });
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
+            entity.Property(x => x.Number).HasMaxLength(32);
+            entity.Property(x => x.DeliveryNumber).HasMaxLength(64);
+            entity.Property(x => x.PaymentTermsCode).HasMaxLength(32);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.Status).HasMaxLength(24);
+            entity.Property(x => x.NetAmount).HasPrecision(19, 4);
+            entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
+            entity.Property(x => x.GrossAmount).HasPrecision(19, 4);
+            entity.Property(x => x.OpenAmount).HasPrecision(19, 4);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<CustomerInvoiceLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.CustomerInvoiceId, x.LineNo }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.ItemId });
+            entity.Property(x => x.Description).HasMaxLength(256);
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.TaxCode).HasMaxLength(32);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            entity.Property(x => x.NetAmount).HasPrecision(19, 4);
+            entity.Property(x => x.TaxRate).HasPrecision(18, 8);
+            entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
+            entity.Property(x => x.GrossAmount).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<SupplierPayment>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.PaymentDate });
+            entity.HasIndex(x => new { x.TenantId, x.SupplierId });
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
+            entity.Property(x => x.Number).HasMaxLength(32);
+            entity.Property(x => x.BankAccountCode).HasMaxLength(32);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.Status).HasMaxLength(24);
+            entity.Property(x => x.Amount).HasPrecision(19, 4);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<SupplierPaymentAllocation>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.SupplierPaymentId, x.SupplierInvoiceId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.SupplierInvoiceId });
+            entity.Property(x => x.Amount).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<CustomerReceipt>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ValueDate });
+            entity.HasIndex(x => new { x.TenantId, x.CustomerId });
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
+            entity.Property(x => x.Number).HasMaxLength(32);
+            entity.Property(x => x.BankAccountCode).HasMaxLength(32);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.Status).HasMaxLength(24);
+            entity.Property(x => x.Amount).HasPrecision(19, 4);
+            entity.Property(x => x.UnappliedAmount).HasPrecision(19, 4);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<CustomerReceiptAllocation>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.CustomerReceiptId, x.CustomerInvoiceId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.CustomerInvoiceId });
+            entity.Property(x => x.Amount).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<BankStatement>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status });
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
+            entity.Property(x => x.BankAccountCode).HasMaxLength(32);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.OpeningBalance).HasPrecision(19, 4);
+            entity.Property(x => x.ClosingBalance).HasPrecision(19, 4);
+            entity.Property(x => x.MatchedTotal).HasPrecision(19, 4);
+            entity.Property(x => x.Difference).HasPrecision(19, 4);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<BankStatementLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.BankStatementId, x.LineNo }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.MatchedDocumentType, x.MatchedDocumentId });
+            entity.HasIndex(x => new { x.TenantId, x.Reconciled });
+            entity.Property(x => x.Direction).HasMaxLength(8);
+            entity.Property(x => x.Reference).HasMaxLength(140);
+            entity.Property(x => x.MatchedDocumentType).HasMaxLength(32);
+            entity.Property(x => x.Amount).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<IdempotencyKey>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.Key }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.Operation, x.DocumentId });
+            entity.Property(x => x.Key).HasMaxLength(200);
+            entity.Property(x => x.Operation).HasMaxLength(64);
         });
 
         modelBuilder.Entity<OutboxMessage>(entity =>

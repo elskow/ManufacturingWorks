@@ -50,7 +50,18 @@ public static class RoleCatalog
             "accounting.account.manage",
             "accounting.journal.manage",
             "accounting.journal.post",
+            "accounting.ledger.post",
             "accounting.read",
+            "accounting.subledger.manage",
+            "quality.inspect",
+            "quality.plan.manage",
+            "quality.read",
+            "sales.delivery.manage",
+            "sales.order.approve",
+            "sales.order.manage",
+            "sales.read",
+            "sales.return.manage",
+            "reporting.view",
         ],
         [Viewer] =
         [
@@ -61,6 +72,9 @@ public static class RoleCatalog
             "accounting.read",
             "platform.tenant.read",
             "procurement.read",
+            "quality.read",
+            "sales.read",
+            "reporting.view",
         ],
     };
 

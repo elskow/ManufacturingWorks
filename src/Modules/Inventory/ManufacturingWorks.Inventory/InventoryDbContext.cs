@@ -7,6 +7,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<StockLedgerEntry> StockLedgerEntries => Set<StockLedgerEntry>();
     public DbSet<StockBalance> StockBalances => Set<StockBalance>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
+    public DbSet<ReservationConsumptionRecord> ReservationConsumptions => Set<ReservationConsumptionRecord>();
     public DbSet<Lot> Lots => Set<Lot>();
     public DbSet<SerialNumber> SerialNumbers => Set<SerialNumber>();
     public DbSet<LotGenealogy> LotGenealogy => Set<LotGenealogy>();
@@ -88,6 +89,21 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.Property(x => x.IdempotencyKey).HasMaxLength(200);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
             entity.Property(x => x.ReleasedQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.ConsumedQuantity).HasPrecision(18, 6);
+        });
+
+        modelBuilder.Entity<ReservationConsumptionRecord>(entity =>
+        {
+            entity.ToTable("ReservationConsumptions");
+            entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.ReservationId });
+            entity.HasOne<Reservation>()
+                .WithMany()
+                .HasForeignKey(x => x.ReservationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.Property(x => x.IdempotencyKey).HasMaxLength(200);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.RemainingOpenQuantity).HasPrecision(18, 6);
         });
 
         modelBuilder.Entity<Lot>(entity =>
@@ -188,6 +204,9 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.Property(x => x.IdempotencyKey).HasMaxLength(200);
             entity.Property(x => x.CorrelationId).HasMaxLength(128);
             entity.Property(x => x.TotalValue).HasPrecision(18, 6);
+            entity.Property(x => x.AccountingStatus).HasMaxLength(32);
+            entity.Property(x => x.JournalEntryNumber).HasMaxLength(64);
+            entity.Property(x => x.AccountingCode).HasMaxLength(64);
         });
 
         modelBuilder.Entity<PostingKey>(entity =>

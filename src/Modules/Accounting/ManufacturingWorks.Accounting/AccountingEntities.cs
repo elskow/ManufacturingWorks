@@ -86,6 +86,217 @@ public sealed record PostingRule
     public bool IsActive { get; init; }
 }
 
+public sealed record TaxCode
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string Code { get; init; } = "";
+    public decimal Rate { get; init; }
+    public string Kind { get; init; } = "";
+    public Guid? AccountId { get; init; }
+    public bool Recoverable { get; init; }
+    public bool IsActive { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record SupplierInvoice
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid SupplierId { get; init; }
+    public string Number { get; init; } = "";
+    public string SupplierInvoiceNumber { get; init; } = "";
+    public Guid? PurchaseOrderId { get; init; }
+    public Guid? GoodsReceiptId { get; init; }
+    public Guid? MatchReferenceId { get; init; }
+    public DateOnly InvoiceDate { get; init; }
+    public DateOnly DueDate { get; init; }
+    public string? PaymentTermsCode { get; init; }
+    public string Currency { get; init; } = "";
+    public string Status { get; init; } = "";
+    public decimal NetAmount { get; init; }
+    public decimal TaxAmount { get; init; }
+    public decimal GrossAmount { get; init; }
+    public decimal OpenAmount { get; init; }
+    public Guid? CorrectsInvoiceId { get; init; }
+    public string? OverrideReason { get; init; }
+    public Guid? JournalEntryId { get; init; }
+    public DateTimeOffset? PostedAt { get; init; }
+    public Guid? PostedByUserId { get; init; }
+    public Guid CreatedByUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record SupplierInvoiceLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid SupplierInvoiceId { get; init; }
+    public int LineNo { get; init; }
+    public Guid ItemId { get; init; }
+    public string? Description { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal UnitPrice { get; init; }
+    public decimal NetAmount { get; init; }
+    public string TaxCode { get; init; } = "";
+    public decimal TaxRate { get; init; }
+    public decimal TaxAmount { get; init; }
+    public decimal GrossAmount { get; init; }
+    public string AccountRole { get; init; } = "";
+}
+
+public sealed record CustomerInvoice
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid CustomerId { get; init; }
+    public string Number { get; init; } = "";
+    public Guid DeliveryId { get; init; }
+    public string DeliveryNumber { get; init; } = "";
+    public DateOnly InvoiceDate { get; init; }
+    public DateOnly DueDate { get; init; }
+    public string? PaymentTermsCode { get; init; }
+    public string Currency { get; init; } = "";
+    public string Status { get; init; } = "";
+    public decimal NetAmount { get; init; }
+    public decimal TaxAmount { get; init; }
+    public decimal GrossAmount { get; init; }
+    public decimal OpenAmount { get; init; }
+    public Guid? CorrectsInvoiceId { get; init; }
+    public Guid? JournalEntryId { get; init; }
+    public DateTimeOffset? PostedAt { get; init; }
+    public Guid? PostedByUserId { get; init; }
+    public Guid CreatedByUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record CustomerInvoiceLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid CustomerInvoiceId { get; init; }
+    public int LineNo { get; init; }
+    public Guid ItemId { get; init; }
+    public string? Description { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal UnitPrice { get; init; }
+    public decimal NetAmount { get; init; }
+    public string TaxCode { get; init; } = "";
+    public decimal TaxRate { get; init; }
+    public decimal TaxAmount { get; init; }
+    public decimal GrossAmount { get; init; }
+}
+
+public sealed record SupplierPayment
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid SupplierId { get; init; }
+    public string Number { get; init; } = "";
+    public string BankAccountCode { get; init; } = "";
+    public DateOnly PaymentDate { get; init; }
+    public string Currency { get; init; } = "";
+    public decimal Amount { get; init; }
+    public string Status { get; init; } = "";
+    public Guid? JournalEntryId { get; init; }
+    public DateTimeOffset? PostedAt { get; init; }
+    public Guid? PostedByUserId { get; init; }
+    public Guid CreatedByUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record SupplierPaymentAllocation
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid SupplierPaymentId { get; init; }
+    public Guid SupplierInvoiceId { get; init; }
+    public decimal Amount { get; init; }
+}
+
+public sealed record CustomerReceipt
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid CustomerId { get; init; }
+    public string Number { get; init; } = "";
+    public string BankAccountCode { get; init; } = "";
+    public DateOnly ValueDate { get; init; }
+    public string Currency { get; init; } = "";
+    public decimal Amount { get; init; }
+    public decimal UnappliedAmount { get; init; }
+    public string Status { get; init; } = "";
+    public Guid? JournalEntryId { get; init; }
+    public DateTimeOffset? PostedAt { get; init; }
+    public Guid? PostedByUserId { get; init; }
+    public Guid CreatedByUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record CustomerReceiptAllocation
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid CustomerReceiptId { get; init; }
+    public Guid CustomerInvoiceId { get; init; }
+    public decimal Amount { get; init; }
+}
+
+public sealed record BankStatement
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string BankAccountCode { get; init; } = "";
+    public string Currency { get; init; } = "";
+    public decimal OpeningBalance { get; init; }
+    public decimal ClosingBalance { get; init; }
+    public string Status { get; init; } = "";
+    public decimal MatchedTotal { get; init; }
+    public decimal Difference { get; init; }
+    public DateTimeOffset? ClosedAt { get; init; }
+    public Guid? ClosedByUserId { get; init; }
+    public Guid CreatedByUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record BankStatementLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid BankStatementId { get; init; }
+    public int LineNo { get; init; }
+    public DateOnly ValueDate { get; init; }
+    public string Direction { get; init; } = "";
+    public decimal Amount { get; init; }
+    public string? Reference { get; init; }
+    public string? MatchedDocumentType { get; set; }
+    public Guid? MatchedDocumentId { get; set; }
+    public bool Reconciled { get; set; }
+}
+
+public sealed record IdempotencyKey
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string Key { get; init; } = "";
+    public string Operation { get; init; } = "";
+    public Guid DocumentId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
 public sealed record OutboxMessage
 {
     public Guid Id { get; init; }

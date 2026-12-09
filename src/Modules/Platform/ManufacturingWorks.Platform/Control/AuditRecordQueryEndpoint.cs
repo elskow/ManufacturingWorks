@@ -16,7 +16,8 @@ public sealed record AuditRecordQuery(
     DateTimeOffset? From,
     DateTimeOffset? To,
     string? Cursor,
-    int? Limit);
+    int? Limit,
+    Guid? TenantId);
 
 public sealed record AuditRecordResponse(
     Guid Id,
@@ -62,7 +63,13 @@ public static class AuditRecordQueryEndpoint
 
         var records = database.AuditRecords.AsNoTracking();
 
-        if (!session.IsPlatformOperator)
+        if (session.IsPlatformOperator)
+        {
+            var scopedTenant = query.TenantId
+                ?? throw new Rejection("PLATFORM_TENANT_CONTEXT_MISSING", "A platform audit query names its tenant.");
+            records = records.Where(x => x.TenantId == scopedTenant);
+        }
+        else
         {
             var tenantId = session.RequiredTenantId;
             records = records.Where(x => x.TenantId == tenantId);

@@ -4,16 +4,22 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.AspNetCore.Http;
 
 namespace ManufacturingWorks.Platform.Control;
 
-public sealed class DocumentNumbering(PlatformDbContext database) : IDocumentNumbering
+public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAccessor accessor) : IDocumentNumbering
 {
     public async Task<DocumentNumber> Allocate(DocumentNumberRequest request, CancellationToken cancellationToken)
     {
+        var session = accessor.HttpContext?.User.Session()
+            ?? throw new Rejection("PLATFORM_TENANT_CONTEXT_MISSING", "The call carries no session.");
+
+        var tenantId = session.RequiredTenantId;
+
         var timeZone = await database.LegalEntities
             .AsNoTracking()
-            .Where(x => x.Id == request.LegalEntityId)
+            .Where(x => x.Id == request.LegalEntityId && x.TenantId == tenantId)
             .Select(x => x.TimeZone)
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "The legal entity does not exist.");
@@ -27,6 +33,7 @@ public sealed class DocumentNumbering(PlatformDbContext database) : IDocumentNum
             .AsNoTracking()
             .SingleOrDefaultAsync(
                 x => x.LegalEntityId == request.LegalEntityId
+                    && x.TenantId == tenantId
                     && x.Module == request.Module
                     && x.DocumentType == request.DocumentType
                     && x.Year == year,

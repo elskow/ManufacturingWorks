@@ -1,0 +1,237 @@
+namespace ManufacturingWorks.Procurement;
+
+public sealed record PurchaseRequisition
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public string DocumentNumber { get; init; } = "";
+    public Guid LegalEntityId { get; init; }
+    public Guid DepartmentId { get; init; }
+    public Guid RequesterId { get; init; }
+    public string Status { get; init; } = "";
+    public DateOnly RequiredDate { get; init; }
+    public string Source { get; init; } = "";
+    public string? PeggedDemandRef { get; init; }
+    public decimal EstimatedTotal { get; init; }
+    public string Currency { get; init; } = "";
+    public Guid? ApprovalInstanceId { get; init; }
+    public string? RejectionReason { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
+public sealed record PurchaseRequisitionLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid PurchaseRequisitionId { get; init; }
+    public int LineNumber { get; init; }
+    public Guid ItemId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal EstimatedUnitPrice { get; init; }
+    public string Currency { get; init; } = "";
+    public DateOnly NeedDate { get; init; }
+    public string? PeggedDemandRef { get; init; }
+}
+
+public sealed record Rfq
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public string DocumentNumber { get; init; } = "";
+    public Guid LegalEntityId { get; init; }
+    public string Status { get; init; } = "";
+    public DateTimeOffset ResponseDeadline { get; init; }
+    public Guid[] InvitedSupplierIds { get; init; } = [];
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
+public sealed record RfqLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid RfqId { get; init; }
+    public int LineNumber { get; init; }
+    public Guid ItemId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public Guid PurchaseRequisitionLineId { get; init; }
+}
+
+public sealed record SupplierQuotation
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid RfqId { get; init; }
+    public Guid SupplierId { get; init; }
+    public string Status { get; init; } = "";
+    public DateTimeOffset ReceivedAt { get; init; }
+}
+
+public sealed record SupplierQuotationLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid SupplierQuotationId { get; init; }
+    public Guid RfqLineId { get; init; }
+    public decimal UnitPrice { get; init; }
+    public string Currency { get; init; } = "";
+    public string Uom { get; init; } = "";
+    public DateOnly DeliveryDate { get; init; }
+    public string? PaymentTermsCode { get; init; }
+}
+
+public sealed record PurchaseOrder
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public string DocumentNumber { get; init; } = "";
+    public string Status { get; init; } = "";
+    public Guid LegalEntityId { get; init; }
+    public Guid SupplierId { get; init; }
+    public string Currency { get; init; } = "";
+    public string SourceType { get; init; } = "";
+    public Guid SourceDocumentId { get; init; }
+    public string? SourceDocumentNumber { get; init; }
+    public string? PaymentTermsCode { get; init; }
+    public DateOnly PromisedDate { get; init; }
+    public decimal OrderedTotal { get; init; }
+    public Guid? ApprovalInstanceId { get; init; }
+    public DateTimeOffset? IssuedAt { get; init; }
+    public DateTimeOffset? ClosedAt { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+    public Guid CreatedBy { get; init; }
+}
+
+public sealed record PurchaseOrderLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid PurchaseOrderId { get; init; }
+    public int LineNumber { get; init; }
+    public Guid ItemId { get; init; }
+    public string Uom { get; init; } = "";
+    public string TaxCode { get; init; } = "";
+    public decimal OrderedQuantity { get; init; }
+    public decimal ReceivedQuantity { get; init; }
+    public decimal InvoicedQuantity { get; init; }
+    public decimal CancelledQuantity { get; init; }
+    public decimal WaivedQuantity { get; init; }
+    public decimal UnitPrice { get; init; }
+    public string PriceSource { get; init; } = "";
+    public DateOnly PromisedDate { get; init; }
+}
+
+public sealed record PurchaseOrderVersion
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid PurchaseOrderId { get; init; }
+    public int Version { get; init; }
+    public string Status { get; init; } = "";
+    public string? Reason { get; init; }
+    public string LinesJson { get; init; } = "";
+    public Guid ActorUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record GoodsReceipt
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string Number { get; init; } = "";
+    public Guid LegalEntityId { get; init; }
+    public Guid PurchaseOrderId { get; init; }
+    public Guid WarehouseId { get; init; }
+    public Guid StorageLocationId { get; init; }
+    public DateTimeOffset ReceivedAt { get; init; }
+    public Guid ActorUserId { get; init; }
+    public Guid StockPostingId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record GoodsReceiptLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid GoodsReceiptId { get; init; }
+    public int LineNumber { get; init; }
+    public Guid PurchaseOrderLineId { get; init; }
+    public Guid ItemId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal UnitCost { get; init; }
+    public string Currency { get; init; } = "";
+    public Guid? LotId { get; init; }
+    public Guid[] SerialIds { get; init; } = [];
+    public Guid StorageLocationId { get; init; }
+}
+
+public sealed record PurchaseReturn
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public string DocumentNumber { get; init; } = "";
+    public Guid LegalEntityId { get; init; }
+    public Guid PurchaseOrderId { get; init; }
+    public string Status { get; init; } = "";
+    public Guid CreatedBy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record PurchaseReturnLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid PurchaseReturnId { get; init; }
+    public int LineNumber { get; init; }
+    public Guid PurchaseOrderLineId { get; init; }
+    public Guid ItemId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public string ReasonCode { get; init; } = "";
+    public Guid StorageLocationId { get; init; }
+}
+
+public sealed record ApprovalAction
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string EntityType { get; init; } = "";
+    public Guid EntityId { get; init; }
+    public int EntityVersion { get; init; }
+    public string Action { get; init; } = "";
+    public Guid ActorUserId { get; init; }
+    public string? Reason { get; init; }
+    public Guid? ApprovalInstanceId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record OutboxMessage
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string Type { get; init; } = "";
+    public string Payload { get; init; } = "";
+    public DateTimeOffset OccurredAt { get; init; }
+    public DateTimeOffset? DispatchedAt { get; init; }
+    public string CorrelationId { get; init; } = "";
+}
+
+public sealed record IdempotencyKey
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string Operation { get; init; } = "";
+    public string Key { get; init; } = "";
+    public Guid ResourceId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}

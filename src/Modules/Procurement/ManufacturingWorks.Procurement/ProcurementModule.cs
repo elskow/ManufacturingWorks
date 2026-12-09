@@ -1,0 +1,63 @@
+using ManufacturingWorks.Contracts.Procurement;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ManufacturingWorks.Procurement;
+
+public static class ProcurementModule
+{
+    public static IServiceCollection AddProcurementModule(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("Procurement")
+            ?? configuration.GetConnectionString("Platform");
+
+        services.AddDbContext<ProcurementDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddHttpContextAccessor();
+        services.AddScoped<IMatchResultReader, MatchResultReader>();
+
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapProcurementModule(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/v1").RequireAuthorization();
+
+        group.MapGet("/purchase-requisitions", PurchaseRequisitionsEndpoints.List);
+        group.MapPost("/purchase-requisitions", PurchaseRequisitionsEndpoints.Create);
+        group.MapGet("/purchase-requisitions/{purchaseRequisitionId:guid}", PurchaseRequisitionsEndpoints.Get);
+        group.MapPost("/purchase-requisitions/{purchaseRequisitionId:guid}/approve", PurchaseRequisitionsEndpoints.Approve);
+
+        group.MapGet("/rfqs", RfqsEndpoints.List);
+        group.MapPost("/rfqs", RfqsEndpoints.Create);
+        group.MapPost("/rfqs/{rfqId:guid}/quotations", RfqsEndpoints.RecordQuotation);
+        group.MapGet("/rfqs/{rfqId:guid}/comparison", RfqsEndpoints.Comparison);
+        group.MapPost("/rfqs/{rfqId:guid}/close", RfqsEndpoints.Close);
+
+        group.MapGet("/purchase-orders", PurchaseOrdersEndpoints.List);
+        group.MapPost("/purchase-orders", PurchaseOrdersEndpoints.Create);
+        group.MapGet("/purchase-orders/{purchaseOrderId:guid}", PurchaseOrdersEndpoints.Get);
+        group.MapPost("/purchase-orders/{purchaseOrderId:guid}/issue", PurchaseOrderLifecycleEndpoints.Issue);
+        group.MapPost("/purchase-orders/{purchaseOrderId:guid}/amend", PurchaseOrderLifecycleEndpoints.Amend);
+        group.MapPost("/purchase-orders/{purchaseOrderId:guid}/cancel", PurchaseOrderLifecycleEndpoints.Cancel);
+        group.MapPost("/purchase-orders/{purchaseOrderId:guid}/waive", PurchaseOrderLifecycleEndpoints.Waive);
+        group.MapPost("/purchase-orders/{purchaseOrderId:guid}/close", PurchaseOrderLifecycleEndpoints.Close);
+        group.MapGet("/purchase-orders/{purchaseOrderId:guid}/match-result", MatchResultEndpoint.Handle);
+
+        group.MapGet("/goods-receipts", GoodsReceiptsEndpoints.List);
+        group.MapPost("/goods-receipts", GoodsReceiptsEndpoints.Create);
+        group.MapGet("/goods-receipts/{goodsReceiptId:guid}", GoodsReceiptsEndpoints.Get);
+
+        group.MapGet("/purchase-returns", PurchaseReturnsEndpoints.List);
+        group.MapPost("/purchase-returns", PurchaseReturnsEndpoints.Create);
+        group.MapGet("/purchase-returns/{purchaseReturnId:guid}", PurchaseReturnsEndpoints.Get);
+
+        group.MapGet("/suppliers/{supplierId:guid}/delivery-performance", DeliveryPerformanceEndpoint.Handle);
+
+        return app;
+    }
+}

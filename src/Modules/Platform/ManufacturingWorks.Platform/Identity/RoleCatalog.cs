@@ -34,12 +34,23 @@ public static class RoleCatalog
             "inventory.stock.post",
             "inventory.stock.read",
             "inventory.transfer.manage",
+            "masterdata.partner.manage",
+            "masterdata.partner.read",
+            "masterdata.payment-term.manage",
+            "procurement.order.approve",
+            "procurement.order.manage",
+            "procurement.read",
+            "procurement.receipt.post",
+            "procurement.requisition.manage",
+            "procurement.return.manage",
         ],
         [Viewer] =
         [
             "inventory.stock.read",
             "masterdata.item.read",
+            "masterdata.partner.read",
             "platform.tenant.read",
+            "procurement.read",
         ],
     };
 

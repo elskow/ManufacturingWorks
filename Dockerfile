@@ -1,0 +1,25 @@
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props ManufacturingWorks.sln ./
+COPY src/Contracts/ManufacturingWorks.Contracts/ManufacturingWorks.Contracts.csproj src/Contracts/ManufacturingWorks.Contracts/
+COPY src/BuildingBlocks/ManufacturingWorks.SharedKernel/ManufacturingWorks.SharedKernel.csproj src/BuildingBlocks/ManufacturingWorks.SharedKernel/
+COPY src/Modules/Platform/ManufacturingWorks.Platform/ManufacturingWorks.Platform.csproj src/Modules/Platform/ManufacturingWorks.Platform/
+COPY src/Modules/MasterData/ManufacturingWorks.MasterData/ManufacturingWorks.MasterData.csproj src/Modules/MasterData/ManufacturingWorks.MasterData/
+COPY src/Modules/Inventory/ManufacturingWorks.Inventory/ManufacturingWorks.Inventory.csproj src/Modules/Inventory/ManufacturingWorks.Inventory/
+COPY src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj src/Host/ManufacturingWorks.Api/
+
+RUN dotnet restore src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj
+
+COPY src/ src/
+RUN dotnet publish src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj --configuration Release --no-restore --output /app
+
+FROM mcr.microsoft.com/dotnet/aspnet:9.0
+WORKDIR /app
+
+COPY --from=build /app ./
+
+ENV ASPNETCORE_URLS=http://+:8080
+EXPOSE 8080
+
+ENTRYPOINT ["dotnet", "ManufacturingWorks.Api.dll"]

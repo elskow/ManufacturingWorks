@@ -1,0 +1,71 @@
+namespace ManufacturingWorks.Platform.Identity;
+
+public static class RoleCatalog
+{
+    private const string PlatformOperator = "platform-operator";
+    private const string TenantAdministrator = "tenant-admin";
+    private const string Viewer = "viewer";
+
+    private static readonly Dictionary<string, string[]> Roles = new(StringComparer.Ordinal)
+    {
+        [PlatformOperator] =
+        [
+            "platform.tenant.provision",
+            "platform.tenant.read",
+            "platform.audit.read",
+        ],
+        [TenantAdministrator] =
+        [
+            "masterdata.category.manage",
+            "masterdata.item.manage",
+            "masterdata.item.read",
+            "masterdata.uom.manage",
+            "platform.approval.configure",
+            "platform.audit.read",
+            "platform.role.assign",
+            "platform.series.manage",
+            "platform.settings.manage",
+            "platform.structure.manage",
+            "platform.tenant.read",
+            "platform.user.manage",
+        ],
+        [Viewer] =
+        [
+            "masterdata.item.read",
+            "platform.tenant.read",
+        ],
+    };
+
+    private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)
+    {
+        [PlatformOperator] = "Platform operator",
+        [TenantAdministrator] = "Tenant administrator",
+        [Viewer] = "Viewer",
+    };
+
+    public static IReadOnlySet<string> AllPermissions { get; } =
+        Roles.Values.SelectMany(permissions => permissions).ToHashSet(StringComparer.Ordinal);
+
+    public static IReadOnlyList<string> RoleCodes { get; } =
+        Roles.Keys.OrderBy(roleCode => roleCode, StringComparer.Ordinal).ToArray();
+
+    public static bool Contains(string roleCode) => Roles.ContainsKey(roleCode);
+
+    public static bool IsPlatformRole(string roleCode) => roleCode == PlatformOperator;
+
+    public static bool Grants(string roleCode, string permission) =>
+        Roles.TryGetValue(roleCode, out var permissions)
+        && permissions.Contains(permission, StringComparer.Ordinal);
+
+    public static string NameFor(string roleCode) => Names.GetValueOrDefault(roleCode, roleCode);
+
+    public static IReadOnlyList<string> PermissionsFor(string roleCode) =>
+        Roles.TryGetValue(roleCode, out var permissions) ? permissions : [];
+
+    public static IReadOnlyList<string> PermissionsFor(IEnumerable<string> roleCodes) =>
+        roleCodes
+            .SelectMany(roleCode => PermissionsFor(roleCode))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(permission => permission, StringComparer.Ordinal)
+            .ToArray();
+}

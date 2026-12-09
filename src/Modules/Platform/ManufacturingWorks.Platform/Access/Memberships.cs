@@ -1,0 +1,317 @@
+using System.Security.Claims;
+using ManufacturingWorks.Platform.Tenancy;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+
+namespace ManufacturingWorks.Platform.Access;
+
+internal sealed record MembershipView(
+    Guid Id,
+    Guid UserId,
+    string Email,
+    string Status,
+    IReadOnlyList<string> Roles,
+    DateTimeOffset CreatedAt);
+
+internal static class Memberships
+{
+    internal static class List
+    {
+        internal static async Task<IResult> Handle(
+            PlatformDbContext database,
+            ClaimsPrincipal principal,
+            HttpRequest request,
+            CancellationToken cancellationToken)
+        {
+            var session = principal.Session();
+            session.Demand(AccessSupport.UserManage);
+            var tenantId = session.RequiredTenantId;
+
+            var limit = TenancySupport.Limit(request);
+            var cursor = TenancySupport.Cursor(request);
+
+            var query = database.Memberships
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId);
+
+            if (cursor is { } after)
+            {
+                query = query.Where(x => x.Id > after);
+            }
+
+            var (items, hasMore) = await TenancySupport.PageAsync(
+                query.OrderBy(x => x.Id),
+                limit,
+                cancellationToken);
+
+            var membershipIds = items.Select(x => x.Id).ToList();
+            var userIds = items.Select(x => x.UserId).Distinct().ToList();
+
+            var emails = await database.Users
+                .AsNoTracking()
+                .Where(x => userIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id, x => x.Email, cancellationToken);
+
+            var roles = await database.RoleAssignments
+                .AsNoTracking()
+                .Where(x => x.MembershipId != null && membershipIds.Contains(x.MembershipId.Value))
+                .Select(x => new { x.MembershipId, x.RoleCode })
+                .ToListAsync(cancellationToken);
+
+            var rolesByMembership = roles
+                .GroupBy(x => x.MembershipId!.Value)
+                .ToDictionary(
+                    group => group.Key,
+                    group => (IReadOnlyList<string>)group
+                        .Select(x => x.RoleCode)
+                        .Distinct()
+                        .OrderBy(x => x)
+                        .ToList());
+
+            var views = items
+                .Select(x => new MembershipView(
+                    x.Id,
+                    x.UserId,
+                    emails.GetValueOrDefault(x.UserId, ""),
+                    x.Status,
+                    rolesByMembership.GetValueOrDefault(x.Id, []),
+                    x.CreatedAt))
+                .ToList();
+
+            var page = new PageMetaView(hasMore ? TenancySupport.EncodeCursor(items[^1].Id) : null, hasMore);
+
+            return Results.Ok(new PageView<MembershipView>(views, page));
+        }
+    }
+
+    internal static class Create
+    {
+        internal sealed record Request(string? Email, string? RoleCode);
+
+        internal static async Task<IResult> Handle(
+            Request request,
+            PlatformDbContext database,
+            ClaimsPrincipal principal,
+            HttpContext http,
+            IServiceProvider services,
+            CancellationToken cancellationToken)
+        {
+            if (request is null)
+            {
+                throw new Rejection("PLATFORM_SETTING_VALUE_INVALID", "A membership requires an email address and a role.");
+            }
+
+            var session = principal.Session();
+            session.Demand(AccessSupport.UserManage);
+            var tenantId = session.RequiredTenantId;
+
+            var email = AccessSupport.Email(request.Email);
+            var roleCode = AccessSupport.Role(request.RoleCode);
+
+            var user = await database.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Email == email && x.IsActive, cancellationToken)
+                ?? throw new Rejection("PLATFORM_USER_NOT_FOUND", "No active user matches the email address.");
+
+            var exists = await database.Memberships
+                .AsNoTracking()
+                .AnyAsync(x => x.TenantId == tenantId && x.UserId == user.Id, cancellationToken);
+
+            if (exists)
+            {
+                throw new Rejection("PLATFORM_MEMBERSHIP_EXISTS", "The user already holds a membership in this tenant.");
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            var membership = new Membership
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                UserId = user.Id,
+                Status = "active",
+                CreatedAt = now,
+            };
+
+            var assignment = new RoleAssignment
+            {
+                Id = Guid.NewGuid(),
+                MembershipId = membership.Id,
+                UserId = user.Id,
+                RoleCode = roleCode,
+                ScopeType = AccessSupport.TenantScope,
+                ScopeId = null,
+                CreatedAt = now,
+            };
+
+            await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+            database.Memberships.Add(membership);
+            database.RoleAssignments.Add(assignment);
+
+            try
+            {
+                await TenancySupport.AuditAsync(
+                    database,
+                    services,
+                    http,
+                    tenantId,
+                    null,
+                    session.UserId,
+                    AccessSupport.TenantScope,
+                    tenantId,
+                    "membership.created",
+                    "Membership",
+                    membership.Id,
+                    null,
+                    new { membership.UserId, membership.Status, roleCode },
+                    cancellationToken);
+                await database.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (TenancySupport.IsUniqueViolation(exception))
+            {
+                throw new Rejection("PLATFORM_MEMBERSHIP_EXISTS", "The user already holds a membership in this tenant.");
+            }
+
+            return Results.Created(
+                $"/api/v1/memberships/{membership.Id}",
+                new MembershipView(membership.Id, membership.UserId, user.Email, membership.Status, [roleCode], membership.CreatedAt));
+        }
+    }
+
+    internal static class Suspend
+    {
+        internal sealed record Request(string? ReasonCode);
+
+        internal static async Task<IResult> Handle(
+            Guid membershipId,
+            Request? request,
+            PlatformDbContext database,
+            ClaimsPrincipal principal,
+            HttpContext http,
+            IServiceProvider services,
+            CancellationToken cancellationToken)
+        {
+            var session = principal.Session();
+            session.Demand(AccessSupport.UserManage);
+            var tenantId = session.RequiredTenantId;
+
+            var membership = await database.Memberships
+                .FirstOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken)
+                ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No membership matches the identifier.");
+
+            var platformRole = await database.RoleAssignments
+                .AsNoTracking()
+                .AnyAsync(
+                    x => x.UserId == membership.UserId
+                        && x.MembershipId == null
+                        && x.ScopeType == AccessSupport.PlatformScope,
+                    cancellationToken);
+
+            if (platformRole)
+            {
+                throw new Rejection("PLATFORM_MEMBERSHIP_PROTECTED", "A platform operator membership cannot be suspended.");
+            }
+
+            if (membership.Status != "suspended")
+            {
+                var previousStatus = membership.Status;
+                var now = DateTimeOffset.UtcNow;
+                var suspended = membership with { Status = "suspended" };
+
+                await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+                database.Entry(membership).CurrentValues.SetValues(suspended);
+                await AccessSupport.RevokeMembershipSessions(database, membership.Id, now, cancellationToken);
+                await TenancySupport.AuditAsync(
+                    database,
+                    services,
+                    http,
+                    tenantId,
+                    null,
+                    session.UserId,
+                    AccessSupport.TenantScope,
+                    tenantId,
+                    "membership.suspended",
+                    "Membership",
+                    membership.Id,
+                    new { Status = previousStatus, request?.ReasonCode },
+                    new { suspended.Status, request?.ReasonCode },
+                    cancellationToken);
+                await database.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                membership = suspended;
+            }
+
+            return Results.Ok(await ViewOf(database, membership, cancellationToken));
+        }
+    }
+
+    internal static class Reactivate
+    {
+        internal static async Task<IResult> Handle(
+            Guid membershipId,
+            PlatformDbContext database,
+            ClaimsPrincipal principal,
+            HttpContext http,
+            IServiceProvider services,
+            CancellationToken cancellationToken)
+        {
+            var session = principal.Session();
+            session.Demand(AccessSupport.UserManage);
+            var tenantId = session.RequiredTenantId;
+
+            var membership = await database.Memberships
+                .FirstOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken)
+                ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No membership matches the identifier.");
+
+            if (membership.Status != "active")
+            {
+                await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+                var previousStatus = membership.Status;
+                var active = membership with { Status = "active" };
+                database.Entry(membership).CurrentValues.SetValues(active);
+                await TenancySupport.AuditAsync(
+                    database,
+                    services,
+                    http,
+                    tenantId,
+                    null,
+                    session.UserId,
+                    AccessSupport.TenantScope,
+                    tenantId,
+                    "membership.reactivated",
+                    "Membership",
+                    membership.Id,
+                    new { Status = previousStatus },
+                    new { active.Status },
+                    cancellationToken);
+                await database.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                membership = active;
+            }
+
+            return Results.Ok(await ViewOf(database, membership, cancellationToken));
+        }
+    }
+
+    private static async Task<MembershipView> ViewOf(
+        PlatformDbContext database,
+        Membership membership,
+        CancellationToken cancellationToken)
+    {
+        var email = await database.Users
+            .AsNoTracking()
+            .Where(x => x.Id == membership.UserId)
+            .Select(x => x.Email)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        var roles = await AccessSupport.RolesOf(database, membership.Id, cancellationToken);
+
+        return new MembershipView(membership.Id, membership.UserId, email ?? "", membership.Status, roles, membership.CreatedAt);
+    }
+}

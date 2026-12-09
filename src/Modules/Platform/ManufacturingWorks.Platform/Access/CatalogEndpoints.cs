@@ -1,0 +1,57 @@
+using System.Security.Claims;
+using ManufacturingWorks.Platform.Identity;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+
+namespace ManufacturingWorks.Platform.Access;
+
+internal sealed record RoleView(string Code, string Name, IReadOnlyList<string> Permissions);
+
+internal sealed record RoleCatalogView(string CatalogVersion, IReadOnlyList<RoleView> Items);
+
+internal sealed record PermissionView(string Key, string Resource, string Action);
+
+internal sealed record PermissionCatalogView(string CatalogVersion, IReadOnlyList<PermissionView> Items);
+
+internal static class CatalogEndpoints
+{
+    private const string CatalogVersion = "1";
+
+    internal static class ListRoles
+    {
+        internal static IResult Handle(ClaimsPrincipal principal)
+        {
+            var session = principal.Session();
+            session.Demand(AccessSupport.RoleAssign);
+
+            var items = RoleCatalog.RoleCodes
+                .Select(roleCode => new RoleView(
+                    roleCode,
+                    RoleCatalog.NameFor(roleCode),
+                    RoleCatalog.PermissionsFor(roleCode)))
+                .ToList();
+
+            return Results.Ok(new RoleCatalogView(CatalogVersion, items));
+        }
+    }
+
+    internal static class ListPermissions
+    {
+        internal static IResult Handle(ClaimsPrincipal principal)
+        {
+            var session = principal.Session();
+            session.Demand(AccessSupport.RoleAssign);
+
+            var items = RoleCatalog.AllPermissions
+                .OrderBy(permission => permission, StringComparer.Ordinal)
+                .Select(permission =>
+                {
+                    var separator = permission.IndexOf('.');
+                    return new PermissionView(permission, permission[..separator], permission[(separator + 1)..]);
+                })
+                .ToList();
+
+            return Results.Ok(new PermissionCatalogView(CatalogVersion, items));
+        }
+    }
+}

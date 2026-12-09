@@ -1,6 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
+using ManufacturingWorks.MasterData;
 using ManufacturingWorks.Platform;
+using ManufacturingWorks.Platform.Access;
+using ManufacturingWorks.Platform.Control;
+using ManufacturingWorks.Platform.Identity;
+using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics;
@@ -11,6 +16,11 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();
 builder.Services.AddPlatform(builder.Configuration);
+builder.Services.AddIdentityModule(builder.Configuration);
+builder.Services.AddTenancyModule(builder.Configuration);
+builder.Services.AddControlModule(builder.Configuration);
+builder.Services.AddMasterDataModule(builder.Configuration);
+builder.Services.AddAccessModule(builder.Configuration);
 
 var auth = builder.Configuration.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions();
 auth.SigningKey = ResolveSigningKey(auth.SigningKey, builder.Environment);
@@ -66,6 +76,12 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapIdentityModule();
+app.MapTenancyModule();
+app.MapControlModule();
+app.MapMasterDataModule();
+app.MapAccessModule();
+
 app.MapGet("/health", async (PlatformDbContext database) =>
 {
     var reachable = await database.Database.CanConnectAsync();
@@ -78,7 +94,10 @@ if (app.Environment.IsDevelopment())
 {
     await using var scope = app.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<MasterDataDbContext>().Database.MigrateAsync();
 }
+
+await app.Services.EnsureBootstrapOperatorAsync();
 
 await app.RunAsync();
 

@@ -1,0 +1,284 @@
+using System.Security.Claims;
+using ManufacturingWorks.Platform.Identity;
+using ManufacturingWorks.Platform.Tenancy;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+
+namespace ManufacturingWorks.Platform.Access;
+
+internal sealed record RoleAssignmentView(
+    Guid Id,
+    Guid MembershipId,
+    Guid UserId,
+    string RoleCode,
+    string ScopeType,
+    Guid? ScopeId,
+    DateTimeOffset CreatedAt);
+
+internal static class RoleAssignments
+{
+    internal static class List
+    {
+        internal static async Task<IResult> Handle(
+            PlatformDbContext database,
+            ClaimsPrincipal principal,
+            HttpRequest request,
+            CancellationToken cancellationToken)
+        {
+            var session = principal.Session();
+            session.Demand(AccessSupport.RoleAssign);
+            var tenantId = session.RequiredTenantId;
+
+            var limit = TenancySupport.Limit(request);
+            var cursor = TenancySupport.Cursor(request);
+            var membershipId = AccessSupport.QueryGuid(request.Query["membershipId"], "membershipId");
+            var userId = AccessSupport.QueryGuid(request.Query["userId"], "userId");
+            var scopeType = AccessSupport.ScopeFilter(request.Query["scopeType"]);
+            var scopeId = AccessSupport.QueryGuid(request.Query["scopeId"], "scopeId");
+
+            var query =
+                from assignment in database.RoleAssignments.AsNoTracking()
+                join membership in database.Memberships.AsNoTracking() on assignment.MembershipId equals membership.Id
+                where membership.TenantId == tenantId
+                select new { Assignment = assignment, membership.UserId };
+
+            if (membershipId is { } membershipFilter)
+            {
+                query = query.Where(x => x.Assignment.MembershipId == membershipFilter);
+            }
+
+            if (userId is { } userFilter)
+            {
+                query = query.Where(x => x.UserId == userFilter);
+            }
+
+            if (scopeType is not null)
+            {
+                query = query.Where(x => x.Assignment.ScopeType == scopeType);
+            }
+
+            if (scopeId is { } scopeFilter)
+            {
+                query = query.Where(x => x.Assignment.ScopeId == scopeFilter);
+            }
+
+            if (cursor is { } after)
+            {
+                query = query.Where(x => x.Assignment.Id > after);
+            }
+
+            var (items, hasMore) = await TenancySupport.PageAsync(
+                query.OrderBy(x => x.Assignment.Id),
+                limit,
+                cancellationToken);
+
+            var views = items
+                .Select(x => new RoleAssignmentView(
+                    x.Assignment.Id,
+                    x.Assignment.MembershipId!.Value,
+                    x.UserId,
+                    x.Assignment.RoleCode,
+                    x.Assignment.ScopeType,
+                    x.Assignment.ScopeId,
+                    x.Assignment.CreatedAt))
+                .ToList();
+
+            var page = new PageMetaView(hasMore ? TenancySupport.EncodeCursor(items[^1].Assignment.Id) : null, hasMore);
+
+            return Results.Ok(new PageView<RoleAssignmentView>(views, page));
+        }
+    }
+
+    internal static class Create
+    {
+        internal sealed record Request(
+            Guid? MembershipId,
+            Guid? UserId,
+            string? RoleCode,
+            string? ScopeType,
+            Guid? ScopeId);
+
+        internal static async Task<IResult> Handle(
+            Request request,
+            PlatformDbContext database,
+            ClaimsPrincipal principal,
+            HttpContext http,
+            IServiceProvider services,
+            CancellationToken cancellationToken)
+        {
+            if (request is null)
+            {
+                throw new Rejection("PLATFORM_SETTING_VALUE_INVALID", "A role assignment requires a membership, a role, and a scope.");
+            }
+
+            var session = principal.Session();
+            session.Demand(AccessSupport.RoleAssign);
+            var tenantId = session.RequiredTenantId;
+
+            Membership? membership;
+
+            if (request.MembershipId is { } membershipId)
+            {
+                membership = await database.Memberships
+                    .FirstOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken);
+            }
+            else if (request.UserId is { } userId)
+            {
+                membership = await database.Memberships
+                    .FirstOrDefaultAsync(x => x.UserId == userId && x.TenantId == tenantId, cancellationToken);
+            }
+            else
+            {
+                throw new Rejection("PLATFORM_MEMBERSHIP_REQUIRED", "A membership or user identifier is required.");
+            }
+
+            if (membership is null)
+            {
+                throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "The assignee holds no membership in this tenant.");
+            }
+
+            var roleCode = AccessSupport.Role(request.RoleCode);
+            var (scopeType, scopeId) = await AccessSupport.ResolveAssignmentScope(
+                database,
+                request.ScopeType,
+                request.ScopeId,
+                tenantId,
+                cancellationToken);
+
+            var duplicate = scopeId is { } scopedId
+                ? await database.RoleAssignments
+                    .AsNoTracking()
+                    .AnyAsync(
+                        x => x.MembershipId == membership.Id
+                            && x.RoleCode == roleCode
+                            && x.ScopeType == scopeType
+                            && x.ScopeId == scopedId,
+                        cancellationToken)
+                : await database.RoleAssignments
+                    .AsNoTracking()
+                    .AnyAsync(
+                        x => x.MembershipId == membership.Id
+                            && x.RoleCode == roleCode
+                            && x.ScopeType == scopeType
+                            && x.ScopeId == null,
+                        cancellationToken);
+
+            if (duplicate)
+            {
+                throw new Rejection("PLATFORM_ROLE_ASSIGNMENT_EXISTS", "The membership already holds this role at this scope.");
+            }
+
+            var assignment = new RoleAssignment
+            {
+                Id = Guid.NewGuid(),
+                MembershipId = membership.Id,
+                UserId = membership.UserId,
+                RoleCode = roleCode,
+                ScopeType = scopeType,
+                ScopeId = scopeId,
+                CreatedAt = DateTimeOffset.UtcNow,
+            };
+
+            await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+            database.RoleAssignments.Add(assignment);
+            await TenancySupport.AuditAsync(
+                database,
+                services,
+                http,
+                tenantId,
+                null,
+                session.UserId,
+                AccessSupport.TenantScope,
+                tenantId,
+                "role-assignment.created",
+                "RoleAssignment",
+                assignment.Id,
+                null,
+                new { assignment.MembershipId, assignment.UserId, assignment.RoleCode, assignment.ScopeType, assignment.ScopeId },
+                cancellationToken);
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            return Results.Created(
+                $"/api/v1/role-assignments/{assignment.Id}",
+                new RoleAssignmentView(
+                    assignment.Id,
+                    membership.Id,
+                    membership.UserId,
+                    assignment.RoleCode,
+                    assignment.ScopeType,
+                    assignment.ScopeId,
+                    assignment.CreatedAt));
+        }
+    }
+
+    internal static class Delete
+    {
+        internal static async Task<IResult> Handle(
+            Guid roleAssignmentId,
+            PlatformDbContext database,
+            ClaimsPrincipal principal,
+            HttpContext http,
+            IServiceProvider services,
+            CancellationToken cancellationToken)
+        {
+            var session = principal.Session();
+            session.Demand(AccessSupport.RoleAssign);
+            var tenantId = session.RequiredTenantId;
+
+            var assignment = await database.RoleAssignments
+                .FirstOrDefaultAsync(
+                    x => x.Id == roleAssignmentId
+                        && x.MembershipId != null
+                        && database.Memberships.Any(membership => membership.Id == x.MembershipId && membership.TenantId == tenantId),
+                    cancellationToken)
+                ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No role assignment matches the identifier.");
+
+            if (RoleCatalog.Grants(assignment.RoleCode, AccessSupport.RoleAssign))
+            {
+                var grantingRoles = RoleCatalog.RoleCodes
+                    .Where(roleCode => RoleCatalog.Grants(roleCode, AccessSupport.RoleAssign))
+                    .ToArray();
+
+                var anotherAdministrator = await database.RoleAssignments
+                    .AsNoTracking()
+                    .AnyAsync(
+                        x => x.Id != assignment.Id
+                            && x.MembershipId != null
+                            && grantingRoles.Contains(x.RoleCode)
+                            && database.Memberships.Any(membership => membership.Id == x.MembershipId && membership.TenantId == tenantId),
+                        cancellationToken);
+
+                if (!anotherAdministrator)
+                {
+                    throw new Rejection("PLATFORM_LAST_ADMINISTRATOR", "The tenant must keep at least one role that grants platform.role.assign.");
+                }
+            }
+
+            await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+            database.RoleAssignments.Remove(assignment);
+            await TenancySupport.AuditAsync(
+                database,
+                services,
+                http,
+                tenantId,
+                null,
+                session.UserId,
+                AccessSupport.TenantScope,
+                tenantId,
+                "role-assignment.deleted",
+                "RoleAssignment",
+                assignment.Id,
+                new { assignment.MembershipId, assignment.UserId, assignment.RoleCode, assignment.ScopeType, assignment.ScopeId },
+                null,
+                cancellationToken);
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            return Results.NoContent();
+        }
+    }
+}

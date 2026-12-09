@@ -1,0 +1,267 @@
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Platform.Identity;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+
+namespace ManufacturingWorks.Platform.Control;
+
+public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContextAccessor httpContextAccessor) : IPermissionEvaluator
+{
+    public async Task<PermissionDecision> Evaluate(PermissionRequest request, CancellationToken cancellationToken)
+    {
+        if (!RoleCatalog.AllPermissions.Contains(request.Permission))
+        {
+            throw new Rejection("PLATFORM_PERMISSION_UNKNOWN", $"The permission {request.Permission} is not in the release catalog.");
+        }
+
+        var context = httpContextAccessor.HttpContext
+            ?? throw new Rejection("PLATFORM_TENANT_CONTEXT_MISSING", "A permission check requires an active request.");
+
+        var session = context.User.Session();
+        var target = await ResolveScope(request.ScopeType, request.ScopeId, cancellationToken);
+
+        if (target is null)
+        {
+            return new PermissionDecision(false, ReasonCode: "PLATFORM_RESOURCE_NOT_FOUND");
+        }
+
+        if (session.TenantId is { } sessionTenant && sessionTenant != target.TenantId)
+        {
+            return new PermissionDecision(false, ReasonCode: "PLATFORM_RESOURCE_NOT_FOUND");
+        }
+
+        var assignments = await LoadAssignments(session, cancellationToken);
+        var decided = Decide(request.Permission, assignments, target, session.TenantId);
+
+        return decided;
+    }
+
+    private async Task<List<RoleAssignment>> LoadAssignments(SessionIdentity session, CancellationToken cancellationToken)
+    {
+        var query = database.RoleAssignments.AsNoTracking();
+
+        query = session.IsPlatformOperator
+            ? query.Where(x => x.MembershipId == null && x.ScopeType == "platform" && x.UserId == session.UserId)
+            : query.Where(x => x.MembershipId == session.RequiredMembershipId);
+
+        return await query.ToListAsync(cancellationToken);
+    }
+
+    private static PermissionDecision Decide(
+        string permission,
+        List<RoleAssignment> assignments,
+        ScopeResolution target,
+        Guid? sessionTenantId)
+    {
+        RoleAssignment? granted = null;
+        var grantedLevel = -1;
+        RoleAssignment? nearest = null;
+        var nearestLevel = -1;
+
+        foreach (var assignment in assignments)
+        {
+            var scopeType = ToScopeType(assignment.ScopeType);
+
+            if (scopeType is null)
+            {
+                continue;
+            }
+
+            var scopeId = scopeType == ScopeType.Tenant && assignment.ScopeId is null
+                ? sessionTenantId
+                : assignment.ScopeId;
+
+            var level = target.LevelOf(scopeType.Value, scopeId);
+
+            if (level < 0)
+            {
+                continue;
+            }
+
+            if (RoleCatalog.PermissionsFor(assignment.RoleCode).Contains(permission, StringComparer.Ordinal))
+            {
+                if (level > grantedLevel)
+                {
+                    granted = assignment;
+                    grantedLevel = level;
+                }
+
+                continue;
+            }
+
+            if (level > nearestLevel)
+            {
+                nearest = assignment;
+                nearestLevel = level;
+            }
+        }
+
+        if (granted is not null)
+        {
+            var grantedType = ToScopeType(granted.ScopeType);
+            var grantedId = grantedType == ScopeType.Tenant && granted.ScopeId is null
+                ? sessionTenantId
+                : granted.ScopeId;
+
+            return new PermissionDecision(true, grantedType, grantedId);
+        }
+
+        if (nearest is null)
+        {
+            return new PermissionDecision(false, ReasonCode: "PLATFORM_ACCESS_DENIED");
+        }
+
+        var decidingType = ToScopeType(nearest.ScopeType);
+        var decidingId = decidingType == ScopeType.Tenant && nearest.ScopeId is null
+            ? sessionTenantId
+            : nearest.ScopeId;
+
+        return new PermissionDecision(false, decidingType, decidingId, "PLATFORM_ACCESS_DENIED");
+    }
+
+    private async Task<ScopeResolution?> ResolveScope(ScopeType scopeType, Guid scopeId, CancellationToken cancellationToken)
+    {
+        switch (scopeType)
+        {
+            case ScopeType.Tenant:
+            {
+                var exists = await database.Tenants
+                    .AsNoTracking()
+                    .AnyAsync(x => x.Id == scopeId, cancellationToken);
+
+                return exists
+                    ? new ScopeResolution(scopeId, [new ScopeNode(ScopeType.Tenant, scopeId)])
+                    : null;
+            }
+
+            case ScopeType.Organization:
+            {
+                var organization = await database.Organizations
+                    .AsNoTracking()
+                    .Where(x => x.Id == scopeId)
+                    .Select(x => new { x.Id, x.TenantId })
+                    .SingleOrDefaultAsync(cancellationToken);
+
+                return organization is null
+                    ? null
+                    : new ScopeResolution(organization.TenantId,
+                    [
+                        new ScopeNode(ScopeType.Tenant, organization.TenantId),
+                        new ScopeNode(ScopeType.Organization, organization.Id),
+                    ]);
+            }
+
+            case ScopeType.LegalEntity:
+            {
+                var entity = await database.LegalEntities
+                    .AsNoTracking()
+                    .Where(x => x.Id == scopeId)
+                    .Select(x => new { x.Id, x.TenantId, x.OrganizationId })
+                    .SingleOrDefaultAsync(cancellationToken);
+
+                return entity is null
+                    ? null
+                    : new ScopeResolution(entity.TenantId,
+                    [
+                        new ScopeNode(ScopeType.Tenant, entity.TenantId),
+                        new ScopeNode(ScopeType.Organization, entity.OrganizationId),
+                        new ScopeNode(ScopeType.LegalEntity, entity.Id),
+                    ]);
+            }
+
+            case ScopeType.Facility:
+            {
+                var facility = await database.Facilities
+                    .AsNoTracking()
+                    .Where(x => x.Id == scopeId)
+                    .Join(
+                        database.LegalEntities.AsNoTracking(),
+                        facility => facility.LegalEntityId,
+                        entity => entity.Id,
+                        (facility, entity) => new { facility.Id, facility.TenantId, facility.LegalEntityId, entity.OrganizationId })
+                    .SingleOrDefaultAsync(cancellationToken);
+
+                return facility is null
+                    ? null
+                    : new ScopeResolution(facility.TenantId,
+                    [
+                        new ScopeNode(ScopeType.Tenant, facility.TenantId),
+                        new ScopeNode(ScopeType.Organization, facility.OrganizationId),
+                        new ScopeNode(ScopeType.LegalEntity, facility.LegalEntityId),
+                        new ScopeNode(ScopeType.Facility, facility.Id),
+                    ]);
+            }
+
+            case ScopeType.Warehouse:
+            {
+                var warehouse = await database.Warehouses
+                    .AsNoTracking()
+                    .Where(x => x.Id == scopeId)
+                    .Join(
+                        database.LegalEntities.AsNoTracking(),
+                        warehouse => warehouse.LegalEntityId,
+                        entity => entity.Id,
+                        (warehouse, entity) => new { warehouse.Id, warehouse.TenantId, warehouse.LegalEntityId, warehouse.FacilityId, entity.OrganizationId })
+                    .SingleOrDefaultAsync(cancellationToken);
+
+                if (warehouse is null)
+                {
+                    return null;
+                }
+
+                var chain = new List<ScopeNode>
+                {
+                    new(ScopeType.Tenant, warehouse.TenantId),
+                    new(ScopeType.Organization, warehouse.OrganizationId),
+                    new(ScopeType.LegalEntity, warehouse.LegalEntityId),
+                };
+
+                if (warehouse.FacilityId is { } facilityId)
+                {
+                    chain.Add(new ScopeNode(ScopeType.Facility, facilityId));
+                }
+
+                chain.Add(new ScopeNode(ScopeType.Warehouse, warehouse.Id));
+
+                return new ScopeResolution(warehouse.TenantId, chain);
+            }
+
+            default:
+                return null;
+        }
+    }
+
+    private static ScopeType? ToScopeType(string value) => value.Trim().ToLowerInvariant() switch
+    {
+        "tenant" => ScopeType.Tenant,
+        "organization" => ScopeType.Organization,
+        "legal_entity" or "legalentity" => ScopeType.LegalEntity,
+        "facility" => ScopeType.Facility,
+        "warehouse" => ScopeType.Warehouse,
+        _ => null,
+    };
+
+    private sealed record ScopeNode(ScopeType Type, Guid Id);
+
+    private sealed record ScopeResolution(Guid TenantId, IReadOnlyList<ScopeNode> Chain)
+    {
+        public int LevelOf(ScopeType scopeType, Guid? scopeId)
+        {
+            if (scopeId is null)
+            {
+                return -1;
+            }
+
+            for (var index = 0; index < Chain.Count; index++)
+            {
+                if (Chain[index].Type == scopeType && Chain[index].Id == scopeId)
+                {
+                    return index;
+                }
+            }
+
+            return -1;
+        }
+    }
+}

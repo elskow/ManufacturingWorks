@@ -1,0 +1,294 @@
+using Microsoft.AspNetCore.Http;
+using System.Security.Claims;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.EntityFrameworkCore;
+
+namespace ManufacturingWorks.Platform.Tenancy;
+
+internal static class CreateFacility
+{
+    internal sealed record Request(Guid LegalEntityId, string? Code, string? Name, AddressRequest? Address);
+
+    internal static async Task<IResult> Handle(
+        Request request,
+        PlatformDbContext database,
+        ClaimsPrincipal principal,
+        HttpContext http,
+        IServiceProvider services,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(TenancySupport.StructureManage);
+        var tenantId = session.RequiredTenantId;
+
+        var legalEntityExists = await database.LegalEntities
+            .AnyAsync(x => x.TenantId == tenantId && x.Id == request.LegalEntityId, cancellationToken);
+
+        if (!legalEntityExists)
+        {
+            throw new Rejection(
+                "PLATFORM_HIERARCHY_INVALID",
+                "The legal entity does not belong to this tenant.",
+                new Dictionary<string, string> { ["legalEntityId"] = request.LegalEntityId.ToString() });
+        }
+
+        var address = AddressNormalization.Normalize(request.Address);
+
+        var code = TenancySupport.Code(request.Code);
+        var name = TenancySupport.Name(request.Name);
+
+        var duplicate = await database.Facilities
+            .AnyAsync(x => x.TenantId == tenantId && x.LegalEntityId == request.LegalEntityId && x.Code == code, cancellationToken);
+
+        if (duplicate)
+        {
+            throw new Rejection(
+                "PLATFORM_CODE_CONFLICT",
+                $"The code {code} already exists in this legal entity.",
+                new Dictionary<string, string> { ["code"] = code });
+        }
+
+        var facility = new Facility
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            LegalEntityId = request.LegalEntityId,
+            Version = 1,
+            Code = code,
+            Name = name,
+            AddressLine1 = address.Line1,
+            AddressLine2 = address.Line2,
+            City = address.City,
+            PostalCode = address.PostalCode,
+            CountryCode = address.CountryCode,
+            Status = "active",
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        database.Facilities.Add(facility);
+        await TenancySupport.SaveCodesAsync(database, code, "code", cancellationToken);
+        await TenancySupport.AuditAsync(database, services, http, tenantId, facility.LegalEntityId, TenancySupport.Actor(principal), "facility", facility.Id, "created", "Facility", facility.Id, null, facility, cancellationToken);
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Results.Created($"/api/v1/facilities/{facility.Id}", FacilityView.From(facility));
+    }
+}
+
+internal static class ListFacilities
+{
+    internal static async Task<IResult> Handle(
+        PlatformDbContext database,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(TenancySupport.StructureRead);
+        var tenantId = session.RequiredTenantId;
+
+        var limit = TenancySupport.Limit(request);
+        var cursor = TenancySupport.Cursor(request);
+
+        var query = database.Facilities.AsNoTracking().Where(x => x.TenantId == tenantId);
+
+        if (cursor is { } after)
+        {
+            query = query.Where(x => x.Id > after);
+        }
+
+        var (items, hasMore) = await TenancySupport.PageAsync(
+            query.OrderBy(x => x.Id),
+            limit,
+            cancellationToken);
+
+        var page = new PageMetaView(hasMore ? TenancySupport.EncodeCursor(items[^1].Id) : null, hasMore);
+
+        return Results.Ok(new PageView<FacilityView>(items.Select(FacilityView.From).ToList(), page));
+    }
+}
+
+internal static class GetFacility
+{
+    internal static async Task<IResult> Handle(
+        Guid facilityId,
+        PlatformDbContext database,
+        ClaimsPrincipal principal,
+        HttpContext http,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(TenancySupport.StructureRead);
+        var tenantId = session.RequiredTenantId;
+
+        var facility = await database.Facilities
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == facilityId, cancellationToken);
+
+        if (facility is null)
+        {
+            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No facility matches the identifier.");
+        }
+
+        http.Response.Headers.ETag = facility.Version.ToString();
+
+        return Results.Ok(FacilityView.From(facility));
+    }
+}
+
+internal static class PatchFacility
+{
+    internal sealed record Request(string? Name, AddressRequest? Address, string? Status);
+
+    internal static async Task<IResult> Handle(
+        Guid facilityId,
+        Request request,
+        PlatformDbContext database,
+        ClaimsPrincipal principal,
+        HttpContext http,
+        IServiceProvider services,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(TenancySupport.StructureManage);
+        var tenantId = session.RequiredTenantId;
+
+        var facility = await database.Facilities
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == facilityId, cancellationToken);
+
+        if (facility is null)
+        {
+            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No facility matches the identifier.");
+        }
+
+        var version = TenancySupport.RequireVersion(http.Request, facility.Version);
+        var name = request.Name is null ? facility.Name : TenancySupport.Name(request.Name);
+        var address = request.Address is null
+            ? new AddressView(facility.AddressLine1, facility.AddressLine2, facility.City, facility.PostalCode, facility.CountryCode)
+            : AddressNormalization.Normalize(request.Address);
+        var status = request.Status is null ? facility.Status : FacilityStatus(request.Status);
+        var deactivatedAt = status == "inactive"
+            ? facility.Status == "inactive" ? facility.DeactivatedAt : DateTimeOffset.UtcNow
+            : null;
+
+        if (status == "inactive" && facility.Status != "inactive")
+        {
+            await EnsureUnusedAsync(database, tenantId, facilityId, cancellationToken);
+        }
+
+        if (name == facility.Name
+            && status == facility.Status
+            && deactivatedAt == facility.DeactivatedAt
+            && address.Line1 == facility.AddressLine1
+            && address.Line2 == facility.AddressLine2
+            && address.City == facility.City
+            && address.PostalCode == facility.PostalCode
+            && address.CountryCode == facility.CountryCode)
+        {
+            return Results.Ok(FacilityView.From(facility));
+        }
+
+        var updated = facility with
+        {
+            Name = name,
+            AddressLine1 = address.Line1,
+            AddressLine2 = address.Line2,
+            City = address.City,
+            PostalCode = address.PostalCode,
+            CountryCode = address.CountryCode,
+            Status = status,
+            DeactivatedAt = deactivatedAt,
+            Version = version + 1,
+        };
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        await TenancySupport.AuditAsync(database, services, http, tenantId, facility.LegalEntityId, TenancySupport.Actor(principal), "facility", facilityId, "updated", "Facility", facilityId, facility, updated, cancellationToken);
+        database.Entry(facility).CurrentValues.SetValues(updated);
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        http.Response.Headers.ETag = updated.Version.ToString();
+
+        return Results.Ok(FacilityView.From(updated));
+    }
+
+    private static string FacilityStatus(string status) => status.Trim().ToLowerInvariant() switch
+    {
+        "active" => "active",
+        "inactive" => "inactive",
+        _ => throw new Rejection(
+            "PLATFORM_SETTING_VALUE_INVALID",
+            "status must be active or inactive.",
+            new Dictionary<string, string> { ["status"] = "active or inactive." }),
+    };
+
+    internal static async Task EnsureUnusedAsync(
+        PlatformDbContext database,
+        Guid tenantId,
+        Guid facilityId,
+        CancellationToken cancellationToken)
+    {
+        var warehouseInUse = await database.Warehouses
+            .AnyAsync(x => x.TenantId == tenantId && x.FacilityId == facilityId && x.Status != "inactive", cancellationToken);
+
+        if (warehouseInUse)
+        {
+            throw new Rejection(
+                "PLATFORM_SCOPE_IN_USE",
+                "An active warehouse still references the facility.",
+                new Dictionary<string, string> { ["facilityId"] = facilityId.ToString() });
+        }
+    }
+}
+
+internal static class DeactivateFacility
+{
+    internal static async Task<IResult> Handle(
+        Guid facilityId,
+        PlatformDbContext database,
+        ClaimsPrincipal principal,
+        HttpContext http,
+        IServiceProvider services,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(TenancySupport.StructureManage);
+        var tenantId = session.RequiredTenantId;
+
+        var facility = await database.Facilities
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == facilityId, cancellationToken);
+
+        if (facility is null)
+        {
+            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No facility matches the identifier.");
+        }
+
+        if (facility.Status == "inactive")
+        {
+            return Results.Ok(FacilityView.From(facility));
+        }
+
+        await PatchFacility.EnsureUnusedAsync(database, tenantId, facilityId, cancellationToken);
+
+        var updated = facility with
+        {
+            Status = "inactive",
+            DeactivatedAt = DateTimeOffset.UtcNow,
+            Version = facility.Version + 1,
+        };
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        await TenancySupport.AuditAsync(database, services, http, tenantId, facility.LegalEntityId, TenancySupport.Actor(principal), "facility", facilityId, "deactivated", "Facility", facilityId, facility, updated, cancellationToken);
+        database.Entry(facility).CurrentValues.SetValues(updated);
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        http.Response.Headers.ETag = updated.Version.ToString();
+
+        return Results.Ok(FacilityView.From(updated));
+    }
+}

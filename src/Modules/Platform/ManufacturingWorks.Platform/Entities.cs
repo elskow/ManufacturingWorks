@@ -36,6 +36,8 @@ public sealed record LegalEntity
     public string BaseCurrency { get; init; } = "";
     public string TimeZone { get; init; } = "";
     public string Status { get; init; } = "active";
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? DeactivatedAt { get; init; }
 }
 
 public sealed record Facility
@@ -46,7 +48,14 @@ public sealed record Facility
     public int Version { get; init; }
     public string Code { get; init; } = "";
     public string Name { get; init; } = "";
+    public string AddressLine1 { get; init; } = "";
+    public string? AddressLine2 { get; init; }
+    public string City { get; init; } = "";
+    public string? PostalCode { get; init; }
+    public string CountryCode { get; init; } = "";
     public string Status { get; init; } = "active";
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? DeactivatedAt { get; init; }
 }
 
 public sealed record Warehouse
@@ -59,6 +68,8 @@ public sealed record Warehouse
     public string Code { get; init; } = "";
     public string Name { get; init; } = "";
     public string Status { get; init; } = "active";
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? DeactivatedAt { get; init; }
 }
 
 public sealed record StorageLocation
@@ -66,10 +77,13 @@ public sealed record StorageLocation
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
     public Guid WarehouseId { get; init; }
+    public int Version { get; init; }
     public string Code { get; init; } = "";
     public string Name { get; init; } = "";
     public bool IsDefault { get; init; }
     public string Status { get; init; } = "active";
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? DeactivatedAt { get; init; }
 }
 
 public sealed record Department
@@ -77,10 +91,14 @@ public sealed record Department
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
     public Guid LegalEntityId { get; init; }
+    public Guid? FacilityId { get; init; }
+    public int Version { get; init; }
     public string Code { get; init; } = "";
     public string Name { get; init; } = "";
     public string? CostCenterCode { get; init; }
     public string Status { get; init; } = "active";
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? DeactivatedAt { get; init; }
 }
 
 public sealed record DocumentSeries
@@ -138,10 +156,24 @@ public sealed record RoleAssignment
 {
     public Guid Id { get; init; }
     public Guid? MembershipId { get; init; }
+    public Guid? UserId { get; init; }
     public string RoleCode { get; init; } = "";
     public string ScopeType { get; init; } = "";
     public Guid? ScopeId { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record Invitation
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string Email { get; init; } = "";
+    public string RoleCode { get; init; } = "";
+    public string TokenHash { get; init; } = "";
+    public Guid InvitedByUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset ExpiresAt { get; init; }
+    public DateTimeOffset? ConsumedAt { get; init; }
 }
 
 public sealed record UserSession

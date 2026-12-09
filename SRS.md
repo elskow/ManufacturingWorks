@@ -2805,7 +2805,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 - `ProductionOutputRecorded` is in the outbox with the production order and output lot references.
 **Requirements.** REQ-INV-002, REQ-INV-010, REQ-INV-011, REQ-INV-012, REQ-INV-018, REQ-INV-022
 
-#### UC-INV-08 — Receive a sales return into quality hold
+#### UC-INV-08 — Receive a sales return
 
 **Primary actor.** Returns clerk
 **Trigger.** An authorized sales return arrives at the warehouse.
@@ -2815,13 +2815,13 @@ The module does not own purchase orders, sales orders, production orders, inspec
 1. The clerk selects the return authorization and its lines.
 2. The system resolves the original delivery, its lots, and the authorized return quantities.
 3. The clerk records the received quantity and the condition of the goods.
-4. The system posts the receipt in `quality_hold` and writes the genealogy link to the original delivery.
+4. The system posts the receipt through the quality gate and writes the genealogy link to the original delivery.
 5. The system publishes `SalesReturnReceived` and returns `SR-2026-000117`.
 **Alternate flows.**
 - 3a. The returned lot carries expiry `2026-11-01` and the receipt date is `2026-12-08`: the receipt is rejected with `INVENTORY_LOT_EXPIRED` and 0 entries are written.
 - 4a. `RequiresInspection` answers false: the line posts in `available` and the genealogy link is still written.
 **Postconditions.**
-- The quality-held quantity equals the received quantity, one genealogy row exists per returned lot, and `SalesReturnReceived` is in the outbox.
+- The received quantity is in `quality_hold` when the gate requires inspection and in `available` otherwise, one genealogy row exists per returned lot, and `SalesReturnReceived` is in the outbox.
 **Requirements.** REQ-INV-006, REQ-INV-010, REQ-INV-011, REQ-INV-018, REQ-INV-022
 
 #### UC-INV-09 — Apply a quality disposition to held stock
@@ -4447,7 +4447,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 2. The system validates each return quantity against the delivered quantity minus already returned quantity.
 3. The system creates a sales return authorization referencing the original delivery and its returned quantities.
 4. The system publishes `SalesReturnAuthorized` and calls Inventory `RequestReturnReceipt` for the authorized quantities.
-5. Inventory posts the return receipt into `quality_hold` for the returned stock key.
+5. Inventory posts the return receipt, recording `quality_hold` when Quality requires inspection for the item and source and `available` otherwise.
 6. The manager submits the return authorization for credit handling, which Accounting processes against the original invoice.
 
 **Alternate flows.**
@@ -4456,7 +4456,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 - 5a. Quality disposition rejects the returned quantity: the stock moves to `blocked` or `scrap` per DEC-12 and the return authorization records the disposition.
 
 **Postconditions.**
-- A return authorization exists with a reference to the original delivery, Inventory holds the returned quantity in `quality_hold`, and no Sales path has written available stock directly.
+- A return authorization exists with a reference to the original delivery, Inventory holds the returned quantity in `quality_hold` when inspection is required and in `available` otherwise, and no Sales path writes stock directly.
 
 **Requirements.** REQ-SLS-011, REQ-SLS-012, REQ-SLS-016
 
@@ -4619,16 +4619,17 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 - A return authorization with no delivery reference is rejected with `SALES_RETURN_DELIVERY_REQUIRED` and no authorization row is written.
 **Source.** §9.4; §6.4; IV-INV-01
 
-#### REQ-SLS-012 — A sales return never increases available stock directly
+#### REQ-SLS-012 — A sales return posts only through Inventory and the quality gate
 
-**Requirement.** The system shall post a sales return only as an Inventory return receipt into `quality_hold`, so returned stock becomes available solely through a Quality disposition.
+**Requirement.** The system shall post a sales return only as an Inventory return receipt, recording `quality_hold` when the inventory quality gate reports that inspection is required and `available` otherwise.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- After an authorized return of 25.000000, the destination stock key holds 25.000000 in status `quality_hold` and 0.000000 in status `available`.
+- For an item with a matching inspection plan, an authorized return of 25.000000 posts 25.000000 to `quality_hold` and 0.000000 to `available`.
 - After a Quality `ApplyDisposition` accepting 25.000000, the stock key holds 25.000000 in `available` and 0.000000 in `quality_hold`.
-- No Sales contract writes a stock status other than `quality_hold` on a return receipt.
+- For an item with no matching plan, the return receipt posts 25.000000 to `available` and creates no inspection.
+- No Sales contract writes a stock status on a return receipt; the status comes from the Inventory posting result.
 **Source.** §10.2; DEC-12; DEC-13; IV-INV-02
 
 #### REQ-SLS-013 — Confirmation validates item company settings and customer eligibility

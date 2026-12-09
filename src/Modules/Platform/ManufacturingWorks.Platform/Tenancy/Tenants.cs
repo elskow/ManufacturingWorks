@@ -195,28 +195,28 @@ internal static class ProvisionTenant
 
     private static IEnumerable<DocumentSeries> BuildSeries(Guid tenantId, Guid legalEntityId, int year)
     {
-        (string Module, string DocumentType, bool Financial)[] types =
+        (string Module, string DocumentType, string Prefix, bool Financial)[] types =
         [
-            ("Inventory", "goods_receipt", false),
-            ("Inventory", "goods_issue", false),
-            ("Inventory", "stock_transfer", false),
-            ("Inventory", "stock_adjustment", false),
-            ("Procurement", "purchase_requisition", false),
-            ("Procurement", "purchase_order", false),
-            ("Procurement", "purchase_return", false),
-            ("Sales", "quotation", false),
-            ("Sales", "sales_order", false),
-            ("Sales", "delivery", false),
-            ("Sales", "sales_return", false),
-            ("Manufacturing", "production_order", false),
-            ("Accounting", "journal_entry", true),
-            ("Accounting", "supplier_invoice", true),
-            ("Accounting", "customer_invoice", true),
-            ("Accounting", "payment", true),
-            ("Accounting", "receipt", true),
+            ("Inventory", "goods_receipt", "GRN", false),
+            ("Inventory", "goods_issue", "GIN", false),
+            ("Inventory", "stock_transfer", "TRF", false),
+            ("Inventory", "stock_adjustment", "ADJ", false),
+            ("Procurement", "purchase_requisition", "PRQ", false),
+            ("Procurement", "purchase_order", "PO", false),
+            ("Procurement", "purchase_return", "PRT", false),
+            ("Sales", "quotation", "QTN", false),
+            ("Sales", "sales_order", "SO", false),
+            ("Sales", "delivery", "DO", false),
+            ("Sales", "sales_return", "SRT", false),
+            ("Manufacturing", "production_order", "PRO", false),
+            ("Accounting", "journal_entry", "JE", true),
+            ("Accounting", "supplier_invoice", "SI", true),
+            ("Accounting", "customer_invoice", "CI", true),
+            ("Accounting", "payment", "PAY", true),
+            ("Accounting", "receipt", "RCP", true),
         ];
 
-        foreach (var (module, documentType, financial) in types)
+        foreach (var (module, documentType, prefix, financial) in types)
         {
             yield return new DocumentSeries
             {
@@ -226,7 +226,7 @@ internal static class ProvisionTenant
                 Version = 1,
                 Module = module,
                 DocumentType = documentType,
-                Prefix = documentType[..3].ToUpperInvariant(),
+                Prefix = prefix,
                 Year = year,
                 NextNumber = 1,
                 Financial = financial,

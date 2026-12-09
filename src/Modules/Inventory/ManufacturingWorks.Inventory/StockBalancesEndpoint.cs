@@ -1,0 +1,93 @@
+using System.Security.Claims;
+using ManufacturingWorks.Contracts.MasterData;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+
+namespace ManufacturingWorks.Inventory;
+
+internal static class StockBalancesEndpoint
+{
+    internal static async Task<IResult> Handle(
+        InventoryDbContext database,
+        IItemCatalog items,
+        ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        Guid? legalEntityId,
+        Guid? itemId,
+        Guid? warehouseId,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(InventoryPermissions.StockRead);
+
+        if (legalEntityId is null)
+        {
+            throw new Rejection(
+                "INVENTORY_STOCK_KEY_INCOMPLETE",
+                "legalEntityId is required for a balance query.",
+                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+        }
+
+        var tenantId = session.RequiredTenantId;
+        var limit = InventoryRequest.Limit(request);
+        var cursor = InventoryRequest.Cursor(request);
+
+        var query = database.StockBalances
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId.Value);
+
+        if (itemId is { } item)
+        {
+            query = query.Where(x => x.ItemId == item);
+        }
+
+        if (warehouseId is { } warehouse)
+        {
+            query = query.Where(x => x.WarehouseId == warehouse);
+        }
+
+        if (cursor is { } after)
+        {
+            query = query.Where(x => x.Id > after);
+        }
+
+        var (rows, hasMore) = await InventoryPaging.PageAsync(
+            query.OrderBy(x => x.Id),
+            limit,
+            cancellationToken);
+
+        var page = new PageMetaView(
+            hasMore && rows.Count > 0 ? InventoryRequest.EncodeCursor(rows[^1].Id) : null,
+            hasMore);
+
+        if (rows.Count == 0)
+        {
+            return Results.Ok(new PageView<StockBalanceView>([], page));
+        }
+
+        var entity = await legalEntities.Get(legalEntityId.Value, cancellationToken);
+        var catalog = await InventoryItems.SnapshotsAsync(items, rows.Select(x => x.ItemId), cancellationToken);
+
+        return Results.Ok(new PageView<StockBalanceView>(
+            rows.Select(row =>
+            {
+                var uom = catalog.GetValueOrDefault(row.ItemId)?.BaseUom ?? "";
+
+                return new StockBalanceView(
+                    row.LegalEntityId,
+                    row.ItemId,
+                    row.WarehouseId,
+                    row.StorageLocationId,
+                    row.LotId,
+                    row.SerialId,
+                    row.StockStatus,
+                    InventoryFormat.Quantity(row.Quantity, uom),
+                    InventoryFormat.Money(row.AverageCost, entity.BaseCurrency),
+                    InventoryFormat.Money(row.Value, entity.BaseCurrency));
+            }).ToList(),
+            page));
+    }
+}

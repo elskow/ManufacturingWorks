@@ -57,7 +57,7 @@ public static class RefreshSession
             RoleCatalog.PermissionsFor(roleCodes),
             now);
         var refreshToken = TokenIssuer.CreateRefreshToken();
-        var refreshExpiresAt = now + options.RefreshLifetime;
+        var refreshExpiresAt = session.RefreshExpiresAt;
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 

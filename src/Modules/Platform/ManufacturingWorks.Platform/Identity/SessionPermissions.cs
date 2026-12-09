@@ -22,7 +22,7 @@ internal static class SessionPermissions
         CancellationToken cancellationToken) =>
         database.RoleAssignments
             .AsNoTracking()
-            .Where(x => x.MembershipId == membershipId)
+            .Where(x => x.MembershipId == membershipId && x.ScopeType == "tenant")
             .Select(x => x.RoleCode)
             .Distinct()
             .ToListAsync(cancellationToken);

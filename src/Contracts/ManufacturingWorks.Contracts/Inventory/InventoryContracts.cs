@@ -73,7 +73,8 @@ public sealed record StockMovementLine(
     Guid StorageLocationId,
     decimal? UnitCost = null,
     Guid? LotId = null,
-    Guid? SerialId = null);
+    Guid? SerialId = null,
+    IReadOnlyList<Guid>? ParentLotIds = null);
 
 public sealed record StockMovementRequest(
     string IdempotencyKey,

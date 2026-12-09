@@ -28,9 +28,16 @@ public static class RoleCatalog
             "platform.structure.manage",
             "platform.tenant.read",
             "platform.user.manage",
+            "inventory.adjust.approve",
+            "inventory.adjust.manage",
+            "inventory.reservation.manage",
+            "inventory.stock.post",
+            "inventory.stock.read",
+            "inventory.transfer.manage",
         ],
         [Viewer] =
         [
+            "inventory.stock.read",
             "masterdata.item.read",
             "platform.tenant.read",
         ],

@@ -1,0 +1,289 @@
+namespace ManufacturingWorks.Inventory;
+
+public sealed record StockLedgerEntry
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid PostingId { get; init; }
+    public Guid ItemId { get; init; }
+    public Guid WarehouseId { get; init; }
+    public Guid StorageLocationId { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
+    public string StockStatus { get; init; } = "";
+    public decimal Quantity { get; init; }
+    public decimal UnitCost { get; init; }
+    public decimal Value { get; init; }
+    public string Currency { get; init; } = "";
+    public string SourceModule { get; init; } = "";
+    public string SourceType { get; init; } = "";
+    public Guid SourceId { get; init; }
+    public string DocumentNumber { get; init; } = "";
+    public Guid ActorUserId { get; init; }
+    public Guid EventId { get; init; }
+    public string CorrelationId { get; init; } = "";
+    public DateTimeOffset PostedAt { get; init; }
+    public Guid? ReversalOfEntryId { get; init; }
+}
+
+public sealed record StockBalance
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid ItemId { get; init; }
+    public Guid WarehouseId { get; init; }
+    public Guid StorageLocationId { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
+    public string StockStatus { get; init; } = "";
+    public decimal Quantity { get; init; }
+    public decimal Reserved { get; init; }
+    public decimal Value { get; init; }
+    public decimal AverageCost { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record Reservation
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid ItemId { get; init; }
+    public Guid WarehouseId { get; init; }
+    public Guid StorageLocationId { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
+    public string StockStatus { get; init; } = "";
+    public decimal Quantity { get; init; }
+    public decimal ReleasedQuantity { get; init; }
+    public string Uom { get; init; } = "";
+    public string DemandModule { get; init; } = "";
+    public string DemandType { get; init; } = "";
+    public Guid DemandId { get; init; }
+    public string IdempotencyKey { get; init; } = "";
+    public DateTimeOffset ExpiresAt { get; init; }
+    public DateTimeOffset? ReleasedAt { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record Lot
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid ItemId { get; init; }
+    public string Code { get; init; } = "";
+    public DateTimeOffset? ExpiresAt { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record SerialNumber
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid ItemId { get; init; }
+    public string Code { get; init; } = "";
+    public Guid? LotId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record LotGenealogy
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid InputLotId { get; init; }
+    public Guid OutputLotId { get; init; }
+    public Guid? ProductionOrderId { get; init; }
+    public string SourceModule { get; init; } = "";
+    public string SourceType { get; init; } = "";
+    public Guid SourceId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record StockTransfer
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string Reference { get; init; } = "";
+    public string Status { get; init; } = "";
+    public Guid FromWarehouseId { get; init; }
+    public Guid FromStorageLocationId { get; init; }
+    public Guid ToWarehouseId { get; init; }
+    public Guid ToStorageLocationId { get; init; }
+    public DateTimeOffset IssuedAt { get; init; }
+    public DateTimeOffset? ShippedAt { get; init; }
+    public DateTimeOffset? ReceivedAt { get; init; }
+    public DateTimeOffset PlannedArrivalAt { get; init; }
+    public int Version { get; init; }
+    public string IdempotencyKey { get; init; } = "";
+    public DateTimeOffset CreatedAt { get; init; }
+    public Guid ActorUserId { get; init; }
+    public string CorrelationId { get; init; } = "";
+}
+
+public sealed record StockTransferLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid TransferId { get; init; }
+    public Guid ItemId { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal UnitCost { get; init; }
+    public decimal Value { get; init; }
+    public Guid IssuePostingId { get; init; }
+    public Guid? ReceiptPostingId { get; init; }
+}
+
+public sealed record StockAdjustment
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string Number { get; init; } = "";
+    public string Status { get; init; } = "";
+    public string ReasonCode { get; init; } = "";
+    public Guid? EvidenceAttachmentId { get; init; }
+    public Guid? ApprovalInstanceId { get; init; }
+    public bool ThresholdExceeded { get; init; }
+    public decimal QuantityDelta { get; init; }
+    public decimal ValueDelta { get; init; }
+    public DateTimeOffset? PostedAt { get; init; }
+    public int Version { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public Guid ActorUserId { get; init; }
+    public string IdempotencyKey { get; init; } = "";
+    public string CorrelationId { get; init; } = "";
+}
+
+public sealed record StockAdjustmentLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid AdjustmentId { get; init; }
+    public Guid ItemId { get; init; }
+    public Guid WarehouseId { get; init; }
+    public Guid StorageLocationId { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
+    public string StockStatus { get; init; } = "";
+    public decimal QuantityDelta { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal UnitCost { get; init; }
+    public decimal ValueDelta { get; init; }
+    public Guid? ReversalOfEntryId { get; init; }
+    public Guid PostingId { get; init; }
+}
+
+public sealed record CycleCount
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string Number { get; init; } = "";
+    public Guid WarehouseId { get; init; }
+    public Guid StorageLocationId { get; init; }
+    public string Status { get; init; } = "";
+    public DateTimeOffset CountedAt { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? PostedAt { get; init; }
+    public int Version { get; init; }
+    public Guid ActorUserId { get; init; }
+    public string IdempotencyKey { get; init; } = "";
+    public string CorrelationId { get; init; } = "";
+}
+
+public sealed record CycleCountLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid CycleCountId { get; init; }
+    public Guid ItemId { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
+    public string StockStatus { get; init; } = "";
+    public decimal ProjectedQuantity { get; init; }
+    public decimal CountedQuantity { get; init; }
+    public decimal DifferenceQuantity { get; init; }
+    public string Uom { get; init; } = "";
+    public Guid? AdjustmentId { get; init; }
+}
+
+public sealed record StockPosting
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string Kind { get; init; } = "";
+    public string DocumentNumber { get; init; } = "";
+    public string SourceModule { get; init; } = "";
+    public string SourceType { get; init; } = "";
+    public Guid SourceId { get; init; }
+    public int? SourceVersion { get; init; }
+    public decimal TotalValue { get; init; }
+    public string Currency { get; init; } = "";
+    public DateTimeOffset PostedAt { get; init; }
+    public Guid ActorUserId { get; init; }
+    public string CorrelationId { get; init; } = "";
+    public string IdempotencyKey { get; init; } = "";
+}
+
+public sealed record PostingKey
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string Kind { get; init; } = "";
+    public string IdempotencyKey { get; init; } = "";
+    public Guid PostingId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record OutboxMessage
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string Type { get; init; } = "";
+    public string Payload { get; init; } = "";
+    public DateTimeOffset OccurredAt { get; init; }
+    public DateTimeOffset? DispatchedAt { get; init; }
+    public string CorrelationId { get; init; } = "";
+}
+
+public sealed record StockDisposition
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid? InspectionId { get; init; }
+    public Guid? NonconformanceId { get; init; }
+    public string Reference { get; init; } = "";
+    public DateTimeOffset PostedAt { get; init; }
+    public Guid ActorUserId { get; init; }
+    public Guid EventId { get; init; }
+    public string CorrelationId { get; init; } = "";
+}
+
+public sealed record StockDispositionLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid DispositionId { get; init; }
+    public Guid ItemId { get; init; }
+    public Guid WarehouseId { get; init; }
+    public Guid StorageLocationId { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public string PriorStatus { get; init; } = "";
+    public string NewStatus { get; init; } = "";
+    public Guid PostingId { get; init; }
+}

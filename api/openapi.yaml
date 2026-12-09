@@ -5063,6 +5063,44 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [QUALITY_PLAN_CHARACTERISTIC_REQUIRED, QUALITY_PLAN_SAMPLING_REQUIRED, QUALITY_PLAN_SOURCE_INVALID]
+  /inspection-plans/{inspectionPlanId}/revisions/{revisionId}:
+    put:
+      tags: [Quality]
+      summary: Update the active inspection plan revision before it is pinned
+      operationId: quality.updateInspectionPlanRevision
+      x-requirement: [REQ-QLT-001, REQ-QLT-002]
+      parameters:
+        - name: inspectionPlanId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: revisionId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateInspectionPlanRevision'}
+      responses:
+        '200':
+          description: The updated plan revision.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InspectionPlanRevision'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, QUALITY_PLAN_REVISION_LOCKED]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [QUALITY_PLAN_CHARACTERISTIC_REQUIRED, QUALITY_PLAN_SAMPLING_REQUIRED, QUALITY_PLAN_SOURCE_INVALID]
   /inspections:
     get:
       tags: [Quality]
@@ -5099,6 +5137,34 @@ paths:
         '400':
           $ref: '#/components/responses/Problem'
           x-error-codes: [QUALITY_HISTORY_RANGE_INVALID]
+    post:
+      tags: [Quality]
+      summary: Open an inspection against a pinned plan revision
+      operationId: quality.createInspection
+      x-requirement: [REQ-QLT-003, REQ-QLT-004]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateInspection'}
+      responses:
+        '201':
+          description: Created inspection.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Inspection'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [QUALITY_DUPLICATE_INSPECTION]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [QUALITY_SOURCE_INVALID, QUALITY_ITEM_INACTIVE, QUALITY_PLAN_NOT_ACTIVE, QUALITY_PLAN_CHARACTERISTIC_REQUIRED]
   /inspections/{inspectionId}:
     get:
       tags: [Quality]
@@ -5154,7 +5220,7 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [QUALITY_MEASUREMENT_INVALID, QUALITY_RESULT_VALUE_REQUIRED, QUALITY_CHARACTERISTIC_FAILED]
+          x-error-codes: [QUALITY_MEASUREMENT_INVALID, QUALITY_RESULT_VALUE_REQUIRED]
   /nonconformances:
     get:
       tags: [Quality]
@@ -5796,7 +5862,7 @@ paths:
         - name: status
           in: query
           required: false
-          schema: {type: string, enum: [issued, partially_paid, paid, credited]}
+          schema: {type: string, enum: [draft, posted, partially_paid, paid]}
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:
@@ -6193,6 +6259,46 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ControlReconciliation'}
+  /tax-codes:
+    get:
+      tags: [Accounting]
+      summary: List tax codes for a legal entity
+      operationId: accounting.listTaxCodes
+      x-requirement: [REQ-ACC-014]
+      parameters:
+        - name: legalEntityId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page of tax codes.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TaxCodePage'}
+    post:
+      tags: [Accounting]
+      summary: Create a tax code for a legal entity
+      operationId: accounting.createTaxCode
+      x-requirement: [REQ-ACC-014]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateTaxCode'}
+      responses:
+        '201':
+          description: Created tax code.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TaxCode'}
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_TAX_CODE_DUPLICATE, ACCOUNTING_LEGAL_ENTITY_INACTIVE, ACCOUNTING_ACCOUNT_MISSING]
   /tax-reports:
     get:
       tags: [Accounting]
@@ -6233,13 +6339,7 @@ paths:
           in: query
           required: false
           schema: {type: string, format: uuid}
-        - name: itemCategoryId
-          in: query
-          required: false
-          schema: {type: string, format: uuid}
         - $ref: '#/components/parameters/AsOf'
-        - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: Balance rows with the scope envelope and freshness.
@@ -6271,12 +6371,14 @@ paths:
           in: query
           required: true
           schema: {type: string, format: date}
-        - name: movementType
+        - name: itemId
           in: query
           required: false
-          schema: {type: string, maxLength: 48}
-        - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/Limit'
+          schema: {type: string, format: uuid}
+        - name: warehouseId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
       responses:
         '200':
           description: Movement rows with the scope envelope and freshness.
@@ -6320,24 +6422,25 @@ paths:
       operationId: reporting.getProcurementSpendReport
       x-requirement: [REQ-RPT-001, REQ-RPT-003, REQ-RPT-010]
       parameters:
-        - name: legalEntityId
+        - name: legalEntityIds
           in: query
           required: true
-          schema: {type: string, format: uuid}
-        - name: periodFrom
+          schema:
+            type: array
+            minItems: 1
+            items: {type: string, format: uuid}
+        - name: from
           in: query
           required: true
           schema: {type: string, format: date}
-        - name: periodTo
+        - name: to
           in: query
           required: true
           schema: {type: string, format: date}
-        - name: itemCategoryId
+        - name: supplierId
           in: query
           required: false
           schema: {type: string, format: uuid}
-        - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: Spend rows with the scope envelope and freshness.
@@ -6357,20 +6460,21 @@ paths:
       operationId: reporting.getSupplierPerformanceReport
       x-requirement: [REQ-RPT-001, REQ-RPT-003, REQ-RPT-010]
       parameters:
-        - name: legalEntityId
+        - name: legalEntityIds
           in: query
           required: true
-          schema: {type: string, format: uuid}
-        - name: periodFrom
+          schema:
+            type: array
+            minItems: 1
+            items: {type: string, format: uuid}
+        - name: from
           in: query
           required: true
           schema: {type: string, format: date}
-        - name: periodTo
+        - name: to
           in: query
           required: true
           schema: {type: string, format: date}
-        - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: Performance rows with the KPI definition and freshness.
@@ -6390,10 +6494,13 @@ paths:
       operationId: reporting.getSalesFulfillmentReport
       x-requirement: [REQ-RPT-001, REQ-RPT-003, REQ-RPT-006]
       parameters:
-        - name: legalEntityId
+        - name: legalEntityIds
           in: query
           required: true
-          schema: {type: string, format: uuid}
+          schema:
+            type: array
+            minItems: 1
+            items: {type: string, format: uuid}
         - name: from
           in: query
           required: true
@@ -6402,8 +6509,6 @@ paths:
           in: query
           required: true
           schema: {type: string, format: date}
-        - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: Fulfillment rows labelled with the Sales source.
@@ -6423,13 +6528,14 @@ paths:
       operationId: reporting.getOutstandingInvoiceReport
       x-requirement: [REQ-RPT-002, REQ-RPT-003, REQ-RPT-006]
       parameters:
-        - name: legalEntityId
+        - name: legalEntityIds
           in: query
           required: true
-          schema: {type: string, format: uuid}
+          schema:
+            type: array
+            minItems: 1
+            items: {type: string, format: uuid}
         - $ref: '#/components/parameters/AsOf'
-        - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: Open invoice rows with Accounting as their stated source.
@@ -6449,24 +6555,21 @@ paths:
       operationId: reporting.getProductionOutputReport
       x-requirement: [REQ-RPT-001, REQ-RPT-003, REQ-RPT-010]
       parameters:
-        - name: legalEntityId
+        - name: legalEntityIds
           in: query
           required: true
-          schema: {type: string, format: uuid}
-        - name: facilityId
-          in: query
-          required: false
-          schema: {type: string, format: uuid}
-        - name: periodFrom
-          in: query
-          required: true
-          schema: {type: string, format: date}
-        - name: periodTo
+          schema:
+            type: array
+            minItems: 1
+            items: {type: string, format: uuid}
+        - name: from
           in: query
           required: true
           schema: {type: string, format: date}
-        - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/Limit'
+        - name: to
+          in: query
+          required: true
+          schema: {type: string, format: date}
       responses:
         '200':
           description: Output rows with yield and scrap KPI definitions.
@@ -6486,20 +6589,21 @@ paths:
       operationId: reporting.getProductionVarianceReport
       x-requirement: [REQ-RPT-001, REQ-RPT-003, REQ-RPT-010]
       parameters:
-        - name: legalEntityId
+        - name: legalEntityIds
           in: query
           required: true
-          schema: {type: string, format: uuid}
-        - name: periodFrom
+          schema:
+            type: array
+            minItems: 1
+            items: {type: string, format: uuid}
+        - name: from
           in: query
           required: true
           schema: {type: string, format: date}
-        - name: periodTo
+        - name: to
           in: query
           required: true
           schema: {type: string, format: date}
-        - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: Variance rows for closed production orders.
@@ -6519,14 +6623,6 @@ paths:
       operationId: reporting.getGroupSummaryReport
       x-requirement: [REQ-RPT-005, REQ-RPT-006, REQ-RPT-003]
       parameters:
-        - name: organizationId
-          in: query
-          required: true
-          schema: {type: string, format: uuid}
-        - name: periodMonth
-          in: query
-          required: true
-          schema: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}
         - name: legalEntityIds
           in: query
           required: true
@@ -6534,10 +6630,6 @@ paths:
             type: array
             minItems: 1
             items: {type: string, format: uuid}
-        - name: consolidate
-          in: query
-          required: false
-          schema: {type: boolean, default: false}
       responses:
         '200':
           description: Per-entity figures and the arithmetic group total, eliminations marked as not applied.
@@ -6560,15 +6652,14 @@ paths:
       operationId: reporting.getLotGenealogyReport
       x-requirement: [REQ-RPT-001, REQ-RPT-003, REQ-RPT-004]
       parameters:
-        - name: lotNumber
+        - name: lotId
           in: query
           required: true
-          schema: {type: string, maxLength: 64}
+          schema: {type: string, format: uuid}
         - name: legalEntityId
           in: query
           required: true
           schema: {type: string, format: uuid}
-        - $ref: '#/components/parameters/AsOf'
       responses:
         '200':
           description: Backward and forward genealogy with the traversal depth reached.
@@ -6594,16 +6685,16 @@ paths:
         - name: statement
           in: path
           required: true
-          schema: {type: string, enum: [balance_sheet, profit_and_loss, cash_flow]}
+          schema: {type: string, enum: [trial-balance, income-statement, balance-sheet]}
         - name: legalEntityId
           in: query
           required: true
           schema: {type: string, format: uuid}
-        - name: periodFrom
+        - name: from
           in: query
           required: true
           schema: {type: string, format: date}
-        - name: periodTo
+        - name: to
           in: query
           required: true
           schema: {type: string, format: date}
@@ -6612,7 +6703,7 @@ paths:
           description: The statement formatted from Accounting, labelled source Accounting.
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/FinancialStatement'}
+              schema: {$ref: '#/components/schemas/ReportingFinancialStatement'}
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [REPORTING_SCOPE_FORBIDDEN]
@@ -6796,6 +6887,20 @@ components:
           format: date-time
         source:
           type: string
+    ReportEnvelope:
+      type: object
+      additionalProperties: false
+      required: [tenantId, legalEntityIds, currency, asOf, source, rowCount, freshness]
+      properties:
+        tenantId: {type: string, format: uuid}
+        legalEntityIds:
+          type: array
+          items: {type: string, format: uuid}
+        currency: {type: [string, 'null'], pattern: '^[A-Z]{3}$'}
+        asOf: {type: string, format: date}
+        source: {type: string, enum: [Inventory, Procurement, Sales, Manufacturing, Accounting, Reporting]}
+        rowCount: {type: integer, minimum: 0}
+        freshness: {type: string, enum: [live]}
     DocumentRef:
       type: object
       additionalProperties: false
@@ -9407,14 +9512,15 @@ components:
     QuotationLine:
       type: object
       additionalProperties: false
-      required: [id, itemId, quantity, uom, unitPrice, priceSource, lineAmount]
+      required: [id, itemId, quantity, uom, unitPrice, priceSource, currency, lineAmount]
       properties:
         id: {type: string, format: uuid}
         itemId: {type: string, format: uuid}
         quantity: {$ref: '#/components/schemas/Quantity'}
         uom: {type: string}
         unitPrice: {$ref: '#/components/schemas/Money'}
-        priceSource: {type: string, enum: [price_list, item_base_price]}
+        priceSource: {type: string, enum: [manual]}
+        currency: {type: string, minLength: 3, maxLength: 3}
         discountPercent: {type: string, pattern: '^\d{1,3}\.\d{4}$'}
         appliedMaxDiscountPercent: {type: string, pattern: '^\d{1,3}\.\d{4}$'}
         lineAmount: {$ref: '#/components/schemas/Money'}
@@ -9455,7 +9561,9 @@ components:
         itemId: {type: string, format: uuid}
         quantity: {$ref: '#/components/schemas/Quantity'}
         uom: {type: string}
+        unitPrice: {$ref: '#/components/schemas/Money'}
         discountPercent: {type: string, pattern: '^\d{1,3}\.\d{4}$'}
+        discountOverrideReason: {type: string, minLength: 1}
     CreateQuotation:
       type: object
       additionalProperties: false
@@ -9478,6 +9586,8 @@ components:
         itemId: {type: string, format: uuid}
         uom: {type: string}
         warehouseId: {type: string, format: uuid}
+        storageLocationId: {type: string, format: uuid}
+        lotId: {type: string, format: uuid}
         requiredDate: {type: string, format: date}
         orderedQuantity: {$ref: '#/components/schemas/Quantity'}
         reservedQuantity: {$ref: '#/components/schemas/Quantity'}
@@ -9487,7 +9597,7 @@ components:
         backorderQuantity: {$ref: '#/components/schemas/Quantity'}
         invoicedAmount: {$ref: '#/components/schemas/Money'}
         unitPrice: {$ref: '#/components/schemas/Money'}
-        priceSource: {type: string, enum: [price_list, item_base_price]}
+        priceSource: {type: string, enum: [manual]}
         currency: {type: string, minLength: 3, maxLength: 3}
         discountPercent: {type: string, pattern: '^\d{1,3}\.\d{4}$'}
         appliedMaxDiscountPercent: {type: string, pattern: '^\d{1,3}\.\d{4}$'}
@@ -9537,7 +9647,10 @@ components:
         quantity: {$ref: '#/components/schemas/Quantity'}
         uom: {type: string}
         warehouseId: {type: string, format: uuid}
+        storageLocationId: {type: string, format: uuid}
+        lotId: {type: string, format: uuid}
         requiredDate: {type: string, format: date}
+        unitPrice: {$ref: '#/components/schemas/Money'}
         discountPercent: {type: string, pattern: '^\d{1,3}\.\d{4}$'}
         discountOverrideReason: {type: string, minLength: 1}
     CreateSalesOrder:
@@ -9557,14 +9670,17 @@ components:
     DeliveryRequestLine:
       type: object
       additionalProperties: false
-      required: [id, salesOrderLineId, itemId, requestedQuantity, deliveredQuantity]
+      required: [id, salesOrderLineId, itemId, storageLocationId, requestedQuantity, deliveredQuantity, unitPrice, lineAmount]
       properties:
         id: {type: string, format: uuid}
         salesOrderLineId: {type: string, format: uuid}
         itemId: {type: string, format: uuid}
         lotId: {type: string, format: uuid}
+        storageLocationId: {type: string, format: uuid}
         requestedQuantity: {$ref: '#/components/schemas/Quantity'}
         deliveredQuantity: {$ref: '#/components/schemas/Quantity'}
+        unitPrice: {$ref: '#/components/schemas/Money'}
+        lineAmount: {$ref: '#/components/schemas/Money'}
     DeliveryRequest:
       type: object
       additionalProperties: false
@@ -9599,6 +9715,7 @@ components:
         salesOrderLineId: {type: string, format: uuid}
         quantity: {$ref: '#/components/schemas/Quantity'}
         lotId: {type: string, format: uuid}
+        storageLocationId: {type: string, format: uuid}
     CreateDeliveryRequest:
       type: object
       additionalProperties: false
@@ -9788,6 +9905,19 @@ components:
           type: array
           minItems: 1
           items: {$ref: '#/components/schemas/CreateInspectionCharacteristic'}
+    CreateInspection:
+      type: object
+      additionalProperties: false
+      required: [itemId, legalEntityId, sourceType, sourceEventId]
+      properties:
+        itemId: {type: string, format: uuid}
+        legalEntityId: {type: string, format: uuid}
+        sourceType: {type: string, enum: [goods_receipt, production_output, sales_return]}
+        sourceEventId: {type: string, maxLength: 128}
+        sourceDocumentId: {type: string, format: uuid}
+        lotId: {type: string, format: uuid}
+        quantity: {$ref: '#/components/schemas/Quantity'}
+        inspectionPlanId: {type: string, format: uuid}
     InspectionResult:
       type: object
       additionalProperties: false
@@ -9815,7 +9945,7 @@ components:
         legalEntityId: {type: string, format: uuid}
         itemId: {type: string, format: uuid}
         lotId: {type: string, format: uuid}
-        status: {type: string, enum: [pending, open, passed, failed]}
+        status: {type: string, enum: [pending, in_progress, passed, failed]}
         inspectorId: {type: string, format: uuid}
         completedAt: {type: string, format: date-time}
         results:
@@ -10247,7 +10377,7 @@ components:
         invoiceDate: {type: string, format: date}
         dueDate: {type: string, format: date}
         currency: {type: string, pattern: '^[A-Z]{3}$'}
-        status: {type: string, enum: [issued, partially_paid, paid, credited]}
+        status: {type: string, enum: [draft, posted, partially_paid, paid]}
         netAmount: {$ref: '#/components/schemas/Money'}
         taxAmount: {$ref: '#/components/schemas/Money'}
         grossAmount: {$ref: '#/components/schemas/Money'}
@@ -10464,6 +10594,51 @@ components:
         label: {type: string, maxLength: 128}
         section: {type: string, maxLength: 64}
         amount: {$ref: '#/components/schemas/Money'}
+    ReportingFinancialStatement:
+      type: object
+      additionalProperties: false
+      required: [envelope, statement, from, to, basis, lines, sections, totalDebit, totalCredit]
+      properties:
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
+        statement: {type: string, enum: [trial-balance, income-statement, balance-sheet]}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        basis: {type: string, enum: [period, cumulative_to]}
+        lines:
+          type: array
+          items: {$ref: '#/components/schemas/ReportingFinancialStatementLine'}
+        sections:
+          type: array
+          items: {$ref: '#/components/schemas/ReportingFinancialStatementSection'}
+        totalDebit: {$ref: '#/components/schemas/Money'}
+        totalCredit: {$ref: '#/components/schemas/Money'}
+        netAmount:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+    ReportingFinancialStatementLine:
+      type: object
+      additionalProperties: false
+      required: [accountId, accountCode, accountName, accountType, normalBalance, debit, credit, balance, amount, excluded]
+      properties:
+        accountId: {type: string, format: uuid}
+        accountCode: {type: string, maxLength: 32}
+        accountName: {type: string, maxLength: 128}
+        accountType: {type: string}
+        normalBalance: {type: string}
+        debit: {$ref: '#/components/schemas/Money'}
+        credit: {$ref: '#/components/schemas/Money'}
+        balance: {$ref: '#/components/schemas/Money'}
+        amount: {$ref: '#/components/schemas/Money'}
+        excluded: {type: boolean}
+        exclusionReason: {type: [string, 'null']}
+    ReportingFinancialStatementSection:
+      type: object
+      additionalProperties: false
+      required: [section, amount]
+      properties:
+        section: {type: string}
+        amount: {$ref: '#/components/schemas/Money'}
     ControlReconciliation:
       type: object
       additionalProperties: false
@@ -10486,28 +10661,66 @@ components:
         subledgerBalance: {$ref: '#/components/schemas/Money'}
         difference: {$ref: '#/components/schemas/Money'}
         code: {type: string, enum: [ACCOUNTING_CONTROL_MISMATCH]}
+    TaxCode:
+      type: object
+      additionalProperties: false
+      required: [id, legalEntityId, code, rate, kind, recoverable, active]
+      properties:
+        id: {type: string, format: uuid}
+        legalEntityId: {type: string, format: uuid}
+        code: {type: string, maxLength: 32}
+        rate: {type: number, minimum: 0, maximum: 1}
+        kind: {type: string, enum: [input, output]}
+        accountId: {type: string, format: uuid}
+        recoverable: {type: boolean}
+        active: {type: boolean}
+    TaxCodePage:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/TaxCode'}
+        page: {$ref: '#/components/schemas/PageMeta'}
+    CreateTaxCode:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, code, rate, kind]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        code: {type: string, maxLength: 32}
+        rate: {type: number, minimum: 0, maximum: 1}
+        kind: {type: string, enum: [input, output]}
+        accountId: {type: string, format: uuid}
+        recoverable: {type: boolean}
     TaxReport:
       type: object
       additionalProperties: false
-      required: [scope, periodFrom, periodTo, lines]
+      required: [scope, periodFrom, periodTo, totalNet, totalTax, totalGross, lines]
       properties:
         scope: {$ref: '#/components/schemas/Scope'}
         periodFrom: {type: string, format: date}
         periodTo: {type: string, format: date}
+        totalNet: {$ref: '#/components/schemas/Money'}
+        totalTax: {$ref: '#/components/schemas/Money'}
+        totalGross: {$ref: '#/components/schemas/Money'}
         lines:
           type: array
           items: {$ref: '#/components/schemas/TaxReportLine'}
     TaxReportLine:
       type: object
       additionalProperties: false
-      required: [taxCode, rate, direction, taxableBase, taxAmount, recoverable]
+      required: [taxCode, rate, direction, netAmount, taxAmount, grossAmount, recoverable, lineCount]
       properties:
         taxCode: {type: string, maxLength: 32}
         rate: {type: number, minimum: 0, maximum: 1}
         direction: {type: string, enum: [input, output]}
-        taxableBase: {$ref: '#/components/schemas/Money'}
+        netAmount: {$ref: '#/components/schemas/Money'}
         taxAmount: {$ref: '#/components/schemas/Money'}
+        grossAmount: {$ref: '#/components/schemas/Money'}
         recoverable: {type: boolean}
+        lineCount: {type: integer, minimum: 0}
     KpiDefinition:
       type: object
       additionalProperties: false
@@ -10522,11 +10735,9 @@ components:
     InventoryBalanceReport:
       type: object
       additionalProperties: false
-      required: [scope, dataFreshness, lagSeconds, rows, page]
+      required: [envelope, rows]
       properties:
-        scope: {$ref: '#/components/schemas/Scope'}
-        dataFreshness: {type: string, enum: [fresh, stale]}
-        lagSeconds: {type: integer, minimum: 0}
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
         rows:
           type: array
           items:
@@ -10548,11 +10759,9 @@ components:
     InventoryMovementReport:
       type: object
       additionalProperties: false
-      required: [scope, dataFreshness, lagSeconds, from, to, rows, page]
+      required: [envelope, from, to, rows]
       properties:
-        scope: {$ref: '#/components/schemas/Scope'}
-        dataFreshness: {type: string, enum: [fresh, stale]}
-        lagSeconds: {type: integer, minimum: 0}
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
         from: {type: string, format: date}
         to: {type: string, format: date}
         rows:
@@ -10577,11 +10786,9 @@ components:
     StockAgingReport:
       type: object
       additionalProperties: false
-      required: [scope, dataFreshness, lagSeconds, asOf, rows, reconciliation]
+      required: [envelope, asOf, rows, reconciliation]
       properties:
-        scope: {$ref: '#/components/schemas/Scope'}
-        dataFreshness: {type: string, enum: [fresh, stale]}
-        lagSeconds: {type: integer, minimum: 0}
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
         asOf: {type: string, format: date}
         rows:
           type: array
@@ -10606,13 +10813,11 @@ components:
     ProcurementSpendReport:
       type: object
       additionalProperties: false
-      required: [scope, dataFreshness, lagSeconds, periodFrom, periodTo, rows, page]
+      required: [envelope, from, to, rows]
       properties:
-        scope: {$ref: '#/components/schemas/Scope'}
-        dataFreshness: {type: string, enum: [fresh, stale]}
-        lagSeconds: {type: integer, minimum: 0}
-        periodFrom: {type: string, format: date}
-        periodTo: {type: string, format: date}
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
         rows:
           type: array
           items:
@@ -10627,13 +10832,11 @@ components:
     SupplierPerformanceReport:
       type: object
       additionalProperties: false
-      required: [scope, dataFreshness, lagSeconds, periodFrom, periodTo, kpi, rows, page]
+      required: [envelope, from, to, kpi, rows]
       properties:
-        scope: {$ref: '#/components/schemas/Scope'}
-        dataFreshness: {type: string, enum: [fresh, stale]}
-        lagSeconds: {type: integer, minimum: 0}
-        periodFrom: {type: string, format: date}
-        periodTo: {type: string, format: date}
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
         kpi: {$ref: '#/components/schemas/KpiDefinition'}
         rows:
           type: array
@@ -10651,11 +10854,9 @@ components:
     SalesFulfillmentReport:
       type: object
       additionalProperties: false
-      required: [scope, dataFreshness, lagSeconds, from, to, rows, page]
+      required: [envelope, from, to, rows]
       properties:
-        scope: {$ref: '#/components/schemas/Scope'}
-        dataFreshness: {type: string, enum: [fresh, stale]}
-        lagSeconds: {type: integer, minimum: 0}
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
         from: {type: string, format: date}
         to: {type: string, format: date}
         rows:
@@ -10677,11 +10878,9 @@ components:
     OutstandingInvoiceReport:
       type: object
       additionalProperties: false
-      required: [scope, dataFreshness, lagSeconds, rows, page]
+      required: [envelope, rows]
       properties:
-        scope: {$ref: '#/components/schemas/Scope'}
-        dataFreshness: {type: string, enum: [fresh, stale]}
-        lagSeconds: {type: integer, minimum: 0}
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
         rows:
           type: array
           items:
@@ -10699,13 +10898,11 @@ components:
     ProductionOutputReport:
       type: object
       additionalProperties: false
-      required: [scope, dataFreshness, lagSeconds, periodFrom, periodTo, kpi, openOrders, rows, page]
+      required: [envelope, from, to, kpi, openOrders, rows]
       properties:
-        scope: {$ref: '#/components/schemas/Scope'}
-        dataFreshness: {type: string, enum: [fresh, stale]}
-        lagSeconds: {type: integer, minimum: 0}
-        periodFrom: {type: string, format: date}
-        periodTo: {type: string, format: date}
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
         kpi: {$ref: '#/components/schemas/KpiDefinition'}
         openOrders: {type: integer, minimum: 0}
         yieldPercent: {type: [number, 'null'], minimum: 0, maximum: 100}
@@ -10726,13 +10923,11 @@ components:
     ProductionVarianceReport:
       type: object
       additionalProperties: false
-      required: [scope, dataFreshness, lagSeconds, periodFrom, periodTo, rows, page]
+      required: [envelope, from, to, rows]
       properties:
-        scope: {$ref: '#/components/schemas/Scope'}
-        dataFreshness: {type: string, enum: [fresh, stale]}
-        lagSeconds: {type: integer, minimum: 0}
-        periodFrom: {type: string, format: date}
-        periodTo: {type: string, format: date}
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
         rows:
           type: array
           items:
@@ -10749,11 +10944,9 @@ components:
     GroupSummaryReport:
       type: object
       additionalProperties: false
-      required: [scope, dataFreshness, lagSeconds, organizationId, periodMonth, consolidation, eliminations, rows]
+      required: [envelope, organizationId, periodMonth, consolidation, eliminations, rows]
       properties:
-        scope: {$ref: '#/components/schemas/Scope'}
-        dataFreshness: {type: string, enum: [fresh, stale]}
-        lagSeconds: {type: integer, minimum: 0}
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
         organizationId: {type: string, format: uuid}
         periodMonth: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}
         consolidation: {type: boolean, enum: [false]}
@@ -10780,11 +10973,9 @@ components:
     LotGenealogyReport:
       type: object
       additionalProperties: false
-      required: [scope, dataFreshness, lagSeconds, lot, backward, forward, truncated, maxDepthReached]
+      required: [envelope, lot, backward, forward, truncated, maxDepthReached]
       properties:
-        scope: {$ref: '#/components/schemas/Scope'}
-        dataFreshness: {type: string, enum: [fresh, stale]}
-        lagSeconds: {type: integer, minimum: 0}
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
         lot:
           type: object
           additionalProperties: false

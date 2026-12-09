@@ -9,6 +9,7 @@ COPY src/Modules/MasterData/ManufacturingWorks.MasterData/ManufacturingWorks.Mas
 COPY src/Modules/Inventory/ManufacturingWorks.Inventory/ManufacturingWorks.Inventory.csproj src/Modules/Inventory/ManufacturingWorks.Inventory/
 COPY src/Modules/Procurement/ManufacturingWorks.Procurement/ManufacturingWorks.Procurement.csproj src/Modules/Procurement/ManufacturingWorks.Procurement/
 COPY src/Modules/Manufacturing/ManufacturingWorks.Manufacturing/ManufacturingWorks.Manufacturing.csproj src/Modules/Manufacturing/ManufacturingWorks.Manufacturing/
+COPY src/Modules/Accounting/ManufacturingWorks.Accounting/ManufacturingWorks.Accounting.csproj src/Modules/Accounting/ManufacturingWorks.Accounting/
 COPY src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj src/Host/ManufacturingWorks.Api/
 
 RUN dotnet restore src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj

@@ -47,6 +47,10 @@ public static class RoleCatalog
             "manufacturing.order.approve",
             "manufacturing.order.manage",
             "manufacturing.read",
+            "accounting.account.manage",
+            "accounting.journal.manage",
+            "accounting.journal.post",
+            "accounting.read",
         ],
         [Viewer] =
         [
@@ -54,6 +58,7 @@ public static class RoleCatalog
             "masterdata.item.read",
             "masterdata.partner.read",
             "manufacturing.read",
+            "accounting.read",
             "platform.tenant.read",
             "procurement.read",
         ],

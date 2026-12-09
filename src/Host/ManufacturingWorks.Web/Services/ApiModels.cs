@@ -481,6 +481,32 @@ public sealed record TaxCode(
     bool Recoverable,
     bool Active);
 
+public sealed record TaxReportScope(
+    Guid TenantId,
+    IReadOnlyList<Guid> LegalEntityIds,
+    string Currency,
+    DateTimeOffset AsOf,
+    string? Source);
+
+public sealed record TaxReportLine(
+    string TaxCode,
+    decimal Rate,
+    string Direction,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount,
+    bool Recoverable,
+    int LineCount);
+
+public sealed record TaxReport(
+    TaxReportScope Scope,
+    DateOnly PeriodFrom,
+    DateOnly PeriodTo,
+    MoneyValue TotalNet,
+    MoneyValue TotalTax,
+    MoneyValue TotalGross,
+    IReadOnlyList<TaxReportLine> Lines);
+
 public sealed record SalesReturnLine(
     Guid Id,
     int LineNumber,
@@ -685,3 +711,77 @@ public sealed record LotGenealogyResult(
     IReadOnlyList<LotGenealogyLink> Children,
     bool Truncated,
     int MaxDepthReached);
+
+public sealed record SupplierInvoiceLine(
+    Guid Id,
+    Guid ItemId,
+    string? Description,
+    decimal Quantity,
+    string Uom,
+    MoneyValue UnitPrice,
+    string TaxCode,
+    decimal TaxRate,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount,
+    string AccountRole);
+
+public sealed record SupplierInvoice(
+    Guid Id,
+    string DocumentNumber,
+    Guid SupplierId,
+    string SupplierInvoiceNumber,
+    Guid LegalEntityId,
+    Guid? PurchaseOrderId,
+    Guid? GoodsReceiptId,
+    Guid? MatchReferenceId,
+    DateOnly InvoiceDate,
+    DateOnly DueDate,
+    string? PaymentTerms,
+    string Currency,
+    string Status,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount,
+    MoneyValue OutstandingAmount,
+    Guid? CorrectsInvoiceId,
+    bool Duplicate,
+    Guid? JournalEntryId,
+    DateTimeOffset? PostedAt,
+    int Version,
+    IReadOnlyList<SupplierInvoiceLine> Lines);
+
+public sealed record SupplierPaymentAllocation(Guid SupplierInvoiceId, MoneyValue Amount);
+
+public sealed record SupplierPayment(
+    Guid Id,
+    string DocumentNumber,
+    Guid SupplierId,
+    Guid LegalEntityId,
+    string BankAccountCode,
+    DateOnly PaymentDate,
+    string Currency,
+    string Status,
+    MoneyValue PaidAmount,
+    Guid? JournalEntryId,
+    DateTimeOffset? PostedAt,
+    int Version,
+    IReadOnlyList<SupplierPaymentAllocation> Allocations);
+
+public sealed record CustomerReceiptAllocation(Guid CustomerInvoiceId, MoneyValue Amount);
+
+public sealed record CustomerReceipt(
+    Guid Id,
+    string DocumentNumber,
+    Guid CustomerId,
+    Guid LegalEntityId,
+    string BankAccountCode,
+    DateOnly ValueDate,
+    string Currency,
+    string Status,
+    MoneyValue ReceivedAmount,
+    MoneyValue UnappliedAmount,
+    Guid? JournalEntryId,
+    DateTimeOffset? PostedAt,
+    int Version,
+    IReadOnlyList<CustomerReceiptAllocation> Allocations);

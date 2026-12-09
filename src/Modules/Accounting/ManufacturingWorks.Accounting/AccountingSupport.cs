@@ -18,6 +18,7 @@ internal static class AccountingPermissions
     internal const string AccountManage = "accounting.account.manage";
     internal const string SubledgerManage = "accounting.subledger.manage";
     internal const string LedgerPost = "accounting.ledger.post";
+    internal const string MatchOverride = "accounting.invoice.match.override";
 }
 
 internal static class AccountTypes

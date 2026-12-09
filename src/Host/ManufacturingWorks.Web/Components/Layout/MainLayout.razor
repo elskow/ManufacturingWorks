@@ -28,6 +28,7 @@
                     <NavLink class="nav-link" href="/quality">Quality</NavLink>
                 }
                 <NavLink class="nav-link" href="/accounting">Accounting</NavLink>
+                <NavLink class="nav-link" href="/tax">Tax</NavLink>
                 @if (Session.HasPermission("reporting.view"))
                 {
                     <NavLink class="nav-link" href="/reports">Reports</NavLink>
@@ -59,6 +60,7 @@
                             <NavLink class="nav-link" href="/quality" @onclick="CloseMobileNav">Quality</NavLink>
                         }
                         <NavLink class="nav-link" href="/accounting" @onclick="CloseMobileNav">Accounting</NavLink>
+                        <NavLink class="nav-link" href="/tax" @onclick="CloseMobileNav">Tax</NavLink>
                         @if (Session.HasPermission("reporting.view"))
                         {
                             <NavLink class="nav-link" href="/reports" @onclick="CloseMobileNav">Reports</NavLink>

@@ -6,7 +6,7 @@
 <PageTitle>Accounting · ManufacturingWorks</PageTitle>
 
 <h1>Accounting</h1>
-<p class="muted">Chart of accounts, posting rules, fiscal periods, and manual journals for one legal entity.</p>
+<p class="muted">Chart of accounts, posting rules, fiscal periods, journals, and subledger documents for one legal entity.</p>
 
 @if (_loading)
 {
@@ -145,6 +145,12 @@ else
                             <option value="ap">Accounts payable</option>
                             <option value="ar">Accounts receivable</option>
                             <option value="tax">Tax</option>
+                            <option value="tax_input">Tax input</option>
+                            <option value="tax_output">Tax output</option>
+                            <option value="revenue">Revenue</option>
+                            <option value="expense">Expense</option>
+                            <option value="gr_ir">Goods received / invoice received</option>
+                            <option value="bank">Bank</option>
                         </select>
                     </div>
                     <div class="field form-actions">
@@ -626,7 +632,7 @@ else
                             <label class="label" for="credit-item">Item <span class="label-hint">optional</span></label>
                             <select id="credit-item" class="input" @bind="_creditItemId" @bind:after="CreditItemChanged">
                                 <option value="">No item</option>
-                                @foreach (var item in CreditItems)
+                                @foreach (var item in ActiveItems)
                                 {
                                     <option value="@item.Id">@item.Code · @item.Name</option>
                                 }
@@ -669,6 +675,364 @@ else
                     </form>
                 }
             </section>
+
+            <section class="card">
+                <div class="card-heading">
+                    <h2>Supplier invoices</h2>
+                    <span class="badge">@_supplierInvoices.Count</span>
+                </div>
+
+                @if (_supplierInvoices.Count == 0)
+                {
+                    <p class="muted">No supplier invoice exists for this legal entity.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Number</th>
+                                    <th scope="col">Supplier</th>
+                                    <th scope="col">Supplier invoice</th>
+                                    <th scope="col">Invoice date</th>
+                                    <th scope="col">Due date</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Gross</th>
+                                    <th scope="col">Outstanding</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var invoice in _supplierInvoices)
+                                {
+                                    <tr @key="invoice.Id">
+                                        <td class="mono">@invoice.DocumentNumber</td>
+                                        <td>@PartnerLabel(invoice.SupplierId)</td>
+                                        <td class="mono">@invoice.SupplierInvoiceNumber</td>
+                                        <td>@invoice.InvoiceDate.ToString("yyyy-MM-dd")</td>
+                                        <td>@invoice.DueDate.ToString("yyyy-MM-dd")</td>
+                                        <td><span class="badge @Display.BadgeClass(invoice.Status)">@Display.Label(invoice.Status)</span></td>
+                                        <td>@Display.Money(invoice.GrossAmount)</td>
+                                        <td>@Display.Money(invoice.OutstandingAmount)</td>
+                                        <td class="actions">
+                                            @if (invoice.Status == "draft" && _canLedgerPost)
+                                            {
+                                                <ConfirmAction Label="Post"
+                                                               Prompt="Post this supplier invoice?"
+                                                               ConfirmLabel="Post"
+                                                               Disabled="@_busy"
+                                                               OnConfirm="@(() => PostSupplierInvoiceAsync(invoice))" />
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                @if (_canSubledgerManage)
+                {
+                    <h3>Record a supplier invoice</h3>
+                    <form @onsubmit="CreateSupplierInvoiceAsync" @onsubmit:preventDefault>
+                        <div class="filter-row">
+                            <div class="field">
+                                <label class="label" for="supplier-invoice-supplier">Supplier</label>
+                                <select id="supplier-invoice-supplier" class="input" @bind="_supplierInvoiceSupplierId" required>
+                                    <option value="">Choose a supplier</option>
+                                    @foreach (var supplier in Suppliers)
+                                    {
+                                        <option value="@supplier.Id">@supplier.Code · @supplier.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label class="label" for="supplier-invoice-number">Supplier invoice number</label>
+                                <input id="supplier-invoice-number" class="input" @bind="_supplierInvoiceNumber" maxlength="64" required />
+                            </div>
+                            <div class="field">
+                                <label class="label" for="supplier-invoice-date">Invoice date</label>
+                                <input id="supplier-invoice-date" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_supplierInvoiceDate" @bind:after="SupplierInvoiceDateChanged" required />
+                            </div>
+                            <div class="field">
+                                <label class="label" for="supplier-invoice-due-date">Due date</label>
+                                <input id="supplier-invoice-due-date" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_supplierInvoiceDueDate" required />
+                            </div>
+                            <div class="field">
+                                <label class="label" for="supplier-invoice-currency">Currency</label>
+                                <input id="supplier-invoice-currency" class="input" value="@EntityCurrency" readonly />
+                            </div>
+                            <div class="field">
+                                <label class="label" for="supplier-invoice-override">Match override reason</label>
+                                <input id="supplier-invoice-override" class="input" @bind="_supplierInvoiceOverrideReason" maxlength="512" placeholder="Required when no purchase order, receipt, or match reference exists" />
+                            </div>
+                        </div>
+
+                        <div class="table-wrap">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Item</th>
+                                        <th scope="col">Description</th>
+                                        <th scope="col">Quantity</th>
+                                        <th scope="col">UoM</th>
+                                        <th scope="col">Unit price</th>
+                                        <th scope="col">Tax code</th>
+                                        <th scope="col">Account role</th>
+                                        <th scope="col">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (var index = 0; index < _supplierInvoiceLines.Count; index++)
+                                    {
+                                        var line = _supplierInvoiceLines[index];
+                                        <tr @key="line">
+                                            <td>
+                                                <select class="input" @bind="line.ItemId" @bind:after="() => SupplierLineItemChanged(line)" aria-label="@($"Supplier invoice line {index + 1} item")">
+                                                    <option value="">Choose an item</option>
+                                                    @foreach (var item in ActiveItems)
+                                                    {
+                                                        <option value="@item.Id">@item.Code · @item.Name</option>
+                                                    }
+                                                </select>
+                                            </td>
+                                            <td><input class="input" @bind="line.Description" maxlength="256" aria-label="@($"Supplier invoice line {index + 1} description")" /></td>
+                                            <td><input class="input" inputmode="decimal" @bind="line.Quantity" aria-label="@($"Supplier invoice line {index + 1} quantity")" /></td>
+                                            <td><input class="input" @bind="line.Uom" maxlength="16" aria-label="@($"Supplier invoice line {index + 1} unit of measure")" /></td>
+                                            <td><input class="input" inputmode="decimal" placeholder="0.0000" @bind="line.UnitPrice" aria-label="@($"Supplier invoice line {index + 1} unit price")" /></td>
+                                            <td>
+                                                <select class="input" @bind="line.TaxCode" aria-label="@($"Supplier invoice line {index + 1} tax code")">
+                                                    @if (!InputTaxCodes.Any())
+                                                    {
+                                                        <option value="VATIN">VATIN</option>
+                                                    }
+                                                    @foreach (var taxCode in InputTaxCodes)
+                                                    {
+                                                        <option value="@taxCode.Code">@taxCode.Code</option>
+                                                    }
+                                                </select>
+                                            </td>
+                                            <td>
+                                                <select class="input" @bind="line.AccountRole" aria-label="@($"Supplier invoice line {index + 1} account role")">
+                                                    <option value="expense">Expense</option>
+                                                    <option value="gr_ir">Goods received / invoice received</option>
+                                                </select>
+                                            </td>
+                                            <td class="actions">
+                                                <button type="button" class="btn btn-danger btn-sm" @onclick="() => RemoveSupplierInvoiceLine(line)" disabled="@(_supplierInvoiceLines.Count <= 1)">Remove</button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-secondary" @onclick="AddSupplierInvoiceLine">Add line</button>
+                            <button class="btn btn-primary" type="submit" disabled="@_busy">
+                                @(_busy ? "Working…" : "Record supplier invoice")
+                            </button>
+                        </div>
+                    </form>
+                }
+            </section>
+
+            <section class="card">
+                <div class="card-heading">
+                    <h2>Supplier payments</h2>
+                    <span class="badge">@_supplierPayments.Count</span>
+                </div>
+
+                @if (_supplierPayments.Count == 0)
+                {
+                    <p class="muted">No supplier payment exists for this legal entity.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Number</th>
+                                    <th scope="col">Supplier</th>
+                                    <th scope="col">Payment date</th>
+                                    <th scope="col">Amount</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var payment in _supplierPayments)
+                                {
+                                    <tr @key="payment.Id">
+                                        <td class="mono">@payment.DocumentNumber</td>
+                                        <td>@PartnerLabel(payment.SupplierId)</td>
+                                        <td>@payment.PaymentDate.ToString("yyyy-MM-dd")</td>
+                                        <td>@Display.Money(payment.PaidAmount)</td>
+                                        <td><span class="badge @Display.BadgeClass(payment.Status)">@Display.Label(payment.Status)</span></td>
+                                        <td class="actions">
+                                            @if (payment.Status == "draft" && _canLedgerPost)
+                                            {
+                                                <ConfirmAction Label="Post"
+                                                               Prompt="Post this supplier payment?"
+                                                               ConfirmLabel="Post"
+                                                               Disabled="@_busy"
+                                                               OnConfirm="@(() => PostSupplierPaymentAsync(payment))" />
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                @if (_canSubledgerManage)
+                {
+                    <h3>Record a supplier payment</h3>
+                    <form @onsubmit="CreateSupplierPaymentAsync" @onsubmit:preventDefault>
+                        <div class="filter-row">
+                            <div class="field">
+                                <label class="label" for="supplier-payment-supplier">Supplier</label>
+                                <select id="supplier-payment-supplier" class="input" @bind="_supplierPaymentSupplierId" @bind:after="SupplierPaymentSupplierChanged" required>
+                                    <option value="">Choose a supplier</option>
+                                    @foreach (var supplier in Suppliers)
+                                    {
+                                        <option value="@supplier.Id">@supplier.Code · @supplier.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label class="label" for="supplier-payment-invoice">Open invoice</label>
+                                <select id="supplier-payment-invoice" class="input" @bind="_supplierPaymentInvoiceId" @bind:after="SupplierPaymentInvoiceChanged" disabled="@(_supplierPaymentSupplierId is null)" required>
+                                    <option value="">Choose an invoice</option>
+                                    @foreach (var invoice in OpenSupplierInvoices)
+                                    {
+                                        <option value="@invoice.Id">@invoice.DocumentNumber · @Display.Money(invoice.OutstandingAmount)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label class="label" for="supplier-payment-amount">Allocation amount</label>
+                                <input id="supplier-payment-amount" class="input" inputmode="decimal" placeholder="0.0000" @bind="_supplierPaymentAmount" required />
+                            </div>
+                            <div class="field">
+                                <label class="label" for="supplier-payment-date">Payment date</label>
+                                <input id="supplier-payment-date" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_supplierPaymentDate" required />
+                            </div>
+                            <div class="field">
+                                <label class="label" for="supplier-payment-bank">Bank account code</label>
+                                <input id="supplier-payment-bank" class="input" @bind="_supplierPaymentBankAccount" maxlength="32" required />
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button class="btn btn-primary" type="submit" disabled="@_busy">
+                                @(_busy ? "Working…" : "Record supplier payment")
+                            </button>
+                        </div>
+                    </form>
+                }
+            </section>
+
+            <section class="card">
+                <div class="card-heading">
+                    <h2>Customer receipts</h2>
+                    <span class="badge">@_customerReceipts.Count</span>
+                </div>
+
+                @if (_customerReceipts.Count == 0)
+                {
+                    <p class="muted">No customer receipt exists for this legal entity.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Number</th>
+                                    <th scope="col">Customer</th>
+                                    <th scope="col">Value date</th>
+                                    <th scope="col">Received</th>
+                                    <th scope="col">Unapplied</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var receipt in _customerReceipts)
+                                {
+                                    <tr @key="receipt.Id">
+                                        <td class="mono">@receipt.DocumentNumber</td>
+                                        <td>@PartnerLabel(receipt.CustomerId)</td>
+                                        <td>@receipt.ValueDate.ToString("yyyy-MM-dd")</td>
+                                        <td>@Display.Money(receipt.ReceivedAmount)</td>
+                                        <td>@Display.Money(receipt.UnappliedAmount)</td>
+                                        <td><span class="badge @Display.BadgeClass(receipt.Status)">@Display.Label(receipt.Status)</span></td>
+                                        <td class="actions">
+                                            @if (receipt.Status == "draft" && _canLedgerPost)
+                                            {
+                                                <ConfirmAction Label="Post"
+                                                               Prompt="Post this customer receipt?"
+                                                               ConfirmLabel="Post"
+                                                               Disabled="@_busy"
+                                                               OnConfirm="@(() => PostCustomerReceiptAsync(receipt))" />
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                @if (_canSubledgerManage)
+                {
+                    <h3>Record a customer receipt</h3>
+                    <form @onsubmit="CreateCustomerReceiptAsync" @onsubmit:preventDefault>
+                        <div class="filter-row">
+                            <div class="field">
+                                <label class="label" for="receipt-customer">Customer</label>
+                                <select id="receipt-customer" class="input" @bind="_receiptCustomerId" @bind:after="ReceiptCustomerChanged" required>
+                                    <option value="">Choose a customer</option>
+                                    @foreach (var customer in Customers)
+                                    {
+                                        <option value="@customer.Id">@customer.Code · @customer.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label class="label" for="receipt-invoice">Open invoice</label>
+                                <select id="receipt-invoice" class="input" @bind="_receiptInvoiceId" @bind:after="ReceiptInvoiceChanged" disabled="@(_receiptCustomerId is null)" required>
+                                    <option value="">Choose an invoice</option>
+                                    @foreach (var invoice in OpenCustomerInvoices)
+                                    {
+                                        <option value="@invoice.Id">@invoice.DocumentNumber · @Display.Money(invoice.OutstandingAmount)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label class="label" for="receipt-amount">Allocation amount</label>
+                                <input id="receipt-amount" class="input" inputmode="decimal" placeholder="0.0000" @bind="_receiptAmount" required />
+                            </div>
+                            <div class="field">
+                                <label class="label" for="receipt-value-date">Value date</label>
+                                <input id="receipt-value-date" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_receiptValueDate" required />
+                            </div>
+                            <div class="field">
+                                <label class="label" for="receipt-bank">Bank account code</label>
+                                <input id="receipt-bank" class="input" @bind="_receiptBankAccount" maxlength="32" required />
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button class="btn btn-primary" type="submit" disabled="@_busy">
+                                @(_busy ? "Working…" : "Record customer receipt")
+                            </button>
+                        </div>
+                    </form>
+                }
+            </section>
         }
     }
 }
@@ -693,6 +1057,32 @@ else
     private List<BusinessPartner> _partners = [];
     private List<Item> _items = [];
     private List<TaxCode> _taxCodes = [];
+
+    private List<SupplierInvoice> _supplierInvoices = [];
+    private List<SupplierPayment> _supplierPayments = [];
+    private List<CustomerReceipt> _customerReceipts = [];
+
+    private Guid? _supplierInvoiceSupplierId;
+    private string _supplierInvoiceNumber = "";
+    private string _supplierInvoiceDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _supplierInvoiceDueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30).ToString("yyyy-MM-dd");
+    private string _supplierInvoiceOverrideReason = "";
+    private List<SupplierInvoiceLineDraft> _supplierInvoiceLines = [new()];
+    private string? _supplierInvoiceKey;
+
+    private Guid? _supplierPaymentSupplierId;
+    private Guid? _supplierPaymentInvoiceId;
+    private string _supplierPaymentAmount = "";
+    private string _supplierPaymentDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _supplierPaymentBankAccount = "1010";
+    private string? _supplierPaymentKey;
+
+    private Guid? _receiptCustomerId;
+    private Guid? _receiptInvoiceId;
+    private string _receiptAmount = "";
+    private string _receiptValueDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _receiptBankAccount = "1010";
+    private string? _receiptKey;
 
     private Guid? _creditCustomerId;
     private Guid? _creditInvoiceId;
@@ -739,6 +1129,7 @@ else
     private bool _canAccountManage => Session.HasPermission("accounting.account.manage");
     private bool _canJournalManage => Session.HasPermission("accounting.journal.manage");
     private bool _canJournalPost => Session.HasPermission("accounting.journal.post");
+    private bool _canLedgerPost => Session.HasPermission("accounting.ledger.post");
     private bool _canRead => Session.HasPermission("accounting.read");
     private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
 
@@ -748,6 +1139,36 @@ else
     private IEnumerable<BusinessPartner> Customers =>
         _partners.Where(x => x.IsActive && x.IsCustomer).OrderBy(x => x.Code, StringComparer.Ordinal);
 
+    private IEnumerable<BusinessPartner> Suppliers =>
+        _partners.Where(x => x.IsActive && x.IsSupplier).OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private IEnumerable<Item> ActiveItems =>
+        _items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private IEnumerable<TaxCode> InputTaxCodes =>
+        _taxCodes.Where(x => x.Active && x.Kind == "input").OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private IEnumerable<SupplierInvoice> OpenSupplierInvoices =>
+        _supplierInvoices
+            .Where(x => x.SupplierId == _supplierPaymentSupplierId
+                && x.Status is "posted" or "partially_paid"
+                && x.OutstandingAmount.AmountValue > 0
+                && x.Currency == EntityCurrency)
+            .OrderBy(x => x.DueDate)
+            .ThenBy(x => x.DocumentNumber, StringComparer.Ordinal);
+
+    private IEnumerable<CustomerInvoice> OpenCustomerInvoices =>
+        _creditInvoices
+            .Where(x => x.CustomerId == _receiptCustomerId
+                && x.Status is "posted" or "partially_paid"
+                && x.OutstandingAmount.AmountValue > 0
+                && x.Currency == EntityCurrency)
+            .OrderBy(x => x.InvoiceDate)
+            .ThenBy(x => x.DocumentNumber, StringComparer.Ordinal);
+
+    private string DefaultInputTaxCode =>
+        InputTaxCodes.Select(x => x.Code).FirstOrDefault() ?? "VATIN";
+
     private IEnumerable<CustomerInvoice> CorrectableInvoices =>
         _creditInvoices
             .Where(x => x.Status is "posted" or "partially_paid"
@@ -756,9 +1177,6 @@ else
                 && x.Currency == EntityCurrency)
             .OrderBy(x => x.InvoiceDate)
             .ThenBy(x => x.DocumentNumber, StringComparer.Ordinal);
-
-    private IEnumerable<Item> CreditItems =>
-        _items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private IEnumerable<TaxCode> OutputTaxCodes =>
         _taxCodes.Where(x => x.Active && x.Kind == "output").OrderBy(x => x.Code, StringComparer.Ordinal);
@@ -803,6 +1221,22 @@ else
         _reversalJournal = null;
         _creditInvoiceId = null;
         _creditNotes = [];
+        _supplierInvoices = [];
+        _supplierPayments = [];
+        _customerReceipts = [];
+        _supplierInvoiceSupplierId = null;
+        _supplierInvoiceNumber = "";
+        _supplierInvoiceOverrideReason = "";
+        _supplierInvoiceLines = [new()];
+        _supplierInvoiceKey = null;
+        _supplierPaymentSupplierId = null;
+        _supplierPaymentInvoiceId = null;
+        _supplierPaymentAmount = "";
+        _supplierPaymentKey = null;
+        _receiptCustomerId = null;
+        _receiptInvoiceId = null;
+        _receiptAmount = "";
+        _receiptKey = null;
 
         var entity = _entities.FirstOrDefault(x => x.Id == _entityId);
         _journalCurrency = entity?.BaseCurrency ?? "";
@@ -855,12 +1289,77 @@ else
         if (_canRead)
         {
             await LoadCreditNotesAsync(entityId);
+            await LoadSubledgerListsAsync(entityId);
         }
 
         if (_canSubledgerManage)
         {
             await LoadCreditFormAsync(entityId);
         }
+    }
+
+    private async Task LoadSubledgerListsAsync(Guid entityId)
+    {
+        var invoices = await Api.GetAllAsync<SupplierInvoice>($"supplier-invoices?legalEntityId={entityId}");
+        var payments = await Api.GetAllAsync<SupplierPayment>($"supplier-payments?legalEntityId={entityId}");
+        var receipts = await Api.GetAllAsync<CustomerReceipt>($"customer-receipts?legalEntityId={entityId}");
+
+        if (!invoices.Ok || invoices.Value is null)
+        {
+            _pageProblem = invoices.Problem;
+            return;
+        }
+
+        if (!payments.Ok || payments.Value is null)
+        {
+            _pageProblem = payments.Problem;
+            return;
+        }
+
+        if (!receipts.Ok || receipts.Value is null)
+        {
+            _pageProblem = receipts.Problem;
+            return;
+        }
+
+        _supplierInvoices = invoices.Value
+            .OrderByDescending(x => x.InvoiceDate)
+            .ThenByDescending(x => x.DocumentNumber, StringComparer.Ordinal)
+            .ToList();
+        _supplierPayments = payments.Value
+            .OrderByDescending(x => x.PaymentDate)
+            .ThenByDescending(x => x.DocumentNumber, StringComparer.Ordinal)
+            .ToList();
+        _customerReceipts = receipts.Value
+            .OrderByDescending(x => x.ValueDate)
+            .ThenByDescending(x => x.DocumentNumber, StringComparer.Ordinal)
+            .ToList();
+
+        if (_partners.Count == 0)
+        {
+            var partners = await Api.GetAllAsync<BusinessPartner>("business-partners");
+
+            if (!partners.Ok || partners.Value is null)
+            {
+                _actionProblem = partners.Problem;
+                return;
+            }
+
+            _partners = partners.Value;
+        }
+    }
+
+    private async Task ReloadCustomerInvoicesAsync(Guid entityId)
+    {
+        var invoices = await Api.GetAllAsync<CustomerInvoice>($"customer-invoices?legalEntityId={entityId}");
+
+        if (!invoices.Ok || invoices.Value is null)
+        {
+            _actionProblem = invoices.Problem;
+            return;
+        }
+
+        _creditInvoices = invoices.Value;
     }
 
     private async Task LoadCreditNotesAsync(Guid entityId)
@@ -932,6 +1431,74 @@ else
                 .Select(x => x.Code)
                 .FirstOrDefault() ?? "VAT11";
         }
+
+        var inputTaxCode = _taxCodes
+            .Where(x => x.Active && x.Kind == "input")
+            .Select(x => x.Code)
+            .FirstOrDefault() ?? "VATIN";
+
+        foreach (var line in _supplierInvoiceLines.Where(x =>
+            !_taxCodes.Any(taxCode => taxCode.Active && taxCode.Kind == "input" && taxCode.Code == x.TaxCode)))
+        {
+            line.TaxCode = inputTaxCode;
+        }
+    }
+
+    private void SupplierInvoiceDateChanged()
+    {
+        if (DateOnly.TryParse(_supplierInvoiceDate, CultureInfo.InvariantCulture, out var invoiceDate))
+        {
+            _supplierInvoiceDueDate = invoiceDate.AddDays(30).ToString("yyyy-MM-dd");
+        }
+    }
+
+    private void AddSupplierInvoiceLine() =>
+        _supplierInvoiceLines.Add(new SupplierInvoiceLineDraft { TaxCode = DefaultInputTaxCode });
+
+    private void RemoveSupplierInvoiceLine(SupplierInvoiceLineDraft line)
+    {
+        if (line is null || _supplierInvoiceLines.Count <= 1)
+        {
+            return;
+        }
+
+        _supplierInvoiceLines.Remove(line);
+    }
+
+    private void SupplierLineItemChanged(SupplierInvoiceLineDraft line)
+    {
+        if (line.ItemId is { } itemId && _items.FirstOrDefault(x => x.Id == itemId) is { } item)
+        {
+            line.Uom = item.BaseUom;
+        }
+    }
+
+    private void SupplierPaymentSupplierChanged()
+    {
+        _supplierPaymentInvoiceId = null;
+        _supplierPaymentAmount = "";
+    }
+
+    private void SupplierPaymentInvoiceChanged() =>
+        _supplierPaymentAmount = _supplierInvoices.FirstOrDefault(x => x.Id == _supplierPaymentInvoiceId) is { } invoice
+            ? invoice.OutstandingAmount.AmountValue.ToString("0.0000", CultureInfo.InvariantCulture)
+            : "";
+
+    private void ReceiptCustomerChanged()
+    {
+        _receiptInvoiceId = null;
+        _receiptAmount = "";
+    }
+
+    private void ReceiptInvoiceChanged() =>
+        _receiptAmount = _creditInvoices.FirstOrDefault(x => x.Id == _receiptInvoiceId) is { } invoice
+            ? invoice.OutstandingAmount.AmountValue.ToString("0.0000", CultureInfo.InvariantCulture)
+            : "";
+
+    private string PartnerLabel(Guid partnerId)
+    {
+        var partner = _partners.FirstOrDefault(x => x.Id == partnerId);
+        return partner is null ? ShortId(partnerId) : $"{partner.Code} · {partner.Name}";
     }
 
     private void CreditCustomerChanged() => _creditInvoiceId = null;
@@ -1063,6 +1630,424 @@ else
         _creditUnitPrice = "";
         _creditInvoiceId = null;
         await LoadCreditNotesAsync(entityId);
+    }
+
+    private async Task CreateSupplierInvoiceAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        if (_supplierInvoiceSupplierId is not { } supplierId)
+        {
+            _actionProblem = Missing("supplierId", "Choose a supplier.");
+            return;
+        }
+
+        var supplierInvoiceNumber = _supplierInvoiceNumber.Trim();
+
+        if (supplierInvoiceNumber.Length == 0)
+        {
+            _actionProblem = Missing("supplierInvoiceNumber", "Enter the supplier invoice number.");
+            return;
+        }
+
+        if (!DateOnly.TryParse(_supplierInvoiceDate, CultureInfo.InvariantCulture, out var invoiceDate))
+        {
+            _actionProblem = Missing("invoiceDate", "Enter the invoice date as yyyy-MM-dd.");
+            return;
+        }
+
+        if (!DateOnly.TryParse(_supplierInvoiceDueDate, CultureInfo.InvariantCulture, out var dueDate))
+        {
+            _actionProblem = Missing("dueDate", "Enter the due date as yyyy-MM-dd.");
+            return;
+        }
+
+        if (dueDate < invoiceDate)
+        {
+            _actionProblem = Missing("dueDate", "The due date must be on or after the invoice date.");
+            return;
+        }
+
+        var currency = EntityCurrency;
+
+        if (currency.Length != 3)
+        {
+            _actionProblem = Missing("currency", "The legal entity has no three-letter base currency.");
+            return;
+        }
+
+        var lines = new List<object>();
+
+        foreach (var draft in _supplierInvoiceLines)
+        {
+            if (draft.ItemId is not { } itemId)
+            {
+                _actionProblem = Missing("lines.itemId", "Choose an item on every line.");
+                return;
+            }
+
+            if (!TryPositiveAmount(draft.Quantity, out var quantity))
+            {
+                _actionProblem = Missing("lines.quantity", "Enter a quantity greater than zero on every line.");
+                return;
+            }
+
+            var uom = draft.Uom.Trim();
+
+            if (uom.Length == 0)
+            {
+                _actionProblem = Missing("lines.uom", "Enter a unit of measure on every line.");
+                return;
+            }
+
+            if (!TryPositiveAmount(draft.UnitPrice, out var unitPrice))
+            {
+                _actionProblem = Missing("lines.unitPrice", "Enter a unit price greater than zero on every line.");
+                return;
+            }
+
+            var taxCode = draft.TaxCode.Trim().ToUpperInvariant();
+
+            if (taxCode.Length == 0)
+            {
+                _actionProblem = Missing("lines.taxCode", "Choose a tax code on every line.");
+                return;
+            }
+
+            lines.Add(new
+            {
+                itemId,
+                quantity,
+                uom,
+                unitPrice = new { amount = unitPrice.ToString("0.0000", CultureInfo.InvariantCulture), currency },
+                taxCode,
+                accountRole = draft.AccountRole == "gr_ir" ? "gr_ir" : "expense",
+                description = NullIfEmpty(draft.Description),
+            });
+        }
+
+        if (lines.Count == 0)
+        {
+            _actionProblem = Missing("lines", "Add at least one line.");
+            return;
+        }
+
+        _busy = true;
+        _supplierInvoiceKey ??= NewKey("supplier_invoice");
+
+        var result = await Api.PostAsync<SupplierInvoice>(
+            "supplier-invoices",
+            new
+            {
+                supplierId,
+                supplierInvoiceNumber,
+                legalEntityId = entityId,
+                invoiceDate,
+                dueDate,
+                currency,
+                overrideReason = NullIfEmpty(_supplierInvoiceOverrideReason),
+                lines,
+            },
+            idempotencyKey: _supplierInvoiceKey);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = result.Value.Duplicate
+            ? $"Supplier invoice {result.Value.DocumentNumber} already exists."
+            : $"Supplier invoice {result.Value.DocumentNumber} recorded as a draft.";
+        _supplierInvoiceKey = null;
+        _supplierInvoiceNumber = "";
+        _supplierInvoiceOverrideReason = "";
+        _supplierInvoiceLines = [new SupplierInvoiceLineDraft { TaxCode = DefaultInputTaxCode }];
+        await LoadSubledgerListsAsync(entityId);
+    }
+
+    private async Task PostSupplierInvoiceAsync(SupplierInvoice invoice)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<SupplierInvoice>(
+            $"supplier-invoices/{invoice.Id}/post",
+            idempotencyKey: NewKey("supplier_invoice_post"),
+            ifMatch: invoice.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Supplier invoice {result.Value.DocumentNumber} posted.";
+        await LoadSubledgerListsAsync(invoice.LegalEntityId);
+    }
+
+    private async Task CreateSupplierPaymentAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        if (_supplierPaymentSupplierId is not { } supplierId)
+        {
+            _actionProblem = Missing("supplierId", "Choose a supplier.");
+            return;
+        }
+
+        if (_supplierPaymentInvoiceId is not { } invoiceId)
+        {
+            _actionProblem = Missing("supplierInvoiceId", "Choose an open invoice.");
+            return;
+        }
+
+        if (_supplierInvoices.FirstOrDefault(x => x.Id == invoiceId) is not { } invoice)
+        {
+            _actionProblem = Missing("supplierInvoiceId", "Choose an open invoice of the selected supplier.");
+            return;
+        }
+
+        if (!TryPositiveAmount(_supplierPaymentAmount, out var amount))
+        {
+            _actionProblem = Missing("amount", "Enter a payment amount greater than zero.");
+            return;
+        }
+
+        if (amount > invoice.OutstandingAmount.AmountValue)
+        {
+            _actionProblem = Missing("allocations.amount", "The allocation exceeds the invoice outstanding amount.");
+            return;
+        }
+
+        if (!DateOnly.TryParse(_supplierPaymentDate, CultureInfo.InvariantCulture, out var paymentDate))
+        {
+            _actionProblem = Missing("paymentDate", "Enter the payment date as yyyy-MM-dd.");
+            return;
+        }
+
+        var bankAccountCode = _supplierPaymentBankAccount.Trim();
+
+        if (bankAccountCode.Length == 0)
+        {
+            _actionProblem = Missing("bankAccountCode", "Enter a bank account code.");
+            return;
+        }
+
+        var currency = EntityCurrency;
+
+        if (currency.Length != 3)
+        {
+            _actionProblem = Missing("currency", "The legal entity has no three-letter base currency.");
+            return;
+        }
+
+        var formatted = amount.ToString("0.0000", CultureInfo.InvariantCulture);
+
+        _busy = true;
+        _supplierPaymentKey ??= NewKey("supplier_payment");
+
+        var result = await Api.PostAsync<SupplierPayment>(
+            "supplier-payments",
+            new
+            {
+                supplierId,
+                legalEntityId = entityId,
+                bankAccountCode,
+                paymentDate,
+                currency,
+                amount = new { amount = formatted, currency },
+                allocations = new[]
+                {
+                    new
+                    {
+                        supplierInvoiceId = invoiceId,
+                        amount = new { amount = formatted, currency },
+                    },
+                },
+            },
+            idempotencyKey: _supplierPaymentKey);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Supplier payment {result.Value.DocumentNumber} recorded as a draft.";
+        _supplierPaymentKey = null;
+        _supplierPaymentInvoiceId = null;
+        _supplierPaymentAmount = "";
+        await LoadSubledgerListsAsync(entityId);
+    }
+
+    private async Task PostSupplierPaymentAsync(SupplierPayment payment)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<SupplierPayment>(
+            $"supplier-payments/{payment.Id}/post",
+            idempotencyKey: NewKey("supplier_payment_post"),
+            ifMatch: payment.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Supplier payment {result.Value.DocumentNumber} posted.";
+        await LoadSubledgerListsAsync(payment.LegalEntityId);
+    }
+
+    private async Task CreateCustomerReceiptAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        if (_receiptCustomerId is not { } customerId)
+        {
+            _actionProblem = Missing("customerId", "Choose a customer.");
+            return;
+        }
+
+        if (_receiptInvoiceId is not { } invoiceId)
+        {
+            _actionProblem = Missing("customerInvoiceId", "Choose an open invoice.");
+            return;
+        }
+
+        if (_creditInvoices.FirstOrDefault(x => x.Id == invoiceId) is not { } invoice)
+        {
+            _actionProblem = Missing("customerInvoiceId", "Choose an open invoice of the selected customer.");
+            return;
+        }
+
+        if (!TryPositiveAmount(_receiptAmount, out var amount))
+        {
+            _actionProblem = Missing("amount", "Enter a receipt amount greater than zero.");
+            return;
+        }
+
+        if (amount > invoice.OutstandingAmount.AmountValue)
+        {
+            _actionProblem = Missing("allocations.amount", "The allocation exceeds the invoice outstanding amount.");
+            return;
+        }
+
+        if (!DateOnly.TryParse(_receiptValueDate, CultureInfo.InvariantCulture, out var valueDate))
+        {
+            _actionProblem = Missing("valueDate", "Enter the value date as yyyy-MM-dd.");
+            return;
+        }
+
+        var bankAccountCode = _receiptBankAccount.Trim();
+
+        if (bankAccountCode.Length == 0)
+        {
+            _actionProblem = Missing("bankAccountCode", "Enter a bank account code.");
+            return;
+        }
+
+        var currency = EntityCurrency;
+
+        if (currency.Length != 3)
+        {
+            _actionProblem = Missing("currency", "The legal entity has no three-letter base currency.");
+            return;
+        }
+
+        var formatted = amount.ToString("0.0000", CultureInfo.InvariantCulture);
+
+        _busy = true;
+        _receiptKey ??= NewKey("customer_receipt");
+
+        var result = await Api.PostAsync<CustomerReceipt>(
+            "customer-receipts",
+            new
+            {
+                customerId,
+                legalEntityId = entityId,
+                bankAccountCode,
+                valueDate,
+                currency,
+                amount = new { amount = formatted, currency },
+                allocations = new[]
+                {
+                    new
+                    {
+                        customerInvoiceId = invoiceId,
+                        amount = new { amount = formatted, currency },
+                    },
+                },
+            },
+            idempotencyKey: _receiptKey);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Customer receipt {result.Value.DocumentNumber} recorded as a draft.";
+        _receiptKey = null;
+        _receiptInvoiceId = null;
+        _receiptAmount = "";
+        await LoadSubledgerListsAsync(entityId);
+    }
+
+    private async Task PostCustomerReceiptAsync(CustomerReceipt receipt)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<CustomerReceipt>(
+            $"customer-receipts/{receipt.Id}/post",
+            idempotencyKey: NewKey("customer_receipt_post"),
+            ifMatch: receipt.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Customer receipt {result.Value.DocumentNumber} posted.";
+        await LoadSubledgerListsAsync(receipt.LegalEntityId);
+        await ReloadCustomerInvoicesAsync(receipt.LegalEntityId);
     }
 
     private void SelectRule(PostingRule rule)
@@ -1489,6 +2474,15 @@ else
         return true;
     }
 
+    private static bool TryPositiveAmount(string raw, out decimal value)
+    {
+        value = 0;
+
+        return !string.IsNullOrWhiteSpace(raw)
+            && decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value)
+            && value > 0;
+    }
+
     private static ApiProblem Missing(string field, string detail) =>
         new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
 
@@ -1501,5 +2495,22 @@ else
         public string Debit { get; set; } = "";
 
         public string Credit { get; set; } = "";
+    }
+
+    private sealed class SupplierInvoiceLineDraft
+    {
+        public Guid? ItemId { get; set; }
+
+        public string Description { get; set; } = "";
+
+        public string Quantity { get; set; } = "1";
+
+        public string Uom { get; set; } = "";
+
+        public string UnitPrice { get; set; } = "";
+
+        public string TaxCode { get; set; } = "";
+
+        public string AccountRole { get; set; } = "expense";
     }
 }

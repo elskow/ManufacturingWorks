@@ -485,6 +485,24 @@ internal static class SupplierInvoicesEndpoints
             throw new Rejection("ACCOUNTING_UNBALANCED", "The supplier invoice carries no lines.");
         }
 
+        var matched = invoice.MatchReferenceId is not null
+            || invoice.PurchaseOrderId is not null
+            || invoice.GoodsReceiptId is not null;
+
+        if (!matched
+            && (string.IsNullOrWhiteSpace(invoice.OverrideReason)
+                || !session.Holds(AccountingPermissions.MatchOverride)))
+        {
+            throw new Rejection(
+                "ACCOUNTING_MATCH_REFERENCE_REQUIRED",
+                "A supplier invoice needs a three-way match reference, or the match override permission with a reason.",
+                new Dictionary<string, string>
+                {
+                    ["matchReferenceId"] = "Required without an override.",
+                    ["overrideReason"] = "Required when posting without a match reference.",
+                });
+        }
+
         var roles = new List<string> { ControlRoles.Ap };
 
         if (lines.Any(x => x.TaxAmount > 0m))

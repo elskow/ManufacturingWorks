@@ -5706,7 +5706,7 @@ paths:
         - name: status
           in: query
           required: false
-          schema: {type: string, enum: [posted, partially_paid, paid]}
+          schema: {type: string, enum: [draft, posted, partially_paid, paid]}
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:
@@ -5717,7 +5717,7 @@ paths:
               schema: {$ref: '#/components/schemas/SupplierInvoicePage'}
     post:
       tags: [Accounting]
-      summary: Record and post a supplier invoice
+      summary: Record a draft supplier invoice
       operationId: accounting.createSupplierInvoice
       x-requirement: [REQ-ACC-009, REQ-ACC-010, REQ-ACC-014, REQ-ACC-015]
       parameters:
@@ -5729,15 +5729,27 @@ paths:
             schema: {$ref: '#/components/schemas/SupplierInvoiceCreate'}
       responses:
         '201':
-          description: The posted supplier invoice, or the original invoice when the supplier identity repeats.
+          description: The draft supplier invoice, or the original invoice when the supplier identity repeats.
           headers:
             Location: {$ref: '#/components/headers/Location'}
+            ETag: {$ref: '#/components/headers/ETag'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SupplierInvoice'}
+        '200':
+          description: Existing supplier invoice returned for a replayed idempotency key or repeated supplier identity.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SupplierInvoice'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_IDEMPOTENCY_KEY_REUSED]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_MATCH_REFERENCE_REQUIRED, ACCOUNTING_DUPLICATE_INVOICE, ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_TAX_CODE_MISSING, ACCOUNTING_PERIOD_CLOSED]
+          x-error-codes: [ACCOUNTING_DUPLICATE_INVOICE, ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_TAX_CODE_NOT_FOUND, ACCOUNTING_AMOUNT_SIGN_INVALID, ACCOUNTING_LEGAL_ENTITY_INACTIVE]
   /supplier-invoices/{supplierInvoiceId}/post:
     post:
       tags: [Accounting]
@@ -5764,10 +5776,10 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, ACCOUNTING_DUPLICATE_INVOICE]
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, ACCOUNTING_ENTRY_IMMUTABLE, ACCOUNTING_MATCH_REFERENCE_REQUIRED, ACCOUNTING_IDEMPOTENCY_KEY_REUSED]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_MATCH_REFERENCE_REQUIRED, ACCOUNTING_PERIOD_CLOSED, ACCOUNTING_CURRENCY_UNSUPPORTED]
+          x-error-codes: [ACCOUNTING_UNBALANCED, ACCOUNTING_PERIOD_CLOSED, ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_LEGAL_ENTITY_INACTIVE]
   /supplier-payments:
     get:
       tags: [Accounting]
@@ -5793,7 +5805,7 @@ paths:
               schema: {$ref: '#/components/schemas/SupplierPaymentPage'}
     post:
       tags: [Accounting]
-      summary: Record and post a supplier payment with allocations
+      summary: Record a draft supplier payment with allocations
       operationId: accounting.createSupplierPayment
       x-requirement: [REQ-ACC-011, REQ-ACC-015]
       parameters:
@@ -5805,15 +5817,27 @@ paths:
             schema: {$ref: '#/components/schemas/SupplierPaymentCreate'}
       responses:
         '201':
-          description: The posted supplier payment and its allocation rows.
+          description: The draft supplier payment and its allocation rows.
           headers:
             Location: {$ref: '#/components/headers/Location'}
+            ETag: {$ref: '#/components/headers/ETag'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SupplierPayment'}
+        '200':
+          description: Existing supplier payment returned for a replayed idempotency key.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SupplierPayment'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_IDEMPOTENCY_KEY_REUSED, ACCOUNTING_POSTING_CONFLICT]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_PAYMENT_EXCEEDS_BALANCE, ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_PERIOD_CLOSED]
+          x-error-codes: [ACCOUNTING_ALLOCATION_INVALID, ACCOUNTING_ALLOCATION_EXCEEDS_OPEN, ACCOUNTING_AMOUNT_SIGN_INVALID, ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_LEGAL_ENTITY_INACTIVE]
   /supplier-payments/{supplierPaymentId}/post:
     post:
       tags: [Accounting]
@@ -5840,10 +5864,10 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, ACCOUNTING_ENTRY_IMMUTABLE, ACCOUNTING_IDEMPOTENCY_KEY_REUSED]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_PAYMENT_EXCEEDS_BALANCE, ACCOUNTING_PERIOD_CLOSED]
+          x-error-codes: [ACCOUNTING_ALLOCATION_INVALID, ACCOUNTING_ALLOCATION_EXCEEDS_OPEN, ACCOUNTING_PERIOD_CLOSED, ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_LEGAL_ENTITY_INACTIVE]
   /customer-invoices:
     get:
       tags: [Accounting]
@@ -6031,7 +6055,7 @@ paths:
               schema: {$ref: '#/components/schemas/CustomerReceiptPage'}
     post:
       tags: [Accounting]
-      summary: Record and post a customer receipt, settling one or more invoices
+      summary: Record a draft customer receipt, settling one or more invoices
       operationId: accounting.createCustomerReceipt
       x-requirement: [REQ-ACC-012]
       parameters:
@@ -6043,15 +6067,27 @@ paths:
             schema: {$ref: '#/components/schemas/CustomerReceiptCreate'}
       responses:
         '201':
-          description: The posted receipt carrying the unapplied on-account balance.
+          description: The draft receipt carrying the unapplied on-account balance.
           headers:
             Location: {$ref: '#/components/headers/Location'}
+            ETag: {$ref: '#/components/headers/ETag'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CustomerReceipt'}
+        '200':
+          description: Existing receipt returned for a replayed idempotency key.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerReceipt'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_IDEMPOTENCY_KEY_REUSED, ACCOUNTING_POSTING_CONFLICT]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_ALLOCATION_EXCEEDS_BALANCE, ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_PERIOD_CLOSED]
+          x-error-codes: [ACCOUNTING_ALLOCATION_INVALID, ACCOUNTING_ALLOCATION_EXCEEDS_OPEN, ACCOUNTING_AMOUNT_SIGN_INVALID, ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_LEGAL_ENTITY_INACTIVE]
   /customer-receipts/{customerReceiptId}/post:
     post:
       tags: [Accounting]
@@ -6078,10 +6114,10 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, ACCOUNTING_ENTRY_IMMUTABLE, ACCOUNTING_IDEMPOTENCY_KEY_REUSED]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_ALLOCATION_EXCEEDS_BALANCE, ACCOUNTING_PERIOD_CLOSED]
+          x-error-codes: [ACCOUNTING_ALLOCATION_INVALID, ACCOUNTING_ALLOCATION_EXCEEDS_OPEN, ACCOUNTING_PERIOD_CLOSED, ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_LEGAL_ENTITY_INACTIVE]
   /bank-statements:
     get:
       tags: [Accounting]
@@ -10345,17 +10381,20 @@ components:
         supplierInvoiceNumber: {type: string, maxLength: 64}
         legalEntityId: {type: string, format: uuid}
         purchaseOrderId: {type: string, format: uuid}
+        goodsReceiptId: {type: string, format: uuid}
         matchReferenceId: {type: string, format: uuid}
         invoiceDate: {type: string, format: date}
         dueDate: {type: string, format: date}
+        paymentTerms: {type: [string, 'null'], maxLength: 32}
         currency: {type: string, pattern: '^[A-Z]{3}$'}
-        status: {type: string, enum: [posted, partially_paid, paid]}
+        status: {type: string, enum: [draft, posted, partially_paid, paid]}
         netAmount: {$ref: '#/components/schemas/Money'}
         taxAmount: {$ref: '#/components/schemas/Money'}
         grossAmount: {$ref: '#/components/schemas/Money'}
         outstandingAmount: {$ref: '#/components/schemas/Money'}
         correctsInvoiceId: {type: string, format: uuid}
         duplicate: {type: boolean}
+        journalEntryId: {type: string, format: uuid}
         lines:
           type: array
           minItems: 1
@@ -10365,34 +10404,53 @@ components:
     SupplierInvoiceLine:
       type: object
       additionalProperties: false
-      required: [itemId, quantity, unitPrice, taxCode, netAmount, taxAmount]
+      required: [id, itemId, quantity, uom, unitPrice, taxCode, taxRate, netAmount, taxAmount, grossAmount, accountRole]
       properties:
+        id: {type: string, format: uuid}
         itemId: {type: string, format: uuid}
-        quantity: {$ref: '#/components/schemas/Quantity'}
+        description: {type: [string, 'null'], maxLength: 256}
+        quantity: {type: number}
+        uom: {type: string, maxLength: 16}
         unitPrice: {$ref: '#/components/schemas/Money'}
         taxCode: {type: string, maxLength: 32}
         taxRate: {type: number, minimum: 0, maximum: 1}
         netAmount: {$ref: '#/components/schemas/Money'}
         taxAmount: {$ref: '#/components/schemas/Money'}
+        grossAmount: {$ref: '#/components/schemas/Money'}
+        accountRole: {type: string, enum: [expense, gr_ir]}
     SupplierInvoiceCreate:
       type: object
       additionalProperties: false
-      required: [supplierId, supplierInvoiceNumber, legalEntityId, invoiceDate, dueDate, currency, lines]
+      required: [supplierId, supplierInvoiceNumber, legalEntityId, invoiceDate, dueDate, lines]
       properties:
         supplierId: {type: string, format: uuid}
         supplierInvoiceNumber: {type: string, maxLength: 64}
         legalEntityId: {type: string, format: uuid}
         purchaseOrderId: {type: string, format: uuid}
         goodsReceiptId: {type: string, format: uuid}
+        matchReferenceId: {type: string, format: uuid}
         invoiceDate: {type: string, format: date}
         dueDate: {type: string, format: date}
+        paymentTerms: {type: string, maxLength: 32}
         currency: {type: string, pattern: '^[A-Z]{3}$'}
         overrideReason: {type: string, maxLength: 512}
         correctsInvoiceId: {type: string, format: uuid}
         lines:
           type: array
           minItems: 1
-          items: {$ref: '#/components/schemas/SupplierInvoiceLine'}
+          items: {$ref: '#/components/schemas/SupplierInvoiceLineCreate'}
+    SupplierInvoiceLineCreate:
+      type: object
+      additionalProperties: false
+      required: [itemId, quantity, uom, unitPrice, taxCode]
+      properties:
+        itemId: {type: string, format: uuid}
+        quantity: {type: number, exclusiveMinimum: 0}
+        uom: {type: string, maxLength: 16}
+        unitPrice: {$ref: '#/components/schemas/Money'}
+        taxCode: {type: string, maxLength: 32}
+        accountRole: {type: string, enum: [expense, gr_ir]}
+        description: {type: string, maxLength: 256}
     SupplierInvoicePage:
       type: object
       additionalProperties: false
@@ -10405,7 +10463,7 @@ components:
     SupplierPayment:
       type: object
       additionalProperties: false
-      required: [id, documentNumber, supplierId, legalEntityId, bankAccountCode, paymentDate, currency, paidAmount, allocations, version]
+      required: [id, documentNumber, supplierId, legalEntityId, bankAccountCode, paymentDate, currency, status, paidAmount, allocations, version]
       properties:
         id: {type: string, format: uuid}
         documentNumber: {type: string, maxLength: 32}
@@ -10414,7 +10472,10 @@ components:
         bankAccountCode: {type: string, maxLength: 32}
         paymentDate: {type: string, format: date}
         currency: {type: string, pattern: '^[A-Z]{3}$'}
+        status: {type: string, enum: [draft, posted]}
         paidAmount: {$ref: '#/components/schemas/Money'}
+        journalEntryId: {type: string, format: uuid}
+        postedAt: {type: string, format: date-time}
         allocations:
           type: array
           items: {$ref: '#/components/schemas/PaymentAllocation'}
@@ -10429,7 +10490,7 @@ components:
     SupplierPaymentCreate:
       type: object
       additionalProperties: false
-      required: [supplierId, legalEntityId, bankAccountCode, paymentDate, currency, amount, allocations]
+      required: [supplierId, legalEntityId, bankAccountCode, paymentDate, amount, allocations]
       properties:
         supplierId: {type: string, format: uuid}
         legalEntityId: {type: string, format: uuid}
@@ -10591,7 +10652,7 @@ components:
     CustomerReceipt:
       type: object
       additionalProperties: false
-      required: [id, documentNumber, customerId, legalEntityId, bankAccountCode, valueDate, currency, receivedAmount, unappliedAmount, allocations, version]
+      required: [id, documentNumber, customerId, legalEntityId, bankAccountCode, valueDate, currency, status, receivedAmount, unappliedAmount, allocations, version]
       properties:
         id: {type: string, format: uuid}
         documentNumber: {type: string, maxLength: 32}
@@ -10600,8 +10661,11 @@ components:
         bankAccountCode: {type: string, maxLength: 32}
         valueDate: {type: string, format: date}
         currency: {type: string, pattern: '^[A-Z]{3}$'}
+        status: {type: string, enum: [draft, posted]}
         receivedAmount: {$ref: '#/components/schemas/Money'}
         unappliedAmount: {$ref: '#/components/schemas/Money'}
+        journalEntryId: {type: string, format: uuid}
+        postedAt: {type: string, format: date-time}
         allocations:
           type: array
           items: {$ref: '#/components/schemas/ReceiptAllocation'}
@@ -10616,7 +10680,7 @@ components:
     CustomerReceiptCreate:
       type: object
       additionalProperties: false
-      required: [customerId, legalEntityId, bankAccountCode, valueDate, currency, amount, allocations]
+      required: [customerId, legalEntityId, bankAccountCode, valueDate, amount, allocations]
       properties:
         customerId: {type: string, format: uuid}
         legalEntityId: {type: string, format: uuid}

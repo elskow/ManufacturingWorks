@@ -43,12 +43,17 @@ public static class RoleCatalog
             "procurement.receipt.post",
             "procurement.requisition.manage",
             "procurement.return.manage",
+            "manufacturing.definition.manage",
+            "manufacturing.order.approve",
+            "manufacturing.order.manage",
+            "manufacturing.read",
         ],
         [Viewer] =
         [
             "inventory.stock.read",
             "masterdata.item.read",
             "masterdata.partner.read",
+            "manufacturing.read",
             "platform.tenant.read",
             "procurement.read",
         ],

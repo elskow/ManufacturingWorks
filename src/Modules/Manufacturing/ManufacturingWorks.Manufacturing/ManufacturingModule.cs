@@ -1,0 +1,62 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ManufacturingWorks.Manufacturing;
+
+public static class ManufacturingModule
+{
+    public static IServiceCollection AddManufacturingModule(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("Manufacturing")
+            ?? configuration.GetConnectionString("Platform");
+
+        services.AddDbContext<ManufacturingDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddHttpContextAccessor();
+
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapManufacturingModule(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/v1").RequireAuthorization();
+
+        group.MapGet("/production-definitions", ProductionDefinitionsEndpoints.List);
+        group.MapPost("/production-definitions", ProductionDefinitionsEndpoints.Create);
+        group.MapGet("/production-definitions/{productionDefinitionId:guid}", ProductionDefinitionsEndpoints.Get);
+        group.MapPost(
+            "/production-definitions/{productionDefinitionId:guid}/revisions",
+            ProductionDefinitionsEndpoints.CreateRevision);
+        group.MapPut(
+            "/production-definitions/{productionDefinitionId:guid}/revisions/{revisionId:guid}",
+            ProductionDefinitionsEndpoints.UpdateRevision);
+        group.MapPost(
+            "/production-definitions/{productionDefinitionId:guid}/activate-revision",
+            ProductionDefinitionsEndpoints.ActivateRevision);
+
+        group.MapGet("/work-centers", WorkCentersEndpoints.List);
+        group.MapPost("/work-centers", WorkCentersEndpoints.Create);
+        group.MapGet("/work-centers/{workCenterId:guid}", WorkCentersEndpoints.Get);
+        group.MapPost("/work-centers/{workCenterId:guid}/rates", WorkCentersEndpoints.AddRate);
+
+        group.MapGet("/production-orders", ProductionOrdersEndpoints.List);
+        group.MapPost("/production-orders", ProductionOrdersEndpoints.Create);
+        group.MapGet("/production-orders/{productionOrderId:guid}", ProductionOrdersEndpoints.Get);
+        group.MapPost("/production-orders/{productionOrderId:guid}/release", ProductionOrderLifecycle.Release);
+        group.MapPost("/production-orders/{productionOrderId:guid}/material-issue", ProductionReportsEndpoints.IssueMaterial);
+        group.MapPost("/production-orders/{productionOrderId:guid}/report", ProductionReportsEndpoints.Report);
+        group.MapPost("/production-orders/{productionOrderId:guid}/complete", ProductionOrderLifecycle.Complete);
+        group.MapPost("/production-orders/{productionOrderId:guid}/close", ProductionOrderLifecycle.Close);
+        group.MapPost("/production-orders/{productionOrderId:guid}/cancel", ProductionOrderLifecycle.Cancel);
+        group.MapPost("/production-orders/{productionOrderId:guid}/rework", ProductionOrderLifecycle.Rework);
+
+        group.MapPost("/material-plans", MaterialPlanningEndpoints.Create);
+        group.MapGet("/material-plans/{materialPlanId:guid}", MaterialPlanningEndpoints.Get);
+
+        return app;
+    }
+}

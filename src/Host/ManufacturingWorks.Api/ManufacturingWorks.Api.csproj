@@ -9,6 +9,7 @@
     <ProjectReference Include="..\..\Modules\MasterData\ManufacturingWorks.MasterData\ManufacturingWorks.MasterData.csproj" />
     <ProjectReference Include="..\..\Modules\Inventory\ManufacturingWorks.Inventory\ManufacturingWorks.Inventory.csproj" />
     <ProjectReference Include="..\..\Modules\Procurement\ManufacturingWorks.Procurement\ManufacturingWorks.Procurement.csproj" />
+    <ProjectReference Include="..\..\Modules\Manufacturing\ManufacturingWorks.Manufacturing\ManufacturingWorks.Manufacturing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.4" />

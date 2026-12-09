@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using ManufacturingWorks.Inventory;
+using ManufacturingWorks.Manufacturing;
 using ManufacturingWorks.MasterData;
 using ManufacturingWorks.Procurement;
 using ManufacturingWorks.Platform;
@@ -24,6 +25,7 @@ builder.Services.AddControlModule(builder.Configuration);
 builder.Services.AddMasterDataModule(builder.Configuration);
 builder.Services.AddInventoryModule(builder.Configuration);
 builder.Services.AddProcurementModule(builder.Configuration);
+builder.Services.AddManufacturingModule(builder.Configuration);
 builder.Services.AddAccessModule(builder.Configuration);
 
 var auth = builder.Configuration.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions();
@@ -86,6 +88,7 @@ app.MapControlModule();
 app.MapMasterDataModule();
 app.MapInventoryModule();
 app.MapProcurementModule();
+app.MapManufacturingModule();
 app.MapAccessModule();
 
 app.MapGet("/health", async (PlatformDbContext database) =>
@@ -103,6 +106,7 @@ if (app.Environment.IsDevelopment())
     await scope.ServiceProvider.GetRequiredService<MasterDataDbContext>().Database.MigrateAsync();
     await scope.ServiceProvider.GetRequiredService<InventoryDbContext>().Database.MigrateAsync();
     await scope.ServiceProvider.GetRequiredService<ProcurementDbContext>().Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<ManufacturingDbContext>().Database.MigrateAsync();
 }
 
 await app.Services.EnsureBootstrapOperatorAsync();

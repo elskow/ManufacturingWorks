@@ -5924,6 +5924,88 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [ACCOUNTING_PERIOD_CLOSED, ACCOUNTING_TAX_CODE_MISSING, ACCOUNTING_CURRENCY_UNSUPPORTED]
+  /customer-credit-notes:
+    get:
+      tags: [Accounting]
+      summary: List customer credit notes
+      operationId: accounting.listCustomerCreditNotes
+      x-requirement: [REQ-ACC-013, REQ-ACC-025]
+      parameters:
+        - name: legalEntityId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+        - name: customerId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+        - name: correctsInvoiceId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page of customer credit notes.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerCreditNotePage'}
+    post:
+      tags: [Accounting]
+      summary: Post a customer credit note against an invoice
+      operationId: accounting.createCustomerCreditNote
+      x-requirement: [REQ-ACC-013, REQ-ACC-014, REQ-ACC-022, REQ-ACC-025]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateCustomerCreditNote'}
+      responses:
+        '201':
+          description: The posted customer credit note.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerCreditNote'}
+        '200':
+          description: Existing credit note returned for a replayed idempotency key.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerCreditNote'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_CREDIT_NOTE_INVOICE_INVALID, ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE, ACCOUNTING_IDEMPOTENCY_KEY_REUSED, PLATFORM_CONCURRENCY_CONFLICT, ACCOUNTING_POSTING_CONFLICT]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID, ACCOUNTING_LEGAL_ENTITY_INACTIVE, ACCOUNTING_TAX_CODE_NOT_FOUND, ACCOUNTING_AMOUNT_SIGN_INVALID, ACCOUNTING_CURRENCY_UNSUPPORTED]
+  /customer-credit-notes/{customerCreditNoteId}:
+    get:
+      tags: [Accounting]
+      summary: Fetch one customer credit note with its lines
+      operationId: accounting.getCustomerCreditNote
+      x-requirement: [REQ-ACC-013, REQ-ACC-025]
+      parameters:
+        - name: customerCreditNoteId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The customer credit note.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerCreditNote'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
   /customer-receipts:
     get:
       tags: [Accounting]
@@ -10426,6 +10508,82 @@ components:
           type: array
           items: {$ref: '#/components/schemas/CustomerInvoice'}
         page: {$ref: '#/components/schemas/PageMeta'}
+    CustomerCreditNote:
+      type: object
+      additionalProperties: false
+      required: [id, documentNumber, legalEntityId, customerId, correctsInvoiceId, creditDate, currency, reason, status, netAmount, taxAmount, grossAmount, version, lines]
+      properties:
+        id: {type: string, format: uuid}
+        documentNumber: {type: string, maxLength: 32}
+        legalEntityId: {type: string, format: uuid}
+        customerId: {type: string, format: uuid}
+        correctsInvoiceId: {type: string, format: uuid}
+        creditDate: {type: string, format: date}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        reason: {type: string, maxLength: 512}
+        status: {type: string, enum: [posted]}
+        netAmount: {$ref: '#/components/schemas/Money'}
+        taxAmount: {$ref: '#/components/schemas/Money'}
+        grossAmount: {$ref: '#/components/schemas/Money'}
+        journalEntryId: {type: string, format: uuid}
+        postedAt: {type: string, format: date-time}
+        version: {type: integer, minimum: 1}
+        lines:
+          type: array
+          items: {$ref: '#/components/schemas/CustomerCreditNoteLine'}
+    CustomerCreditNoteLine:
+      type: object
+      additionalProperties: false
+      required: [id, description, netAmount, taxAmount, grossAmount]
+      properties:
+        id: {type: string, format: uuid}
+        itemId: {type: [string, 'null'], format: uuid}
+        description: {type: string, maxLength: 256}
+        quantity: {type: [number, 'null']}
+        uom: {type: [string, 'null'], maxLength: 16}
+        unitPrice:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+        taxCode: {type: [string, 'null'], maxLength: 32}
+        netAmount: {$ref: '#/components/schemas/Money'}
+        taxAmount: {$ref: '#/components/schemas/Money'}
+        grossAmount: {$ref: '#/components/schemas/Money'}
+    CustomerCreditNotePage:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/CustomerCreditNote'}
+        page: {$ref: '#/components/schemas/PageMeta'}
+    CreateCustomerCreditNote:
+      type: object
+      additionalProperties: false
+      required: [customerId, legalEntityId, correctsInvoiceId, creditDate, reason, lines]
+      properties:
+        customerId: {type: string, format: uuid}
+        legalEntityId: {type: string, format: uuid}
+        correctsInvoiceId: {type: string, format: uuid}
+        creditDate: {type: string, format: date}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        reason: {type: string, maxLength: 512}
+        lines:
+          type: array
+          minItems: 1
+          items: {$ref: '#/components/schemas/CreateCustomerCreditNoteLine'}
+    CreateCustomerCreditNoteLine:
+      type: object
+      additionalProperties: false
+      required: [description, quantity, unitPrice, taxCode]
+      properties:
+        itemId: {type: string, format: uuid}
+        description: {type: string, maxLength: 256}
+        quantity: {type: number, exclusiveMinimum: 0}
+        uom: {type: string, maxLength: 16}
+        unitPrice: {$ref: '#/components/schemas/Money'}
+        taxCode: {type: string, maxLength: 32}
     CustomerReceipt:
       type: object
       additionalProperties: false
@@ -10944,71 +11102,70 @@ components:
     GroupSummaryReport:
       type: object
       additionalProperties: false
-      required: [envelope, organizationId, periodMonth, consolidation, eliminations, rows]
+      required: [envelope, rows]
       properties:
         envelope: {$ref: '#/components/schemas/ReportEnvelope'}
-        organizationId: {type: string, format: uuid}
-        periodMonth: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}
-        consolidation: {type: boolean, enum: [false]}
-        eliminations: {type: string, enum: [none]}
         rows:
           type: array
           items:
             type: object
             additionalProperties: false
-            required: [lineSet, entities, groupTotal, source]
+            required: [legalEntityId, legalEntityCode, legalEntityName, currency, activeItemCount, openPurchaseOrderCount, openSalesOrderCount, productionOrdersInProgress, inventoryValue]
             properties:
-              lineSet: {type: string, enum: [inventory_value, wip, accounts_receivable, accounts_payable, revenue]}
-              entities:
-                type: array
-                items:
-                  type: object
-                  additionalProperties: false
-                  required: [legalEntityId, amount]
-                  properties:
-                    legalEntityId: {type: string, format: uuid}
-                    amount: {$ref: '#/components/schemas/Money'}
-              groupTotal: {$ref: '#/components/schemas/Money'}
-              source: {type: string, maxLength: 32}
+              legalEntityId: {type: string, format: uuid}
+              legalEntityCode: {type: string, maxLength: 32}
+              legalEntityName: {type: string, maxLength: 200}
+              currency: {type: string, pattern: '^[A-Z]{3}$'}
+              activeItemCount: {type: integer, minimum: 0}
+              openPurchaseOrderCount: {type: integer, minimum: 0}
+              openSalesOrderCount: {type: integer, minimum: 0}
+              productionOrdersInProgress: {type: integer, minimum: 0}
+              inventoryValue: {$ref: '#/components/schemas/Money'}
     LotGenealogyReport:
       type: object
       additionalProperties: false
-      required: [envelope, lot, backward, forward, truncated, maxDepthReached]
+      required: [envelope, lot, parents, children, truncated, maxDepthReached]
       properties:
         envelope: {$ref: '#/components/schemas/ReportEnvelope'}
-        lot:
-          type: object
-          additionalProperties: false
-          required: [lotId, itemId, quantity, stockStatus, sourceDocument]
-          properties:
-            lotId: {type: string, format: uuid}
-            itemId: {type: string, format: uuid}
-            quantity: {$ref: '#/components/schemas/Quantity'}
-            stockStatus: {type: string, enum: [available, quality_hold, blocked, in_transit, scrap]}
-            sourceDocument: {$ref: '#/components/schemas/DocumentRef'}
-        backward:
+        lot: {$ref: '#/components/schemas/LotGenealogyLot'}
+        parents:
           type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [lotId, depth]
-            properties:
-              lotId: {type: string, format: uuid}
-              depth: {type: integer, minimum: 1, maximum: 20}
-              productionOrderId: {type: [string, 'null'], format: uuid}
-        forward:
+          items: {$ref: '#/components/schemas/LotGenealogyLink'}
+        children:
           type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [lotId, documentRef, occurredAt]
-            properties:
-              lotId: {type: string, format: uuid}
-              documentRef: {$ref: '#/components/schemas/DocumentRef'}
-              occurredAt: {type: string, format: date-time}
+          items: {$ref: '#/components/schemas/LotGenealogyLink'}
         truncated: {type: boolean}
-        unexpandedLotCount: {type: integer, minimum: 0}
         maxDepthReached: {type: integer, minimum: 0, maximum: 20}
+    LotGenealogyLot:
+      type: object
+      additionalProperties: false
+      required: [lotId, code, itemId, itemCode, itemName, createdAt]
+      properties:
+        lotId: {type: string, format: uuid}
+        code: {type: string, maxLength: 64}
+        itemId: {type: string, format: uuid}
+        itemCode: {type: string, maxLength: 64}
+        itemName: {type: string, maxLength: 200}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: [string, 'null'], format: date-time}
+    LotGenealogyLink:
+      type: object
+      additionalProperties: false
+      required: [direction, depth, lotId, lotCode, itemId, itemCode, itemName, quantity, sourceModule, sourceType, sourceId, createdAt]
+      properties:
+        direction: {type: string, enum: [parent, child]}
+        depth: {type: integer, minimum: 1, maximum: 20}
+        lotId: {type: string, format: uuid}
+        lotCode: {type: string, maxLength: 64}
+        itemId: {type: string, format: uuid}
+        itemCode: {type: string, maxLength: 64}
+        itemName: {type: string, maxLength: 200}
+        quantity: {$ref: '#/components/schemas/Quantity'}
+        sourceModule: {type: string, maxLength: 32}
+        sourceType: {type: string, maxLength: 48}
+        sourceId: {type: string, format: uuid}
+        productionOrderId: {type: [string, 'null'], format: uuid}
+        createdAt: {type: string, format: date-time}
     ReadModelStatus:
       type: object
       additionalProperties: false

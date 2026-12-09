@@ -431,6 +431,56 @@ public sealed record CustomerInvoiceRequest(
     string? InvoiceNumber,
     IReadOnlyList<CustomerInvoiceRequestLine> Lines);
 
+public sealed record CustomerInvoice(
+    Guid Id,
+    string DocumentNumber,
+    Guid CustomerId,
+    Guid LegalEntityId,
+    DateOnly InvoiceDate,
+    string Currency,
+    string Status,
+    MoneyValue OutstandingAmount);
+
+public sealed record CustomerCreditNoteLine(
+    Guid Id,
+    Guid? ItemId,
+    string Description,
+    decimal? Quantity,
+    string? Uom,
+    MoneyValue? UnitPrice,
+    string? TaxCode,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount);
+
+public sealed record CustomerCreditNote(
+    Guid Id,
+    string DocumentNumber,
+    Guid LegalEntityId,
+    Guid CustomerId,
+    Guid CorrectsInvoiceId,
+    DateOnly CreditDate,
+    string Currency,
+    string Reason,
+    string Status,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount,
+    Guid? JournalEntryId,
+    DateTimeOffset? PostedAt,
+    int Version,
+    IReadOnlyList<CustomerCreditNoteLine> Lines);
+
+public sealed record TaxCode(
+    Guid Id,
+    Guid LegalEntityId,
+    string Code,
+    decimal Rate,
+    string Kind,
+    Guid AccountId,
+    bool Recoverable,
+    bool Active);
+
 public sealed record SalesReturnLine(
     Guid Id,
     int LineNumber,

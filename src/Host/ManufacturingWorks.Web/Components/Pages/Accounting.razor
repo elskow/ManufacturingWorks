@@ -542,6 +542,134 @@ else
                 </form>
             }
         </section>
+
+        @if (_canRead)
+        {
+            <section class="card">
+                <div class="card-heading">
+                    <h2>Customer credit notes</h2>
+                    <span class="badge">@_creditNotes.Count</span>
+                </div>
+
+                @if (_creditNotes.Count == 0)
+                {
+                    <p class="muted">No customer credit note exists for this legal entity.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Number</th>
+                                    <th scope="col">Credit date</th>
+                                    <th scope="col">Customer</th>
+                                    <th scope="col">Currency</th>
+                                    <th scope="col">Net</th>
+                                    <th scope="col">Tax</th>
+                                    <th scope="col">Gross</th>
+                                    <th scope="col">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var note in _creditNotes)
+                                {
+                                    <tr @key="note.Id">
+                                        <td class="mono">@note.DocumentNumber</td>
+                                        <td>@note.CreditDate.ToString("yyyy-MM-dd")</td>
+                                        <td class="mono">@ShortId(note.CustomerId)</td>
+                                        <td>@note.Currency</td>
+                                        <td>@Display.Money(note.NetAmount)</td>
+                                        <td>@Display.Money(note.TaxAmount)</td>
+                                        <td>@Display.Money(note.GrossAmount)</td>
+                                        <td><span class="badge @Display.BadgeClass(note.Status)">@Display.Label(note.Status)</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                @if (_canSubledgerManage)
+                {
+                    <h3>Create a credit note</h3>
+                    <form class="form-grid" @onsubmit="CreateCreditNoteAsync" @onsubmit:preventDefault>
+                        <div class="field">
+                            <label class="label" for="credit-customer">Customer</label>
+                            <select id="credit-customer" class="input" @bind="_creditCustomerId" @bind:after="CreditCustomerChanged" required>
+                                <option value="">Choose a customer</option>
+                                @foreach (var customer in Customers)
+                                {
+                                    <option value="@customer.Id">@customer.Code · @customer.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label class="label" for="credit-invoice">Corrects invoice</label>
+                            <select id="credit-invoice" class="input" @bind="_creditInvoiceId" disabled="@(_creditCustomerId is null)" required>
+                                <option value="">Choose an invoice</option>
+                                @foreach (var invoice in CorrectableInvoices)
+                                {
+                                    <option value="@invoice.Id">@invoice.DocumentNumber · @Display.Money(invoice.OutstandingAmount) outstanding</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label class="label" for="credit-date">Credit date</label>
+                            <input id="credit-date" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_creditDate" required />
+                        </div>
+                        <div class="field field-wide">
+                            <label class="label" for="credit-reason">Reason</label>
+                            <input id="credit-reason" class="input" @bind="_creditReason" maxlength="512" required />
+                        </div>
+                        <div class="field">
+                            <label class="label" for="credit-item">Item <span class="label-hint">optional</span></label>
+                            <select id="credit-item" class="input" @bind="_creditItemId" @bind:after="CreditItemChanged">
+                                <option value="">No item</option>
+                                @foreach (var item in CreditItems)
+                                {
+                                    <option value="@item.Id">@item.Code · @item.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field field-wide">
+                            <label class="label" for="credit-description">Description</label>
+                            <input id="credit-description" class="input" @bind="_creditDescription" maxlength="256" required />
+                        </div>
+                        <div class="field">
+                            <label class="label" for="credit-quantity">Quantity</label>
+                            <input id="credit-quantity" class="input" inputmode="decimal" @bind="_creditQuantity" required />
+                        </div>
+                        <div class="field">
+                            <label class="label" for="credit-uom">Unit of measure</label>
+                            <input id="credit-uom" class="input" @bind="_creditUom" maxlength="16" />
+                        </div>
+                        <div class="field">
+                            <label class="label" for="credit-unit-price">Unit price</label>
+                            <input id="credit-unit-price" class="input" inputmode="decimal" placeholder="0.0000" @bind="_creditUnitPrice" required />
+                        </div>
+                        <div class="field">
+                            <label class="label" for="credit-tax-code">Tax code</label>
+                            <select id="credit-tax-code" class="input" @bind="_creditTaxCode" required>
+                                @if (!OutputTaxCodes.Any())
+                                {
+                                    <option value="VAT11">VAT11</option>
+                                }
+                                @foreach (var taxCode in OutputTaxCodes)
+                                {
+                                    <option value="@taxCode.Code">@taxCode.Code</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field form-actions">
+                            <button class="btn btn-primary" type="submit" disabled="@_busy">
+                                @(_busy ? "Working…" : "Post credit note")
+                            </button>
+                        </div>
+                    </form>
+                }
+            </section>
+        }
     }
 }
 
@@ -559,6 +687,23 @@ else
     private List<PostingRule> _postingRules = [];
     private List<FiscalPeriod> _periods = [];
     private List<JournalEntry> _journals = [];
+
+    private List<CustomerCreditNote> _creditNotes = [];
+    private List<CustomerInvoice> _creditInvoices = [];
+    private List<BusinessPartner> _partners = [];
+    private List<Item> _items = [];
+    private List<TaxCode> _taxCodes = [];
+
+    private Guid? _creditCustomerId;
+    private Guid? _creditInvoiceId;
+    private Guid? _creditItemId;
+    private string _creditDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _creditReason = "";
+    private string _creditDescription = "";
+    private string _creditQuantity = "1";
+    private string _creditUom = "";
+    private string _creditUnitPrice = "";
+    private string _creditTaxCode = "VAT11";
 
     private PostingRule? _selectedRule;
     private JournalEntry? _selectedJournal;
@@ -594,9 +739,32 @@ else
     private bool _canAccountManage => Session.HasPermission("accounting.account.manage");
     private bool _canJournalManage => Session.HasPermission("accounting.journal.manage");
     private bool _canJournalPost => Session.HasPermission("accounting.journal.post");
+    private bool _canRead => Session.HasPermission("accounting.read");
+    private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
 
     private IEnumerable<Account> ActiveAccounts =>
         _accounts.Where(x => x.Active).OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private IEnumerable<BusinessPartner> Customers =>
+        _partners.Where(x => x.IsActive && x.IsCustomer).OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private IEnumerable<CustomerInvoice> CorrectableInvoices =>
+        _creditInvoices
+            .Where(x => x.Status is "posted" or "partially_paid"
+                && x.OutstandingAmount.AmountValue > 0
+                && (_creditCustomerId is null || x.CustomerId == _creditCustomerId)
+                && x.Currency == EntityCurrency)
+            .OrderBy(x => x.InvoiceDate)
+            .ThenBy(x => x.DocumentNumber, StringComparer.Ordinal);
+
+    private IEnumerable<Item> CreditItems =>
+        _items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private IEnumerable<TaxCode> OutputTaxCodes =>
+        _taxCodes.Where(x => x.Active && x.Kind == "output").OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private string EntityCurrency =>
+        _entities.FirstOrDefault(x => x.Id == _entityId)?.BaseCurrency ?? "";
 
     protected override async Task OnInitializedAsync()
     {
@@ -618,8 +786,8 @@ else
 
         if (_entities.Count > 0)
         {
-            _entityId = _entities[0].Id;
-            _journalCurrency = _entities[0].BaseCurrency;
+            _entityId = _entities.FirstOrDefault(x => x.Status == "active")?.Id;
+            _journalCurrency = _entities.FirstOrDefault(x => x.Id == _entityId)?.BaseCurrency ?? "";
             await LoadEntityAsync();
         }
 
@@ -633,6 +801,8 @@ else
         _selectedRule = null;
         _selectedJournal = null;
         _reversalJournal = null;
+        _creditInvoiceId = null;
+        _creditNotes = [];
 
         var entity = _entities.FirstOrDefault(x => x.Id == _entityId);
         _journalCurrency = entity?.BaseCurrency ?? "";
@@ -681,6 +851,218 @@ else
         _postingRules = rules.Value.OrderBy(x => x.SourceEventType, StringComparer.Ordinal).ToList();
         _periods = periods.Value.OrderByDescending(x => x.PeriodMonth, StringComparer.Ordinal).ToList();
         _journals = journals.Value;
+
+        if (_canRead)
+        {
+            await LoadCreditNotesAsync(entityId);
+        }
+
+        if (_canSubledgerManage)
+        {
+            await LoadCreditFormAsync(entityId);
+        }
+    }
+
+    private async Task LoadCreditNotesAsync(Guid entityId)
+    {
+        var notes = await Api.GetAllAsync<CustomerCreditNote>($"customer-credit-notes?legalEntityId={entityId}");
+
+        if (!notes.Ok || notes.Value is null)
+        {
+            _pageProblem = notes.Problem;
+            return;
+        }
+
+        _creditNotes = notes.Value
+            .OrderByDescending(x => x.CreditDate)
+            .ThenByDescending(x => x.DocumentNumber, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private async Task LoadCreditFormAsync(Guid entityId)
+    {
+        if (_partners.Count == 0)
+        {
+            var partners = await Api.GetAllAsync<BusinessPartner>("business-partners");
+
+            if (!partners.Ok || partners.Value is null)
+            {
+                _actionProblem = partners.Problem;
+                return;
+            }
+
+            _partners = partners.Value;
+        }
+
+        if (_items.Count == 0)
+        {
+            var items = await Api.GetAllAsync<Item>("items");
+
+            if (!items.Ok || items.Value is null)
+            {
+                _actionProblem = items.Problem;
+                return;
+            }
+
+            _items = items.Value;
+        }
+
+        var invoices = await Api.GetAllAsync<CustomerInvoice>($"customer-invoices?legalEntityId={entityId}");
+        var taxCodes = await Api.GetAllAsync<TaxCode>($"tax-codes?legalEntityId={entityId}");
+
+        if (!invoices.Ok || invoices.Value is null)
+        {
+            _actionProblem = invoices.Problem;
+            return;
+        }
+
+        if (!taxCodes.Ok || taxCodes.Value is null)
+        {
+            _actionProblem = taxCodes.Problem;
+            return;
+        }
+
+        _creditInvoices = invoices.Value;
+        _taxCodes = taxCodes.Value;
+
+        if (!_taxCodes.Any(x => x.Active && x.Kind == "output" && x.Code == _creditTaxCode))
+        {
+            _creditTaxCode = _taxCodes
+                .Where(x => x.Active && x.Kind == "output")
+                .Select(x => x.Code)
+                .FirstOrDefault() ?? "VAT11";
+        }
+    }
+
+    private void CreditCustomerChanged() => _creditInvoiceId = null;
+
+    private void CreditItemChanged()
+    {
+        if (_creditItemId is { } itemId && _items.FirstOrDefault(x => x.Id == itemId) is { } item)
+        {
+            _creditUom = item.BaseUom;
+        }
+    }
+
+    private async Task CreateCreditNoteAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        if (_creditCustomerId is not { } customerId)
+        {
+            _actionProblem = Missing("customerId", "Choose a customer.");
+            return;
+        }
+
+        if (_creditInvoiceId is not { } invoiceId)
+        {
+            _actionProblem = Missing("correctsInvoiceId", "Choose the invoice being corrected.");
+            return;
+        }
+
+        if (!DateOnly.TryParse(_creditDate, CultureInfo.InvariantCulture, out var creditDate))
+        {
+            _actionProblem = Missing("creditDate", "Enter the credit date as yyyy-MM-dd.");
+            return;
+        }
+
+        var reason = _creditReason.Trim();
+
+        if (reason.Length == 0)
+        {
+            _actionProblem = Missing("reason", "Enter a reason.");
+            return;
+        }
+
+        var description = _creditDescription.Trim();
+
+        if (description.Length == 0)
+        {
+            _actionProblem = Missing("lines.description", "Enter a description.");
+            return;
+        }
+
+        if (!decimal.TryParse(_creditQuantity.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity) || quantity <= 0)
+        {
+            _actionProblem = Missing("lines.quantity", "Enter a quantity greater than zero.");
+            return;
+        }
+
+        if (!decimal.TryParse(_creditUnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var unitPrice) || unitPrice <= 0)
+        {
+            _actionProblem = Missing("lines.unitPrice", "Enter a unit price greater than zero.");
+            return;
+        }
+
+        var taxCode = _creditTaxCode.Trim().ToUpperInvariant();
+
+        if (taxCode.Length == 0)
+        {
+            _actionProblem = Missing("lines.taxCode", "Choose a tax code.");
+            return;
+        }
+
+        var currency = EntityCurrency;
+
+        if (currency.Length != 3)
+        {
+            _actionProblem = Missing("currency", "The legal entity has no three-letter base currency.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<CustomerCreditNote>(
+            "customer-credit-notes",
+            new
+            {
+                customerId,
+                legalEntityId = entityId,
+                correctsInvoiceId = invoiceId,
+                creditDate,
+                currency,
+                reason,
+                lines = new[]
+                {
+                    new
+                    {
+                        itemId = _creditItemId,
+                        quantity,
+                        uom = NullIfEmpty(_creditUom),
+                        unitPrice = new
+                        {
+                            amount = unitPrice.ToString("0.0000", CultureInfo.InvariantCulture),
+                            currency,
+                        },
+                        taxCode,
+                        description,
+                    },
+                },
+            },
+            idempotencyKey: NewKey("customer_credit_note"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Credit note {result.Value.DocumentNumber} posted.";
+        _creditReason = "";
+        _creditDescription = "";
+        _creditQuantity = "1";
+        _creditUom = "";
+        _creditUnitPrice = "";
+        _creditInvoiceId = null;
+        await LoadCreditNotesAsync(entityId);
     }
 
     private void SelectRule(PostingRule rule)

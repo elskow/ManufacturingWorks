@@ -11,6 +11,13 @@ public sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> op
     public DbSet<ItemUomConversion> ItemUomConversions => Set<ItemUomConversion>();
     public DbSet<ItemCompanySetting> ItemCompanySettings => Set<ItemCompanySetting>();
     public DbSet<Currency> Currencies => Set<Currency>();
+    public DbSet<BusinessPartner> BusinessPartners => Set<BusinessPartner>();
+    public DbSet<PartnerAddress> PartnerAddresses => Set<PartnerAddress>();
+    public DbSet<PartnerContact> PartnerContacts => Set<PartnerContact>();
+    public DbSet<CustomerProfile> CustomerProfiles => Set<CustomerProfile>();
+    public DbSet<SupplierProfile> SupplierProfiles => Set<SupplierProfile>();
+    public DbSet<PaymentTerm> PaymentTerms => Set<PaymentTerm>();
+    public DbSet<TaxRegistration> TaxRegistrations => Set<TaxRegistration>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -77,6 +84,101 @@ public sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> op
         {
             entity.Property(x => x.Code).HasMaxLength(3);
             entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<BusinessPartner>(entity =>
+        {
+            entity.Property(x => x.Code).HasMaxLength(32);
+            entity.Property(x => x.Name).HasMaxLength(200);
+            entity.Property(x => x.CountryCode).HasMaxLength(2);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<PartnerAddress>(entity =>
+        {
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "partner_addresses_role_check",
+                    "role IN ('billing', 'shipping', 'registered')");
+                table.HasCheckConstraint(
+                    "partner_addresses_registered_default_check",
+                    "role <> 'registered' OR is_default = FALSE");
+            });
+            entity.Property(x => x.Role).HasMaxLength(16);
+            entity.Property(x => x.Line1).HasMaxLength(200);
+            entity.Property(x => x.Line2).HasMaxLength(200);
+            entity.Property(x => x.City).HasMaxLength(120);
+            entity.Property(x => x.PostalCode).HasMaxLength(20);
+            entity.Property(x => x.CountryCode).HasMaxLength(2);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.PartnerId });
+            entity.HasIndex(x => new { x.PartnerId, x.LegalEntityId, x.Role })
+                .IsUnique()
+                .HasFilter("is_default")
+                .HasDatabaseName("ux_partner_addresses_default");
+            entity.HasOne<BusinessPartner>().WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PartnerContact>(entity =>
+        {
+            entity.Property(x => x.Name).HasMaxLength(120);
+            entity.Property(x => x.Email).HasMaxLength(254);
+            entity.Property(x => x.Phone).HasMaxLength(32);
+            entity.Property(x => x.Role).HasMaxLength(32);
+            entity.HasOne<BusinessPartner>().WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CustomerProfile>(entity =>
+        {
+            entity.Property(x => x.CreditLimit).HasPrecision(18, 2);
+            entity.Property(x => x.TaxCode).HasMaxLength(32);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.PartnerId, x.LegalEntityId }).IsUnique();
+            entity.HasOne<BusinessPartner>().WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PaymentTerm>().WithMany().HasForeignKey(x => x.PaymentTermId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SupplierProfile>(entity =>
+        {
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.PartnerId, x.LegalEntityId }).IsUnique();
+            entity.HasOne<BusinessPartner>().WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PaymentTerm>().WithMany().HasForeignKey(x => x.PaymentTermId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PaymentTerm>(entity =>
+        {
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("payment_terms_net_days_check", "net_days BETWEEN 1 AND 365");
+                table.HasCheckConstraint(
+                    "payment_terms_discount_check",
+                    "(discount_days IS NULL AND discount_percent IS NULL) OR (discount_days IS NOT NULL AND discount_percent IS NOT NULL AND discount_days > 0 AND discount_days < net_days)");
+                table.HasCheckConstraint(
+                    "payment_terms_due_date_rule_check",
+                    "due_date_rule IN ('invoice_date', 'end_of_month')");
+            });
+            entity.Property(x => x.Code).HasMaxLength(32);
+            entity.Property(x => x.Name).HasMaxLength(200);
+            entity.Property(x => x.DiscountPercent).HasPrecision(9, 4);
+            entity.Property(x => x.DueDateRule).HasMaxLength(16);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<TaxRegistration>(entity =>
+        {
+            entity.ToTable(table => table.HasCheckConstraint(
+                "tax_registrations_tax_type_check",
+                "tax_type IN ('VAT', 'EXCISE', 'OTHER')"));
+            entity.Property(x => x.CountryCode).HasMaxLength(2);
+            entity.Property(x => x.TaxType).HasMaxLength(16);
+            entity.Property(x => x.RegistrationNumber).HasMaxLength(32);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.PartnerId, x.CountryCode, x.TaxType }).IsUnique();
+            entity.HasOne<BusinessPartner>().WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<OutboxMessage>(entity =>

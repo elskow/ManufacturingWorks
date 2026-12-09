@@ -14,6 +14,9 @@ internal static class MasterDataPermissions
     internal const string ItemManage = "masterdata.item.manage";
     internal const string UomManage = "masterdata.uom.manage";
     internal const string CategoryManage = "masterdata.category.manage";
+    internal const string PartnerRead = "masterdata.partner.read";
+    internal const string PartnerManage = "masterdata.partner.manage";
+    internal const string PaymentTermManage = "masterdata.payment-term.manage";
 }
 
 internal static class ItemTypes
@@ -45,6 +48,33 @@ internal static class TrackingPolicies
     internal const string None = "none";
     internal const string Lot = "lot";
     internal const string Serial = "serial";
+}
+
+internal static class AddressRoles
+{
+    internal const string Billing = "billing";
+    internal const string Shipping = "shipping";
+    internal const string Registered = "registered";
+}
+
+internal static class TaxTypes
+{
+    internal const string Vat = "VAT";
+    internal const string Excise = "EXCISE";
+    internal const string Other = "OTHER";
+
+    internal static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Vat,
+        Excise,
+        Other,
+    };
+}
+
+internal static class DueDateRules
+{
+    internal const string InvoiceDate = "invoice_date";
+    internal const string EndOfMonth = "end_of_month";
 }
 
 internal sealed record PageMetadata(string? NextCursor, bool HasMore);
@@ -141,6 +171,132 @@ internal sealed record CurrencyResponse(string Code, int MinorUnits, bool IsActi
 
 internal sealed record CurrencyPageResponse(IReadOnlyList<CurrencyResponse> Items, PageMetadata Page);
 
+internal sealed record BusinessPartnerResponse(
+    Guid Id,
+    int Version,
+    string Code,
+    string Name,
+    string CountryCode,
+    bool IsActive,
+    bool IsCustomer,
+    bool IsSupplier,
+    bool HasCustomerProfile,
+    bool HasSupplierProfile,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+internal sealed record BusinessPartnerPageResponse(
+    IReadOnlyList<BusinessPartnerResponse> Items,
+    PageMetadata Page);
+
+internal sealed record PartnerAddressResponse(
+    Guid Id,
+    int Version,
+    string Role,
+    Guid LegalEntityId,
+    string Line1,
+    string? Line2,
+    string City,
+    string? PostalCode,
+    string CountryCode,
+    bool IsDefault,
+    bool IsDefaultBilling,
+    bool IsDefaultShipping);
+
+internal sealed record PartnerAddressPageResponse(
+    IReadOnlyList<PartnerAddressResponse> Items,
+    PageMetadata Page);
+
+internal sealed record PartnerContactResponse(
+    Guid Id,
+    string Name,
+    string? Email,
+    string? Phone,
+    string? Role);
+
+internal sealed record PartnerContactPageResponse(
+    IReadOnlyList<PartnerContactResponse> Items,
+    PageMetadata Page);
+
+internal sealed record CustomerProfileResponse(
+    Guid PartnerId,
+    Guid LegalEntityId,
+    decimal? CreditLimit,
+    Guid? PaymentTermId,
+    string? PaymentTermCode,
+    string? TaxCode,
+    bool IsActive,
+    int Version,
+    DateOnly? DueDatePreview);
+
+internal sealed record SupplierProfileResponse(
+    Guid PartnerId,
+    Guid LegalEntityId,
+    Guid? PaymentTermId,
+    string? PaymentTermCode,
+    bool IsActive,
+    int Version);
+
+internal sealed record TaxRegistrationResponse(
+    Guid Id,
+    int Version,
+    string CountryCode,
+    string TaxType,
+    string Number,
+    bool IsActive);
+
+internal sealed record TaxRegistrationPageResponse(
+    IReadOnlyList<TaxRegistrationResponse> Items,
+    PageMetadata Page);
+
+internal sealed record PaymentTermResponse(
+    Guid Id,
+    int Version,
+    string Code,
+    string Name,
+    int NetDays,
+    int? DiscountDays,
+    decimal? DiscountPercent,
+    string DueDateRule,
+    bool IsActive);
+
+internal sealed record PaymentTermPageResponse(
+    IReadOnlyList<PaymentTermResponse> Items,
+    PageMetadata Page);
+
+internal sealed record BusinessPartnerSnapshotPayload(
+    Guid Id,
+    string Code,
+    string Name,
+    string CountryCode,
+    bool IsCustomer,
+    bool IsSupplier,
+    bool IsActive);
+
+internal sealed record BusinessPartnerEventPayload(
+    Guid EventId,
+    Guid TenantId,
+    Guid PartnerId,
+    string Code,
+    string Name,
+    string CountryCode,
+    bool IsCustomer,
+    bool IsSupplier,
+    bool IsActive,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BusinessPartnerSnapshotPayload? Before);
+
+internal sealed record PaymentTermsEventPayload(
+    Guid EventId,
+    Guid TenantId,
+    Guid Id,
+    string Code,
+    string Name,
+    int NetDays,
+    string DueDateRule,
+    decimal? DiscountPercent,
+    int? DiscountDays,
+    bool IsActive);
+
 internal static class MasterDataSupport
 {
     private static readonly JsonSerializerOptions EventSerializerOptions = new()
@@ -227,6 +383,21 @@ internal static class MasterDataSupport
         }
 
         return Code(value, "defaultTaxCode");
+    }
+
+    internal static string CountryCode(string? value, string field = "countryCode")
+    {
+        var code = value?.Trim().ToUpperInvariant() ?? "";
+
+        if (code.Length != 2 || !code.All(char.IsAsciiLetter))
+        {
+            throw new Rejection(
+                "MASTERDATA_VALUE_INVALID",
+                "A country code is two ISO 3166-1 letters.",
+                new Dictionary<string, string> { [field] = "Two letters, for example DE." });
+        }
+
+        return code;
     }
 
     internal static string ItemType(string? value)
@@ -471,6 +642,88 @@ internal static class MasterDataSupport
         FactorText(conversion.Factor),
         conversion.Version);
 
+    internal static BusinessPartnerResponse PartnerView(
+        BusinessPartner partner,
+        bool hasCustomerProfile,
+        bool hasSupplierProfile) => new(
+        partner.Id,
+        partner.Version,
+        partner.Code,
+        partner.Name,
+        partner.CountryCode,
+        partner.IsActive,
+        partner.IsCustomer,
+        partner.IsSupplier,
+        hasCustomerProfile,
+        hasSupplierProfile,
+        partner.CreatedAt,
+        partner.UpdatedAt);
+
+    internal static PartnerAddressResponse AddressView(PartnerAddress address) => new(
+        address.Id,
+        address.Version,
+        address.Role,
+        address.LegalEntityId,
+        address.Line1,
+        address.Line2,
+        address.City,
+        address.PostalCode,
+        address.CountryCode,
+        address.IsDefault,
+        address.IsDefault && address.Role == AddressRoles.Billing,
+        address.IsDefault && address.Role == AddressRoles.Shipping);
+
+    internal static PartnerContactResponse ContactView(PartnerContact contact) => new(
+        contact.Id,
+        contact.Name,
+        contact.Email,
+        contact.Phone,
+        contact.Role);
+
+    internal static TaxRegistrationResponse TaxRegistrationView(TaxRegistration registration) => new(
+        registration.Id,
+        registration.Version,
+        registration.CountryCode,
+        registration.TaxType,
+        registration.RegistrationNumber,
+        registration.IsActive);
+
+    internal static PaymentTermResponse PaymentTermView(PaymentTerm term) => new(
+        term.Id,
+        term.Version,
+        term.Code,
+        term.Name,
+        term.NetDays,
+        term.DiscountDays,
+        term.DiscountPercent,
+        term.DueDateRule,
+        term.IsActive);
+
+    internal static BusinessPartnerSnapshotPayload PartnerSnapshot(BusinessPartner partner) => new(
+        partner.Id,
+        partner.Code,
+        partner.Name,
+        partner.CountryCode,
+        partner.IsCustomer,
+        partner.IsSupplier,
+        partner.IsActive);
+
+    internal static BusinessPartnerEventPayload PartnerEvent(
+        Guid eventId,
+        Guid tenantId,
+        BusinessPartner partner,
+        BusinessPartner? before = null) => new(
+        eventId,
+        tenantId,
+        partner.Id,
+        partner.Code,
+        partner.Name,
+        partner.CountryCode,
+        partner.IsCustomer,
+        partner.IsSupplier,
+        partner.IsActive,
+        before is null ? null : PartnerSnapshot(before));
+
     internal static void Enqueue(
         MasterDataDbContext database,
         Guid eventId,
@@ -489,6 +742,21 @@ internal static class MasterDataSupport
         });
     }
 
+    internal static void EnqueuePartnerUpdated(
+        MasterDataDbContext database,
+        Guid eventId,
+        Guid tenantId,
+        BusinessPartner partner,
+        DateTimeOffset occurredAt,
+        BusinessPartner? before = null) =>
+        Enqueue(
+            database,
+            eventId,
+            tenantId,
+            "BusinessPartnerUpdated",
+            PartnerEvent(eventId, tenantId, partner, before),
+            occurredAt);
+
     internal static async Task<Item> RequireItem(
         MasterDataDbContext database,
         Guid tenantId,
@@ -499,6 +767,18 @@ internal static class MasterDataSupport
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == itemId && x.TenantId == tenantId, cancellationToken)
             ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "The item does not exist.");
+    }
+
+    internal static async Task<BusinessPartner> RequirePartner(
+        MasterDataDbContext database,
+        Guid tenantId,
+        Guid partnerId,
+        CancellationToken cancellationToken)
+    {
+        return await database.BusinessPartners
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == partnerId && x.TenantId == tenantId, cancellationToken)
+            ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "The business partner does not exist.");
     }
 
     internal static async Task RequireUom(
@@ -541,6 +821,11 @@ internal static class MasterDataSupport
 
     internal static bool IsUniqueViolation(DbUpdateException exception) =>
         exception.InnerException is PostgresException { SqlState: "23505" };
+
+    internal static string? UniqueViolationConstraint(DbUpdateException exception) =>
+        exception.InnerException is PostgresException { SqlState: "23505" } violation
+            ? violation.ConstraintName
+            : null;
 
     internal static async Task<(List<T> Rows, bool HasMore)> PageAsync<T>(
         IQueryable<T> query,

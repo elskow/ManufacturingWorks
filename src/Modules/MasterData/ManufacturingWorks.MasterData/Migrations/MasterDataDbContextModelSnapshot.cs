@@ -23,6 +23,70 @@ namespace ManufacturingWorks.MasterData.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ManufacturingWorks.MasterData.BusinessPartner", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("country_code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsCustomer")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_customer");
+
+                    b.Property<bool>("IsSupplier")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_supplier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_business_partners");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_business_partners_tenant_id_code");
+
+                    b.ToTable("business_partners", "masterdata");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.MasterData.Currency", b =>
                 {
                     b.Property<Guid>("Id")
@@ -56,6 +120,61 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasDatabaseName("ix_currencies_tenant_id_code");
 
                     b.ToTable("currencies", "masterdata");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.CustomerProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("CreditLimit")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("credit_limit");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<Guid>("PartnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_id");
+
+                    b.Property<Guid?>("PaymentTermId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_term_id");
+
+                    b.Property<string>("TaxCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("tax_code");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_customer_profiles");
+
+                    b.HasIndex("PaymentTermId")
+                        .HasDatabaseName("ix_customer_profiles_payment_term_id");
+
+                    b.HasIndex("PartnerId", "LegalEntityId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_customer_profiles_partner_id_legal_entity_id");
+
+                    b.ToTable("customer_profiles", "masterdata");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.MasterData.Item", b =>
@@ -332,6 +451,300 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.ToTable("outbox_messages", "masterdata");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.MasterData.PartnerAddress", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("city");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("country_code");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_default");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<string>("Line1")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("line1");
+
+                    b.Property<string>("Line2")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("line2");
+
+                    b.Property<Guid>("PartnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_id");
+
+                    b.Property<string>("PostalCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("postal_code");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("role");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_addresses");
+
+                    b.HasIndex("TenantId", "PartnerId")
+                        .HasDatabaseName("ix_partner_addresses_tenant_id_partner_id");
+
+                    b.HasIndex("PartnerId", "LegalEntityId", "Role")
+                        .IsUnique()
+                        .HasDatabaseName("ux_partner_addresses_default")
+                        .HasFilter("is_default");
+
+                    b.ToTable("partner_addresses", "masterdata", t =>
+                        {
+                            t.HasCheckConstraint("partner_addresses_registered_default_check", "role <> 'registered' OR is_default = FALSE");
+
+                            t.HasCheckConstraint("partner_addresses_role_check", "role IN ('billing', 'shipping', 'registered')");
+                        });
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.PartnerContact", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("PartnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_id");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("Role")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("role");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_contacts");
+
+                    b.HasIndex("PartnerId")
+                        .HasDatabaseName("ix_partner_contacts_partner_id");
+
+                    b.ToTable("partner_contacts", "masterdata");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.PaymentTerm", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("code");
+
+                    b.Property<int?>("DiscountDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("discount_days");
+
+                    b.Property<decimal?>("DiscountPercent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("discount_percent");
+
+                    b.Property<string>("DueDateRule")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("due_date_rule");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("NetDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("net_days");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_payment_terms");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_payment_terms_tenant_id_code");
+
+                    b.ToTable("payment_terms", "masterdata", t =>
+                        {
+                            t.HasCheckConstraint("payment_terms_discount_check", "(discount_days IS NULL AND discount_percent IS NULL) OR (discount_days IS NOT NULL AND discount_percent IS NOT NULL AND discount_days > 0 AND discount_days < net_days)");
+
+                            t.HasCheckConstraint("payment_terms_due_date_rule_check", "due_date_rule IN ('invoice_date', 'end_of_month')");
+
+                            t.HasCheckConstraint("payment_terms_net_days_check", "net_days BETWEEN 1 AND 365");
+                        });
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.SupplierProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<Guid>("PartnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_id");
+
+                    b.Property<Guid?>("PaymentTermId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_term_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_supplier_profiles");
+
+                    b.HasIndex("PaymentTermId")
+                        .HasDatabaseName("ix_supplier_profiles_payment_term_id");
+
+                    b.HasIndex("PartnerId", "LegalEntityId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_supplier_profiles_partner_id_legal_entity_id");
+
+                    b.ToTable("supplier_profiles", "masterdata");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.TaxRegistration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("country_code");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<Guid>("PartnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_id");
+
+                    b.Property<string>("RegistrationNumber")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("registration_number");
+
+                    b.Property<string>("TaxType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("tax_type");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tax_registrations");
+
+                    b.HasIndex("PartnerId", "CountryCode", "TaxType")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tax_registrations_partner_id_country_code_tax_type");
+
+                    b.ToTable("tax_registrations", "masterdata", t =>
+                        {
+                            t.HasCheckConstraint("tax_registrations_tax_type_check", "tax_type IN ('VAT', 'EXCISE', 'OTHER')");
+                        });
+                });
+
             modelBuilder.Entity("ManufacturingWorks.MasterData.Uom", b =>
                 {
                     b.Property<Guid>("Id")
@@ -374,6 +787,22 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.ToTable("uoms", "masterdata");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.MasterData.CustomerProfile", b =>
+                {
+                    b.HasOne("ManufacturingWorks.MasterData.BusinessPartner", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_customer_profiles_business_partners_partner_id");
+
+                    b.HasOne("ManufacturingWorks.MasterData.PaymentTerm", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentTermId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_customer_profiles_payment_terms_payment_term_id");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.MasterData.Item", b =>
                 {
                     b.HasOne("ManufacturingWorks.MasterData.ItemCategory", null)
@@ -410,6 +839,52 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_item_uom_conversions_items_item_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.PartnerAddress", b =>
+                {
+                    b.HasOne("ManufacturingWorks.MasterData.BusinessPartner", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_partner_addresses_business_partners_partner_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.PartnerContact", b =>
+                {
+                    b.HasOne("ManufacturingWorks.MasterData.BusinessPartner", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_partner_contacts_business_partners_partner_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.SupplierProfile", b =>
+                {
+                    b.HasOne("ManufacturingWorks.MasterData.BusinessPartner", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_supplier_profiles_business_partners_partner_id");
+
+                    b.HasOne("ManufacturingWorks.MasterData.PaymentTerm", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentTermId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_supplier_profiles_payment_terms_payment_term_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.TaxRegistration", b =>
+                {
+                    b.HasOne("ManufacturingWorks.MasterData.BusinessPartner", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_tax_registrations_business_partners_partner_id");
                 });
 #pragma warning restore 612, 618
         }

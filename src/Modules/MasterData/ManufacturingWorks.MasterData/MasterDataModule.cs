@@ -18,6 +18,7 @@ public static class MasterDataModule
         services.AddHttpContextAccessor();
         services.AddScoped<IItemCatalog, ItemCatalog>();
         services.AddScoped<IUomConverter, UomConverter>();
+        services.AddScoped<IBusinessPartnerDirectory, BusinessPartnerDirectory>();
 
         return services;
     }
@@ -50,6 +51,28 @@ public static class MasterDataModule
         group.MapDelete("/uoms/{uomCode}/conversions", UomConversionsDeleteEndpoint.Handle);
 
         group.MapGet("/currencies", CurrenciesListEndpoint.Handle);
+
+        group.MapGet("/business-partners", BusinessPartnersListEndpoint.Handle);
+        group.MapPost("/business-partners", BusinessPartnersCreateEndpoint.Handle);
+        group.MapGet("/business-partners/{partnerId:guid}", BusinessPartnersGetEndpoint.Handle);
+        group.MapPatch("/business-partners/{partnerId:guid}", BusinessPartnersPatchEndpoint.Handle);
+
+        group.MapGet("/business-partners/{partnerId:guid}/customer-profile", CustomerProfileGetEndpoint.Handle);
+        group.MapPut("/business-partners/{partnerId:guid}/customer-profile", CustomerProfilePutEndpoint.Handle);
+        group.MapGet("/business-partners/{partnerId:guid}/supplier-profile", SupplierProfileGetEndpoint.Handle);
+        group.MapPut("/business-partners/{partnerId:guid}/supplier-profile", SupplierProfilePutEndpoint.Handle);
+
+        group.MapGet("/business-partners/{partnerId:guid}/addresses", PartnerAddressesListEndpoint.Handle);
+        group.MapPost("/business-partners/{partnerId:guid}/addresses", PartnerAddressesCreateEndpoint.Handle);
+
+        group.MapGet("/business-partners/{partnerId:guid}/contacts", PartnerContactsListEndpoint.Handle);
+        group.MapPost("/business-partners/{partnerId:guid}/contacts", PartnerContactsCreateEndpoint.Handle);
+
+        group.MapGet("/business-partners/{partnerId:guid}/tax-registrations", TaxRegistrationsListEndpoint.Handle);
+        group.MapPost("/business-partners/{partnerId:guid}/tax-registrations", TaxRegistrationsCreateEndpoint.Handle);
+
+        group.MapGet("/payment-terms", PaymentTermsListEndpoint.Handle);
+        group.MapPost("/payment-terms", PaymentTermsCreateEndpoint.Handle);
 
         return app;
     }

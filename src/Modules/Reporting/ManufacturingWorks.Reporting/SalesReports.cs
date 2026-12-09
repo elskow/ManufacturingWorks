@@ -72,6 +72,7 @@ internal static class SalesReports
         var tenantId = session.RequiredTenantId;
         var entries = new List<InvoiceEntry>();
         var reportDate = ReportScope.RetainedFrom;
+        var explicitAsOf = asOf is not null;
 
         foreach (var entity in entities)
         {
@@ -81,6 +82,7 @@ internal static class SalesReports
                 database,
                 tenantId,
                 entity.LegalEntityId,
+                explicitAsOf ? entityDate : null,
                 entityDate,
                 entity.BaseCurrency,
                 cancellationToken));
@@ -182,6 +184,7 @@ internal static class SalesReports
         ReportingDbContext database,
         Guid tenantId,
         Guid legalEntityId,
+        DateOnly? cutoff,
         DateOnly asOf,
         string currency,
         CancellationToken cancellationToken)
@@ -206,7 +209,7 @@ internal static class SalesReports
               AND ci.legal_entity_id = @legalEntityId
               AND ci.status IN ('posted', 'partially_paid')
               AND ci.open_amount - COALESCE(cn.credited, 0) > 0
-              AND ci.invoice_date <= @asOf
+              AND (@cutoff::date IS NULL OR ci.invoice_date <= @cutoff::date)
             ORDER BY ci.due_date, ci.number
             """;
 
@@ -217,6 +220,7 @@ internal static class SalesReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@asOf", asOf),
+                new ReportParameter("@cutoff", cutoff),
             ],
             reader => new InvoiceEntry(
                 reader.Identifier(0),

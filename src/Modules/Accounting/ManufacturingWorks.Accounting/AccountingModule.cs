@@ -65,6 +65,10 @@ public static class AccountingModule
         group.MapPost("/customer-invoices", CustomerInvoicesEndpoints.Create);
         group.MapPost("/customer-invoices/{customerInvoiceId:guid}/post", CustomerInvoicesEndpoints.Post);
 
+        group.MapGet("/customer-credit-notes", CustomerCreditNotesEndpoints.List);
+        group.MapPost("/customer-credit-notes", CustomerCreditNotesEndpoints.Create);
+        group.MapGet("/customer-credit-notes/{customerCreditNoteId:guid}", CustomerCreditNotesEndpoints.Get);
+
         group.MapGet("/customer-receipts", CustomerReceiptsEndpoints.List);
         group.MapPost("/customer-receipts", CustomerReceiptsEndpoints.Create);
         group.MapPost("/customer-receipts/{customerReceiptId:guid}/post", CustomerReceiptsEndpoints.Post);

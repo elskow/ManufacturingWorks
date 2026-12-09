@@ -53,6 +53,7 @@ internal static class SubledgerOperations
     internal const string SupplierInvoiceCreate = "supplier_invoice.create";
     internal const string CustomerInvoiceCreate = "customer_invoice.create";
     internal const string CustomerInvoiceRequest = "customer_invoice.request";
+    internal const string CustomerCreditNoteCreate = "customer_credit_note.create";
     internal const string SupplierPaymentCreate = "supplier_payment.create";
     internal const string CustomerReceiptCreate = "customer_receipt.create";
 }
@@ -61,6 +62,7 @@ internal static class SubledgerDocuments
 {
     internal const string SupplierInvoice = "supplier_invoice";
     internal const string CustomerInvoice = "customer_invoice";
+    internal const string CustomerCreditNote = "customer_credit_note";
     internal const string SupplierPayment = "supplier_payment";
     internal const string CustomerReceipt = "customer_receipt";
 }
@@ -69,6 +71,7 @@ internal static class SubledgerEvents
 {
     internal const string SupplierInvoicePosted = "supplier_invoice_posted";
     internal const string CustomerInvoicePosted = "customer_invoice_posted";
+    internal const string CustomerCreditNotePosted = "customer_credit_note_posted";
     internal const string SupplierPaymentPosted = "supplier_payment_posted";
     internal const string CustomerReceiptPosted = "customer_receipt_posted";
 }

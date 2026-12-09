@@ -189,28 +189,34 @@ internal static class OrderLifecycleEndpoints
             order.LegalEntityId,
             cancellationToken);
 
+        var projectedExposure = SalesFormat.RoundMoney(exposure.Exposure + order.TotalAmount);
+        var creditBlocked = exposure.CustomerInactive || projectedExposure > exposure.CreditLimit;
+
         var overrideActorId = (Guid?)null;
         var overrideReason = (string?)null;
 
-        if (exposure.Blocked)
+        if (creditBlocked)
         {
-            if (!session.Holds(SalesPermissions.OrderApprove))
+            var reason = session.Holds(SalesPermissions.OrderApprove)
+                ? SalesFormat.Text(body?.OverrideReason, "overrideReason", 500, false)
+                : "";
+
+            if (reason.Length == 0)
             {
                 throw new Rejection(
                     "SALES_CREDIT_BLOCKED",
-                    "The customer is over the credit limit for the legal entity.",
+                    exposure.CustomerInactive
+                        ? "The customer profile is inactive for the legal entity."
+                        : "The order would exceed the credit limit for the legal entity.",
                     new Dictionary<string, string>
                     {
-                        ["exposure"] = exposure.Exposure.ToString("0.0000"),
+                        ["exposure"] = projectedExposure.ToString("0.0000"),
                         ["creditLimit"] = exposure.CreditLimit.ToString("0.0000"),
+                        ["customerInactive"] = exposure.CustomerInactive ? "true" : "false",
                     });
             }
 
-            overrideReason = SalesFormat.Text(
-                body?.OverrideReason,
-                "overrideReason",
-                500,
-                true);
+            overrideReason = reason;
             overrideActorId = session.UserId;
         }
 
@@ -218,9 +224,9 @@ internal static class OrderLifecycleEndpoints
         {
             Version = order.Version + 1,
             Status = SalesOrderStatuses.Confirmed,
-            CreditExposure = exposure.Exposure,
+            CreditExposure = projectedExposure,
             CreditLimit = exposure.CreditLimit,
-            CreditDecision = exposure.Blocked ? "blocked" : "approved",
+            CreditDecision = creditBlocked ? "blocked" : "approved",
             CreditObservedAt = now,
             CreditOverrideActorId = overrideActorId,
             CreditOverrideReason = overrideReason,
@@ -252,7 +258,7 @@ internal static class OrderLifecycleEndpoints
                     order.TotalAmount,
                     credit = new
                     {
-                        exposure = exposure.Exposure,
+                        exposure = projectedExposure,
                         creditLimit = exposure.CreditLimit,
                         decision = updated.CreditDecision,
                         observedAt = now,

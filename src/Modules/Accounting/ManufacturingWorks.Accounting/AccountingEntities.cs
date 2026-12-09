@@ -167,6 +167,7 @@ public sealed record CustomerInvoice
     public decimal TaxAmount { get; init; }
     public decimal GrossAmount { get; init; }
     public decimal OpenAmount { get; init; }
+    public decimal CreditedAmount { get; init; }
     public Guid? CorrectsInvoiceId { get; init; }
     public Guid? JournalEntryId { get; init; }
     public DateTimeOffset? PostedAt { get; init; }
@@ -190,6 +191,46 @@ public sealed record CustomerInvoiceLine
     public decimal NetAmount { get; init; }
     public string TaxCode { get; init; } = "";
     public decimal TaxRate { get; init; }
+    public decimal TaxAmount { get; init; }
+    public decimal GrossAmount { get; init; }
+}
+
+public sealed record CustomerCreditNote
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid CustomerId { get; init; }
+    public string Number { get; init; } = "";
+    public Guid CorrectsInvoiceId { get; init; }
+    public DateOnly CreditDate { get; init; }
+    public string Currency { get; init; } = "";
+    public string Reason { get; init; } = "";
+    public string Status { get; init; } = "";
+    public decimal NetAmount { get; init; }
+    public decimal TaxAmount { get; init; }
+    public decimal GrossAmount { get; init; }
+    public Guid? JournalEntryId { get; init; }
+    public DateTimeOffset? PostedAt { get; init; }
+    public Guid? PostedByUserId { get; init; }
+    public Guid CreatedByUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record CustomerCreditNoteLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid CreditNoteId { get; init; }
+    public int LineNo { get; init; }
+    public Guid? ItemId { get; init; }
+    public string Description { get; init; } = "";
+    public decimal? Quantity { get; init; }
+    public string? Uom { get; init; }
+    public decimal? UnitPrice { get; init; }
+    public string? TaxCode { get; init; }
+    public decimal NetAmount { get; init; }
     public decimal TaxAmount { get; init; }
     public decimal GrossAmount { get; init; }
 }

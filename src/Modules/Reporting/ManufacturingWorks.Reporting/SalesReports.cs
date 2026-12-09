@@ -191,14 +191,21 @@ internal static class SalesReports
             SELECT ci.legal_entity_id, ci.id, ci.customer_id, COALESCE(bp.code, ''),
                    COALESCE(bp.name, ''), ci.number, ci.invoice_date, ci.due_date, ci.currency,
                    ci.status, GREATEST(0, @asOf::date - ci.due_date)::int,
-                   ci.gross_amount, ci.open_amount
+                   ci.gross_amount,
+                   GREATEST(0, ci.open_amount - COALESCE(cn.credited, 0)) AS open_amount
             FROM accounting.customer_invoices ci
             LEFT JOIN masterdata.business_partners bp
                 ON bp.id = ci.customer_id AND bp.tenant_id = ci.tenant_id
+            LEFT JOIN (
+                SELECT tenant_id, corrects_invoice_id, SUM(gross_amount) AS credited
+                FROM accounting.customer_credit_notes
+                WHERE status = 'posted'
+                GROUP BY tenant_id, corrects_invoice_id
+            ) cn ON cn.tenant_id = ci.tenant_id AND cn.corrects_invoice_id = ci.id
             WHERE ci.tenant_id = @tenantId
               AND ci.legal_entity_id = @legalEntityId
               AND ci.status IN ('posted', 'partially_paid')
-              AND ci.open_amount > 0
+              AND ci.open_amount - COALESCE(cn.credited, 0) > 0
               AND ci.invoice_date <= @asOf
             ORDER BY ci.due_date, ci.number
             """;

@@ -598,7 +598,7 @@ internal static class CustomerInvoicesEndpoints
         AccountingFormat.Money(invoice.NetAmount, invoice.Currency),
         AccountingFormat.Money(invoice.TaxAmount, invoice.Currency),
         AccountingFormat.Money(invoice.GrossAmount, invoice.Currency),
-        AccountingFormat.Money(invoice.OpenAmount, invoice.Currency),
+        AccountingFormat.Money(Math.Max(0m, invoice.OpenAmount - invoice.CreditedAmount), invoice.Currency),
         invoice.CorrectsInvoiceId,
         invoice.JournalEntryId,
         invoice.PostedAt,
@@ -1172,6 +1172,7 @@ public sealed class CustomerInvoicing(
 public sealed class CreditExposureReader(
     AccountingDbContext database,
     ILegalEntityDirectory legalEntities,
+    ICustomerCreditSettings customerCreditSettings,
     IHttpContextAccessor httpContextAccessor,
     IConfiguration configuration) : ContractICreditExposureReader
 {
@@ -1186,6 +1187,7 @@ public sealed class CreditExposureReader(
         var session = context.User.Session();
         var tenantId = session.RequiredTenantId;
         var entity = await legalEntities.Get(legalEntityId, cancellationToken);
+        var settings = await customerCreditSettings.Get(customerId, legalEntityId, cancellationToken);
 
         var exposure = await database.CustomerInvoices
             .AsNoTracking()
@@ -1195,13 +1197,28 @@ public sealed class CreditExposureReader(
                 && (x.Status == SubledgerStatuses.Posted || x.Status == SubledgerStatuses.PartiallyPaid))
             .SumAsync(x => (decimal?)x.OpenAmount, cancellationToken) ?? 0m;
 
+        var credited = await database.CustomerCreditNotes
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && x.CustomerId == customerId
+                && x.Status == SubledgerStatuses.Posted)
+            .SumAsync(x => (decimal?)x.GrossAmount, cancellationToken) ?? 0m;
+
+        exposure = AccountingFormat.RoundMoney(exposure - credited);
+
+        var creditLimit = settings?.CreditLimit is { } profileLimit && profileLimit > 0m
+            ? AccountingFormat.RoundMoney(profileLimit)
+            : ConfiguredCreditLimit(configuration);
+
         return new ContractCreditExposure(
             AccountingFormat.RoundMoney(exposure),
-            CreditLimit(configuration),
-            entity.BaseCurrency);
+            creditLimit,
+            entity.BaseCurrency,
+            settings is { IsActive: false });
     }
 
-    private static decimal CreditLimit(IConfiguration configuration)
+    private static decimal ConfiguredCreditLimit(IConfiguration configuration)
     {
         var raw = configuration["Accounting:DefaultCreditLimit"];
 

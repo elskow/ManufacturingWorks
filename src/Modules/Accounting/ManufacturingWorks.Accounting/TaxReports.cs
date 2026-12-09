@@ -254,7 +254,7 @@ internal static class TaxReportsEndpoints
         var legalEntity = await legalEntities.Get(entity, cancellationToken);
         var now = DateTimeOffset.UtcNow;
 
-        var output = await (
+        var outputInvoices = await (
                 from line in database.CustomerInvoiceLines
                 join invoice in database.CustomerInvoices on line.CustomerInvoiceId equals invoice.Id
                 where line.TenantId == tenantId
@@ -274,6 +274,45 @@ internal static class TaxReportsEndpoints
                     Count = grouped.Count(),
                 })
             .ToListAsync(cancellationToken);
+
+        var outputCredits = await (
+                from line in database.CustomerCreditNoteLines
+                join note in database.CustomerCreditNotes on line.CreditNoteId equals note.Id
+                join taxCode in database.TaxCodes on new { line.TenantId, note.LegalEntityId, TaxCode = line.TaxCode ?? "" }
+                    equals new { taxCode.TenantId, taxCode.LegalEntityId, TaxCode = taxCode.Code }
+                where line.TenantId == tenantId
+                    && note.TenantId == tenantId
+                    && note.LegalEntityId == entity
+                    && note.Status == SubledgerStatuses.Posted
+                    && note.CreditDate >= start
+                    && note.CreditDate <= end
+                group line by new { line.TaxCode, taxCode.Rate }
+                into grouped
+                select new
+                {
+                    grouped.Key.TaxCode,
+                    TaxRate = grouped.Key.Rate,
+                    Net = grouped.Sum(x => x.NetAmount),
+                    Tax = grouped.Sum(x => x.TaxAmount),
+                    Count = grouped.Count(),
+                })
+            .ToListAsync(cancellationToken);
+
+        var output = new Dictionary<(string TaxCode, decimal TaxRate), (decimal Net, decimal Tax, int Count)>();
+
+        foreach (var line in outputInvoices)
+        {
+            var key = (line.TaxCode, line.TaxRate);
+            var current = output.GetValueOrDefault(key);
+            output[key] = (current.Net + line.Net, current.Tax + line.Tax, current.Count + line.Count);
+        }
+
+        foreach (var line in outputCredits)
+        {
+            var key = (line.TaxCode ?? "", line.TaxRate);
+            var current = output.GetValueOrDefault(key);
+            output[key] = (current.Net - line.Net, current.Tax - line.Tax, current.Count + line.Count);
+        }
 
         var input = await (
                 from line in database.SupplierInvoiceLines
@@ -296,7 +335,7 @@ internal static class TaxReportsEndpoints
                 })
             .ToListAsync(cancellationToken);
 
-        var codes = output.Select(x => x.TaxCode)
+        var codes = output.Keys.Select(x => x.TaxCode)
             .Concat(input.Select(x => x.TaxCode))
             .Distinct(StringComparer.Ordinal)
             .ToList();
@@ -309,14 +348,14 @@ internal static class TaxReportsEndpoints
         var lines = new List<TaxReportLineView>(output.Count + input.Count);
 
         lines.AddRange(output.Select(line => new TaxReportLineView(
-            line.TaxCode,
-            line.TaxRate,
+            line.Key.TaxCode,
+            line.Key.TaxRate,
             "output",
-            AccountingFormat.Money(AccountingFormat.RoundMoney(line.Net), legalEntity.BaseCurrency),
-            AccountingFormat.Money(AccountingFormat.RoundMoney(line.Tax), legalEntity.BaseCurrency),
-            AccountingFormat.Money(AccountingFormat.RoundMoney(line.Net + line.Tax), legalEntity.BaseCurrency),
+            AccountingFormat.Money(AccountingFormat.RoundMoney(line.Value.Net), legalEntity.BaseCurrency),
+            AccountingFormat.Money(AccountingFormat.RoundMoney(line.Value.Tax), legalEntity.BaseCurrency),
+            AccountingFormat.Money(AccountingFormat.RoundMoney(line.Value.Net + line.Value.Tax), legalEntity.BaseCurrency),
             false,
-            line.Count)));
+            line.Value.Count)));
 
         lines.AddRange(input.Select(line => new TaxReportLineView(
             line.TaxCode,
@@ -333,8 +372,8 @@ internal static class TaxReportsEndpoints
             .ThenBy(x => x.TaxCode, StringComparer.Ordinal)
             .ToList();
 
-        var totalNet = AccountingFormat.RoundMoney(output.Sum(x => x.Net) + input.Sum(x => x.Net));
-        var totalTax = AccountingFormat.RoundMoney(output.Sum(x => x.Tax) + input.Sum(x => x.Tax));
+        var totalNet = AccountingFormat.RoundMoney(output.Sum(x => x.Value.Net) + input.Sum(x => x.Net));
+        var totalTax = AccountingFormat.RoundMoney(output.Sum(x => x.Value.Tax) + input.Sum(x => x.Tax));
 
         var report = new TaxReportView(
             new ScopeView(tenantId, [entity], legalEntity.BaseCurrency, now, "Accounting"),

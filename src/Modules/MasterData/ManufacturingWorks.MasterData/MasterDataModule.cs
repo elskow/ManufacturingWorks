@@ -19,6 +19,7 @@ public static class MasterDataModule
         services.AddScoped<IItemCatalog, ItemCatalog>();
         services.AddScoped<IUomConverter, UomConverter>();
         services.AddScoped<IBusinessPartnerDirectory, BusinessPartnerDirectory>();
+        services.AddScoped<ICustomerCreditSettings, CustomerCreditSettingsReader>();
 
         return services;
     }

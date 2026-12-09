@@ -59,3 +59,10 @@ public interface IBusinessPartnerDirectory
 {
     Task<BusinessPartnerSnapshot> Get(Guid partnerId, CancellationToken cancellationToken);
 }
+
+public sealed record CustomerCreditSettings(decimal? CreditLimit, string? PaymentTermCode, bool IsActive);
+
+public interface ICustomerCreditSettings
+{
+    Task<CustomerCreditSettings?> Get(Guid customerId, Guid legalEntityId, CancellationToken cancellationToken);
+}

@@ -35,3 +35,42 @@ public sealed class BusinessPartnerDirectory(
             partner.IsActive);
     }
 }
+
+public sealed class CustomerCreditSettingsReader(
+    MasterDataDbContext database,
+    IHttpContextAccessor httpContextAccessor) : ICustomerCreditSettings
+{
+    public async Task<CustomerCreditSettings?> Get(
+        Guid customerId,
+        Guid legalEntityId,
+        CancellationToken cancellationToken)
+    {
+        var tenantId = MasterDataSupport.RequiredTenant(httpContextAccessor);
+
+        var profile = await database.CustomerProfiles
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                x => x.TenantId == tenantId
+                    && x.PartnerId == customerId
+                    && x.LegalEntityId == legalEntityId,
+                cancellationToken);
+
+        if (profile is null)
+        {
+            return null;
+        }
+
+        string? paymentTermCode = null;
+
+        if (profile.PaymentTermId is { } paymentTermId)
+        {
+            paymentTermCode = await database.PaymentTerms
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.Id == paymentTermId)
+                .Select(x => x.Code)
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+
+        return new CustomerCreditSettings(profile.CreditLimit, paymentTermCode, profile.IsActive);
+    }
+}

@@ -214,6 +214,7 @@ internal static class ProvisionTenant
             ("Accounting", "customer_invoice", "CI", true),
             ("Accounting", "payment", "PAY", true),
             ("Accounting", "receipt", "RCP", true),
+            ("Accounting", "customer_credit_note", "CRN", true),
             ("Quality", "inspection_plan", "QLP", false),
             ("Quality", "inspection", "QIN", false),
             ("Quality", "nonconformance", "QNC", false),

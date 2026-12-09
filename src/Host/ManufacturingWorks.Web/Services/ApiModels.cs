@@ -569,6 +569,41 @@ public sealed record ReportResult(
     System.Text.Json.JsonElement? Rows,
     System.Text.Json.JsonElement? Lines);
 
+public sealed record GroupSummaryRow(
+    Guid LegalEntityId,
+    string LegalEntityCode,
+    string LegalEntityName,
+    string Currency,
+    int ActiveItemCount,
+    int OpenPurchaseOrderCount,
+    int OpenSalesOrderCount,
+    int ProductionOrdersInProgress,
+    MoneyValue InventoryValue);
+
+public sealed record GroupSummaryReport(
+    ReportEnvelope Envelope,
+    IReadOnlyList<GroupSummaryRow> Rows);
+
+public sealed record OutstandingInvoiceRow(
+    Guid LegalEntityId,
+    Guid CustomerInvoiceId,
+    Guid CustomerId,
+    string CustomerCode,
+    string CustomerName,
+    string DocumentNumber,
+    DateOnly InvoiceDate,
+    DateOnly DueDate,
+    string Currency,
+    string Status,
+    int DaysOverdue,
+    MoneyValue GrossAmount,
+    MoneyValue OpenAmount);
+
+public sealed record OutstandingInvoiceReport(
+    ReportEnvelope Envelope,
+    DateOnly AsOf,
+    IReadOnlyList<OutstandingInvoiceRow> Rows);
+
 public sealed record LotGenealogyLot(
     Guid LotId,
     string Code,

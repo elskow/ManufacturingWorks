@@ -1,4 +1,5 @@
 @page "/"
+@using System.Globalization
 @inject ApiClient Api
 @inject SessionStore Session
 
@@ -58,6 +59,40 @@ else
             <span class="stat-note">Inventory</span>
         </a>
     </section>
+
+    @if (_showOperations)
+    {
+        <h2>Operations</h2>
+        <p class="muted">Open commitments and balances across the legal entities this workspace can reach.</p>
+
+        <section class="stat-grid" aria-label="Operations">
+            <div class="card stat">
+                <span class="stat-label">Open sales orders</span>
+                <span class="stat-value">@_openSalesOrders</span>
+                <span class="stat-note">Sales</span>
+            </div>
+            <div class="card stat">
+                <span class="stat-label">Open purchase orders</span>
+                <span class="stat-value">@_openPurchaseOrders</span>
+                <span class="stat-note">Procurement</span>
+            </div>
+            <div class="card stat">
+                <span class="stat-label">Production in progress</span>
+                <span class="stat-value">@_productionInProgress</span>
+                <span class="stat-note">Manufacturing</span>
+            </div>
+            <div class="card stat">
+                <span class="stat-label">Inventory value</span>
+                <span class="stat-value">@Money(_inventoryValue)</span>
+                <span class="stat-note">Inventory</span>
+            </div>
+            <div class="card stat">
+                <span class="stat-label">Open AR amount</span>
+                <span class="stat-value">@Money(_openAr)</span>
+                <span class="stat-note">Accounts receivable</span>
+            </div>
+        </section>
+    }
 }
 
 @code {
@@ -68,6 +103,12 @@ else
     private int _warehouses;
     private int _items;
     private int _stockBalances;
+    private bool _showOperations;
+    private int _openSalesOrders;
+    private int _openPurchaseOrders;
+    private int _productionInProgress;
+    private IReadOnlyList<CurrencyTotal> _inventoryValue = [];
+    private IReadOnlyList<CurrencyTotal> _openAr = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -134,8 +175,75 @@ else
         _warehouses = warehouses.Value.Count;
         _items = items.Value.Count;
         _stockBalances = balances;
+
+        if (entities.Value.Count > 0 && Session.HasPermission("reporting.view"))
+        {
+            await LoadOperationsAsync(entities.Value);
+        }
+
         _loading = false;
     }
+
+    private async Task LoadOperationsAsync(IReadOnlyList<LegalEntity> entities)
+    {
+        var legalEntityIds = string.Join(",", entities.Select(x => x.Id));
+        var group = await Api.GetAsync<GroupSummaryReport>($"reports/group-summary?legalEntityIds={legalEntityIds}");
+
+        if (!group.Ok || group.Value is null)
+        {
+            RecordOperationsProblem(group.Status, group.Problem);
+            return;
+        }
+
+        var invoices = await Api.GetAsync<OutstandingInvoiceReport>(
+            $"reports/outstanding-invoices?legalEntityIds={legalEntityIds}");
+
+        if (!invoices.Ok || invoices.Value is null)
+        {
+            RecordOperationsProblem(invoices.Status, invoices.Problem);
+            return;
+        }
+
+        _openSalesOrders = group.Value.Rows.Sum(x => x.OpenSalesOrderCount);
+        _openPurchaseOrders = group.Value.Rows.Sum(x => x.OpenPurchaseOrderCount);
+        _productionInProgress = group.Value.Rows.Sum(x => x.ProductionOrdersInProgress);
+        _inventoryValue = SumByCurrency(group.Value.Rows.Select(x => (x.InventoryValue.AmountValue, x.InventoryValue.Currency)));
+        _openAr = invoices.Value.Rows.Count == 0
+            ? ZeroMoney(invoices.Value.Envelope.Currency)
+            : SumByCurrency(invoices.Value.Rows.Select(x => (x.OpenAmount.AmountValue, x.OpenAmount.Currency)));
+        _showOperations = true;
+    }
+
+    private void RecordOperationsProblem(int status, ApiProblem? problem)
+    {
+        if (status is 401 or 403 or 404)
+        {
+            return;
+        }
+
+        _problem ??= problem;
+    }
+
+    private static IReadOnlyList<CurrencyTotal> SumByCurrency(IEnumerable<(decimal Amount, string Currency)> values) =>
+        values
+            .GroupBy(x => x.Currency, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new CurrencyTotal(group.Key, group.Sum(x => x.Amount)))
+            .OrderBy(x => x.Currency, StringComparer.Ordinal)
+            .ToList();
+
+    private static IReadOnlyList<CurrencyTotal> ZeroMoney(string? currency) =>
+        string.IsNullOrWhiteSpace(currency)
+            ? []
+            : [new CurrencyTotal(currency, 0m)];
+
+    private static string Money(IReadOnlyList<CurrencyTotal> values) =>
+        values.Count == 0
+            ? "—"
+            : string.Join(
+                " · ",
+                values.Select(x => x.Amount.ToString("N2", CultureInfo.InvariantCulture) + " " + x.Currency));
+
+    private sealed record CurrencyTotal(string Currency, decimal Amount);
 
     private static string BadgeClass(string status) =>
         status == "active" ? "badge-ok" : "badge-muted";

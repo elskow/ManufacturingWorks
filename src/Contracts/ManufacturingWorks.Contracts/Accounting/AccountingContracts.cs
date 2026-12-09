@@ -19,7 +19,7 @@ public interface IAccountingPosting
     Task<PostingResult> Post(PostingRequest request, CancellationToken cancellationToken);
 }
 
-public sealed record CreditExposure(decimal Exposure, decimal CreditLimit, string Currency)
+public sealed record CreditExposure(decimal Exposure, decimal CreditLimit, string Currency, bool CustomerInactive = false)
 {
     public bool Blocked => Exposure > CreditLimit;
 }

@@ -299,3 +299,304 @@ public static class ApiJson
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 }
+
+public sealed record Membership(Guid Id, Guid UserId, string Email, string Status, IReadOnlyList<string> Roles);
+
+public sealed record CreditCheckResult(MoneyValue? Exposure, MoneyValue? CreditLimit, string Decision, DateTimeOffset? ObservedAt);
+
+public sealed record QuotationLine(
+    Guid Id,
+    int LineNumber,
+    Guid ItemId,
+    QuantityValue Quantity,
+    string Uom,
+    MoneyValue UnitPrice,
+    string PriceSource,
+    string DiscountPercent,
+    string AppliedMaxDiscountPercent,
+    string Currency,
+    MoneyValue LineAmount);
+
+public sealed record Quotation(
+    Guid Id,
+    string QuotationNumber,
+    Guid LegalEntityId,
+    Guid CustomerId,
+    string Status,
+    DateOnly QuotationDate,
+    DateOnly RequestedDeliveryDate,
+    DateOnly ValidityEndDate,
+    string Currency,
+    MoneyValue TotalAmount,
+    DateTimeOffset? AcceptedAt,
+    IReadOnlyList<QuotationLine> Lines,
+    int Version);
+
+public sealed record SalesOrderLine(
+    Guid Id,
+    int LineNumber,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid? StorageLocationId,
+    Guid? LotId,
+    string Uom,
+    DateOnly RequiredDate,
+    QuantityValue OrderedQuantity,
+    QuantityValue ReservedQuantity,
+    QuantityValue DeliveredQuantity,
+    QuantityValue InvoicedQuantity,
+    QuantityValue ReturnedQuantity,
+    QuantityValue CancelledQuantity,
+    QuantityValue BackorderQuantity,
+    MoneyValue InvoicedAmount,
+    MoneyValue UnitPrice,
+    string PriceSource,
+    string DiscountPercent,
+    string AppliedMaxDiscountPercent,
+    string Currency,
+    MoneyValue LineAmount);
+
+public sealed record SalesOrder(
+    Guid Id,
+    string OrderNumber,
+    Guid LegalEntityId,
+    Guid CustomerId,
+    Guid? SourceQuotationId,
+    string Status,
+    DateOnly OrderDate,
+    DateOnly RequestedDeliveryDate,
+    string Currency,
+    MoneyValue TotalAmount,
+    CreditCheckResult? CreditCheck,
+    Guid? CreditOverrideActorId,
+    string? CreditOverrideReason,
+    string? CancellationReason,
+    DateTimeOffset? ConfirmedAt,
+    DateTimeOffset? CancelledAt,
+    IReadOnlyList<SalesOrderLine> Lines,
+    int Version);
+
+public sealed record DeliveryRequestLine(
+    Guid Id,
+    int LineNumber,
+    Guid SalesOrderLineId,
+    Guid ItemId,
+    Guid? LotId,
+    Guid StorageLocationId,
+    QuantityValue RequestedQuantity,
+    QuantityValue DeliveredQuantity,
+    MoneyValue UnitPrice,
+    MoneyValue LineAmount);
+
+public sealed record DeliveryRequest(
+    Guid Id,
+    string DeliveryRequestNumber,
+    Guid SalesOrderId,
+    Guid LegalEntityId,
+    Guid WarehouseId,
+    string Status,
+    DateOnly ShipDate,
+    DateTimeOffset? ConfirmedAt,
+    Guid? StockPostingId,
+    string? StockPostingNumber,
+    Guid? InvoiceId,
+    string? InvoiceNumber,
+    IReadOnlyList<DeliveryRequestLine> Lines,
+    int Version);
+
+public sealed record CustomerInvoiceRequestLine(
+    Guid Id,
+    int LineNumber,
+    Guid SalesOrderLineId,
+    Guid ItemId,
+    QuantityValue Quantity,
+    MoneyValue UnitPrice,
+    MoneyValue LineAmount,
+    string? TaxCode);
+
+public sealed record CustomerInvoiceRequest(
+    Guid Id,
+    Guid SalesOrderId,
+    Guid DeliveryRequestId,
+    Guid CustomerId,
+    Guid LegalEntityId,
+    string Currency,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue TotalAmount,
+    string Status,
+    DateTimeOffset RequestedAt,
+    string? FailureCode,
+    Guid? InvoiceId,
+    string? InvoiceNumber,
+    IReadOnlyList<CustomerInvoiceRequestLine> Lines);
+
+public sealed record SalesReturnLine(
+    Guid Id,
+    int LineNumber,
+    Guid SalesOrderLineId,
+    Guid DeliveryRequestLineId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    string Uom,
+    QuantityValue Quantity,
+    MoneyValue UnitPrice,
+    MoneyValue LineAmount);
+
+public sealed record SalesReturn(
+    Guid Id,
+    string ReturnNumber,
+    Guid SalesOrderId,
+    Guid DeliveryRequestId,
+    Guid CustomerId,
+    Guid LegalEntityId,
+    string Status,
+    string Reason,
+    DateTimeOffset? AuthorizedAt,
+    Guid? StockPostingId,
+    string? StockPostingNumber,
+    IReadOnlyList<SalesReturnLine> Lines,
+    int Version);
+
+public sealed record InspectionCharacteristic(
+    Guid Id,
+    string Code,
+    string Uom,
+    string LowerLimit,
+    string UpperLimit,
+    int Precision);
+
+public sealed record InspectionPlanRevision(
+    Guid Id,
+    Guid InspectionPlanId,
+    int RevisionNumber,
+    string SamplingRule,
+    IReadOnlyList<InspectionCharacteristic> Characteristics,
+    DateTimeOffset? ActivatedAt,
+    DateTimeOffset CreatedAt);
+
+public sealed record InspectionPlan(
+    Guid Id,
+    string PlanNumber,
+    Guid ItemId,
+    Guid LegalEntityId,
+    string SourceType,
+    string Status,
+    Guid CurrentRevisionId,
+    IReadOnlyList<InspectionPlanRevision> Revisions,
+    int Version);
+
+public sealed record InspectionResult(
+    Guid Id,
+    string CharacteristicCode,
+    string? MeasuredValue,
+    string Uom,
+    string? Observation,
+    bool Passed,
+    DateTimeOffset RecordedAt);
+
+public sealed record Inspection(
+    Guid Id,
+    string InspectionNumber,
+    Guid InspectionPlanId,
+    Guid PlanRevisionId,
+    string SourceType,
+    string SourceEventId,
+    Guid? SourceDocumentId,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid? LotId,
+    string Status,
+    Guid? InspectorId,
+    DateTimeOffset? CompletedAt,
+    IReadOnlyList<InspectionResult> Results,
+    int Version);
+
+public sealed record Disposition(
+    Guid Id,
+    Guid NonconformanceId,
+    Guid? InspectionId,
+    string Decision,
+    QuantityValue Quantity,
+    string AppliesToStockStatus,
+    Guid DecidedBy,
+    DateTimeOffset DecidedAt,
+    IReadOnlyList<DocumentRef> MovementReferences);
+
+public sealed record Nonconformance(
+    Guid Id,
+    string NonconformanceNumber,
+    Guid ItemId,
+    Guid LegalEntityId,
+    Guid? InspectionId,
+    Guid? LotId,
+    QuantityValue QuantityAffected,
+    QuantityValue RemainingQuantity,
+    string ReasonCode,
+    DateTimeOffset DetectedAt,
+    string Status,
+    DateTimeOffset? ClosedAt,
+    IReadOnlyList<Disposition> Dispositions,
+    int Version);
+
+public sealed record CorrectiveAction(
+    Guid Id,
+    string ActionNumber,
+    Guid LegalEntityId,
+    Guid OwnerId,
+    DateOnly DueDate,
+    string Status,
+    string? RootCause,
+    string? ActionTaken,
+    string? VerificationNote,
+    IReadOnlyList<Guid> NonconformanceIds,
+    DateTimeOffset? ClosedAt,
+    int Version);
+
+public sealed record ReportEnvelope(
+    Guid TenantId,
+    IReadOnlyList<Guid> LegalEntityIds,
+    string? Currency,
+    DateOnly AsOf,
+    string Source,
+    int RowCount,
+    string Freshness);
+
+public sealed record ReportResult(
+    ReportEnvelope Envelope,
+    System.Text.Json.JsonElement? Rows,
+    System.Text.Json.JsonElement? Lines);
+
+public sealed record LotGenealogyLot(
+    Guid LotId,
+    string Code,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ExpiresAt);
+
+public sealed record LotGenealogyLink(
+    string Direction,
+    int Depth,
+    Guid LotId,
+    string LotCode,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    QuantityValue Quantity,
+    string SourceModule,
+    string SourceType,
+    Guid SourceId,
+    Guid? ProductionOrderId,
+    DateTimeOffset CreatedAt);
+
+public sealed record LotGenealogyResult(
+    ReportEnvelope Envelope,
+    LotGenealogyLot Lot,
+    IReadOnlyList<LotGenealogyLink> Parents,
+    IReadOnlyList<LotGenealogyLink> Children,
+    bool Truncated,
+    int MaxDepthReached);

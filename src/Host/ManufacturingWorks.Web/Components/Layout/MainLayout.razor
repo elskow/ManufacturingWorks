@@ -18,8 +18,20 @@
                 <NavLink class="nav-link" href="/units">Units</NavLink>
                 <NavLink class="nav-link" href="/partners">Partners</NavLink>
                 <NavLink class="nav-link" href="/procurement">Procurement</NavLink>
+                @if (Session.HasPermission("sales.read"))
+                {
+                    <NavLink class="nav-link" href="/sales">Sales</NavLink>
+                }
                 <NavLink class="nav-link" href="/manufacturing">Manufacturing</NavLink>
+                @if (Session.HasPermission("quality.read"))
+                {
+                    <NavLink class="nav-link" href="/quality">Quality</NavLink>
+                }
                 <NavLink class="nav-link" href="/accounting">Accounting</NavLink>
+                @if (Session.HasPermission("reporting.view"))
+                {
+                    <NavLink class="nav-link" href="/reports">Reports</NavLink>
+                }
                 <NavLink class="nav-link" href="/stock">Stock</NavLink>
                 <NavLink class="nav-link" href="/audit">Audit</NavLink>
             </nav>
@@ -37,8 +49,20 @@
                         <NavLink class="nav-link" href="/units" @onclick="CloseMobileNav">Units</NavLink>
                         <NavLink class="nav-link" href="/partners" @onclick="CloseMobileNav">Partners</NavLink>
                         <NavLink class="nav-link" href="/procurement" @onclick="CloseMobileNav">Procurement</NavLink>
+                        @if (Session.HasPermission("sales.read"))
+                        {
+                            <NavLink class="nav-link" href="/sales" @onclick="CloseMobileNav">Sales</NavLink>
+                        }
                         <NavLink class="nav-link" href="/manufacturing" @onclick="CloseMobileNav">Manufacturing</NavLink>
+                        @if (Session.HasPermission("quality.read"))
+                        {
+                            <NavLink class="nav-link" href="/quality" @onclick="CloseMobileNav">Quality</NavLink>
+                        }
                         <NavLink class="nav-link" href="/accounting" @onclick="CloseMobileNav">Accounting</NavLink>
+                        @if (Session.HasPermission("reporting.view"))
+                        {
+                            <NavLink class="nav-link" href="/reports" @onclick="CloseMobileNav">Reports</NavLink>
+                        }
                         <NavLink class="nav-link" href="/stock" @onclick="CloseMobileNav">Stock</NavLink>
                         <NavLink class="nav-link" href="/audit" @onclick="CloseMobileNav">Audit</NavLink>
                     </nav>

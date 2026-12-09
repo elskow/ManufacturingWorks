@@ -1,0 +1,653 @@
+@page "/reports"
+@using System.Globalization
+@using System.Text.Json
+@inject ApiClient Api
+@inject SessionStore Session
+
+<PageTitle>Reports · ManufacturingWorks</PageTitle>
+
+<h1>Reports</h1>
+<p class="muted">Operational and financial reports for the tenant. Every report states its scope and freshness.</p>
+
+@if (_loading)
+{
+    <p role="status" class="muted">Loading reports…</p>
+}
+else
+{
+    <div class="feedback-stack">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_resultProblem" />
+    </div>
+
+    <section class="card">
+        <h2>Report</h2>
+        <div class="filter-row">
+            <div class="field">
+                <label class="label" for="report-picker">Report</label>
+                <select id="report-picker" class="input" @bind="_reportKey" @bind:after="ReportChanged">
+                    @foreach (var report in ReportDefinitions)
+                    {
+                        <option value="@report.Key">@report.Title</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label class="label" for="report-entity">Legal entity</label>
+                <select id="report-entity" class="input" @bind="_entityId" @bind:after="ReportChanged">
+                    <option value="">Choose a legal entity</option>
+                    @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                    {
+                        <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                    }
+                </select>
+            </div>
+
+            @if (SelectedReport.Filter == ReportFilter.Period)
+            {
+                <div class="field">
+                    <label class="label" for="report-from">From</label>
+                    <input id="report-from" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_from" />
+                </div>
+                <div class="field">
+                    <label class="label" for="report-to">To</label>
+                    <input id="report-to" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_to" />
+                </div>
+            }
+            else if (SelectedReport.Filter == ReportFilter.AsOf)
+            {
+                <div class="field">
+                    <label class="label" for="report-asof">As of</label>
+                    <input id="report-asof" class="input" type="text" placeholder="yyyy-MM-dd" @bind="_asOf" />
+                </div>
+            }
+            else if (SelectedReport.Filter == ReportFilter.Lot)
+            {
+                <div class="field">
+                    <label class="label" for="report-lot">Lot identifier</label>
+                    <input id="report-lot" class="input mono" placeholder="GUID" @bind="_lotId" />
+                </div>
+            }
+
+            @if (SelectedReport.Statement)
+            {
+                <div class="field">
+                    <label class="label" for="report-statement">Statement</label>
+                    <select id="report-statement" class="input" @bind="_statement">
+                        <option value="trial-balance">Trial balance</option>
+                        <option value="income-statement">Income statement</option>
+                        <option value="balance-sheet">Balance sheet</option>
+                    </select>
+                </div>
+            }
+
+            <div class="field form-actions">
+                <button type="button" class="btn btn-primary" @onclick="RunReportAsync" disabled="@_busy">
+                    @(_busy ? "Running…" : "Run report")
+                </button>
+            </div>
+        </div>
+
+        <p class="muted small">@SelectedReport.Description</p>
+    </section>
+
+    @if (_envelope is { } envelope)
+    {
+        <section class="card">
+            <div class="card-heading">
+                <h2>@SelectedReport.Title</h2>
+                <span class="badge">@envelope.RowCount rows</span>
+            </div>
+
+            <dl class="detail-grid">
+                <div>
+                    <dt>Tenant</dt>
+                    <dd class="mono">@envelope.TenantId</dd>
+                </div>
+                <div>
+                    <dt>Legal entities</dt>
+                    <dd>@EntityCodes(envelope.LegalEntityIds)</dd>
+                </div>
+                <div>
+                    <dt>Currency</dt>
+                    <dd>@Display.Text(envelope.Currency)</dd>
+                </div>
+                <div>
+                    <dt>As of</dt>
+                    <dd>@envelope.AsOf.ToString("yyyy-MM-dd")</dd>
+                </div>
+                <div>
+                    <dt>Source</dt>
+                    <dd>@envelope.Source</dd>
+                </div>
+                <div>
+                    <dt>Freshness</dt>
+                    <dd>@Display.Label(envelope.Freshness)</dd>
+                </div>
+            </dl>
+
+            @if (_genealogy is { } genealogy)
+            {
+                <h3>@genealogy.Lot.Code · @genealogy.Lot.ItemCode @genealogy.Lot.ItemName</h3>
+                <p class="muted small">
+                    Lot created @Display.Timestamp(genealogy.Lot.CreatedAt) ·
+                    expires @Display.Timestamp(genealogy.Lot.ExpiresAt) ·
+                    max depth reached @genealogy.MaxDepthReached
+                    @if (genealogy.Truncated)
+                    {
+                        <span class="badge badge-warn">Truncated</span>
+                    }
+                </p>
+
+                <h4>Parents</h4>
+                @if (genealogy.Parents.Count == 0)
+                {
+                    <p class="muted">No parent lot is recorded.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Depth</th>
+                                    <th scope="col">Lot</th>
+                                    <th scope="col">Item</th>
+                                    <th scope="col">Quantity</th>
+                                    <th scope="col">Source</th>
+                                    <th scope="col">Production order</th>
+                                    <th scope="col">Created</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var link in genealogy.Parents)
+                                {
+                                    <tr @key="link.LotId">
+                                        <td>@link.Depth</td>
+                                        <td class="mono">@link.LotCode</td>
+                                        <td>@link.ItemCode · @link.ItemName</td>
+                                        <td>@Display.Quantity(link.Quantity)</td>
+                                        <td>@Display.Label(link.SourceType)</td>
+                                        <td class="mono">@ShortId(link.ProductionOrderId)</td>
+                                        <td>@Display.Timestamp(link.CreatedAt)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                <h4>Children</h4>
+                @if (genealogy.Children.Count == 0)
+                {
+                    <p class="muted">No child lot is recorded.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Depth</th>
+                                    <th scope="col">Lot</th>
+                                    <th scope="col">Item</th>
+                                    <th scope="col">Quantity</th>
+                                    <th scope="col">Source</th>
+                                    <th scope="col">Production order</th>
+                                    <th scope="col">Created</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var link in genealogy.Children)
+                                {
+                                    <tr @key="link.LotId">
+                                        <td>@link.Depth</td>
+                                        <td class="mono">@link.LotCode</td>
+                                        <td>@link.ItemCode · @link.ItemName</td>
+                                        <td>@Display.Quantity(link.Quantity)</td>
+                                        <td>@Display.Label(link.SourceType)</td>
+                                        <td class="mono">@ShortId(link.ProductionOrderId)</td>
+                                        <td>@Display.Timestamp(link.CreatedAt)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+            else if (_rows.Count == 0)
+            {
+                <p class="muted">The report returned no row for this scope.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                @foreach (var column in _columns)
+                                {
+                                    <th scope="col">@column.Header</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in _rows)
+                            {
+                                <tr>
+                                    @foreach (var column in _columns)
+                                    {
+                                        <td>@Cell(row, column.Path)</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+}
+
+@code {
+    private enum ReportFilter
+    {
+        None,
+        AsOf,
+        Period,
+        Lot,
+    }
+
+    private sealed record ReportDefinition(
+        string Key,
+        string Title,
+        string Description,
+        ReportFilter Filter,
+        bool SingleEntity,
+        bool Statement = false);
+
+    private sealed record ReportColumn(string Header, string Path);
+
+    private static readonly ReportDefinition[] ReportDefinitions =
+    [
+        new("inventory-balances", "Inventory balances", "On-hand quantity, unit cost, and value per stock key for one legal entity.", ReportFilter.AsOf, true),
+        new("inventory-movements", "Inventory movements", "Posted stock movements and running balance over a date range for one legal entity.", ReportFilter.Period, true),
+        new("stock-aging", "Stock aging and valuation", "Stock buckets by days since last receipt with valuation reconciliation.", ReportFilter.AsOf, true),
+        new("procurement-spend", "Procurement spend", "Ordered and received value per supplier over a date range.", ReportFilter.Period, false),
+        new("supplier-performance", "Supplier performance", "Receipt timeliness per supplier over a date range.", ReportFilter.Period, false),
+        new("sales-fulfillment", "Sales fulfillment", "Ordered, reserved, delivered, and invoiced quantity per sales order line.", ReportFilter.Period, false),
+        new("outstanding-invoices", "Outstanding invoices", "Open customer invoice amount and days overdue as of a date.", ReportFilter.AsOf, false),
+        new("production-output", "Production output", "Planned, received, and scrapped quantity per production order.", ReportFilter.Period, false),
+        new("production-variance", "Production variance", "Planned versus consumed material and reported output per production order.", ReportFilter.Period, false),
+        new("group-summary", "Group summary", "Inventory value and open document counts per legal entity.", ReportFilter.None, false),
+        new("lot-genealogy", "Lot genealogy", "Parent and child lots traced through production and goods flows.", ReportFilter.Lot, true),
+        new("financial-statements", "Financial statements", "Trial balance, income statement, or balance sheet derived from posted entries.", ReportFilter.Period, true, true),
+    ];
+
+    private static readonly ReportColumn[] LotColumns =
+    [
+        new("Depth", "depth"),
+        new("Lot", "lotCode"),
+        new("Item", "itemCode"),
+        new("Quantity", "quantity"),
+        new("Source", "sourceType"),
+        new("Created", "createdAt"),
+    ];
+
+    private bool _loading = true;
+    private bool _busy;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _resultProblem;
+
+    private List<LegalEntity> _entities = [];
+    private string _reportKey = "inventory-balances";
+    private Guid? _entityId;
+    private string _from = new DateOnly(DateTime.UtcNow.Year, 1, 1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _to = Today();
+    private string _asOf = Today();
+    private string _lotId = "";
+    private string _statement = "trial-balance";
+
+    private ReportEnvelope? _envelope;
+    private List<JsonElement> _rows = [];
+    private List<ReportColumn> _columns = [];
+    private LotGenealogyResult? _genealogy;
+
+    private ReportDefinition SelectedReport =>
+        ReportDefinitions.First(x => x.Key == _reportKey);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            return;
+        }
+
+        var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
+
+        if (!entities.Ok || entities.Value is null)
+        {
+            _pageProblem = entities.Problem;
+            _loading = false;
+            return;
+        }
+
+        _entities = entities.Value;
+        _entityId = _entities.FirstOrDefault(x => x.Status == "active")?.Id;
+
+        if (_entityId is not null)
+        {
+            await RunReportAsync();
+        }
+
+        _loading = false;
+    }
+
+    private Task ReportChanged()
+    {
+        _resultProblem = null;
+        _envelope = null;
+        _rows = [];
+        _columns = [];
+        _genealogy = null;
+        return Task.CompletedTask;
+    }
+
+    private async Task RunReportAsync()
+    {
+        _resultProblem = null;
+        _envelope = null;
+        _rows = [];
+        _columns = [];
+        _genealogy = null;
+
+        if (_entityId is not { } entityId)
+        {
+            _resultProblem = Missing("legalEntityId", "Choose a legal entity.");
+            return;
+        }
+
+        var report = SelectedReport;
+        var query = new List<string>();
+
+        if (report.SingleEntity)
+        {
+            query.Add($"legalEntityId={entityId}");
+        }
+        else
+        {
+            query.Add($"legalEntityIds={entityId}");
+        }
+
+        switch (report.Filter)
+        {
+            case ReportFilter.Period:
+                if (!TryDate(_from, out _) || !TryDate(_to, out _))
+                {
+                    _resultProblem = Missing("from", "Enter the date range as yyyy-MM-dd.");
+                    return;
+                }
+
+                query.Add($"from={_from.Trim()}");
+                query.Add($"to={_to.Trim()}");
+                break;
+            case ReportFilter.AsOf:
+                if (!TryDate(_asOf, out _))
+                {
+                    _resultProblem = Missing("asOf", "Enter the as-of date as yyyy-MM-dd.");
+                    return;
+                }
+
+                query.Add($"asOf={_asOf.Trim()}");
+                break;
+            case ReportFilter.Lot:
+                if (!Guid.TryParse(_lotId.Trim(), out var lotId) || lotId == Guid.Empty)
+                {
+                    _resultProblem = Missing("lotId", "Enter the lot identifier as a GUID.");
+                    return;
+                }
+
+                query.Add($"lotId={lotId}");
+                break;
+        }
+
+        var path = report.Statement
+            ? $"reports/financial-statements/{_statement}?{string.Join("&", query)}"
+            : $"reports/{report.Key}?{string.Join("&", query)}";
+
+        _busy = true;
+
+        if (report.Key == "lot-genealogy")
+        {
+            var result = await Api.GetAsync<LotGenealogyResult>(path);
+            _busy = false;
+
+            if (!result.Ok || result.Value is null)
+            {
+                _resultProblem = result.Problem;
+                return;
+            }
+
+            _genealogy = result.Value;
+            _envelope = result.Value.Envelope;
+            _columns = LotColumns.ToList();
+            return;
+        }
+
+        var response = await Api.GetAsync<ReportResult>(path);
+        _busy = false;
+
+        if (!response.Ok || response.Value is null)
+        {
+            _resultProblem = response.Problem;
+            return;
+        }
+
+        _envelope = response.Value.Envelope;
+
+        var element = report.Statement ? response.Value.Lines : response.Value.Rows;
+
+        if (element is { } rows && rows.ValueKind == JsonValueKind.Array)
+        {
+            _rows = rows.EnumerateArray().ToList();
+        }
+
+        _columns = ColumnsFor(report.Key);
+    }
+
+    private static List<ReportColumn> ColumnsFor(string key) => key switch
+    {
+        "inventory-balances" =>
+        [
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Warehouse", "warehouseCode"),
+            new("Location", "storageLocationCode"),
+            new("Lot", "lotCode"),
+            new("Status", "stockStatus"),
+            new("On hand", "onHand"),
+            new("Unit cost", "unitCost"),
+            new("Value", "value"),
+        ],
+        "inventory-movements" =>
+        [
+            new("Posted", "postedAt"),
+            new("Movement", "movementType"),
+            new("Item", "itemCode"),
+            new("Warehouse", "warehouseCode"),
+            new("Location", "storageLocationCode"),
+            new("Lot", "lotCode"),
+            new("Quantity", "quantity"),
+            new("Running balance", "runningBalance"),
+            new("Document", "documentNumber"),
+        ],
+        "stock-aging" =>
+        [
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Warehouse", "warehouseCode"),
+            new("Status", "stockStatus"),
+            new("Quantity", "quantity"),
+            new("Value", "value"),
+            new("Last receipt", "lastReceiptDate"),
+            new("Days", "daysSinceReceipt"),
+            new("Bucket", "bucket"),
+        ],
+        "procurement-spend" =>
+        [
+            new("Supplier", "supplierCode"),
+            new("Name", "supplierName"),
+            new("Ordered", "orderedValue"),
+            new("Received", "receivedValue"),
+        ],
+        "supplier-performance" =>
+        [
+            new("Supplier", "supplierCode"),
+            new("Name", "supplierName"),
+            new("Receipts", "receiptCount"),
+            new("On time", "onTimeCount"),
+            new("On-time %", "onTimePercentage"),
+            new("Avg days late", "averageDaysLate"),
+            new("Reason", "reason"),
+        ],
+        "sales-fulfillment" =>
+        [
+            new("Order", "salesOrderNumber"),
+            new("Line", "lineNumber"),
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Status", "status"),
+            new("Ordered", "ordered"),
+            new("Reserved", "reserved"),
+            new("Delivered", "delivered"),
+            new("Invoiced", "invoiced"),
+            new("Lead time", "leadTimeDays"),
+        ],
+        "outstanding-invoices" =>
+        [
+            new("Invoice", "documentNumber"),
+            new("Customer", "customerCode"),
+            new("Name", "customerName"),
+            new("Invoice date", "invoiceDate"),
+            new("Due date", "dueDate"),
+            new("Days overdue", "daysOverdue"),
+            new("Gross", "grossAmount"),
+            new("Open", "openAmount"),
+        ],
+        "production-output" =>
+        [
+            new("Order", "orderNumber"),
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Status", "status"),
+            new("Planned", "plannedQuantity"),
+            new("Output", "outputQuantity"),
+            new("Scrap", "scrapQuantity"),
+            new("Yield %", "yieldPercentage"),
+            new("Planned finish", "plannedFinish"),
+        ],
+        "production-variance" =>
+        [
+            new("Order", "orderNumber"),
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Status", "status"),
+            new("Planned material", "plannedMaterialQuantity"),
+            new("Consumed", "consumedMaterialQuantity"),
+            new("Material variance", "materialVariance"),
+            new("Planned output", "plannedOutputQuantity"),
+            new("Reported output", "reportedOutputQuantity"),
+            new("Output variance", "outputVariance"),
+            new("Scrap", "scrapQuantity"),
+        ],
+        "group-summary" =>
+        [
+            new("Legal entity", "legalEntityCode"),
+            new("Name", "legalEntityName"),
+            new("Active items", "activeItemCount"),
+            new("Open PO", "openPurchaseOrderCount"),
+            new("Open SO", "openSalesOrderCount"),
+            new("Production in progress", "productionOrdersInProgress"),
+            new("Inventory value", "inventoryValue"),
+        ],
+        "financial-statements" =>
+        [
+            new("Account", "accountCode"),
+            new("Name", "accountName"),
+            new("Type", "accountType"),
+            new("Normal balance", "normalBalance"),
+            new("Debit", "debit"),
+            new("Credit", "credit"),
+            new("Amount", "amount"),
+            new("Excluded", "excluded"),
+            new("Exclusion reason", "exclusionReason"),
+        ],
+        _ =>
+        [
+            new("Value", ""),
+        ],
+    };
+
+    private static string Cell(JsonElement row, string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return Raw(row);
+        }
+
+        var current = row;
+
+        foreach (var part in path.Split('.'))
+        {
+            if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(part, out current))
+            {
+                return "";
+            }
+        }
+
+        return Raw(current);
+    }
+
+    private static string Raw(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString() ?? "",
+        JsonValueKind.Number => value.GetRawText(),
+        JsonValueKind.True => "yes",
+        JsonValueKind.False => "no",
+        JsonValueKind.Null => "",
+        JsonValueKind.Object => Nested(value),
+        JsonValueKind.Array => string.Join(", ", value.EnumerateArray().Select(Raw)),
+        _ => value.GetRawText(),
+    };
+
+    private static string Nested(JsonElement value)
+    {
+        if (value.TryGetProperty("value", out var quantity) && value.TryGetProperty("uom", out var uom))
+        {
+            return $"{Raw(quantity)} {uom.GetString()}";
+        }
+
+        if (value.TryGetProperty("amount", out var amount) && value.TryGetProperty("currency", out var currency))
+        {
+            return $"{Raw(amount)} {currency.GetString()}";
+        }
+
+        return string.Join(" · ", value.EnumerateObject().Select(property => $"{property.Name}: {Raw(property.Value)}"));
+    }
+
+    private string EntityCodes(IReadOnlyList<Guid> legalEntityIds) =>
+        string.Join(", ", legalEntityIds.Select(id =>
+            _entities.FirstOrDefault(x => x.Id == id) is { } entity ? entity.Code : id.ToString()[..8]));
+
+    private static string ShortId(Guid? id) =>
+        id is null ? "None" : id.Value.ToString()[..8];
+
+    private static string Today() =>
+        DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static bool TryDate(string raw, out DateOnly value) =>
+        DateOnly.TryParse(raw.Trim(), CultureInfo.InvariantCulture, out value);
+
+    private static ApiProblem Missing(string field, string detail) =>
+        new("WEB_VALIDATION_FAILED", detail, 0, new Dictionary<string, string> { [field] = detail });
+}

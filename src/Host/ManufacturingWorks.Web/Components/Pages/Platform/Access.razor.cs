@@ -1,0 +1,574 @@
+using System.Net.Http;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.Virtualization;
+using Microsoft.JSInterop;
+using ManufacturingWorks.Web;
+using ManufacturingWorks.Web.Components;
+using ManufacturingWorks.Web.Components.Layout;
+using ManufacturingWorks.Web.Components.Shared;
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.Platform;
+
+public partial class Access
+{
+    private static readonly string[] ModuleOrder =
+    [
+        "platform",
+        "masterdata",
+        "inventory",
+        "procurement",
+        "manufacturing",
+        "accounting",
+        "quality",
+        "sales",
+        "reporting",
+    ];
+
+    private static readonly IReadOnlyDictionary<string, string> PermissionLabels =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["platform.tenant.provision"] = "Provision tenants",
+            ["platform.tenant.read"] = "View tenant details",
+            ["platform.audit.read"] = "View audit log",
+            ["platform.approval.configure"] = "Configure approvals",
+            ["platform.integration.manage"] = "Manage integrations",
+            ["platform.role.assign"] = "Assign roles",
+            ["platform.series.manage"] = "Manage number series",
+            ["platform.settings.manage"] = "Manage tenant settings",
+            ["platform.structure.manage"] = "Manage organization structure",
+            ["platform.user.manage"] = "Manage users and access",
+            ["masterdata.category.manage"] = "Manage item categories",
+            ["masterdata.item.manage"] = "Manage items",
+            ["masterdata.item.read"] = "View items",
+            ["masterdata.uom.manage"] = "Manage units of measure",
+            ["masterdata.partner.manage"] = "Manage business partners",
+            ["masterdata.partner.read"] = "View business partners",
+            ["masterdata.payment-term.manage"] = "Manage payment terms",
+            ["inventory.adjust.approve"] = "Approve stock adjustments",
+            ["inventory.adjust.manage"] = "Manage stock adjustments",
+            ["inventory.reservation.manage"] = "Manage stock reservations",
+            ["inventory.stock.post"] = "Post stock movements",
+            ["inventory.stock.read"] = "View stock",
+            ["inventory.transfer.manage"] = "Manage stock transfers",
+            ["procurement.order.approve"] = "Approve purchase orders",
+            ["procurement.order.manage"] = "Manage purchase orders",
+            ["procurement.read"] = "View purchasing",
+            ["procurement.receipt.post"] = "Post goods receipts",
+            ["procurement.requisition.manage"] = "Manage purchase requisitions",
+            ["procurement.return.manage"] = "Manage purchase returns",
+            ["manufacturing.definition.manage"] = "Manage production definitions",
+            ["manufacturing.order.approve"] = "Approve production orders",
+            ["manufacturing.order.manage"] = "Manage production orders",
+            ["manufacturing.read"] = "View manufacturing",
+            ["accounting.account.manage"] = "Manage chart of accounts",
+            ["accounting.journal.manage"] = "Manage journals",
+            ["accounting.journal.post"] = "Post journals",
+            ["accounting.ledger.post"] = "Post to ledger",
+            ["accounting.invoice.match.override"] = "Override invoice matching",
+            ["accounting.read"] = "View accounting",
+            ["accounting.subledger.manage"] = "Manage subledgers",
+            ["quality.inspect"] = "Perform quality inspections",
+            ["quality.plan.manage"] = "Manage quality plans",
+            ["quality.read"] = "View quality",
+            ["sales.delivery.manage"] = "Manage deliveries",
+            ["sales.order.approve"] = "Approve sales orders",
+            ["sales.order.manage"] = "Manage sales orders",
+            ["sales.read"] = "View sales",
+            ["sales.return.manage"] = "Manage sales returns",
+            ["reporting.view"] = "View reports",
+        };
+
+    private bool _loading = true;
+    private bool _busy;
+    private bool _linkCopied;
+    private bool _focusCreated;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private ApiProblem? _inviteProblem;
+    private ApiProblem? _inviteSummary;
+    private string? _success;
+
+    private List<Membership> _memberships = [];
+    private List<Invitation> _invitations = [];
+    private List<Role> _roles = [];
+    private InvitationCreated? _created;
+    private ElementReference _createdPanel;
+
+    private string _email = "";
+    private string _roleCode = "viewer";
+    private string _memberSearch = "";
+
+    private bool _canManage => Session.HasPermission("platform.user.manage");
+
+    private IEnumerable<Role> TenantRoles =>
+        _roles
+            .Where(role => !string.Equals(role.Code, "platform-operator", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(role => role.Name, StringComparer.Ordinal);
+
+    private IEnumerable<Role> InviteRoles =>
+        TenantRoles
+            .OrderBy(role => role.Permissions.Count)
+            .ThenBy(role => role.Name, StringComparer.Ordinal);
+
+    private Role? SelectedInviteRole =>
+        TenantRoles.FirstOrDefault(role => string.Equals(role.Code, _roleCode, StringComparison.OrdinalIgnoreCase));
+
+    private string DefaultRoleCode =>
+        TenantRoles.Any(role => string.Equals(role.Code, "viewer", StringComparison.OrdinalIgnoreCase))
+            ? "viewer"
+            : InviteRoles.FirstOrDefault()?.Code ?? "";
+
+    private IReadOnlyList<DistributionBar.Segment> MembershipStatuses =>
+        _memberships
+            .GroupBy(membership => membership.Status)
+            .OrderByDescending(group => group.Count())
+            .Select(group => new DistributionBar.Segment(Display.Label(group.Key), group.Count(), ToneForStatus(group.Key)))
+            .ToArray();
+
+    private IReadOnlyList<Membership> FilteredMemberships
+    {
+        get
+        {
+            var term = _memberSearch.Trim();
+            if (term.Length == 0)
+            {
+                return _memberships;
+            }
+
+            return _memberships
+                .Where(membership =>
+                    membership.Email.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || membership.Roles.Any(roleCode =>
+                        RoleName(roleCode).Contains(term, StringComparison.OrdinalIgnoreCase)
+                        || roleCode.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+        }
+    }
+
+    private string? InviteEmailError => InviteFieldError("email");
+
+    private string? InviteRoleError => InviteFieldError("roleCode") ?? InviteFieldError("role");
+
+    private string? InviteEmailInvalid => InviteEmailError is null ? null : "true";
+
+    private string? InviteRoleInvalid => InviteRoleError is null ? null : "true";
+
+    private string? InviteEmailDescribedBy => InviteEmailError is null ? null : "invite-email-error";
+
+    private string? InviteRoleDescribedBy
+    {
+        get
+        {
+            if (InviteRoleError is not null && SelectedInviteRole is not null)
+            {
+                return "invite-role-error invite-role-hint";
+            }
+
+            if (InviteRoleError is not null)
+            {
+                return "invite-role-error";
+            }
+
+            return SelectedInviteRole is not null ? "invite-role-hint" : null;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated || !_canManage)
+        {
+            _loading = false;
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusCreated)
+        {
+            _focusCreated = false;
+            await JS.InvokeVoidAsync("mwShell.focusPanel", _createdPanel);
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var memberships = await Api.GetAllAsync<Membership>("memberships");
+        var invitations = await Api.GetAllAsync<Invitation>("user-invitations");
+        var roles = await Api.GetAsync<RoleCatalog>("roles");
+
+        if (!memberships.Ok || memberships.Value is null)
+        {
+            _pageProblem = memberships.Problem;
+            _loading = false;
+            return;
+        }
+
+        if (!invitations.Ok || invitations.Value is null)
+        {
+            _pageProblem = invitations.Problem;
+            _loading = false;
+            return;
+        }
+
+        if (!roles.Ok || roles.Value is null)
+        {
+            _pageProblem = roles.Problem;
+            _loading = false;
+            return;
+        }
+
+        _memberships = memberships.Value.OrderBy(x => x.Email, StringComparer.Ordinal).ToList();
+        _invitations = invitations.Value.OrderByDescending(x => x.IssuedAt).ToList();
+        _roles = roles.Value.Items.ToList();
+
+        if (!TenantRoles.Any(role => string.Equals(role.Code, _roleCode, StringComparison.OrdinalIgnoreCase)))
+        {
+            _roleCode = DefaultRoleCode;
+        }
+
+        _loading = false;
+    }
+
+    private async Task InviteAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+        SetInviteProblem(null);
+
+        var email = _email.Trim();
+
+        if (email.Length == 0)
+        {
+            SetInviteProblem(Missing("email", "Enter the email address to invite."));
+            return;
+        }
+
+        if (!TenantRoles.Any(role => string.Equals(role.Code, _roleCode, StringComparison.OrdinalIgnoreCase)))
+        {
+            SetInviteProblem(Missing("roleCode", "Choose a role for the invitation."));
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<InvitationCreated>(
+            "user-invitations",
+            new { email, roleCode = _roleCode });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            SetInviteProblem(result.Problem ?? new ApiProblem("INVITATION_FAILED", "The invitation could not be created. Try again.", result.Status, new Dictionary<string, string>()));
+            return;
+        }
+
+        _created = result.Value;
+        _linkCopied = false;
+        _email = "";
+        _roleCode = DefaultRoleCode;
+        _focusCreated = true;
+        SetInviteProblem(null);
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "invite-user");
+        await ReloadAsync();
+    }
+
+    private async Task RevokeAsync(Invitation invitation)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.DeleteAsync($"user-invitations/{invitation.Id}");
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Invitation for {invitation.Email} revoked.";
+        await ReloadAsync();
+    }
+
+    private async Task SuspendAsync(Membership membership)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<Membership>(
+            $"memberships/{membership.Id}/suspend",
+            new { reasonCode = "web_access_review" });
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Membership for {membership.Email} suspended.";
+        await ReloadAsync();
+    }
+
+    private async Task ReactivateAsync(Membership membership)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<Membership>($"memberships/{membership.Id}/reactivate");
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Membership for {membership.Email} reactivated.";
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        var memberships = await Api.GetAllAsync<Membership>("memberships");
+        var invitations = await Api.GetAllAsync<Invitation>("user-invitations");
+
+        if (memberships.Ok && memberships.Value is not null)
+        {
+            _memberships = memberships.Value.OrderBy(x => x.Email, StringComparer.Ordinal).ToList();
+        }
+
+        if (invitations.Ok && invitations.Value is not null)
+        {
+            _invitations = invitations.Value.OrderByDescending(x => x.IssuedAt).ToList();
+        }
+    }
+
+    private async Task CopyInvitationLinkAsync()
+    {
+        if (_created is null)
+        {
+            return;
+        }
+
+        if (!await JS.InvokeAsync<bool>("mwShell.copyText", InvitationLink(_created)))
+        {
+            return;
+        }
+
+        _linkCopied = true;
+        StateHasChanged();
+        await Task.Delay(1600);
+        _linkCopied = false;
+        StateHasChanged();
+    }
+
+    private void DismissCreated()
+    {
+        _created = null;
+        _linkCopied = false;
+    }
+
+    private void ClearMemberSearch()
+    {
+        _memberSearch = "";
+    }
+
+    private string InvitationLink(InvitationCreated invitation) =>
+        Nav.ToAbsoluteUri($"accept-invitation?invitationId={invitation.Id}&token={Uri.EscapeDataString(invitation.Token)}").AbsoluteUri;
+
+    private bool IsSelf(Membership membership) =>
+        !string.IsNullOrWhiteSpace(Session.Email)
+        && string.Equals(membership.Email, Session.Email, StringComparison.OrdinalIgnoreCase);
+
+    private string RoleName(string roleCode) =>
+        _roles.FirstOrDefault(role => string.Equals(role.Code, roleCode, StringComparison.OrdinalIgnoreCase))?.Name
+        ?? Display.Label(roleCode);
+
+    private string RoleNames(IEnumerable<string> roleCodes)
+    {
+        var names = roleCodes
+            .Select(RoleName)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        return names.Length == 0 ? "None" : string.Join(", ", names);
+    }
+
+    private int RoleMemberCount(string roleCode) =>
+        _memberships.Count(membership => membership.Roles.Any(role => string.Equals(role, roleCode, StringComparison.OrdinalIgnoreCase)));
+
+    private static string InvitationStatus(Invitation invitation) =>
+        invitation.Status == "pending" && invitation.ExpiresAt <= DateTimeOffset.UtcNow ? "expired" : invitation.Status;
+
+    private static string RoleSummary(Role role)
+    {
+        if (role.Permissions.Count == 0)
+        {
+            return "No permissions assigned.";
+        }
+
+        var groups = PermissionGroups(role);
+        var permissions = role.Permissions.Count == 1 ? "1 permission" : $"{role.Permissions.Count} permissions";
+        var areas = groups.Count == 1 ? "1 area" : $"{groups.Count} areas";
+        return $"Tenant-wide access with {permissions} across {areas}.";
+    }
+
+    private static string InviteRoleHint(Role role)
+    {
+        var groups = PermissionGroups(role);
+
+        if (role.Permissions.Count == 0)
+        {
+            return "Grants tenant-wide access with no permissions.";
+        }
+
+        var permissions = role.Permissions.Count == 1 ? "1 permission" : $"{role.Permissions.Count} permissions";
+        var areas = groups.Count == 1 ? "1 area" : $"{groups.Count} areas";
+        return $"Grants tenant-wide access with {permissions} across {areas}: {string.Join(", ", groups.Select(group => group.Label))}.";
+    }
+
+    private static IReadOnlyList<PermissionGroup> PermissionGroups(Role role) =>
+        role.Permissions
+            .GroupBy(permission => permission.Split('.')[0], StringComparer.OrdinalIgnoreCase)
+            .OrderBy(group => ModuleRank(group.Key))
+            .ThenBy(group => ModuleLabel(group.Key), StringComparer.Ordinal)
+            .Select(group => new PermissionGroup(ModuleLabel(group.Key), group.Count()))
+            .ToArray();
+
+    private static int ModuleRank(string module)
+    {
+        var index = Array.FindIndex(ModuleOrder, candidate => string.Equals(candidate, module, StringComparison.OrdinalIgnoreCase));
+        return index < 0 ? ModuleOrder.Length : index;
+    }
+
+    private static string ModuleLabel(string module) => module.ToLowerInvariant() switch
+    {
+        "platform" => "Platform",
+        "masterdata" => "Master data",
+        "inventory" => "Inventory",
+        "procurement" => "Purchasing",
+        "manufacturing" => "Manufacturing",
+        "accounting" => "Accounting",
+        "quality" => "Quality",
+        "sales" => "Sales",
+        "reporting" => "Reporting",
+        _ => Display.Label(module)
+    };
+
+    private static string PermissionLabel(string permission)
+    {
+        if (PermissionLabels.TryGetValue(permission, out var label))
+        {
+            return label;
+        }
+
+        var parts = permission.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2)
+        {
+            return Display.Label(permission);
+        }
+
+        var verb = parts[^1].ToLowerInvariant() switch
+        {
+            "read" or "view" => "View",
+            "manage" => "Manage",
+            "approve" => "Approve",
+            "post" => "Post",
+            "configure" => "Configure",
+            "assign" => "Assign",
+            "inspect" => "Inspect",
+            "provision" => "Provision",
+            "override" => "Override",
+            _ => Display.Label(parts[^1])
+        };
+        var subject = string.Join(' ', parts[..^1].Select(part => Display.Label(part).ToLowerInvariant()));
+        return $"{verb} {subject}";
+    }
+
+    private void SetInviteProblem(ApiProblem? problem)
+    {
+        _inviteProblem = problem;
+
+        if (problem is null)
+        {
+            _inviteSummary = null;
+            return;
+        }
+
+        var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in problem.Fields)
+        {
+            if (IsInlineInviteField(field.Key))
+            {
+                continue;
+            }
+
+            fields[InviteFieldLabel(field.Key)] = field.Value;
+        }
+
+        _inviteSummary = new ApiProblem(problem.Code, problem.Detail, problem.Status, fields);
+    }
+
+    private string? InviteFieldError(string field)
+    {
+        if (_inviteProblem is null)
+        {
+            return null;
+        }
+
+        foreach (var entry in _inviteProblem.Fields)
+        {
+            if (string.Equals(entry.Key, field, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(entry.Value))
+            {
+                return entry.Value;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsInlineInviteField(string field) =>
+        string.Equals(field, "email", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(field, "roleCode", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(field, "role", StringComparison.OrdinalIgnoreCase);
+
+    private static string InviteFieldLabel(string field) => field.ToLowerInvariant() switch
+    {
+        "email" => "Email",
+        "rolecode" or "role" => "Role",
+        "scopetype" or "scopeid" => "Scope",
+        "tenantid" => "Tenant",
+        _ => Display.Label(field.Replace('.', '_').Replace('-', '_'))
+    };
+
+    private static string ToneForStatus(string status) => status switch
+    {
+        "active" => "ok",
+        "invited" => "warn",
+        "suspended" => "danger",
+        _ => "muted"
+    };
+
+    private static ApiProblem Missing(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = detail });
+
+    private sealed record PermissionGroup(string Label, int Count);
+}

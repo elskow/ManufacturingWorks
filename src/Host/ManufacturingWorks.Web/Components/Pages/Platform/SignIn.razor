@@ -1,0 +1,73 @@
+@page "/sign-in"
+@layout EmptyLayout
+@attribute [AllowAnonymous]
+
+<PageTitle>Sign in · ManufacturingWorks</PageTitle>
+
+<div class="grid min-h-dvh grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] bg-page max-[900px]:grid-cols-1">
+    <aside class="flex flex-col justify-between gap-8 bg-[#1d2d3e] p-12 text-white max-[900px]:hidden">
+        <div class="flex items-center gap-2 text-sm font-semibold">
+            <span class="grid size-10 shrink-0 place-items-center rounded-control bg-white">
+                <img src="brand/emblem.png" alt="" width="28" height="24" class="h-7 w-auto" />
+            </span>
+            <span>ManufacturingWorks</span>
+        </div>
+        <div>
+            <p class="mb-4 text-[2.5rem] font-semibold leading-[1.15] text-white">Manufacturing, end to end.</p>
+            <p class="m-0 max-w-[34ch] text-[0.9375rem] leading-normal text-white/78">One workspace for the materials,
+                documents, and money of every legal entity you
+                operate.</p>
+            </div>
+        </aside>
+        <div class="grid place-items-center p-8 max-[900px]:p-4">
+            <div class="w-[min(26rem,100%)] rounded-panel border border-line bg-surface p-8 max-sm:p-3">
+                <h1 class="text-2xl">Sign in</h1>
+                <p class="text-muted">Use your workspace account. The tenant identifier is optional when the account belongs
+                    to
+                    one tenant.</p>
+
+                    <ProblemAlert Problem="@_problem" />
+
+                    @if (!string.IsNullOrWhiteSpace(Notice))
+                    {
+                        <p class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]"
+                           role="status">@Notice</p>
+                    }
+
+                    <form class="mt-5 flex flex-col gap-4" method="post" action="/auth/sign-in">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="email">Email</label>
+                            <input id="email" name="email" class="min-h-10" type="email" value="@Email" autocomplete="username"
+                                   placeholder="you@company.com" required autofocus />
+                        </div>
+
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="password">Password</label>
+                            <input id="password" name="password" class="min-h-10" type="password" value=""
+                                   autocomplete="current-password" placeholder="Password" required />
+                        </div>
+
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="tenant">Tenant identifier</label>
+                            <input id="tenant" name="tenant" class="min-h-10" value="@Tenant"
+                                   placeholder="00000000-0000-0000-0000-000000000000" />
+                        </div>
+
+                        <label
+                            class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent"
+                            for="scope">
+                            <input id="scope" name="scope" type="checkbox" value="platform" checked="@_platformScope"
+                                   @onchange="e => OnPlatformScopeChanged(e.Value is true)" />
+                            <span>Sign in as platform operator (no tenant)</span>
+                        </label>
+
+                        <button
+                        class="inline-flex items-center justify-center gap-1.5 min-h-10 w-full rounded-control border border-transparent bg-accent px-5 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11"
+                        type="submit">Sign in</button>
+                    </form>
+                </div>
+            </div>
+        </div>

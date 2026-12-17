@@ -1,0 +1,980 @@
+using System.Net.Http;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.Virtualization;
+using Microsoft.JSInterop;
+using ManufacturingWorks.Web;
+using ManufacturingWorks.Web.Components;
+using ManufacturingWorks.Web.Components.Layout;
+using ManufacturingWorks.Web.Components.Shared;
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.Platform;
+
+public partial class Structure
+{
+    [Parameter] public string? Section { get; set; }
+
+    private static readonly string[] KnownSections =
+    [
+        "entities", "facilities", "warehouses", "locations",
+    ];
+
+    private string? CurrentSection => Section is null
+        ? null
+        : KnownSections.FirstOrDefault(x => string.Equals(x, Section, StringComparison.OrdinalIgnoreCase));
+
+    private bool IsSection(string name) => CurrentSection == name;
+
+    private string Subtitle => CurrentSection switch
+    {
+        "entities" => "Companies that scope accounting, tax identity, and base currency.",
+        "facilities" => "Plants and operational sites belonging to a legal entity.",
+        "warehouses" => "Stocking points, their facilities, and default location policies.",
+        "locations" => "Bins, staging, and receiving areas across every warehouse.",
+        _ => "Set up the legal entities, facilities, warehouses, and storage locations that scope every operational document.",
+    };
+
+    private bool _loading = true;
+    private bool _busy;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
+
+    private string _entityFilter = "";
+    private string _facilityFilter = "";
+    private string _warehouseFilter = "";
+    private string _locationFilter = "";
+
+    private List<Organization> _organizations = [];
+    private List<LegalEntity> _entities = [];
+    private List<Facility> _facilities = [];
+    private List<Warehouse> _warehouses = [];
+    private Dictionary<Guid, List<StorageLocation>> _locationsByWarehouse = [];
+    private int _locationTotal;
+
+    private Guid? _newEntityOrganizationId;
+    private string _newEntityCode = "";
+    private string _newEntityName = "";
+    private string _newEntityCountry = "";
+    private string _newEntityTimeZone = "";
+    private string _newEntityCurrency = "";
+    private ApiProblem? _entityFormProblem;
+
+    private Guid? _newFacilityEntityId;
+    private string _newFacilityCode = "";
+    private string _newFacilityName = "";
+    private string _newFacilityLine1 = "";
+    private string _newFacilityLine2 = "";
+    private string _newFacilityCity = "";
+    private string _newFacilityPostalCode = "";
+    private string _newFacilityCountry = "";
+    private ApiProblem? _facilityFormProblem;
+
+    private Guid? _newWarehouseFacilityId;
+    private string _newWarehouseCode = "";
+    private string _newWarehouseName = "";
+    private ApiProblem? _warehouseFormProblem;
+
+    private Guid? _selectedWarehouseId;
+    private Guid? _newLocationWarehouseId;
+    private string _newLocationCode = "";
+    private string _newLocationName = "";
+    private ApiProblem? _locationFormProblem;
+
+    private LegalEntity? _editingEntity;
+    private Facility? _editingFacility;
+    private Warehouse? _editingWarehouse;
+    private ApiProblem? _editEntityProblem;
+    private ApiProblem? _editFacilityProblem;
+    private ApiProblem? _editWarehouseProblem;
+
+    private string _editEntityName = "";
+    private string _editEntityTimeZone = "";
+
+    private string _editFacilityName = "";
+    private string _editFacilityLine1 = "";
+    private string _editFacilityLine2 = "";
+    private string _editFacilityCity = "";
+    private string _editFacilityPostalCode = "";
+    private string _editFacilityCountry = "";
+
+    private string _editWarehouseName = "";
+
+    private sealed record FootprintRow(string Label, IReadOnlyList<DistributionBar.Segment> Segments)
+    {
+        public decimal Total => Segments.Sum(segment => segment.Count);
+    }
+
+    private sealed record AreaSummary(string Label, string Href, int Count, int Active, int Inactive, string Description);
+
+    private sealed record NextStepInfo(string Text, string LinkLabel, string Href);
+
+    private bool EditOpen => _editingEntity is not null || _editingFacility is not null || _editingWarehouse is not null;
+
+    private bool HasActiveEntity => _entities.Any(x => x.Status == "active");
+
+    private bool HasActiveFacility => _facilities.Any(x => x.Status == "active");
+
+    private bool HasActiveWarehouse => _warehouses.Any(x => x.Status == "active");
+
+    private IReadOnlyList<AreaSummary> Areas
+    {
+        get
+        {
+            var activeLocations = _locationsByWarehouse.Values.Sum(locations => locations.Count(location => location.Status == "active"));
+
+            return
+            [
+                new("Legal entities", "/structure/entities", _entities.Count, _entities.Count(x => x.Status == "active"), _entities.Count(x => x.Status != "active"), "Companies, tax identity, and base currency"),
+                new("Facilities", "/structure/facilities", _facilities.Count, _facilities.Count(x => x.Status == "active"), _facilities.Count(x => x.Status != "active"), "Plants and operational sites"),
+                new("Warehouses", "/structure/warehouses", _warehouses.Count, _warehouses.Count(x => x.Status == "active"), _warehouses.Count(x => x.Status != "active"), "Stocking points and their policies"),
+                new("Storage locations", "/structure/locations", _locationTotal, activeLocations, _locationTotal - activeLocations, "Bins, staging, and receiving areas"),
+            ];
+        }
+    }
+
+    private NextStepInfo NextStep
+    {
+        get
+        {
+            if (_entities.Count == 0)
+            {
+                return new("Start with a legal entity; facilities and warehouses build on it.", "Open legal entities", "/structure/entities");
+            }
+
+            if (!HasActiveEntity)
+            {
+                return new("All legal entities are inactive. Reactivate one before adding facilities or warehouses.", "Open legal entities", "/structure/entities");
+            }
+
+            if (_facilities.Count == 0)
+            {
+                return new("Add a facility under an active legal entity to site your operations.", "Open facilities", "/structure/facilities");
+            }
+
+            if (!HasActiveFacility)
+            {
+                return new("All facilities are inactive. Reactivate one before adding warehouses.", "Open facilities", "/structure/facilities");
+            }
+
+            if (_warehouses.Count == 0)
+            {
+                return new("Create a warehouse under an active facility; it starts with a default storage location.", "Open warehouses", "/structure/warehouses");
+            }
+
+            if (!HasActiveWarehouse)
+            {
+                return new("All warehouses are inactive. Reactivate one to restore its default storage location.", "Open warehouses", "/structure/warehouses");
+            }
+
+            return new("Every area has at least one active record. Review or add storage locations for your active warehouses.", "Open storage locations", "/structure/locations");
+        }
+    }
+
+    private IReadOnlyList<AppLink> GovernanceLinks
+    {
+        get
+        {
+            var links = new List<AppLink>();
+
+            if (Session.HasPermission("platform.user.manage"))
+            {
+                links.Add(new AppLink("Access", "/access"));
+            }
+
+            if (Session.HasPermission("platform.audit.read"))
+            {
+                links.Add(new AppLink("Audit", "/audit"));
+            }
+
+            if (Session.HasPermission("platform.integration.manage"))
+            {
+                links.Add(new AppLink("Integrations", "/integrations"));
+            }
+
+            return links;
+        }
+    }
+
+    private IReadOnlyList<FootprintRow> EntityFootprint
+    {
+        get
+        {
+            var rows = new List<FootprintRow>();
+
+            foreach (var entity in _entities)
+            {
+                var segments = new[]
+                {
+                    new DistributionBar.Segment("Facilities", _facilities.Count(facility => facility.LegalEntityId == entity.Id), "accent"),
+                    new DistributionBar.Segment("Warehouses", _warehouses.Count(warehouse => warehouse.LegalEntityId == entity.Id), "ok")
+                };
+                var row = new FootprintRow($"{entity.Code} · {entity.Name}", segments);
+
+                if (row.Total > 0)
+                {
+                    rows.Add(row);
+                }
+            }
+
+            return rows;
+        }
+    }
+
+    private IReadOnlyList<LegalEntity> FilteredEntities
+    {
+        get
+        {
+            var token = _entityFilter.Trim();
+
+            if (token.Length == 0)
+            {
+                return _entities;
+            }
+
+            return _entities
+                .Where(entity => Contains(token, entity.Code, entity.Name, entity.CountryCode, entity.TimeZone, entity.BaseCurrency, Display.Label(entity.Status)))
+                .ToList();
+        }
+    }
+
+    private IReadOnlyList<Facility> FilteredFacilities
+    {
+        get
+        {
+            var token = _facilityFilter.Trim();
+
+            if (token.Length == 0)
+            {
+                return _facilities;
+            }
+
+            return _facilities
+                .Where(facility => Contains(token, facility.Code, facility.Name, EntityLabel(facility.LegalEntityId), AddressText(facility.Address), Display.Label(facility.Status)))
+                .ToList();
+        }
+    }
+
+    private IReadOnlyList<Warehouse> FilteredWarehouses
+    {
+        get
+        {
+            var token = _warehouseFilter.Trim();
+
+            if (token.Length == 0)
+            {
+                return _warehouses;
+            }
+
+            return _warehouses
+                .Where(warehouse => Contains(token, warehouse.Code, warehouse.Name, EntityLabel(warehouse.LegalEntityId), FacilityLabel(warehouse.FacilityId), Display.Label(warehouse.Status)))
+                .ToList();
+        }
+    }
+
+    private IReadOnlyList<StorageLocation> SelectedLocations =>
+        _selectedWarehouseId is { } warehouseId && _locationsByWarehouse.TryGetValue(warehouseId, out var locations)
+            ? locations
+            : [];
+
+    private IReadOnlyList<StorageLocation> FilteredLocations
+    {
+        get
+        {
+            var locations = SelectedLocations;
+            var token = _locationFilter.Trim();
+
+            if (token.Length == 0)
+            {
+                return locations;
+            }
+
+            return locations
+                .Where(location => Contains(token, location.Code, location.Name, WarehouseLabel(location.WarehouseId), Display.Label(location.Status), location.IsDefault ? "default" : ""))
+                .ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            return;
+        }
+
+        await LoadAllAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAllAsync()
+    {
+        _pageProblem = null;
+
+        if (!await LoadOrganizationsAsync()
+            || !await LoadEntitiesAsync()
+            || !await LoadFacilitiesAsync()
+            || !await LoadWarehousesAsync())
+        {
+            return;
+        }
+
+        await LoadLocationsAsync();
+    }
+
+    private async Task<bool> LoadOrganizationsAsync()
+    {
+        var result = await Api.GetAllAsync<Organization>("organizations");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return false;
+        }
+
+        _organizations = result.Value.OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToList();
+        return true;
+    }
+
+    private async Task<bool> LoadEntitiesAsync()
+    {
+        var result = await Api.GetAllAsync<LegalEntity>("legal-entities");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return false;
+        }
+
+        _entities = result.Value.OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToList();
+        return true;
+    }
+
+    private async Task<bool> LoadFacilitiesAsync()
+    {
+        var result = await Api.GetAllAsync<Facility>("facilities");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return false;
+        }
+
+        _facilities = result.Value.OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToList();
+        return true;
+    }
+
+    private async Task<bool> LoadWarehousesAsync()
+    {
+        var result = await Api.GetAllAsync<Warehouse>("warehouses");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return false;
+        }
+
+        _warehouses = result.Value.OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToList();
+
+        if (_selectedWarehouseId is null || _warehouses.All(x => x.Id != _selectedWarehouseId))
+        {
+            _selectedWarehouseId = _warehouses.FirstOrDefault()?.Id;
+        }
+
+        var activeIds = _warehouses.Where(x => x.Status == "active").Select(x => x.Id).ToHashSet();
+
+        if (_newLocationWarehouseId is null || !activeIds.Contains(_newLocationWarehouseId.Value))
+        {
+            _newLocationWarehouseId = _selectedWarehouseId is { } selected && activeIds.Contains(selected)
+                ? selected
+                : _warehouses.FirstOrDefault(x => x.Status == "active")?.Id;
+        }
+
+        return true;
+    }
+
+    private async Task<bool> LoadLocationsAsync()
+    {
+        _pageProblem = null;
+
+        var locationsByWarehouse = new Dictionary<Guid, List<StorageLocation>>();
+        var total = 0;
+
+        foreach (var warehouse in _warehouses)
+        {
+            var result = await Api.GetAllAsync<StorageLocation>($"warehouses/{warehouse.Id}/storage-locations");
+
+            if (!result.Ok || result.Value is null)
+            {
+                _pageProblem = result.Problem;
+                return false;
+            }
+
+            var locations = result.Value
+                .OrderByDescending(x => x.IsDefault)
+                .ThenBy(x => x.Code, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            locationsByWarehouse[warehouse.Id] = locations;
+            total += locations.Count;
+        }
+
+        _locationsByWarehouse = locationsByWarehouse;
+        _locationTotal = total;
+        return true;
+    }
+
+    private void WarehouseSelectionChanged()
+    {
+        _locationFilter = "";
+    }
+
+    private async Task CreateEntityAsync()
+    {
+        _busy = true;
+        _entityFormProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        if (_newEntityOrganizationId is not { } organizationId)
+        {
+            _entityFormProblem = Missing("organizationId", "Choose an organization.");
+            _busy = false;
+            return;
+        }
+
+        var result = await Api.PostAsync<LegalEntity>("legal-entities", new
+        {
+            organizationId,
+            code = _newEntityCode.Trim(),
+            name = _newEntityName.Trim(),
+            countryCode = _newEntityCountry.Trim(),
+            timeZone = _newEntityTimeZone.Trim(),
+            baseCurrency = _newEntityCurrency.Trim(),
+        });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _entityFormProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Legal entity {result.Value.Code} created.";
+        _newEntityCode = "";
+        _newEntityName = "";
+        _newEntityCountry = "";
+        _newEntityTimeZone = "";
+        _newEntityCurrency = "";
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-legal-entity");
+        await LoadAllAsync();
+    }
+
+    private async Task CreateFacilityAsync()
+    {
+        _busy = true;
+        _facilityFormProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        if (_newFacilityEntityId is not { } entityId)
+        {
+            _facilityFormProblem = Missing("legalEntityId", "Choose a legal entity.");
+            _busy = false;
+            return;
+        }
+
+        var result = await Api.PostAsync<Facility>("facilities", new
+        {
+            legalEntityId = entityId,
+            code = _newFacilityCode.Trim(),
+            name = _newFacilityName.Trim(),
+            address = new
+            {
+                line1 = _newFacilityLine1.Trim(),
+                line2 = NullIfEmpty(_newFacilityLine2),
+                city = _newFacilityCity.Trim(),
+                postalCode = NullIfEmpty(_newFacilityPostalCode),
+                countryCode = _newFacilityCountry.Trim(),
+            },
+        });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _facilityFormProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Facility {result.Value.Code} created.";
+        _newFacilityCode = "";
+        _newFacilityName = "";
+        _newFacilityLine1 = "";
+        _newFacilityLine2 = "";
+        _newFacilityCity = "";
+        _newFacilityPostalCode = "";
+        _newFacilityCountry = "";
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-facility");
+        await LoadAllAsync();
+    }
+
+    private async Task CreateWarehouseAsync()
+    {
+        _busy = true;
+        _warehouseFormProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        if (_newWarehouseFacilityId is not { } facilityId)
+        {
+            _warehouseFormProblem = Missing("facilityId", "Choose an active facility.");
+            _busy = false;
+            return;
+        }
+
+        var facility = _facilities.FirstOrDefault(x => x.Id == facilityId);
+
+        if (facility is null)
+        {
+            _warehouseFormProblem = Missing("facilityId", "The facility is no longer in this list.");
+            _busy = false;
+            return;
+        }
+
+        var result = await Api.PostAsync<Warehouse>("warehouses", new
+        {
+            facilityId,
+            legalEntityId = facility.LegalEntityId,
+            code = _newWarehouseCode.Trim(),
+            name = _newWarehouseName.Trim(),
+        });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _warehouseFormProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Warehouse {result.Value.Code} created with its default storage location.";
+        _newWarehouseCode = "";
+        _newWarehouseName = "";
+        _selectedWarehouseId = result.Value.Id;
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-warehouse");
+        await LoadAllAsync();
+    }
+
+    private async Task CreateLocationAsync()
+    {
+        _busy = true;
+        _locationFormProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        if (_newLocationWarehouseId is not { } warehouseId)
+        {
+            _locationFormProblem = Missing("warehouseId", "Choose an active warehouse.");
+            _busy = false;
+            return;
+        }
+
+        var result = await Api.PostAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations", new
+        {
+            code = _newLocationCode.Trim(),
+            name = NullIfEmpty(_newLocationName),
+        });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _locationFormProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Storage location {result.Value.Code} created.";
+        _newLocationCode = "";
+        _newLocationName = "";
+        _selectedWarehouseId = result.Value.WarehouseId;
+        _locationFilter = "";
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-storage-location");
+        await LoadLocationsAsync();
+    }
+
+    private void StartEditEntity(LegalEntity entity)
+    {
+        ClearEdit();
+        _editingEntity = entity;
+        _editEntityName = entity.Name;
+        _editEntityTimeZone = entity.TimeZone;
+        _actionProblem = null;
+        _success = null;
+    }
+
+    private void StartEditFacility(Facility facility)
+    {
+        ClearEdit();
+        _editingFacility = facility;
+        _editFacilityName = facility.Name;
+        _editFacilityLine1 = facility.Address?.Line1 ?? "";
+        _editFacilityLine2 = facility.Address?.Line2 ?? "";
+        _editFacilityCity = facility.Address?.City ?? "";
+        _editFacilityPostalCode = facility.Address?.PostalCode ?? "";
+        _editFacilityCountry = facility.Address?.CountryCode ?? "";
+        _actionProblem = null;
+        _success = null;
+    }
+
+    private void StartEditWarehouse(Warehouse warehouse)
+    {
+        ClearEdit();
+        _editingWarehouse = warehouse;
+        _editWarehouseName = warehouse.Name;
+        _actionProblem = null;
+        _success = null;
+    }
+
+    private void CloseEdit()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        ClearEdit();
+    }
+
+    private void ClearEdit()
+    {
+        _editingEntity = null;
+        _editingFacility = null;
+        _editingWarehouse = null;
+        _editEntityProblem = null;
+        _editFacilityProblem = null;
+        _editWarehouseProblem = null;
+    }
+
+    private async Task SaveEntityAsync()
+    {
+        if (_editingEntity is not { } entity)
+        {
+            return;
+        }
+
+        _busy = true;
+        _editEntityProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.PatchAsync<LegalEntity>(
+            $"legal-entities/{entity.Id}",
+            new { name = _editEntityName.Trim(), timeZone = _editEntityTimeZone.Trim() },
+            entity.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _editEntityProblem = result.Problem;
+            return;
+        }
+
+        ClearEdit();
+        _success = $"Legal entity {result.Value.Code} updated.";
+        await LoadEntitiesAsync();
+    }
+
+    private async Task SaveFacilityAsync()
+    {
+        if (_editingFacility is not { } facility)
+        {
+            return;
+        }
+
+        _busy = true;
+        _editFacilityProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.PatchAsync<Facility>(
+            $"facilities/{facility.Id}",
+            new
+            {
+                name = _editFacilityName.Trim(),
+                address = new
+                {
+                    line1 = _editFacilityLine1.Trim(),
+                    line2 = NullIfEmpty(_editFacilityLine2),
+                    city = _editFacilityCity.Trim(),
+                    postalCode = NullIfEmpty(_editFacilityPostalCode),
+                    countryCode = _editFacilityCountry.Trim(),
+                },
+            },
+            facility.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _editFacilityProblem = result.Problem;
+            return;
+        }
+
+        ClearEdit();
+        _success = $"Facility {result.Value.Code} updated.";
+        await LoadFacilitiesAsync();
+    }
+
+    private async Task SaveWarehouseAsync()
+    {
+        if (_editingWarehouse is not { } warehouse)
+        {
+            return;
+        }
+
+        _busy = true;
+        _editWarehouseProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.PatchAsync<Warehouse>(
+            $"warehouses/{warehouse.Id}",
+            new { name = _editWarehouseName.Trim() },
+            warehouse.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _editWarehouseProblem = result.Problem;
+            return;
+        }
+
+        ClearEdit();
+        _success = $"Warehouse {result.Value.Code} updated.";
+        await LoadWarehousesAsync();
+    }
+
+    private async Task DeactivateEntityAsync(LegalEntity entity)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+        var result = await Api.PostAsync<LegalEntity>($"legal-entities/{entity.Id}/deactivate");
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Legal entity {entity.Code} deactivated.";
+        await LoadAllAsync();
+    }
+
+    private async Task DeactivateFacilityAsync(Facility facility)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+        var result = await Api.PostAsync<Facility>($"facilities/{facility.Id}/deactivate");
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Facility {facility.Code} deactivated.";
+        await LoadAllAsync();
+    }
+
+    private async Task DeactivateWarehouseAsync(Warehouse warehouse)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+        var result = await Api.PostAsync<Warehouse>($"warehouses/{warehouse.Id}/deactivate");
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Warehouse {warehouse.Code} deactivated.";
+        await LoadAllAsync();
+    }
+
+    private async Task DeactivateLocationAsync(StorageLocation location)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+        var result = await Api.PostAsync<StorageLocation>($"storage-locations/{location.Id}/deactivate");
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Storage location {location.Code} deactivated.";
+        await LoadLocationsAsync();
+    }
+
+    private async Task ReactivateEntityAsync(LegalEntity entity)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+        var result = await Api.PatchAsync<LegalEntity>(
+            $"legal-entities/{entity.Id}",
+            new { status = "active" },
+            entity.Version);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Legal entity {entity.Code} reactivated.";
+        await LoadAllAsync();
+    }
+
+    private async Task ReactivateFacilityAsync(Facility facility)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+        var result = await Api.PatchAsync<Facility>(
+            $"facilities/{facility.Id}",
+            new { status = "active" },
+            facility.Version);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Facility {facility.Code} reactivated.";
+        await LoadAllAsync();
+    }
+
+    private async Task ReactivateWarehouseAsync(Warehouse warehouse)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+        var result = await Api.PatchAsync<Warehouse>(
+            $"warehouses/{warehouse.Id}",
+            new { status = "active" },
+            warehouse.Version);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Warehouse {warehouse.Code} reactivated with its default storage location.";
+        await LoadAllAsync();
+    }
+
+    private string EntityLabel(Guid id) =>
+        _entities.FirstOrDefault(x => x.Id == id) is { } entity ? $"{entity.Code} · {entity.Name}" : "Unassigned";
+
+    private string FacilityLabel(Guid? id) =>
+        id is { } facilityId && _facilities.FirstOrDefault(x => x.Id == facilityId) is { } facility
+            ? $"{facility.Code} · {facility.Name}"
+            : "Unassigned";
+
+    private string WarehouseLabel(Guid id) =>
+        _warehouses.FirstOrDefault(x => x.Id == id) is { } warehouse ? $"{warehouse.Code} · {warehouse.Name}" : "Unassigned";
+
+    private int LocationCount(Guid warehouseId) =>
+        _locationsByWarehouse.TryGetValue(warehouseId, out var locations) ? locations.Count : 0;
+
+    private string LocationCountLabel(Guid warehouseId)
+    {
+        var count = LocationCount(warehouseId);
+        return $"{count} {(count == 1 ? "location" : "locations")}";
+    }
+
+    private static string DeactivateEntityPrompt(LegalEntity entity) =>
+        $"Deactivate legal entity {entity.Code} · {entity.Name}? It must have no active facilities or warehouses, and it can be reactivated later.";
+
+    private static string DeactivateFacilityPrompt(Facility facility) =>
+        $"Deactivate facility {facility.Code} · {facility.Name}? It must have no active warehouses, and it can be reactivated later.";
+
+    private static string DeactivateWarehousePrompt(Warehouse warehouse) =>
+        $"Deactivate warehouse {warehouse.Code} · {warehouse.Name}? Its storage locations are deactivated with it; reactivating the warehouse restores or recreates its default location.";
+
+    private string DeactivateLocationPrompt(StorageLocation location) =>
+        $"Deactivate storage location {location.Code} · {location.Name} in warehouse {WarehouseLabel(location.WarehouseId)}? It will no longer be available for stock movements; the default location of an active warehouse cannot be deactivated.";
+
+    private static string AddressText(Address? address)
+    {
+        if (address is null)
+        {
+            return "Not recorded";
+        }
+
+        var parts = new[] { address.Line1, address.Line2, address.City, address.PostalCode, address.CountryCode }
+            .Where(part => !string.IsNullOrWhiteSpace(part))
+            .ToArray();
+
+        return parts.Length == 0 ? "Not recorded" : string.Join(", ", parts);
+    }
+
+    private static bool Contains(string token, params string?[] values) =>
+        values.Any(value => value is not null && value.Contains(token, StringComparison.OrdinalIgnoreCase));
+
+    private static string? NullIfEmpty(string value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string? FieldMessage(ApiProblem? problem, string field)
+    {
+        if (problem is null || !problem.Fields.TryGetValue(field, out var value))
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(value) && value.Any(char.IsWhiteSpace))
+        {
+            return value;
+        }
+
+        return string.IsNullOrWhiteSpace(problem.Detail) ? "Check this field." : problem.Detail;
+    }
+
+    private static string? Invalid(ApiProblem? problem, string field) =>
+        problem?.Fields.ContainsKey(field) == true ? "true" : null;
+
+    private static string? DescribedBy(string? hintId, string errorId, ApiProblem? problem, string field) =>
+        Invalid(problem, field) is null
+            ? hintId
+            : hintId is null
+                ? errorId
+                : $"{hintId} {errorId}";
+
+    private static ApiProblem Missing(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+}

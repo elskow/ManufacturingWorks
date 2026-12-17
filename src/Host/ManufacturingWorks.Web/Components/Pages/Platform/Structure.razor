@@ -1,0 +1,1188 @@
+@page "/structure"
+@page "/structure/{Section}"
+@inject ApiClient Api
+@inject SessionStore Session
+@inject IJSRuntime JS
+
+<PageTitle>@(AppCatalog.TitleFor("administration", Section)) · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="@(AppCatalog.TitleFor("administration", Section))" Subtitle="@Subtitle">
+    <Tabs><ProcessFlow AppKey="administration" /></Tabs>
+</AppPageHeader>
+
+@if (_loading)
+{
+    <LoadingState Label="Loading structure…" />
+}
+else
+{
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="flex flex-col gap-4">
+        @if (CurrentSection is null)
+        {
+            <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+                <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                    <div>
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Administration</p>
+                        <h2>Choose an area</h2>
+                    </div>
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">4 areas</span>
+                </div>
+                <p class="text-muted">Set up the legal entities, facilities, warehouses, and storage locations that scope every operational document.</p>
+                <div class="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
+                    @foreach (var area in Areas)
+                    {
+                        <a class="flex items-center gap-3 px-4 py-3 bg-surface border border-line rounded-lg text-ink no-underline transition-colors hover:border-accent hover:bg-accent-soft" href="@area.Href">
+                            <span class="inline-grid place-items-center size-8 shrink-0 rounded-control bg-accent-soft text-accent">
+                                <Blazicon Svg="@(AppCatalog.IconFor(area.Href).WithSize("17px"))" aria-hidden="true" focusable="false" />
+                            </span>
+                            <span class="flex flex-col gap-0.5 min-w-0 flex-1">
+                                <span class="text-[0.8125rem] font-semibold">@area.Label</span>
+                                <span class="text-xs leading-[1.35] text-muted">@area.Description</span>
+                                <span class="text-xs text-muted">@area.Active active · @area.Inactive inactive</span>
+                            </span>
+                            <span class="text-lg font-semibold leading-none tabular-nums text-ink">@area.Count</span>
+                            <span class="text-muted">
+                                <Blazicon Svg="@(Lucide.ChevronRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                            </span>
+                        </a>
+                    }
+                </div>
+
+                <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-page px-3.5 py-3 max-sm:flex-col max-sm:items-start">
+                    <div class="min-w-0">
+                        <p class="m-0 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">Next step</p>
+                        <p class="m-0 mt-0.5 text-[0.8125rem] text-ink">@NextStep.Text</p>
+                    </div>
+                    <a class="inline-flex items-center justify-center rounded-control border border-line-strong bg-surface px-3 min-h-8 max-sm:min-h-11 text-xs font-semibold text-accent-hover no-underline hover:bg-surface-2" href="@NextStep.Href">@NextStep.LinkLabel</a>
+                </div>
+
+                @if (GovernanceLinks.Count > 0)
+                {
+                    <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                        <span class="font-semibold text-muted">Governance</span>
+                        @foreach (var link in GovernanceLinks)
+                        {
+                            <a class="inline-flex items-center justify-center rounded-control border border-line bg-surface px-2.5 min-h-7 max-sm:min-h-11 font-semibold text-accent-hover no-underline hover:bg-surface-2" href="@link.Href">@link.Label</a>
+                        }
+                    </div>
+                }
+
+                <div class="mt-4">
+                    <p class="m-0 mb-2 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">Facilities and warehouses by legal entity</p>
+                    @if (_entities.Count == 0)
+                    {
+                        <EmptyState Icon="Lucide.Building"
+                                    Title="No legal entities yet"
+                                    Description="Create the first legal entity to start mapping facilities and warehouses.">
+                            <Actions>
+                                <CreatePanelLink PanelId="create-legal-entity" Label="Create legal entity" />
+                            </Actions>
+                        </EmptyState>
+                    }
+                    else if (EntityFootprint.Count == 0)
+                    {
+                        <EmptyState Icon="Lucide.Factory"
+                                    Title="No facilities or warehouses yet"
+                                    Description="Create a facility under an active legal entity to start the footprint.">
+                            <Actions>
+                                <CreatePanelLink PanelId="create-facility" Label="Create facility" />
+                            </Actions>
+                        </EmptyState>
+                    }
+                    else
+                    {
+                        <div class="mb-3 flex flex-wrap gap-x-[0.875rem] gap-y-1.5 text-[0.75rem] text-muted">
+                            <span class="inline-flex items-center gap-1.5"><span class="flex-[0_0_0.5rem] size-2 rounded-full bg-accent"></span>Facilities</span>
+                            <span class="inline-flex items-center gap-1.5"><span class="flex-[0_0_0.5rem] size-2 rounded-full bg-success"></span>Warehouses</span>
+                        </div>
+                        <div class="grid gap-2.5">
+                            @foreach (var row in EntityFootprint)
+                            {
+                                <div class="grid gap-1">
+                                    <div class="flex items-baseline justify-between gap-3 text-[0.8125rem]">
+                                        <span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-ink">@row.Label</span>
+                                        <span class="shrink-0 text-[0.75rem] font-semibold tabular-nums text-muted">@row.Total @(row.Total == 1 ? "element" : "elements")</span>
+                                    </div>
+                                    <DistributionBar Segments="row.Segments" ShowLegend="false" AriaLabel="@($"{row.Label} structure footprint")" />
+                                    <p class="m-0 text-[0.75rem] text-muted">@string.Join(" · ", row.Segments.Select(segment => $"{segment.Label} {segment.Count}"))</p>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("entities"))">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                <div>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Organisation</p>
+                    <h2>Legal entities</h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_entities.Count</span>
+                    <CreatePanelLink PanelId="create-legal-entity" Label="New legal entity" />
+                </div>
+            </div>
+
+            @if (_entities.Count == 0)
+            {
+                <EmptyState Icon="Lucide.Building"
+                            Title="No legal entities yet"
+                            Description="Create a legal entity to define tax identity, time zone, and base currency.">
+                    <Actions>
+                        <CreatePanelLink PanelId="create-legal-entity" Label="Create legal entity" />
+                    </Actions>
+                </EmptyState>
+            }
+            else
+            {
+                <div class="mb-3 flex flex-wrap items-center gap-2">
+                    <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                        <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                        <input class="pl-8" type="search" placeholder="Filter by code, name, country, or currency" @bind="_entityFilter" @bind:event="oninput" aria-label="Filter legal entities" />
+                    </div>
+                    <span class="text-muted text-xs">@FilteredEntities.Count of @_entities.Count</span>
+                </div>
+
+                @if (FilteredEntities.Count == 0)
+                {
+                    <p class="m-0 py-4 text-sm text-muted">No legal entity matches the current filter.</p>
+                }
+                else
+                {
+                    <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                            <caption class="sr-only">Legal entities</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Code</th>
+                                    <th scope="col">Name</th>
+                                    <th scope="col">Country</th>
+                                    <th scope="col">Time zone</th>
+                                    <th scope="col">Currency</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var entity in FilteredEntities)
+                                {
+                                    <tr @key="entity.Id">
+                                        <td class="font-mono text-xs">@entity.Code</td>
+                                        <td>@entity.Name</td>
+                                        <td>@entity.CountryCode</td>
+                                        <td>@entity.TimeZone</td>
+                                        <td>@entity.BaseCurrency</td>
+                                        <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entity.Status)">@Display.Label(entity.Status)</span></td>
+                                        <td>
+                                            <div class="flex flex-wrap gap-1.5">
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => StartEditEntity(entity)" disabled="@_busy">
+                                                    <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                    <span>Edit</span>
+                                                </button>
+                                                @if (entity.Status == "active")
+                                                {
+                                                    <ConfirmAction Label="Deactivate"
+                                                                   Prompt="@DeactivateEntityPrompt(entity)"
+                                                                   ConfirmLabel="Deactivate legal entity"
+                                                                   Disabled="@_busy"
+                                                                   OnConfirm="@(() => DeactivateEntityAsync(entity))" />
+                                                }
+                                                else
+                                                {
+                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => ReactivateEntityAsync(entity)" disabled="@_busy">
+                                                        <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                        <span>Reactivate</span>
+                                                    </button>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="grid gap-2 md:hidden">
+                        @foreach (var entity in FilteredEntities)
+                        {
+                            <article @key="entity.Id" class="rounded-control border border-line bg-surface p-3">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="m-0 font-mono text-xs font-semibold text-ink">@entity.Code</p>
+                                        <p class="m-0 mt-0.5 break-words text-sm font-semibold text-ink">@entity.Name</p>
+                                    </div>
+                                    <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entity.Status)">@Display.Label(entity.Status)</span>
+                                </div>
+                                <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                                    <div class="min-w-0"><dt class="m-0 text-muted">Country</dt><dd class="m-0 mt-0.5 break-words text-ink">@entity.CountryCode</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">Currency</dt><dd class="m-0 mt-0.5 break-words text-ink">@entity.BaseCurrency</dd></div>
+                                    <div class="col-span-2 min-w-0"><dt class="m-0 text-muted">Time zone</dt><dd class="m-0 mt-0.5 break-words text-ink">@entity.TimeZone</dd></div>
+                                </dl>
+                                <div class="mt-3 flex flex-wrap gap-2">
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => StartEditEntity(entity)" disabled="@_busy">
+                                        <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <span>Edit</span>
+                                    </button>
+                                    @if (entity.Status == "active")
+                                    {
+                                        <ConfirmAction Label="Deactivate"
+                                                       Prompt="@DeactivateEntityPrompt(entity)"
+                                                       ConfirmLabel="Deactivate legal entity"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => DeactivateEntityAsync(entity))" />
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => ReactivateEntityAsync(entity)" disabled="@_busy">
+                                            <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                            <span>Reactivate</span>
+                                        </button>
+                                    }
+                                </div>
+                            </article>
+                        }
+                    </div>
+                }
+            }
+        </section>
+
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("facilities"))">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                <div>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Organisation</p>
+                    <h2>Facilities</h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_facilities.Count</span>
+                    <CreatePanelLink PanelId="create-facility" Label="New facility" />
+                </div>
+            </div>
+
+            @if (_facilities.Count == 0)
+            {
+                <EmptyState Icon="Lucide.Factory"
+                            Title="No facilities yet"
+                            Description="Create a facility under an active legal entity to site plants and operational work.">
+                    <Actions>
+                        <CreatePanelLink PanelId="create-facility" Label="Create facility" />
+                    </Actions>
+                </EmptyState>
+            }
+            else
+            {
+                <div class="mb-3 flex flex-wrap items-center gap-2">
+                    <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                        <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                        <input class="pl-8" type="search" placeholder="Filter by code, name, entity, address, or status" @bind="_facilityFilter" @bind:event="oninput" aria-label="Filter facilities" />
+                    </div>
+                    <span class="text-muted text-xs">@FilteredFacilities.Count of @_facilities.Count</span>
+                </div>
+
+                @if (FilteredFacilities.Count == 0)
+                {
+                    <p class="m-0 py-4 text-sm text-muted">No facility matches the current filter.</p>
+                }
+                else
+                {
+                    <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                            <caption class="sr-only">Facilities</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Code</th>
+                                    <th scope="col">Name</th>
+                                    <th scope="col">Legal entity</th>
+                                    <th scope="col">Address</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var facility in FilteredFacilities)
+                                {
+                                    <tr @key="facility.Id">
+                                        <td class="font-mono text-xs">@facility.Code</td>
+                                        <td>@facility.Name</td>
+                                        <td>@EntityLabel(facility.LegalEntityId)</td>
+                                        <td class="max-w-[18rem] break-words">@AddressText(facility.Address)</td>
+                                        <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(facility.Status)">@Display.Label(facility.Status)</span></td>
+                                        <td>
+                                            <div class="flex flex-wrap gap-1.5">
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => StartEditFacility(facility)" disabled="@_busy">
+                                                    <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                    <span>Edit</span>
+                                                </button>
+                                                @if (facility.Status == "active")
+                                                {
+                                                    <ConfirmAction Label="Deactivate"
+                                                                   Prompt="@DeactivateFacilityPrompt(facility)"
+                                                                   ConfirmLabel="Deactivate facility"
+                                                                   Disabled="@_busy"
+                                                                   OnConfirm="@(() => DeactivateFacilityAsync(facility))" />
+                                                }
+                                                else
+                                                {
+                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => ReactivateFacilityAsync(facility)" disabled="@_busy">
+                                                        <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                        <span>Reactivate</span>
+                                                    </button>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="grid gap-2 md:hidden">
+                        @foreach (var facility in FilteredFacilities)
+                        {
+                            <article @key="facility.Id" class="rounded-control border border-line bg-surface p-3">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="m-0 font-mono text-xs font-semibold text-ink">@facility.Code</p>
+                                        <p class="m-0 mt-0.5 break-words text-sm font-semibold text-ink">@facility.Name</p>
+                                    </div>
+                                    <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(facility.Status)">@Display.Label(facility.Status)</span>
+                                </div>
+                                <dl class="mt-3 grid grid-cols-1 gap-x-3 gap-y-2 text-xs">
+                                    <div class="min-w-0"><dt class="m-0 text-muted">Legal entity</dt><dd class="m-0 mt-0.5 break-words text-ink">@EntityLabel(facility.LegalEntityId)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">Address</dt><dd class="m-0 mt-0.5 break-words text-ink">@AddressText(facility.Address)</dd></div>
+                                </dl>
+                                <div class="mt-3 flex flex-wrap gap-2">
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => StartEditFacility(facility)" disabled="@_busy">
+                                        <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <span>Edit</span>
+                                    </button>
+                                    @if (facility.Status == "active")
+                                    {
+                                        <ConfirmAction Label="Deactivate"
+                                                       Prompt="@DeactivateFacilityPrompt(facility)"
+                                                       ConfirmLabel="Deactivate facility"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => DeactivateFacilityAsync(facility))" />
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => ReactivateFacilityAsync(facility)" disabled="@_busy">
+                                            <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                            <span>Reactivate</span>
+                                        </button>
+                                    }
+                                </div>
+                            </article>
+                        }
+                    </div>
+                }
+            }
+        </section>
+
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("warehouses"))">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                <div>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Logistics</p>
+                    <h2>Warehouses</h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_warehouses.Count</span>
+                    <CreatePanelLink PanelId="create-warehouse" Label="New warehouse" />
+                </div>
+            </div>
+
+            @if (_warehouses.Count == 0)
+            {
+                <EmptyState Icon="Lucide.Warehouse"
+                            Title="No warehouses yet"
+                            Description="Create a warehouse under an active facility; each one starts with a default storage location.">
+                    <Actions>
+                        <CreatePanelLink PanelId="create-warehouse" Label="Create warehouse" />
+                    </Actions>
+                </EmptyState>
+            }
+            else
+            {
+                <div class="mb-3 flex flex-wrap items-center gap-2">
+                    <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                        <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                        <input class="pl-8" type="search" placeholder="Filter by code, name, entity, facility, or status" @bind="_warehouseFilter" @bind:event="oninput" aria-label="Filter warehouses" />
+                    </div>
+                    <span class="text-muted text-xs">@FilteredWarehouses.Count of @_warehouses.Count</span>
+                </div>
+
+                @if (FilteredWarehouses.Count == 0)
+                {
+                    <p class="m-0 py-4 text-sm text-muted">No warehouse matches the current filter.</p>
+                }
+                else
+                {
+                    <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                            <caption class="sr-only">Warehouses</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Code</th>
+                                    <th scope="col">Name</th>
+                                    <th scope="col">Legal entity</th>
+                                    <th scope="col">Facility</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var warehouse in FilteredWarehouses)
+                                {
+                                    <tr @key="warehouse.Id">
+                                        <td class="font-mono text-xs">@warehouse.Code</td>
+                                        <td>@warehouse.Name</td>
+                                        <td>@EntityLabel(warehouse.LegalEntityId)</td>
+                                        <td>@FacilityLabel(warehouse.FacilityId)</td>
+                                        <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(warehouse.Status)">@Display.Label(warehouse.Status)</span></td>
+                                        <td>
+                                            <div class="flex flex-wrap gap-1.5">
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => StartEditWarehouse(warehouse)" disabled="@_busy">
+                                                    <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                    <span>Edit</span>
+                                                </button>
+                                                @if (warehouse.Status == "active")
+                                                {
+                                                    <ConfirmAction Label="Deactivate"
+                                                                   Prompt="@DeactivateWarehousePrompt(warehouse)"
+                                                                   ConfirmLabel="Deactivate warehouse"
+                                                                   Disabled="@_busy"
+                                                                   OnConfirm="@(() => DeactivateWarehouseAsync(warehouse))" />
+                                                }
+                                                else
+                                                {
+                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs" @onclick="() => ReactivateWarehouseAsync(warehouse)" disabled="@_busy">
+                                                        <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                        <span>Reactivate</span>
+                                                    </button>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="grid gap-2 md:hidden">
+                        @foreach (var warehouse in FilteredWarehouses)
+                        {
+                            <article @key="warehouse.Id" class="rounded-control border border-line bg-surface p-3">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="m-0 font-mono text-xs font-semibold text-ink">@warehouse.Code</p>
+                                        <p class="m-0 mt-0.5 break-words text-sm font-semibold text-ink">@warehouse.Name</p>
+                                    </div>
+                                    <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(warehouse.Status)">@Display.Label(warehouse.Status)</span>
+                                </div>
+                                <dl class="mt-3 grid grid-cols-1 gap-x-3 gap-y-2 text-xs">
+                                    <div class="min-w-0"><dt class="m-0 text-muted">Legal entity</dt><dd class="m-0 mt-0.5 break-words text-ink">@EntityLabel(warehouse.LegalEntityId)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">Facility</dt><dd class="m-0 mt-0.5 break-words text-ink">@FacilityLabel(warehouse.FacilityId)</dd></div>
+                                </dl>
+                                <div class="mt-3 flex flex-wrap gap-2">
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => StartEditWarehouse(warehouse)" disabled="@_busy">
+                                        <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <span>Edit</span>
+                                    </button>
+                                    @if (warehouse.Status == "active")
+                                    {
+                                        <ConfirmAction Label="Deactivate"
+                                                       Prompt="@DeactivateWarehousePrompt(warehouse)"
+                                                       ConfirmLabel="Deactivate warehouse"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => DeactivateWarehouseAsync(warehouse))" />
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-11 px-2.5 text-xs" @onclick="() => ReactivateWarehouseAsync(warehouse)" disabled="@_busy">
+                                            <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                            <span>Reactivate</span>
+                                        </button>
+                                    }
+                                </div>
+                            </article>
+                        }
+                    </div>
+                }
+            }
+        </section>
+
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("locations"))">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                <div>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Logistics</p>
+                    <h2>Storage locations</h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted" title="Across all warehouses">@_locationTotal total<span class="sr-only"> storage locations across all warehouses</span></span>
+                    <CreatePanelLink PanelId="create-storage-location" Label="New storage location" />
+                </div>
+            </div>
+
+            <div class="mb-3 min-w-0 max-w-md">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="location-warehouse">Warehouse</label>
+                <select id="location-warehouse" @bind="_selectedWarehouseId" @bind:after="WarehouseSelectionChanged">
+                    <option value="">Choose a warehouse</option>
+                    @foreach (var warehouse in _warehouses)
+                    {
+                        <option value="@warehouse.Id">@($"{warehouse.Code} · {warehouse.Name} ({LocationCountLabel(warehouse.Id)})")</option>
+                    }
+                </select>
+            </div>
+
+            @if (_warehouses.Count == 0)
+            {
+                <EmptyState Icon="Lucide.Warehouse"
+                            Title="No warehouses yet"
+                            Description="Each warehouse starts with a default storage location. Create a warehouse first.">
+                    <Actions>
+                        <CreatePanelLink PanelId="create-warehouse" Label="Create warehouse" />
+                    </Actions>
+                </EmptyState>
+            }
+            else if (_selectedWarehouseId is null)
+            {
+                <EmptyState Icon="Lucide.MapPin"
+                            Title="Choose a warehouse"
+                            Description="Select a warehouse to inspect its storage locations." />
+            }
+            else if (SelectedLocations.Count == 0)
+            {
+                <EmptyState Icon="Lucide.MapPin"
+                            Title="No storage locations here"
+                            Description="This warehouse has no storage locations yet.">
+                    <Actions>
+                        <CreatePanelLink PanelId="create-storage-location" Label="Create storage location" />
+                    </Actions>
+                </EmptyState>
+            }
+            else
+            {
+                <div class="mb-3 flex flex-wrap items-center gap-2">
+                    <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                        <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                        <input class="pl-8" type="search" placeholder="Filter by code, name, warehouse, or status" @bind="_locationFilter" @bind:event="oninput" aria-label="Filter storage locations" />
+                    </div>
+                    <span class="text-muted text-xs">@FilteredLocations.Count of @SelectedLocations.Count</span>
+                </div>
+
+                @if (FilteredLocations.Count == 0)
+                {
+                    <p class="m-0 py-4 text-sm text-muted">No storage location matches the current filter.</p>
+                }
+                else
+                {
+                    <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                            <caption class="sr-only">Storage locations</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Warehouse</th>
+                                    <th scope="col">Code</th>
+                                    <th scope="col">Name</th>
+                                    <th scope="col">Default</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var location in FilteredLocations)
+                                {
+                                    <tr @key="location.Id">
+                                        <td>@WarehouseLabel(location.WarehouseId)</td>
+                                        <td class="font-mono text-xs">@location.Code</td>
+                                        <td>@location.Name</td>
+                                        <td>
+                                            @if (location.IsDefault)
+                                            {
+                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line-strong bg-surface-2 text-muted">Default</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted" aria-hidden="true">—</span>
+                                                <span class="sr-only">Not default</span>
+                                            }
+                                        </td>
+                                        <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(location.Status)">@Display.Label(location.Status)</span></td>
+                                        <td>
+                                            @if (location.Status == "active")
+                                            {
+                                                <ConfirmAction Label="Deactivate"
+                                                               Prompt="@DeactivateLocationPrompt(location)"
+                                                               ConfirmLabel="Deactivate storage location"
+                                                               Disabled="@_busy"
+                                                               OnConfirm="@(() => DeactivateLocationAsync(location))" />
+                                            }
+                                            else
+                                            {
+                                                <span class="text-xs text-muted">Inactive</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="grid gap-2 md:hidden">
+                        @foreach (var location in FilteredLocations)
+                        {
+                            <article @key="location.Id" class="rounded-control border border-line bg-surface p-3">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="m-0 font-mono text-xs font-semibold text-ink">@location.Code</p>
+                                        <p class="m-0 mt-0.5 break-words text-sm font-semibold text-ink">@location.Name</p>
+                                    </div>
+                                    <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(location.Status)">@Display.Label(location.Status)</span>
+                                </div>
+                                <dl class="mt-3 grid grid-cols-1 gap-x-3 gap-y-2 text-xs">
+                                    <div class="min-w-0"><dt class="m-0 text-muted">Warehouse</dt><dd class="m-0 mt-0.5 break-words text-ink">@WarehouseLabel(location.WarehouseId)</dd></div>
+                                    <div class="min-w-0">
+                                        <dt class="m-0 text-muted">Default</dt>
+                                        <dd class="m-0 mt-0.5 text-ink">
+                                            @if (location.IsDefault)
+                                            {
+                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line-strong bg-surface-2 text-muted">Default</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted" aria-hidden="true">—</span>
+                                                <span class="sr-only">Not default</span>
+                                            }
+                                        </dd>
+                                    </div>
+                                </dl>
+                                <div class="mt-3 flex flex-wrap gap-2">
+                                    @if (location.Status == "active")
+                                    {
+                                        <ConfirmAction Label="Deactivate"
+                                                       Prompt="@DeactivateLocationPrompt(location)"
+                                                       ConfirmLabel="Deactivate storage location"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => DeactivateLocationAsync(location))" />
+                                    }
+                                    else
+                                    {
+                                        <span class="text-xs text-muted">Inactive</span>
+                                    }
+                                </div>
+                            </article>
+                        }
+                    </div>
+                }
+            }
+        </section>
+    </div>
+
+    <CreatePanel Id="create-legal-entity" Label="Create a legal entity" Description="Define the legal entity that owns facilities, warehouses, and accounting books." Icon="Lucide.Building" Compact="true">
+        <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateEntityAsync" @onsubmit:preventDefault novalidate>
+            @if (_entityFormProblem is not null)
+            {
+                <div class="col-span-full"><ProblemAlert Problem="@_entityFormProblem" /></div>
+            }
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-organization">Organization <span class="text-danger-text">*</span></label>
+                <select id="le-organization" @bind="_newEntityOrganizationId" required
+                        aria-invalid="@Invalid(_entityFormProblem, "organizationId")"
+                        aria-describedby="@DescribedBy(null, "le-organization-error", _entityFormProblem, "organizationId")">
+                    <option value="">Choose an organization</option>
+                    @foreach (var organization in _organizations)
+                    {
+                        <option value="@organization.Id">@organization.Code · @organization.Name</option>
+                    }
+                </select>
+                @if (FieldMessage(_entityFormProblem, "organizationId") is { } organizationError)
+                {
+                    <p id="le-organization-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@organizationError</p>
+                }
+                @if (_organizations.Count == 0)
+                {
+                    <p class="m-0 mt-1 text-xs text-muted">No organization exists. Tenant provisioning creates the first one.</p>
+                }
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-code">Code <span class="text-danger-text">*</span></label>
+                <input id="le-code" @bind="_newEntityCode" maxlength="32" required
+                       aria-invalid="@Invalid(_entityFormProblem, "code")"
+                       aria-describedby="@DescribedBy("le-code-hint", "le-code-error", _entityFormProblem, "code")" />
+                @if (FieldMessage(_entityFormProblem, "code") is { } codeError)
+                {
+                    <p id="le-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@codeError</p>
+                }
+                <p id="le-code-hint" class="m-0 mt-1 text-xs text-muted">Required, up to 32 characters; saved in uppercase. Must be unique in this tenant.</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-name">Name <span class="text-danger-text">*</span></label>
+                <input id="le-name" @bind="_newEntityName" maxlength="200" required
+                       aria-invalid="@Invalid(_entityFormProblem, "name")"
+                       aria-describedby="@DescribedBy(null, "le-name-error", _entityFormProblem, "name")" />
+                @if (FieldMessage(_entityFormProblem, "name") is { } nameError)
+                {
+                    <p id="le-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@nameError</p>
+                }
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-country">Country code <span class="text-danger-text">*</span></label>
+                <input id="le-country" @bind="_newEntityCountry" maxlength="2" placeholder="ID" required
+                       aria-invalid="@Invalid(_entityFormProblem, "countryCode")"
+                       aria-describedby="@DescribedBy("le-country-hint", "le-country-error", _entityFormProblem, "countryCode")" />
+                @if (FieldMessage(_entityFormProblem, "countryCode") is { } countryError)
+                {
+                    <p id="le-country-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@countryError</p>
+                }
+                <p id="le-country-hint" class="m-0 mt-1 text-xs text-muted">2-letter ISO 3166-1 alpha-2 country code, e.g. ID.</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-timezone">IANA time zone <span class="text-danger-text">*</span></label>
+                <input id="le-timezone" @bind="_newEntityTimeZone" placeholder="Asia/Jakarta" required
+                       aria-invalid="@Invalid(_entityFormProblem, "timeZone")"
+                       aria-describedby="@DescribedBy("le-timezone-hint", "le-timezone-error", _entityFormProblem, "timeZone")" />
+                @if (FieldMessage(_entityFormProblem, "timeZone") is { } timeZoneError)
+                {
+                    <p id="le-timezone-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@timeZoneError</p>
+                }
+                <p id="le-timezone-hint" class="m-0 mt-1 text-xs text-muted">IANA time zone identifier, e.g. Asia/Jakarta.</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="le-currency">Base currency <span class="text-danger-text">*</span></label>
+                <input id="le-currency" @bind="_newEntityCurrency" maxlength="3" placeholder="IDR" required
+                       aria-invalid="@Invalid(_entityFormProblem, "baseCurrency")"
+                       aria-describedby="@DescribedBy("le-currency-hint", "le-currency-error", _entityFormProblem, "baseCurrency")" />
+                @if (FieldMessage(_entityFormProblem, "baseCurrency") is { } currencyError)
+                {
+                    <p id="le-currency-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@currencyError</p>
+                }
+                <p id="le-currency-hint" class="m-0 mt-1 text-xs text-muted">3-letter ISO 4217 currency code, e.g. IDR. Locked after creation.</p>
+            </div>
+            <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
+                <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                    @(_busy ? "Working…" : "Create legal entity")
+                </button>
+            </div>
+        </form>
+    </CreatePanel>
+
+    <CreatePanel Id="create-facility" Label="Create a facility" Description="Add a plant or operational site under an active legal entity." Icon="Lucide.Factory" Compact="true">
+        <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateFacilityAsync" @onsubmit:preventDefault novalidate>
+            @if (_facilityFormProblem is not null)
+            {
+                <div class="col-span-full"><ProblemAlert Problem="@_facilityFormProblem" /></div>
+            }
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-entity">Legal entity <span class="text-danger-text">*</span></label>
+                <select id="facility-entity" @bind="_newFacilityEntityId" required
+                        aria-invalid="@Invalid(_facilityFormProblem, "legalEntityId")"
+                        aria-describedby="@DescribedBy("facility-entity-hint", "facility-entity-error", _facilityFormProblem, "legalEntityId")">
+                    <option value="">Choose a legal entity</option>
+                    @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                    {
+                        <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                    }
+                </select>
+                @if (FieldMessage(_facilityFormProblem, "legalEntityId") is { } entityError)
+                {
+                    <p id="facility-entity-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@entityError</p>
+                }
+                <p id="facility-entity-hint" class="m-0 mt-1 text-xs text-muted">@(HasActiveEntity ? "Only active legal entities can receive new facilities." : "No active legal entity exists. Create or reactivate one first.")</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-code">Code <span class="text-danger-text">*</span></label>
+                <input id="facility-code" @bind="_newFacilityCode" maxlength="32" required
+                       aria-invalid="@Invalid(_facilityFormProblem, "code")"
+                       aria-describedby="@DescribedBy("facility-code-hint", "facility-code-error", _facilityFormProblem, "code")" />
+                @if (FieldMessage(_facilityFormProblem, "code") is { } codeError)
+                {
+                    <p id="facility-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@codeError</p>
+                }
+                <p id="facility-code-hint" class="m-0 mt-1 text-xs text-muted">Required, up to 32 characters; saved in uppercase. Must be unique within the legal entity.</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-name">Name <span class="text-danger-text">*</span></label>
+                <input id="facility-name" @bind="_newFacilityName" maxlength="200" required
+                       aria-invalid="@Invalid(_facilityFormProblem, "name")"
+                       aria-describedby="@DescribedBy(null, "facility-name-error", _facilityFormProblem, "name")" />
+                @if (FieldMessage(_facilityFormProblem, "name") is { } nameError)
+                {
+                    <p id="facility-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@nameError</p>
+                }
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-line1">Address line 1 <span class="text-danger-text">*</span></label>
+                <input id="facility-line1" @bind="_newFacilityLine1" maxlength="200" required
+                       aria-invalid="@Invalid(_facilityFormProblem, "address.line1")"
+                       aria-describedby="@DescribedBy(null, "facility-line1-error", _facilityFormProblem, "address.line1")" />
+                @if (FieldMessage(_facilityFormProblem, "address.line1") is { } line1Error)
+                {
+                    <p id="facility-line1-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@line1Error</p>
+                }
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-line2">Address line 2</label>
+                <input id="facility-line2" @bind="_newFacilityLine2" maxlength="200"
+                       aria-invalid="@Invalid(_facilityFormProblem, "address.line2")"
+                       aria-describedby="@DescribedBy(null, "facility-line2-error", _facilityFormProblem, "address.line2")" />
+                @if (FieldMessage(_facilityFormProblem, "address.line2") is { } line2Error)
+                {
+                    <p id="facility-line2-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@line2Error</p>
+                }
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-city">City <span class="text-danger-text">*</span></label>
+                <input id="facility-city" @bind="_newFacilityCity" maxlength="100" required
+                       aria-invalid="@Invalid(_facilityFormProblem, "address.city")"
+                       aria-describedby="@DescribedBy(null, "facility-city-error", _facilityFormProblem, "address.city")" />
+                @if (FieldMessage(_facilityFormProblem, "address.city") is { } cityError)
+                {
+                    <p id="facility-city-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@cityError</p>
+                }
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-postal">Postal code</label>
+                <input id="facility-postal" @bind="_newFacilityPostalCode" maxlength="32"
+                       aria-invalid="@Invalid(_facilityFormProblem, "address.postalCode")"
+                       aria-describedby="@DescribedBy(null, "facility-postal-error", _facilityFormProblem, "address.postalCode")" />
+                @if (FieldMessage(_facilityFormProblem, "address.postalCode") is { } postalError)
+                {
+                    <p id="facility-postal-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@postalError</p>
+                }
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="facility-country">Country code <span class="text-danger-text">*</span></label>
+                <input id="facility-country" @bind="_newFacilityCountry" maxlength="2" placeholder="ID" required
+                       aria-invalid="@Invalid(_facilityFormProblem, "address.countryCode")"
+                       aria-describedby="@DescribedBy("facility-country-hint", "facility-country-error", _facilityFormProblem, "address.countryCode")" />
+                @if (FieldMessage(_facilityFormProblem, "address.countryCode") is { } countryError)
+                {
+                    <p id="facility-country-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@countryError</p>
+                }
+                <p id="facility-country-hint" class="m-0 mt-1 text-xs text-muted">2-letter ISO 3166-1 alpha-2 country code, e.g. ID.</p>
+            </div>
+            <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
+                <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || !HasActiveEntity)">
+                    @(_busy ? "Working…" : "Create facility")
+                </button>
+            </div>
+        </form>
+    </CreatePanel>
+
+    <CreatePanel Id="create-warehouse" Label="Create a warehouse" Description="Stocking points belong to an active facility and start with a default storage location." Icon="Lucide.Warehouse" Compact="true">
+        <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateWarehouseAsync" @onsubmit:preventDefault novalidate>
+            @if (_warehouseFormProblem is not null)
+            {
+                <div class="col-span-full"><ProblemAlert Problem="@_warehouseFormProblem" /></div>
+            }
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="warehouse-facility">Facility <span class="text-danger-text">*</span></label>
+                <select id="warehouse-facility" @bind="_newWarehouseFacilityId" required
+                        aria-invalid="@Invalid(_warehouseFormProblem, "facilityId")"
+                        aria-describedby="@DescribedBy("warehouse-facility-hint", "warehouse-facility-error", _warehouseFormProblem, "facilityId")">
+                    <option value="">Choose an active facility</option>
+                    @foreach (var facility in _facilities.Where(x => x.Status == "active"))
+                    {
+                        <option value="@facility.Id">@facility.Code · @facility.Name</option>
+                    }
+                </select>
+                @if (FieldMessage(_warehouseFormProblem, "facilityId") is { } facilityError)
+                {
+                    <p id="warehouse-facility-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@facilityError</p>
+                }
+                <p id="warehouse-facility-hint" class="m-0 mt-1 text-xs text-muted">@(HasActiveFacility ? "The warehouse inherits the legal entity of its facility." : "No active facility exists. Create or reactivate one first.")</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="warehouse-code">Code <span class="text-danger-text">*</span></label>
+                <input id="warehouse-code" @bind="_newWarehouseCode" maxlength="32" required
+                       aria-invalid="@Invalid(_warehouseFormProblem, "code")"
+                       aria-describedby="@DescribedBy("warehouse-code-hint", "warehouse-code-error", _warehouseFormProblem, "code")" />
+                @if (FieldMessage(_warehouseFormProblem, "code") is { } codeError)
+                {
+                    <p id="warehouse-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@codeError</p>
+                }
+                <p id="warehouse-code-hint" class="m-0 mt-1 text-xs text-muted">Required, up to 32 characters; saved in uppercase. Must be unique within the legal entity.</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="warehouse-name">Name <span class="text-danger-text">*</span></label>
+                <input id="warehouse-name" @bind="_newWarehouseName" maxlength="200" required
+                       aria-invalid="@Invalid(_warehouseFormProblem, "name")"
+                       aria-describedby="@DescribedBy(null, "warehouse-name-error", _warehouseFormProblem, "name")" />
+                @if (FieldMessage(_warehouseFormProblem, "name") is { } nameError)
+                {
+                    <p id="warehouse-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@nameError</p>
+                }
+            </div>
+            <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
+                <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || !HasActiveFacility)">
+                    @(_busy ? "Working…" : "Create warehouse")
+                </button>
+            </div>
+        </form>
+    </CreatePanel>
+
+    <CreatePanel Id="create-storage-location" Label="Create a storage location" Description="Add a bin, staging, or receiving area inside an active warehouse." Icon="Lucide.MapPin" Compact="true">
+        <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateLocationAsync" @onsubmit:preventDefault novalidate>
+            @if (_locationFormProblem is not null)
+            {
+                <div class="col-span-full"><ProblemAlert Problem="@_locationFormProblem" /></div>
+            }
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="location-new-warehouse">Warehouse <span class="text-danger-text">*</span></label>
+                <select id="location-new-warehouse" @bind="_newLocationWarehouseId" required
+                        aria-invalid="@Invalid(_locationFormProblem, "warehouseId")"
+                        aria-describedby="@DescribedBy("location-new-warehouse-hint", "location-new-warehouse-error", _locationFormProblem, "warehouseId")">
+                    <option value="">Choose an active warehouse</option>
+                    @foreach (var warehouse in _warehouses.Where(x => x.Status == "active"))
+                    {
+                        <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
+                    }
+                </select>
+                @if (FieldMessage(_locationFormProblem, "warehouseId") is { } warehouseError)
+                {
+                    <p id="location-new-warehouse-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@warehouseError</p>
+                }
+                <p id="location-new-warehouse-hint" class="m-0 mt-1 text-xs text-muted">@(HasActiveWarehouse ? "Only active warehouses accept new storage locations." : "No active warehouse exists. Create or reactivate one first.")</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="location-code">Code <span class="text-danger-text">*</span></label>
+                <input id="location-code" @bind="_newLocationCode" maxlength="32" required
+                       aria-invalid="@Invalid(_locationFormProblem, "code")"
+                       aria-describedby="@DescribedBy("location-code-hint", "location-code-error", _locationFormProblem, "code")" />
+                @if (FieldMessage(_locationFormProblem, "code") is { } codeError)
+                {
+                    <p id="location-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@codeError</p>
+                }
+                <p id="location-code-hint" class="m-0 mt-1 text-xs text-muted">Required, up to 32 characters; saved in uppercase. Must be unique within the warehouse.</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="location-name">Name</label>
+                <input id="location-name" @bind="_newLocationName" maxlength="200"
+                       aria-invalid="@Invalid(_locationFormProblem, "name")"
+                       aria-describedby="@DescribedBy("location-name-hint", "location-name-error", _locationFormProblem, "name")" />
+                @if (FieldMessage(_locationFormProblem, "name") is { } nameError)
+                {
+                    <p id="location-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@nameError</p>
+                }
+                <p id="location-name-hint" class="m-0 mt-1 text-xs text-muted">Optional; defaults to the code when left blank.</p>
+            </div>
+            <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
+                <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || !HasActiveWarehouse)">
+                    @(_busy ? "Working…" : "Create storage location")
+                </button>
+            </div>
+        </form>
+    </CreatePanel>
+
+    @if (EditOpen)
+    {
+        <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px] max-sm:items-end max-sm:p-0"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="edit-structure-title"
+             tabindex="-1"
+             @onclick="CloseEdit">
+            <div class="flex max-h-[min(46rem,calc(100dvh-2rem))] w-full max-w-3xl flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-popover max-sm:max-h-[92dvh] max-sm:rounded-b-none"
+                 @onclick:stopPropagation="true">
+                <div class="flex shrink-0 items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4 max-sm:px-4">
+                    <div class="min-w-0">
+                        <p class="m-0 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Edit structure</p>
+                        <h2 id="edit-structure-title" class="m-0 mt-0.5 truncate text-base font-semibold leading-[1.3] text-ink">
+                            @(_editingEntity is not null ? "Edit legal entity" : _editingFacility is not null ? "Edit facility" : "Edit warehouse")
+                        </h2>
+                        <p class="m-0 mt-0.5 truncate text-xs text-muted">
+                            @if (_editingEntity is { } editingEntity)
+                            {
+                                @($"{editingEntity.Code} · {editingEntity.Name}")
+                            }
+                            else if (_editingFacility is { } editingFacility)
+                            {
+                                @($"{editingFacility.Code} · {editingFacility.Name}")
+                            }
+                            else if (_editingWarehouse is { } editingWarehouse)
+                            {
+                                @($"{editingWarehouse.Code} · {editingWarehouse.Name}")
+                            }
+                        </p>
+                    </div>
+                    <button type="button"
+                            class="inline-grid size-8 shrink-0 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50 disabled:cursor-not-allowed max-sm:size-11"
+                            title="Close (Esc)"
+                            aria-label="Close edit dialog"
+                            data-modal-dismiss
+                            disabled="@_busy"
+                            @onclick="CloseEdit">
+                        <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                    </button>
+                </div>
+                <div class="min-h-0 flex-auto overflow-y-auto px-5 py-4 max-sm:px-4">
+                    @if (_editingEntity is { } entity)
+                    {
+                        <dl class="mb-4 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-2 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
+                            <div><dt>Code</dt><dd class="font-mono">@entity.Code</dd></div>
+                            <div><dt>Country</dt><dd>@entity.CountryCode</dd></div>
+                        </dl>
+                        <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="SaveEntityAsync" @onsubmit:preventDefault novalidate>
+                            @if (_editEntityProblem is not null)
+                            {
+                                <div class="col-span-full"><ProblemAlert Problem="@_editEntityProblem" /></div>
+                            }
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-name">Name <span class="text-danger-text">*</span></label>
+                                <input id="edit-entity-name" @bind="_editEntityName" maxlength="200" required
+                                       aria-invalid="@Invalid(_editEntityProblem, "name")"
+                                       aria-describedby="@DescribedBy(null, "edit-entity-name-error", _editEntityProblem, "name")" />
+                                @if (FieldMessage(_editEntityProblem, "name") is { } nameError)
+                                {
+                                    <p id="edit-entity-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@nameError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-timezone">IANA time zone <span class="text-danger-text">*</span></label>
+                                <input id="edit-entity-timezone" @bind="_editEntityTimeZone" placeholder="Asia/Jakarta" required
+                                       aria-invalid="@Invalid(_editEntityProblem, "timeZone")"
+                                       aria-describedby="@DescribedBy("edit-entity-timezone-hint", "edit-entity-timezone-error", _editEntityProblem, "timeZone")" />
+                                @if (FieldMessage(_editEntityProblem, "timeZone") is { } timeZoneError)
+                                {
+                                    <p id="edit-entity-timezone-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@timeZoneError</p>
+                                }
+                                <p id="edit-entity-timezone-hint" class="m-0 mt-1 text-xs text-muted">IANA time zone identifier, e.g. Asia/Jakarta.</p>
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-currency">Base currency</label>
+                                <input id="edit-entity-currency" value="@entity.BaseCurrency" readonly aria-describedby="edit-entity-currency-hint" />
+                                <p id="edit-entity-currency-hint" class="m-0 mt-1 text-xs text-muted">Locked after creation; base currency cannot be changed.</p>
+                            </div>
+                            <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">Cancel</button>
+                                <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
+                                    @(_busy ? "Saving…" : "Save changes")
+                                </button>
+                            </div>
+                        </form>
+                    }
+                    else if (_editingFacility is { } facility)
+                    {
+                        <dl class="mb-4 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-2 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
+                            <div><dt>Code</dt><dd class="font-mono">@facility.Code</dd></div>
+                            <div><dt>Legal entity</dt><dd>@EntityLabel(facility.LegalEntityId)</dd></div>
+                        </dl>
+                        <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="SaveFacilityAsync" @onsubmit:preventDefault novalidate>
+                            @if (_editFacilityProblem is not null)
+                            {
+                                <div class="col-span-full"><ProblemAlert Problem="@_editFacilityProblem" /></div>
+                            }
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-name">Name <span class="text-danger-text">*</span></label>
+                                <input id="edit-facility-name" @bind="_editFacilityName" maxlength="200" required
+                                       aria-invalid="@Invalid(_editFacilityProblem, "name")"
+                                       aria-describedby="@DescribedBy(null, "edit-facility-name-error", _editFacilityProblem, "name")" />
+                                @if (FieldMessage(_editFacilityProblem, "name") is { } nameError)
+                                {
+                                    <p id="edit-facility-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@nameError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-line1">Address line 1 <span class="text-danger-text">*</span></label>
+                                <input id="edit-facility-line1" @bind="_editFacilityLine1" maxlength="200" required
+                                       aria-invalid="@Invalid(_editFacilityProblem, "address.line1")"
+                                       aria-describedby="@DescribedBy(null, "edit-facility-line1-error", _editFacilityProblem, "address.line1")" />
+                                @if (FieldMessage(_editFacilityProblem, "address.line1") is { } line1Error)
+                                {
+                                    <p id="edit-facility-line1-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@line1Error</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-line2">Address line 2</label>
+                                <input id="edit-facility-line2" @bind="_editFacilityLine2" maxlength="200"
+                                       aria-invalid="@Invalid(_editFacilityProblem, "address.line2")"
+                                       aria-describedby="@DescribedBy(null, "edit-facility-line2-error", _editFacilityProblem, "address.line2")" />
+                                @if (FieldMessage(_editFacilityProblem, "address.line2") is { } line2Error)
+                                {
+                                    <p id="edit-facility-line2-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@line2Error</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-city">City <span class="text-danger-text">*</span></label>
+                                <input id="edit-facility-city" @bind="_editFacilityCity" maxlength="100" required
+                                       aria-invalid="@Invalid(_editFacilityProblem, "address.city")"
+                                       aria-describedby="@DescribedBy(null, "edit-facility-city-error", _editFacilityProblem, "address.city")" />
+                                @if (FieldMessage(_editFacilityProblem, "address.city") is { } cityError)
+                                {
+                                    <p id="edit-facility-city-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@cityError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-postal">Postal code</label>
+                                <input id="edit-facility-postal" @bind="_editFacilityPostalCode" maxlength="32"
+                                       aria-invalid="@Invalid(_editFacilityProblem, "address.postalCode")"
+                                       aria-describedby="@DescribedBy(null, "edit-facility-postal-error", _editFacilityProblem, "address.postalCode")" />
+                                @if (FieldMessage(_editFacilityProblem, "address.postalCode") is { } postalError)
+                                {
+                                    <p id="edit-facility-postal-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@postalError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-facility-country">Country code <span class="text-danger-text">*</span></label>
+                                <input id="edit-facility-country" @bind="_editFacilityCountry" maxlength="2" placeholder="ID" required
+                                       aria-invalid="@Invalid(_editFacilityProblem, "address.countryCode")"
+                                       aria-describedby="@DescribedBy("edit-facility-country-hint", "edit-facility-country-error", _editFacilityProblem, "address.countryCode")" />
+                                @if (FieldMessage(_editFacilityProblem, "address.countryCode") is { } countryError)
+                                {
+                                    <p id="edit-facility-country-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@countryError</p>
+                                }
+                                <p id="edit-facility-country-hint" class="m-0 mt-1 text-xs text-muted">2-letter ISO 3166-1 alpha-2 country code, e.g. ID.</p>
+                            </div>
+                            <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">Cancel</button>
+                                <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
+                                    @(_busy ? "Saving…" : "Save changes")
+                                </button>
+                            </div>
+                        </form>
+                    }
+                    else if (_editingWarehouse is { } warehouse)
+                    {
+                        <dl class="mb-4 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-2 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
+                            <div><dt>Code</dt><dd class="font-mono">@warehouse.Code</dd></div>
+                            <div><dt>Legal entity</dt><dd>@EntityLabel(warehouse.LegalEntityId)</dd></div>
+                            <div><dt>Facility</dt><dd>@FacilityLabel(warehouse.FacilityId)</dd></div>
+                        </dl>
+                        <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="SaveWarehouseAsync" @onsubmit:preventDefault novalidate>
+                            @if (_editWarehouseProblem is not null)
+                            {
+                                <div class="col-span-full"><ProblemAlert Problem="@_editWarehouseProblem" /></div>
+                            }
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-warehouse-name">Name <span class="text-danger-text">*</span></label>
+                                <input id="edit-warehouse-name" @bind="_editWarehouseName" maxlength="200" required
+                                       aria-invalid="@Invalid(_editWarehouseProblem, "name")"
+                                       aria-describedby="@DescribedBy(null, "edit-warehouse-name-error", _editWarehouseProblem, "name")" />
+                                @if (FieldMessage(_editWarehouseProblem, "name") is { } nameError)
+                                {
+                                    <p id="edit-warehouse-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@nameError</p>
+                                }
+                            </div>
+                            <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">Cancel</button>
+                                <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
+                                    @(_busy ? "Saving…" : "Save changes")
+                                </button>
+                            </div>
+                        </form>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+}

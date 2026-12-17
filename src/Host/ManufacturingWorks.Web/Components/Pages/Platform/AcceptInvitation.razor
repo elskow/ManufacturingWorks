@@ -1,0 +1,57 @@
+@page "/accept-invitation"
+@layout EmptyLayout
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [AllowAnonymous]
+
+<PageTitle>Accept invitation · ManufacturingWorks</PageTitle>
+
+<div class="grid min-h-dvh grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] bg-page max-[900px]:grid-cols-1">
+    <aside class="flex flex-col justify-between gap-8 bg-[#1d2d3e] p-12 text-white max-[900px]:hidden">
+        <div class="flex items-center gap-2 text-sm font-semibold">
+            <span class="grid size-10 shrink-0 place-items-center rounded-control bg-white">
+                <img src="brand/emblem.png" alt="" width="28" height="24" class="h-7 w-auto" />
+            </span>
+            <span>ManufacturingWorks</span>
+        </div>
+        <div>
+            <p class="mb-4 text-[2.5rem] font-semibold leading-[1.15] text-white">Manufacturing, end to end.</p>
+            <p class="m-0 max-w-[34ch] text-[0.9375rem] leading-normal text-white/78">Set your password to join the workspace and start working with stock, documents, and the ledger.</p>
+        </div>
+    </aside>
+    <div class="grid place-items-center p-8 max-[900px]:p-4">
+        <section class="w-[min(26rem,100%)] rounded-panel border border-line bg-surface p-8 max-sm:p-3">
+            <div class="mb-1 flex items-center gap-2">
+                <span class="grid size-6 shrink-0 place-items-center rounded-control bg-white shadow-[inset_0_0_0_1px_rgba(19,30,41,0.10)]">
+                    <img src="brand/emblem.png" alt="" width="18" height="16" class="h-[1.125rem] w-auto" />
+                </span>
+                <p class="m-0 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">ManufacturingWorks</p>
+            </div>
+            <h1 class="text-2xl">Accept invitation</h1>
+            <p class="text-muted">Set the password for your new account. The invitation link is single use and expires seven days after it was issued.</p>
+
+            <form class="mt-5 flex flex-col gap-4" method="post" action="/auth/accept-invitation">
+                <AntiforgeryToken />
+                <input type="hidden" name="invitationId" value="@InvitationId" />
+
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="token">Invitation token</label>
+                    <input id="token" name="token" class="min-h-10" value="@Token" required />
+                </div>
+
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="password">Password</label>
+                    <input id="password" name="password" class="min-h-10" type="password" autocomplete="new-password" minlength="12" required />
+                </div>
+
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="confirm">Confirm password</label>
+                    <input id="confirm" name="confirm" class="min-h-10" type="password" autocomplete="new-password" minlength="12" required />
+                </div>
+
+                <ProblemAlert Problem="@_problem" />
+
+                <button class="inline-flex items-center justify-center gap-1.5 min-h-10 w-full rounded-control border border-transparent bg-accent px-5 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit">Create account</button>
+            </form>
+        </section>
+    </div>
+</div>

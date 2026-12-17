@@ -1,16 +1,16 @@
 @page "/"
-@using System.Globalization
 @inject ApiClient Api
 @inject SessionStore Session
+@inject IJSRuntime JS
 
-<PageTitle>Dashboard · ManufacturingWorks</PageTitle>
+<PageTitle>Home · ManufacturingWorks</PageTitle>
 
-<h1>Dashboard</h1>
-<p class="muted">Tenant identity and the records this workspace can reach.</p>
+<AppPageHeader Eyebrow="Workspace" Title="Home" Status="@_tenant?.Status"
+               Subtitle="@(_tenant is null ? "Workspace overview" : $"{_tenant.LegalName} · {_tenant.BaseCurrency}")" />
 
 @if (_loading)
 {
-    <p role="status" class="muted">Loading tenant data…</p>
+    <LoadingState Label="Loading workspace…" />
 }
 else
 {
@@ -18,233 +18,260 @@ else
 
     @if (_tenant is not null)
     {
-        <section class="card stack">
-            <div class="card-heading">
-                <div>
-                    <p class="eyebrow">Tenant</p>
-                    <h2>@_tenant.LegalName</h2>
+        var launchpadApps = OrderedApps.ToArray();
+
+        <div class="sr-only" role="status" aria-live="polite">@_announcement</div>
+
+        @if (_entities.Count > 1)
+        {
+            <section class="mb-4 flex flex-wrap items-end justify-between gap-3 rounded-panel border border-line bg-surface px-5 py-3 max-sm:px-3" aria-label="Dashboard scope">
+                <div class="w-full max-w-xs min-w-0">
+                    <label class="mb-1 block text-xs font-semibold text-ink" for="dashboard-entity-scope">Legal entity scope</label>
+                    <select id="dashboard-entity-scope" class="w-full" @bind="_selectedEntityId">
+                        <option value="">All entities</option>
+                        @foreach (var entity in _entities)
+                        {
+                            <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                        }
+                    </select>
                 </div>
-                <span class="badge @BadgeClass(_tenant.Status)">@_tenant.Status</span>
+                <p class="m-0 text-xs text-muted">Showing <span class="font-semibold text-ink">@ScopeLabel</span></p>
+            </section>
+        }
+
+        @if (_showOperations)
+        {
+            var pipelineRows = VisiblePipeline;
+            var pipelineTotal = pipelineRows.Sum(row => row.Total);
+            var pipelineLegend = LegendFor(pipelineRows);
+
+            <section class="mb-4 rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3" aria-labelledby="document-status-heading">
+                <div class="m-0 mb-3.5 flex flex-wrap items-start justify-between gap-3 border-b border-line pb-2.5">
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 id="document-status-heading" class="m-0 text-base font-semibold leading-[1.3]">Document status</h2>
+                            <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">@pipelineTotal live @(pipelineTotal == 1 ? "document" : "documents")</span>
+                        </div>
+                        <p class="m-0 mt-1 text-[0.75rem] text-muted">Open and fulfilled orders for <span class="font-semibold text-ink">@ScopeLabel</span>, excluding closed, cancelled, and rejected documents.</p>
+                    </div>
+                </div>
+
+                @if (pipelineTotal == 0)
+                {
+                    <EmptyState Icon="Lucide.FileText"
+                                Title="No live documents"
+                                Description="@($"No open sales, purchase, or production orders for {ScopeLabel}.")" />
+                }
+                else
+                {
+                    <div class="mb-3 flex flex-wrap gap-x-3.5 gap-y-1.5 text-[0.75rem] text-muted">
+                        @foreach (var entry in pipelineLegend)
+                        {
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="size-2 shrink-0 rounded-full @DistributionBar.DotClass(ToneOf(entry.Key))"></span>
+                                @entry.Label
+                                <span class="font-semibold tabular-nums text-ink">@entry.Count</span>
+                            </span>
+                        }
+                    </div>
+                    <p class="m-0 mb-3 text-[0.75rem] text-muted">Buckets: Fulfilled (done or delivered), In progress (confirmed, released, or active), Attention (pending, on hold, or partial), Blocked (failed, reversed, or overdue), Draft (not yet submitted).</p>
+                    <div class="grid gap-3">
+                        @foreach (var row in pipelineRows.Where(row => row.Total > 0))
+                        {
+                            <div class="grid min-w-0 gap-1.5 rounded-control border border-line bg-page p-3">
+                                <div class="flex items-baseline justify-between gap-3 text-[0.8125rem]">
+                                    <a class="min-w-0 break-words font-semibold text-ink no-underline hover:text-accent" href="@row.Href">@row.Label</a>
+                                    <span class="shrink-0 font-semibold tabular-nums">@row.Total</span>
+                                </div>
+                                <DistributionBar Segments="@row.Segments.Select(segment => new DistributionBar.Segment(segment.Label, segment.Count, ToneOf(segment.Bucket))).ToArray()"
+                                                 ShowLegend="false"
+                                                 AriaLabel="@PipelineAria(row)" />
+                                <p class="m-0 break-words text-[0.75rem] text-muted">@string.Join(" · ", row.Segments.Select(segment => $"{segment.Label} {segment.Count}"))</p>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+        }
+
+        <div class="grid grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)] items-start gap-4 max-[900px]:grid-cols-[minmax(0,1fr)]">
+            <section class="min-w-0 rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3" aria-labelledby="apps-heading">
+                <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5">
+                    <div class="flex items-center gap-2">
+                        <h2 id="apps-heading" class="m-0 text-base font-semibold leading-[1.3]">Apps</h2>
+                        <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">@launchpadApps.Length</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if (_arranging)
+                        {
+                            <button type="button"
+                                    class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-muted no-underline transition-colors hover:bg-surface-2 hover:text-ink sm:min-h-7"
+                                    @onclick="ResetAppOrderAsync">
+                                Reset layout
+                            </button>
+                        }
+                        <button type="button"
+                                class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors sm:min-h-7 @(_arranging ? "border-accent bg-accent text-accent-ink" : "border-line-strong bg-surface text-accent-hover hover:bg-surface-2")"
+                                @onclick="ToggleArrangeAsync"
+                                aria-pressed="@(_arranging ? "true" : "false")">
+                            @(_arranging ? "Done" : "Arrange")
+                        </button>
+                    </div>
+                </div>
+
+                @if (_arranging)
+                {
+                    <p class="mb-3 rounded-control border border-line bg-page px-3 py-2 text-xs text-muted">
+                        Drag a tile onto another, or use Move earlier and Move later, to reorder. Favorites stay grouped first.
+                    </p>
+                }
+
+                <div class="grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));">
+                    @foreach (var app in launchpadApps)
+                    {
+                        var favorite = _favorites.Contains(app.Key);
+                        <div @key="app.Key"
+                             data-app-tile
+                             class="relative flex min-w-0 flex-col @AppTileWrapClass(app.Key)"
+                             draggable="@(_arranging ? "true" : "false")"
+                             data-drop-target="@(_arranging ? "true" : "false")"
+                             @ondragstart="() => StartAppDrag(app.Key)"
+                             @ondragend="EndAppDrag"
+                             @ondragenter="() => EnterAppTile(app.Key)"
+                             @ondragleave="() => LeaveAppTile(app.Key)"
+                             @ondrop:preventDefault
+                             @ondrop="() => DropOnAppAsync(app.Key)">
+                            <a class="flex flex-auto flex-col gap-3 rounded-control border bg-surface p-3.5 text-ink no-underline transition-[border-color,background-color] duration-140 ease-[ease] hover:border-accent hover:bg-page hover:text-ink hover:no-underline @(_arranging ? AppTileStateClass(app.Key) : (favorite ? "border-line-strong" : "border-line"))"
+                               href="@app.Href"
+                               @onclick="TileClicked"
+                               @onclick:preventDefault="@_arranging">
+                                <div class="flex items-start gap-3 pr-14">
+                                    <span class="inline-grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
+                                        <Blazicon Svg="@(app.Icon.WithSize("18px"))" aria-hidden="true" focusable="false" />
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="break-words text-[0.875rem] font-semibold leading-[1.3] text-ink">@app.Name</div>
+                                        <p class="m-0 mt-0.5 line-clamp-2 text-[0.75rem] leading-[1.35] text-muted">@app.Description</p>
+                                    </div>
+                                </div>
+                            </a>
+
+                            <button type="button"
+                                    class="absolute top-2 right-2 inline-grid size-11 cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 hover:bg-surface-2 hover:text-ink sm:size-8 @(favorite ? "text-warn" : "text-muted")"
+                                    title="@(favorite ? "Remove from favorites" : "Add to favorites")"
+                                    aria-label="@(favorite ? $"Remove {app.Name} from favorites" : $"Add {app.Name} to favorites")"
+                                    aria-pressed="@(favorite ? "true" : "false")"
+                                    draggable="false"
+                                    @onclick="() => ToggleFavoriteAsync(app.Key)">
+                                <Blazicon Svg="@(Lucide.Star.WithSize("14px"))"
+                                          fill="@(favorite ? "currentColor" : "none")" aria-hidden="true" focusable="false" />
+                            </button>
+
+                            @if (_arranging)
+                            {
+                                <div class="mt-2 grid grid-cols-2 gap-1.5">
+                                    <button type="button"
+                                            class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-7"
+                                            aria-label="@($"Move {app.Name} earlier")"
+                                            disabled="@(!CanMove(app.Key, -1))"
+                                            draggable="false"
+                                            @onclick="() => MoveAppAsync(app.Key, -1)">
+                                        <Blazicon Svg="@(Lucide.ChevronUp.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <span>Move earlier</span>
+                                    </button>
+                                    <button type="button"
+                                            class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-7"
+                                            aria-label="@($"Move {app.Name} later")"
+                                            disabled="@(!CanMove(app.Key, 1))"
+                                            draggable="false"
+                                            @onclick="() => MoveAppAsync(app.Key, 1)">
+                                        <Blazicon Svg="@(Lucide.ChevronDown.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <span>Move later</span>
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </section>
+
+            <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+                <section class="min-w-0 rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3" aria-labelledby="balances-heading">
+                    <div class="m-0 mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5">
+                        <div class="flex min-w-0 items-center gap-2">
+                            <h2 id="balances-heading" class="m-0 text-base font-semibold leading-[1.3]">Balances</h2>
+                            <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">@ScopeLabel</span>
+                        </div>
+                    </div>
+
+                    <dl class="m-0 grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
+                        <div class="min-w-0 rounded-control border border-line bg-page px-3 py-2">
+                            <dt class="text-[0.6875rem] text-muted">Open receivables</dt>
+                            <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@OpenReceivablesLabel</dd>
+                        </div>
+                        <div class="min-w-0 rounded-control border border-line bg-page px-3 py-2">
+                            <dt class="text-[0.6875rem] text-muted">Inventory value</dt>
+                            <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@InventoryValueLabel</dd>
+                        </div>
+                        <div class="min-w-0 rounded-control border border-line bg-page px-3 py-2">
+                            <dt class="text-[0.6875rem] text-muted">Catalog items <span class="font-normal">(tenant-wide)</span></dt>
+                            <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@_items</dd>
+                        </div>
+                        <div class="min-w-0 rounded-control border border-line bg-page px-3 py-2">
+                            <dt class="text-[0.6875rem] text-muted">Stock balance keys</dt>
+                            <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@VisibleStockBalanceCount</dd>
+                        </div>
+                        @if (_showOperations && Session.HasPermission("quality.read"))
+                        {
+                            <div class="min-w-0 rounded-control border border-line bg-page px-3 py-2">
+                                <dt class="text-[0.6875rem] text-muted">Pending inspections</dt>
+                                <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@VisiblePendingInspections</dd>
+                            </div>
+                        }
+                    </dl>
+                </section>
+
+                <section class="min-w-0 rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3" aria-labelledby="legal-entities-heading">
+                    <div class="m-0 mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5">
+                        <div class="flex min-w-0 items-center gap-2">
+                            <h2 id="legal-entities-heading" class="m-0 text-base font-semibold leading-[1.3]">
+                                @if (Session.HasPermission("platform.structure.manage"))
+                                {
+                                    <a class="text-ink no-underline hover:text-accent" href="/structure/entities">Legal entities</a>
+                                }
+                                else
+                                {
+                                    <span>Legal entities</span>
+                                }
+                            </h2>
+                            <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">@_entities.Count</span>
+                        </div>
+                    </div>
+
+                    @if (_entities.Count == 0)
+                    {
+                        <p class="m-0 text-xs text-muted">No legal entities yet.</p>
+                    }
+                    else
+                    {
+                        <ul class="m-0 grid list-none gap-2 p-0">
+                            @foreach (var entity in _entities)
+                            {
+                                <li @key="entity.Id" class="grid min-w-0 gap-1.5 rounded-control border border-line bg-page px-3 py-2">
+                                    <div class="flex flex-wrap items-start justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <div class="break-words text-[0.8125rem] font-semibold leading-[1.3] text-ink">@entity.Name</div>
+                                            <div class="font-mono text-xs text-muted">@entity.Code</div>
+                                        </div>
+                                        <span class="inline-flex min-h-5 shrink-0 items-center rounded border px-1.5 text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entity.Status)">@Display.Label(entity.Status)</span>
+                                    </div>
+                                    <div class="break-words text-[0.75rem] text-muted">Base currency <span class="font-semibold text-ink">@entity.BaseCurrency</span></div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
             </div>
-            <dl class="detail-grid">
-                <div><dt>Tenant identifier</dt><dd class="mono">@_tenant.Id</dd></div>
-                <div><dt>Country</dt><dd>@_tenant.CountryCode</dd></div>
-                <div><dt>Time zone</dt><dd>@_tenant.TimeZone</dd></div>
-                <div><dt>Base currency</dt><dd>@_tenant.BaseCurrency</dd></div>
-                <div><dt>Signed in as</dt><dd>@Session.Email</dd></div>
-                <div><dt>User identifier</dt><dd class="mono">@Session.UserId</dd></div>
-            </dl>
-        </section>
+        </div>
     }
-
-    <section class="stat-grid" aria-label="Record counts">
-        <a class="card stat" href="/structure">
-            <span class="stat-label">Legal entities</span>
-            <span class="stat-value">@_legalEntities</span>
-            <span class="stat-note">Structure</span>
-        </a>
-        <a class="card stat" href="/structure">
-            <span class="stat-label">Warehouses</span>
-            <span class="stat-value">@_warehouses</span>
-            <span class="stat-note">Structure</span>
-        </a>
-        <a class="card stat" href="/items">
-            <span class="stat-label">Items</span>
-            <span class="stat-value">@_items</span>
-            <span class="stat-note">Master data</span>
-        </a>
-        <a class="card stat" href="/stock">
-            <span class="stat-label">Stock balances</span>
-            <span class="stat-value">@_stockBalances</span>
-            <span class="stat-note">Inventory</span>
-        </a>
-    </section>
-
-    @if (_showOperations)
-    {
-        <h2>Operations</h2>
-        <p class="muted">Open commitments and balances across the legal entities this workspace can reach.</p>
-
-        <section class="stat-grid" aria-label="Operations">
-            <div class="card stat">
-                <span class="stat-label">Open sales orders</span>
-                <span class="stat-value">@_openSalesOrders</span>
-                <span class="stat-note">Sales</span>
-            </div>
-            <div class="card stat">
-                <span class="stat-label">Open purchase orders</span>
-                <span class="stat-value">@_openPurchaseOrders</span>
-                <span class="stat-note">Procurement</span>
-            </div>
-            <div class="card stat">
-                <span class="stat-label">Production in progress</span>
-                <span class="stat-value">@_productionInProgress</span>
-                <span class="stat-note">Manufacturing</span>
-            </div>
-            <div class="card stat">
-                <span class="stat-label">Inventory value</span>
-                <span class="stat-value">@Money(_inventoryValue)</span>
-                <span class="stat-note">Inventory</span>
-            </div>
-            <div class="card stat">
-                <span class="stat-label">Open AR amount</span>
-                <span class="stat-value">@Money(_openAr)</span>
-                <span class="stat-note">Accounts receivable</span>
-            </div>
-        </section>
-    }
-}
-
-@code {
-    private bool _loading = true;
-    private ApiProblem? _problem;
-    private Tenant? _tenant;
-    private int _legalEntities;
-    private int _warehouses;
-    private int _items;
-    private int _stockBalances;
-    private bool _showOperations;
-    private int _openSalesOrders;
-    private int _openPurchaseOrders;
-    private int _productionInProgress;
-    private IReadOnlyList<CurrencyTotal> _inventoryValue = [];
-    private IReadOnlyList<CurrencyTotal> _openAr = [];
-
-    protected override async Task OnInitializedAsync()
-    {
-        if (!Session.IsAuthenticated)
-        {
-            return;
-        }
-
-        var tenants = await Api.GetAllAsync<Tenant>("tenants");
-
-        if (!tenants.Ok || tenants.Value is null)
-        {
-            _problem = tenants.Problem;
-            _loading = false;
-            return;
-        }
-
-        _tenant = tenants.Value.FirstOrDefault(x => x.Id == Session.TenantId);
-
-        var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
-
-        if (!entities.Ok || entities.Value is null)
-        {
-            _problem = entities.Problem;
-            _loading = false;
-            return;
-        }
-
-        var warehouses = await Api.GetAllAsync<Warehouse>("warehouses");
-
-        if (!warehouses.Ok || warehouses.Value is null)
-        {
-            _problem = warehouses.Problem;
-            _loading = false;
-            return;
-        }
-
-        var items = await Api.GetAllAsync<Item>("items");
-
-        if (!items.Ok || items.Value is null)
-        {
-            _problem = items.Problem;
-            _loading = false;
-            return;
-        }
-
-        var balances = 0;
-
-        foreach (var entity in entities.Value)
-        {
-            var rows = await Api.GetAllAsync<StockBalanceRow>($"stock-balances?legalEntityId={entity.Id}");
-
-            if (!rows.Ok || rows.Value is null)
-            {
-                _problem = rows.Problem;
-                _loading = false;
-                return;
-            }
-
-            balances += rows.Value.Count;
-        }
-
-        _legalEntities = entities.Value.Count;
-        _warehouses = warehouses.Value.Count;
-        _items = items.Value.Count;
-        _stockBalances = balances;
-
-        if (entities.Value.Count > 0 && Session.HasPermission("reporting.view"))
-        {
-            await LoadOperationsAsync(entities.Value);
-        }
-
-        _loading = false;
-    }
-
-    private async Task LoadOperationsAsync(IReadOnlyList<LegalEntity> entities)
-    {
-        var legalEntityIds = string.Join(",", entities.Select(x => x.Id));
-        var group = await Api.GetAsync<GroupSummaryReport>($"reports/group-summary?legalEntityIds={legalEntityIds}");
-
-        if (!group.Ok || group.Value is null)
-        {
-            RecordOperationsProblem(group.Status, group.Problem);
-            return;
-        }
-
-        var invoices = await Api.GetAsync<OutstandingInvoiceReport>(
-            $"reports/outstanding-invoices?legalEntityIds={legalEntityIds}");
-
-        if (!invoices.Ok || invoices.Value is null)
-        {
-            RecordOperationsProblem(invoices.Status, invoices.Problem);
-            return;
-        }
-
-        _openSalesOrders = group.Value.Rows.Sum(x => x.OpenSalesOrderCount);
-        _openPurchaseOrders = group.Value.Rows.Sum(x => x.OpenPurchaseOrderCount);
-        _productionInProgress = group.Value.Rows.Sum(x => x.ProductionOrdersInProgress);
-        _inventoryValue = SumByCurrency(group.Value.Rows.Select(x => (x.InventoryValue.AmountValue, x.InventoryValue.Currency)));
-        _openAr = invoices.Value.Rows.Count == 0
-            ? ZeroMoney(invoices.Value.Envelope.Currency)
-            : SumByCurrency(invoices.Value.Rows.Select(x => (x.OpenAmount.AmountValue, x.OpenAmount.Currency)));
-        _showOperations = true;
-    }
-
-    private void RecordOperationsProblem(int status, ApiProblem? problem)
-    {
-        if (status is 401 or 403 or 404)
-        {
-            return;
-        }
-
-        _problem ??= problem;
-    }
-
-    private static IReadOnlyList<CurrencyTotal> SumByCurrency(IEnumerable<(decimal Amount, string Currency)> values) =>
-        values
-            .GroupBy(x => x.Currency, StringComparer.OrdinalIgnoreCase)
-            .Select(group => new CurrencyTotal(group.Key, group.Sum(x => x.Amount)))
-            .OrderBy(x => x.Currency, StringComparer.Ordinal)
-            .ToList();
-
-    private static IReadOnlyList<CurrencyTotal> ZeroMoney(string? currency) =>
-        string.IsNullOrWhiteSpace(currency)
-            ? []
-            : [new CurrencyTotal(currency, 0m)];
-
-    private static string Money(IReadOnlyList<CurrencyTotal> values) =>
-        values.Count == 0
-            ? "—"
-            : string.Join(
-                " · ",
-                values.Select(x => x.Amount.ToString("N2", CultureInfo.InvariantCulture) + " " + x.Currency));
-
-    private sealed record CurrencyTotal(string Currency, decimal Amount);
-
-    private static string BadgeClass(string status) =>
-        status == "active" ? "badge-ok" : "badge-muted";
 }

@@ -1,0 +1,789 @@
+@page "/integrations"
+@inject ApiClient Api
+@inject SessionStore Session
+@inject IJSRuntime JS
+
+<PageTitle>Integrations · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="Integrations" Subtitle="Send events to other systems when documents change.">
+    <Actions>
+        @if (_canManage)
+        {
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border bg-surface border-line-strong px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="RefreshAsync" disabled="@(_busy || _loading)">
+                <Blazicon Svg="@(Lucide.RefreshCw.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                <span>@(IsBusy("refresh") ? "Refreshing…" : "Refresh")</span>
+            </button>
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="OpenCreate" disabled="@(_busy || _loading || !_catalogLoaded || _formOpen)">
+                <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                <span>New subscription</span>
+            </button>
+        }
+    </Actions>
+    <Tabs><ProcessFlow AppKey="administration" /></Tabs>
+</AppPageHeader>
+
+@if (!_canManage)
+{
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+        <h2>Not available</h2>
+        <p class="text-muted">This account cannot manage integrations. Ask a tenant administrator for the <code>platform.integration.manage</code> permission.</p>
+    </section>
+}
+else if (_loading)
+{
+    <LoadingState Label="Loading integrations…" />
+}
+else
+{
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(_secret))
+    {
+        <section class="rounded-panel border border-warn-line bg-warn-bg px-5 py-4 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold scroll-mt-16" @ref="_secretPanel" tabindex="-1" aria-labelledby="webhook-secret-title">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                <div>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@(_secretReason == "created" ? "Subscription created · one-time secret" : "Secret rotated · one-time secret")</p>
+                    <h2 id="webhook-secret-title">Signing secret for @_secretName</h2>
+                </div>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="DismissSecret">
+                    <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <span>Dismiss</span>
+                </button>
+            </div>
+            <p class="text-muted">The API signs every delivery with HMAC-SHA256 over the exact request body and sends the result in <code>X-ManufacturingWorks-Signature</code>. This secret is shown only once; store it in the destination's secret manager now.</p>
+            <div class="flex flex-wrap items-start gap-2">
+                <code class="min-w-0 flex-1 select-all break-all rounded-panel border border-warn-line bg-surface p-3 font-mono text-[0.8125rem] text-ink">@_secret</code>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="CopySecretAsync">
+                    <Blazicon Svg="@((_secretCopied ? Lucide.CircleCheck : Lucide.Clipboard).WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <span>@(_secretCopied ? "Copied" : "Copy secret")</span>
+                </button>
+                <span class="sr-only" role="status">@(_secretCopied ? "Secret copied" : "")</span>
+            </div>
+            <p class="mb-0 mt-2 text-xs font-semibold text-danger">It cannot be recovered or displayed again. Rotating the secret immediately replaces it and invalidates signatures made with this value.</p>
+        </section>
+    }
+
+    @if (_subscriptions.Count > 0)
+    {
+        <section aria-label="Subscription summary" class="mb-3 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-panel border border-line bg-surface px-4 py-2.5 text-sm max-sm:px-3">
+            <span class="text-muted">Subscriptions <strong class="ml-1 font-semibold text-ink tabular-nums">@_subscriptions.Count</strong></span>
+            <span class="text-muted">Active <strong class="ml-1 font-semibold text-ink tabular-nums">@ActiveCount</strong></span>
+            <span class="text-muted">Needs attention <strong class="ml-1 font-semibold tabular-nums @(AttentionCount > 0 ? "text-danger" : "text-ink")">@AttentionCount</strong></span>
+        </section>
+    }
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+            <div>
+                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Destinations</p>
+                <h2>Subscriptions</h2>
+            </div>
+            @if (_subscriptions.Count > 0)
+            {
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_subscriptions.Count</span>
+            }
+        </div>
+
+        @if (_subscriptions.Count == 0)
+        {
+            @if (_subscriptionsLoaded)
+            {
+                <EmptyState Icon="Lucide.Webhook"
+                            Title="No subscriptions yet"
+                            Description="Create a subscription to send events to other systems when documents change.">
+                    <Actions>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="OpenCreate" disabled="@(_busy || _loading || !_catalogLoaded || _formOpen)">
+                            <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                            <span>Create subscription</span>
+                        </button>
+                    </Actions>
+                </EmptyState>
+            }
+            else
+            {
+                <p class="text-muted">Subscriptions are unavailable until the API answers.</p>
+            }
+        }
+        else
+        {
+            <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
+                <div class="min-w-0 flex-1 basis-60">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="subscription-search">Search subscriptions</label>
+                    <input id="subscription-search" type="search" @bind="_subscriptionSearch" @bind:event="oninput" maxlength="200" autocomplete="off" placeholder="Name, URL, or event" />
+                </div>
+                <div class="min-w-0">
+                    <span id="subscription-state-label" class="block mb-1 text-xs font-semibold text-ink">State</span>
+                    <div role="group" aria-labelledby="subscription-state-label" class="flex flex-wrap gap-1">
+                        <button type="button" class="@StateFilterClass("all")" aria-pressed="@(_subscriptionState == "all" ? "true" : "false")" @onclick='() => SetSubscriptionState("all")'>All (@_subscriptions.Count)</button>
+                        <button type="button" class="@StateFilterClass("active")" aria-pressed="@(_subscriptionState == "active" ? "true" : "false")" @onclick='() => SetSubscriptionState("active")'>Active (@ActiveCount)</button>
+                        <button type="button" class="@StateFilterClass("inactive")" aria-pressed="@(_subscriptionState == "inactive" ? "true" : "false")" @onclick='() => SetSubscriptionState("inactive")'>Inactive (@InactiveCount)</button>
+                    </div>
+                </div>
+            </div>
+
+            @if (HasSubscriptionFilters)
+            {
+                <div class="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+                    <span>Showing @FilteredSubscriptions.Count of @_subscriptions.Count subscriptions</span>
+                    <button type="button" class="inline-flex items-center justify-center min-h-7 max-sm:min-h-11 rounded-control border border-line bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="ClearSubscriptionFilters">Clear filters</button>
+                </div>
+            }
+
+            @if (FilteredSubscriptions.Count == 0)
+            {
+                <EmptyState Icon="Lucide.Search"
+                            Title="No subscriptions match"
+                            Description="Try a different search term or state filter.">
+                    <Actions>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border bg-surface border-line-strong px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 pointer-coarse:min-h-11" @onclick="ClearSubscriptionFilters">Clear filters</button>
+                    </Actions>
+                </EmptyState>
+            }
+            else
+            {
+                <div class="hidden md:block w-full overflow-x-auto rounded-control border border-line">
+                    <table class="@TableClass">
+                        <caption class="sr-only">Subscriptions</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Name</th>
+                                <th scope="col">Destination URL</th>
+                                <th scope="col">State</th>
+                                <th scope="col">Events</th>
+                                <th scope="col">Last success</th>
+                                <th scope="col">Last failure</th>
+                                <th scope="col">Deliveries</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var subscription in FilteredSubscriptions)
+                            {
+                                <tr @key="subscription.Id">
+                                    <td>
+                                        <strong class="font-semibold">@subscription.Name</strong>
+                                    </td>
+                                    <td>
+                                        <span class="font-mono text-[0.82em] block max-w-[22rem] break-all" title="@subscription.Url">@subscription.Url</span>
+                                    </td>
+                                    <td>
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(subscription.Active ? "active" : "inactive")">@Display.Label(subscription.Active ? "active" : "inactive")</span>
+                                    </td>
+                                    <td>
+                                        @if (IsAllEvents(subscription))
+                                        {
+                                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("info")">All events</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@subscription.EventTypes.Length @(subscription.EventTypes.Length == 1 ? "type" : "types")</span>
+                                        }
+                                    </td>
+                                    <td class="text-xs whitespace-nowrap">
+                                        @if (subscription.LastSuccessAt is { } lastSuccess)
+                                        {
+                                            @Display.Timestamp(lastSuccess)
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">Never</span>
+                                        }
+                                    </td>
+                                    <td class="text-xs whitespace-nowrap">
+                                        @if (subscription.LastFailureAt is { } lastFailure)
+                                        {
+                                            <span class="text-danger">@Display.Timestamp(lastFailure)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">No failures</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <div class="flex flex-wrap gap-1">
+                                            @if (subscription.PendingDeliveries > 0)
+                                            {
+                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("warn")">@subscription.PendingDeliveries pending</span>
+                                            }
+                                            @if (subscription.FailedDeliveries > 0)
+                                            {
+                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("danger")">@subscription.FailedDeliveries failed</span>
+                                            }
+                                            @if (subscription.PendingDeliveries == 0 && subscription.FailedDeliveries == 0)
+                                            {
+                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("muted")">Up to date</span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="flex flex-wrap items-center gap-1">
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border border-transparent bg-transparent px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => OpenEdit(subscription)" disabled="@(_busy || !_catalogLoaded)" title="Edit subscription">
+                                                <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                <span>Edit</span>
+                                            </button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border border-transparent bg-transparent px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => TestAsync(subscription)" disabled="@_busy" title="Send a signed test delivery">
+                                                <Blazicon Svg="@(Lucide.Play.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                <span>@(IsBusy($"test:{subscription.Id}") ? "Testing…" : "Test")</span>
+                                            </button>
+                                            <ConfirmAction Label="Secret"
+                                                           Icon="Lucide.RefreshCw"
+                                                           Variant="secondary"
+                                                           Prompt="Rotate the signing secret? Existing signatures stop verifying immediately."
+                                                           ConfirmLabel="Rotate"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => RotateSecretAsync(subscription))" />
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border border-transparent bg-transparent px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => OpenDeliveriesAsync(subscription)" disabled="@_busy" title="Open the delivery log">
+                                                <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                <span>Deliveries</span>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                @if (_testResults.TryGetValue(subscription.Id, out var testResult))
+                                {
+                                    <tr @key="@($"{subscription.Id}-test")">
+                                        <td colspan="8" class="bg-surface-2">
+                                            <div class="flex flex-wrap items-center gap-2 py-1 text-xs" role="status">
+                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass(testResult.Success ? "ok" : "danger")">@(testResult.Success ? "Test succeeded" : "Test failed")</span>
+                                                @if (testResult.ResponseStatus is { } responseStatus)
+                                                {
+                                                    <span class="text-muted">HTTP @responseStatus</span>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(testResult.Error))
+                                                {
+                                                    <span class="break-words text-danger">@testResult.Error</span>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <ul class="md:hidden m-0 flex list-none flex-col gap-3 p-0">
+                    @foreach (var subscription in FilteredSubscriptions)
+                    {
+                        <li @key="subscription.Id" class="rounded-panel border border-line bg-surface p-4">
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div class="min-w-0 flex-1">
+                                    <p class="m-0 text-sm font-semibold text-ink break-words">@subscription.Name</p>
+                                    <p class="m-0 mt-0.5 font-mono text-xs text-muted break-all">@subscription.Url</p>
+                                </div>
+                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(subscription.Active ? "active" : "inactive")">@Display.Label(subscription.Active ? "active" : "inactive")</span>
+                            </div>
+                            <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+                                <dt class="text-muted">Events</dt>
+                                <dd class="m-0">
+                                    @if (IsAllEvents(subscription))
+                                    {
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("info")">All events</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@subscription.EventTypes.Length @(subscription.EventTypes.Length == 1 ? "type" : "types")</span>
+                                    }
+                                </dd>
+                                <dt class="text-muted">Last success</dt>
+                                <dd class="m-0">
+                                    @if (subscription.LastSuccessAt is { } lastSuccess)
+                                    {
+                                        @Display.Timestamp(lastSuccess)
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Never</span>
+                                    }
+                                </dd>
+                                <dt class="text-muted">Last failure</dt>
+                                <dd class="m-0">
+                                    @if (subscription.LastFailureAt is { } lastFailure)
+                                    {
+                                        <span class="text-danger">@Display.Timestamp(lastFailure)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">No failures</span>
+                                    }
+                                </dd>
+                                <dt class="text-muted">Deliveries</dt>
+                                <dd class="m-0 flex flex-wrap gap-1">
+                                    @if (subscription.PendingDeliveries > 0)
+                                    {
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("warn")">@subscription.PendingDeliveries pending</span>
+                                    }
+                                    @if (subscription.FailedDeliveries > 0)
+                                    {
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("danger")">@subscription.FailedDeliveries failed</span>
+                                    }
+                                    @if (subscription.PendingDeliveries == 0 && subscription.FailedDeliveries == 0)
+                                    {
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass("muted")">Up to date</span>
+                                    }
+                                </dd>
+                            </dl>
+                            <div class="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3 [&_button]:min-h-11">
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-transparent bg-transparent px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="() => OpenEdit(subscription)" disabled="@(_busy || !_catalogLoaded)" title="Edit subscription">
+                                    <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                    <span>Edit</span>
+                                </button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-transparent bg-transparent px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="() => TestAsync(subscription)" disabled="@_busy" title="Send a signed test delivery">
+                                    <Blazicon Svg="@(Lucide.Play.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                    <span>@(IsBusy($"test:{subscription.Id}") ? "Testing…" : "Test")</span>
+                                </button>
+                                <ConfirmAction Label="Secret"
+                                               Icon="Lucide.RefreshCw"
+                                               Variant="secondary"
+                                               Prompt="Rotate the signing secret? Existing signatures stop verifying immediately."
+                                               ConfirmLabel="Rotate"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => RotateSecretAsync(subscription))" />
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-transparent bg-transparent px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="() => OpenDeliveriesAsync(subscription)" disabled="@_busy" title="Open the delivery log">
+                                    <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                    <span>Deliveries</span>
+                                </button>
+                            </div>
+                            @if (_testResults.TryGetValue(subscription.Id, out var testResult))
+                            {
+                                <div class="mt-2 flex flex-wrap items-center gap-2 rounded-control border border-line bg-surface-2 px-3 py-2 text-xs" role="status">
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeToneClass(testResult.Success ? "ok" : "danger")">@(testResult.Success ? "Test succeeded" : "Test failed")</span>
+                                    @if (testResult.ResponseStatus is { } responseStatus)
+                                    {
+                                        <span class="text-muted">HTTP @responseStatus</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(testResult.Error))
+                                    {
+                                        <span class="break-words text-danger">@testResult.Error</span>
+                                    }
+                                </div>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </section>
+
+    <section class="mt-3 rounded-panel border border-line bg-surface px-5 py-3 max-sm:px-3">
+        <p class="m-0 text-sm text-ink">When documents change, each active subscription notifies its destination automatically.</p>
+        <details class="mt-1.5 text-xs text-muted">
+            <summary class="cursor-pointer font-semibold text-ink">How delivery works</summary>
+            <p class="m-0 mt-1.5">Matching events are sent as an HTTP POST with a JSON body to the destination URL. The exact request body is signed with HMAC-SHA256 using the subscription's signing secret and sent in the <code>X-ManufacturingWorks-Signature</code> header. Signing secrets are shown once when a subscription is created or rotated and cannot be recovered. Slow or failing destinations are retried automatically.</p>
+        </details>
+    </section>
+
+    <details class="mt-3 rounded-panel border border-line bg-surface px-5 py-3 max-sm:px-3">
+        <summary class="cursor-pointer text-sm font-semibold text-ink">@(_catalogLoaded ? $"Browse event catalog ({CatalogEventTypeCount} event types)" : "Browse event catalog")</summary>
+        @if (!_catalogLoaded)
+        {
+            <p class="m-0 mt-3 text-sm text-muted">The event catalog is unavailable until the API answers.</p>
+        }
+        else if (_eventGroups.Count == 0)
+        {
+            <p class="m-0 mt-3 text-sm text-muted">No event types are published yet.</p>
+        }
+        else
+        {
+            <div class="mt-3 grid gap-4 md:grid-cols-2">
+                @foreach (var group in _eventGroups)
+                {
+                    <section @key="group.Module">
+                        <h3 class="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.06em] text-muted">@ModuleLabel(group.Module) (@group.Types.Count)</h3>
+                        <ul class="m-0 grid list-none gap-1.5 p-0">
+                            @foreach (var eventType in group.Types)
+                            {
+                                <li class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                    <span class="text-[0.8125rem] text-ink">@EventLabel(eventType)</span>
+                                    <code class="font-mono text-[0.72rem] text-muted break-all">@eventType</code>
+                                </li>
+                            }
+                        </ul>
+                    </section>
+                }
+            </div>
+        }
+    </details>
+
+    @if (_formOpen)
+    {
+        <div role="dialog" aria-modal="true" aria-labelledby="webhook-form-title" tabindex="-1"
+             class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px] max-sm:items-end max-sm:p-0"
+             @onclick="RequestCloseForm">
+            <div class="max-h-[min(46rem,calc(100dvh-2rem))] w-full max-w-3xl flex flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-popover max-sm:max-h-[92dvh] max-sm:rounded-b-none"
+                 @onclick:stopPropagation="true">
+                <header class="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4 max-sm:px-4">
+                    <div class="min-w-0">
+                        <p class="m-0 mb-0.5 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">@(_editingId is null ? "Create" : "Edit")</p>
+                        <h2 id="webhook-form-title" class="m-0 text-base font-semibold leading-[1.3] text-ink">@(_editingId is null ? "New subscription" : "Edit subscription")</h2>
+                    </div>
+                    <button type="button" data-modal-dismiss aria-label="Close subscription form" class="inline-grid size-8 shrink-0 place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" @onclick="RequestCloseForm" disabled="@_busy">
+                        <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                    </button>
+                </header>
+                <form class="flex min-h-0 flex-auto flex-col" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                    <div class="min-h-0 flex-auto overflow-y-auto px-5 py-4 max-sm:px-4">
+                        @if (_formProblem is not null)
+                        {
+                            <div class="mb-4">
+                                <ProblemAlert Problem="@_formProblem" OnRetry="SaveAsync" />
+                            </div>
+                        }
+                        <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4">
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="webhook-name">Name <span class="text-danger" aria-hidden="true">*</span><span class="sr-only">(required)</span></label>
+                                <input id="webhook-name" @bind="_formName" @bind:event="oninput" @bind:after="OnNameChanged" maxlength="80" required aria-required="true" disabled="@_busy" autocomplete="off"
+                                       aria-invalid="@(FieldProblem("name") is null ? null : "true")"
+                                       aria-describedby="@(FieldProblem("name") is null ? "webhook-name-hint" : "webhook-name-hint webhook-name-error")" />
+                                <p id="webhook-name-hint" class="m-0 mt-1 text-xs text-muted">A short label shown in this list.</p>
+                                @if (FieldProblem("name") is { } nameError)
+                                {
+                                    <p id="webhook-name-error" class="m-0 mt-1 text-xs font-semibold text-danger">@nameError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <span class="block mb-1 text-xs font-semibold text-ink">State</span>
+                                <label class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent">
+                                    <input type="checkbox" @bind="_formActive" @bind:after="OnActiveChanged" disabled="@_busy" />
+                                    <span>Active</span>
+                                </label>
+                                <p class="m-0 mt-1 text-xs text-muted">Inactive subscriptions are kept but receive no deliveries.</p>
+                            </div>
+                            <div class="min-w-0 col-span-full">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="webhook-url">Destination URL <span class="text-danger" aria-hidden="true">*</span><span class="sr-only">(required)</span></label>
+                                <input id="webhook-url" type="url" inputmode="url" @bind="_formUrl" @bind:event="oninput" @bind:after="OnUrlChanged" maxlength="2048" required aria-required="true" disabled="@_busy" autocomplete="off" spellcheck="false" placeholder="https://example.com/hooks/manufacturingworks"
+                                       aria-invalid="@(FieldProblem("url") is null ? null : "true")"
+                                       aria-describedby="@(FieldProblem("url") is null ? "webhook-url-hint" : "webhook-url-hint webhook-url-error")" />
+                                <p id="webhook-url-hint" class="m-0 mt-1 text-xs text-muted">The endpoint that receives matching event notifications. Must be a complete HTTP or HTTPS URL.</p>
+                                @if (FieldProblem("url") is { } urlError)
+                                {
+                                    <p id="webhook-url-error" class="m-0 mt-1 text-xs font-semibold text-danger">@urlError</p>
+                                }
+                            </div>
+                            <fieldset class="col-span-full min-w-0"
+                                      aria-invalid="@(FieldProblem("eventTypes") is null ? null : "true")"
+                                      aria-describedby="@(FieldProblem("eventTypes") is null ? "webhook-events-hint" : "webhook-events-hint webhook-events-error")">
+                                <legend class="mb-1.5 text-xs font-semibold text-ink">Event types <span class="text-danger" aria-hidden="true">*</span><span class="sr-only">(required)</span></legend>
+                                <p id="webhook-events-hint" class="m-0 mb-2 text-xs text-muted">Choose specific event types (up to @MaxEventTypes), or select All events to include future types.</p>
+                                @if (FieldProblem("eventTypes") is { } eventTypesError)
+                                {
+                                    <p id="webhook-events-error" class="m-0 mb-2 text-xs font-semibold text-danger">@eventTypesError</p>
+                                }
+                                <label class="flex items-start gap-2.5 rounded-control border @(_formAllEvents ? "border-accent bg-accent-soft" : "border-line bg-surface-2") px-3 py-2.5 text-[0.8125rem] cursor-pointer mb-2.5">
+                                    <input type="checkbox" class="mt-0.5 size-4 shrink-0 accent-accent" @bind="_formAllEvents" @bind:after="AllEventsChanged" disabled="@_busy" />
+                                    <span class="min-w-0">
+                                        <span class="block font-semibold text-ink">All events</span>
+                                        <span class="block text-xs text-muted">Receive every event type, including types added in the future.</span>
+                                    </span>
+                                </label>
+                                <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted" aria-live="polite">@SelectedEventSummary</span>
+                                </div>
+                                @if (!_formAllEvents && _formUnknownEventTypes.Length > 0)
+                                {
+                                    <p class="m-0 mb-2 text-xs font-semibold text-warn-text" role="status">Not in the current catalog: <span class="font-mono text-[0.82em]">@(string.Join(", ", _formUnknownEventTypes))</span>. Saving this subscription removes them.</p>
+                                }
+                                @if (!_formAllEvents && _formEventTypes.Count >= MaxEventTypes)
+                                {
+                                    <div class="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-control border border-warn-line bg-warn-bg px-3 py-2 text-xs text-warn-text" role="status">
+                                        <span class="font-semibold">Selection limit reached: @_formEventTypes.Count of @MaxEventTypes event types selected.</span>
+                                        <button type="button" class="inline-flex items-center justify-center min-h-7 max-sm:min-h-11 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="UseAllEvents" disabled="@_busy">Use All events instead</button>
+                                    </div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(_eventLimitNotice))
+                                {
+                                    <p class="m-0 mb-2 text-xs font-semibold text-warn-text" role="status">@_eventLimitNotice</p>
+                                }
+                                @if (!_formAllEvents)
+                                {
+                                    <div class="mb-2.5">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="webhook-event-search">Search event types</label>
+                                        <input id="webhook-event-search" type="search" @bind="_eventSearch" @bind:event="oninput" @bind:after="EventSearchChanged" placeholder="Search by event or module" maxlength="100" autocomplete="off" disabled="@_busy" />
+                                    </div>
+                                }
+                                @if (_eventGroups.Count == 0)
+                                {
+                                    <p class="m-0 text-muted">No event types are published yet. Select All events to subscribe to future events.</p>
+                                }
+                                else if (FilteredEventGroups.Count == 0)
+                                {
+                                    <p class="m-0 text-muted">No event types match "@(_eventSearch.Trim())".</p>
+                                }
+                                else
+                                {
+                                    <div class="flex flex-col gap-2">
+                                        @foreach (var group in FilteredEventGroups)
+                                        {
+                                            var moduleExpanded = IsModuleExpanded(group.Module);
+                                            var moduleContentId = ModuleControlId(group.Module);
+                                            <fieldset @key="group.Module" class="min-w-0 rounded-control border border-line bg-surface">
+                                                <legend class="sr-only">@ModuleLabel(group.Module) event types</legend>
+                                                <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                                                    <button type="button" class="inline-flex min-w-0 items-center gap-1.5 rounded-control border border-transparent bg-transparent px-1.5 py-1 text-left text-[0.8125rem] font-semibold text-ink hover:bg-surface-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" aria-expanded="@(moduleExpanded ? "true" : "false")" aria-controls="@moduleContentId" @onclick="() => ToggleModule(group.Module)">
+                                                        <Blazicon Svg="@((moduleExpanded ? Lucide.ChevronDown : Lucide.ChevronRight).WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                                        <span class="min-w-0 truncate">@ModuleLabel(group.Module)</span>
+                                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border border-line bg-surface-2 text-xs font-semibold text-muted tabular-nums">@group.Types.Count</span>
+                                                    </button>
+                                                    <div class="flex flex-wrap items-center gap-1">
+                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 max-sm:min-h-11 rounded-control border border-line bg-surface px-2.5 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => SelectModule(group, true)" disabled="@(!CanSelectModule(group))">Select all</button>
+                                                        <button type="button" class="inline-flex items-center justify-center min-h-7 max-sm:min-h-11 rounded-control border border-line bg-surface px-2.5 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => SelectModule(group, false)" disabled="@(!CanClearModule(group))">Clear</button>
+                                                    </div>
+                                                </div>
+                                                @if (moduleExpanded)
+                                                {
+                                                    <div id="@moduleContentId" class="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-x-4 gap-y-1.5 border-t border-line px-3 py-2.5">
+                                                        @foreach (var eventType in group.Types)
+                                                        {
+                                                            var selected = _formEventTypes.Contains(eventType);
+                                                            var disabled = _formAllEvents || _busy || (!selected && _formEventTypes.Count >= MaxEventTypes);
+                                                            <label class="flex min-w-0 items-start gap-2 min-h-control text-[0.8125rem] @(disabled ? "cursor-not-allowed opacity-70" : "cursor-pointer") [&_input]:mt-0.5 [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent">
+                                                                <input type="checkbox" checked="@selected" disabled="@disabled" @onchange="e => SetEventType(eventType, e.Value is true)" />
+                                                                <span class="min-w-0">
+                                                                    <span class="block text-ink">@EventLabel(eventType)</span>
+                                                                    <span class="block font-mono text-[0.72rem] text-muted break-all">@eventType</span>
+                                                                </span>
+                                                            </label>
+                                                        }
+                                                    </div>
+                                                }
+                                            </fieldset>
+                                        }
+                                    </div>
+                                    <p class="m-0 mt-2 text-xs text-muted">Some event types are published by more than one module and appear in each module group; selecting one subscribes once.</p>
+                                }
+                            </fieldset>
+                        </div>
+                    </div>
+                    <footer class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3 max-sm:px-4">
+                        <button type="button" data-modal-dismiss class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border bg-surface border-line-strong px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="RequestCloseForm" disabled="@_busy">Cancel</button>
+                        <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" disabled="@_busy">
+                            <Blazicon Svg="@(Lucide.CircleCheck.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                            <span>@(IsBusy("save") ? "Saving…" : (_editingId is null ? "Create subscription" : "Save changes"))</span>
+                        </button>
+                    </footer>
+                </form>
+            </div>
+        </div>
+    }
+
+    @if (_deliveriesId is not null)
+    {
+        <div role="dialog" aria-modal="true" aria-labelledby="webhook-deliveries-title" tabindex="-1"
+             class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px] max-sm:items-end max-sm:p-0"
+             @onclick="CloseDeliveries">
+            <div class="max-h-[min(46rem,calc(100dvh-2rem))] w-full max-w-4xl flex flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-popover max-sm:max-h-[92dvh] max-sm:rounded-b-none"
+                 @onclick:stopPropagation="true">
+                <header class="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4 max-sm:px-4">
+                    <div class="min-w-0">
+                        <p class="m-0 mb-0.5 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">Delivery log</p>
+                        <h2 id="webhook-deliveries-title" class="m-0 truncate text-base font-semibold leading-[1.3] text-ink">@_deliveriesName</h2>
+                    </div>
+                    <button type="button" data-modal-dismiss aria-label="Close delivery log" class="inline-grid size-8 shrink-0 place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" @onclick="CloseDeliveries" disabled="@_busy">
+                        <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                    </button>
+                </header>
+                <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3 max-sm:px-4">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label class="text-xs font-semibold text-ink" for="delivery-status-filter">Status</label>
+                        <select id="delivery-status-filter" class="w-auto" @bind="_deliveryStatus" @bind:after="DeliveryStatusChangedAsync" disabled="@(_deliveriesLoading || _busy)">
+                            <option value="">All statuses</option>
+                            <option value="pending">Pending</option>
+                            <option value="succeeded">Succeeded</option>
+                            <option value="failed">Failed</option>
+                        </select>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="RefreshDeliveriesAsync" disabled="@(_deliveriesLoading || _busy)">
+                            <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <span>@(_deliveriesLoading ? "Refreshing…" : "Refresh")</span>
+                        </button>
+                    </div>
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted tabular-nums">@_deliveries.Count</span>
+                </div>
+                <div class="min-h-0 flex-auto overflow-y-auto px-5 py-4 max-sm:px-4">
+                    <p class="m-0 mb-3 text-xs text-muted">The last 50 delivery attempts for this subscription, newest first. Retrying a failed delivery queues it again immediately.</p>
+                    @if (!string.IsNullOrWhiteSpace(_deliveriesSuccess))
+                    {
+                        <div class="mb-3 rounded-control border border-success-line bg-success-bg px-3 py-2 text-xs text-success" role="status">@_deliveriesSuccess</div>
+                    }
+                    @if (_deliveriesProblem is not null)
+                    {
+                        <div class="mb-3">
+                            <ProblemAlert Problem="@_deliveriesProblem" OnRetry="RefreshDeliveriesAsync" />
+                        </div>
+                    }
+                    @if (_deliveriesActionProblem is not null)
+                    {
+                        <div class="mb-3">
+                            <ProblemAlert Problem="@_deliveriesActionProblem" OnRetry="RefreshDeliveriesAsync" />
+                        </div>
+                    }
+                    @if (_deliveriesLoading)
+                    {
+                        <LoadingState Inline="true" Label="Loading deliveries…" />
+                    }
+                    else if (_deliveriesProblem is not null)
+                    {
+                        <p class="m-0 text-muted">The delivery log is unavailable until the API answers.</p>
+                    }
+                    else if (_deliveries.Count == 0)
+                    {
+                        <EmptyState Icon="Lucide.Inbox"
+                                    Title="@(_deliveryStatus.Length == 0 ? "No deliveries yet" : "No deliveries match this filter")"
+                                    Description="@(_deliveryStatus.Length == 0 ? "Send a test delivery or wait for the next matching event." : "Choose All statuses to review every delivery for this subscription.")" />
+                    }
+                    else
+                    {
+                        <div class="hidden md:block w-full overflow-x-auto rounded-control border border-line">
+                            <table class="@TableClass">
+                                <caption class="sr-only">Deliveries for @_deliveriesName</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Created</th>
+                                        <th scope="col">Event</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col">Attempts</th>
+                                        <th scope="col">Response</th>
+                                        <th scope="col">Error</th>
+                                        <th scope="col">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var delivery in _deliveries)
+                                    {
+                                        <tr @key="delivery.Id">
+                                            <td class="text-xs whitespace-nowrap">
+                                                @Display.Timestamp(delivery.CreatedAt)
+                                                @if (delivery.CompletedAt is { } completedAt)
+                                                {
+                                                    <span class="block text-muted">completed @Display.Timestamp(completedAt)</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                <span class="block text-[0.8125rem] text-ink">@EventLabel(delivery.EventType)</span>
+                                                <span class="block font-mono text-[0.72rem] text-muted break-all">@delivery.EventType</span>
+                                                <span class="block text-xs text-muted">@ModuleLabel(delivery.Module)</span>
+                                            </td>
+                                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @DeliveryBadgeClass(delivery.Status)">@Display.Label(delivery.Status)</span></td>
+                                            <td class="tabular-nums">
+                                                @delivery.Attempts
+                                                @if (IsAwaitingNextAttempt(delivery.Status) && delivery.NextAttemptAt is { } nextAttempt)
+                                                {
+                                                    <span class="block text-xs text-muted">next @Display.Timestamp(nextAttempt)</span>
+                                                }
+                                            </td>
+                                            <td class="tabular-nums">@(delivery.ResponseStatus?.ToString() ?? "—")</td>
+                                            <td>
+                                                @if (!string.IsNullOrWhiteSpace(delivery.LastError))
+                                                {
+                                                    <span class="block max-w-[28rem] break-words text-danger">@delivery.LastError</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">—</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                <div class="flex flex-wrap gap-1.5">
+                                                    @if (CanRetry(delivery))
+                                                    {
+                                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border border-transparent bg-transparent px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="() => RetryAsync(delivery)" disabled="@_busy">
+                                                            <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                            <span>@(IsBusy($"retry:{delivery.Id}") ? "Retrying…" : "Retry")</span>
+                                                        </button>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="text-muted text-xs">—</span>
+                                                    }
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <ul class="md:hidden m-0 flex list-none flex-col gap-3 p-0">
+                            @foreach (var delivery in _deliveries)
+                            {
+                                <li @key="delivery.Id" class="rounded-panel border border-line bg-surface p-4">
+                                    <div class="flex flex-wrap items-start justify-between gap-2">
+                                        <div class="min-w-0 flex-1">
+                                            <p class="m-0 text-sm font-semibold text-ink break-words">@EventLabel(delivery.EventType)</p>
+                                            <p class="m-0 mt-0.5 font-mono text-xs text-muted break-all">@delivery.EventType</p>
+                                            <p class="m-0 mt-0.5 text-xs text-muted">@ModuleLabel(delivery.Module)</p>
+                                        </div>
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @DeliveryBadgeClass(delivery.Status)">@Display.Label(delivery.Status)</span>
+                                    </div>
+                                    <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+                                        <dt class="text-muted">Created</dt>
+                                        <dd class="m-0">
+                                            @Display.Timestamp(delivery.CreatedAt)
+                                            @if (delivery.CompletedAt is { } completedAt)
+                                            {
+                                                <span class="block text-muted">completed @Display.Timestamp(completedAt)</span>
+                                            }
+                                        </dd>
+                                        <dt class="text-muted">Attempts</dt>
+                                        <dd class="m-0 tabular-nums">
+                                            @delivery.Attempts
+                                            @if (IsAwaitingNextAttempt(delivery.Status) && delivery.NextAttemptAt is { } nextAttempt)
+                                            {
+                                                <span class="block text-muted">next @Display.Timestamp(nextAttempt)</span>
+                                            }
+                                        </dd>
+                                        <dt class="text-muted">Response</dt>
+                                        <dd class="m-0 tabular-nums">@(delivery.ResponseStatus?.ToString() ?? "—")</dd>
+                                        <dt class="text-muted">Error</dt>
+                                        <dd class="m-0">
+                                            @if (!string.IsNullOrWhiteSpace(delivery.LastError))
+                                            {
+                                                <span class="break-words text-danger">@delivery.LastError</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">—</span>
+                                            }
+                                        </dd>
+                                    </dl>
+                                    @if (CanRetry(delivery))
+                                    {
+                                        <div class="mt-3 border-t border-line pt-3">
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-transparent bg-transparent px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="() => RetryAsync(delivery)" disabled="@_busy">
+                                                <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                <span>@(IsBusy($"retry:{delivery.Id}") ? "Retrying…" : "Retry")</span>
+                                            </button>
+                                        </div>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+                <footer class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3 max-sm:px-4">
+                    <button type="button" data-modal-dismiss class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border bg-surface border-line-strong px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" @onclick="CloseDeliveries" disabled="@_busy">Close</button>
+                </footer>
+            </div>
+        </div>
+    }
+
+    @if (_formOpen && _discardConfirmOpen)
+    {
+        <div class="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]" @onclick="CancelDiscard">
+            <div class="w-full max-w-sm rounded-panel border border-line bg-surface p-4 shadow-dialog" role="alertdialog" aria-modal="true" aria-labelledby="discard-changes-title" @onclick:stopPropagation="true">
+                <h2 id="discard-changes-title" class="m-0 text-sm font-semibold leading-snug text-ink">Discard changes?</h2>
+                <p class="m-0 mt-1 text-xs text-muted">Your changes to this subscription have not been saved.</p>
+                <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
+                    <button type="button" data-modal-dismiss class="inline-flex items-center justify-center gap-1.5 min-h-8 max-sm:min-h-11 rounded-control border bg-surface border-line-strong px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 pointer-coarse:min-h-11" @onclick="CancelDiscard">Keep editing</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-8 max-sm:min-h-11 rounded-control border border-transparent bg-accent px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active pointer-coarse:min-h-11" @onclick="ConfirmDiscard">Discard changes</button>
+                </div>
+            </div>
+        </div>
+    }
+}

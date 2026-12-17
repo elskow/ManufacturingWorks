@@ -1,6 +1,7 @@
 @page "/"
 @inject ApiClient Api
 @inject SessionStore Session
+@inject WorkspaceScope Scope
 @inject IJSRuntime JS
 
 <PageTitle>Home · ManufacturingWorks</PageTitle>
@@ -27,7 +28,7 @@ else
             <section class="mb-4 flex flex-wrap items-end justify-between gap-3 rounded-panel border border-line bg-surface px-5 py-3 max-sm:px-3" aria-label="Dashboard scope">
                 <div class="w-full max-w-xs min-w-0">
                     <label class="mb-1 block text-xs font-semibold text-ink" for="dashboard-entity-scope">Legal entity scope</label>
-                    <select id="dashboard-entity-scope" class="w-full" @bind="_selectedEntityId">
+                    <select id="dashboard-entity-scope" class="w-full" @bind="_selectedEntityId" @bind:after="ScopeChanged">
                         <option value="">All entities</option>
                         @foreach (var entity in _entities)
                         {
@@ -39,7 +40,7 @@ else
             </section>
         }
 
-        @if (_showOperations)
+        @if (_showPipeline)
         {
             var pipelineRows = VisiblePipeline;
             var pipelineTotal = pipelineRows.Sum(row => row.Total);
@@ -74,7 +75,7 @@ else
                             </span>
                         }
                     </div>
-                    <p class="m-0 mb-3 text-[0.75rem] text-muted">Buckets: Fulfilled (done or delivered), In progress (confirmed, released, or active), Attention (pending, on hold, or partial), Blocked (failed, reversed, or overdue), Draft (not yet submitted).</p>
+                    <p class="m-0 mb-3 text-[0.75rem] text-muted">Buckets: Fulfilled (done or delivered), In progress (confirmed, released, or active), Attention (pending, on hold, or partial), Blocked (failed or reversed), Draft (not yet submitted).</p>
                     <div class="grid gap-3">
                         @foreach (var row in pipelineRows.Where(row => row.Total > 0))
                         {
@@ -142,7 +143,7 @@ else
                              @ondrop:preventDefault
                              @ondrop="() => DropOnAppAsync(app.Key)">
                             <a class="flex flex-auto flex-col gap-3 rounded-control border bg-surface p-3.5 text-ink no-underline transition-[border-color,background-color] duration-140 ease-[ease] hover:border-accent hover:bg-page hover:text-ink hover:no-underline @(_arranging ? AppTileStateClass(app.Key) : (favorite ? "border-line-strong" : "border-line"))"
-                               href="@app.Href"
+                                   href="@AppHref(app)"
                                @onclick="TileClicked"
                                @onclick:preventDefault="@_arranging">
                                 <div class="flex items-start gap-3 pr-14">
@@ -206,25 +207,64 @@ else
 
                     <dl class="m-0 grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
                         <div class="min-w-0 rounded-control border border-line bg-page px-3 py-2">
-                            <dt class="text-[0.6875rem] text-muted">Open receivables</dt>
+                            <dt class="text-[0.6875rem] text-muted">
+                                @if (Session.HasPermission("accounting.read"))
+                                {
+                                    <a class="no-underline hover:text-accent hover:underline" href="@ScopeHref("/accounting/customer-invoices")">Open receivables</a>
+                                }
+                                else
+                                {
+                                    <span>Open receivables</span>
+                                }
+                            </dt>
                             <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@OpenReceivablesLabel</dd>
                         </div>
                         <div class="min-w-0 rounded-control border border-line bg-page px-3 py-2">
-                            <dt class="text-[0.6875rem] text-muted">Inventory value</dt>
+                            <dt class="text-[0.6875rem] text-muted">
+                                @if (Session.HasPermission("reporting.view"))
+                                {
+                                    <a class="no-underline hover:text-accent hover:underline" href="@ScopeHref("/reports")">Inventory value</a>
+                                }
+                                else
+                                {
+                                    <span>Inventory value</span>
+                                }
+                            </dt>
                             <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@InventoryValueLabel</dd>
                         </div>
                         <div class="min-w-0 rounded-control border border-line bg-page px-3 py-2">
-                            <dt class="text-[0.6875rem] text-muted">Catalog items <span class="font-normal">(tenant-wide)</span></dt>
-                            <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@_items</dd>
+                            <dt class="text-[0.6875rem] text-muted">
+                                @if (Session.HasPermission("masterdata.item.read"))
+                                {
+                                    <a class="no-underline hover:text-accent hover:underline" href="/items">Catalog items</a>
+                                }
+                                else
+                                {
+                                    <span>Catalog items</span>
+                                }
+                                <span class="font-normal">(active, tenant-wide)</span>
+                            </dt>
+                            <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@(_items?.ToString() ?? "—")</dd>
                         </div>
                         <div class="min-w-0 rounded-control border border-line bg-page px-3 py-2">
-                            <dt class="text-[0.6875rem] text-muted">Stock balance keys</dt>
-                            <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@VisibleStockBalanceCount</dd>
+                            <dt class="text-[0.6875rem] text-muted">
+                                @if (Session.HasPermission("inventory.stock.read"))
+                                {
+                                    <a class="no-underline hover:text-accent hover:underline" href="@ScopeHref("/stock/balances")">Stock balance rows</a>
+                                }
+                                else
+                                {
+                                    <span>Stock balance rows</span>
+                                }
+                            </dt>
+                            <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@StockBalanceRowsLabel</dd>
                         </div>
-                        @if (_showOperations && Session.HasPermission("quality.read"))
+                        @if (_showInspections && Session.HasPermission("quality.read"))
                         {
                             <div class="min-w-0 rounded-control border border-line bg-page px-3 py-2">
-                                <dt class="text-[0.6875rem] text-muted">Pending inspections</dt>
+                                <dt class="text-[0.6875rem] text-muted">
+                                    <a class="no-underline hover:text-accent hover:underline" href="@ScopeHref("/quality/inspections")">Pending inspections</a>
+                                </dt>
                                 <dd class="m-0 mt-0.5 break-words text-[0.875rem] font-semibold leading-[1.3] tabular-nums text-ink">@VisiblePendingInspections</dd>
                             </div>
                         }

@@ -133,6 +133,7 @@
     private Guid? _warehouseId;
     private Guid? _locationId;
     private string _receivedDate = "";
+    private string _receiptKey = SheetInputs.NewKey("goods-receipt");
     private List<ReceiveLine> _lines = [];
     private Dictionary<Guid, Item> _itemById = [];
 
@@ -140,15 +141,20 @@
     {
         _receivedDate = (Today == default ? DateOnly.FromDateTime(DateTime.UtcNow) : Today).ToString("yyyy-MM-dd");
         _itemById = Items.ToDictionary(item => item.Id);
+        var needsItems = Order.Lines.Any(line => !_itemById.ContainsKey(line.ItemId));
 
-        if (_itemById.Count == 0)
+        if (needsItems)
         {
             var items = await Api.GetAllAsync<Item>("items");
 
-            if (items.Ok && items.Value is not null)
+            if (!items.Ok || items.Value is null)
             {
-                _itemById = items.Value.ToDictionary(item => item.Id);
+                _problem = items.Problem;
+                _loading = false;
+                return;
             }
+
+            _itemById = items.Value.ToDictionary(item => item.Id);
         }
 
         var warehouses = await Api.GetAllAsync<Warehouse>($"warehouses?legalEntityId={Order.LegalEntityId}");
@@ -182,13 +188,16 @@
 
         var locations = await Api.GetAllAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations");
 
-        if (locations.Ok && locations.Value is not null)
+        if (!locations.Ok || locations.Value is null)
         {
-            _locations = locations.Value
-                .Where(location => location.Status == "active")
-                .OrderBy(location => location.Code, StringComparer.Ordinal)
-                .ToList();
+            _problem = locations.Problem;
+            return;
         }
+
+        _locations = locations.Value
+            .Where(location => location.Status == "active")
+            .OrderBy(location => location.Code, StringComparer.Ordinal)
+            .ToList();
 
         _locationId = _locations.FirstOrDefault(location => location.IsDefault)?.Id ?? _locations.FirstOrDefault()?.Id;
     }
@@ -228,6 +237,7 @@
             return;
         }
 
+        _receiptKey = SheetInputs.NewKey("goods-receipt");
         await LoadWarehouseAsync();
     }
 
@@ -256,13 +266,18 @@
 
         foreach (var line in _lines)
         {
-            if (!SheetInputs.TryQuantity(line.Quantity, out var quantity) || quantity > line.Remaining)
+            if (!TryNonNegative(line.Quantity, out var quantity) || quantity > line.Remaining)
             {
                 _problem = Problem(
                     "FLOW_RECEIVE_QUANTITY_INVALID",
                     $"{line.Item}: enter a quantity between 0 and the remaining {SheetInputs.Quantity(line.Remaining)} {line.Uom}.",
                     "lines.quantity");
                 return;
+            }
+
+            if (quantity == 0)
+            {
+                continue;
             }
 
             if (line.SerialTracked)
@@ -279,7 +294,13 @@
                     return;
                 }
 
-                foreach (var serial in serials.Distinct(StringComparer.OrdinalIgnoreCase))
+                if (serials.Distinct(StringComparer.OrdinalIgnoreCase).Count() != serials.Length)
+                {
+                    _problem = Problem("FLOW_RECEIVE_SERIALS_INVALID", $"{line.Item}: serial codes must be unique.", "lines.serialCode");
+                    return;
+                }
+
+                foreach (var serial in serials)
                 {
                     lines.Add(new
                     {
@@ -288,12 +309,6 @@
                         lotCode = line.LotTracked ? line.LotCode.Trim() : null,
                         serialCode = serial
                     });
-                }
-
-                if (serials.Distinct(StringComparer.OrdinalIgnoreCase).Count() != serials.Length)
-                {
-                    _problem = Problem("FLOW_RECEIVE_SERIALS_INVALID", $"{line.Item}: serial codes must be unique.", "lines.serialCode");
-                    return;
                 }
 
                 continue;
@@ -332,7 +347,7 @@
                 receivedAt = new DateTimeOffset(receivedDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)),
                 lines
             },
-            idempotencyKey: SheetInputs.NewKey("goods-receipt"));
+            idempotencyKey: _receiptKey);
         _busy = false;
 
         if (!receipt.Ok || receipt.Value is null)
@@ -353,6 +368,9 @@
 
         await OnCancel.InvokeAsync();
     }
+
+    private static bool TryNonNegative(string? raw, out decimal value) =>
+        decimal.TryParse(raw?.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out value) && value >= 0;
 
     private static ApiProblem Problem(string code, string detail, string field) =>
         new(code, detail, 422, new Dictionary<string, string> { [field] = detail });

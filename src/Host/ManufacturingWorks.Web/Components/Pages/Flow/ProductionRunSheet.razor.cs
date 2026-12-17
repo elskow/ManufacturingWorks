@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Services;
 
@@ -30,23 +31,32 @@ public partial class ProductionRunSheet
     private List<RunOperation> _operations = [];
     private RunOutput? _output;
     private bool _materialsPosted;
+    private int _materialsPostedCount;
     private bool _outputPosted;
     private readonly string _runKey = Guid.NewGuid().ToString("N");
 
     private bool NothingToReport => _materials.Count == 0 && _operations.Count == 0 && _output is null;
 
+    private bool HasProgress => _materialsPosted || _outputPosted || _operations.Any(operation => operation.Posted);
+
     protected override async Task OnInitializedAsync()
     {
         _itemById = Items.ToDictionary(item => item.Id);
+        var needsItems = Order.MaterialRequirements.Any(material => !_itemById.ContainsKey(material.ItemId))
+            || !_itemById.ContainsKey(Order.OutputItemId);
 
-        if (_itemById.Count == 0)
+        if (needsItems)
         {
             var items = await Api.GetAllAsync<Item>("items");
 
-            if (items.Ok && items.Value is not null)
+            if (!items.Ok || items.Value is null)
             {
-                _itemById = items.Value.ToDictionary(item => item.Id);
+                _problem = items.Problem;
+                _loading = false;
+                return;
             }
+
+            _itemById = items.Value.ToDictionary(item => item.Id);
         }
 
         var warehouses = await Api.GetAllAsync<Warehouse>($"warehouses?legalEntityId={Order.LegalEntityId}");
@@ -80,13 +90,16 @@ public partial class ProductionRunSheet
 
         var locations = await Api.GetAllAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations");
 
-        if (locations.Ok && locations.Value is not null)
+        if (!locations.Ok || locations.Value is null)
         {
-            _locations = locations.Value
-                .Where(location => location.Status == "active")
-                .OrderBy(location => location.Code, StringComparer.Ordinal)
-                .ToList();
+            _problem = locations.Problem;
+            return;
         }
+
+        _locations = locations.Value
+            .Where(location => location.Status == "active")
+            .OrderBy(location => location.Code, StringComparer.Ordinal)
+            .ToList();
 
         _locationId = _locations.FirstOrDefault(location => location.IsDefault)?.Id ?? _locations.FirstOrDefault()?.Id;
     }
@@ -171,7 +184,7 @@ public partial class ProductionRunSheet
     {
         _problem = null;
 
-        if (_busy)
+        if (_busy || HasProgress)
         {
             return;
         }
@@ -194,9 +207,11 @@ public partial class ProductionRunSheet
             return;
         }
 
+        var materialLines = new List<(RunMaterial Material, decimal Quantity)>();
+
         foreach (var material in _materials)
         {
-            if (!SheetInputs.TryQuantity(material.Quantity, out var quantity)
+            if (!TryNonNegative(material.Quantity, out var quantity)
                 || quantity > material.Required - material.Consumed)
             {
                 _problem = Problem(
@@ -206,16 +221,23 @@ public partial class ProductionRunSheet
                 return;
             }
 
-            if (material.LotTracked && string.IsNullOrWhiteSpace(material.LotCode))
+            if (quantity > 0 && material.LotTracked && string.IsNullOrWhiteSpace(material.LotCode))
             {
                 _problem = Problem("FLOW_RUN_LOT_REQUIRED", $"{material.Item} is lot-tracked; enter the lot code issued to the order.", "lines.lotCode");
                 return;
             }
+
+            if (quantity > 0)
+            {
+                materialLines.Add((material, quantity));
+            }
         }
+
+        var outputQuantity = 0m;
 
         if (_output is { } output)
         {
-            if (!SheetInputs.TryQuantity(output.Quantity, out var outputQuantity)
+            if (!TryNonNegative(output.Quantity, out outputQuantity)
                 || outputQuantity > Order.PlannedQuantity.Amount - Order.OutputQuantity.Amount)
             {
                 _problem = Problem(
@@ -225,25 +247,35 @@ public partial class ProductionRunSheet
                 return;
             }
 
-            if (output.LotTracked && string.IsNullOrWhiteSpace(output.LotCode))
+            if (outputQuantity > 0 && output.LotTracked && string.IsNullOrWhiteSpace(output.LotCode))
             {
                 _problem = Problem("FLOW_RUN_OUTPUT_LOT_REQUIRED", $"{output.Item} is lot-tracked; enter the output lot code.", "outputs.lotCode");
                 return;
             }
         }
 
+        if (!_materialsPosted
+            && materialLines.Count == 0
+            && !_operations.Any(operation => !operation.Posted)
+            && !_outputPosted
+            && outputQuantity == 0)
+        {
+            _problem = Problem("FLOW_RUN_NOTHING_TO_POST", "Enter a quantity for at least one material or output.", "lines.quantity");
+            return;
+        }
+
         _busy = true;
 
-        if (!_materialsPosted && _materials.Count > 0)
+        if (!_materialsPosted && materialLines.Count > 0)
         {
-            var lines = _materials
-                .Select(material => new
+            var lines = materialLines
+                .Select(line => new
                 {
-                    materialLineId = material.MaterialLineId,
-                    quantity = new { value = SheetInputs.Quantity(Parse(material.Quantity)), uom = material.Uom },
+                    materialLineId = line.Material.MaterialLineId,
+                    quantity = new { value = SheetInputs.Quantity(line.Quantity), uom = line.Material.Uom },
                     warehouseId,
                     storageLocationId = locationId,
-                    lotCode = material.LotTracked ? material.LotCode.Trim() : null
+                    lotCode = line.Material.LotTracked ? line.Material.LotCode.Trim() : null
                 })
                 .ToList();
 
@@ -260,6 +292,7 @@ public partial class ProductionRunSheet
             }
 
             _materialsPosted = true;
+            _materialsPostedCount = materialLines.Count;
         }
 
         foreach (var operation in _operations.Where(operation => !operation.Posted))
@@ -285,7 +318,7 @@ public partial class ProductionRunSheet
             operation.Posted = true;
         }
 
-        if (!_outputPosted && _output is { } outputRow)
+        if (!_outputPosted && _output is { } outputRow && outputQuantity > 0)
         {
             var reported = await Api.PostAsync<ProductionReport>(
                 $"production-orders/{Order.Id}/report",
@@ -296,7 +329,7 @@ public partial class ProductionRunSheet
                         new
                         {
                             itemId = outputRow.ItemId,
-                            quantity = new { value = SheetInputs.Quantity(Parse(outputRow.Quantity)), uom = outputRow.Uom },
+                            quantity = new { value = SheetInputs.Quantity(outputQuantity), uom = outputRow.Uom },
                             warehouseId,
                             storageLocationId = locationId,
                             lotCode = outputRow.LotTracked ? outputRow.LotCode.Trim() : null
@@ -318,18 +351,19 @@ public partial class ProductionRunSheet
         _busy = false;
 
         var parts = new List<string>();
+        var postedOperations = _operations.Count(operation => operation.Posted);
 
-        if (_materials.Count > 0)
+        if (_materialsPostedCount > 0)
         {
-            parts.Add($"{_materials.Count} material {(_materials.Count == 1 ? "line" : "lines")} issued");
+            parts.Add($"{_materialsPostedCount} material {(_materialsPostedCount == 1 ? "line" : "lines")} issued");
         }
 
-        if (_operations.Count > 0)
+        if (postedOperations > 0)
         {
-            parts.Add($"{_operations.Count} {(_operations.Count == 1 ? "operation" : "operations")} reported");
+            parts.Add($"{postedOperations} {(postedOperations == 1 ? "operation" : "operations")} reported");
         }
 
-        if (_output is not null)
+        if (_outputPosted)
         {
             parts.Add("output reported");
         }
@@ -347,10 +381,8 @@ public partial class ProductionRunSheet
         await OnCancel.InvokeAsync();
     }
 
-    private static decimal Parse(string value) =>
-        decimal.TryParse(value.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var quantity)
-            ? quantity
-            : 0;
+    private static bool TryNonNegative(string? raw, out decimal value) =>
+        decimal.TryParse(raw?.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out value) && value >= 0;
 
     private static ApiProblem Problem(string code, string detail, string field) =>
         new(code, detail, 422, new Dictionary<string, string> { [field] = detail });

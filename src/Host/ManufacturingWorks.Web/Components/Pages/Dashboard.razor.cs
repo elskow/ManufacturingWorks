@@ -16,8 +16,15 @@ public partial class Dashboard
     private ApiProblem? _problem;
     private Tenant? _tenant;
     private List<LegalEntity> _entities = [];
-    private int _items;
-    private bool _showOperations;
+    private int? _items;
+    private bool _hasGroupSummary;
+    private bool _hasOutstandingInvoices;
+    private bool _showInspections;
+    private bool _stockBalancesLoaded;
+    private bool _salesPipelineLoaded;
+    private bool _purchasePipelineLoaded;
+    private bool _productionPipelineLoaded;
+    private bool _showPipeline;
     private Guid? _selectedEntityId;
 
     private static readonly EntityFacts EmptyFacts = new(0, null, [], 0, [], [], []);
@@ -70,6 +77,9 @@ public partial class Dashboard
     private int VisibleStockBalanceCount =>
         ScopedEntities.Sum(entity => FactsFor(entity).StockBalanceCount);
 
+    private string StockBalanceRowsLabel =>
+        Session.HasPermission("inventory.stock.read") && _stockBalancesLoaded ? VisibleStockBalanceCount.ToString() : "—";
+
     private int VisiblePendingInspections =>
         ScopedEntities.Sum(entity => FactsFor(entity).PendingInspections);
 
@@ -87,10 +97,10 @@ public partial class Dashboard
                 .Select(row => (row.OpenAmount.AmountValue, row.OpenAmount.Currency)));
 
     private string OpenReceivablesLabel =>
-        _showOperations ? Money(VisibleOpenReceivables, ScopeCurrency) : "—";
+        _hasOutstandingInvoices ? Money(VisibleOpenReceivables, ScopeCurrency) : "—";
 
     private string InventoryValueLabel =>
-        _showOperations ? Money(VisibleInventoryValue, ScopeCurrency) : "—";
+        _hasGroupSummary ? Money(VisibleInventoryValue, ScopeCurrency) : "—";
 
     private IReadOnlyList<PipelineRow> VisiblePipeline
     {
@@ -99,7 +109,7 @@ public partial class Dashboard
             var entities = ScopedEntities;
             var rows = new List<PipelineRow>();
 
-            if (Session.HasPermission("sales.read"))
+            if (_salesPipelineLoaded)
             {
                 rows.Add(Pipeline(
                     "Sales orders",
@@ -107,7 +117,7 @@ public partial class Dashboard
                     entities.SelectMany(entity => FactsFor(entity).SalesOrderStatuses)));
             }
 
-            if (Session.HasPermission("procurement.read"))
+            if (_purchasePipelineLoaded)
             {
                 rows.Add(Pipeline(
                     "Purchase orders",
@@ -115,7 +125,7 @@ public partial class Dashboard
                     entities.SelectMany(entity => FactsFor(entity).PurchaseOrderStatuses)));
             }
 
-            if (Session.HasPermission("manufacturing.read"))
+            if (_productionPipelineLoaded)
             {
                 rows.Add(Pipeline(
                     "Production orders",
@@ -132,6 +142,17 @@ public partial class Dashboard
 
     private string PipelineHref(string path) =>
         _selectedEntityId is { } entityId ? $"{path}?entity={entityId}" : path;
+
+    private string ScopeHref(string path) =>
+        _selectedEntityId is { } entityId ? $"{path}?entity={entityId}" : path;
+
+    private void ScopeChanged() => Scope.Remember(_selectedEntityId);
+
+    private string AppHref(WorkspaceApp app) =>
+        _selectedEntityId is not null
+        && app.Key is "flow" or "inventory" or "procurement" or "manufacturing" or "sales" or "accounting" or "quality"
+            ? ScopeHref(app.Href)
+            : app.Href;
 
     private void EnsureAppOrder()
     {
@@ -445,14 +466,12 @@ public partial class Dashboard
         return string.Join(" · ", nonZero.Select(value => Display.Money(value.Amount, value.Currency)));
     }
 
-    private void RecordOperationsProblem(int status, ApiProblem? problem)
+    private void RecordOperationsProblem(ApiProblem? problem)
     {
-        if (status is 401 or 403 or 404)
+        if (problem is not null)
         {
-            return;
+            _problem ??= problem;
         }
-
-        _problem ??= problem;
     }
 
     protected override async Task OnInitializedAsync()
@@ -487,24 +506,21 @@ public partial class Dashboard
             .ThenBy(entity => entity.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var items = await Api.GetAllAsync<Item>("items");
-
-        if (!items.Ok || items.Value is null)
+        if (Session.HasPermission("masterdata.item.read"))
         {
-            _problem = items.Problem;
-            _loading = false;
-            return;
-        }
+            var items = await Api.GetAllAsync<Item>("items");
 
-        _items = items.Value.Count;
+            _items = items.Ok && items.Value is not null
+                ? items.Value.Count(item => item.IsActive)
+                : null;
+
+            if (!items.Ok || items.Value is null)
+            {
+                RecordOperationsProblem(items.Problem);
+            }
+        }
 
         var stockBalanceCounts = await LoadStockBalanceCountsAsync();
-
-        if (stockBalanceCounts is null)
-        {
-            _loading = false;
-            return;
-        }
 
         foreach (var entity in _entities)
         {
@@ -518,7 +534,7 @@ public partial class Dashboard
                 []);
         }
 
-        if (_entities.Count > 0 && Session.HasPermission("reporting.view"))
+        if (_entities.Count > 0)
         {
             await LoadOperationsAsync();
         }
@@ -557,11 +573,18 @@ public partial class Dashboard
         });
     }
 
-    private async Task<Dictionary<Guid, int>?> LoadStockBalanceCountsAsync()
+    private async Task<Dictionary<Guid, int>> LoadStockBalanceCountsAsync()
     {
+        var counts = _entities.ToDictionary(entity => entity.Id, _ => 0);
+        _stockBalancesLoaded = Session.HasPermission("inventory.stock.read");
+
+        if (!_stockBalancesLoaded)
+        {
+            return counts;
+        }
+
         var results = await Task.WhenAll(_entities.Select(entity =>
             Api.GetAllAsync<StockBalanceRow>($"stock-balances?legalEntityId={entity.Id}")));
-        var counts = new Dictionary<Guid, int>();
 
         for (var index = 0; index < _entities.Count; index++)
         {
@@ -569,11 +592,13 @@ public partial class Dashboard
 
             if (!result.Ok || result.Value is null)
             {
-                _problem = result.Problem;
-                return null;
+                RecordOperationsProblem(result.Problem);
+                _stockBalancesLoaded = false;
+                counts[_entities[index].Id] = 0;
+                continue;
             }
 
-            counts[_entities[index].Id] = result.Value.Count;
+            counts[_entities[index].Id] = result.Value.Count(row => row.Quantity.Amount != 0);
         }
 
         return counts;
@@ -582,24 +607,37 @@ public partial class Dashboard
     private async Task LoadOperationsAsync()
     {
         var legalEntityIds = string.Join(",", _entities.Select(entity => entity.Id));
-        var group = await Api.GetAsync<GroupSummaryReport>($"reports/group-summary?legalEntityIds={legalEntityIds}");
+        GroupSummaryReport? group = null;
+        OutstandingInvoiceReport? invoices = null;
 
-        if (!group.Ok || group.Value is null)
+        if (Session.HasPermission("reporting.view"))
         {
-            RecordOperationsProblem(group.Status, group.Problem);
-            return;
-        }
+            var groupResult = await Api.GetAsync<GroupSummaryReport>($"reports/group-summary?legalEntityIds={legalEntityIds}");
 
-        var invoices = await Api.GetAsync<OutstandingInvoiceReport>(
-            $"reports/outstanding-invoices?legalEntityIds={legalEntityIds}");
+            if (groupResult.Ok && groupResult.Value is not null)
+            {
+                group = groupResult.Value;
+            }
+            else
+            {
+                RecordOperationsProblem(groupResult.Problem);
+            }
 
-        if (!invoices.Ok || invoices.Value is null)
-        {
-            RecordOperationsProblem(invoices.Status, invoices.Problem);
-            return;
+            var invoiceResult = await Api.GetAsync<OutstandingInvoiceReport>(
+                $"reports/outstanding-invoices?legalEntityIds={legalEntityIds}");
+
+            if (invoiceResult.Ok && invoiceResult.Value is not null)
+            {
+                invoices = invoiceResult.Value;
+            }
+            else
+            {
+                RecordOperationsProblem(invoiceResult.Problem);
+            }
         }
 
         var pendingInspections = new Dictionary<Guid, int>();
+        var inspectionsLoaded = true;
 
         if (Session.HasPermission("quality.read"))
         {
@@ -612,16 +650,23 @@ public partial class Dashboard
 
                 if (!result.Ok || result.Value is null)
                 {
-                    RecordOperationsProblem(result.Status, result.Problem);
-                    return;
+                    RecordOperationsProblem(result.Problem);
+                    inspectionsLoaded = false;
+                    continue;
                 }
 
                 pendingInspections[_entities[index].Id] =
                     result.Value.Count(inspection => inspection.Status is "pending" or "in_progress");
             }
         }
+        else
+        {
+            inspectionsLoaded = false;
+        }
 
-        var emptyStatuses = Task.FromResult(new Dictionary<Guid, IReadOnlyList<string>>());
+        var emptyStatuses = Task.FromResult((
+            Statuses: new Dictionary<Guid, IReadOnlyList<string>>(),
+            Ok: true));
         var salesTask = Session.HasPermission("sales.read")
             ? LoadOrderStatusesAsync<SalesOrder>("sales-orders", order => order.Status)
             : emptyStatuses;
@@ -633,16 +678,26 @@ public partial class Dashboard
             : emptyStatuses;
 
         await Task.WhenAll(salesTask, purchaseTask, productionTask);
-        var salesStatuses = await salesTask;
-        var purchaseStatuses = await purchaseTask;
-        var productionStatuses = await productionTask;
+        var sales = await salesTask;
+        var purchase = await purchaseTask;
+        var production = await productionTask;
 
-        var summaryRows = group.Value.Rows
+        _hasGroupSummary = group is not null;
+        _hasOutstandingInvoices = invoices is not null;
+        _showInspections = inspectionsLoaded;
+        _salesPipelineLoaded = Session.HasPermission("sales.read") && sales.Ok;
+        _purchasePipelineLoaded = Session.HasPermission("procurement.read") && purchase.Ok;
+        _productionPipelineLoaded = Session.HasPermission("manufacturing.read") && production.Ok;
+        _showPipeline = _salesPipelineLoaded || _purchasePipelineLoaded || _productionPipelineLoaded;
+
+        var summaryRows = group?.Rows
             .GroupBy(row => row.LegalEntityId)
-            .ToDictionary(grouping => grouping.Key, grouping => grouping.First());
-        var invoiceRows = invoices.Value.Rows
+            .ToDictionary(grouping => grouping.Key, grouping => grouping.First())
+            ?? [];
+        var invoiceRows = invoices?.Rows
             .GroupBy(row => row.LegalEntityId)
-            .ToDictionary(grouping => grouping.Key, grouping => (IReadOnlyList<OutstandingInvoiceRow>)grouping.ToArray());
+            .ToDictionary(grouping => grouping.Key, grouping => (IReadOnlyList<OutstandingInvoiceRow>)grouping.ToArray())
+            ?? [];
 
         foreach (var entity in _entities)
         {
@@ -651,21 +706,20 @@ public partial class Dashboard
                 summaryRows.GetValueOrDefault(entity.Id),
                 invoiceRows.GetValueOrDefault(entity.Id) ?? Array.Empty<OutstandingInvoiceRow>(),
                 pendingInspections.GetValueOrDefault(entity.Id),
-                salesStatuses.GetValueOrDefault(entity.Id) ?? Array.Empty<string>(),
-                purchaseStatuses.GetValueOrDefault(entity.Id) ?? Array.Empty<string>(),
-                productionStatuses.GetValueOrDefault(entity.Id) ?? Array.Empty<string>());
+                sales.Statuses.GetValueOrDefault(entity.Id) ?? Array.Empty<string>(),
+                purchase.Statuses.GetValueOrDefault(entity.Id) ?? Array.Empty<string>(),
+                production.Statuses.GetValueOrDefault(entity.Id) ?? Array.Empty<string>());
         }
-
-        _showOperations = true;
     }
 
-    private async Task<Dictionary<Guid, IReadOnlyList<string>>> LoadOrderStatusesAsync<T>(
+    private async Task<(Dictionary<Guid, IReadOnlyList<string>> Statuses, bool Ok)> LoadOrderStatusesAsync<T>(
         string resource,
         Func<T, string> statusSelector)
     {
         var results = await Task.WhenAll(_entities.Select(entity =>
             Api.GetAllAsync<T>($"{resource}?legalEntityId={entity.Id}")));
         var statuses = new Dictionary<Guid, IReadOnlyList<string>>();
+        var allOk = true;
 
         for (var index = 0; index < _entities.Count; index++)
         {
@@ -674,7 +728,8 @@ public partial class Dashboard
 
             if (!result.Ok || result.Value is null)
             {
-                RecordOperationsProblem(result.Status, result.Problem);
+                RecordOperationsProblem(result.Problem);
+                allOk = false;
                 statuses[entity.Id] = [];
             }
             else
@@ -683,6 +738,6 @@ public partial class Dashboard
             }
         }
 
-        return statuses;
+        return (statuses, allOk);
     }
 }

@@ -29,7 +29,7 @@
             <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-3">
                 <div class="min-w-0">
                     <label class="block mb-1 text-xs font-semibold text-ink" for="ship-warehouse">Warehouse</label>
-                    <select id="ship-warehouse" @bind="_warehouseId" @bind:after="WarehouseChangedAsync">
+                    <select id="ship-warehouse" disabled="@(_created is not null || _busy)" @bind="_warehouseId" @bind:after="WarehouseChangedAsync">
                         @foreach (var warehouse in _warehouses)
                         {
                             <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
@@ -38,7 +38,7 @@
                 </div>
                 <div class="min-w-0">
                     <label class="block mb-1 text-xs font-semibold text-ink" for="ship-date">Ship date</label>
-                    <input id="ship-date" type="date" value="@_shipDate" @onchange="e => _shipDate = e.Value?.ToString() ?? string.Empty" />
+                    <input id="ship-date" type="date" disabled="@(_created is not null || _busy)" value="@_shipDate" @onchange="e => _shipDate = e.Value?.ToString() ?? string.Empty" />
                 </div>
             </div>
 
@@ -66,7 +66,7 @@
                                     <td>@line.Item</td>
                                     <td class="text-right tabular-nums">@SheetInputs.Quantity(line.Reserved)</td>
                                     <td class="text-right">
-                                        <input class="w-[6.5rem] text-right" inputmode="decimal" aria-label="@($"Ship quantity for {line.Item}")"
+                                        <input class="w-[6.5rem] text-right" inputmode="decimal" disabled="@(_created is not null || _busy)" aria-label="@($"Ship quantity for {line.Item}")"
                                                @bind="line.Quantity" @bind:event="oninput" />
                                     </td>
                                     <td>@line.Uom</td>
@@ -108,6 +108,8 @@
     private string _shipDate = "";
     private List<ShipLine> _lines = [];
     private DeliveryRequest? _created;
+    private string _deliveryKey = SheetInputs.NewKey("delivery");
+    private bool _confirmAttempted;
 
     protected override async Task OnInitializedAsync()
     {
@@ -150,13 +152,16 @@
 
         var locations = await Api.GetAllAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations");
 
-        if (locations.Ok && locations.Value is not null)
+        if (!locations.Ok || locations.Value is null)
         {
-            _locations = locations.Value
-                .Where(location => location.Status == "active")
-                .OrderBy(location => location.Code, StringComparer.Ordinal)
-                .ToList();
+            _problem = locations.Problem;
+            return;
         }
+
+        _locations = locations.Value
+            .Where(location => location.Status == "active")
+            .OrderBy(location => location.Code, StringComparer.Ordinal)
+            .ToList();
 
         var fallbackLocation = _locations.FirstOrDefault(location => location.IsDefault)?.Id
             ?? _locations.FirstOrDefault()?.Id;
@@ -181,6 +186,8 @@
         _problem = null;
         _notice = null;
         _created = null;
+        _confirmAttempted = false;
+        _deliveryKey = SheetInputs.NewKey("delivery");
 
         if (_busy)
         {
@@ -223,13 +230,18 @@
 
             foreach (var line in _lines)
             {
-                if (!SheetInputs.TryQuantity(line.Quantity, out var quantity) || quantity > line.Reserved)
+                if (!TryNonNegative(line.Quantity, out var quantity) || quantity > line.Reserved)
                 {
                     _problem = Problem(
                         "FLOW_SHIP_QUANTITY_INVALID",
                         $"{line.Item}: enter a quantity between 0 and the reserved {SheetInputs.Quantity(line.Reserved)} {line.Uom}.",
                         "lines.quantity");
                     return;
+                }
+
+                if (quantity == 0)
+                {
+                    continue;
                 }
 
                 if (line.StorageLocationId is not { } locationId)
@@ -249,7 +261,7 @@
 
             if (lines.Count == 0)
             {
-                _problem = Problem("FLOW_SHIP_LINES_REQUIRED", "There is nothing reserved to ship.", "lines");
+                _problem = Problem("FLOW_SHIP_LINES_REQUIRED", "Enter a quantity for at least one reserved line.", "lines");
                 return;
             }
 
@@ -263,7 +275,7 @@
                     shipDate = shipDate.ToString("yyyy-MM-dd"),
                     lines
                 },
-                idempotencyKey: SheetInputs.NewKey("delivery"));
+                idempotencyKey: _deliveryKey);
 
             _busy = false;
 
@@ -274,8 +286,29 @@
             }
 
             _created = created.Value;
+            _confirmAttempted = false;
         }
 
+        if (_confirmAttempted)
+        {
+            var latest = await Api.GetAsync<DeliveryRequest>($"delivery-requests/{_created.Id}");
+
+            if (!latest.Ok || latest.Value is null)
+            {
+                _problem = latest.Problem;
+                return;
+            }
+
+            if (latest.Value.Status == "confirmed")
+            {
+                await OnCompleted.InvokeAsync($"{Order.OrderNumber} shipped as {latest.Value.DeliveryRequestNumber}.");
+                return;
+            }
+
+            _created = latest.Value;
+        }
+
+        _confirmAttempted = true;
         _busy = true;
         var confirmed = await Api.PostAsync<DeliveryRequest>(
             $"delivery-requests/{_created.Id}/confirm",
@@ -304,6 +337,9 @@
 
         await OnCancel.InvokeAsync();
     }
+
+    private static bool TryNonNegative(string? raw, out decimal value) =>
+        decimal.TryParse(raw?.Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out value) && value >= 0;
 
     private static ApiProblem Problem(string code, string detail, string field) =>
         new(code, detail, 422, new Dictionary<string, string> { [field] = detail });

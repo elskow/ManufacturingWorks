@@ -27,7 +27,7 @@
             <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-3">
                 <div class="min-w-0">
                     <label class="block mb-1 text-xs font-semibold text-ink" for="run-warehouse">Warehouse</label>
-                    <select id="run-warehouse" @bind="_warehouseId" @bind:after="WarehouseChangedAsync">
+                    <select id="run-warehouse" disabled="@HasProgress" @bind="_warehouseId" @bind:after="WarehouseChangedAsync">
                         @foreach (var warehouse in _warehouses)
                         {
                             <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
@@ -36,7 +36,7 @@
                 </div>
                 <div class="min-w-0">
                     <label class="block mb-1 text-xs font-semibold text-ink" for="run-location">Storage location</label>
-                    <select id="run-location" @bind="_locationId">
+                    <select id="run-location" disabled="@HasProgress" @bind="_locationId">
                         @foreach (var location in _locations)
                         {
                             <option value="@location.Id">@location.Code · @location.Name</option>

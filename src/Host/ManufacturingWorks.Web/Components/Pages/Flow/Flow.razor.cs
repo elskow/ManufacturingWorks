@@ -27,7 +27,7 @@ public partial class Flow : IDisposable
     private static readonly string[] KnownBoards = ["order-to-cash", "procure-to-pay", "plan-to-produce"];
 
     private static readonly FlowColumn EndedColumn =
-        new("ended", "Cancelled", "No cancelled documents.", "ended", []);
+        new("ended", "Ended", "No cancelled or rejected documents.", "ended", []);
 
     private static readonly FlowColumn[] OrderToCashColumns =
     [
@@ -42,7 +42,8 @@ public partial class Flow : IDisposable
 
     private static readonly FlowColumn[] ProcureToPayColumns =
     [
-        new("approval", "In approval", "No purchase orders waiting for approval.", "draft", ["draft", "submitted", "pending_approval"]),
+        new("draft", "Draft", "No purchase orders in draft.", "draft", ["draft"]),
+        new("approval", "In approval", "No purchase orders waiting for approval.", "draft", ["submitted", "pending_approval"]),
         new("approved", "Approved", "No approved orders waiting for issue.", "open", ["approved"]),
         new("issued", "Issued", "No issued orders waiting for goods.", "work", ["issued"]),
         new("receiving", "Receiving", "No orders partly received.", "work", ["partially_received"]),
@@ -68,6 +69,7 @@ public partial class Flow : IDisposable
     private string? _loadedBoard;
     private ApiProblem? _pageProblem;
     private ApiProblem? _actionProblem;
+    private ApiProblem? _referenceProblem;
     private FlowCard? _failedCard;
     private Guid? _entityId;
     private IReadOnlyList<LegalEntity> _entities = [];
@@ -143,12 +145,20 @@ public partial class Flow : IDisposable
         _ => "Progress sales orders from confirmation and stock reservation through delivery."
     };
 
-    private string ModuleHref => CurrentBoard switch
+    private string ModuleHref
     {
-        "procure-to-pay" => "/procurement/orders",
-        "plan-to-produce" => "/manufacturing/orders",
-        _ => "/sales/orders"
-    };
+        get
+        {
+            var path = CurrentBoard switch
+            {
+                "procure-to-pay" => "/procurement/orders",
+                "plan-to-produce" => "/manufacturing/orders",
+                _ => "/sales/orders"
+            };
+
+            return _entityId is { } entityId ? $"{path}?entity={entityId}" : path;
+        }
+    }
 
     private string ModuleLabel => CurrentBoard switch
     {
@@ -202,6 +212,7 @@ public partial class Flow : IDisposable
             var query = _search.Trim();
 
             return AllCards
+                .Where(card => ShowEndedColumn || card.StageKey != "ended")
                 .Where(card => !_overdueOnly || IsOverdue(card))
                 .Where(card => query.Length == 0
                     || card.Number.Contains(query, StringComparison.OrdinalIgnoreCase)
@@ -212,6 +223,8 @@ public partial class Flow : IDisposable
 
     private IReadOnlyList<FlowCard> CardsFor(FlowColumn column) =>
         Cards.Where(card => string.Equals(card.StageKey, column.Key, StringComparison.Ordinal)).ToArray();
+
+    private int VisibleCardTotal => AllCards.Count(card => ShowEndedColumn || card.StageKey != "ended");
 
     private int EndedCount => AllCards.Count(card => card.StageKey == "ended");
 
@@ -255,7 +268,10 @@ public partial class Flow : IDisposable
             || !KnownBoards.Contains(CurrentBoard, StringComparer.OrdinalIgnoreCase)
             || !string.Equals(Board, CurrentBoard, StringComparison.OrdinalIgnoreCase))
         {
-            Nav.NavigateTo($"/flow/{CurrentBoard}", replace: true);
+            var target = EntityPreselect is { } preselectedEntity
+                ? $"/flow/{CurrentBoard}?entity={preselectedEntity}"
+                : $"/flow/{CurrentBoard}";
+            Nav.NavigateTo(target, replace: true);
         }
 
         await LoadReferenceAsync();
@@ -264,6 +280,11 @@ public partial class Flow : IDisposable
             ? preselected
             : Scope.Resolve(_entities);
         Scope.Remember(_entityId);
+
+        if (_entityId is not null && EntityPreselect != _entityId)
+        {
+            SyncEntityQuery();
+        }
 
         if (_entityId is not null)
         {
@@ -281,25 +302,46 @@ public partial class Flow : IDisposable
             return;
         }
 
-        if (string.Equals(_loadedBoard, CurrentBoard, StringComparison.Ordinal))
+        var boardChanged = !string.Equals(_loadedBoard, CurrentBoard, StringComparison.Ordinal);
+        var entityPreselected = EntityPreselect is { } selected && selected != _entityId
+            && _entities.Any(entity => entity.Id == selected);
+
+        if (!boardChanged && !entityPreselected)
         {
             return;
         }
 
-        _loadedBoard = CurrentBoard;
-        _search = "";
-        _overdueOnly = false;
-        _openMenuKey = null;
-        _dragCard = null;
-        _hoveredColumn = null;
-        _actionProblem = null;
-        _failedCard = null;
+        if (boardChanged)
+        {
+            _loadedBoard = CurrentBoard;
+            _search = "";
+            _overdueOnly = false;
+            _openMenuKey = null;
+            _dragCard = null;
+            _hoveredColumn = null;
+            _actionProblem = null;
+            _failedCard = null;
+        }
+
+        if (entityPreselected)
+        {
+            _entityId = EntityPreselect;
+            Scope.Remember(_entityId);
+            _salesOrders = [];
+            _purchaseOrders = [];
+            _productionOrders = [];
+            _openMenuKey = null;
+            _failedCard = null;
+            _actionProblem = null;
+        }
+
         await LoadBoardAsync();
     }
 
     private async Task LoadReferenceAsync()
     {
         _pageProblem = null;
+        _referenceProblem = null;
 
         var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
 
@@ -314,18 +356,32 @@ public partial class Flow : IDisposable
             .OrderBy(entity => entity.Code, StringComparer.Ordinal)
             .ToArray();
 
-        var partners = await Api.GetAllAsync<BusinessPartner>("business-partners");
-
-        if (partners.Ok && partners.Value is not null)
+        if (Session.HasPermission("masterdata.partner.read"))
         {
-            _partners = partners.Value;
+            var partners = await Api.GetAllAsync<BusinessPartner>("business-partners");
+
+            if (partners.Ok && partners.Value is not null)
+            {
+                _partners = partners.Value;
+            }
+            else
+            {
+                _referenceProblem ??= partners.Problem;
+            }
         }
 
-        var items = await Api.GetAllAsync<Item>("items");
-
-        if (items.Ok && items.Value is not null)
+        if (Session.HasPermission("masterdata.item.read"))
         {
-            _items = items.Value;
+            var items = await Api.GetAllAsync<Item>("items");
+
+            if (items.Ok && items.Value is not null)
+            {
+                _items = items.Value;
+            }
+            else
+            {
+                _referenceProblem ??= items.Problem;
+            }
         }
     }
 
@@ -402,17 +458,20 @@ public partial class Flow : IDisposable
 
     private bool CanCloseProcurement => Session.HasPermission("procurement.order.approve");
 
-    private bool CanCancelProcurement => Session.HasPermission("procurement.order.manage");
+    private bool CanManageProcurement => Session.HasPermission("procurement.order.manage");
 
-    private bool CanReleaseProduction => Session.HasPermission("manufacturing.order.manage");
+    private bool CanCancelProcurement => CanManageProcurement;
+
+    private bool CanReleaseProduction => Session.HasPermission("manufacturing.order.approve");
 
     private bool CanApproveProduction => Session.HasPermission("manufacturing.order.approve");
 
     private FlowCard SalesCard(SalesOrder order)
     {
         var moves = new List<FlowMove>();
+        var canDeliverSales = Session.HasPermission("sales.delivery.manage");
         var canCancel = CanCancelSales
-            && (order.Status is "draft" or "confirmed");
+            && order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved";
 
         if (CanConfirmSales && order.Status == "draft")
         {
@@ -424,8 +483,8 @@ public partial class Flow : IDisposable
             moves.Add(new FlowMove("reserved", "Reserve stock", FlowAction.Reserve));
         }
 
-        if (Session.HasPermission("sales.delivery.manage")
-            && order.Status is "partially_reserved" or "reserved"
+        if (canDeliverSales
+            && order.Status is "partially_reserved" or "reserved" or "partially_delivered"
             && order.Lines.Any(line => line.ReservedQuantity.Amount > 0))
         {
             moves.Add(new FlowMove("delivered", "Ship order", FlowAction.Ship));
@@ -442,8 +501,11 @@ public partial class Flow : IDisposable
             line.ReservedQuantity.Amount + line.DeliveredQuantity.Amount + line.CancelledQuantity.Amount
             >= line.OrderedQuantity.Amount);
         var deliveredLines = order.Lines.Count(line =>
-            line.DeliveredQuantity.Amount + line.CancelledQuantity.Amount >= line.OrderedQuantity.Amount);
-        var invoicedLines = order.Lines.Count(line => line.InvoicedQuantity.Amount >= line.OrderedQuantity.Amount);
+            line.DeliveredQuantity.Amount > 0
+            && line.DeliveredQuantity.Amount + line.CancelledQuantity.Amount >= line.OrderedQuantity.Amount);
+        var invoicedLines = order.Lines.Count(line =>
+            line.InvoicedQuantity.Amount > 0
+            && line.InvoicedQuantity.Amount + line.CancelledQuantity.Amount >= line.OrderedQuantity.Amount);
         var (progressLabel, progress) = stage switch
         {
             "delivered" => ($"{deliveredLines}/{totalLines} lines delivered", Fraction(deliveredLines, totalLines)),
@@ -468,7 +530,7 @@ public partial class Flow : IDisposable
             progress,
             $"/sales/orders?entity={order.LegalEntityId}&order={order.Id}",
             moves.Count > 0 ? null : NextHintFor(stage),
-            order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved" ? "Fulfil order" : null,
+            CanFulfilSales(order, canDeliverSales) ? "Fulfil order" : null,
             moves);
     }
 
@@ -479,12 +541,22 @@ public partial class Flow : IDisposable
         var selfBlocked = order.CreatedBy == Session.UserId && order.Status is "submitted" or "pending_approval";
         var issued = order.Status is "submitted" or "pending_approval" or "approved";
         var canCancel = CanCancelProcurement
-            && (order.Status is "draft" or "submitted" or "pending_approval" or "approved" or "issued"
+            && (order.Status is "draft" or "submitted" or "approved" or "issued"
                 || (order.Status == "partially_received" && CanIssueProcurement));
+
+        if (CanManageProcurement && order.Status == "draft")
+        {
+            moves.Add(new FlowMove("approval", "Submit order", FlowAction.Submit));
+        }
 
         if (CanIssueProcurement && issued && !selfBlocked)
         {
             moves.Add(new FlowMove("issued", "Issue order", FlowAction.Issue));
+        }
+
+        if (CanIssueProcurement && !selfBlocked && order.Status is "submitted" or "pending_approval")
+        {
+            moves.Add(new FlowMove("draft", "Reject order", FlowAction.Reject));
         }
 
         if (Session.HasPermission("procurement.receipt.post")
@@ -494,7 +566,10 @@ public partial class Flow : IDisposable
             moves.Add(new FlowMove("received", "Receive goods", FlowAction.Receive));
         }
 
-        if (CanCloseProcurement && order.Status is "partially_received" or "fully_received")
+        if (CanCloseProcurement
+            && (order.Status == "fully_received"
+                || (order.Status == "partially_received"
+                    && order.Lines.All(line => line.RemainingQuantity.Amount <= 0))))
         {
             moves.Add(new FlowMove("closed", "Close order", FlowAction.Close));
         }
@@ -505,7 +580,8 @@ public partial class Flow : IDisposable
         }
 
         var totalLines = order.Lines.Count;
-        var receivedLines = order.Lines.Count(line => line.RemainingQuantity.Amount <= 0);
+        var receivedLines = order.Lines.Count(line =>
+            line.ReceivedQuantity.Amount > 0 && line.RemainingQuantity.Amount <= 0);
         var uoms = order.Lines.Select(line => line.Uom).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var orderedTotal = order.Lines.Sum(line => line.OrderedQuantity.Amount);
         var receivedTotal = order.Lines.Sum(line => Math.Min(line.ReceivedQuantity.Amount, line.OrderedQuantity.Amount));
@@ -514,22 +590,27 @@ public partial class Flow : IDisposable
             ? ""
             : singleUom
                 ? $"{Number(receivedTotal)}/{Number(orderedTotal)} {uoms[0]} received"
-                : $"{receivedLines}/{totalLines} lines received";
+                : $"{receivedLines}/{totalLines} lines fully received";
         var progress = singleUom
             ? (orderedTotal <= 0 ? 0 : Math.Clamp((double)(receivedTotal / orderedTotal), 0, 1))
             : Fraction(receivedLines, totalLines);
 
+        var canIssue = !selfBlocked && CanIssueProcurement;
+        var hasOutstanding = order.Lines.Any(line => line.RemainingQuantity.Amount > 0);
+        var canReceive = Session.HasPermission("procurement.receipt.post");
         var chainLabel = order.Status switch
         {
-            "approved" => "Issue & receive",
-            "issued" or "partially_received" => "Receive all",
-            "submitted" or "pending_approval" when !selfBlocked => "Issue & receive",
+            "approved" when canIssue && (!hasOutstanding || canReceive) => "Issue & receive",
+            "issued" or "partially_received" when hasOutstanding && canReceive => "Receive all",
+            "submitted" or "pending_approval" when canIssue && (!hasOutstanding || canReceive) => "Issue & receive",
             _ => null
         };
 
-        var hint = selfBlocked
-            ? "Awaiting another approver to issue."
-            : moves.Count > 0 ? null : NextHintFor(stage);
+        var hint = order.Status == "draft"
+            ? moves.Count > 0 ? null : "Submit the order in Procurement."
+            : selfBlocked
+                ? "Awaiting another approver to issue."
+                : moves.Count > 0 ? null : NextHintFor(stage);
 
         return new FlowCard(
             FlowKind.Procurement,
@@ -577,7 +658,10 @@ public partial class Flow : IDisposable
             moves.Add(new FlowMove("closed", "Close order", FlowAction.Close));
         }
 
-        if (CanApproveProduction && !ended && order.Status is not ("completed" or "closed"))
+        var executed = order.OutputQuantity.Amount > 0
+            || order.MaterialRequirements.Any(material => material.ConsumedQuantity.Amount > 0);
+
+        if (CanApproveProduction && !ended && !executed && order.Status is not ("completed" or "closed"))
         {
             moves.Add(new FlowMove("ended", "Cancel order", FlowAction.Cancel));
         }
@@ -585,6 +669,14 @@ public partial class Flow : IDisposable
         var planned = order.PlannedQuantity.Amount;
         var output = order.OutputQuantity.Amount;
         var stage = StageKeyOf(order.Status, PlanToProduceColumns, ManufacturingEndedStatuses);
+        var hint = order.Status == "on_hold"
+            ? "This order is on hold. Open Manufacturing to review it."
+            : moves.Count > 0 ? null : NextHintFor(stage);
+        var chainLabel = CanApproveProduction
+            && Session.HasPermission("manufacturing.order.manage")
+            && order.Status is "draft" or "planned" or "released" or "in_progress"
+            ? "Run order"
+            : null;
 
         return new FlowCard(
             FlowKind.Manufacturing,
@@ -602,8 +694,8 @@ public partial class Flow : IDisposable
             planned <= 0 ? "" : $"{Display.Quantity(order.OutputQuantity)} of {Display.Quantity(order.PlannedQuantity)}",
             planned <= 0 ? 0 : Math.Clamp((double)(output / planned), 0, 1),
             $"/manufacturing/orders?entity={order.LegalEntityId}&order={order.Id}",
-            moves.Count > 0 ? null : NextHintFor(stage),
-            order.Status is "draft" or "planned" or "released" or "in_progress" ? "Run order" : null,
+            hint,
+            chainLabel,
             moves);
     }
 
@@ -617,16 +709,30 @@ public partial class Flow : IDisposable
         return columns.FirstOrDefault(column => column.Statuses.Contains(status, StringComparer.Ordinal))?.Key ?? "ended";
     }
 
+    private bool CanFulfilSales(SalesOrder order, bool canDeliver)
+    {
+        return order.Status switch
+        {
+            "draft" => CanConfirmSales && CanReserveSales,
+            "confirmed" or "partially_reserved" => CanReserveSales,
+            "reserved" => canDeliver && order.Lines.Any(line => line.ReservedQuantity.Amount > 0),
+            "partially_delivered" => canDeliver && order.Lines.Any(line => line.ReservedQuantity.Amount > 0),
+            _ => false
+        };
+    }
+
     private string? NextHintFor(string stageKey) => CurrentBoard switch
     {
         "procure-to-pay" => stageKey switch
         {
+            "approval" => "An approver must issue or reject this order.",
             "issued" or "receiving" => "Post a goods receipt in Procurement.",
             "received" => "Close the order in Procurement.",
             _ => null
         },
         "plan-to-produce" => stageKey switch
         {
+            "planned" => "Release the order in Manufacturing.",
             "released" => "Report progress in Manufacturing.",
             "running" => "Complete the order in Manufacturing.",
             "completed" => "Close the order in Manufacturing.",
@@ -634,8 +740,10 @@ public partial class Flow : IDisposable
         },
         _ => stageKey switch
         {
+            "draft" => "Confirm the order in Sales.",
+            "confirmed" => "Reserve stock from Sales or the Flow board.",
             "reserved" => "Deliver from Sales to move this order on.",
-            "delivered" => "Request an invoice from Sales.",
+            "delivered" or "invoiced" => "Open Sales to review this order.",
             _ => null
         }
     };
@@ -771,6 +879,12 @@ public partial class Flow : IDisposable
             return;
         }
 
+        if (move.Action == FlowAction.Reject)
+        {
+            OpenRejectDialog(card, move);
+            return;
+        }
+
         if (move.Action == FlowAction.Ship)
         {
             _actionProblem = null;
@@ -803,17 +917,37 @@ public partial class Flow : IDisposable
         _dialogReason = "";
         _dialogError = null;
         var reasonRequired = card.Kind == FlowKind.Manufacturing;
+        var showReason = card.Kind is FlowKind.Sales or FlowKind.Manufacturing;
+        var prompt = reasonRequired
+            ? "Cancelling releases the remaining work. A reason is recorded in the audit trail and is required here."
+            : card.Kind == FlowKind.Sales
+                ? "Cancelling releases the remaining work. A reason is recorded in the audit trail when you give one."
+                : "Cancelling releases the remaining quantity and closes the order.";
 
         _dialog = new FlowDialog(
             card,
             move,
             false,
             $"Cancel {card.Number}?",
-            reasonRequired
-                ? "Cancelling releases the remaining work. A reason is recorded in the audit trail and is required here."
-                : "Cancelling releases the remaining work. A reason is recorded in the audit trail when you give one.",
+            prompt,
             reasonRequired,
+            showReason,
             "Cancel document");
+    }
+
+    private void OpenRejectDialog(FlowCard card, FlowMove move)
+    {
+        _dialogReason = "";
+        _dialogError = null;
+        _dialog = new FlowDialog(
+            card,
+            move,
+            false,
+            $"Reject {card.Number}?",
+            "Rejecting returns this purchase order to Draft with a reason recorded in the audit trail.",
+            true,
+            true,
+            "Reject order");
     }
 
     private void OpenCreditDialog(FlowCard card, FlowMove move, ApiProblem problem)
@@ -826,6 +960,7 @@ public partial class Flow : IDisposable
             true,
             $"Credit check blocked {card.Number}",
             $"{problem.Detail} Record a credit override reason to continue; the override is audited against your account.",
+            true,
             true,
             "Override and confirm");
     }
@@ -965,6 +1100,35 @@ public partial class Flow : IDisposable
     {
         switch (move.Action)
         {
+            case FlowAction.Submit:
+                var submitted = await Api.PostAsync<PurchaseOrder>(
+                    $"purchase-orders/{card.Id}/submit",
+                    idempotencyKey: NewKey("purchase_order_submit"),
+                    ifMatch: card.Version);
+
+                if (!submitted.Ok || submitted.Value is null)
+                {
+                    return submitted.Problem;
+                }
+
+                Replace(_purchaseOrders, submitted.Value, order => order.Id);
+                return null;
+
+            case FlowAction.Reject:
+                var rejected = await Api.PostAsync<PurchaseOrder>(
+                    $"purchase-orders/{card.Id}/reject",
+                    new { reason },
+                    idempotencyKey: NewKey("purchase_order_reject"),
+                    ifMatch: card.Version);
+
+                if (!rejected.Ok || rejected.Value is null)
+                {
+                    return rejected.Problem;
+                }
+
+                Replace(_purchaseOrders, rejected.Value, order => order.Id);
+                return null;
+
             case FlowAction.Issue:
                 var issued = await Api.PostAsync<PurchaseOrder>(
                     $"purchase-orders/{card.Id}/issue",
@@ -1095,6 +1259,7 @@ public partial class Flow : IDisposable
     private async Task EntityChangedAsync()
     {
         Scope.Remember(_entityId);
+        SyncEntityQuery();
         _salesOrders = [];
         _purchaseOrders = [];
         _productionOrders = [];
@@ -1104,7 +1269,22 @@ public partial class Flow : IDisposable
         await LoadBoardAsync();
     }
 
-    private async Task RefreshAsync() => await LoadBoardAsync();
+    private void SyncEntityQuery()
+    {
+        var target = Nav.GetUriWithQueryParameter("entity", _entityId?.ToString());
+
+        if (!string.Equals(target, Nav.Uri, StringComparison.Ordinal))
+        {
+            Nav.NavigateTo(target, replace: true);
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        _actionProblem = null;
+        _failedCard = null;
+        await LoadBoardAsync();
+    }
 
     private void ClearSearch() => _search = "";
 
@@ -1320,6 +1500,8 @@ public partial class Flow : IDisposable
     {
         Confirm,
         Reserve,
+        Submit,
+        Reject,
         Issue,
         Close,
         Release,
@@ -1369,5 +1551,6 @@ public partial class Flow : IDisposable
         string Title,
         string Prompt,
         bool ReasonRequired,
+        bool ShowReason,
         string ConfirmLabel);
 }

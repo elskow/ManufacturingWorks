@@ -3,104 +3,490 @@
 @inject SessionStore Session
 @inject WebSessionStore WebSessions
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
-<a class="skip-link" href="#main">Skip to content</a>
+<a inert="@_switcherOpen" class="fixed -top-16 left-3 z-[200] rounded-control bg-accent px-3 py-2 font-semibold text-accent-ink no-underline focus:top-3" href="#main">Skip to content</a>
 
 @if (Session.IsAuthenticated)
 {
-    <header class="topbar">
-        <div class="topbar-inner">
-            <a class="brand" href="/">ManufacturingWorks</a>
-            <nav class="nav" aria-label="Main">
-                <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">Dashboard</NavLink>
-                <NavLink class="nav-link" href="/structure">Structure</NavLink>
-                <NavLink class="nav-link" href="/items">Items</NavLink>
-                <NavLink class="nav-link" href="/units">Units</NavLink>
-                <NavLink class="nav-link" href="/partners">Partners</NavLink>
-                <NavLink class="nav-link" href="/procurement">Procurement</NavLink>
-                @if (Session.HasPermission("sales.read"))
-                {
-                    <NavLink class="nav-link" href="/sales">Sales</NavLink>
-                }
-                <NavLink class="nav-link" href="/manufacturing">Manufacturing</NavLink>
-                @if (Session.HasPermission("quality.read"))
-                {
-                    <NavLink class="nav-link" href="/quality">Quality</NavLink>
-                }
-                <NavLink class="nav-link" href="/accounting">Accounting</NavLink>
-                <NavLink class="nav-link" href="/tax">Tax</NavLink>
-                @if (Session.HasPermission("reporting.view"))
-                {
-                    <NavLink class="nav-link" href="/reports">Reports</NavLink>
-                }
-                <NavLink class="nav-link" href="/stock">Stock</NavLink>
-                <NavLink class="nav-link" href="/audit">Audit</NavLink>
-            </nav>
-            <div class="nav-mobile">
-                <button type="button" class="btn btn-secondary btn-sm" @onclick="ToggleMobileNav"
-                        aria-expanded="@(_mobileNavOpen ? "true" : "false")" aria-controls="mobile-nav">
-                    @(_mobileNavOpen ? "Close menu" : "Menu")
+    <header inert="@_switcherOpen" class="sticky top-0 z-50 flex h-shell items-center gap-2 border-b border-shell-line bg-shell px-3 text-shell-ink">
+        <div class="flex min-w-0 items-center gap-2">
+            <a class="inline-flex items-center gap-2 text-shell-ink no-underline hover:text-shell-ink hover:no-underline" href="@(IsTenantWorkspace ? "/" : "/platform")" aria-label="ManufacturingWorks home">
+                <span class="grid size-7 shrink-0 place-items-center rounded-control bg-white shadow-[inset_0_0_0_1px_rgba(19,30,41,0.10)]">
+                    <img src="brand/emblem.png" alt="" width="20" height="17" class="h-5 w-auto" />
+                </span>
+                <span class="whitespace-nowrap text-sm font-semibold max-sm:hidden">ManufacturingWorks</span>
+            </a>
+            <span class="h-5 w-px bg-shell-line max-sm:hidden" aria-hidden="true"></span>
+            <span class="max-w-[22ch] overflow-hidden text-ellipsis whitespace-nowrap text-[0.8125rem] text-shell-muted max-[900px]:hidden">@(IsTenantWorkspace ? CurrentApp?.Name ?? "Workspace" : "Platform")</span>
+        </div>
+        <div class="ml-auto flex items-center gap-1">
+            @if (IsTenantWorkspace)
+            {
+                <button type="button" class="flex h-8 w-80 cursor-pointer items-center gap-2 rounded-control border border-shell-line bg-field px-2 text-left text-xs text-muted hover:border-line-strong max-[1100px]:hidden" @onclick="OpenSwitcher" aria-label="Search apps and workspaces"
+                        aria-haspopup="dialog" aria-expanded="@(_switcherOpen ? "true" : "false")"
+                        title="Search apps and workspaces (Ctrl+K)">
+                    <Blazicon Svg="@(Lucide.Search.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                    <span class="min-w-0 flex-auto overflow-hidden text-ellipsis whitespace-nowrap">Search apps, workspaces…</span>
+                    <kbd class="rounded-[0.25rem] border border-line-strong bg-surface-2 px-1 py-[0.0625rem] text-[0.625rem] text-muted">Ctrl + K</kbd>
                 </button>
-                @if (_mobileNavOpen)
-                {
-                    <nav id="mobile-nav" class="nav-mobile-links" aria-label="Main">
-                        <NavLink class="nav-link" href="/" Match="NavLinkMatch.All" @onclick="CloseMobileNav">Dashboard</NavLink>
-                        <NavLink class="nav-link" href="/structure" @onclick="CloseMobileNav">Structure</NavLink>
-                        <NavLink class="nav-link" href="/items" @onclick="CloseMobileNav">Items</NavLink>
-                        <NavLink class="nav-link" href="/units" @onclick="CloseMobileNav">Units</NavLink>
-                        <NavLink class="nav-link" href="/partners" @onclick="CloseMobileNav">Partners</NavLink>
-                        <NavLink class="nav-link" href="/procurement" @onclick="CloseMobileNav">Procurement</NavLink>
-                        @if (Session.HasPermission("sales.read"))
-                        {
-                            <NavLink class="nav-link" href="/sales" @onclick="CloseMobileNav">Sales</NavLink>
-                        }
-                        <NavLink class="nav-link" href="/manufacturing" @onclick="CloseMobileNav">Manufacturing</NavLink>
-                        @if (Session.HasPermission("quality.read"))
-                        {
-                            <NavLink class="nav-link" href="/quality" @onclick="CloseMobileNav">Quality</NavLink>
-                        }
-                        <NavLink class="nav-link" href="/accounting" @onclick="CloseMobileNav">Accounting</NavLink>
-                        <NavLink class="nav-link" href="/tax" @onclick="CloseMobileNav">Tax</NavLink>
-                        @if (Session.HasPermission("reporting.view"))
-                        {
-                            <NavLink class="nav-link" href="/reports" @onclick="CloseMobileNav">Reports</NavLink>
-                        }
-                        <NavLink class="nav-link" href="/stock" @onclick="CloseMobileNav">Stock</NavLink>
-                        <NavLink class="nav-link" href="/audit" @onclick="CloseMobileNav">Audit</NavLink>
-                    </nav>
-                }
-            </div>
-            <div class="session-chip">
-                <span class="session-identity" title="@Session.TenantId">@Session.Email</span>
-                <form method="post" action="/auth/sign-out">
+                <button type="button" class="hidden size-8 cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-shell-ink hover:bg-surface pointer-coarse:min-h-11 pointer-coarse:min-w-11 max-[1100px]:inline-grid" @onclick="OpenSwitcher"
+                        aria-label="Search apps and workspaces" aria-haspopup="dialog"
+                        aria-expanded="@(_switcherOpen ? "true" : "false")" title="Search apps and workspaces (Ctrl+K)">
+                    <Blazicon Svg="@(Lucide.Search.WithSize("17px"))" aria-hidden="true" focusable="false" />
+                </button>
+            }
+            @if (IsTenantWorkspace)
+            {
+                <QuickCreateMenu />
+            }
+            <Dropdown Trigger="@(new Trigger[] { Trigger.Click })" Placement="Placement.BottomRight"
+                      OverlayClassName="mw-user-menu" OverlayStyle="min-width:250px">
+                <Overlay>
+                    <div class="min-w-64 overflow-hidden rounded-panel border border-line bg-surface shadow-[0_0.5rem_1.5rem_rgba(19,30,41,0.14)]">
+                        <div class="px-3.5 py-3">
+                            <p class="m-0 text-[0.8125rem] font-semibold break-words text-ink">@Session.Email</p>
+                            <p class="m-0 font-mono text-xs break-words text-muted" title="@Session.TenantId">@(Session.TenantId is { } tenantId ?
+                                                            $"Tenant {tenantId.ToString("N")[..8]}" : "Platform scope")</p>
+                            </div>
+                            <div class="m-0 border-t border-line"></div>
+                            <Menu Selectable="false">
+                                <MenuItem Key="theme" OnClick="ToggleTheme">
+                                    <IconTemplate>
+                                        <Blazicon Svg="@((_theme == "dark" ? Lucide.Sun : Lucide.Moon).WithSize("16px"))"
+                                                  aria-hidden="true" focusable="false" />
+                                    </IconTemplate>
+                                    <ChildContent>@(_theme == "dark" ? "Light theme" : "Dark theme")</ChildContent>
+                                </MenuItem>
+                                <MenuItem Key="density" OnClick="ToggleDensity">
+                                    <IconTemplate>
+                                        <Blazicon Svg="@((_density == "compact" ? Lucide.Rows2 : Lucide.Rows3).WithSize("16px"))"
+                                                  aria-hidden="true" focusable="false" />
+                                    </IconTemplate>
+                                    <ChildContent>@(_density == "compact" ? "Comfortable rows" : "Compact rows")</ChildContent>
+                                </MenuItem>
+                                <MenuDivider />
+                                <MenuItem Key="signout" OnClick="SubmitSignOutAsync">
+                                    <IconTemplate>
+                                        <Blazicon Svg="@(Lucide.LogOut.WithSize("16px"))" class="text-danger" aria-hidden="true"
+                                                  focusable="false" />
+                                    </IconTemplate>
+                                    <ChildContent><span class="text-danger">Sign out</span></ChildContent>
+                                </MenuItem>
+                            </Menu>
+                        </div>
+                    </Overlay>
+                    <ChildContent>
+                        <button type="button" class="flex h-8 cursor-pointer items-center gap-2 rounded-control border-0 bg-transparent px-1.5 text-shell-ink hover:bg-surface" aria-label="User menu">
+                            <span class="inline-grid size-6 shrink-0 basis-6 place-items-center rounded-full bg-accent text-[0.6875rem] font-bold text-accent-ink" aria-hidden="true">@Initials</span>
+                            <span class="max-w-[18ch] overflow-hidden text-ellipsis whitespace-nowrap text-xs max-[900px]:hidden">@Session.Email</span>
+                            <Blazicon Svg="@(Lucide.ChevronDown.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        </button>
+                    </ChildContent>
+                </Dropdown>
+                <form id="signout-form" method="post" action="/auth/sign-out" class="m-0 hidden">
                     <AntiforgeryToken />
-                    <button type="submit" class="btn btn-secondary btn-sm">Sign out</button>
                 </form>
             </div>
-        </div>
-    </header>
-    <main id="main" class="page">
-        @Body
-    </main>
-}
-else
-{
-    <main id="main" class="page">
-        <p role="status" class="muted">Moving to sign-in…</p>
-    </main>
-}
+        </header>
 
+        <div class="shell-body" inert="@_switcherOpen">
+            <main id="main" class="min-w-0 min-h-[calc(100dvh-var(--spacing-shell))] px-8 py-6 pb-12 [--page-pad-x:2rem] [--page-pad-y:1.5rem] [&>.card]:mb-3 [&>.ant-breadcrumb]:-mx-(--page-pad-x) [&>.ant-breadcrumb]:-mt-(--page-pad-y) [&>.ant-breadcrumb]:m-0 [&>.ant-breadcrumb]:px-(--page-pad-x) [&>.ant-breadcrumb]:pt-3 [&>.ant-breadcrumb]:bg-surface max-[900px]:[--page-pad-x:1rem] max-sm:[--page-pad-y:1rem] max-sm:pb-8">
+                @if (IsTenantWorkspace && CurrentApp is { Key: not "home" })
+                {
+                    <Breadcrumb>
+                        <BreadcrumbItem Href="/">Home</BreadcrumbItem>
+                        <BreadcrumbItem Href="@CurrentApp.Href">@CurrentApp.Name</BreadcrumbItem>
+                        @if (BreadcrumbLabel is { } label)
+                        {
+                            <BreadcrumbItem>@label</BreadcrumbItem>
+                        }
+                    </Breadcrumb>
+                }
+                <ErrorBoundary @ref="_errorBoundary">
+                    <ChildContent>
+                        @Body
+                    </ChildContent>
+                    <ErrorContent Context="error">
+                        <MessagePage Icon="@Lucide.TriangleExclamationPoint" Title="Sorry, this page didn't load"
+                                     Text="Something went wrong on our side. Try again — if it keeps happening, reload the workspace.">
+                            <Actions>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="RecoverFromError">Try again</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="ReloadPage">Reload</button>
+                            </Actions>
+                        </MessagePage>
+                    </ErrorContent>
+                </ErrorBoundary>
+            </main>
+        </div>
+
+        <DevDrawer />
+
+        @if (_switcherOpen)
+        {
+            <div class="fixed inset-0 z-[100] overflow-y-auto overscroll-x-contain bg-[rgba(16,24,32,0.55)] px-4 py-16 [scrollbar-color:var(--color-line-strong)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:bg-line-strong [&::-webkit-scrollbar-track]:bg-transparent max-sm:px-3 max-sm:py-4" tabindex="-1" @onclick="CloseSwitcher" @onkeydown="HandleSwitcherKeyDown">
+                <section class="mx-auto w-[min(60rem,100%)] rounded-xl border border-line bg-surface p-4 text-ink shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="switcher-title"
+                         @onclick:stopPropagation="true">
+                    <div class="mb-4 flex items-start justify-between gap-4">
+                        <div>
+                            <h2 id="switcher-title" class="text-base">Launchpad</h2>
+                            <p class="mt-0.5 mb-0 text-xs text-muted">Jump to an app, workspace, or create action.</p>
+                        </div>
+                        <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" @onclick="CloseSwitcher" aria-label="Close search">
+                            <Blazicon Svg="@(Lucide.X.WithSize("18px"))" aria-hidden="true" focusable="false" />
+                        </button>
+                    </div>
+                    <div class="relative mb-4">
+                        <span class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted">
+                            <Blazicon Svg="@(Lucide.Search.WithSize("16px"))" aria-hidden="true" focusable="false" />
+                        </span>
+                        <input class="min-h-10 pl-8 pr-14" type="text" role="searchbox" placeholder="Search apps, workspaces, and actions"
+                               aria-label="Search apps, workspaces, and actions" autocomplete="off" @bind="_appFilter"
+                               @bind:event="oninput" @ref="_filterInput" />
+                        <kbd class="absolute top-1/2 right-2 -translate-y-1/2 rounded-[0.25rem] border border-line-strong bg-surface-2 px-1 py-[0.0625rem] text-[0.625rem] text-muted">Esc</kbd>
+                    </div>
+                    @if (_appFilter.Length == 0 && _recent.Count > 0)
+                    {
+                        <div class="mt-3 border-t border-line pt-3">
+                            <div class="mb-2 flex items-center gap-1.5 text-muted">
+                                <Blazicon Svg="@(Lucide.Clock.WithSize("12px"))" aria-hidden="true" focusable="false" />
+                                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Recent</p>
+                            </div>
+                            <div class="grid gap-1">
+                                @foreach (var hit in _recent)
+                                {
+                                    <a class="flex min-h-10 items-center gap-3 rounded-control px-2 py-1.5 text-ink no-underline hover:bg-accent-soft hover:text-ink hover:no-underline" href="@hit.Link.Href" @onclick="CloseSwitcher">
+                                        <span class="inline-grid size-7 shrink-0 basis-7 place-items-center rounded-control bg-accent-soft text-accent">
+                                            <Blazicon Svg="@(AppCatalog.IconFor(hit.Link.Href).WithSize("15px"))" aria-hidden="true"
+                                                      focusable="false" />
+                                        </span>
+                                        <span class="flex min-w-0 flex-auto flex-col">
+                                            <span class="text-sm font-semibold">@hit.Link.Label</span>
+                                            <span class="text-xs text-muted">@hit.AppName · @hit.Section</span>
+                                        </span>
+                                        <span class="text-muted">
+                                            <Blazicon Svg="@(Lucide.ArrowUpRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                        </span>
+                                    </a>
+                                }
+                            </div>
+                        </div>
+                    }
+                    @if (FilteredPaletteActions.Any())
+                    {
+                        <div class="mt-3 border-t border-line pt-3">
+                            <div class="mb-2 flex items-center gap-1.5 text-muted">
+                                <Blazicon Svg="@(Lucide.Plus.WithSize("12px"))" aria-hidden="true" focusable="false" />
+                                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Actions</p>
+                            </div>
+                            <div class="grid gap-1">
+                                @foreach (var action in FilteredPaletteActions)
+                                {
+                                    <a class="flex min-h-10 items-center gap-3 rounded-control px-2 py-1.5 text-ink no-underline hover:bg-accent-soft hover:text-ink hover:no-underline" href="@action.Href" @onclick="CloseSwitcher">
+                                        <span class="inline-grid size-7 shrink-0 basis-7 place-items-center rounded-control bg-accent-soft text-accent">
+                                            <Blazicon Svg="@(action.Icon.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                                        </span>
+                                        <span class="flex min-w-0 flex-auto flex-col">
+                                            <span class="text-sm font-semibold">@action.Label</span>
+                                            <span class="text-xs text-muted">@action.Description</span>
+                                        </span>
+                                        <span class="text-muted">
+                                            <Blazicon Svg="@(Lucide.ArrowUpRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                        </span>
+                                    </a>
+                                }
+                            </div>
+                        </div>
+                    }
+                    @if (FilteredApps.Any())
+                    {
+                        @foreach (var space in AppCatalog.SpacesFor(FilteredApps))
+                        {
+                            <div class="mt-3 border-t border-line pt-3">
+                                <div class="mb-2 flex items-center gap-1.5 text-muted">
+                                    <Blazicon Svg="@(AppCatalog.IconForSpace(space.Label).WithSize("12px"))" aria-hidden="true"
+                                              focusable="false" />
+                                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@space.Label</p>
+                                    <span class="h-px flex-auto bg-line"></span>
+                                    <span class="text-xs">@space.Apps.Count</span>
+                                </div>
+                                <div class="grid grid-cols-4 gap-2 max-[1100px]:grid-cols-3 max-[900px]:grid-cols-2 max-sm:grid-cols-1">
+                                    @foreach (var app in space.Apps)
+                                    {
+                                        <a class="flex items-start gap-3 rounded-xl border p-3 text-ink no-underline hover:border-accent hover:text-ink hover:no-underline @(CurrentApp?.Key == app.Key ? "border-accent bg-accent-soft" : "border-line bg-surface")" href="@app.Href"
+                                           @onclick="CloseSwitcher">
+                                            <span class="inline-grid size-[2.125rem] shrink-0 basis-[2.125rem] place-items-center rounded-control bg-accent-soft text-accent">
+                                                <Blazicon Svg="@(app.Icon.WithSize("20px"))" aria-hidden="true" focusable="false" />
+                                            </span>
+                                            <span class="min-w-0">
+                                                <span class="mb-0.5 block text-sm font-semibold">@app.Name</span>
+                                                <span class="block text-xs leading-[1.35] text-muted">@app.Description</span>
+                                            </span>
+                                        </a>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    }
+                    @if (FilteredWorkspaceLinks.Any())
+                    {
+                        <div class="mt-3 border-t border-line pt-3">
+                            <div class="mb-2 flex items-center gap-1.5 text-muted">
+                                <Blazicon Svg="@(Lucide.Grid2x2.WithSize("12px"))" aria-hidden="true" focusable="false" />
+                                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Workspaces</p>
+                            </div>
+                            <div class="grid gap-1">
+                                @foreach (var hit in FilteredWorkspaceLinks)
+                                {
+                                    <a class="flex min-h-10 items-center gap-3 rounded-control px-2 py-1.5 text-ink no-underline hover:bg-accent-soft hover:text-ink hover:no-underline" href="@hit.Link.Href" @onclick="CloseSwitcher">
+                                        <span class="inline-grid size-7 shrink-0 basis-7 place-items-center rounded-control bg-accent-soft text-accent">
+                                            <Blazicon Svg="@(AppCatalog.IconFor(hit.Link.Href).WithSize("15px"))" aria-hidden="true"
+                                                      focusable="false" />
+                                        </span>
+                                        <span class="flex min-w-0 flex-auto flex-col">
+                                            <span class="text-sm font-semibold">@hit.Link.Label</span>
+                                            <span class="text-xs text-muted">@hit.AppName · @hit.Section</span>
+                                        </span>
+                                        <span class="text-muted">
+                                            <Blazicon Svg="@(Lucide.ArrowUpRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                        </span>
+                                    </a>
+                                }
+                            </div>
+                        </div>
+                    }
+                    @if (!FilteredApps.Any() && !FilteredWorkspaceLinks.Any() && !FilteredPaletteActions.Any())
+                    {
+                        <p class="mt-4 mb-1 text-muted">No apps, workspaces, or actions match "@_appFilter".</p>
+                    }
+                    else if (_appFilter.Length == 0)
+                    {
+                        <p class="mt-4 mb-1 text-muted text-xs">Choose an app above, or type to search every workspace you can open.</p>
+                    }
+                    <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-[0.6875rem] text-muted">
+                        <span>Search apps, workspaces, and actions</span>
+                        <span class="inline-flex flex-wrap items-center gap-1">
+                            <kbd class="rounded-[0.25rem] border border-line-strong bg-surface-2 px-1 py-[0.0625rem] font-mono text-[0.6875rem]">↑</kbd>
+                            <kbd class="rounded-[0.25rem] border border-line-strong bg-surface-2 px-1 py-[0.0625rem] font-mono text-[0.6875rem]">↓</kbd>
+                            navigate
+                            <kbd class="rounded-[0.25rem] border border-line-strong bg-surface-2 px-1 py-[0.0625rem] font-mono text-[0.6875rem]">Esc</kbd>
+                            close
+                        </span>
+                    </div>
+                </section>
+            </div>
+        }
+    }
+else
+    {
+        <main id="main" class="min-w-0 min-h-[calc(100dvh-var(--spacing-shell))] px-8 py-6 pb-12 [--page-pad-x:2rem] [--page-pad-y:1.5rem] [&>.card]:mb-3 [&>.ant-breadcrumb]:-mx-(--page-pad-x) [&>.ant-breadcrumb]:-mt-(--page-pad-y) [&>.ant-breadcrumb]:m-0 [&>.ant-breadcrumb]:px-(--page-pad-x) [&>.ant-breadcrumb]:pt-3 [&>.ant-breadcrumb]:bg-surface max-[900px]:[--page-pad-x:1rem] max-sm:[--page-pad-y:1rem] max-sm:pb-8">
+            <p role="status" class="text-muted">Moving to sign-in…</p>
+        </main>
+    }
 @code {
     [CascadingParameter] private Task<AuthenticationState>? AuthenticationState { get; set; }
 
     private bool _bootstrapped;
-    private bool _mobileNavOpen;
+    private bool _switcherOpen;
+    private bool _focusSwitcher;
+    private bool _focusSearchTrigger;
+    private string _appFilter = "";
+    private readonly List<WorkspaceHit> _recent = [];
+    private static readonly PaletteAction[] PaletteActions =
+    [
+        new("Open the flow board", "Move sales, purchasing, and production work forward", "/flow", Lucide.Kanban, null),
+        new("New sales order", "Create a sales order with priced lines", "/sales/orders#create-sales-order", Lucide.Tag,
+"sales.order.manage"),
+        new("New purchase requisition", "Request materials or services", "/procurement/requisitions#create-requisition",
+Lucide.Clipboard, "procurement.requisition.manage"),
+        new("New goods receipt", "Receive a purchase order line", "/procurement/receipts#create-goods-receipt", Lucide.Inbox,
+"procurement.receipt.post"),
+        new("New production order", "Release production from a definition", "/manufacturing/orders#create-production-order",
+Lucide.Factory, "manufacturing.order.manage"),
+        new("New item", "Create an item and its tracking policy", "/items/new", Lucide.Package, "masterdata.item.manage"),
+        new("New business partner", "Create a customer or supplier", "/partners/new", Lucide.Users,
+"masterdata.partner.manage"),
+        new("New journal entry", "Post a balanced manual entry", "/accounting/journals#create-manual-journal", Lucide.Book,
+"accounting.journal.manage"),
+    ];
+    private string _theme = "light";
+    private string _density = "comfortable";
+    private DotNetObjectReference<MainLayout>? _self;
+    private ElementReference _filterInput;
+    private ErrorBoundary? _errorBoundary;
+
+    private string ActiveUri => Nav.Uri;
+
+    private bool IsTenantWorkspace => Session.TenantId is not null;
+
+    private WorkspaceApp? CurrentApp
+    {
+        get
+        {
+            if (!Session.IsAuthenticated)
+            {
+                return null;
+            }
+
+            return AppCatalog.Match(new Uri(ActiveUri).AbsolutePath);
+        }
+    }
+
+    private AppLink? CurrentLink
+    {
+        get
+        {
+            if (CurrentApp is null)
+            {
+                return null;
+            }
+
+            var uri = new Uri(ActiveUri);
+            return AppCatalog.LinkFor(CurrentApp, uri.AbsolutePath, uri.Fragment.TrimStart('#'));
+        }
+    }
+
+    private string? BreadcrumbLabel
+    {
+        get
+        {
+            if (CurrentApp is null || CurrentLink is null)
+            {
+                return null;
+            }
+
+            return CurrentLink.Label == "Overview"
+                && AppCatalog.PathOf(CurrentLink.Href) == AppCatalog.PathOf(CurrentApp.Href)
+                ? null
+                : CurrentLink.Label;
+        }
+    }
+
+    private IReadOnlyList<WorkspaceApp> VisibleApps => AppCatalog.VisibleFor(Session);
+
+    private IEnumerable<WorkspaceApp> FilteredApps =>
+        VisibleApps.Where(app => _appFilter.Length == 0
+            || app.Name.Contains(_appFilter, StringComparison.OrdinalIgnoreCase)
+            || app.Description.Contains(_appFilter, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<WorkspaceHit> FilteredWorkspaceLinks
+    {
+        get
+        {
+            var query = _appFilter.Trim();
+
+            if (query.Length == 0)
+            {
+                return [];
+            }
+
+            return VisibleApps
+                .Where(app => app.Key != "home")
+                .SelectMany(app => AppCatalog.SectionsFor(app, Session)
+                    .SelectMany(section => section.Links
+                        .Where(link => link.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+                            || section.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+                            || app.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                        .Select(link => new WorkspaceHit(app.Name, section.Label, link))))
+                .Take(12)
+                .ToArray();
+        }
+    }
+
+    private IEnumerable<PaletteAction> FilteredPaletteActions
+    {
+        get
+        {
+            var query = _appFilter.Trim();
+
+            if (query.Length == 0 || !IsTenantWorkspace)
+            {
+                return [];
+            }
+
+            return PaletteActions
+                .Where(action => (action.Permission is null || Session.HasPermission(action.Permission))
+                    && (action.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        || action.Description.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                .Take(6)
+                .ToArray();
+        }
+    }
+
+    private sealed record WorkspaceHit(string AppName, string Section, AppLink Link);
+
+    private sealed record PaletteAction(string Label, string Description, string Href, SvgIcon Icon, string? Permission);
+
+    private void RememberCurrentLink()
+    {
+        if (!Session.IsAuthenticated || CurrentApp is not { } app || CurrentLink is not { } link || link.Href == "/")
+        {
+            return;
+        }
+
+        var section = AppCatalog.SectionsFor(app, Session)
+            .FirstOrDefault(candidate => candidate.Links.Any(item => item.Href == link.Href))
+            ?.Label ?? "";
+
+        _recent.RemoveAll(item => string.Equals(item.Link.Href, link.Href, StringComparison.OrdinalIgnoreCase));
+        _recent.Insert(0, new WorkspaceHit(app.Name, section, link));
+        _ = JS.InvokeVoidAsync("mwShell.rememberVisit", link.Href);
+
+        if (_recent.Count > 5)
+        {
+            _recent.RemoveRange(5, _recent.Count - 5);
+        }
+    }
+
+    private void HydrateRecent(IEnumerable<string>? hrefs)
+    {
+        if (hrefs is null)
+        {
+            return;
+        }
+
+        foreach (var href in hrefs)
+        {
+            if (string.IsNullOrWhiteSpace(href) || _recent.Count >= 5)
+            {
+                continue;
+            }
+
+            var uri = new Uri(new Uri(Nav.BaseUri), href);
+            var app = AppCatalog.Match(uri.AbsolutePath);
+
+            if (app is null)
+            {
+                continue;
+            }
+
+            var link = AppCatalog.LinkFor(app, uri.AbsolutePath, uri.Fragment.TrimStart('#'));
+
+            if (link is null || _recent.Any(item => string.Equals(item.Link.Href, link.Href, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            var section = AppCatalog.SectionsFor(app, Session)
+                .FirstOrDefault(candidate => candidate.Links.Any(item => item.Href == link.Href))
+                ?.Label ?? "";
+
+            _recent.Add(new WorkspaceHit(app.Name, section, link));
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
         Session.Changed += HandleSessionChanged;
+        Nav.LocationChanged += HandleLocationChanged;
 
-        if (Session.IsAuthenticated || _bootstrapped)
+        if (Session.IsAuthenticated)
+        {
+            RedirectPlatformIfNeeded();
+            return;
+        }
+
+        if (_bootstrapped)
         {
             return;
         }
@@ -111,6 +497,7 @@ else
 
         if (Session.IsAuthenticated)
         {
+            RedirectPlatformIfNeeded();
             return;
         }
 
@@ -118,10 +505,70 @@ else
             WebSessions.Find(sid) is { } webSession)
         {
             Session.Adopt(webSession, sid);
+            RedirectPlatformIfNeeded();
             return;
         }
 
         Nav.NavigateTo("/sign-in", forceLoad: true);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _theme = await JS.InvokeAsync<string>("mwTheme.get");
+                _density = await JS.InvokeAsync<string>("mwDensity.get");
+                _self = DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("mwShell.watchHash", _self);
+                await JS.InvokeVoidAsync("mwShell.watchShortcut", _self);
+                var recentHrefs = await JS.InvokeAsync<string[]>("mwShell.recentVisits");
+                HydrateRecent(recentHrefs);
+                RememberCurrentLink();
+                StateHasChanged();
+            }
+            catch (Exception exception) when (exception is ObjectDisposedException or JSDisconnectedException)
+            {
+                return;
+            }
+        }
+
+        if (_focusSwitcher && _switcherOpen)
+        {
+            _focusSwitcher = false;
+            await _filterInput.FocusAsync();
+        }
+
+        if (_focusSearchTrigger)
+        {
+            _focusSearchTrigger = false;
+            await CircuitClosed.IgnoreAsync(() => JS.InvokeVoidAsync("mwShell.focusSearchTrigger").AsTask());
+        }
+    }
+
+    private void RedirectPlatformIfNeeded()
+    {
+        if (Session.IsAuthenticated
+            && Session.TenantId is null
+            && !Nav.Uri.Contains("/platform", StringComparison.OrdinalIgnoreCase))
+        {
+            Nav.NavigateTo("/platform", forceLoad: true);
+        }
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        RememberCurrentLink();
+
+        if (Session.IsAuthenticated
+            && Session.TenantId is null
+            && !e.Location.Contains("/platform", StringComparison.OrdinalIgnoreCase))
+        {
+            Nav.NavigateTo("/platform", forceLoad: true);
+        }
+
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private void HandleSessionChanged()
@@ -137,18 +584,84 @@ else
         });
     }
 
-    private void ToggleMobileNav()
+    private string Initials
     {
-        _mobileNavOpen = !_mobileNavOpen;
+        get
+        {
+            var local = Session.Email?.Split('@')[0];
+
+            return string.IsNullOrWhiteSpace(local)
+                ? "U"
+                : local[..Math.Min(2, local.Length)].ToUpperInvariant();
+        }
     }
 
-    private void CloseMobileNav()
+    [JSInvokable]
+    public void HashChanged()
     {
-        _mobileNavOpen = false;
+        _ = InvokeAsync(StateHasChanged);
     }
+
+    [JSInvokable]
+    public void OpenSwitcherFromShortcut()
+    {
+        if (!IsTenantWorkspace)
+        {
+            return;
+        }
+
+        _switcherOpen = true;
+        _appFilter = "";
+        _focusSwitcher = true;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OpenSwitcher()
+    {
+        _switcherOpen = true;
+        _appFilter = "";
+        _focusSwitcher = true;
+    }
+
+    private void CloseSwitcher()
+    {
+        _switcherOpen = false;
+        _focusSearchTrigger = true;
+    }
+
+    private void HandleSwitcherKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+        {
+            CloseSwitcher();
+        }
+    }
+
+    private async Task ToggleTheme()
+    {
+        _theme = _theme == "dark" ? "light" : "dark";
+        await JS.InvokeVoidAsync("mwTheme.set", _theme);
+    }
+
+    private async Task ToggleDensity()
+    {
+        _density = _density == "compact" ? "comfortable" : "compact";
+        await JS.InvokeVoidAsync("mwDensity.set", _density);
+    }
+
+    private async Task SubmitSignOutAsync()
+    {
+        await JS.InvokeVoidAsync("mwShell.submitSignOut");
+    }
+
+    private void RecoverFromError() => _errorBoundary?.Recover();
+
+    private void ReloadPage() => Nav.NavigateTo(Nav.Uri, forceLoad: true);
 
     public void Dispose()
     {
+        _self?.Dispose();
         Session.Changed -= HandleSessionChanged;
+        Nav.LocationChanged -= HandleLocationChanged;
     }
 }

@@ -1,0 +1,117 @@
+@inject IJSRuntime JS
+
+<div data-detail-panel
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="@TitleId"
+     tabindex="-1"
+     class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px] max-sm:items-end max-sm:p-0"
+     @onclick="CloseAsync">
+    <div class="flex max-h-[min(46rem,calc(100dvh-2rem))] w-full max-w-3xl flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-popover max-sm:max-h-[92dvh] max-sm:rounded-b-none"
+         @onclick:stopPropagation="true">
+        <div class="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4 max-sm:px-4">
+            <div class="min-w-0">
+                <p class="mx-0 mt-0 mb-0.5 text-xs font-semibold text-muted">@Eyebrow</p>
+                <div class="flex items-center gap-1">
+                    <h2 id="@TitleId" class="m-0 truncate text-base font-semibold leading-[1.3] text-ink">@Title</h2>
+                    <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="Copy title"
+                            aria-label="@(_copied ? "Copied" : "Copy title")"
+                            @onclick="CopyTitleAsync">
+                        <Blazicon Svg="@((_copied ? Lucide.CircleCheck : Lucide.Clipboard).WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    </button>
+                    <span class="sr-only" role="status">@(_copied ? "Copied" : "")</span>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                @if (OnPrevious.HasDelegate || OnNext.HasDelegate)
+                {
+                    <span class="inline-flex items-center gap-0.5 p-0.5 border border-line rounded-lg bg-surface" role="group" aria-label="Record navigation">
+                        <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Previous record" disabled="@(!HasPrevious)" @onclick="OnPrevious">
+                            <Blazicon Svg="@(Lucide.ChevronLeft.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        </button>
+                        @if (!string.IsNullOrWhiteSpace(Position))
+                        {
+                            <span class="px-1 text-xs text-muted tabular-nums" aria-live="polite">@Position</span>
+                        }
+                        <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Next record" disabled="@(!HasNext)" @onclick="OnNext">
+                            <Blazicon Svg="@(Lucide.ChevronRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        </button>
+                    </span>
+                }
+                @if (!string.IsNullOrWhiteSpace(Status))
+                {
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted @Display.BadgeClass(Status)">@Display.Label(Status)</span>
+                }
+                @if (Actions is not null)
+                {
+                    @Actions
+                }
+                @if (OnClose.HasDelegate)
+                {
+                    <button type="button" data-detail-close data-modal-dismiss class="inline-grid size-8 shrink-0 place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink cursor-pointer pointer-coarse:min-h-11 pointer-coarse:min-w-11" title="Close (Esc)" aria-label="Close details" @onclick="CloseAsync">
+                        <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="min-h-0 flex-auto overflow-y-auto px-5 py-4 max-sm:px-4">
+            @if (Problem is not null)
+            {
+                <ProblemAlert Problem="@Problem" />
+            }
+            @if (!string.IsNullOrWhiteSpace(Notice))
+            {
+                <div class="px-4 py-3 mb-3 rounded-control border border-success-line bg-success-bg text-success text-[0.8125rem]" role="status">@Notice</div>
+            }
+            @if (Facts is not null)
+            {
+                <dl class="grid grid-cols-[repeat(auto-fit,minmax(8.75rem,1fr))] gap-x-4 gap-y-2 mb-4 mt-0 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
+                    @Facts
+                </dl>
+            }
+            @ChildContent
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Eyebrow { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Status { get; set; }
+    [Parameter] public ApiProblem? Problem { get; set; }
+    [Parameter] public string? Notice { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public RenderFragment? Facts { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnPrevious { get; set; }
+    [Parameter] public EventCallback OnNext { get; set; }
+    [Parameter] public bool HasPrevious { get; set; }
+    [Parameter] public bool HasNext { get; set; }
+    [Parameter] public string? Position { get; set; }
+
+    private readonly string TitleId = $"detail-title-{Guid.NewGuid():N}";
+    private bool _copied;
+
+    private async Task CopyTitleAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Title))
+        {
+            return;
+        }
+
+        _copied = await JS.InvokeAsync<bool>("mwShell.copyText", Title);
+
+        if (!_copied)
+        {
+            return;
+        }
+
+        StateHasChanged();
+        await Task.Delay(1600);
+        _copied = false;
+        StateHasChanged();
+    }
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+}

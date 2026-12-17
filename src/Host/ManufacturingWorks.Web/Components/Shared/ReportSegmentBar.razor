@@ -1,0 +1,57 @@
+@using System.Globalization
+
+@if (Segments.Count > 0)
+{
+    <figure class="m-0">
+        <figcaption class="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <span class="text-xs font-semibold text-ink">@Title</span>
+            @if (!string.IsNullOrWhiteSpace(Caption))
+            {
+                <span class="text-[0.6875rem] text-muted">@Caption</span>
+            }
+        </figcaption>
+        <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-surface-2" role="img" aria-label="@AriaLabel">
+            @foreach (var segment in Segments)
+            {
+                var width = Total == 0 ? 0 : 100m * Math.Abs(segment.Value) / Total;
+                <span class="@ToneClass(segment.Tone) h-full" style="width: @width.ToString("0.##", CultureInfo.InvariantCulture)%" title="@($"{segment.Label}: {segment.ValueText}")"></span>
+            }
+        </div>
+        <ul class="m-0 mt-2.5 grid list-none gap-1.5 p-0">
+            @foreach (var segment in Segments)
+            {
+                var share = Total == 0 ? 0 : Math.Abs(segment.Value) / Total;
+                <li class="flex items-center justify-between gap-3 text-xs">
+                    <span class="flex min-w-0 items-center gap-1.5">
+                        <span class="inline-block size-2 shrink-0 rounded-full @ToneClass(segment.Tone)" aria-hidden="true"></span>
+                        <span class="truncate text-ink" title="@segment.Label">@segment.Label</span>
+                    </span>
+                    <span class="shrink-0 tabular-nums text-muted">@segment.ValueText · @(share.ToString("0.##%", CultureInfo.InvariantCulture))</span>
+                </li>
+            }
+        </ul>
+    </figure>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    [Parameter] public string? Caption { get; set; }
+
+    [Parameter] public IReadOnlyList<ReportSegment> Segments { get; set; } = [];
+
+    private decimal Total => Segments.Sum(segment => Math.Abs(segment.Value));
+
+    private string AriaLabel =>
+        $"{Title}: {string.Join(", ", Segments.Select(segment => $"{segment.Label} {segment.ValueText}"))}";
+
+    private static string ToneClass(string tone) => tone switch
+    {
+        "success" => "bg-success",
+        "warn" => "bg-warn",
+        "danger" => "bg-danger",
+        "muted" => "bg-muted",
+        "ink" => "bg-ink",
+        _ => "bg-accent",
+    };
+}

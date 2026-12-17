@@ -1,0 +1,44 @@
+@inject SessionStore Session
+
+@if (Actions.Count > 0)
+{
+    <Dropdown Trigger="@(new Trigger[] { Trigger.Click })"
+              Placement="Placement.BottomRight"
+              OverlayClassName="mw-quick-create">
+        <Overlay>
+            <Menu Selectable="false">
+                @foreach (var action in Actions)
+                {
+                    <MenuItem Key="@action.Href" RouterLink="@action.Href" RouterMatch="NavLinkMatch.All">
+                        <IconTemplate>
+                            <Blazicon Svg="@(action.Icon.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                        </IconTemplate>
+                        <ChildContent>@action.Label</ChildContent>
+                    </MenuItem>
+                }
+            </Menu>
+        </Overlay>
+        <ChildContent>
+            <button type="button" class="inline-grid size-8 cursor-pointer place-items-center rounded-control border-0 bg-transparent p-0 text-shell-ink hover:bg-surface pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Create new" title="Create new">
+                <Blazicon Svg="@(Lucide.Plus.WithSize("17px"))" aria-hidden="true" focusable="false" />
+            </button>
+        </ChildContent>
+    </Dropdown>
+}
+
+@code {
+    private sealed record CreateAction(string Label, string Href, SvgIcon Icon, string Permission);
+
+    private static readonly CreateAction[] AllActions =
+    [
+        new("Sales order", "/sales/orders#create-sales-order", Lucide.Tag, "sales.order.manage"),
+        new("Purchase requisition", "/procurement/requisitions#create-requisition", Lucide.Clipboard, "procurement.requisition.manage"),
+        new("Production order", "/manufacturing/orders#create-production-order", Lucide.Factory, "manufacturing.order.manage"),
+        new("Item", "/items/new", Lucide.Package, "masterdata.item.manage"),
+        new("Business partner", "/partners/new", Lucide.Users, "masterdata.partner.manage"),
+        new("Journal entry", "/accounting/journals#create-manual-journal", Lucide.Book, "accounting.journal.manage")
+    ];
+
+    private IReadOnlyList<CreateAction> Actions =>
+        AllActions.Where(action => Session.HasPermission(action.Permission)).ToArray();
+}

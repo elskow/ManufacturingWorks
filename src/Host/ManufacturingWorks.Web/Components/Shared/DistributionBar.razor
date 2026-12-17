@@ -1,0 +1,72 @@
+@using System.Globalization
+
+@if (Total > 0)
+{
+    @if (ShowLegend)
+    {
+        <div class="mb-3 flex flex-wrap gap-x-[0.875rem] gap-y-1.5 text-[0.75rem] text-muted">
+            @foreach (var segment in Visible)
+            {
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="flex-[0_0_0.5rem] size-2 rounded-full @DotClass(segment.Tone)"></span>
+                    @segment.Label
+                    <span class="font-semibold tabular-nums text-ink">@Format(segment.Count)</span>
+                </span>
+            }
+        </div>
+    }
+    decimal offset = 0;
+    <svg class="block h-2 w-full overflow-hidden rounded-full bg-surface-2" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label="@AriaLabel">
+        @foreach (var segment in Visible)
+        {
+            var width = 100m * segment.Count / Total;
+            <rect class="@SegmentClass(segment.Tone)"
+                  x="@offset.ToString("0.###", CultureInfo.InvariantCulture)"
+                  y="0"
+                  width="@width.ToString("0.###", CultureInfo.InvariantCulture)"
+                  height="10">
+                <title>@segment.Label · @Format(segment.Count)</title>
+            </rect>
+            offset += width;
+        }
+    </svg>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<Segment> Segments { get; set; } = [];
+
+    [Parameter] public bool ShowLegend { get; set; } = true;
+
+    [Parameter] public string AriaLabel { get; set; } = "";
+
+    [Parameter] public Func<decimal, string>? ValueFormat { get; set; }
+
+    private IReadOnlyList<Segment> Visible => Segments.Where(segment => segment.Count > 0).ToArray();
+
+    private decimal Total => Segments.Sum(segment => segment.Count);
+
+    private string Format(decimal value) =>
+        ValueFormat is not null ? ValueFormat(value) : value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    public static string DotClass(string tone) => tone switch
+    {
+        "ok" => "bg-success",
+        "accent" => "bg-accent",
+        "warn" => "bg-warn",
+        "danger" => "bg-danger",
+        "muted" => "bg-line-strong",
+        _ => ""
+    };
+
+    private static string SegmentClass(string tone) => tone switch
+    {
+        "ok" => "fill-success",
+        "accent" => "fill-accent",
+        "warn" => "fill-warn",
+        "danger" => "fill-danger",
+        "muted" => "fill-line-strong",
+        _ => ""
+    };
+
+    public sealed record Segment(string Label, decimal Count, string Tone);
+}

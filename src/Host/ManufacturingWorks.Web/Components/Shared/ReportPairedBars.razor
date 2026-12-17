@@ -1,0 +1,72 @@
+@using System.Globalization
+
+@if (Points.Count > 0)
+{
+    <figure class="m-0">
+        <figcaption class="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <span class="text-xs font-semibold text-ink">@Title</span>
+            @if (!string.IsNullOrWhiteSpace(Caption))
+            {
+                <span class="text-[0.6875rem] text-muted">@Caption</span>
+            }
+        </figcaption>
+        <div class="mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.6875rem] text-muted">
+            <span class="inline-flex items-center gap-1.5">
+                <span class="inline-block size-2 rounded-full @ToneClass(FirstTone)" aria-hidden="true"></span>
+                @FirstLabel
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+                <span class="inline-block size-2 rounded-full @ToneClass(SecondTone)" aria-hidden="true"></span>
+                @SecondLabel
+            </span>
+        </div>
+        <div class="grid gap-3">
+            @foreach (var point in Points)
+            {
+                var first = Max == 0 ? 0 : 100m * Math.Abs(point.First) / Max;
+                var second = Max == 0 ? 0 : 100m * Math.Abs(point.Second) / Max;
+                <div class="grid gap-1">
+                    <div class="min-w-0 truncate text-xs text-ink" title="@point.Label">@point.Label</div>
+                    <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+                        <div class="h-1.5 overflow-hidden rounded-full bg-surface-2" title="@($"{point.Label} · {FirstLabel}: {point.FirstText}")">
+                            <span class="block h-full rounded-[inherit] @ToneClass(FirstTone)" style="width: @first.ToString("0.##", CultureInfo.InvariantCulture)%"></span>
+                        </div>
+                        <span class="min-w-16 text-right text-[0.6875rem] font-medium tabular-nums text-muted">@point.FirstText</span>
+                        <div class="h-1.5 overflow-hidden rounded-full bg-surface-2" title="@($"{point.Label} · {SecondLabel}: {point.SecondText}")">
+                            <span class="block h-full rounded-[inherit] @ToneClass(SecondTone)" style="width: @second.ToString("0.##", CultureInfo.InvariantCulture)%"></span>
+                        </div>
+                        <span class="min-w-16 text-right text-[0.6875rem] font-medium tabular-nums text-muted">@point.SecondText</span>
+                    </div>
+                </div>
+            }
+        </div>
+    </figure>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    [Parameter] public string? Caption { get; set; }
+
+    [Parameter, EditorRequired] public string FirstLabel { get; set; } = "";
+
+    [Parameter, EditorRequired] public string SecondLabel { get; set; } = "";
+
+    [Parameter] public IReadOnlyList<ReportPairedPoint> Points { get; set; } = [];
+
+    [Parameter] public string FirstTone { get; set; } = "accent";
+
+    [Parameter] public string SecondTone { get; set; } = "success";
+
+    private decimal Max => Points.Count == 0 ? 0 : Points.Max(point => Math.Max(Math.Abs(point.First), Math.Abs(point.Second)));
+
+    private static string ToneClass(string tone) => tone switch
+    {
+        "success" => "bg-success",
+        "warn" => "bg-warn",
+        "danger" => "bg-danger",
+        "muted" => "bg-muted",
+        "ink" => "bg-ink",
+        _ => "bg-accent",
+    };
+}

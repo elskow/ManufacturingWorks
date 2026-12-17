@@ -1,0 +1,66 @@
+@using System.Globalization
+
+@if (Points.Count > 0)
+{
+    <figure class="m-0">
+        <figcaption class="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <span class="text-xs font-semibold text-ink">@Title</span>
+            @if (!string.IsNullOrWhiteSpace(Caption))
+            {
+                <span class="text-[0.6875rem] text-muted">@Caption</span>
+            }
+        </figcaption>
+        <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+            <div class="flex h-36 flex-col justify-between text-right text-[0.65rem] leading-none tabular-nums text-muted" aria-hidden="true">
+                <span>@MaxLabel</span>
+                <span>@MidLabel</span>
+                <span>0</span>
+            </div>
+            <div class="relative h-36 border-b border-l border-line" role="img" aria-label="@AriaLabel">
+                <div class="pointer-events-none absolute inset-x-0 top-0 border-t border-line/60"></div>
+                <div class="pointer-events-none absolute inset-x-0 top-1/2 border-t border-line/60"></div>
+                <div class="absolute inset-0 flex items-end gap-1 px-1">
+                    @foreach (var point in Points)
+                    {
+                        var height = Max == 0 ? 0 : 100m * Math.Max(0, point.Value) / Max;
+                        <div class="group relative flex h-full min-w-0 flex-1 items-end justify-center" title="@($"{point.Label}: {point.ValueText}")">
+                            <span class="block w-full max-w-10 rounded-t-[3px] bg-accent transition-[height] duration-300 ease-out group-hover:bg-accent-hover" style="height: @height.ToString("0.##", CultureInfo.InvariantCulture)%"></span>
+                        </div>
+                    }
+                </div>
+            </div>
+            <span></span>
+            <div class="flex gap-1 px-1 pt-1.5" aria-hidden="true">
+                @for (var index = 0; index < Points.Count; index++)
+                {
+                    var point = Points[index];
+                    <span class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-center text-[0.65rem] text-muted" title="@point.Label">
+                        @if (index % LabelEvery == 0 || index == Points.Count - 1)
+                        {
+                            @point.Label
+                        }
+                    </span>
+                }
+            </div>
+        </div>
+    </figure>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    [Parameter] public string? Caption { get; set; }
+
+    [Parameter] public IReadOnlyList<ReportColumnPoint> Points { get; set; } = [];
+
+    private decimal Max => Points.Count == 0 ? 0 : Points.Max(point => Math.Max(0, point.Value));
+
+    private string MaxLabel => Display.Number(Max);
+
+    private string MidLabel => Display.Number(Max / 2);
+
+    private int LabelEvery => Points.Count > 10 ? (int)Math.Ceiling(Points.Count / 6.0) : 1;
+
+    private string AriaLabel =>
+        $"{Title}: {string.Join(", ", Points.Select(point => $"{point.Label} {point.ValueText}"))}";
+}

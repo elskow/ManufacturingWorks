@@ -1,0 +1,30 @@
+@if (Items.Count > 0)
+{
+    <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-px overflow-hidden rounded-control border border-line bg-line">
+        @foreach (var item in Items)
+        {
+            <div class="bg-surface px-3.5 py-3">
+                <dt class="m-0 text-xs font-semibold text-muted">@item.Label</dt>
+                <dd class="m-0 mt-1 text-lg font-semibold leading-tight tabular-nums @ToneClass(item.Tone)">@item.Value</dd>
+                @if (!string.IsNullOrWhiteSpace(item.Detail))
+                {
+                    <dd class="m-0 mt-0.5 text-[0.6875rem] text-muted">@item.Detail</dd>
+                }
+            </div>
+        }
+    </dl>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<ReportMetric> Items { get; set; } = [];
+
+    private static string ToneClass(string? tone) => tone switch
+    {
+        "success" => "text-success",
+        "warn" => "text-warn-text",
+        "danger" => "text-danger-text",
+        "accent" => "text-accent",
+        "muted" => "text-muted",
+        _ => "text-ink",
+    };
+}

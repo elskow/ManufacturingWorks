@@ -1,0 +1,19 @@
+@if (Steps.Count > 0 && CurrentIndex >= 0)
+{
+    <ol class="flex flex-wrap gap-3 m-0 p-0 list-none" aria-label="@AriaLabel">
+        @for (var index = 0; index < Steps.Count; index++)
+        {
+            var state = index < CurrentIndex ? "done" : index == CurrentIndex ? "current" : "todo";
+            <li class="flex items-center gap-1.5 text-[0.6875rem] font-semibold @(state == "done" ? "text-ink" : state == "current" ? "text-accent-hover" : "text-muted")" aria-current="@(index == CurrentIndex ? "step" : null)">
+                <span class="size-2 flex-[0_0_0.5rem] rounded-full border @(state == "done" ? "border-success bg-success" : state == "current" ? "border-accent bg-accent shadow-[0_0_0_2px_var(--color-accent-soft)]" : "border-line-strong bg-surface")" aria-hidden="true"></span>
+                <span>@Steps[index]</span>
+            </li>
+        }
+    </ol>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<string> Steps { get; set; } = [];
+    [Parameter] public int CurrentIndex { get; set; } = -1;
+    [Parameter] public string AriaLabel { get; set; } = "Document progress";
+}

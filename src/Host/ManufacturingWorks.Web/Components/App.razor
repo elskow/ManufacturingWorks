@@ -3,12 +3,581 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#eff1f2" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="brand/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="brand/apple-touch-icon.png" />
     <base href="/" />
+    <script>
+        document.documentElement.dataset.theme = localStorage.getItem("mw-theme") || "light";
+        window.mwTheme = {
+            get: () => document.documentElement.dataset.theme || "light",
+            set: (theme) => {
+                document.documentElement.dataset.theme = theme;
+                localStorage.setItem("mw-theme", theme);
+            }
+        };
+        document.documentElement.dataset.density = localStorage.getItem("mw-density") || "comfortable";
+        window.mwDensity = {
+            get: () => document.documentElement.dataset.density || "comfortable",
+            set: (density) => {
+                document.documentElement.dataset.density = density;
+                localStorage.setItem("mw-density", density);
+            }
+        };
+        window.mwScope = {
+            get: (key) => {
+                try {
+                    return sessionStorage.getItem(key);
+                } catch {
+                    return null;
+                }
+            },
+            set: (key, value) => {
+                try {
+                    if (value === null || value === undefined) {
+                        sessionStorage.removeItem(key);
+                    } else {
+                        sessionStorage.setItem(key, value);
+                    }
+                } catch {
+                }
+            }
+        };
+        window.mwModal = {
+            depth: 0,
+            origin: null,
+            managed: new WeakSet(),
+            inerted: new WeakMap(),
+            stack: [],
+            returns: new WeakMap(),
+            selector: '[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]',
+            closeSelector: '[data-modal-dismiss], [aria-label^="Close" i]',
+            enter: (dialog) => {
+                if (!dialog || window.mwModal.managed.has(dialog) || dialog.getClientRects().length === 0) {
+                    return;
+                }
+                window.mwModal.managed.add(dialog);
+                window.mwModal.returns.set(dialog, document.activeElement);
+                window.mwModal.stack.push(dialog);
+                if (window.mwModal.depth === 0) {
+                    window.mwModal.origin = document.activeElement;
+                    window.mwModal.originKey = document.activeElement?.dataset?.rowKey ?? null;
+                    document.body.classList.add("overflow-hidden");
+                    document.documentElement.dataset.modalOpen = "true";
+                }
+                window.mwModal.depth += 1;
+                const inerted = [];
+                let branch = dialog;
+                for (let parent = branch.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+                    for (const sibling of parent.children) {
+                        if (sibling !== branch && !sibling.inert) {
+                            sibling.inert = true;
+                            inerted.push(sibling);
+                        }
+                    }
+                    branch = parent;
+                }
+                window.mwModal.inerted.set(dialog, inerted);
+                if (!dialog.hasAttribute("tabindex")) {
+                    dialog.setAttribute("tabindex", "-1");
+                }
+                dialog.addEventListener("keydown", (event) => {
+                    if (event.key !== "Escape") {
+                        return;
+                    }
+                    event.preventDefault();
+                    window.mwModal.dismiss(dialog);
+                }, true);
+                if (dialog.contains(document.activeElement)) {
+                    return;
+                }
+                const field = dialog.querySelector('form input:not([type="hidden"]):not([disabled]), form select:not([disabled]), form textarea:not([disabled])');
+                (field ?? dialog).focus({ preventScroll: true });
+            },
+            leave: (dialog) => {
+                if (!dialog || !window.mwModal.managed.has(dialog)) {
+                    return;
+                }
+                window.mwModal.managed.delete(dialog);
+                const returnFocus = window.mwModal.returns.get(dialog);
+                window.mwModal.returns.delete(dialog);
+                const stackIndex = window.mwModal.stack.lastIndexOf(dialog);
+                if (stackIndex >= 0) {
+                    window.mwModal.stack.splice(stackIndex, 1);
+                }
+                const inerted = window.mwModal.inerted.get(dialog) ?? [];
+                window.mwModal.inerted.delete(dialog);
+                for (const element of inerted) {
+                    if (element?.isConnected) {
+                        element.inert = false;
+                    }
+                }
+                window.mwModal.depth = Math.max(0, window.mwModal.depth - 1);
+                if (window.mwModal.depth > 0) {
+                    const top = window.mwModal.stack[window.mwModal.stack.length - 1];
+                    if (top && !top.contains(document.activeElement)) {
+                        if (returnFocus?.isConnected && top.contains(returnFocus)) {
+                            returnFocus.focus({ preventScroll: true });
+                        } else {
+                            const field = top.querySelector('form input:not([type="hidden"]):not([disabled]), form select:not([disabled]), form textarea:not([disabled]), [data-modal-dismiss]:not([disabled])');
+                            (field ?? top).focus({ preventScroll: true });
+                        }
+                    }
+                    return;
+                }
+                document.body.classList.remove("overflow-hidden");
+                delete document.documentElement.dataset.modalOpen;
+                const origin = window.mwModal.origin;
+                const originKey = window.mwModal.originKey;
+                window.mwModal.origin = null;
+                window.mwModal.originKey = null;
+                if (origin?.isConnected) {
+                    origin.focus({ preventScroll: true });
+                } else if (originKey) {
+                    document.querySelector(`[data-row-key="${CSS.escape(originKey)}"]`)?.focus({ preventScroll: true });
+                }
+            },
+            dismiss: (dialog) => {
+                dialog.querySelector(window.mwModal.closeSelector)?.click();
+            }
+        };
+        const watchModals = () => {
+            const visit = (node, run) => {
+                if (node.nodeType !== 1) {
+                    return;
+                }
+                if (node.matches(window.mwModal.selector)) {
+                    run(node);
+                }
+                node.querySelectorAll?.(window.mwModal.selector).forEach(run);
+            };
+            new MutationObserver((records) => {
+                for (const record of records) {
+                    record.addedNodes.forEach((node) => visit(node, window.mwModal.enter));
+                    record.removedNodes.forEach((node) => visit(node, window.mwModal.leave));
+                }
+            }).observe(document.body, { childList: true, subtree: true });
+        };
+        if (document.body) {
+            watchModals();
+        } else {
+            document.addEventListener("DOMContentLoaded", watchModals, { once: true });
+        }
+        window.mwDev = {
+            isOpen: () => {
+                try {
+                    return window.localStorage.getItem("mw-dev-open") === "1";
+                } catch {
+                    return false;
+                }
+            },
+            setOpen: (open) => {
+                try {
+                    window.localStorage.setItem("mw-dev-open", open ? "1" : "0");
+                } catch {
+                }
+            },
+            tab: () => {
+                try {
+                    return window.localStorage.getItem("mw-dev-tab") || "accounts";
+                } catch {
+                    return "accounts";
+                }
+            },
+            setTab: (tab) => {
+                try {
+                    window.localStorage.setItem("mw-dev-tab", tab);
+                } catch {
+                }
+            },
+            copy: (text) => window.mwShell.copyText(text),
+            watchToggle: (dotnet) => {
+                window.mwDevTarget = dotnet;
+                if (window.mwDevWatching) {
+                    return;
+                }
+                document.addEventListener("keydown", (event) => {
+                    if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "d") {
+                        event.preventDefault();
+                        window.mwDevTarget?.invokeMethodAsync("ToggleFromShortcut");
+                        return;
+                    }
+                    if (event.key === "Escape" && window.mwDev.isOpen()) {
+                        window.mwDevTarget?.invokeMethodAsync("CloseFromShortcut");
+                    }
+                });
+                window.mwDevWatching = true;
+            }
+        };
+        window.mwShell = {
+            submitSignOut: () => {
+                document.getElementById("signout-form")?.requestSubmit();
+            },
+            openCreatePanel: (id) => {
+                if (document.querySelector(`[data-create-dialog="${CSS.escape(id)}"]`)) {
+                    return;
+                }
+                document.querySelector(`[data-create-open="${CSS.escape(id)}"]`)?.click();
+            },
+            closeCreatePanel: (id) => {
+                document.querySelector(`[data-create-dialog="${CSS.escape(id)}"] [data-modal-dismiss]`)?.click();
+            },
+            focusFirstInvalid: (element) => {
+                if (!element) {
+                    return;
+                }
+                const host = element.closest('[data-create-dialog], [data-detail-panel]') || document;
+                host.querySelector('[aria-invalid="true"]')?.focus();
+            },
+            downloadText: (fileName, content, contentType) => {
+                const blob = new Blob([content], { type: contentType || "text/plain;charset=utf-8" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = fileName;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+            },
+            copyText: async (text) => {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    return true;
+                } catch {
+                    const area = document.createElement("textarea");
+                    area.value = text;
+                    area.style.position = "fixed";
+                    area.style.opacity = "0";
+                    document.body.appendChild(area);
+                    area.select();
+                    const copied = document.execCommand("copy");
+                    area.remove();
+                    return copied;
+                }
+            },
+            watchHash: (dotnet) => {
+                window.mwShellHashTarget = dotnet;
+                if (window.mwShellHashWatching) {
+                    return;
+                }
+                window.mwShellHashWatching = true;
+                window.addEventListener("hashchange", () => window.mwShellHashTarget?.invokeMethodAsync("HashChanged"));
+            },
+            watchShortcut: (dotnet) => {
+                window.mwShellShortcutTarget = dotnet;
+                if (window.mwShellShortcutWatching) {
+                    return;
+                }
+                document.addEventListener("keydown", (event) => {
+                    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+                        event.preventDefault();
+                        window.mwShellShortcutTarget?.invokeMethodAsync("OpenSwitcherFromShortcut");
+                    }
+                });
+                window.mwShellShortcutWatching = true;
+            },
+            rememberVisit: (href) => {
+                try {
+                    const key = "mw-recent";
+                    const list = JSON.parse(window.localStorage.getItem(key) || "[]");
+                    const next = [href, ...list.filter(item => item !== href)].slice(0, 6);
+                    window.localStorage.setItem(key, JSON.stringify(next));
+                } catch {
+                }
+            },
+            recentVisits: () => {
+                try {
+                    return JSON.parse(window.localStorage.getItem("mw-recent") || "[]");
+                } catch {
+                    return [];
+                }
+            },
+            favoriteApps: () => {
+                try {
+                    var parsed = JSON.parse(window.localStorage.getItem("mw-favorites") || "[]");
+                    return Array.isArray(parsed)
+                        ? parsed.filter((key) => typeof key === "string")
+                        : [];
+                } catch {
+                    return [];
+                }
+            },
+            loadQualityDraft: (id) => {
+                try {
+                    return window.localStorage.getItem("mw-quality-draft-" + id);
+                } catch {
+                    return null;
+                }
+            },
+            saveQualityDraft: (id, data) => {
+                try {
+                    window.localStorage.setItem("mw-quality-draft-" + id, data);
+                } catch {
+                }
+            },
+            clearQualityDraft: (id) => {
+                try {
+                    window.localStorage.removeItem("mw-quality-draft-" + id);
+                } catch {
+                }
+            },
+            appOrder: () => {
+                try {
+                    var parsed = JSON.parse(window.localStorage.getItem("mw-app-order") || "[]");
+                    return Array.isArray(parsed)
+                        ? parsed.filter((key) => typeof key === "string")
+                        : [];
+                } catch {
+                    return [];
+                }
+            },
+            saveAppOrder: (keys) => {
+                try {
+                    window.localStorage.setItem("mw-app-order", JSON.stringify(keys));
+                } catch {
+                }
+            },
+            clearAppOrder: () => {
+                try {
+                    window.localStorage.removeItem("mw-app-order");
+                } catch {
+                }
+            },
+            focusSearchTrigger: () => {
+                const trigger = [...document.querySelectorAll('[aria-label="Search apps and workspaces"]')]
+                    .find(element => element.getClientRects().length > 0);
+                trigger?.focus();
+            },
+            saveFavorites: (keys) => {
+                try {
+                    window.localStorage.setItem("mw-favorites", JSON.stringify(keys));
+                } catch {
+                }
+            },
+            focusById: (id) => {
+                const element = document.getElementById(id);
+                if (!element) {
+                    return;
+                }
+                element.focus({ preventScroll: false });
+                element.select?.();
+            },
+            focusPanel: (element) => {
+                if (!element) {
+                    return;
+                }
+                const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                element.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+                element.focus({ preventScroll: true });
+            },
+            scrollProcessStrip: (element) => {
+                if (!element) {
+                    return;
+                }
+                const active = element.querySelector('[aria-current="page"], [aria-current="step"], .ant-steps-item-process');
+                if (active) {
+                    element.scrollLeft = Math.max(0, active.offsetLeft - (element.clientWidth - active.clientWidth) / 2);
+                }
+            },
+            closeFlowMenus: () => {
+                document.querySelectorAll(".flow-card-menu[open]").forEach((menu) => {
+                    menu.open = false;
+                });
+            },
+            openHashPanel: () => {
+                const id = decodeURIComponent((window.location.hash || "").replace(/^#/, ""));
+                if (!id) {
+                    return;
+                }
+                window.mwShell.openCreatePanel(id);
+            }
+        };
+        const scheduleHashPanel = () => {
+            window.mwShell.openHashPanel();
+            for (const delay of [80, 250, 500, 900]) {
+                window.setTimeout(() => window.mwShell.openHashPanel(), delay);
+            }
+        };
+        document.addEventListener("DOMContentLoaded", scheduleHashPanel);
+        document.addEventListener("enhancedload", scheduleHashPanel);
+        window.addEventListener("hashchange", scheduleHashPanel);
+        document.addEventListener("dragover", (event) => {
+            const column = event.target.closest?.(".flow-column");
+            if (column) {
+                event.preventDefault();
+                if (event.dataTransfer) {
+                    event.dataTransfer.dropEffect = column.classList.contains("is-target") ? "move" : "none";
+                }
+                return;
+            }
+            const compose = event.target.closest?.('.compose-drop[data-drop-target="true"]');
+            if (compose) {
+                event.preventDefault();
+                if (event.dataTransfer) {
+                    event.dataTransfer.dropEffect = "move";
+                }
+                return;
+            }
+            const tile = event.target.closest?.('[data-app-tile][data-drop-target="true"]');
+            if (!tile) {
+                return;
+            }
+            event.preventDefault();
+            if (event.dataTransfer) {
+                event.dataTransfer.dropEffect = "move";
+            }
+        }, true);
+        document.addEventListener("click", (event) => {
+            const dateInput = event.target.closest?.('input[type="date"]');
+            if (dateInput && !dateInput.disabled) {
+                const rect = dateInput.getBoundingClientRect();
+                if (event.clientX >= rect.right - 30 && typeof dateInput.showPicker === "function") {
+                    event.preventDefault();
+                    dateInput.focus();
+                    try {
+                        dateInput.showPicker();
+                    } catch {
+                    }
+                }
+            }
+            const quickLink = event.target.closest?.(".mw-quick-create a");
+            if (quickLink) {
+                const target = new URL(quickLink.href, window.location.href);
+                if (target.pathname === window.location.pathname && target.hash) {
+                    const panelId = decodeURIComponent(target.hash.slice(1));
+                    window.setTimeout(() => window.mwShell.openCreatePanel(panelId), 0);
+                }
+            }
+            const trigger = event.target.closest?.("[data-create-panel]");
+            if (!trigger) {
+                return;
+            }
+            event.preventDefault();
+            window.mwShell.openCreatePanel(trigger.dataset.createPanel);
+        });
+        document.addEventListener("keydown", (event) => {
+            const target = event.target;
+            const editable = target.matches?.("input, textarea, select, [contenteditable='true']");
+
+            if (event.key === "Tab" || event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter") {
+                const dialog = document.querySelector(window.mwModal.selector);
+                if (dialog) {
+                    const items = [...dialog.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+                        .filter(element => element.getClientRects().length > 0);
+                    const results = [...dialog.querySelectorAll('a[href]')]
+                        .filter(element => element.getClientRects().length > 0);
+
+                    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                        if (results.length > 0) {
+                            const index = results.indexOf(document.activeElement);
+                            const next = event.key === "ArrowDown"
+                                ? results[index < 0 || index === results.length - 1 ? 0 : index + 1]
+                                : results[index <= 0 ? results.length - 1 : index - 1];
+                            next.focus();
+                            event.preventDefault();
+                        }
+                        return;
+                    }
+
+                    if (event.key === "Enter" && document.activeElement === dialog.querySelector("input[role='searchbox']")) {
+                        if (results.length > 0) {
+                            event.preventDefault();
+                            results[0].click();
+                        }
+                        return;
+                    }
+
+                    if (items.length > 0) {
+                        const first = items[0];
+                        const last = items[items.length - 1];
+                        if (!dialog.contains(document.activeElement)) {
+                            event.preventDefault();
+                            first.focus();
+                        } else if (event.shiftKey && document.activeElement === first) {
+                            event.preventDefault();
+                            last.focus();
+                        } else if (!event.shiftKey && document.activeElement === last) {
+                            event.preventDefault();
+                            first.focus();
+                        }
+                    }
+                    return;
+                }
+            }
+
+            if (event.key === "/" && !editable && !event.metaKey && !event.ctrlKey && !event.altKey) {
+                const field = [...document.querySelectorAll('main input[type="search"]')].find(input => input.offsetParent !== null && !input.disabled);
+                if (field) {
+                    event.preventDefault();
+                    field.focus();
+                    field.select();
+                }
+                return;
+            }
+
+            if (event.key === "Escape" && target.matches?.('input[type="search"]') && target.value) {
+                target.value = "";
+                target.dispatchEvent(new Event("input", { bubbles: true }));
+                return;
+            }
+
+            if ((event.key === "Enter" || event.key === " ") && target.matches?.("tr[data-row-click]")) {
+                event.preventDefault();
+                target.click();
+                return;
+            }
+
+            if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && !editable) {
+                const detail = [...document.querySelectorAll("[data-detail-panel]")]
+                    .find(panel => panel.getClientRects().length > 0);
+                if (detail && detail.contains(document.activeElement)) {
+                    const label = event.key === "ArrowRight" ? "Next record" : "Previous record";
+                    const button = detail.querySelector(`button[aria-label="${label}"]`);
+                    if (button && !button.disabled) {
+                        event.preventDefault();
+                        button.click();
+                        return;
+                    }
+                }
+            }
+
+            if (event.key !== "Escape") {
+                return;
+            }
+
+            if (document.querySelector(window.mwModal.selector)) {
+                return;
+            }
+
+            const confirm = document.querySelector('.confirm[role="group"]');
+            if (confirm) {
+                const cancel = [...confirm.querySelectorAll("button")].find(button => button.textContent.trim() === "Cancel");
+                if (cancel) {
+                    event.preventDefault();
+                    cancel.click();
+                    return;
+                }
+            }
+
+            const detail = [...document.querySelectorAll("[data-detail-panel]")]
+                .find(panel => panel.getClientRects().length > 0);
+            const close = detail?.querySelector("[data-detail-close]");
+            if (close) {
+                event.preventDefault();
+                close.click();
+            }
+        });
+    </script>
+    <meta no-antblazor-js no-antblazor-css />
     <link rel="stylesheet" href="app.css" />
     <HeadOutlet @rendermode="PageRenderMode" />
 </head>
 <body>
     <Routes @rendermode="PageRenderMode" />
+    <AntContainer />
+    <script src="_content/AntDesign/js/ant-design-blazor.js"></script>
     <script src="_framework/blazor.web.js"></script>
 </body>
 </html>

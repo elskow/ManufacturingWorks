@@ -1,0 +1,17 @@
+<div class="@(Inline ? "py-2" : "rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold")" role="status" aria-live="polite">
+    <div class="flex items-center gap-2 text-[0.8125rem] text-muted">
+        <span class="inline-block size-3.5 shrink-0 rounded-full border-2 border-line-strong border-t-accent animate-spin" aria-hidden="true"></span>
+        <span>@Label</span>
+    </div>
+    <div class="mt-4 flex flex-col gap-2" aria-hidden="true">
+        <div class="rounded bg-line animate-pulse h-4 w-2/5"></div>
+        <div class="rounded bg-line animate-pulse h-9 w-full"></div>
+        <div class="rounded bg-line animate-pulse h-9 w-full"></div>
+        <div class="rounded bg-line animate-pulse h-9 w-4/5"></div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "Loading…";
+    [Parameter] public bool Inline { get; set; }
+}

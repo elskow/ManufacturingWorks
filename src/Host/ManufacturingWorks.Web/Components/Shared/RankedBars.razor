@@ -1,0 +1,48 @@
+@using System.Globalization
+
+@if (Items.Count > 0)
+{
+    @if (!string.IsNullOrWhiteSpace(Caption))
+    {
+        <p class="m-0 mb-2 text-xs font-semibold text-ink">@Caption</p>
+    }
+    <div class="grid grid-cols-1 gap-2.5">
+        @foreach (var item in Items)
+        {
+            var width = Max == 0 ? 0m : 100m * Math.Abs(item.Value) / Max;
+            <div class="grid min-w-0 grid-cols-1 gap-1">
+                <div class="flex items-baseline justify-between gap-3 text-[0.8125rem]">
+                    <span class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-ink" title="@item.Label">@item.Label</span>
+                    <span class="shrink-0 text-[0.75rem] font-semibold tabular-nums text-muted">@Display(item)</span>
+                </div>
+                <div class="h-1.5 overflow-hidden rounded-full bg-surface-2">
+                    <span class="block h-full rounded-[inherit] @(ToneBySign && item.Value < 0 ? "bg-danger" : "bg-accent")" style="width: @width.ToString("0.##", CultureInfo.InvariantCulture)%"></span>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
+
+    [Parameter] public string? Caption { get; set; }
+
+    [Parameter] public string Unit { get; set; } = "";
+
+    [Parameter] public Func<decimal, string>? ValueFormat { get; set; }
+
+    [Parameter] public bool ToneBySign { get; set; }
+
+    private decimal Max => Items.Count == 0 ? 0 : Items.Max(item => Math.Abs(item.Value));
+
+    private string Display(Item item) =>
+        ValueFormat is not null
+            ? ValueFormat(item.Value)
+            : $"{item.Value.ToString("0.##", CultureInfo.InvariantCulture)} {UnitFor(item.Value)}";
+
+    private string UnitFor(decimal value) =>
+        value == 1 ? Unit : Unit + "s";
+
+    public sealed record Item(string Label, decimal Value);
+}

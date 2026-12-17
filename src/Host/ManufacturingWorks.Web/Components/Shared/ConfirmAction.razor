@@ -1,23 +1,44 @@
 @if (!_confirming)
 {
-    <button type="button" class="btn btn-danger btn-sm" @onclick="Start" disabled="@Disabled">@Label</button>
+    <button type="button" class="@ButtonClass" @onclick="Start" disabled="@Disabled">
+        @if (ActionIcon is not null)
+        {
+            <Blazicon Svg="@(ActionIcon.WithSize("13px"))" aria-hidden="true" focusable="false" />
+        }
+        <span>@Label</span>
+    </button>
 }
 else
 {
-    <span class="confirm" role="group" aria-label="@Prompt">
-        <span class="confirm-text">@Prompt</span>
-        <button type="button" class="btn btn-danger btn-sm" @onclick="ConfirmAsync" disabled="@_busy">
-            @(_busy ? "Working…" : ConfirmLabel)
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm" @onclick="Cancel" disabled="@_busy">Cancel</button>
-    </span>
+    <div class="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4" @onclick="Cancel" @onkeydown="OnKeyDown">
+        <div class="w-full max-w-sm rounded-panel border border-line bg-surface p-4 shadow-dialog"
+             role="alertdialog"
+             aria-modal="true"
+             aria-labelledby="@_promptId"
+             @onclick:stopPropagation="true">
+            <p id="@_promptId" class="m-0 text-sm font-semibold leading-snug text-ink">@Prompt</p>
+            <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs" data-modal-dismiss @ref="_cancelButton" @onclick="Cancel" disabled="@_busy">Cancel</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-8 px-3 text-xs" @onclick="ConfirmAsync" disabled="@_busy">
+                    <Blazicon Svg="@(Lucide.CircleCheck.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <span>@(_busy ? "Working…" : ConfirmLabel)</span>
+                </button>
+            </div>
+        </div>
+    </div>
 }
 
 @code {
     private bool _confirming;
     private bool _busy;
+    private readonly string _promptId = $"confirm-{Guid.NewGuid():N}";
+    private ElementReference _cancelButton;
 
     [Parameter] public string Label { get; set; } = "Deactivate";
+
+    [Parameter] public string Variant { get; set; } = "danger";
+
+    [Parameter] public SvgIcon? Icon { get; set; }
 
     [Parameter] public string Prompt { get; set; } = "Deactivate this record?";
 
@@ -27,6 +48,20 @@ else
 
     [Parameter] public EventCallback OnConfirm { get; set; }
 
+    private string ButtonClass => Variant switch
+    {
+        "primary" => "inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 max-sm:min-h-11 px-2.5 text-xs",
+        "secondary" => "inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 max-sm:min-h-11 px-2.5 text-xs",
+        _ => "inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg min-h-7 max-sm:min-h-11 px-2.5 text-xs",
+    };
+
+    private SvgIcon ActionIcon => Icon ?? Variant switch
+    {
+        "primary" => Lucide.CircleCheck,
+        "secondary" => Lucide.RefreshCw,
+        _ => Lucide.X
+    };
+
     private void Start()
     {
         _confirming = true;
@@ -34,7 +69,36 @@ else
 
     private void Cancel()
     {
+        if (_busy)
+        {
+            return;
+        }
+
         _confirming = false;
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            Cancel();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_confirming || _busy)
+        {
+            return;
+        }
+
+        try
+        {
+            await _cancelButton.FocusAsync();
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
 
     private async Task ConfirmAsync()

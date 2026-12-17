@@ -1,0 +1,81 @@
+<div class="@(Compact ? "" : "mt-4")">
+    @if (!Compact)
+    {
+        <button type="button"
+                class="flex w-full items-center gap-3 min-h-11 px-4 py-3 cursor-pointer list-none rounded-panel border border-line bg-surface text-left hover:bg-surface-2"
+                @onclick="Open">
+            <span class="inline-grid place-items-center size-7 flex-[0_0_1.75rem] rounded-lg bg-accent-soft text-accent">
+                <Blazicon Svg="@(Icon.WithSize("15px"))" aria-hidden="true" focusable="false" />
+            </span>
+            <span class="block min-w-0 flex-auto text-sm font-semibold text-ink">
+                <span>@Label</span>
+                @if (!string.IsNullOrWhiteSpace(Description))
+                {
+                    <span class="block text-xs font-normal text-muted">@Description</span>
+                }
+            </span>
+            <span class="text-muted">
+                <Blazicon Svg="@(Lucide.ChevronDown.WithSize("16px"))" aria-hidden="true" focusable="false" />
+            </span>
+        </button>
+    }
+    <button type="button" class="sr-only" tabindex="-1" aria-hidden="true" data-create-open="@HostId" @onclick="Open">Open @Label</button>
+    @if (_open)
+    {
+        <div data-create-dialog="@HostId"i
+             class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px] max-sm:items-end max-sm:p-0">
+            <div role="dialog"
+                 aria-modal="true"
+                 aria-labelledby="@(HostId + "-title")"
+                 tabindex="-1"
+                 class="flex max-h-[min(46rem,calc(100dvh-2rem))] w-full max-w-3xl flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-popover max-sm:max-h-[92dvh] max-sm:rounded-b-none"
+                 @onclick:stopPropagation="true">
+                <div class="flex shrink-0 items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4 max-sm:px-4">
+                    <div class="min-w-0">
+                        <h2 id="@(HostId + "-title")" class="m-0 truncate text-base font-semibold leading-[1.3] text-ink">@Label</h2>
+                        @if (!string.IsNullOrWhiteSpace(Description))
+                        {
+                            <p class="m-0 mt-0.5 text-xs text-muted">@Description</p>
+                        }
+                    </div>
+                    <button type="button"
+                            class="inline-grid size-11 sm:size-8 shrink-0 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                            title="Close (Esc)"
+                            aria-label="Close @Label"
+                            data-modal-dismiss
+                            @onclick="Dismiss">
+                        <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                    </button>
+                </div>
+                <div class="min-h-0 flex-auto overflow-y-auto px-5 py-4 max-sm:px-4">
+                    @ChildContent
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    [Parameter] public string? Description { get; set; }
+
+    [Parameter] public SvgIcon Icon { get; set; } = Lucide.Plus;
+
+    [Parameter] public string? Id { get; set; }
+
+    [Parameter] public bool Compact { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private readonly string _generatedId = $"create-panel-{Guid.NewGuid():N}";
+    private bool _open;
+
+    private string HostId => Id ?? _generatedId;
+
+    private void Open() => _open = true;
+
+    public void Close() => _open = false;
+
+    private void Dismiss() => Close();
+}

@@ -1,0 +1,20 @@
+@page "/not-found"
+@inject SessionStore Session
+
+<PageTitle>Page not found · ManufacturingWorks</PageTitle>
+
+<MessagePage Icon="@Lucide.Search"
+             Tone="neutral"
+             Title="We couldn't find that page"
+             Text="It may have moved, or the address might have a typo. Your workspace is still right here.">
+    <Actions>
+        @if (Session.IsAuthenticated)
+        {
+            <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" href="/">Take me home</a>
+        }
+        else
+        {
+            <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" href="/sign-in">Sign in</a>
+        }
+    </Actions>
+</MessagePage>

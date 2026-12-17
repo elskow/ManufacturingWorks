@@ -1,0 +1,54 @@
+<header class="-mx-(--page-pad-x) mb-4 px-(--page-pad-x) pt-5 pb-4 bg-surface border-b border-line [&_h1]:m-0 [&_h1]:text-2xl [&_h1]:leading-tight has-[[data-page-tabs]]:pb-0 max-sm:px-(--page-pad-x) max-sm:py-4">
+    <div class="flex flex-wrap items-start justify-between gap-4 max-[900px]:flex-col">
+        <div class="flex-auto min-w-72 max-[900px]:min-w-0">
+            @if (!string.IsNullOrWhiteSpace(Eyebrow))
+            {
+                <p class="m-0 mb-1 text-xs font-semibold text-muted [&_a]:text-accent">
+                    @if (!string.IsNullOrWhiteSpace(EyebrowHref))
+                    {
+                        <a href="@EyebrowHref">@Eyebrow</a>
+                    }
+                    else
+                    {
+                        @Eyebrow
+                    }
+                </p>
+            }
+            <div class="flex flex-wrap items-center gap-3">
+                <h1>@Title</h1>
+                @if (!string.IsNullOrWhiteSpace(Status))
+                {
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted @Display.BadgeClass(Status)">@Display.Label(Status)</span>
+                }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Subtitle))
+            {
+                <p class="m-0 mt-1 max-w-[80ch] text-[0.8125rem] text-muted">@Subtitle</p>
+            }
+        </div>
+        @if (Actions is not null)
+        {
+            <div class="flex flex-wrap items-center justify-end gap-2 max-[900px]:justify-start">@Actions</div>
+        }
+    </div>
+    @if (Tabs is not null)
+    {
+        <div class="mt-4 -mx-(--page-pad-x)" data-page-tabs>@Tabs</div>
+    }
+</header>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    [Parameter] public string? Subtitle { get; set; }
+
+    [Parameter] public string? Eyebrow { get; set; }
+
+    [Parameter] public string? EyebrowHref { get; set; }
+
+    [Parameter] public string? Status { get; set; }
+
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    [Parameter] public RenderFragment? Tabs { get; set; }
+}

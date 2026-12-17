@@ -1,20 +1,122 @@
 @if (Problem is not null)
 {
-    <div class="alert-error" role="alert">
-        <p class="alert-title">@Problem.Message</p>
-        <p class="alert-code">@Problem.Code</p>
-        @if (Problem.Fields.Count > 0)
+    <div @ref="_root" class="px-4 py-3 rounded-control border border-l-4 border-danger-line border-l-danger bg-danger-bg text-danger-text text-[0.8125rem] flex items-start gap-2.5" role="alert">
+        <span class="mt-px shrink-0">
+            <Blazicon Svg="@(IconFor(Problem).WithSize("16px"))" aria-hidden="true" focusable="false" />
+        </span>
+        <div class="grid min-w-0 flex-1 gap-0.5">
+            <p class="m-0 font-semibold">@Display.ProblemTitle(Problem)</p>
+            @if (HumanDetail(Problem) is { } detail)
+            {
+                <p class="m-0">@detail</p>
+            }
+            @if (FieldMessages(Problem).Count > 0)
+            {
+                <ul class="mt-1 mr-0 mb-0 ml-0 pl-4 text-xs">
+                    @foreach (var message in FieldMessages(Problem))
+                    {
+                        <li>@message</li>
+                    }
+                </ul>
+            }
+            @if (Problem.Status == 401)
+            {
+                <p class="m-0">For your security, sign in again to continue.</p>
+            }
+            @if (HasTechnicalDetail(Problem))
+            {
+                <details class="mt-0.5 text-[0.75rem]">
+                    <summary class="cursor-pointer opacity-85">Show details</summary>
+                    <p class="mt-0.5 mr-0 mb-0 ml-0 font-mono text-xs">
+                        @if (Problem.Status > 0)
+                        {
+                            @($"HTTP {Problem.Status} · ")
+                        }
+                        @Problem.Code
+                    </p>
+                </details>
+            }
+        </div>
+        @if (Problem.Status == 401)
         {
-            <ul class="alert-fields">
-                @foreach (var field in Problem.Fields)
-                {
-                    <li @key="field.Key"><span class="font-semibold">@field.Key</span>: @field.Value</li>
-                }
-            </ul>
+            <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs shrink-0 self-center" href="@SignInHref">Sign in</a>
+        }
+        else if (ShowRetry)
+        {
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs shrink-0 self-center" @onclick="Retry">Try again</button>
         }
     </div>
 }
 
 @code {
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private ElementReference _root;
+    private ApiProblem? _lastFocused;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Problem is null || ReferenceEquals(Problem, _lastFocused))
+        {
+            _lastFocused = Problem;
+            return;
+        }
+
+        _lastFocused = Problem;
+        await JS.InvokeVoidAsync("mwShell.focusFirstInvalid", _root);
+    }
+
     [Parameter] public ApiProblem? Problem { get; set; }
+
+    [Parameter] public EventCallback OnRetry { get; set; }
+
+    private string SignInHref => $"/sign-in?returnUrl={Uri.EscapeDataString(new Uri(Nav.Uri).PathAndQuery)}";
+
+    private bool ShowRetry => Problem is { Code: not "WEB_VALIDATION_FAILED" } problem && problem.Status is 0 or >= 500;
+
+    private async Task Retry()
+    {
+        if (OnRetry.HasDelegate)
+        {
+            await OnRetry.InvokeAsync();
+            return;
+        }
+
+        Nav.NavigateTo(Nav.Uri, forceLoad: true);
+    }
+
+    private static SvgIcon IconFor(ApiProblem problem) => problem.Status switch
+    {
+        401 => Lucide.Clock,
+        403 => Lucide.Shield,
+        404 => Lucide.Search,
+        _ => Lucide.TriangleExclamationPoint
+    };
+
+    private static string? HumanDetail(ApiProblem problem)
+    {
+        if (problem.Code == "WEB_VALIDATION_FAILED")
+        {
+            return null;
+        }
+
+        var detail = problem.Detail;
+        return string.IsNullOrWhiteSpace(detail) || LooksTechnical(detail) ? null : detail;
+    }
+
+    private static bool HasTechnicalDetail(ApiProblem problem) =>
+        !problem.Code.StartsWith("WEB_", StringComparison.Ordinal)
+        && (problem.Status > 0 || !string.IsNullOrWhiteSpace(problem.Code));
+
+    private static bool LooksTechnical(string text) =>
+        text.Equals(text.ToUpperInvariant()) && !text.Any(char.IsWhiteSpace);
+
+    private static IReadOnlyList<string> FieldMessages(ApiProblem problem) =>
+        problem.Fields
+            .Where(field => !string.IsNullOrWhiteSpace(field.Value) && field.Value.Any(char.IsWhiteSpace))
+            .Select(field => $"{field.Key}: {field.Value}")
+            .Distinct()
+            .ToArray();
 }

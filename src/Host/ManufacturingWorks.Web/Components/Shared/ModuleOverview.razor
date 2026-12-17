@@ -1,0 +1,64 @@
+@inject SessionStore Session
+
+@if (App is { } app)
+{
+    var sections = AppCatalog.SectionsFor(app, Session)
+        .Select(section => section with
+        {
+            Links = section.Links.Where(link => !link.Exact).ToArray()
+        })
+        .Where(section => section.Links.Count > 0)
+        .ToArray();
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+            <div>
+                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@app.Name</p>
+                <h2>Choose a workspace</h2>
+            </div>
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@sections.Sum(section => section.Links.Count) sections</span>
+        </div>
+        <p class="text-muted">@app.Description</p>
+
+        @if (sections.Length == 0)
+        {
+            <p class="text-muted">No workspace is available for this account.</p>
+        }
+        else
+        {
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-4">
+                @foreach (var group in sections)
+                {
+                    <div class="flex flex-col gap-1.5 min-w-0">
+                        <div class="mb-2 flex items-center gap-2 text-[0.75rem] font-semibold text-muted">
+                            <Blazicon Svg="@(AppCatalog.IconForSection(app.Key, group.Label).WithSize("12px"))" aria-hidden="true" focusable="false" />
+                            <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@group.Label</p>
+                            <span class="h-px flex-auto bg-line"></span>
+                        </div>
+                        @foreach (var link in group.Links)
+                        {
+                            <a class="flex items-center gap-3 px-4 py-3 bg-surface border border-line rounded-lg text-ink no-underline transition-colors hover:border-accent hover:bg-accent-soft" href="@link.Href">
+                                <span class="inline-grid place-items-center size-8 shrink-0 rounded-control bg-accent-soft text-accent">
+                                    <Blazicon Svg="@(AppCatalog.IconFor(link.Href).WithSize("15px"))" aria-hidden="true" focusable="false" />
+                                </span>
+                                <span class="flex flex-col gap-0.5 min-w-0 flex-1">
+                                    <span class="text-[0.8125rem] font-semibold">@link.Label</span>
+                                </span>
+                                <span class="text-muted">
+                                    <Blazicon Svg="@(Lucide.ChevronRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                </span>
+                            </a>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public string AppKey { get; set; } = "";
+
+    private WorkspaceApp? App =>
+        AppCatalog.All.FirstOrDefault(app => string.Equals(app.Key, AppKey, StringComparison.OrdinalIgnoreCase));
+}

@@ -3,4 +3,8 @@
     <TargetFramework>net9.0</TargetFramework>
     <RootNamespace>ManufacturingWorks.Web</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AntDesign" />
+    <PackageReference Include="Blazicons.Lucide" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,219 @@
+using System.Globalization;
+using System.Text.Json.Serialization;
+
+namespace ManufacturingWorks.Web.Services;
+public sealed record Account(Guid Id, string Code, string Name, Guid LegalEntityId, string Type, string NormalBalance, string? ControlRole, bool Active, int Version);
+
+
+public sealed record PostingRule(Guid Id, Guid LegalEntityId, string SourceEventType, int ActiveVersion, Guid ActiveVersionId, int Version, string DebitAccountCode, string CreditAccountCode, string? ControlAccountCode, DateTimeOffset EffectiveFrom);
+
+public sealed record PostingEvent(string EventType, string Module, string Label, string Description, string ExampleDocument);
+
+public sealed record PostingRuleVersion(Guid Id, Guid PostingRuleId, int Version, Guid LegalEntityId, string SourceEventType, string DebitAccountCode, string CreditAccountCode, string? ControlAccountCode, bool Active, DateTimeOffset CreatedAt);
+
+public sealed record FiscalPeriod(Guid Id, Guid LegalEntityId, string PeriodMonth, string Status, Guid? ClosedBy, DateTimeOffset? ClosedAt, int Version);
+
+public sealed record JournalEntry(Guid Id, Guid LegalEntityId, Guid FiscalPeriodId, string PeriodMonth, string DocumentNumber, string Status, string EventType, int? PostingRuleVersion, DocumentRef Source, DateOnly EntryDate, string Currency, string? Reason, IReadOnlyList<JournalLine> Lines, MoneyValue TotalDebit, MoneyValue TotalCredit, Guid? ReversesEntryId, string? CorrelationId, DateTimeOffset? PostedAt, string CreatedBy, string? PostedBy, int Version);
+
+public sealed record JournalLine(string AccountCode, MoneyValue Debit, MoneyValue Credit, Dictionary<string, string> Dimensions, string? Description);
+
+public sealed record CustomerInvoiceLine(
+    Guid Id,
+    Guid ItemId,
+    string? Description,
+    decimal Quantity,
+    string Uom,
+    MoneyValue UnitPrice,
+    string TaxCode,
+    decimal TaxRate,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount);
+
+public sealed record CustomerInvoice(
+    Guid Id,
+    string DocumentNumber,
+    Guid CustomerId,
+    Guid LegalEntityId,
+    Guid DeliveryId,
+    string DeliveryNumber,
+    DateOnly InvoiceDate,
+    DateOnly DueDate,
+    string? PaymentTerms,
+    string Currency,
+    string Status,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount,
+    MoneyValue OutstandingAmount,
+    Guid? CorrectsInvoiceId,
+    Guid? JournalEntryId,
+    DateTimeOffset? PostedAt,
+    int Version,
+    IReadOnlyList<CustomerInvoiceLine> Lines);
+
+public sealed record CustomerCreditNoteLine(
+    Guid Id,
+    Guid? ItemId,
+    string Description,
+    decimal? Quantity,
+    string? Uom,
+    MoneyValue? UnitPrice,
+    string? TaxCode,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount);
+
+public sealed record CustomerCreditNote(
+    Guid Id,
+    string DocumentNumber,
+    Guid LegalEntityId,
+    Guid CustomerId,
+    Guid CorrectsInvoiceId,
+    DateOnly CreditDate,
+    string Currency,
+    string Reason,
+    string Status,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount,
+    Guid? JournalEntryId,
+    DateTimeOffset? PostedAt,
+    int Version,
+    IReadOnlyList<CustomerCreditNoteLine> Lines);
+
+public sealed record TaxCode(
+    Guid Id,
+    Guid LegalEntityId,
+    string Code,
+    decimal Rate,
+    string Kind,
+    Guid? AccountId,
+    bool Recoverable,
+    bool Active);
+
+public sealed record TaxReportScope(
+    Guid TenantId,
+    IReadOnlyList<Guid> LegalEntityIds,
+    string Currency,
+    DateTimeOffset AsOf,
+    string? Source);
+
+public sealed record TaxReportLine(
+    string TaxCode,
+    decimal Rate,
+    string Direction,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount,
+    bool Recoverable,
+    int LineCount);
+
+public sealed record TaxReport(
+    TaxReportScope Scope,
+    DateOnly PeriodFrom,
+    DateOnly PeriodTo,
+    MoneyValue TotalNet,
+    MoneyValue TotalTax,
+    MoneyValue TotalGross,
+    IReadOnlyList<TaxReportLine> Lines);
+
+public sealed record SupplierInvoiceLine(
+    Guid Id,
+    Guid ItemId,
+    string? Description,
+    decimal Quantity,
+    string Uom,
+    MoneyValue UnitPrice,
+    string TaxCode,
+    decimal TaxRate,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount,
+    string AccountRole);
+
+public sealed record SupplierInvoice(
+    Guid Id,
+    string DocumentNumber,
+    Guid SupplierId,
+    string SupplierInvoiceNumber,
+    Guid LegalEntityId,
+    Guid? PurchaseOrderId,
+    Guid? GoodsReceiptId,
+    Guid? MatchReferenceId,
+    DateOnly InvoiceDate,
+    DateOnly DueDate,
+    string? PaymentTerms,
+    string Currency,
+    string Status,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount,
+    MoneyValue OutstandingAmount,
+    Guid? CorrectsInvoiceId,
+    bool Duplicate,
+    Guid? JournalEntryId,
+    DateTimeOffset? PostedAt,
+    int Version,
+    IReadOnlyList<SupplierInvoiceLine> Lines);
+
+public sealed record SupplierPaymentAllocation(Guid SupplierInvoiceId, MoneyValue Amount);
+
+public sealed record SupplierPayment(
+    Guid Id,
+    string DocumentNumber,
+    Guid SupplierId,
+    Guid LegalEntityId,
+    string BankAccountCode,
+    DateOnly PaymentDate,
+    string Currency,
+    string Status,
+    MoneyValue PaidAmount,
+    Guid? JournalEntryId,
+    DateTimeOffset? PostedAt,
+    int Version,
+    IReadOnlyList<SupplierPaymentAllocation> Allocations);
+
+public sealed record CustomerReceiptAllocation(Guid CustomerInvoiceId, MoneyValue Amount);
+
+public sealed record CustomerReceipt(
+    Guid Id,
+    string DocumentNumber,
+    Guid CustomerId,
+    Guid LegalEntityId,
+    string BankAccountCode,
+    DateOnly ValueDate,
+    string Currency,
+    string Status,
+    MoneyValue ReceivedAmount,
+    MoneyValue UnappliedAmount,
+    Guid? JournalEntryId,
+    DateTimeOffset? PostedAt,
+    int Version,
+    IReadOnlyList<CustomerReceiptAllocation> Allocations);
+
+public sealed record BankStatementLine(
+    Guid Id,
+    DateOnly ValueDate,
+    string Direction,
+    MoneyValue Amount,
+    string? Reference,
+    string MatchStatus,
+    string? MatchedDocumentType,
+    Guid? MatchedDocumentId);
+
+public sealed record BankStatement(
+    Guid Id,
+    Guid LegalEntityId,
+    string BankAccountCode,
+    string Currency,
+    MoneyValue OpeningBalance,
+    MoneyValue ClosingBalance,
+    string Status,
+    MoneyValue MatchedTotal,
+    int UnmatchedLineCount,
+    MoneyValue Difference,
+    DateTimeOffset? ClosedAt,
+    int Version,
+    IReadOnlyList<BankStatementLine> Lines);
+

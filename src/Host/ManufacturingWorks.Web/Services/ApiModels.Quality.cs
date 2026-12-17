@@ -1,0 +1,107 @@
+using System.Globalization;
+using System.Text.Json.Serialization;
+
+namespace ManufacturingWorks.Web.Services;
+public sealed record InspectionCharacteristic(
+    Guid Id,
+    string Code,
+    string Uom,
+    string CharacteristicType,
+    string? LowerLimit,
+    string? UpperLimit,
+    int Precision);
+
+public sealed record InspectionPlanRevision(
+    Guid Id,
+    Guid InspectionPlanId,
+    int RevisionNumber,
+    string SamplingRule,
+    IReadOnlyList<InspectionCharacteristic> Characteristics,
+    DateTimeOffset? ActivatedAt,
+    DateTimeOffset CreatedAt);
+
+public sealed record InspectionPlan(
+    Guid Id,
+    string PlanNumber,
+    Guid ItemId,
+    Guid LegalEntityId,
+    string SourceType,
+    string Status,
+    Guid CurrentRevisionId,
+    IReadOnlyList<InspectionPlanRevision> Revisions,
+    int Version);
+
+public sealed record InspectionResult(
+    Guid Id,
+    string CharacteristicCode,
+    string? MeasuredValue,
+    string Uom,
+    string? Observation,
+    bool Passed,
+    DateTimeOffset RecordedAt);
+
+public sealed record Inspection(
+    Guid Id,
+    string InspectionNumber,
+    Guid InspectionPlanId,
+    Guid PlanRevisionId,
+    string SourceType,
+    string SourceEventId,
+    Guid? SourceDocumentId,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid? LotId,
+    QuantityValue? Quantity,
+    string Status,
+    Guid? InspectorId,
+    DateTimeOffset? CompletedAt,
+    DateTimeOffset? ReleasedAt,
+    Guid? ReleaseDispositionId,
+    DateTimeOffset? ReleaseReversedAt,
+    IReadOnlyList<DocumentRef> ReleaseMovements,
+    IReadOnlyList<InspectionResult> Results,
+    int Version);
+
+public sealed record InspectionSourceEvent(
+    Guid EventId,
+    string SourceType,
+    Guid SourceDocumentId,
+    string DocumentNumber,
+    Guid ItemId,
+    Guid? LotId,
+    string? LotCode,
+    QuantityValue Quantity,
+    DateTimeOffset OccurredAt,
+    Guid? ExistingInspectionId,
+    string? ExistingInspectionNumber);
+
+public sealed record Nonconformance(
+    Guid Id,
+    string NonconformanceNumber,
+    Guid ItemId,
+    Guid LegalEntityId,
+    Guid? InspectionId,
+    Guid? LotId,
+    QuantityValue QuantityAffected,
+    QuantityValue RemainingQuantity,
+    string ReasonCode,
+    DateTimeOffset DetectedAt,
+    string Status,
+    DateTimeOffset? ClosedAt,
+    IReadOnlyList<Disposition> Dispositions,
+    int Version);
+
+public sealed record CorrectiveAction(
+    Guid Id,
+    string ActionNumber,
+    Guid LegalEntityId,
+    Guid OwnerId,
+    DateOnly DueDate,
+    string Status,
+    string? RootCause,
+    string? ActionTaken,
+    string? VerificationNote,
+    IReadOnlyList<Guid> NonconformanceIds,
+    DateTimeOffset? ClosedAt,
+    int Version);
+

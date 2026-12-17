@@ -1,0 +1,32 @@
+<th scope="col" class="@Class" aria-sort="@AriaSort">
+    <button type="button"
+            class="inline-flex items-center gap-1 min-h-6 p-0 border-0 bg-transparent text-muted text-xs font-semibold cursor-pointer hover:text-accent pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            title="@($"Sort by {Label.ToLowerInvariant()}")"
+            @onclick="() => OnSort.InvokeAsync(Field)">
+        <span>@Label</span>
+        @if (IsActive)
+        {
+            <Blazicon Svg="@((Descending ? Lucide.ChevronDown : Lucide.ChevronUp).WithSize("12px"))" aria-hidden="true" focusable="false" />
+        }
+    </button>
+</th>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    [Parameter, EditorRequired] public string Field { get; set; } = "";
+
+    [Parameter] public string? Sort { get; set; }
+
+    [Parameter] public bool Descending { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter] public EventCallback<string> OnSort { get; set; }
+
+    private bool IsActive => string.Equals(Sort, Field, StringComparison.Ordinal);
+
+    private string AriaSort => !IsActive
+        ? "none"
+        : Descending ? "descending" : "ascending";
+}

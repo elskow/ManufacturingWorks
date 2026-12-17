@@ -146,7 +146,7 @@ public sealed class SessionStore(WebSessionStore webSessions)
         }
         catch (Exception exception) when (exception is FormatException or JsonException)
         {
-            return permissions;
+            permissions.Clear();
         }
 
         return permissions;

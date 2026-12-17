@@ -8,6 +8,8 @@ namespace ManufacturingWorks.Web.Services;
 
 public sealed class ApiClient(HttpClient http, SessionStore session)
 {
+    public const int MaxExportRows = 20_000;
+
     public async Task<ApiResponse<T>> GetAsync<T>(string path, CancellationToken cancellationToken = default) =>
         await SendWithRefreshAsync<T>(() => new HttpRequestMessage(HttpMethod.Get, path), cancellationToken);
 
@@ -48,6 +50,32 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         return new ApiResponse(result.Ok, result.Status, result.Problem);
     }
 
+    public Task<ApiResponse<T>> PostFileAsync<T>(
+        string path,
+        string fileName,
+        string contentType,
+        byte[] content,
+        IReadOnlyDictionary<string, string> fields,
+        CancellationToken cancellationToken = default) =>
+        SendWithRefreshAsync<T>(
+            () =>
+            {
+                var multipart = new MultipartFormDataContent();
+
+                foreach (var field in fields)
+                {
+                    multipart.Add(new StringContent(field.Value), field.Key);
+                }
+
+                var file = new ByteArrayContent(content);
+                file.Headers.ContentType = new MediaTypeHeaderValue(
+                    string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
+                multipart.Add(file, "file", fileName);
+
+                return new HttpRequestMessage(HttpMethod.Post, path) { Content = multipart };
+            },
+            cancellationToken);
+
     public async Task<ApiResponse<List<T>>> GetAllAsync<T>(string path, CancellationToken cancellationToken = default)
     {
         var all = new List<T>();
@@ -73,6 +101,53 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         while (cursor is not null);
 
         return new ApiResponse<List<T>>(true, 200, all, null);
+    }
+
+    public async Task<List<LotView>> GetLotsAsync(Guid itemId, CancellationToken cancellationToken = default)
+    {
+        var result = await GetAllAsync<LotView>($"lots?itemId={itemId}", cancellationToken);
+        return result.Ok && result.Value is not null ? result.Value : [];
+    }
+
+    public async Task<List<SerialView>> GetSerialsAsync(Guid itemId, CancellationToken cancellationToken = default)
+    {
+        var result = await GetAllAsync<SerialView>($"serials?itemId={itemId}", cancellationToken);
+        return result.Ok && result.Value is not null ? result.Value : [];
+    }
+
+    public async Task<ApiResponse<RowBatch<T>>> GetAllAsync<T>(
+        string path,
+        int maxRows,
+        CancellationToken cancellationToken = default)
+    {
+        var all = new List<T>();
+        string? cursor = null;
+
+        while (all.Count < maxRows)
+        {
+            var separator = path.Contains('?') ? "&" : "?";
+            var limit = Math.Min(200, maxRows - all.Count);
+            var url = cursor is null
+                ? $"{path}{separator}limit={limit}"
+                : $"{path}{separator}limit={limit}&cursor={Uri.EscapeDataString(cursor)}";
+
+            var result = await GetAsync<Page<T>>(url, cancellationToken);
+
+            if (!result.Ok || result.Value is null)
+            {
+                return new ApiResponse<RowBatch<T>>(false, result.Status, null, result.Problem);
+            }
+
+            all.AddRange(result.Value.Items);
+            cursor = result.Value.Meta.HasMore ? result.Value.Meta.NextCursor : null;
+
+            if (cursor is null)
+            {
+                return new ApiResponse<RowBatch<T>>(true, 200, new RowBatch<T>(all, false), null);
+            }
+        }
+
+        return new ApiResponse<RowBatch<T>>(true, 200, new RowBatch<T>(all, true), null);
     }
 
     private static HttpRequestMessage Build(HttpMethod method, string path, object? body, string? idempotencyKey, int? ifMatch)
@@ -184,7 +259,7 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         {
             return new ApiResponse<T>(false, 0, default, new ApiProblem(
                 "WEB_API_UNREACHABLE",
-                $"The API at {http.BaseAddress?.GetLeftPart(UriPartial.Authority)} could not be reached.",
+                "The service may be having a moment. Check your connection and try again.",
                 0,
                 new Dictionary<string, string>()));
         }
@@ -192,7 +267,7 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         {
             return new ApiResponse<T>(false, 0, default, new ApiProblem(
                 "WEB_API_TIMEOUT",
-                "The API did not answer in time.",
+                "The service is taking too long to answer. Try again in a few seconds.",
                 0,
                 new Dictionary<string, string>()));
         }
@@ -200,7 +275,7 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         {
             return new ApiResponse<T>(false, 0, default, new ApiProblem(
                 "WEB_API_RESPONSE_INVALID",
-                "The API answered with a body this page cannot read.",
+                "Something went wrong while loading this data. Try again.",
                 0,
                 new Dictionary<string, string>()));
         }
@@ -234,7 +309,7 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         }
         catch (JsonException)
         {
-            return new ApiProblem($"HTTP_{status}", response.ReasonPhrase ?? "The request failed.", status, new Dictionary<string, string>());
+            return new ApiProblem($"HTTP_{status}", "Something didn't work. Try again.", status, new Dictionary<string, string>());
         }
     }
 

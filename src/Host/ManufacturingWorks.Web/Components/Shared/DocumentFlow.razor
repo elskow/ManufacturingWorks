@@ -1,0 +1,94 @@
+@inject IJSRuntime JS
+
+@if (Steps.Count > 0)
+{
+    <nav @ref="_flow" class="document-flow m-0 mb-3 overflow-x-auto pb-1 [&_.ant-steps]:min-w-0" aria-label="@AriaLabel">
+        <Steps Size="@StepsSize.Small" Current="@CurrentStepIndex">
+            @for (var index = 0; index < Steps.Count; index++)
+            {
+                var step = Steps[index];
+                var current = step.Current || index == CurrentIndex;
+                var linkable = !string.IsNullOrWhiteSpace(step.Href) && !current;
+                <Step Status="@StepStatus(step, index)">
+                    <IconTemplate>
+                        <Blazicon Svg="@(step.Icon.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    </IconTemplate>
+                    <TitleTemplate>
+                        @if (linkable)
+                        {
+                            <a href="@step.Href">@step.Value</a>
+                        }
+                        else
+                        {
+                            @step.Value
+                        }
+                    </TitleTemplate>
+                    <DescriptionTemplate>
+                        <span class="block">@step.Label</span>
+                        @if (!string.IsNullOrWhiteSpace(step.Status))
+                        {
+                            <span class="mt-0.5 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted @Display.BadgeClass(step.Status)">@Display.Label(step.Status)</span>
+                        }
+                    </DescriptionTemplate>
+                </Step>
+            }
+        </Steps>
+    </nav>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<Step> Steps { get; set; } = [];
+    [Parameter] public int CurrentIndex { get; set; } = -1;
+    [Parameter] public string AriaLabel { get; set; } = "Document flow";
+
+    private ElementReference _flow;
+    private string? _lastScrollKey;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Steps.Count == 0)
+        {
+            return;
+        }
+
+        var key = string.Join('|', Steps.Select(step => $"{step.Label}:{step.Value}:{step.Current}"));
+
+        if (key == _lastScrollKey)
+        {
+            return;
+        }
+
+        _lastScrollKey = key;
+        await JS.InvokeVoidAsync("mwShell.scrollProcessStrip", _flow);
+    }
+
+    private int CurrentStepIndex
+    {
+        get
+        {
+            for (var index = 0; index < Steps.Count; index++)
+            {
+                if (Steps[index].Current || index == CurrentIndex)
+                {
+                    return index;
+                }
+            }
+
+            return Steps.Count - 1;
+        }
+    }
+
+    private StepsStatus StepStatus(Step step, int index) =>
+        step.Current || index == CurrentIndex ? StepsStatus.Process
+        : step.Muted ? StepsStatus.Wait
+        : StepsStatus.Finish;
+
+    public sealed record Step(
+        string Label,
+        string Value,
+        SvgIcon Icon,
+        string? Status = null,
+        string? Href = null,
+        bool Current = false,
+        bool Muted = false);
+}

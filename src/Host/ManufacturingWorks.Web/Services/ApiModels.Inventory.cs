@@ -1,0 +1,161 @@
+using System.Globalization;
+using System.Text.Json.Serialization;
+
+namespace ManufacturingWorks.Web.Services;
+public sealed record StockAvailabilityRow(
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    string? LotCode,
+    string? SerialCode,
+    QuantityValue OnHand,
+    QuantityValue Reserved,
+    QuantityValue QualityHeld,
+    QuantityValue Blocked,
+    QuantityValue InTransit,
+    QuantityValue Available);
+
+public sealed record LotView(Guid Id, Guid ItemId, string Code, DateTimeOffset? ExpiresAt);
+
+public sealed record SerialView(Guid Id, Guid ItemId, string Code, Guid? LotId, DateTimeOffset CreatedAt);
+
+public sealed record StockBalanceRow(
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    string? LotCode,
+    string? SerialCode,
+    string StockStatus,
+    QuantityValue Quantity,
+    MoneyValue UnitCost,
+    MoneyValue Value);
+
+public sealed record StockLedgerEntry(
+    Guid Id,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    string StockStatus,
+    QuantityValue Quantity,
+    MoneyValue UnitCost,
+    MoneyValue Value,
+    DocumentRef Source,
+    DateTimeOffset OccurredAt,
+    Guid ActorUserId,
+    string? ActorEmail,
+    Guid EventId,
+    Guid? ReversalOf);
+
+public sealed record InventorySettings(
+    decimal AdjustmentApprovalThreshold,
+    int TransitTimeoutDays,
+    int ReservationExpiryDays);
+
+public sealed record StockTransfer(
+    Guid Id,
+    string Reference,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid? LotId,
+    Guid? SerialId,
+    QuantityValue Quantity,
+    string StockStatus,
+    Guid FromWarehouseId,
+    Guid FromStorageLocationId,
+    Guid ToWarehouseId,
+    Guid ToStorageLocationId,
+    DateTimeOffset IssuedAt,
+    DateTimeOffset? ReceivedAt,
+    Guid IssueMovementId,
+    Guid? ReceiptMovementId,
+    int Version);
+
+public sealed record StockAdjustment(
+    Guid Id,
+    string Number,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    string StockStatus,
+    QuantityValue QuantityDelta,
+    MoneyValue ValueDelta,
+    string ReasonCode,
+    Guid? EvidenceAttachmentId,
+    Guid? ApprovalInstanceId,
+    Guid? ReversalOf,
+    DateTimeOffset? PostedAt,
+    Guid ActorUserId,
+    Guid MovementId);
+
+public sealed record Reservation(
+    Guid Id,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    QuantityValue Quantity,
+    QuantityValue ReleasedQuantity,
+    QuantityValue ConsumedQuantity,
+    QuantityValue OpenQuantity,
+    string Status,
+    DocumentRef DemandRef,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset CreatedAt,
+    int Version);
+
+public sealed record ReservationDemand(
+    Guid LegalEntityId,
+    string Module,
+    string DocumentType,
+    Guid DocumentId,
+    string DocumentNumber,
+    string Status);
+
+
+public sealed record Disposition(
+    Guid Id,
+    Guid NonconformanceId,
+    Guid? InspectionId,
+    string Decision,
+    QuantityValue Quantity,
+    string AppliesToStockStatus,
+    Guid DecidedBy,
+    DateTimeOffset DecidedAt,
+    IReadOnlyList<DocumentRef> MovementReferences);
+
+public sealed record CycleCount(
+    Guid Id,
+    string Number,
+    Guid LegalEntityId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    string Status,
+    DateTimeOffset CountedAt,
+    IReadOnlyList<CycleCountLine> Lines,
+    int Version);
+
+public sealed record CycleCountLine(
+    Guid ItemId,
+    Guid? LotId,
+    Guid? SerialId,
+    string StockStatus,
+    QuantityValue ProjectedQuantity,
+    QuantityValue CountedQuantity,
+    QuantityValue DifferenceQuantity,
+    string Uom,
+    Guid? AdjustmentId);
+

@@ -1,0 +1,81 @@
+@theme {
+    --font-sans: "72", "72full", "Segoe UI", system-ui, Arial, sans-serif;
+
+    --color-shell: #eff1f2;
+    --color-shell-ink: #131e29;
+    --color-shell-muted: #556b82;
+    --color-shell-line: #d9d9d9;
+    --color-page: #f5f6f7;
+    --color-surface: #ffffff;
+    --color-surface-2: #eff1f2;
+    --color-field: #ffffff;
+    --color-ink: #131e29;
+    --color-muted: #556b82;
+    --color-line: #e5e5e5;
+    --color-line-strong: #bcc3c9;
+    --color-accent: #0070f2;
+    --color-accent-hover: #0057d2;
+    --color-accent-active: #0040b0;
+    --color-accent-ink: #ffffff;
+    --color-accent-soft: #eaf4ff;
+    --color-row-hover: #eaecee;
+    --color-selected: #ebf8ff;
+    --color-danger: #aa0808;
+    --color-danger-text: #aa0808;
+    --color-danger-bg: #fdf2f2;
+    --color-danger-line: #f2b8b5;
+    --color-success: #256f3a;
+    --color-success-bg: #f1f8f2;
+    --color-success-line: #b6d9bf;
+    --color-warn: #e76500;
+    --color-warn-text: #9a4a00;
+    --color-warn-bg: #fff5ec;
+    --color-warn-line: #f3cda6;
+    --color-focus: #0032a5;
+
+    --radius-panel: 0.75rem;
+    --radius-control: 0.5rem;
+    --radius-tile: 1rem;
+    --shadow-popover: 0 0 0 1px rgb(19 30 41 / 0.48), 0 0.5rem 2rem rgb(19 30 41 / 0.3);
+    --shadow-dialog: 0 0 0 1px rgb(19 30 41 / 0.48), 0 1.25rem 5rem rgb(19 30 41 / 0.25);
+
+    --spacing-control: 2.25rem;
+    --spacing-shell: 3rem;
+}
+
+[data-theme="dark"] {
+    color-scheme: dark;
+    --color-shell: #12171c;
+    --color-shell-ink: #f5f6f7;
+    --color-shell-muted: #919599;
+    --color-shell-line: #2e3842;
+    --color-page: #12171c;
+    --color-surface: #1d232a;
+    --color-surface-2: #232b33;
+    --color-field: #171e25;
+    --color-ink: #f5f6f7;
+    --color-muted: #919599;
+    --color-line: #2e3842;
+    --color-line-strong: #64748b;
+    --color-accent: #4db1ff;
+    --color-accent-hover: #7cc4ff;
+    --color-accent-active: #9bd4ff;
+    --color-accent-ink: #08111d;
+    --color-accent-soft: #122a3d;
+    --color-row-hover: #232b33;
+    --color-selected: #16324a;
+    --color-danger: #ff9b93;
+    --color-danger-text: #ffb4ab;
+    --color-danger-bg: #2b1517;
+    --color-danger-line: #7a2b2b;
+    --color-success: #8ce9b6;
+    --color-success-bg: #10261c;
+    --color-success-line: #2b6a4a;
+    --color-warn: #ffd58a;
+    --color-warn-text: #ffd58a;
+    --color-warn-bg: #2a2110;
+    --color-warn-line: #6b5424;
+    --color-focus: #9bd4ff;
+    --shadow-popover: 0 0 0 1px rgb(0 0 0 / 0.6), 0 0.5rem 2rem rgb(0 0 0 / 0.5);
+    --shadow-dialog: 0 0 0 1px rgb(0 0 0 / 0.6), 0 1.25rem 5rem rgb(0 0 0 / 0.55);
+}

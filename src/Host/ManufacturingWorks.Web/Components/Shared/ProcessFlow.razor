@@ -1,0 +1,107 @@
+@inject SessionStore Session
+@inject NavigationManager Nav
+@implements IDisposable
+
+@if (App is { } app)
+{
+    var groups = AppCatalog.SectionsFor(app, Session)
+        .Select(section => new { section.Label, Links = section.Links.ToArray() })
+        .Where(group => group.Links.Length > 0)
+        .ToArray();
+
+    @if (groups.Length > 0)
+    {
+        <nav class="flex flex-wrap items-center gap-x-1 gap-y-1 pt-4 px-[var(--page-pad-x)] pb-2 m-0" aria-label="@($"{app.Name} process")">
+            @for (var groupIndex = 0; groupIndex < groups.Length; groupIndex++)
+            {
+                var group = groups[groupIndex];
+                @if (groupIndex > 0)
+                {
+                    <span class="mx-1 hidden h-4 w-px bg-line sm:block" aria-hidden="true"></span>
+                }
+                <div class="flex flex-wrap items-center gap-1" role="group" aria-label="@group.Label">
+                    <span class="inline-flex items-center px-1.5 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">@group.Label</span>
+                    @foreach (var link in group.Links)
+                    {
+                        var active = IsActive(link.Href);
+
+                        <a class="inline-flex items-center gap-2 min-h-10 pointer-coarse:min-h-11 px-2.5 sm:px-3 border-b-[0.1875rem] text-xs sm:text-[0.8125rem] font-semibold whitespace-nowrap no-underline hover:no-underline @(active ? "border-b-accent bg-accent-soft text-accent-hover" : "border-b-transparent text-ink hover:bg-surface-2 hover:text-ink")"
+                           href="@Href(link.Href)"
+                           aria-current="@(active ? "page" : null)">
+                            <span class="hidden sm:inline-grid place-items-center size-5 flex-[0_0_1.25rem] @(active ? "text-accent" : "text-muted")">
+                                <Blazicon Svg="@(AppCatalog.IconFor(link.Href).WithSize("14px"))" aria-hidden="true" focusable="false" />
+                            </span>
+                            <span>@link.Label</span>
+                        </a>
+                    }
+                </div>
+            }
+        </nav>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public string AppKey { get; set; } = "";
+
+    private WorkspaceApp? App =>
+        AppCatalog.All.FirstOrDefault(app => string.Equals(app.Key, AppKey, StringComparison.OrdinalIgnoreCase));
+
+    protected override void OnInitialized()
+    {
+        Nav.LocationChanged += HandleLocationChanged;
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= HandleLocationChanged;
+    }
+
+    private string Href(string href)
+    {
+        if (EntityQuery is not { } entity)
+        {
+            return href;
+        }
+
+        var separator = href.Contains('?') ? "&" : "?";
+        return $"{href}{separator}entity={Uri.EscapeDataString(entity)}";
+    }
+
+    private string? EntityQuery
+    {
+        get
+        {
+            var query = new Uri(Nav.Uri).Query;
+
+            if (string.IsNullOrEmpty(query))
+            {
+                return null;
+            }
+
+            foreach (var part in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var pair = part.Split('=', 2);
+
+                if (pair.Length == 2 && string.Equals(Uri.UnescapeDataString(pair[0]), "entity", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Uri.UnescapeDataString(pair[1]);
+                }
+            }
+
+            return null;
+        }
+    }
+
+    private bool IsActive(string href)
+    {
+        var current = new Uri(Nav.Uri).AbsolutePath.TrimEnd('/');
+        var target = AppCatalog.PathOf(href).TrimEnd('/');
+
+        return string.Equals(current, target, StringComparison.OrdinalIgnoreCase);
+    }
+}

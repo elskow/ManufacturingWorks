@@ -1,0 +1,280 @@
+@if (_enabled)
+{
+    <div data-theme="dark"
+         class="pointer-events-none fixed right-4 bottom-3 z-50 flex flex-col items-end text-ink max-sm:inset-x-3 [[data-modal-open=true]_&]:hidden"
+         data-status="@StatusTone" @onkeydown="HandleKeyDown">
+        @if (_open)
+        {
+            <section id="dev-drawer-panel"
+                     class="pointer-events-auto mb-2 flex max-h-[min(32rem,72dvh)] w-[min(26.5rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-popover max-sm:w-full"
+                     aria-label="Development console">
+
+                
+                <header class="flex items-center justify-between gap-3 border-b border-line bg-page px-3.5 py-2.5">
+                    <div class="flex min-w-0 items-center gap-2">
+                        <span class="size-2 shrink-0 rounded-full @StatusDot" aria-hidden="true"></span>
+                        <span class="text-[0.6875rem] font-semibold tracking-[0.08em] text-ink uppercase">Dev Console</span>
+                        <span
+                        class="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[0.625rem] text-muted">@HealthLabel</span>
+                    </div>
+
+                    <div class="flex items-center gap-1">
+                        <button type="button"
+                                class="inline-grid size-6 cursor-pointer place-items-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                                @onclick="RefreshAsync" disabled="@_busy" title="Refresh the API probe"
+                                aria-label="Refresh the API probe">
+                            <Blazicon Svg="@(Lucide.RefreshCw.WithSize("12px"))" aria-hidden="true" focusable="false" />
+                        </button>
+                        <button type="button"
+                                class="inline-grid size-6 cursor-pointer place-items-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                                @onclick="CloseAsync" title="Close (Esc)" aria-label="Close the development console">
+                            <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                        </button>
+                    </div>
+                </header>
+
+                
+                <div class="border-b border-line bg-surface px-3 py-2">
+                    <div class="grid grid-cols-3 gap-1 rounded-control border border-line bg-field p-0.5" role="tablist"
+                         aria-label="Development sections" @onkeydown="HandleTabKeyDown">
+                        @foreach (var tab in Tabs)
+                        {
+                            var isActive = _tab == tab;
+                            <button type="button" role="tab" id="@TabId(tab)"
+                                    class="cursor-pointer rounded-[0.375rem] px-2.5 py-1 text-xs font-semibold transition-colors @(isActive ? "bg-accent-soft text-accent" : "text-muted hover:text-ink")"
+                                    aria-selected="@(isActive ? "true" : "false")" aria-controls="@PanelId(tab)"
+                                    tabindex="@(isActive ? 0 : -1)" @onclick="() => SelectTabAsync(tab)">
+                                @TabLabel(tab)
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                
+                <div class="overflow-y-auto p-3.5">
+                    @if (_tab == DevTab.Accounts)
+                    {
+                        <div role="tabpanel" id="@PanelId(DevTab.Accounts)" aria-labelledby="@TabId(DevTab.Accounts)"
+                             class="grid gap-3">
+                            @if (Session.IsAuthenticated)
+                            {
+                                <div
+                                    class="flex items-center justify-between gap-3 rounded-control border border-accent/35 bg-accent-soft px-3 py-2">
+                                    <div class="min-w-0">
+                                        <p class="m-0 text-[0.6875rem] font-semibold text-accent">Signed in</p>
+                                        <p class="mt-0.5 truncate font-mono text-xs text-ink">@Session.Email</p>
+                                    </div>
+                                    <form method="post" action="/auth/sign-out" class="m-0 shrink-0">
+                                        <AntiforgeryToken />
+                                        <button type="submit"
+                                                class="inline-flex h-7 cursor-pointer items-center rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-2">
+                                            Sign out
+                                        </button>
+                                    </form>
+                                </div>
+                            }
+
+                            <div>
+                                <div class="mb-1.5 flex items-center justify-between px-0.5">
+                                    <span class="text-[0.625rem] font-semibold tracking-[0.08em] text-muted uppercase">Seeded
+                                        Accounts</span>
+                                        @if (!Session.IsAuthenticated)
+                                        {
+                                            <span class="text-[0.625rem] text-muted">Not signed in</span>
+                                        }
+                                    </div>
+
+                                    <div class="divide-y divide-line overflow-hidden rounded-control border border-line bg-field">
+                                        @foreach (var account in _accounts)
+                                        {
+                                            <div
+                                                class="flex items-center justify-between gap-3 px-3 py-2.5 transition-colors hover:bg-row-hover">
+                                                <div class="min-w-0">
+                                                    <p class="m-0 text-xs font-semibold text-ink">@account.Name</p>
+                                                    <p class="mt-0.5 truncate font-mono text-[0.6875rem] text-muted">@account.Email</p>
+                                                </div>
+                                                <form method="post" action="/auth/sign-in" class="m-0 shrink-0">
+                                                    <AntiforgeryToken />
+                                                    <input type="hidden" name="email" value="@account.Email" />
+                                                    <input type="hidden" name="password" value="@account.Password" />
+                                                    <input type="hidden" name="tenant" value="" />
+                                                    <input type="hidden" name="returnUrl" value="/" />
+                                                    <button type="submit"
+                                                            class="inline-flex h-7 cursor-pointer items-center rounded-control bg-accent px-2.5 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover active:bg-accent-active">
+                                                        @account.Action
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+
+                                <p class="m-0 px-0.5 text-[0.6875rem] text-muted">
+                                    These accounts exist only while the API runs in Development.
+                                </p>
+                            </div>
+                        }
+                    else if (_tab == DevTab.Workspace)
+                        {
+                            <div role="tabpanel" id="@PanelId(DevTab.Workspace)" aria-labelledby="@TabId(DevTab.Workspace)"
+                                 class="grid gap-3">
+                                @if (!Session.IsAuthenticated)
+                                {
+                                    <div class="rounded-control border border-dashed border-line bg-field px-3 py-5 text-center">
+                                        <p class="m-0 text-xs text-muted">Sign in to inspect the workspace, its tenant, and its legal
+                                            entities.</p>
+                                        </div>
+                                    }
+                            else
+                                    {
+                                        <dl class="m-0 divide-y divide-line overflow-hidden rounded-control border border-line bg-field">
+                                            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2 px-3 py-2">
+                                                <dt class="text-[0.6875rem] text-muted">Tenant</dt>
+                                                <dd class="m-0 flex min-w-0 items-center justify-between gap-1.5 text-xs">
+                                                    <span class="truncate font-mono text-[0.6875rem] text-ink">@(Session.TenantId is { } tenantId ? tenantId.ToString() : "—")</span>
+                                                    @if (Session.TenantId is not null)
+                                                    {
+                                                        <button type="button"
+                                                                class="inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                                                                @onclick="CopyTenantAsync" aria-label="Copy the tenant identifier">
+                                                            <Blazicon
+                                                            Svg="@(Copied == "tenant" ? Lucide.Check.WithSize("11px") : Lucide.Copy.WithSize("11px"))"
+                                                            aria-hidden="true" focusable="false" />
+                                                        </button>
+                                                    }
+                                                </dd>
+                                            </div>
+                                            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2 px-3 py-2">
+                                                <dt class="text-[0.6875rem] text-muted">Email</dt>
+                                                <dd class="m-0 truncate font-mono text-[0.6875rem] text-ink">@Session.Email</dd>
+                                            </div>
+                                            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2 px-3 py-2">
+                                                <dt class="text-[0.6875rem] text-muted">Scope</dt>
+                                                <dd class="m-0 text-xs">
+                                                    <span
+                                                        class="inline-flex items-center rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold text-accent">
+                                                        @(Session.TenantId is null ? "Platform" : "Tenant")
+                                                    </span>
+                                                </dd>
+                                            </div>
+                                            <div class="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2 px-3 py-2">
+                                                <dt class="text-[0.6875rem] text-muted">Page</dt>
+                                                <dd class="m-0 truncate font-mono text-[0.6875rem] text-muted">@PagePath</dd>
+                                            </div>
+                                        </dl>
+
+                                        @if (_workspaceProblem is not null)
+                                        {
+                                            <p
+                                                class="m-0 rounded-control border border-danger-line bg-danger-bg px-3 py-2 text-xs text-danger-text">
+                                                <span class="font-mono font-semibold">@_workspaceProblem.Code:</span> @_workspaceProblem.Detail
+                                            </p>
+                                        }
+                                        else if (_entities.Count == 0)
+                                        {
+                                            <p class="m-0 text-xs text-muted">Loading legal entities…</p>
+                                        }
+                                        else
+                                        {
+                                            <div>
+                                                <p class="m-0 mb-1.5 px-0.5 text-[0.625rem] font-semibold tracking-[0.08em] text-muted uppercase">
+                                                    Legal Entities</p>
+                                                    <div class="divide-y divide-line overflow-hidden rounded-control border border-line bg-field"
+                                                         role="table" aria-label="Legal entities">
+                                                        @foreach (var entity in _entities)
+                                                        {
+                                                            <div class="grid grid-cols-[3.5rem_minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2 text-xs transition-colors hover:bg-row-hover"
+                                                                 role="row">
+                                                                <span class="font-mono text-[0.6875rem] font-semibold text-ink"
+                                                                      role="cell">@entity.Code</span>
+                                                                <span class="min-w-0 truncate text-muted" role="cell">@entity.Name</span>
+                                                                <span class="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[0.625rem] text-muted"
+                                                                      role="cell">@entity.BaseCurrency</span>
+                                                                <button type="button"
+                                                                        class="inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                                                                        @onclick="() => CopyEntityAsync(entity)"
+                                                                        aria-label="Copy the identifier of @entity.Code">
+                                                                    <Blazicon
+                                                                    Svg="@(Copied == entity.Code ? Lucide.Check.WithSize("11px") : Lucide.Copy.WithSize("11px"))"
+                                                                    aria-hidden="true" focusable="false" />
+                                                                </button>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            }
+
+                                            <div class="flex flex-wrap items-center gap-3 pt-0.5">
+                                                @foreach (var link in Links)
+                                                {
+                                                    <a class="text-xs font-semibold text-accent no-underline hover:text-accent-hover hover:underline"
+                                                       href="@link.Href">@link.Label</a>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div role="tabpanel" id="@PanelId(DevTab.Health)" aria-labelledby="@TabId(DevTab.Health)"
+                                         class="grid gap-3">
+                                        <div class="flex items-start gap-2.5 rounded-control border border-line bg-field p-3">
+                                            <span class="mt-1 size-2 shrink-0 rounded-full @StatusDot" aria-hidden="true"></span>
+                                            <div class="min-w-0">
+                                                <p class="m-0 text-xs font-semibold text-ink">@HealthTitle</p>
+                                                <p class="mt-0.5 text-[0.6875rem] leading-relaxed text-muted">@HealthDetail</p>
+                                            </div>
+                                        </div>
+
+                                        @if (_health is { Dependencies.Count: > 0 })
+                                        {
+                                            <div class="divide-y divide-line overflow-hidden rounded-control border border-line bg-field"
+                                                 role="table" aria-label="API dependencies">
+                                                @foreach (var dependency in _health.Dependencies)
+                                                {
+                                                    <div class="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-2 px-3 py-2 text-xs transition-colors hover:bg-row-hover"
+                                                         role="row">
+                                                        <span class="font-mono text-[0.6875rem] font-semibold text-ink"
+                                                              role="cell">@dependency.Key</span>
+                                                        <span class="font-mono text-[0.6875rem] break-all text-muted"
+                                                              role="cell">@dependency.Value</span>
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+
+                                        <div class="flex flex-wrap items-center justify-between gap-3 pt-0.5">
+                                            <button type="button"
+                                                    class="cursor-pointer border-0 bg-transparent p-0 text-xs font-semibold text-accent no-underline hover:text-accent-hover hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline"
+                                                    @onclick="RefreshAsync" disabled="@_busy">
+                                                Probe again
+                                            </button>
+                                            @if (_health?.ApiPublicUrl is { } apiUrl)
+                                            {
+                                                <a class="text-xs font-semibold text-accent no-underline hover:text-accent-hover hover:underline"
+                                                   href="@($"{apiUrl}/health/ready")" target="_blank" rel="noreferrer">
+                                                    Open API health
+                                                </a>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </section>
+                    }
+
+                    
+                    <button type="button"
+                            class="pointer-events-auto inline-flex cursor-pointer items-center gap-2 rounded-full border border-line bg-page px-3 py-1.5 text-[0.6875rem] font-semibold text-ink shadow-popover transition-colors hover:border-line-strong hover:bg-surface"
+                            @onclick="ToggleAsync" aria-expanded="@(_open ? "true" : "false")" aria-controls="dev-drawer-panel"
+                            title="Development console (Ctrl+Shift+D)">
+                        <span class="size-2 shrink-0 rounded-full @StatusDot" aria-hidden="true"></span>
+                        <span class="tracking-[0.06em] uppercase">Dev</span>
+                        <kbd
+                            class="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[0.625rem] font-normal text-muted max-sm:hidden">Ctrl
+                            + ⇧ + D</kbd>
+                            <Blazicon Svg="@((_open ? Lucide.ChevronDown : Lucide.ChevronUp).WithSize("12px"))" class="text-muted"
+                                      aria-hidden="true" focusable="false" />
+                        </button>
+                    </div>
+                }

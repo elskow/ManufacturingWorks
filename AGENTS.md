@@ -19,6 +19,7 @@ How code in this repository is written. `SRS.md` carries the domain model, the d
 - **Calculations are pure functions.** Availability, valuation, rounding, tax, netting, matching: static functions over records, no I/O, no ambient state. Persistence and transport sit at the edge.
 - **Validate once, at the boundary.** A guard that duplicates a type, a database constraint, or an earlier check is deleted.
 - **Records and `switch` over hierarchies.** Composition before inheritance. Discriminated results and pattern matching before class trees.
+- **Styling is inline utilities.** Tailwind utilities live on the markup, including `[&_descendant]` variants for rules a container owns. Only four stylesheets exist: `theme.css` (tokens), `base.css` (element defaults, focus, scrollbars, motion), `components/antd.css` (Ant Design overrides), and `app.css` (layer order and imports). There are no component stylesheets; a new one needs a reason a reviewer can see.
 - **Money and quantity are `decimal`**, never `double` or `float`. Timestamps are UTC `DateTimeOffset`.
 
 ## No tests, no helper scripts

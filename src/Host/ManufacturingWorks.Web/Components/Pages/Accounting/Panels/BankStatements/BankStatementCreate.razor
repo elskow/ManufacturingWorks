@@ -1,0 +1,276 @@
+@using System.Globalization
+@inject ApiClient Api
+@inject IJSRuntime JS
+
+<CreatePanel Id="create-bank-statement" Label="Record a bank statement" Description="Enter the bank account balances and statement lines manually, then match them to posted documents." Icon="Lucide.FileText" Compact="true">
+    <ProblemAlert Problem="@_problem" />
+    <form @onsubmit="CreateBankStatementAsync" @onsubmit:preventDefault novalidate>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-4">
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="bank-statement-account">Bank account <span class="text-danger-text">*</span></label>
+                <select id="bank-statement-account" class="w-full" @bind="_bankAccountCode" disabled="@(!BankAccounts.Any())" aria-describedby="bank-statement-account-hint" aria-invalid="@AccountingInputs.Invalid(_problem, "bankAccountCode")">
+                    @if (!BankAccounts.Any())
+                    {
+                        <option value="">No bank account available</option>
+                    }
+                    @foreach (var account in BankAccounts)
+                    {
+                        <option value="@account.Code">@account.Code · @account.Name</option>
+                    }
+                </select>
+                <p id="bank-statement-account-hint" class="m-0 mt-1 text-xs text-muted">
+                    @(BankAccounts.Any() ? "Active accounts with the bank control role." : "Add a chart account with the bank control role before recording statements.")
+                </p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="bank-statement-opening">Opening balance (@Currency) <span class="text-danger-text">*</span></label>
+                <input id="bank-statement-opening" class="w-full" inputmode="decimal" placeholder="0.0000" @bind="_bankOpening" aria-describedby="bank-statement-balance-hint" aria-invalid="@AccountingInputs.Invalid(_problem, "openingBalance")" />
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="bank-statement-closing">Closing balance (@Currency) <span class="text-danger-text">*</span></label>
+                <input id="bank-statement-closing" class="w-full" inputmode="decimal" placeholder="0.0000" @bind="_bankClosing" aria-invalid="@AccountingInputs.Invalid(_problem, "closingBalance")" />
+                <p id="bank-statement-balance-hint" class="m-0 mt-1 text-xs text-muted">Negative balances are allowed for overdrawn accounts.</p>
+            </div>
+        </div>
+
+        <p class="m-0 mb-3 text-xs text-muted">Dates are stored as YYYY-MM-DD. Record each bank line as it appears on the statement; directions determine the signed matched line total.</p>
+
+        <div class="grid gap-3">
+            @for (var index = 0; index < _bankLines.Count; index++)
+            {
+                var line = _bankLines[index];
+                var lineIndex = index;
+                <div @key="line" class="rounded-control border border-line bg-field p-3">
+                    <div class="mb-2 flex items-center justify-between gap-2">
+                        <p class="m-0 text-xs font-semibold text-muted">Line @(lineIndex + 1)</p>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveBankLine(line)" disabled="@(_bankLines.Count == 1)">
+                            <Blazicon Svg="@(Lucide.Trash.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <span>Remove line</span>
+                        </button>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"bank-line-date-{lineIndex}")">Value date <span class="text-danger-text">*</span></label>
+                            <input id="@($"bank-line-date-{lineIndex}")" class="w-full" type="date" value="@line.ValueDate" @onchange="e => line.ValueDate = e.Value?.ToString() ?? string.Empty" aria-invalid="@LineInvalid(lineIndex, "valueDate")" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"bank-line-direction-{lineIndex}")">Direction <span class="text-danger-text">*</span></label>
+                            <select id="@($"bank-line-direction-{lineIndex}")" class="w-full" @bind="line.Direction" aria-invalid="@LineInvalid(lineIndex, "direction")">
+                                <option value="in">In</option>
+                                <option value="out">Out</option>
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"bank-line-amount-{lineIndex}")">Amount (@Currency) <span class="text-danger-text">*</span></label>
+                            <input id="@($"bank-line-amount-{lineIndex}")" class="w-full" inputmode="decimal" placeholder="0.0000" @bind="line.Amount" aria-invalid="@LineInvalid(lineIndex, "amount")" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"bank-line-reference-{lineIndex}")">Reference</label>
+                            <input id="@($"bank-line-reference-{lineIndex}")" class="w-full" @bind="line.Reference" maxlength="64" />
+                        </div>
+                    </div>
+                    <p class="m-0 mt-2 text-xs text-muted">In adds to the matched line total; out subtracts from it.</p>
+                </div>
+            }
+        </div>
+
+        <div class="mt-3 rounded-control border border-line bg-field px-3 py-2.5 text-xs">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span>Line net movement <strong class="tabular-nums text-ink">@Display.Money(LineMovement, Currency)</strong></span>
+                <span>Expected balance after all lines <strong class="tabular-nums text-ink">@Display.Money(ExpectedClosing, Currency)</strong></span>
+            </div>
+        </div>
+
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddBankLine">
+                <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <span>Add line</span>
+            </button>
+            <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || !BankAccounts.Any())">
+                <Blazicon Svg="@(Lucide.FileText.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                <span>@(_busy ? "Working…" : "Record bank statement")</span>
+            </button>
+        </div>
+    </form>
+</CreatePanel>
+
+@code {
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public string Currency { get; set; } = "";
+
+    [Parameter] public IReadOnlyList<Account> Accounts { get; set; } = [];
+
+    [Parameter] public EventCallback OnCreated { get; set; }
+
+    private string _bankAccountCode = "";
+    private string _bankOpening = "";
+    private string _bankClosing = "";
+    private List<BankLineDraft> _bankLines = [new()];
+
+    private bool _busy;
+    private ApiProblem? _problem;
+    private Guid? _loadedEntityId;
+
+    private IEnumerable<Account> BankAccounts =>
+        Accounts.Where(x => x.Active && string.Equals(x.ControlRole, "bank", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private decimal LineMovement =>
+        _bankLines.Sum(line =>
+            AccountingInputs.TryPositiveMoney(line.Amount, Currency, out var amount)
+                ? (line.Direction == "out" ? -amount : amount)
+                : 0m);
+
+    private decimal ExpectedClosing =>
+        AccountingInputs.TrySignedAmount(_bankOpening, Currency, out var opening)
+            ? opening + LineMovement
+            : LineMovement;
+
+    protected override void OnParametersSet()
+    {
+        if (EntityId is { } entityId && _loadedEntityId != entityId)
+        {
+            _loadedEntityId = entityId;
+            _problem = null;
+            _bankAccountCode = "";
+            _bankOpening = "";
+            _bankClosing = "";
+            _bankLines = [new()];
+        }
+
+        var codes = BankAccounts.Select(x => x.Code).ToList();
+
+        if (_bankAccountCode.Length == 0 || !codes.Contains(_bankAccountCode, StringComparer.Ordinal))
+        {
+            _bankAccountCode = codes.FirstOrDefault() ?? "";
+        }
+    }
+
+    private string? LineInvalid(int index, string field) =>
+        _problem?.Fields.ContainsKey($"lines.{index}.{field}") == true || _problem?.Fields.ContainsKey($"lines[{index}].{field}") == true
+            ? "true"
+            : null;
+
+    private void AddBankLine() => _bankLines.Add(new BankLineDraft());
+
+    private void RemoveBankLine(BankLineDraft line)
+    {
+        if (_bankLines.Count > 1)
+        {
+            _bankLines.Remove(line);
+        }
+    }
+
+    private async Task CreateBankStatementAsync()
+    {
+        _problem = null;
+
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        var bankAccountCode = _bankAccountCode.Trim();
+
+        if (bankAccountCode.Length == 0)
+        {
+            _problem = AccountingInputs.Missing("bankAccountCode", "Choose a bank account.");
+            return;
+        }
+
+        if (!AccountingInputs.TrySignedAmount(_bankOpening, Currency, out var opening))
+        {
+            _problem = AccountingInputs.Missing("openingBalance", "Enter the opening balance.");
+            return;
+        }
+
+        if (!AccountingInputs.TrySignedAmount(_bankClosing, Currency, out var closing))
+        {
+            _problem = AccountingInputs.Missing("closingBalance", "Enter the closing balance.");
+            return;
+        }
+
+        var currency = Currency;
+
+        if (currency.Length != 3)
+        {
+            _problem = AccountingInputs.Missing("currency", "The legal entity has no three-letter base currency.");
+            return;
+        }
+
+        var prepared = new List<object>(_bankLines.Count);
+
+        for (var index = 0; index < _bankLines.Count; index++)
+        {
+            var line = _bankLines[index];
+
+            if (!DateOnly.TryParse(line.ValueDate, CultureInfo.InvariantCulture, out var valueDate))
+            {
+                _problem = AccountingInputs.Missing($"lines[{index}].valueDate", "Enter the value date as yyyy-MM-dd.");
+                return;
+            }
+
+            if (!AccountingInputs.TryPositiveMoney(line.Amount, Currency, out var amount))
+            {
+                _problem = AccountingInputs.Missing($"lines[{index}].amount", "Enter a line amount greater than zero.");
+                return;
+            }
+
+            prepared.Add(new
+            {
+                valueDate,
+                direction = line.Direction,
+                amount = new { amount = amount.ToString("0.0000", CultureInfo.InvariantCulture), currency },
+                reference = AccountingInputs.NullIfEmpty(line.Reference),
+            });
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<BankStatement>(
+            "bank-statements",
+            new
+            {
+                legalEntityId = entityId,
+                bankAccountCode,
+                currency,
+                openingBalance = new
+                {
+                    amount = opening.ToString("0.0000", CultureInfo.InvariantCulture),
+                    currency,
+                },
+                closingBalance = new
+                {
+                    amount = closing.ToString("0.0000", CultureInfo.InvariantCulture),
+                    currency,
+                },
+                lines = prepared,
+            });
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _bankOpening = "";
+        _bankClosing = "";
+        _bankLines = [new()];
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-bank-statement");
+        await OnCreated.InvokeAsync();
+    }
+
+    private sealed class BankLineDraft
+    {
+        public string ValueDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+
+        public string Direction { get; set; } = "in";
+
+        public string Amount { get; set; } = "";
+
+        public string Reference { get; set; } = "";
+    }
+}

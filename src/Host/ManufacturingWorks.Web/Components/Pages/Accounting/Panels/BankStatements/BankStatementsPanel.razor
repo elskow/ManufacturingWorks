@@ -1,0 +1,478 @@
+@inject ApiClient Api
+@inject SessionStore Session
+@inject IJSRuntime JS
+@using System.Globalization
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+        <h2 id="bank-statements">Bank statement list</h2>
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@FilteredStatements.Count</span>
+            @if (_bankStatements.Count > 0)
+            {
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportStatementsAsync" disabled="@_exporting">
+                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <span>@(_exporting ? "Exporting…" : "Export CSV")</span>
+                </button>
+            }
+            @if (_canSubledgerManage)
+            {
+                <CreatePanelLink PanelId="create-bank-statement" Label="New statement" Icon="Lucide.FileText" />
+            }
+        </div>
+    </div>
+
+    @if (_bankStatements.Count > 0)
+    {
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+            <label class="sr-only" for="bank-statement-search">Filter bank statements</label>
+            <input id="bank-statement-search" type="search" placeholder="Filter by bank account or currency" @bind="_filter" @bind:event="oninput" class="min-w-[16rem] max-sm:min-w-0 max-sm:flex-1" />
+            <StatusChips Groups="StatementStatusGroups" Value="@_statusFilter" ValueChanged="StatusFilterChanged" Total="_bankStatements.Count" AriaLabel="Filter bank statements by status" />
+            <p class="m-0 text-xs text-muted">Difference = closing balance − (opening balance + matched line total).</p>
+        </div>
+    }
+
+    @if (_bankStatements.Count == 0)
+    {
+        <EmptyState Icon="Lucide.Landmark"
+                    Title="No bank statements"
+                    Description="Record a bank statement manually with its opening balance, closing balance, and lines, then match lines to posted receipts or payments.">
+            <Actions>
+                @if (_canSubledgerManage)
+                {
+                    <CreatePanelLink PanelId="create-bank-statement" Label="New statement" Icon="Lucide.FileText" />
+                }
+            </Actions>
+        </EmptyState>
+    }
+    else if (FilteredStatements.Count == 0)
+    {
+        <p class="m-0 py-4 text-sm text-muted">No bank statement matches the current filter.</p>
+    }
+    else
+    {
+        <div class="grid gap-3">
+            @foreach (var statement in FilteredStatements)
+            {
+                <article @key="statement.Id" class="rounded-control border border-line bg-surface p-4 max-sm:p-3">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="m-0 font-mono text-xs font-semibold text-ink">@statement.BankAccountCode · @statement.Currency</p>
+                            <p class="m-0 mt-1 text-sm font-semibold text-ink">@StatementPeriod(statement)</p>
+                        </div>
+                        <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(statement.Status)">@Display.Label(statement.Status)</span>
+                    </div>
+
+                    <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-5">
+                        <div>
+                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">Opening balance</dt>
+                            <dd class="m-0 mt-0.5 text-xs font-semibold tabular-nums text-ink">@Display.Money(statement.OpeningBalance)</dd>
+                        </div>
+                        <div>
+                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">Matched line total</dt>
+                            <dd class="m-0 mt-0.5 text-xs font-semibold tabular-nums text-ink">@Display.Money(statement.MatchedTotal)</dd>
+                        </div>
+                        <div>
+                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">Difference</dt>
+                            <dd class="m-0 mt-0.5 text-xs font-semibold tabular-nums @(statement.Difference.AmountValue == 0m ? "text-success" : "text-warn-text")">@Display.Money(statement.Difference)@(statement.Difference.AmountValue == 0m ? " · balanced" : "")</dd>
+                        </div>
+                        <div>
+                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">Closing balance</dt>
+                            <dd class="m-0 mt-0.5 text-xs font-semibold tabular-nums text-ink">@Display.Money(statement.ClosingBalance)</dd>
+                        </div>
+                        <div>
+                            <dt class="m-0 text-[0.6875rem] font-semibold text-muted">Unmatched lines</dt>
+                            <dd class="m-0 mt-0.5 text-xs font-semibold tabular-nums text-ink">@statement.UnmatchedLineCount of @statement.Lines.Count</dd>
+                        </div>
+                    </dl>
+
+                    <div class="mt-3 flex flex-wrap items-center gap-2">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-2.5 text-xs" @onclick="() => OpenStatement(statement)" aria-haspopup="dialog">
+                            <Blazicon Svg="@(Lucide.ChevronRight.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <span>View @statement.Lines.Count @(statement.Lines.Count == 1 ? "line" : "lines")</span>
+                        </button>
+                        @if (_canSubledgerManage && statement.Status == "open")
+                        {
+                            <ConfirmAction Label="Match" Variant="primary"
+                                           Prompt="@($"Match bank statement for {statement.BankAccountCode} · {statement.Currency} ({statement.Lines.Count} lines)? Matching pairs unmatched lines with posted receipts or payments and updates the reconciliation figures. Unmatched lines stay open for review.")"
+                                           ConfirmLabel="Match statement"
+                                           Disabled="@_busy"
+                                           OnConfirm="@(() => MatchBankStatementAsync(statement))" />
+                            @if (statement.UnmatchedLineCount == 0)
+                            {
+                                <ConfirmAction Label="Close" Variant="secondary"
+                                               Prompt="@($"Close bank statement for {statement.BankAccountCode} · {statement.Currency} ({StatementPeriod(statement)})? Closing locks the statement; matched lines can no longer be changed.")"
+                                               ConfirmLabel="Close statement"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => CloseBankStatementAsync(statement))" />
+                            }
+                            else
+                            {
+                                <span class="text-xs text-muted">Match every line before closing.</span>
+                            }
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+    }
+
+    @if (_selectedStatement is { } selectedStatement)
+    {
+        <DetailPanel Eyebrow="Bank statement" Title="@($"{selectedStatement.BankAccountCode} · {selectedStatement.Currency}")" Status="@selectedStatement.Status" OnClose="CloseStatement">
+            <Facts>
+                <div><dt>Bank account</dt><dd class="font-mono text-xs">@selectedStatement.BankAccountCode</dd></div>
+                <div><dt>Currency</dt><dd>@selectedStatement.Currency</dd></div>
+                <div><dt>Period</dt><dd>@StatementPeriod(selectedStatement)</dd></div>
+                <div><dt>Lines</dt><dd>@selectedStatement.Lines.Count total · @selectedStatement.UnmatchedLineCount unmatched</dd></div>
+                @if (selectedStatement.ClosedAt is { } closedAt)
+                {
+                    <div><dt>Closed at</dt><dd>@Display.Timestamp(closedAt)</dd></div>
+                }
+            </Facts>
+            <ChildContent>
+                <div class="grid grid-cols-2 gap-3 rounded-control border border-line bg-field p-3 text-xs sm:grid-cols-4">
+                    <div><p class="m-0 text-muted">Opening</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedStatement.OpeningBalance)</p></div>
+                    <div><p class="m-0 text-muted">Matched line total</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedStatement.MatchedTotal)</p></div>
+                    <div><p class="m-0 text-muted">Difference</p><p class="m-0 mt-1 font-semibold tabular-nums @(selectedStatement.Difference.AmountValue == 0m ? "text-success" : "text-warn-text")">@Display.Money(selectedStatement.Difference)</p></div>
+                    <div><p class="m-0 text-muted">Closing</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedStatement.ClosingBalance)</p></div>
+                </div>
+                <p class="m-0 mt-2 text-xs text-muted">Balance equation · opening @Display.Money(selectedStatement.OpeningBalance) + matched line total @Display.Money(selectedStatement.MatchedTotal) + difference @Display.Money(selectedStatement.Difference) = closing @Display.Money(selectedStatement.ClosingBalance)</p>
+                <p class="m-0 mt-1 text-xs text-muted">Matched line total is the signed sum of lines matched to posted receipts (in) and payments (out). Difference is the closing balance minus the sum of the opening balance and matched line total; a zero difference means the matched lines reconcile to the closing balance.</p>
+
+                <p class="m-0 mt-4 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Statement lines</p>
+                @if (selectedStatement.Lines.Count == 0)
+                {
+                    <p class="m-0 text-xs text-muted">No lines were recorded for this statement.</p>
+                }
+                else
+                {
+                    <div class="divide-y divide-line rounded-control border border-line">
+                        @foreach (var line in selectedStatement.Lines)
+                        {
+                            <div class="px-3 py-2.5">
+                                <div class="flex flex-wrap items-start justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <p class="m-0 text-xs font-semibold text-ink">@line.ValueDate.ToString("yyyy-MM-dd") · @Display.Label(line.Direction)</p>
+                                        <p class="m-0 mt-0.5 text-xs text-muted">@(string.IsNullOrWhiteSpace(line.Reference) ? "No reference" : line.Reference)</p>
+                                    </div>
+                                    <p class="m-0 shrink-0 text-xs font-semibold tabular-nums text-ink">@(line.Direction == "out" ? "−" : "+")@Display.Money(line.Amount)</p>
+                                </div>
+                                <div class="mt-2 flex flex-wrap items-center gap-2">
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(line.MatchStatus)">@Display.Label(line.MatchStatus)</span>
+                                    @if (line.MatchedDocumentId is { } matchedId && !string.IsNullOrWhiteSpace(line.MatchedDocumentType))
+                                    {
+                                        if (MatchedDocumentHref(selectedStatement, line) is { } href)
+                                        {
+                                            <a class="text-xs font-semibold text-accent underline" href="@href">@MatchedDocumentLabel(line)</a>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-xs text-muted">@MatchedDocumentLabel(line) · @AccountingInputs.ShortId(matchedId)</span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="text-xs text-muted">No posted receipt or payment matched this line.</span>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </ChildContent>
+        </DetailPanel>
+    }
+
+    @if (_canSubledgerManage)
+    {
+        <BankStatementCreate EntityId="EntityId" Currency="@Currency" Accounts="_accounts" OnCreated="BankStatementCreatedAsync" />
+    }
+</section>
+
+@code {
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public string Currency { get; set; } = "";
+
+    [Parameter] public bool Active { get; set; }
+
+    [Parameter] public Guid? PreselectDocument { get; set; }
+
+    private List<BankStatement> _bankStatements = [];
+    private List<Account> _accounts = [];
+    private BankStatement? _selectedStatement;
+    private string _filter = "";
+    private string? _statusFilter;
+    private bool _busy;
+    private bool _exporting;
+    private bool _preselectApplied;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
+
+    private Guid? _loadedEntityId;
+    private int _loadVersion;
+    private bool _wasActive;
+
+    private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
+
+    private IReadOnlyList<(string Status, int Count)> StatementStatusGroups =>
+        _bankStatements
+            .GroupBy(statement => statement.Status, StringComparer.Ordinal)
+            .Select(group => (Status: group.Key, Count: group.Count()))
+            .OrderBy(item => Display.StatusRank(item.Status))
+            .ThenBy(item => Display.Label(item.Status), StringComparer.Ordinal)
+            .ToList();
+
+    private IReadOnlyList<BankStatement> FilteredStatements
+    {
+        get
+        {
+            var token = _filter.Trim();
+
+            return _bankStatements
+                .Where(statement => _statusFilter is null || statement.Status == _statusFilter)
+                .Where(statement => token.Length == 0
+                    || statement.BankAccountCode.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || statement.Currency.Contains(token, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        var entityChanged = _loadedEntityId != entityId;
+
+        if (!entityChanged && !(Active && !_wasActive))
+        {
+            _wasActive = Active;
+            return;
+        }
+
+        _wasActive = Active;
+
+        if (entityChanged)
+        {
+            _loadedEntityId = entityId;
+            _actionProblem = null;
+            _success = null;
+            _bankStatements = [];
+            _selectedStatement = null;
+            _statusFilter = null;
+            _filter = "";
+            _preselectApplied = false;
+        }
+
+        await LoadAsync(entityId);
+    }
+
+    private async Task LoadAsync(Guid entityId)
+    {
+        var version = ++_loadVersion;
+        _pageProblem = null;
+
+        var statements = await Api.GetAllAsync<BankStatement>($"bank-statements?legalEntityId={entityId}");
+
+        if (version != _loadVersion)
+        {
+            return;
+        }
+
+        if (!statements.Ok || statements.Value is null)
+        {
+            _pageProblem = statements.Problem;
+            return;
+        }
+
+        _bankStatements = statements.Value
+            .OrderByDescending(x => x.Lines.Count == 0 ? DateOnly.MinValue : x.Lines.Max(line => line.ValueDate))
+            .ThenByDescending(x => x.Id)
+            .ToList();
+
+        if (_canSubledgerManage)
+        {
+            var accounts = await Api.GetAllAsync<Account>($"accounts?legalEntityId={entityId}");
+
+            if (version != _loadVersion)
+            {
+                return;
+            }
+
+            if (!accounts.Ok || accounts.Value is null)
+            {
+                _actionProblem = accounts.Problem;
+                return;
+            }
+
+            _accounts = accounts.Value;
+        }
+
+        ApplyPreselect();
+    }
+
+    private void ApplyPreselect()
+    {
+        if (_preselectApplied || PreselectDocument is not { } preselect)
+        {
+            return;
+        }
+
+        _preselectApplied = true;
+        _selectedStatement = _bankStatements.FirstOrDefault(statement => statement.Id == preselect);
+    }
+
+    private async Task ExportStatementsAsync()
+    {
+        if (_exporting)
+        {
+            return;
+        }
+
+        _exporting = true;
+        try
+        {
+            var headers = new[] { "Bank account", "Currency", "Period", "Status", "Opening balance", "Matched line total", "Difference", "Closing balance", "Unmatched lines", "Total lines" };
+            var rows = FilteredStatements
+                .Select(statement => (IReadOnlyList<string>)new[]
+                {
+                    statement.BankAccountCode,
+                    statement.Currency,
+                    StatementPeriod(statement),
+                    Display.Label(statement.Status),
+                    Display.Money(statement.OpeningBalance),
+                    Display.Money(statement.MatchedTotal),
+                    Display.Money(statement.Difference),
+                    Display.Money(statement.ClosingBalance),
+                    statement.UnmatchedLineCount.ToString(CultureInfo.InvariantCulture),
+                    statement.Lines.Count.ToString(CultureInfo.InvariantCulture),
+                })
+                .ToList();
+            await CsvExport.DownloadAsync(JS, "bank-statements", headers, rows);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    private async Task StatusFilterChanged(string? status)
+    {
+        _statusFilter = status;
+        await Task.CompletedTask;
+    }
+
+    private static string StatementPeriod(BankStatement statement) =>
+        statement.Lines.Count == 0
+            ? "No lines"
+            : $"{statement.Lines.Min(line => line.ValueDate):yyyy-MM-dd} – {statement.Lines.Max(line => line.ValueDate):yyyy-MM-dd}";
+
+    private void OpenStatement(BankStatement statement) => _selectedStatement = statement;
+
+    private void CloseStatement() => _selectedStatement = null;
+
+    private static string? MatchedDocumentHref(BankStatement statement, BankStatementLine line)
+    {
+        if (line.MatchedDocumentId is not { } id)
+        {
+            return null;
+        }
+
+        return line.MatchedDocumentType switch
+        {
+            "customer_receipt" => $"/accounting/customer-receipts?entity={statement.LegalEntityId}&document={id}",
+            "supplier_payment" => $"/accounting/supplier-payments?entity={statement.LegalEntityId}&document={id}",
+            "customer_invoice" => $"/accounting/customer-invoices?entity={statement.LegalEntityId}&document={id}",
+            "supplier_invoice" => $"/accounting/supplier-invoices?entity={statement.LegalEntityId}&document={id}",
+            "journal_entry" => $"/accounting/journals?entity={statement.LegalEntityId}&journal={id}",
+            _ => null,
+        };
+    }
+
+    private static string MatchedDocumentLabel(BankStatementLine line) =>
+        line.MatchedDocumentType switch
+        {
+            "customer_receipt" => "Customer receipt",
+            "supplier_payment" => "Supplier payment",
+            "customer_invoice" => "Customer invoice",
+            "supplier_invoice" => "Supplier invoice",
+            "journal_entry" => "Journal entry",
+            null or "" => "Matched document",
+            var other => Display.Label(other),
+        };
+
+    private async Task MatchBankStatementAsync(BankStatement statement)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<BankStatement>(
+            $"bank-statements/{statement.Id}/match",
+            new { },
+            ifMatch: statement.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = result.Value.UnmatchedLineCount == 0
+            ? "Bank statement matched. All lines are reconciled."
+            : $"Bank statement matched. {result.Value.UnmatchedLineCount} line(s) remain unmatched.";
+
+        await LoadAsync(statement.LegalEntityId);
+        _selectedStatement = _bankStatements.FirstOrDefault(x => x.Id == statement.Id);
+    }
+
+    private async Task CloseBankStatementAsync(BankStatement statement)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<BankStatement>(
+            $"bank-statements/{statement.Id}/close",
+            new { },
+            ifMatch: statement.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Bank statement closed.";
+        await LoadAsync(statement.LegalEntityId);
+        _selectedStatement = _bankStatements.FirstOrDefault(x => x.Id == statement.Id);
+    }
+
+    private async Task BankStatementCreatedAsync()
+    {
+        _success = "Bank statement recorded.";
+
+        if (EntityId is { } entityId)
+        {
+            await LoadAsync(entityId);
+        }
+    }
+}

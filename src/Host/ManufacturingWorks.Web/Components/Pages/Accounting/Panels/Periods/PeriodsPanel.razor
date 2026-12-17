@@ -1,0 +1,339 @@
+@inject ApiClient Api
+@inject SessionStore Session
+@inject IJSRuntime JS
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+        <h2 id="periods">Period list</h2>
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_periods.Count</span>
+            @if (_periods.Count > 0)
+            {
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportAsync" disabled="@_exporting">
+                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <span>@(_exporting ? "Exporting…" : "Export CSV")</span>
+                </button>
+            }
+            @if (_canJournalPost)
+            {
+                <CreatePanelLink PanelId="create-period" Label="Open period" />
+            }
+        </div>
+    </div>
+
+    @if (_periods.Count > 0)
+    {
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+            <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                <input class="pl-8" type="search" placeholder="Filter by period or status" @bind="_filter" @bind:event="oninput" aria-label="Filter fiscal periods" />
+            </div>
+            <StatusChips Groups="PeriodStatusGroups" Value="@_statusFilter" ValueChanged="StatusFilterChanged" Total="_periods.Count" AriaLabel="Filter fiscal periods by status" />
+        </div>
+    }
+
+    @if (_periods.Count == 0)
+    {
+        <EmptyState Icon="Lucide.Calendar"
+                    Title="No fiscal periods"
+                    Description="Open a fiscal period before journals can be posted for the legal entity." />
+    }
+    else if (FilteredPeriods.Count == 0)
+    {
+        <p class="m-0 py-4 text-sm text-muted">No fiscal period matches the current filter.</p>
+    }
+    else
+    {
+        <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                <caption class="sr-only">Fiscal period list</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Period</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Closed by</th>
+                        <th scope="col">Closed at</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var period in FilteredPeriods)
+                    {
+                        <tr @key="period.Id">
+                            <td class="font-mono text-xs">@period.PeriodMonth</td>
+                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(period.Status)">@Display.Label(period.Status)</span></td>
+                            <td class="font-mono text-xs">@ShortId(period.ClosedBy)</td>
+                            <td>@AccountingInputs.Timestamp(period.ClosedAt)</td>
+                            <td @onclick:stopPropagation>
+                                <div class="flex flex-wrap gap-1.5">
+                                    @if (_canJournalPost && period.Status == "open")
+                                    {
+                                        <ConfirmAction Label="Close" Variant="secondary"
+                                                       Prompt="@($"Close fiscal period {period.PeriodMonth}? Posting into {period.PeriodMonth} will be blocked; draft journals must be posted first.")"
+                                                       ConfirmLabel="Close period"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => TogglePeriodAsync(period))" />
+                                    }
+                                    else if (_canJournalPost && period.Status == "closed")
+                                    {
+                                        <ConfirmAction Label="Reopen" Variant="primary"
+                                                       Prompt="@($"Reopen fiscal period {period.PeriodMonth}? New postings can enter {period.PeriodMonth} again.")"
+                                                       ConfirmLabel="Reopen period"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => TogglePeriodAsync(period))" />
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="grid gap-2 md:hidden">
+            @foreach (var period in FilteredPeriods)
+            {
+                <article @key="period.Id" class="rounded-control border border-line bg-surface p-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <p class="m-0 font-mono text-base font-semibold text-ink">@period.PeriodMonth</p>
+                        <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(period.Status)">@Display.Label(period.Status)</span>
+                    </div>
+                    <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                        <div><dt class="m-0 text-muted">Closed by</dt><dd class="m-0 mt-0.5 font-mono text-ink">@ShortId(period.ClosedBy)</dd></div>
+                        <div><dt class="m-0 text-muted">Closed at</dt><dd class="m-0 mt-0.5 text-ink">@AccountingInputs.Timestamp(period.ClosedAt)</dd></div>
+                    </dl>
+                    @if (_canJournalPost)
+                    {
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            @if (period.Status == "open")
+                            {
+                                <ConfirmAction Label="Close" Variant="secondary"
+                                               Prompt="@($"Close fiscal period {period.PeriodMonth}? Posting into {period.PeriodMonth} will be blocked; draft journals must be posted first.")"
+                                               ConfirmLabel="Close period"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => TogglePeriodAsync(period))" />
+                            }
+                            else if (period.Status == "closed")
+                            {
+                                <ConfirmAction Label="Reopen" Variant="primary"
+                                               Prompt="@($"Reopen fiscal period {period.PeriodMonth}? New postings can enter {period.PeriodMonth} again.")"
+                                               ConfirmLabel="Reopen period"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => TogglePeriodAsync(period))" />
+                            }
+                        </div>
+                    }
+                </article>
+            }
+        </div>
+    }
+
+    @if (_canJournalPost)
+    {
+        <CreatePanel Id="create-period" Label="Open a fiscal period" Description="Open the month that receives postings for this legal entity." Icon="Lucide.Calendar" Compact="true">
+            <ProblemAlert Problem="@_formProblem" />
+            <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreatePeriodAsync" @onsubmit:preventDefault novalidate>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="period-month">Period month <span class="text-danger-text">*</span></label>
+                    <input id="period-month" @bind="_newPeriodMonth" placeholder="2026-01" pattern="[0-9]{4}-(0[1-9]|1[0-2])" required aria-describedby="period-month-hint" aria-invalid="@AccountingInputs.Invalid(_formProblem, "periodMonth")" />
+                    <p id="period-month-hint" class="m-0 mt-1 text-xs text-muted">Format yyyy-MM. Opening a new period closes the current open period.</p>
+                </div>
+                <div class="min-w-0 col-span-full flex flex-wrap items-center gap-2">
+                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                        @(_busy ? "Working…" : "Open period")
+                    </button>
+                </div>
+            </form>
+        </CreatePanel>
+    }
+</section>
+
+@code {
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public bool Active { get; set; }
+
+    private List<FiscalPeriod> _periods = [];
+    private bool _busy;
+    private bool _exporting;
+    private string _filter = "";
+    private string? _statusFilter;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private ApiProblem? _formProblem;
+    private string? _success;
+
+    private string _newPeriodMonth = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM");
+
+    private Guid? _loadedEntityId;
+    private int _loadVersion;
+
+    private bool _canJournalPost => Session.HasPermission("accounting.journal.post");
+
+    private IReadOnlyList<(string Status, int Count)> PeriodStatusGroups =>
+        _periods
+            .GroupBy(period => period.Status, StringComparer.Ordinal)
+            .Select(group => (Status: group.Key, Count: group.Count()))
+            .OrderBy(item => Display.StatusRank(item.Status))
+            .ThenBy(item => Display.Label(item.Status), StringComparer.Ordinal)
+            .ToList();
+
+    private IReadOnlyList<FiscalPeriod> FilteredPeriods
+    {
+        get
+        {
+            var token = _filter.Trim();
+
+            return _periods
+                .Where(period => _statusFilter is null || period.Status == _statusFilter)
+                .Where(period => token.Length == 0
+                    || period.PeriodMonth.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || Display.Label(period.Status).Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || ShortId(period.ClosedBy).Contains(token, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EntityId is not { } entityId || _loadedEntityId == entityId)
+        {
+            return;
+        }
+
+        _loadedEntityId = entityId;
+        _actionProblem = null;
+        _formProblem = null;
+        _success = null;
+        _filter = "";
+        _statusFilter = null;
+        await LoadAsync(entityId);
+    }
+
+    private async Task LoadAsync(Guid entityId)
+    {
+        var version = ++_loadVersion;
+        _pageProblem = null;
+
+        var periods = await Api.GetAllAsync<FiscalPeriod>($"fiscal-periods?legalEntityId={entityId}");
+
+        if (version != _loadVersion)
+        {
+            return;
+        }
+
+        if (!periods.Ok || periods.Value is null)
+        {
+            _pageProblem = periods.Problem;
+            return;
+        }
+
+        _periods = periods.Value.OrderByDescending(x => x.PeriodMonth, StringComparer.Ordinal).ToList();
+    }
+
+    private async Task CreatePeriodAsync()
+    {
+        _formProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        if (_newPeriodMonth.Length != 7 || _newPeriodMonth[4] != '-')
+        {
+            _formProblem = AccountingInputs.Missing("periodMonth", "Enter the period month as yyyy-MM.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<FiscalPeriod>(
+            "fiscal-periods",
+            new { legalEntityId = entityId, periodMonth = _newPeriodMonth },
+            idempotencyKey: AccountingInputs.NewKey("fiscal_period_open"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _formProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Fiscal period {result.Value.PeriodMonth} opened.";
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-period");
+        await LoadAsync(entityId);
+    }
+
+    private async Task StatusFilterChanged(string? status)
+    {
+        _statusFilter = status;
+        await Task.CompletedTask;
+    }
+
+    private async Task ExportAsync()
+    {
+        if (_exporting)
+        {
+            return;
+        }
+
+        _exporting = true;
+        try
+        {
+            var headers = new[] { "Period", "Status", "Closed by", "Closed at" };
+            var rows = FilteredPeriods
+                .Select(period => (IReadOnlyList<string>)new[]
+                {
+                    period.PeriodMonth,
+                    Display.Label(period.Status),
+                    period.ClosedBy?.ToString() ?? "",
+                    period.ClosedAt?.ToString("O") ?? "",
+                })
+                .ToList();
+            await CsvExport.DownloadAsync(JS, "fiscal-periods", headers, rows);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    private async Task TogglePeriodAsync(FiscalPeriod period)
+    {
+        _actionProblem = null;
+        _success = null;
+
+        var action = period.Status == "open" ? "close" : "reopen";
+        _busy = true;
+
+        var result = await Api.PostAsync<FiscalPeriod>(
+            $"fiscal-periods/{period.Id}/{action}",
+            idempotencyKey: AccountingInputs.NewKey($"fiscal_period_{action}"),
+            ifMatch: period.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Fiscal period {result.Value.PeriodMonth} {result.Value.Status}.";
+        await LoadAsync(period.LegalEntityId);
+    }
+
+    private static string ShortId(Guid? id) => AccountingInputs.ShortId(id);
+}

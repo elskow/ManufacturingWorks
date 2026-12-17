@@ -1,0 +1,448 @@
+@inject ApiClient Api
+@inject SessionStore Session
+@inject IJSRuntime JS
+@using System.Globalization
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+        <h2 id="supplier-payments">Supplier payment list</h2>
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@FilteredPayments.Count</span>
+            @if (_supplierPayments.Count > 0)
+            {
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportPaymentsAsync" disabled="@_exporting">
+                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <span>@(_exporting ? "Exporting…" : "Export CSV")</span>
+                </button>
+            }
+            @if (_canSubledgerManage)
+            {
+                <CreatePanelLink PanelId="create-supplier-payment" Label="New payment" />
+            }
+        </div>
+    </div>
+
+    @if (_supplierPayments.Count > 0)
+    {
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+            <label class="sr-only" for="supplier-payment-search">Filter supplier payments</label>
+            <input id="supplier-payment-search" type="search" placeholder="Filter by number, supplier, or bank" @bind="_filter" @bind:event="oninput" class="min-w-[16rem] max-sm:min-w-0 max-sm:flex-1" />
+            <StatusChips Groups="PaymentStatusGroups" Value="@_statusFilter" ValueChanged="StatusFilterChanged" Total="_supplierPayments.Count" AriaLabel="Filter supplier payments by status" />
+        </div>
+    }
+
+    @if (_supplierPayments.Count == 0)
+    {
+        <EmptyState Icon="Lucide.CreditCard"
+                    Title="No supplier payments"
+                    Description="Record a payment when a supplier invoice is ready to settle. Payments allocate cash to open invoices.">
+            <Actions>
+                @if (_canSubledgerManage)
+                {
+                    <CreatePanelLink PanelId="create-supplier-payment" Label="New payment" />
+                }
+            </Actions>
+        </EmptyState>
+    }
+    else if (FilteredPayments.Count == 0)
+    {
+        <p class="m-0 py-4 text-sm text-muted">No supplier payment matches the current filter.</p>
+    }
+    else
+    {
+        <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                <caption class="sr-only">Supplier payments</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Number</th>
+                        <th scope="col">Supplier</th>
+                        <th scope="col">Payment date</th>
+                        <th scope="col" class="text-right tabular-nums">Amount</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var payment in FilteredPayments)
+                    {
+                        <tr @key="payment.Id" class="cursor-pointer" data-row-click @onclick="() => OpenPayment(payment)">
+                            <td class="font-mono text-xs font-semibold">@payment.DocumentNumber</td>
+                            <td>@PartnerLabel(payment.SupplierId)</td>
+                            <td>@payment.PaymentDate.ToString("yyyy-MM-dd")</td>
+                            <td class="text-right font-semibold tabular-nums">@Display.Money(payment.PaidAmount)</td>
+                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(payment.Status)">@Display.Label(payment.Status)</span></td>
+                            <td @onclick:stopPropagation>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenPayment(payment)">Details</button>
+                                    @if (payment.Status == "draft" && _canLedgerPost)
+                                    {
+                                        <ConfirmAction Label="Post" Variant="primary"
+                                                       Prompt="@($"Post supplier payment {payment.DocumentNumber} · {Display.Money(payment.PaidAmount)}? This posts the payment and applies its invoice allocations.")"
+                                                       ConfirmLabel="Post payment"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => PostSupplierPaymentAsync(payment))" />
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="grid gap-2 md:hidden">
+            @foreach (var payment in FilteredPayments)
+            {
+                <article @key="payment.Id" class="rounded-control border border-line bg-surface p-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="m-0 font-mono text-xs font-semibold text-ink">@payment.DocumentNumber</p>
+                            <p class="m-0 mt-0.5 text-sm font-semibold text-ink">@PartnerLabel(payment.SupplierId)</p>
+                        </div>
+                        <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(payment.Status)">@Display.Label(payment.Status)</span>
+                    </div>
+                    <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                        <div><dt class="m-0 text-muted">Payment date</dt><dd class="m-0 mt-0.5 text-ink">@payment.PaymentDate.ToString("yyyy-MM-dd")</dd></div>
+                        <div><dt class="m-0 text-muted">Amount</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(payment.PaidAmount)</dd></div>
+                    </dl>
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenPayment(payment)">Details</button>
+                        @if (payment.Status == "draft" && _canLedgerPost)
+                        {
+                            <ConfirmAction Label="Post" Variant="primary"
+                                           Prompt="@($"Post supplier payment {payment.DocumentNumber} · {Display.Money(payment.PaidAmount)}? This posts the payment and applies its invoice allocations.")"
+                                           ConfirmLabel="Post payment"
+                                           Disabled="@_busy"
+                                           OnConfirm="@(() => PostSupplierPaymentAsync(payment))" />
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+    }
+
+    @if (_selectedPayment is { } selectedPayment)
+    {
+        <DetailPanel Eyebrow="Supplier payment" Title="@selectedPayment.DocumentNumber" Status="@selectedPayment.Status" OnClose="ClosePayment">
+            <Facts>
+                <div><dt>Supplier</dt><dd>@PartnerLabel(selectedPayment.SupplierId)</dd></div>
+                <div><dt>Payment date</dt><dd>@selectedPayment.PaymentDate.ToString("yyyy-MM-dd")</dd></div>
+                <div><dt>Bank account</dt><dd class="text-xs">@AccountingInputs.AccountLabel(_accounts, selectedPayment.BankAccountCode)</dd></div>
+                <div><dt>Paid amount</dt><dd class="tabular-nums">@Display.Money(selectedPayment.PaidAmount)</dd></div>
+                @if (selectedPayment.PostedAt is { } postedAt)
+                {
+                    <div><dt>Posted at</dt><dd>@Display.Timestamp(postedAt)</dd></div>
+                }
+                <div>
+                    <dt>Journal entry</dt>
+                    <dd>
+                        @if (selectedPayment.JournalEntryId is { } journalId)
+                        {
+                            <a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/journals?entity={selectedPayment.LegalEntityId}&journal={journalId}")">Open journal</a>
+                        }
+                        else
+                        {
+                            <span class="text-muted">Not posted</span>
+                        }
+                    </dd>
+                </div>
+            </Facts>
+            <ChildContent>
+                <p class="m-0 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Invoice allocations</p>
+                @if (selectedPayment.Allocations.Count == 0)
+                {
+                    <p class="m-0 text-xs text-muted">No invoice allocations were recorded for this payment.</p>
+                }
+                else
+                {
+                    <div class="divide-y divide-line rounded-control border border-line">
+                        @foreach (var allocation in selectedPayment.Allocations)
+                        {
+                            <div class="flex flex-wrap items-start justify-between gap-3 px-3 py-2.5">
+                                <div class="min-w-0">
+                                    <a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/supplier-invoices?entity={selectedPayment.LegalEntityId}&document={allocation.SupplierInvoiceId}")">@InvoiceNumber(allocation.SupplierInvoiceId)</a>
+                                    <p class="m-0 mt-0.5 text-xs text-muted">Invoice outstanding now · @InvoiceOutstanding(allocation.SupplierInvoiceId)</p>
+                                </div>
+                                <p class="m-0 shrink-0 text-xs font-semibold tabular-nums text-ink">@Display.Money(allocation.Amount)</p>
+                            </div>
+                        }
+                    </div>
+                }
+            </ChildContent>
+        </DetailPanel>
+    }
+
+    @if (_canSubledgerManage)
+    {
+        <SupplierPaymentCreate EntityId="EntityId" Currency="@Currency" Partners="_partners" SupplierInvoices="_supplierInvoices" Accounts="_accounts" OnCreated="SupplierPaymentCreatedAsync" />
+    }
+</section>
+
+@code {
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public string Currency { get; set; } = "";
+
+    [Parameter] public bool Active { get; set; }
+
+    [Parameter] public Guid? PreselectDocument { get; set; }
+
+    private List<SupplierPayment> _supplierPayments = [];
+    private List<SupplierInvoice> _supplierInvoices = [];
+    private List<BusinessPartner> _partners = [];
+    private List<Account> _accounts = [];
+    private SupplierPayment? _selectedPayment;
+    private string _filter = "";
+    private string? _statusFilter;
+    private bool _busy;
+    private bool _exporting;
+    private bool _preselectApplied;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
+
+    private Guid? _loadedEntityId;
+    private int _loadVersion;
+    private bool _wasActive;
+
+    private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
+    private bool _canLedgerPost => Session.HasPermission("accounting.ledger.post");
+
+    private IReadOnlyList<(string Status, int Count)> PaymentStatusGroups =>
+        _supplierPayments
+            .GroupBy(payment => payment.Status, StringComparer.Ordinal)
+            .Select(group => (Status: group.Key, Count: group.Count()))
+            .OrderBy(item => Display.StatusRank(item.Status))
+            .ThenBy(item => Display.Label(item.Status), StringComparer.Ordinal)
+            .ToList();
+
+    private IReadOnlyList<SupplierPayment> FilteredPayments
+    {
+        get
+        {
+            var token = _filter.Trim();
+
+            return _supplierPayments
+                .Where(payment => _statusFilter is null || payment.Status == _statusFilter)
+                .Where(payment => token.Length == 0
+                    || payment.DocumentNumber.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || payment.BankAccountCode.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || PartnerLabel(payment.SupplierId).Contains(token, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        var entityChanged = _loadedEntityId != entityId;
+
+        if (!entityChanged && !(Active && !_wasActive))
+        {
+            _wasActive = Active;
+            return;
+        }
+
+        _wasActive = Active;
+
+        if (entityChanged)
+        {
+            _loadedEntityId = entityId;
+            _actionProblem = null;
+            _success = null;
+            _supplierPayments = [];
+            _supplierInvoices = [];
+            _selectedPayment = null;
+            _statusFilter = null;
+            _filter = "";
+            _preselectApplied = false;
+        }
+
+        await LoadAsync(entityId);
+    }
+
+    private async Task LoadAsync(Guid entityId)
+    {
+        var version = ++_loadVersion;
+        _pageProblem = null;
+
+        var payments = await Api.GetAllAsync<SupplierPayment>($"supplier-payments?legalEntityId={entityId}");
+
+        if (version != _loadVersion)
+        {
+            return;
+        }
+
+        if (!payments.Ok || payments.Value is null)
+        {
+            _pageProblem = payments.Problem;
+            return;
+        }
+
+        _supplierPayments = payments.Value
+            .OrderByDescending(x => x.PaymentDate)
+            .ThenByDescending(x => x.DocumentNumber, StringComparer.Ordinal)
+            .ToList();
+
+        if (_partners.Count == 0)
+        {
+            var partners = await Api.GetAllAsync<BusinessPartner>("business-partners");
+
+            if (version != _loadVersion)
+            {
+                return;
+            }
+
+            if (!partners.Ok || partners.Value is null)
+            {
+                _actionProblem = partners.Problem;
+                return;
+            }
+
+            _partners = partners.Value;
+        }
+
+        var invoices = await Api.GetAllAsync<SupplierInvoice>($"supplier-invoices?legalEntityId={entityId}");
+
+        if (version != _loadVersion)
+        {
+            return;
+        }
+
+        if (!invoices.Ok || invoices.Value is null)
+        {
+            _actionProblem = invoices.Problem;
+            return;
+        }
+
+        _supplierInvoices = invoices.Value
+            .OrderByDescending(x => x.InvoiceDate)
+            .ThenByDescending(x => x.DocumentNumber, StringComparer.Ordinal)
+            .ToList();
+
+        if (_canSubledgerManage)
+        {
+            var accounts = await Api.GetAllAsync<Account>($"accounts?legalEntityId={entityId}");
+
+            if (version != _loadVersion)
+            {
+                return;
+            }
+
+            if (!accounts.Ok || accounts.Value is null)
+            {
+                _actionProblem = accounts.Problem;
+                return;
+            }
+
+            _accounts = accounts.Value;
+        }
+
+        ApplyPreselect();
+    }
+
+    private void ApplyPreselect()
+    {
+        if (_preselectApplied || PreselectDocument is not { } preselect)
+        {
+            return;
+        }
+
+        _preselectApplied = true;
+        _selectedPayment = _supplierPayments.FirstOrDefault(payment => payment.Id == preselect);
+    }
+
+    private async Task ExportPaymentsAsync()
+    {
+        if (_exporting)
+        {
+            return;
+        }
+
+        _exporting = true;
+        try
+        {
+            var headers = new[] { "Number", "Supplier", "Payment date", "Bank account", "Currency", "Status", "Paid amount" };
+            var rows = FilteredPayments
+                .Select(payment => (IReadOnlyList<string>)new[]
+                {
+                    payment.DocumentNumber,
+                    PartnerLabel(payment.SupplierId),
+                    payment.PaymentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    AccountingInputs.AccountLabel(_accounts, payment.BankAccountCode),
+                    payment.Currency,
+                    Display.Label(payment.Status),
+                    Display.Money(payment.PaidAmount),
+                })
+                .ToList();
+            await CsvExport.DownloadAsync(JS, "supplier-payments", headers, rows);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    private async Task StatusFilterChanged(string? status)
+    {
+        _statusFilter = status;
+        await Task.CompletedTask;
+    }
+
+    private string PartnerLabel(Guid partnerId) => AccountingInputs.PartnerLabel(_partners, partnerId);
+
+    private string InvoiceNumber(Guid invoiceId) =>
+        _supplierInvoices.FirstOrDefault(invoice => invoice.Id == invoiceId)?.DocumentNumber ?? AccountingInputs.ShortId(invoiceId);
+
+    private string InvoiceOutstanding(Guid invoiceId) =>
+        _supplierInvoices.FirstOrDefault(invoice => invoice.Id == invoiceId) is { } invoice
+            ? Display.Money(invoice.OutstandingAmount)
+            : "—";
+
+    private void OpenPayment(SupplierPayment payment) => _selectedPayment = payment;
+
+    private void ClosePayment() => _selectedPayment = null;
+
+    private async Task PostSupplierPaymentAsync(SupplierPayment payment)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<SupplierPayment>(
+            $"supplier-payments/{payment.Id}/post",
+            idempotencyKey: AccountingInputs.NewKey("supplier_payment_post"),
+            ifMatch: payment.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Supplier payment {result.Value.DocumentNumber} posted.";
+        await LoadAsync(payment.LegalEntityId);
+    }
+
+    private async Task SupplierPaymentCreatedAsync(SupplierPayment payment)
+    {
+        _success = $"Supplier payment {payment.DocumentNumber} recorded as a draft.";
+        await LoadAsync(payment.LegalEntityId);
+        _selectedPayment = _supplierPayments.FirstOrDefault(x => x.Id == payment.Id);
+    }
+}

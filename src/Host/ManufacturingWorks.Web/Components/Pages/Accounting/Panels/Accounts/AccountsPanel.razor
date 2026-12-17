@@ -1,0 +1,376 @@
+@inject ApiClient Api
+@inject SessionStore Session
+@inject IJSRuntime JS
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+        <h2 id="accounts">Account list</h2>
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_accounts.Count</span>
+            @if (_accounts.Count > 0)
+            {
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportAsync" disabled="@_exporting">
+                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <span>@(_exporting ? "Exporting…" : "Export CSV")</span>
+                </button>
+            }
+            @if (_canAccountManage)
+            {
+                <CreatePanelLink PanelId="create-account" Label="New account" />
+            }
+        </div>
+    </div>
+
+    @if (_accounts.Count > 0)
+    {
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+            <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                <input class="pl-8" type="search" placeholder="Filter by code, name, or role" @bind="_filter" @bind:event="oninput" aria-label="Filter chart of accounts" />
+            </div>
+            <span class="text-muted text-xs">@FilteredAccounts.Count of @_accounts.Count</span>
+        </div>
+    }
+
+    @if (_accounts.Count == 0)
+    {
+        <EmptyState Icon="Lucide.List"
+                    Title="No chart of accounts"
+                    Description="Create accounts and control roles before posting any financial transaction." />
+    }
+    else if (FilteredAccounts.Count == 0)
+    {
+        <p class="m-0 py-4 text-sm text-muted">No account matches the current filter.</p>
+    }
+    else
+    {
+        <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                <caption class="sr-only">Chart of accounts</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Code</th>
+                        <th scope="col">Name</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Normal balance</th>
+                        <th scope="col">Control role</th>
+                        <th scope="col">Active</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var account in FilteredAccounts)
+                    {
+                        <tr @key="account.Id">
+                            <td class="font-mono text-xs">@account.Code</td>
+                            <td>@account.Name</td>
+                            <td>@Display.Label(account.Type)</td>
+                            <td>@Display.Label(account.NormalBalance)</td>
+                            <td>@AccountingInputs.RoleLabel(account.ControlRole)</td>
+                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(account.Active ? "active" : "inactive")">@(account.Active ? "Active" : "Inactive")</span></td>
+                            <td @onclick:stopPropagation>
+                                <div class="flex flex-wrap gap-1.5">
+                                    @if (_canAccountManage)
+                                    {
+                                        @if (account.Active)
+                                        {
+                                            <ConfirmAction Label="Deactivate"
+                                                           Prompt="@($"Deactivate account {account.Code} · {account.Name}? Existing journal lines stay; new postings cannot use it.")"
+                                                           ConfirmLabel="Deactivate account"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => ToggleAccountAsync(account))" />
+                                        }
+                                        else
+                                        {
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => ToggleAccountAsync(account)" disabled="@_busy">Activate</button>
+                                        }
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="grid gap-2 md:hidden">
+            @foreach (var account in FilteredAccounts)
+            {
+                <article @key="account.Id" class="rounded-control border border-line bg-surface p-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="m-0 font-mono text-xs font-semibold text-ink">@account.Code</p>
+                            <p class="m-0 mt-0.5 text-sm font-semibold text-ink">@account.Name</p>
+                        </div>
+                        <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(account.Active ? "active" : "inactive")">@(account.Active ? "Active" : "Inactive")</span>
+                    </div>
+                    <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                        <div><dt class="m-0 text-muted">Type</dt><dd class="m-0 mt-0.5 text-ink">@Display.Label(account.Type)</dd></div>
+                        <div><dt class="m-0 text-muted">Normal balance</dt><dd class="m-0 mt-0.5 text-ink">@Display.Label(account.NormalBalance)</dd></div>
+                        <div class="col-span-2"><dt class="m-0 text-muted">Control role</dt><dd class="m-0 mt-0.5 text-ink">@AccountingInputs.RoleLabel(account.ControlRole)</dd></div>
+                    </dl>
+                    @if (_canAccountManage)
+                    {
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            @if (account.Active)
+                            {
+                                <ConfirmAction Label="Deactivate"
+                                               Prompt="@($"Deactivate account {account.Code} · {account.Name}? Existing journal lines stay; new postings cannot use it.")"
+                                               ConfirmLabel="Deactivate account"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => ToggleAccountAsync(account))" />
+                            }
+                            else
+                            {
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => ToggleAccountAsync(account)" disabled="@_busy">Activate</button>
+                            }
+                        </div>
+                    }
+                </article>
+            }
+        </div>
+    }
+
+    @if (_canAccountManage)
+    {
+        <CreatePanel Id="create-account" Label="Create an account" Description="Add a chart-of-accounts account with its type and control role." Icon="Lucide.Plus" Compact="true">
+            <ProblemAlert Problem="@_formProblem" />
+            <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateAccountAsync" @onsubmit:preventDefault novalidate>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-code">Code <span class="text-danger-text">*</span></label>
+                    <input id="account-code" @bind="_newAccountCode" maxlength="32" required aria-invalid="@AccountingInputs.Invalid(_formProblem, "code")" />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-name">Name <span class="text-danger-text">*</span></label>
+                    <input id="account-name" @bind="_newAccountName" maxlength="128" required aria-invalid="@AccountingInputs.Invalid(_formProblem, "name")" />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-type">Type <span class="text-danger-text">*</span></label>
+                    <select id="account-type" @bind="_newAccountType" required aria-invalid="@AccountingInputs.Invalid(_formProblem, "type")">
+                        <option value="asset">Asset</option>
+                        <option value="liability">Liability</option>
+                        <option value="equity">Equity</option>
+                        <option value="revenue">Revenue</option>
+                        <option value="expense">Expense</option>
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-balance">Normal balance</label>
+                    <input id="account-balance" value="@NormalBalance" readonly aria-describedby="account-balance-hint" />
+                    <p id="account-balance-hint" class="m-0 mt-1 text-xs text-muted">Asset and expense accounts are debit; liability, equity, and revenue accounts are credit.</p>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="account-control">Control role</label>
+                    <select id="account-control" @bind="_newAccountControlRole" aria-invalid="@AccountingInputs.Invalid(_formProblem, "controlRole")">
+                        <option value="">No control role</option>
+                        <option value="inventory">Inventory</option>
+                        <option value="wip">Work in progress</option>
+                        <option value="production_variance">Production variance</option>
+                        <option value="ap">Accounts payable</option>
+                        <option value="ar">Accounts receivable</option>
+                        <option value="tax">Tax</option>
+                        <option value="tax_input">Tax input</option>
+                        <option value="tax_output">Tax output</option>
+                        <option value="revenue">Revenue</option>
+                        <option value="expense">Expense</option>
+                        <option value="gr_ir">Goods received / invoice received</option>
+                        <option value="bank">Bank</option>
+                    </select>
+                </div>
+                <div class="min-w-0 col-span-full flex flex-wrap items-center gap-2">
+                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                        @(_busy ? "Working…" : "Create account")
+                    </button>
+                </div>
+            </form>
+        </CreatePanel>
+    }
+</section>
+
+@code {
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public bool Active { get; set; }
+
+    private List<Account> _accounts = [];
+    private bool _busy;
+    private bool _exporting;
+    private string _filter = "";
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private ApiProblem? _formProblem;
+    private string? _success;
+
+    private string _newAccountCode = "";
+    private string _newAccountName = "";
+    private string _newAccountType = "asset";
+    private string _newAccountControlRole = "";
+
+    private Guid? _loadedEntityId;
+    private int _loadVersion;
+
+    private bool _canAccountManage => Session.HasPermission("accounting.account.manage");
+
+    private string NormalBalance => AccountingInputs.NormalBalanceFor(_newAccountType);
+
+    private IReadOnlyList<Account> FilteredAccounts
+    {
+        get
+        {
+            var token = _filter.Trim();
+
+            if (token.Length == 0)
+            {
+                return _accounts;
+            }
+
+            return _accounts
+                .Where(account => account.Code.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || account.Name.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || Display.Label(account.Type).Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || Display.Label(account.NormalBalance).Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || AccountingInputs.RoleLabel(account.ControlRole).Contains(token, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EntityId is not { } entityId || _loadedEntityId == entityId)
+        {
+            return;
+        }
+
+        _loadedEntityId = entityId;
+        _actionProblem = null;
+        _formProblem = null;
+        _success = null;
+        _filter = "";
+        await LoadAsync(entityId);
+    }
+
+    private async Task LoadAsync(Guid entityId)
+    {
+        var version = ++_loadVersion;
+        _pageProblem = null;
+
+        var accounts = await Api.GetAllAsync<Account>($"accounts?legalEntityId={entityId}");
+
+        if (version != _loadVersion)
+        {
+            return;
+        }
+
+        if (!accounts.Ok || accounts.Value is null)
+        {
+            _pageProblem = accounts.Problem;
+            return;
+        }
+
+        _accounts = accounts.Value.OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+    }
+
+    private async Task CreateAccountAsync()
+    {
+        _formProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<Account>(
+            "accounts",
+            new
+            {
+                code = _newAccountCode.Trim(),
+                name = _newAccountName.Trim(),
+                legalEntityId = entityId,
+                type = _newAccountType,
+                normalBalance = NormalBalance,
+                controlRole = AccountingInputs.NullIfEmpty(_newAccountControlRole),
+            },
+            idempotencyKey: AccountingInputs.NewKey("account"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _formProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Account {result.Value.Code} created.";
+        _newAccountCode = "";
+        _newAccountName = "";
+        _newAccountType = "asset";
+        _newAccountControlRole = "";
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-account");
+        await LoadAsync(entityId);
+    }
+
+    private async Task ExportAsync()
+    {
+        if (_exporting)
+        {
+            return;
+        }
+
+        _exporting = true;
+        try
+        {
+            var headers = new[] { "Code", "Name", "Type", "Normal balance", "Control role", "Status" };
+            var rows = FilteredAccounts
+                .Select(account => (IReadOnlyList<string>)new[]
+                {
+                    account.Code,
+                    account.Name,
+                    Display.Label(account.Type),
+                    Display.Label(account.NormalBalance),
+                    account.ControlRole is { Length: > 0 } role ? AccountingInputs.RoleLabel(role) : "",
+                    account.Active ? "Active" : "Inactive",
+                })
+                .ToList();
+            await CsvExport.DownloadAsync(JS, "chart-of-accounts", headers, rows);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    private async Task ToggleAccountAsync(Account account)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PatchAsync<Account>(
+            $"accounts/{account.Id}",
+            new { active = !account.Active },
+            account.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Account {result.Value.Code} {(result.Value.Active ? "activated" : "deactivated")}.";
+        await LoadAsync(account.LegalEntityId);
+    }
+}

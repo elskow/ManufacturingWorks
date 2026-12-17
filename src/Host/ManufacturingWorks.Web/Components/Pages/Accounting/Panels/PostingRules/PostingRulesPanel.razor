@@ -1,0 +1,544 @@
+@inject ApiClient Api
+@inject SessionStore Session
+@inject IJSRuntime JS
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+        <h2 id="posting-rules">Rule list</h2>
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_postingRules.Count</span>
+            @if (_postingRules.Count > 0)
+            {
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportAsync" disabled="@_exporting">
+                    <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <span>@(_exporting ? "Exporting…" : "Export CSV")</span>
+                </button>
+            }
+            @if (_canAccountManage)
+            {
+                <CreatePanelLink PanelId="create-posting-rule" Label="New rule" />
+            }
+        </div>
+    </div>
+
+    @if (_postingRules.Count > 0)
+    {
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+            <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                <input class="pl-8" type="search" placeholder="Filter by event, module, or account" @bind="_filter" @bind:event="oninput" aria-label="Filter posting rules" />
+            </div>
+            <span class="text-muted text-xs">@FilteredRules.Count of @_postingRules.Count</span>
+        </div>
+    }
+
+    @if (_postingRules.Count == 0)
+    {
+        <EmptyState Icon="Lucide.Settings"
+                    Title="No posting rules"
+                    Description="Define how operational events map to debit and credit accounts." />
+    }
+    else if (FilteredRules.Count == 0)
+    {
+        <p class="m-0 py-4 text-sm text-muted">No posting rule matches the current filter.</p>
+    }
+    else
+    {
+        <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                <caption class="sr-only">Posting rules by source event</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Event</th>
+                        <th scope="col">Debit account</th>
+                        <th scope="col">Credit account</th>
+                        <th scope="col">Control account</th>
+                        <th scope="col">Effective from</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var rule in FilteredRules)
+                    {
+                        <tr @key="rule.Id">
+                            <td class="max-w-[16rem]">
+                                <p class="m-0 text-sm font-semibold text-ink">@EventLabel(rule.SourceEventType)</p>
+                                <p class="m-0 mt-0.5 text-xs text-muted">@EventModule(rule.SourceEventType)</p>
+                            </td>
+                            <td>@AccountLabel(rule.DebitAccountCode)</td>
+                            <td>@AccountLabel(rule.CreditAccountCode)</td>
+                            <td>@(rule.ControlAccountCode is { Length: > 0 } control ? AccountLabel(control) : "—")</td>
+                            <td>@AccountingInputs.Timestamp(rule.EffectiveFrom)</td>
+                            <td @onclick:stopPropagation>
+                                @if (_canAccountManage)
+                                {
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectRuleVersionAsync(rule)" disabled="@_busy">
+                                        New version
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="grid gap-2 md:hidden">
+            @foreach (var rule in FilteredRules)
+            {
+                <article @key="rule.Id" class="rounded-control border border-line bg-surface p-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="m-0 text-sm font-semibold text-ink">@EventLabel(rule.SourceEventType)</p>
+                            <p class="m-0 mt-0.5 text-xs text-muted">@EventModule(rule.SourceEventType)</p>
+                        </div>
+                    </div>
+                    <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                        <div><dt class="m-0 text-muted">Debit</dt><dd class="m-0 mt-0.5 text-ink">@AccountLabel(rule.DebitAccountCode)</dd></div>
+                        <div><dt class="m-0 text-muted">Credit</dt><dd class="m-0 mt-0.5 text-ink">@AccountLabel(rule.CreditAccountCode)</dd></div>
+                        <div><dt class="m-0 text-muted">Control</dt><dd class="m-0 mt-0.5 text-ink">@(rule.ControlAccountCode is { Length: > 0 } control ? AccountLabel(control) : "—")</dd></div>
+                        <div><dt class="m-0 text-muted">Effective from</dt><dd class="m-0 mt-0.5 text-ink">@AccountingInputs.Timestamp(rule.EffectiveFrom)</dd></div>
+                    </dl>
+                    @if (_canAccountManage)
+                    {
+                        <div class="mt-3">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => SelectRuleVersionAsync(rule)" disabled="@_busy">
+                                New version
+                            </button>
+                        </div>
+                    }
+                </article>
+            }
+        </div>
+    }
+
+    @if (_canAccountManage)
+    {
+        <CreatePanel Id="create-posting-rule-version" Label="Activate a rule version" Description="Publish a new version for this event. The event type stays fixed." Icon="Lucide.Settings" Compact="true">
+            <ProblemAlert Problem="@_ruleProblem" />
+            @if (_selectedRule is { } rule)
+            {
+                var definition = EventDefinition(rule.SourceEventType);
+                <div class="mb-4 rounded-control border border-line bg-field p-3">
+                    <p class="m-0 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Event · locked</p>
+                    <p class="m-0 mt-1 text-sm font-semibold text-ink">@(definition?.Label ?? Display.Label(rule.SourceEventType))</p>
+                    <p class="m-0 mt-0.5 text-xs text-muted">@EventModule(rule.SourceEventType) · current version v@(rule.ActiveVersion)</p>
+                    <p class="m-0 mt-0.5 font-mono text-xs text-muted">@rule.SourceEventType</p>
+                    @if (definition is not null)
+                    {
+                        <p class="m-0 mt-1.5 text-xs text-muted">@definition.Description</p>
+                    }
+                    <p class="m-0 mt-2 text-xs text-muted">Current mapping · Dr @AccountLabel(rule.DebitAccountCode) · Cr @AccountLabel(rule.CreditAccountCode) · Control @(rule.ControlAccountCode is { Length: > 0 } currentControl ? AccountLabel(currentControl) : "—")</p>
+                </div>
+                <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateRuleVersionAsync" @onsubmit:preventDefault novalidate>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="rule-debit">New debit account <span class="text-danger-text">*</span></label>
+                        <select id="rule-debit" @bind="_ruleDebitCode" required aria-invalid="@AccountingInputs.Invalid(_ruleProblem, "debitAccountCode")">
+                            <option value="">Choose an account</option>
+                            @foreach (var account in ActiveAccounts)
+                            {
+                                <option value="@account.Code">@account.Code · @account.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="rule-credit">New credit account <span class="text-danger-text">*</span></label>
+                        <select id="rule-credit" @bind="_ruleCreditCode" required aria-invalid="@AccountingInputs.Invalid(_ruleProblem, "creditAccountCode")">
+                            <option value="">Choose an account</option>
+                            @foreach (var account in ActiveAccounts)
+                            {
+                                <option value="@account.Code">@account.Code · @account.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="rule-control">New control account</label>
+                        <select id="rule-control" @bind="_ruleControlCode" aria-invalid="@AccountingInputs.Invalid(_ruleProblem, "controlAccountCode")">
+                            <option value="">No control account</option>
+                            @foreach (var account in ControlAccounts)
+                            {
+                                <option value="@account.Code">@account.Code · @account.Name (@AccountingInputs.RoleLabel(account.ControlRole))</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="min-w-0 col-span-full">
+                        @if (!HasRuleChanges)
+                        {
+                            <p class="m-0 mb-3 text-xs text-muted">Change at least one account to activate version @(rule.ActiveVersion + 1).</p>
+                        }
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || !HasRuleChanges)">
+                                @(_busy ? "Working…" : $"Activate version {rule.ActiveVersion + 1}")
+                            </button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CloseRuleVersionAsync" disabled="@_busy">Cancel</button>
+                        </div>
+                    </div>
+                </form>
+            }
+        </CreatePanel>
+
+        <CreatePanel Id="create-posting-rule" Label="Create a posting rule" Description="Choose a registered event and map it to accounts for this legal entity." Icon="Lucide.Plus" Compact="true">
+            <ProblemAlert Problem="@_newRuleProblem" />
+            <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreatePostingRuleAsync" @onsubmit:preventDefault novalidate>
+                <div class="min-w-0 col-span-full">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="posting-rule-event">Source event <span class="text-danger-text">*</span></label>
+                    <select id="posting-rule-event" @bind="_newPostingEvent" required aria-invalid="@AccountingInputs.Invalid(_newRuleProblem, "sourceEventType")" aria-describedby="posting-rule-event-hint">
+                        <option value="">Choose a posting event</option>
+                        @foreach (var module in _events.GroupBy(entry => entry.Module).OrderBy(group => group.Key, StringComparer.Ordinal))
+                        {
+                            <optgroup label="@module.Key">
+                                @foreach (var postingEvent in module)
+                                {
+                                    <option value="@postingEvent.EventType">@postingEvent.Label</option>
+                                }
+                            </optgroup>
+                        }
+                    </select>
+                    @if (SelectedNewEvent is { } selectedEvent)
+                    {
+                        <div id="posting-rule-event-hint" class="mt-2 rounded-control border border-line bg-field p-2.5 text-xs text-muted">
+                            <p class="m-0 font-semibold text-ink">@selectedEvent.Label</p>
+                            <p class="m-0 mt-0.5">@selectedEvent.Description</p>
+                            <p class="m-0 mt-1">Triggered by: @selectedEvent.ExampleDocument</p>
+                            <p class="m-0 mt-1 font-mono text-[0.6875rem] text-muted">@selectedEvent.EventType</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <p id="posting-rule-event-hint" class="m-0 mt-1 text-xs text-muted">Choose the business event an operational module emits. Its debit and credit accounts decide where the entry posts.</p>
+                    }
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="posting-rule-debit">Debit account <span class="text-danger-text">*</span></label>
+                    <select id="posting-rule-debit" @bind="_newPostingDebit" required aria-invalid="@AccountingInputs.Invalid(_newRuleProblem, "debitAccountCode")">
+                        <option value="">Choose an account</option>
+                        @foreach (var account in ActiveAccounts)
+                        {
+                            <option value="@account.Code">@account.Code · @account.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="posting-rule-credit">Credit account <span class="text-danger-text">*</span></label>
+                    <select id="posting-rule-credit" @bind="_newPostingCredit" required aria-invalid="@AccountingInputs.Invalid(_newRuleProblem, "creditAccountCode")">
+                        <option value="">Choose an account</option>
+                        @foreach (var account in ActiveAccounts)
+                        {
+                            <option value="@account.Code">@account.Code · @account.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="posting-rule-control">Control account</label>
+                    <select id="posting-rule-control" @bind="_newPostingControl" aria-describedby="posting-rule-control-hint" aria-invalid="@AccountingInputs.Invalid(_newRuleProblem, "controlAccountCode")">
+                        <option value="">No control account</option>
+                        @foreach (var account in ControlAccounts)
+                        {
+                            <option value="@account.Code">@account.Code · @account.Name (@AccountingInputs.RoleLabel(account.ControlRole))</option>
+                        }
+                    </select>
+                    <p id="posting-rule-control-hint" class="m-0 mt-1 text-xs text-muted">Only active accounts with a control role can be selected.</p>
+                </div>
+                <div class="min-w-0 col-span-full">
+                    <p class="m-0 mb-3 text-xs text-muted">Debit and credit receive the entry. The optional control account tracks the subledger balance so it can be reconciled later.</p>
+                </div>
+                <div class="min-w-0 col-span-full flex flex-wrap items-center gap-2">
+                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                        @(_busy ? "Working…" : "Create posting rule")
+                    </button>
+                </div>
+            </form>
+        </CreatePanel>
+    }
+</section>
+
+@code {
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public bool Active { get; set; }
+
+    private List<Account> _accounts = [];
+    private List<PostingRule> _postingRules = [];
+    private List<PostingEvent> _events = [];
+    private PostingRule? _selectedRule;
+    private bool _busy;
+    private bool _exporting;
+    private string _filter = "";
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private ApiProblem? _ruleProblem;
+    private ApiProblem? _newRuleProblem;
+    private string? _success;
+
+    private string _newPostingEvent = "";
+    private string _newPostingDebit = "";
+    private string _newPostingCredit = "";
+    private string _newPostingControl = "";
+
+    private string _ruleDebitCode = "";
+    private string _ruleCreditCode = "";
+    private string _ruleControlCode = "";
+
+    private Guid? _loadedEntityId;
+    private int _loadVersion;
+
+    private bool _canAccountManage => Session.HasPermission("accounting.account.manage");
+
+    private IEnumerable<Account> ActiveAccounts =>
+        _accounts.Where(x => x.Active).OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private IEnumerable<Account> ControlAccounts =>
+        ActiveAccounts.Where(x => !string.IsNullOrWhiteSpace(x.ControlRole));
+
+    private PostingEvent? SelectedNewEvent =>
+        _events.FirstOrDefault(entry => string.Equals(entry.EventType, _newPostingEvent, StringComparison.Ordinal));
+
+    private IReadOnlyList<PostingRule> FilteredRules
+    {
+        get
+        {
+            var token = _filter.Trim();
+
+            if (token.Length == 0)
+            {
+                return _postingRules;
+            }
+
+            return _postingRules
+                .Where(rule => EventLabel(rule.SourceEventType).Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || EventModule(rule.SourceEventType).Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || AccountLabel(rule.DebitAccountCode).Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || AccountLabel(rule.CreditAccountCode).Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || AccountLabel(rule.ControlAccountCode).Contains(token, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    private bool HasRuleChanges =>
+        _selectedRule is { } rule
+        && (!string.Equals(_ruleDebitCode.Trim(), rule.DebitAccountCode, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(_ruleCreditCode.Trim(), rule.CreditAccountCode, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(_ruleControlCode.Trim(), rule.ControlAccountCode ?? "", StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EntityId is not { } entityId || _loadedEntityId == entityId)
+        {
+            return;
+        }
+
+        _loadedEntityId = entityId;
+        _actionProblem = null;
+        _ruleProblem = null;
+        _newRuleProblem = null;
+        _success = null;
+        _selectedRule = null;
+        _filter = "";
+        await LoadAsync(entityId);
+    }
+
+    private async Task LoadAsync(Guid entityId)
+    {
+        var version = ++_loadVersion;
+        _pageProblem = null;
+
+        var accounts = await Api.GetAllAsync<Account>($"accounts?legalEntityId={entityId}");
+
+        if (version != _loadVersion)
+        {
+            return;
+        }
+
+        if (!accounts.Ok || accounts.Value is null)
+        {
+            _pageProblem = accounts.Problem;
+            return;
+        }
+
+        var rules = await Api.GetAllAsync<PostingRule>($"posting-rules?legalEntityId={entityId}");
+
+        if (version != _loadVersion)
+        {
+            return;
+        }
+
+        if (!rules.Ok || rules.Value is null)
+        {
+            _pageProblem = rules.Problem;
+            return;
+        }
+
+        var events = await Api.GetAsync<List<PostingEvent>>("posting-rules/events");
+
+        if (version != _loadVersion)
+        {
+            return;
+        }
+
+        _accounts = accounts.Value.OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+        _postingRules = rules.Value.OrderBy(x => x.SourceEventType, StringComparer.Ordinal).ToList();
+        _events = events.Ok && events.Value is not null ? events.Value : [];
+    }
+
+    private PostingEvent? EventDefinition(string eventType) =>
+        _events.FirstOrDefault(entry => string.Equals(entry.EventType, eventType, StringComparison.Ordinal));
+
+    private string EventLabel(string eventType) =>
+        EventDefinition(eventType)?.Label ?? Display.Label(eventType.Split('.').Last());
+
+    private string EventModule(string eventType) =>
+        EventDefinition(eventType)?.Module ?? "Other";
+
+    private string AccountLabel(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return "—";
+        }
+
+        var account = _accounts.FirstOrDefault(x => string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase));
+        return account is null ? code : $"{account.Code} · {account.Name}";
+    }
+
+    private async Task SelectRuleVersionAsync(PostingRule rule)
+    {
+        _selectedRule = rule;
+        _ruleDebitCode = rule.DebitAccountCode;
+        _ruleCreditCode = rule.CreditAccountCode;
+        _ruleControlCode = rule.ControlAccountCode ?? "";
+        _ruleProblem = null;
+        await JS.InvokeVoidAsync("mwShell.openCreatePanel", "create-posting-rule-version");
+    }
+
+    private async Task CloseRuleVersionAsync()
+    {
+        _selectedRule = null;
+        _ruleProblem = null;
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-posting-rule-version");
+    }
+
+    private async Task CreatePostingRuleAsync()
+    {
+        _newRuleProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<PostingRule>(
+            "posting-rules",
+            new
+            {
+                legalEntityId = entityId,
+                sourceEventType = _newPostingEvent.Trim(),
+                debitAccountCode = _newPostingDebit.Trim(),
+                creditAccountCode = _newPostingCredit.Trim(),
+                controlAccountCode = AccountingInputs.NullIfEmpty(_newPostingControl),
+            },
+            idempotencyKey: AccountingInputs.NewKey("posting_rule"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _newRuleProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Posting rule for {EventLabel(result.Value.SourceEventType)} created at version {result.Value.ActiveVersion}.";
+        _newPostingEvent = "";
+        _newPostingDebit = "";
+        _newPostingCredit = "";
+        _newPostingControl = "";
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-posting-rule");
+        await LoadAsync(entityId);
+    }
+
+    private async Task ExportAsync()
+    {
+        if (_exporting)
+        {
+            return;
+        }
+
+        _exporting = true;
+        try
+        {
+            var headers = new[] { "Module", "Event", "Debit account", "Credit account", "Control account", "Version", "Effective from" };
+            var rows = FilteredRules
+                .Select(rule => (IReadOnlyList<string>)new[]
+                {
+                    EventModule(rule.SourceEventType),
+                    EventLabel(rule.SourceEventType),
+                    AccountLabel(rule.DebitAccountCode),
+                    AccountLabel(rule.CreditAccountCode),
+                    AccountLabel(rule.ControlAccountCode),
+                    rule.ActiveVersion.ToString(),
+                    rule.EffectiveFrom.ToString("O"),
+                })
+                .ToList();
+            await CsvExport.DownloadAsync(JS, "posting-rules", headers, rows);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    private async Task CreateRuleVersionAsync()
+    {
+        _ruleProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        if (_selectedRule is not { } rule)
+        {
+            return;
+        }
+
+        if (!HasRuleChanges)
+        {
+            _ruleProblem = new ApiProblem("WEB_VALIDATION_FAILED", "Change at least one account before activating a new version.", 400, new Dictionary<string, string>());
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<PostingRuleVersion>(
+            $"posting-rules/{rule.Id}/versions",
+            new
+            {
+                debitAccountCode = _ruleDebitCode.Trim(),
+                creditAccountCode = _ruleCreditCode.Trim(),
+                controlAccountCode = AccountingInputs.NullIfEmpty(_ruleControlCode),
+            },
+            idempotencyKey: AccountingInputs.NewKey("posting_rule_version"),
+            ifMatch: rule.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _ruleProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Posting rule {EventLabel(result.Value.SourceEventType)} version {result.Value.Version} activated.";
+        _selectedRule = null;
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-posting-rule-version");
+        await LoadAsync(rule.LegalEntityId);
+    }
+}

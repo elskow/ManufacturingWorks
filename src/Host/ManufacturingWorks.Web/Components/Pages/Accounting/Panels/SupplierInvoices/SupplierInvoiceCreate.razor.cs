@@ -1,0 +1,283 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
+using ManufacturingWorks.Web.Components.Pages.Accounting.Panels;
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.Accounting.Panels.SupplierInvoices;
+
+public partial class SupplierInvoiceCreate
+{
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public string Currency { get; set; } = "";
+
+    [Parameter] public IReadOnlyList<BusinessPartner> Partners { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<TaxCode> TaxCodes { get; set; } = [];
+
+    [Parameter] public EventCallback<SupplierInvoice> OnCreated { get; set; }
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private Guid? _supplierInvoiceSupplierId;
+    private string _supplierInvoiceNumber = "";
+    private string _supplierInvoiceDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _supplierInvoiceDueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30).ToString("yyyy-MM-dd");
+    private string _supplierInvoiceOverrideReason = "";
+    private List<SupplierInvoiceLineDraft> _supplierInvoiceLines = [new()];
+    private string? _supplierInvoiceKey;
+
+    private bool _busy;
+    private ApiProblem? _problem;
+    private Guid? _loadedEntityId;
+
+    private IEnumerable<BusinessPartner> Suppliers =>
+        Partners.Where(x => x.IsActive && x.IsSupplier).OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private IEnumerable<Item> ActiveItems =>
+        Items.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private IEnumerable<TaxCode> InputTaxCodes =>
+        TaxCodes.Where(x => x.Active && x.Kind == "input").OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private string DefaultInputTaxCode =>
+        InputTaxCodes.Select(x => x.Code).FirstOrDefault() ?? "VATIN";
+
+    private decimal PreviewNet => _supplierInvoiceLines.Sum(LineNet);
+
+    private decimal PreviewTax => _supplierInvoiceLines.Sum(LineTax);
+
+    private decimal PreviewGross => PreviewNet + PreviewTax;
+
+    protected override void OnParametersSet()
+    {
+        if (EntityId is { } entityId && _loadedEntityId != entityId)
+        {
+            _loadedEntityId = entityId;
+            _problem = null;
+            _supplierInvoiceSupplierId = null;
+            _supplierInvoiceNumber = "";
+            _supplierInvoiceOverrideReason = "";
+            _supplierInvoiceLines = [new()];
+            _supplierInvoiceKey = null;
+        }
+
+        var inputTaxCode = DefaultInputTaxCode;
+
+        foreach (var line in _supplierInvoiceLines.Where(x =>
+            !TaxCodes.Any(taxCode => taxCode.Active && taxCode.Kind == "input" && taxCode.Code == x.TaxCode)))
+        {
+            line.TaxCode = inputTaxCode;
+        }
+    }
+
+    private string? LineInvalid(string field) =>
+        _problem?.Fields.Keys.Any(key => key.Contains(field, StringComparison.OrdinalIgnoreCase)) == true ? "true" : null;
+
+    private decimal LineNet(SupplierInvoiceLineDraft line)
+    {
+        if (!AccountingInputs.TryPositiveAmount(line.Quantity, out var quantity)
+            || !AccountingInputs.TryPositiveMoney(line.UnitPrice, Currency, out var unitPrice))
+        {
+            return 0m;
+        }
+
+        return decimal.Round(quantity * unitPrice, 4);
+    }
+
+    private decimal LineTax(SupplierInvoiceLineDraft line)
+    {
+        var net = LineNet(line);
+        var rate = TaxCodes.FirstOrDefault(x =>
+            x.Active && x.Kind == "input" && string.Equals(x.Code, line.TaxCode, StringComparison.OrdinalIgnoreCase))?.Rate ?? 0m;
+        return decimal.Round(net * rate, 4);
+    }
+
+    private void SupplierInvoiceDateChanged()
+    {
+        if (DateOnly.TryParse(_supplierInvoiceDate, CultureInfo.InvariantCulture, out var invoiceDate))
+        {
+            _supplierInvoiceDueDate = invoiceDate.AddDays(30).ToString("yyyy-MM-dd");
+        }
+    }
+
+    private void AddSupplierInvoiceLine() =>
+        _supplierInvoiceLines.Add(new SupplierInvoiceLineDraft { TaxCode = DefaultInputTaxCode });
+
+    private void RemoveSupplierInvoiceLine(SupplierInvoiceLineDraft line)
+    {
+        if (line is null || _supplierInvoiceLines.Count <= 1)
+        {
+            return;
+        }
+
+        _supplierInvoiceLines.Remove(line);
+    }
+
+    private void SupplierLineItemChanged(SupplierInvoiceLineDraft line)
+    {
+        if (line.ItemId is { } itemId && Items.FirstOrDefault(x => x.Id == itemId) is { } item)
+        {
+            line.Uom = item.BaseUom;
+        }
+    }
+
+    private async Task CreateSupplierInvoiceAsync()
+    {
+        _problem = null;
+
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        if (_supplierInvoiceSupplierId is not { } supplierId)
+        {
+            _problem = AccountingInputs.Missing("supplierId", "Choose a supplier.");
+            return;
+        }
+
+        var supplierInvoiceNumber = _supplierInvoiceNumber.Trim();
+
+        if (supplierInvoiceNumber.Length == 0)
+        {
+            _problem = AccountingInputs.Missing("supplierInvoiceNumber", "Enter the supplier invoice number.");
+            return;
+        }
+
+        if (!DateOnly.TryParse(_supplierInvoiceDate, CultureInfo.InvariantCulture, out var invoiceDate))
+        {
+            _problem = AccountingInputs.Missing("invoiceDate", "Enter the invoice date as yyyy-MM-dd.");
+            return;
+        }
+
+        if (!DateOnly.TryParse(_supplierInvoiceDueDate, CultureInfo.InvariantCulture, out var dueDate))
+        {
+            _problem = AccountingInputs.Missing("dueDate", "Enter the due date as yyyy-MM-dd.");
+            return;
+        }
+
+        if (dueDate < invoiceDate)
+        {
+            _problem = AccountingInputs.Missing("dueDate", "The due date must be on or after the invoice date.");
+            return;
+        }
+
+        var currency = Currency;
+
+        if (currency.Length != 3)
+        {
+            _problem = AccountingInputs.Missing("currency", "The legal entity has no three-letter base currency.");
+            return;
+        }
+
+        var lines = new List<object>();
+
+        foreach (var draft in _supplierInvoiceLines)
+        {
+            if (draft.ItemId is not { } itemId)
+            {
+                _problem = AccountingInputs.Missing("lines.itemId", "Choose an item on every line.");
+                return;
+            }
+
+            if (!AccountingInputs.TryPositiveAmount(draft.Quantity, out var quantity))
+            {
+                _problem = AccountingInputs.Missing("lines.quantity", "Enter a quantity greater than zero on every line.");
+                return;
+            }
+
+            var uom = draft.Uom.Trim();
+
+            if (uom.Length == 0)
+            {
+                _problem = AccountingInputs.Missing("lines.uom", "Enter a unit of measure on every line.");
+                return;
+            }
+
+            if (!AccountingInputs.TryPositiveMoney(draft.UnitPrice, currency, out var unitPrice))
+            {
+                _problem = AccountingInputs.Missing("lines.unitPrice", "Enter a unit price greater than zero on every line.");
+                return;
+            }
+
+            var taxCode = draft.TaxCode.Trim().ToUpperInvariant();
+
+            if (taxCode.Length == 0)
+            {
+                _problem = AccountingInputs.Missing("lines.taxCode", "Choose a tax code on every line.");
+                return;
+            }
+
+            lines.Add(new
+            {
+                itemId,
+                quantity,
+                uom,
+                unitPrice = new { amount = unitPrice.ToString("0.0000", CultureInfo.InvariantCulture), currency },
+                taxCode,
+                accountRole = draft.AccountRole == "gr_ir" ? "gr_ir" : "expense",
+                description = AccountingInputs.NullIfEmpty(draft.Description),
+            });
+        }
+
+        if (lines.Count == 0)
+        {
+            _problem = AccountingInputs.Missing("lines", "Add at least one line.");
+            return;
+        }
+
+        _busy = true;
+        _supplierInvoiceKey ??= AccountingInputs.NewKey("supplier_invoice");
+
+        var result = await Api.PostAsync<SupplierInvoice>(
+            "supplier-invoices",
+            new
+            {
+                supplierId,
+                supplierInvoiceNumber,
+                legalEntityId = entityId,
+                invoiceDate,
+                dueDate,
+                currency,
+                overrideReason = AccountingInputs.NullIfEmpty(_supplierInvoiceOverrideReason),
+                lines,
+            },
+            idempotencyKey: _supplierInvoiceKey);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _supplierInvoiceKey = null;
+        _supplierInvoiceNumber = "";
+        _supplierInvoiceOverrideReason = "";
+        _supplierInvoiceLines = [new SupplierInvoiceLineDraft { TaxCode = DefaultInputTaxCode }];
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-supplier-invoice");
+        await OnCreated.InvokeAsync(result.Value);
+    }
+
+    private sealed class SupplierInvoiceLineDraft
+    {
+        public Guid? ItemId { get; set; }
+
+        public string Description { get; set; } = "";
+
+        public string Quantity { get; set; } = "1";
+
+        public string Uom { get; set; } = "";
+
+        public string UnitPrice { get; set; } = "";
+
+        public string TaxCode { get; set; } = "";
+
+        public string AccountRole { get; set; } = "expense";
+    }
+}

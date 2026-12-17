@@ -1,0 +1,295 @@
+@inject ApiClient Api
+@inject SessionStore Session
+
+@if (_loading)
+{
+    <LoadingState Label="Loading accounting overview…" />
+}
+else if (_problem is not null)
+{
+    <ProblemAlert Problem="@_problem" />
+}
+else
+{
+    <div class="grid gap-4">
+        <section class="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-3">
+            <article class="rounded-panel border border-line bg-surface p-4 min-w-0">
+                <div class="flex items-start justify-between gap-2">
+                    <p class="m-0 text-xs font-semibold text-muted">Open fiscal period</p>
+                    <Blazicon Svg="@(Lucide.Calendar.WithSize("15px"))" class="text-muted" aria-hidden="true" focusable="false" />
+                </div>
+                @if (OpenPeriod is { } period)
+                {
+                    <p class="m-0 mt-2 font-mono text-xl font-semibold text-ink">@period.PeriodMonth</p>
+                    <p class="m-0 mt-1 text-xs text-muted">
+                        <span class="inline-flex items-center gap-1 font-semibold @(period.Status == "open" ? "text-success" : "text-muted")">
+                            <span class="size-1.5 rounded-full @(period.Status == "open" ? "bg-success" : "bg-muted")" aria-hidden="true"></span>
+                            @Display.Label(period.Status)
+                        </span>
+                        @if (period.Status == "closed" && period.ClosedAt is { } closedAt)
+                        {
+                            <span> · closed @Display.Timestamp(closedAt)</span>
+                        }
+                    </p>
+                }
+                else
+                {
+                    <p class="m-0 mt-2 text-sm font-semibold text-ink">No fiscal period</p>
+                    <p class="m-0 mt-1 text-xs text-muted">Open a period before posting entries.</p>
+                }
+                <a class="mt-3 inline-flex text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("periods")">Manage periods</a>
+            </article>
+
+            <article class="rounded-panel border border-line bg-surface p-4 min-w-0">
+                <div class="flex items-start justify-between gap-2">
+                    <p class="m-0 text-xs font-semibold text-muted">Draft journals</p>
+                    <Blazicon Svg="@(Lucide.Book.WithSize("15px"))" class="text-muted" aria-hidden="true" focusable="false" />
+                </div>
+                <p class="m-0 mt-2 text-xl font-semibold text-ink tabular-nums">@DraftJournals.Count</p>
+                <p class="m-0 mt-1 text-xs text-muted">
+                    @(DraftJournals.Count == 0 ? "Nothing waiting to post." : $"Awaiting posting · {Display.Money(DraftJournals.Sum(x => x.TotalDebit.AmountValue), Currency)}")
+                </p>
+                <a class="mt-3 inline-flex text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("journals")">Review journals</a>
+            </article>
+
+            <article class="rounded-panel border border-line bg-surface p-4 min-w-0">
+                <div class="flex items-start justify-between gap-2">
+                    <p class="m-0 text-xs font-semibold text-muted">Active accounts</p>
+                    <Blazicon Svg="@(Lucide.List.WithSize("15px"))" class="text-muted" aria-hidden="true" focusable="false" />
+                </div>
+                <p class="m-0 mt-2 text-xl font-semibold text-ink tabular-nums">@_accounts.Count(x => x.Active)</p>
+                <p class="m-0 mt-1 text-xs text-muted">@_accounts.Count total chart accounts</p>
+                <a class="mt-3 inline-flex text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("accounts")">Open chart of accounts</a>
+            </article>
+
+            <article class="rounded-panel border border-line bg-surface p-4 min-w-0">
+                <div class="flex items-start justify-between gap-2">
+                    <p class="m-0 text-xs font-semibold text-muted">Bank reconciliation</p>
+                    <Blazicon Svg="@(Lucide.Landmark.WithSize("15px"))" class="text-muted" aria-hidden="true" focusable="false" />
+                </div>
+                <p class="m-0 mt-2 text-xl font-semibold text-ink tabular-nums">@OpenStatementsCount</p>
+                <p class="m-0 mt-1 text-xs text-muted">
+                    @(OpenStatementsCount == 0 ? "No open statements." : $"Open statements · {UnmatchedStatementLines} unmatched lines")
+                </p>
+                <a class="mt-3 inline-flex text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("bank-statements")">Open bank statements</a>
+            </article>
+        </section>
+
+        <section class="grid gap-4 lg:grid-cols-2">
+            <article class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-line">
+                    <div>
+                        <h2 class="m-0 text-base font-semibold text-ink">Receivables aging</h2>
+                        <p class="m-0 mt-0.5 text-xs text-muted">Outstanding customer invoices by due date</p>
+                    </div>
+                    <a class="text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("customer-invoices")">View invoices</a>
+                </div>
+                <p class="m-0 mb-3 text-sm font-semibold text-ink tabular-nums">Total outstanding @Display.Money(ReceivableTotal, Currency)</p>
+                <div class="grid gap-1.5">
+                    @foreach (var bucket in ReceivableAging)
+                    {
+                        <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3 text-xs">
+                            <span class="text-ink">@bucket.Label</span>
+                            <span class="text-muted tabular-nums">@bucket.Count @(bucket.Count == 1 ? "invoice" : "invoices")</span>
+                            <span class="min-w-24 text-right font-semibold text-ink tabular-nums">@Display.Money(bucket.Amount, Currency)</span>
+                        </div>
+                    }
+                </div>
+            </article>
+
+            <article class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-line">
+                    <div>
+                        <h2 class="m-0 text-base font-semibold text-ink">Payables aging</h2>
+                        <p class="m-0 mt-0.5 text-xs text-muted">Outstanding supplier invoices by due date</p>
+                    </div>
+                    <a class="text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("supplier-invoices")">View invoices</a>
+                </div>
+                <p class="m-0 mb-3 text-sm font-semibold text-ink tabular-nums">Total outstanding @Display.Money(PayableTotal, Currency)</p>
+                <div class="grid gap-1.5">
+                    @foreach (var bucket in PayableAging)
+                    {
+                        <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3 text-xs">
+                            <span class="text-ink">@bucket.Label</span>
+                            <span class="text-muted tabular-nums">@bucket.Count @(bucket.Count == 1 ? "invoice" : "invoices")</span>
+                            <span class="min-w-24 text-right font-semibold text-ink tabular-nums">@Display.Money(bucket.Amount, Currency)</span>
+                        </div>
+                    }
+                </div>
+            </article>
+        </section>
+
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-line">
+                <div>
+                    <h2 class="m-0 text-base font-semibold text-ink">Recent journal entries</h2>
+                    <p class="m-0 mt-0.5 text-xs text-muted">Latest activity across the ledger</p>
+                </div>
+                <a class="text-xs font-semibold text-accent no-underline hover:underline" href="@SectionHref("journals")">Open journal entries</a>
+            </div>
+            @if (_recentJournals.Count == 0)
+            {
+                <p class="m-0 text-sm text-muted">No journal entries yet. Post an operational transaction or create a manual draft journal.</p>
+            }
+            else
+            {
+                <div class="divide-y divide-line">
+                    @foreach (var entry in _recentJournals)
+                    {
+                        <a class="flex flex-wrap items-center justify-between gap-2 py-2.5 min-h-11 text-ink no-underline hover:bg-row-hover rounded-control px-1.5 -mx-1.5" href="@SectionHref("journals")">
+                            <span class="flex min-w-0 flex-wrap items-center gap-2">
+                                <span class="font-mono text-xs font-semibold">@entry.DocumentNumber</span>
+                                <span class="text-xs text-muted">@entry.EntryDate.ToString("yyyy-MM-dd")</span>
+                                <span class="text-xs text-muted">@Display.Label(entry.Source.DocumentType)@(entry.Source.DocumentNumber is { Length: > 0 } number ? $" · {number}" : "")</span>
+                            </span>
+                            <span class="flex items-center gap-3">
+                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.Status)">@Display.Label(entry.Status)</span>
+                                <span class="text-xs font-semibold tabular-nums">@Display.Money(entry.TotalDebit)</span>
+                            </span>
+                        </a>
+                    }
+                </div>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public string Currency { get; set; } = "";
+
+    private List<Account> _accounts = [];
+    private List<FiscalPeriod> _periods = [];
+    private List<JournalEntry> _journals = [];
+    private List<CustomerInvoice> _customerInvoices = [];
+    private List<SupplierInvoice> _supplierInvoices = [];
+    private List<BankStatement> _bankStatements = [];
+    private List<JournalEntry> _recentJournals = [];
+    private bool _loading = true;
+    private ApiProblem? _problem;
+    private Guid? _loadedEntityId;
+    private int _loadVersion;
+
+    private FiscalPeriod? OpenPeriod =>
+        _periods.FirstOrDefault(period => period.Status == "open")
+        ?? _periods.OrderByDescending(period => period.PeriodMonth, StringComparer.Ordinal).FirstOrDefault();
+
+    private List<JournalEntry> DraftJournals =>
+        _journals.Where(entry => entry.Status == "draft").ToList();
+
+    private int OpenStatementsCount =>
+        _bankStatements.Count(statement => statement.Status == "open");
+
+    private int UnmatchedStatementLines =>
+        _bankStatements.Where(statement => statement.Status == "open").Sum(statement => statement.UnmatchedLineCount);
+
+    private decimal ReceivableTotal =>
+        _customerInvoices
+            .Where(invoice => invoice.Status != "paid" && invoice.OutstandingAmount.AmountValue > 0)
+            .Sum(invoice => invoice.OutstandingAmount.AmountValue);
+
+    private decimal PayableTotal =>
+        _supplierInvoices
+            .Where(invoice => invoice.Status is "posted" or "partially_paid" && invoice.OutstandingAmount.AmountValue > 0)
+            .Sum(invoice => invoice.OutstandingAmount.AmountValue);
+
+    private IReadOnlyList<AgingBucket> ReceivableAging =>
+        BuildAging(
+            _customerInvoices
+                .Where(invoice => invoice.OutstandingAmount.AmountValue > 0)
+                .Select(invoice => (invoice.DueDate, invoice.OutstandingAmount.AmountValue)));
+
+    private IReadOnlyList<AgingBucket> PayableAging =>
+        BuildAging(
+            _supplierInvoices
+                .Where(invoice => invoice.Status is "posted" or "partially_paid" && invoice.OutstandingAmount.AmountValue > 0)
+                .Select(invoice => (invoice.DueDate, invoice.OutstandingAmount.AmountValue)));
+
+    private string SectionHref(string section) =>
+        EntityId is { } entityId
+            ? $"/accounting/{section}?entity={entityId}"
+            : $"/accounting/{section}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EntityId is not { } entityId || _loadedEntityId == entityId)
+        {
+            return;
+        }
+
+        _loadedEntityId = entityId;
+        await LoadAsync(entityId);
+    }
+
+    private async Task LoadAsync(Guid entityId)
+    {
+        var version = ++_loadVersion;
+        _loading = true;
+        _problem = null;
+
+        var accounts = await Api.GetAllAsync<Account>($"accounts?legalEntityId={entityId}");
+        if (version != _loadVersion) return;
+        if (!TrySet(accounts, value => _accounts = value)) return;
+
+        var periods = await Api.GetAllAsync<FiscalPeriod>($"fiscal-periods?legalEntityId={entityId}");
+        if (version != _loadVersion) return;
+        if (!TrySet(periods, value => _periods = value)) return;
+
+        var journals = await Api.GetAllAsync<JournalEntry>($"journal-entries?legalEntityId={entityId}");
+        if (version != _loadVersion) return;
+        if (!TrySet(journals, value => _journals = value)) return;
+
+        var customerInvoices = await Api.GetAllAsync<CustomerInvoice>($"customer-invoices?legalEntityId={entityId}");
+        if (version != _loadVersion) return;
+        if (!TrySet(customerInvoices, value => _customerInvoices = value)) return;
+
+        var supplierInvoices = await Api.GetAllAsync<SupplierInvoice>($"supplier-invoices?legalEntityId={entityId}");
+        if (version != _loadVersion) return;
+        if (!TrySet(supplierInvoices, value => _supplierInvoices = value)) return;
+
+        var bankStatements = await Api.GetAllAsync<BankStatement>($"bank-statements?legalEntityId={entityId}");
+        if (version != _loadVersion) return;
+        if (!TrySet(bankStatements, value => _bankStatements = value)) return;
+
+        _recentJournals = _journals
+            .OrderByDescending(entry => entry.EntryDate)
+            .ThenByDescending(entry => entry.DocumentNumber, StringComparer.Ordinal)
+            .Take(5)
+            .ToList();
+        _loading = false;
+    }
+
+    private bool TrySet<T>(ApiResponse<List<T>> response, Action<List<T>> assign)
+    {
+        if (!response.Ok || response.Value is null)
+        {
+            _problem = response.Problem;
+            _loading = false;
+            return false;
+        }
+
+        assign(response.Value);
+        return true;
+    }
+
+    private static IReadOnlyList<AgingBucket> BuildAging(IEnumerable<(DateOnly DueDate, decimal Amount)> items)
+    {
+        var buckets = new decimal[5];
+        var counts = new int[5];
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        foreach (var (dueDate, amount) in items)
+        {
+            var days = today.DayNumber - dueDate.DayNumber;
+            var index = days <= 0 ? 0 : days <= 30 ? 1 : days <= 60 ? 2 : days <= 90 ? 3 : 4;
+            buckets[index] += amount;
+            counts[index]++;
+        }
+
+        string[] labels = ["Current", "1–30 days", "31–60 days", "61–90 days", "90+ days"];
+        return labels.Select((label, index) => new AgingBucket(label, counts[index], buckets[index])).ToList();
+    }
+
+    private sealed record AgingBucket(string Label, int Count, decimal Amount);
+}

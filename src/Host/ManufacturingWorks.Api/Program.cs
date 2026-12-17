@@ -1,18 +1,20 @@
 using System.Security.Cryptography;
 using System.Text;
-using ManufacturingWorks.Inventory;
 using ManufacturingWorks.Accounting;
+using ManufacturingWorks.Api;
+using ManufacturingWorks.Api.Demo;
+using ManufacturingWorks.Inventory;
 using ManufacturingWorks.Manufacturing;
 using ManufacturingWorks.MasterData;
-using ManufacturingWorks.Procurement;
-using ManufacturingWorks.Quality;
-using ManufacturingWorks.Reporting;
-using ManufacturingWorks.Sales;
 using ManufacturingWorks.Platform;
 using ManufacturingWorks.Platform.Access;
 using ManufacturingWorks.Platform.Control;
 using ManufacturingWorks.Platform.Identity;
 using ManufacturingWorks.Platform.Tenancy;
+using ManufacturingWorks.Procurement;
+using ManufacturingWorks.Quality;
+using ManufacturingWorks.Reporting;
+using ManufacturingWorks.Sales;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics;
@@ -21,124 +23,226 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddProblemDetails();
-builder.Services.AddPlatform(builder.Configuration);
-builder.Services.AddIdentityModule(builder.Configuration);
-builder.Services.AddTenancyModule(builder.Configuration);
-builder.Services.AddControlModule(builder.Configuration);
-builder.Services.AddMasterDataModule(builder.Configuration);
-builder.Services.AddInventoryModule(builder.Configuration);
-builder.Services.AddProcurementModule(builder.Configuration);
-builder.Services.AddManufacturingModule(builder.Configuration);
-builder.Services.AddAccountingModule(builder.Configuration);
-builder.Services.AddSalesModule(builder.Configuration);
-builder.Services.AddQualityModule(builder.Configuration);
-builder.Services.AddReportingModule(builder.Configuration);
-builder.Services.AddAccessModule(builder.Configuration);
-
-var auth = builder.Configuration.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions();
-auth.SigningKey = ResolveSigningKey(auth.SigningKey, builder.Environment);
-builder.Services.AddSingleton(auth);
-
 builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        options.MapInboundClaims = false;
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidIssuer = auth.Issuer,
-            ValidateAudience = true,
-            ValidAudience = auth.Audience,
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(auth.SigningKey)),
-            ValidateLifetime = true,
-            ClockSkew = TimeSpan.FromSeconds(30),
-        };
-    });
+    .AddModules(builder.Configuration)
+    .AddJwtAuth(builder.Configuration, builder.Environment)
+    .AddAuthorization();
 
-builder.Services.AddAuthorization();
+builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection("Demo"));
+builder.Services.AddSingleton<DemoWorkspaceSeeder>();
 
 var app = builder.Build();
 
-app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
-{
-    var error = context.Features.Get<IExceptionHandlerFeature>()?.Error;
-    var rejection = error as Rejection ?? new Rejection("PLATFORM_UNEXPECTED", "The request failed.");
-    var status = error is Rejection
-        ? RejectionProblem.StatusFor(rejection.Code)
-        : StatusCodes.Status500InternalServerError;
-    var extensions = new Dictionary<string, object?> { ["code"] = rejection.Code };
-
-    if (rejection.Fields is { Count: > 0 })
-    {
-        extensions["fields"] = rejection.Fields;
-    }
-
-    context.Response.StatusCode = status;
-    await Results
-        .Problem(
-            title: rejection.Code,
-            detail: rejection.Message,
-            statusCode: status,
-            instance: context.Request.Path,
-            extensions: extensions)
-        .ExecuteAsync(context);
-}));
-
-app.UseAuthentication();
-app.UseAuthorization();
-
-app.MapIdentityModule();
-app.MapTenancyModule();
-app.MapControlModule();
-app.MapMasterDataModule();
-app.MapInventoryModule();
-app.MapProcurementModule();
-app.MapManufacturingModule();
-app.MapAccountingModule();
-app.MapSalesModule();
-app.MapQualityModule();
-app.MapReportingModule();
-app.MapAccessModule();
-
-app.MapGet("/health", async (PlatformDbContext database) =>
-{
-    var reachable = await database.Database.CanConnectAsync();
-    return reachable
-        ? Results.Ok(new { status = "ok" })
-        : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-});
+app.UseApiPipeline()
+    .MapModules();
 
 if (app.Environment.IsDevelopment())
-{
-    await using var scope = app.Services.CreateAsyncScope();
-    await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Database.MigrateAsync();
-    await scope.ServiceProvider.GetRequiredService<MasterDataDbContext>().Database.MigrateAsync();
-    await scope.ServiceProvider.GetRequiredService<InventoryDbContext>().Database.MigrateAsync();
-    await scope.ServiceProvider.GetRequiredService<ProcurementDbContext>().Database.MigrateAsync();
-    await scope.ServiceProvider.GetRequiredService<ManufacturingDbContext>().Database.MigrateAsync();
-    await scope.ServiceProvider.GetRequiredService<AccountingDbContext>().Database.MigrateAsync();
-    await scope.ServiceProvider.GetRequiredService<SalesDbContext>().Database.MigrateAsync();
-    await scope.ServiceProvider.GetRequiredService<QualityDbContext>().Database.MigrateAsync();
-}
+    await app.Services.MigrateDatabasesAsync();
 
 await app.Services.EnsureBootstrapOperatorAsync();
 
-await app.RunAsync();
+await app.StartAsync();
 
-static string ResolveSigningKey(string configured, IHostEnvironment environment)
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Demo:Enabled"))
 {
-    if (!string.IsNullOrWhiteSpace(configured))
+    try
     {
-        return configured;
+        await app.Services.GetRequiredService<DemoWorkspaceSeeder>().RunAsync(app.Urls);
+    }
+    catch (Exception exception)
+    {
+        app.Logger.LogError(exception, "Demo workspace seeding failed; the API stays up.");
+    }
+}
+
+await app.WaitForShutdownAsync();
+
+
+file static class ProgramSetup
+{
+
+    public static IServiceCollection AddModules(this IServiceCollection services, IConfiguration configuration) =>
+        services
+            .AddPlatform(configuration)
+            .AddIdentityModule(configuration)
+            .AddTenancyModule(configuration)
+            .AddControlModule(configuration)
+            .AddMasterDataModule(configuration)
+            .AddInventoryModule(configuration)
+            .AddProcurementModule(configuration)
+            .AddManufacturingModule(configuration)
+            .AddAccountingModule(configuration)
+            .AddSalesModule(configuration)
+            .AddQualityModule(configuration)
+            .AddReportingModule(configuration)
+            .AddAccessModule(configuration);
+
+    public static IServiceCollection AddJwtAuth(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
+    {
+        var auth = configuration.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions();
+        auth.SigningKey = ResolveSigningKey(auth.SigningKey, environment);
+
+        return services
+            .AddSingleton(auth)
+            .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer(options =>
+            {
+                options.MapInboundClaims = false;
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidIssuer = auth.Issuer,
+                    ValidateAudience = true,
+                    ValidAudience = auth.Audience,
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(auth.SigningKey)),
+                    ValidateLifetime = true,
+                    ClockSkew = TimeSpan.FromSeconds(30)
+                };
+                options.Events = new JwtBearerEvents
+                {
+                    OnChallenge = context =>
+                    {
+                        context.HandleResponse();
+                        return context.HttpContext.RejectAsync(
+                            new(RejectionCodes.PLATFORM_SESSION_EXPIRED, "The session is missing or expired."));
+                    },
+                    OnForbidden = context => context.HttpContext.RejectAsync(
+                        new(RejectionCodes.PLATFORM_PERMISSION_DENIED, "The session lacks the required permission."))
+                };
+            })
+            .Services;
     }
 
-    if (!environment.IsDevelopment())
+
+    public static WebApplication UseApiPipeline(this WebApplication app)
     {
-        throw new InvalidOperationException("Auth:SigningKey is required outside Development.");
+        app.UseExceptionHandler(errorApp => errorApp.Run(context => HandleExceptionAsync(context, app.Logger)))
+            .UseAuthentication()
+            .UseAuthorization()
+            .Use((context, next) => HandleRejectionAsync(context, next, app.Logger))
+            .UseStatusCodePages(status => HandleStatusCodeAsync(status.HttpContext));
+
+        return app;
     }
 
-    return Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+    public static void MapModules(this WebApplication app) =>
+        app.MapIdentityModule()
+            .MapTenancyModule()
+            .MapControlModule()
+            .MapMasterDataModule()
+            .MapInventoryModule()
+            .MapProcurementModule()
+            .MapManufacturingModule()
+            .MapAccountingModule()
+            .MapSalesModule()
+            .MapQualityModule()
+            .MapReportingModule()
+            .MapAccessModule()
+            .MapHealthEndpoints();
+
+
+    public static async Task MigrateDatabasesAsync(this IServiceProvider provider)
+    {
+        await using var scope = provider.CreateAsyncScope();
+
+        Type[] contexts =
+        [
+            typeof(PlatformDbContext),
+            typeof(MasterDataDbContext),
+            typeof(InventoryDbContext),
+            typeof(ProcurementDbContext),
+            typeof(ManufacturingDbContext),
+            typeof(AccountingDbContext),
+            typeof(SalesDbContext),
+            typeof(QualityDbContext)
+        ];
+
+        foreach (var type in contexts)
+            await ((DbContext)scope.ServiceProvider.GetRequiredService(type)).Database.MigrateAsync();
+    }
+
+
+    private static Task RejectAsync(this HttpContext context, Rejection rejection) =>
+        RejectionProblem.Create(context, rejection).ExecuteAsync(context);
+
+    private static async Task HandleExceptionAsync(HttpContext context, ILogger logger)
+    {
+        var error = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+
+        var (rejection, status) = error switch
+        {
+            Rejection value => (value, RejectionProblem.StatusFor(value.Code)),
+            BadHttpRequestException => (
+                new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The request body is not valid JSON."),
+                StatusCodes.Status400BadRequest),
+            DbUpdateConcurrencyException => (
+                new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The record changed since it was read."),
+                StatusCodes.Status409Conflict),
+            _ => (
+                new Rejection(RejectionCodes.PLATFORM_UNEXPECTED, "The request failed."),
+                StatusCodes.Status500InternalServerError)
+        };
+
+        if (status == StatusCodes.Status500InternalServerError)
+        {
+            logger.LogError(
+                error,
+                "Unhandled {Method} {Path} failed with trace {TraceId}.",
+                context.Request.Method,
+                context.Request.Path,
+                context.TraceIdentifier);
+        }
+
+        await RejectionProblem.Create(context, rejection, status).ExecuteAsync(context);
+    }
+
+    private static async Task HandleRejectionAsync(HttpContext context, RequestDelegate next, ILogger logger)
+    {
+        try
+        {
+            await next(context);
+        }
+        catch (Exception exception) when (
+            !context.Response.HasStarted &&
+            RejectionProblem.FromRequest(exception) is { } rejection)
+        {
+            logger.LogInformation(
+                "Rejected {Code} for {Method} {Path} with trace {TraceId}.",
+                rejection.Code,
+                context.Request.Method,
+                context.Request.Path,
+                context.TraceIdentifier);
+
+            await context.RejectAsync(rejection);
+        }
+    }
+
+    private static Task HandleStatusCodeAsync(HttpContext context) =>
+        !context.Response.HasStarted && StatusRejection(context.Response.StatusCode) is { } rejection
+            ? context.RejectAsync(rejection)
+            : Task.CompletedTask;
+
+    private static Rejection? StatusRejection(int statusCode) => statusCode switch
+    {
+        StatusCodes.Status404NotFound => new(RejectionCodes.PLATFORM_ENDPOINT_NOT_FOUND, "No endpoint matches the request."),
+        StatusCodes.Status405MethodNotAllowed => new(RejectionCodes.PLATFORM_METHOD_NOT_ALLOWED, "The endpoint does not accept the request method."),
+        StatusCodes.Status413PayloadTooLarge => new(RejectionCodes.PLATFORM_ATTACHMENT_TOO_LARGE, "The request body exceeds the allowed size."),
+        StatusCodes.Status415UnsupportedMediaType => new(RejectionCodes.PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED, "The request content type is not accepted."),
+        _ => null
+    };
+
+    private static string ResolveSigningKey(string configured, IHostEnvironment environment)
+    {
+        if (!string.IsNullOrWhiteSpace(configured))
+            return configured;
+
+        if (!environment.IsDevelopment())
+            throw new InvalidOperationException("Auth:SigningKey is required outside Development.");
+
+        return Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+    }
 }

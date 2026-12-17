@@ -55,19 +55,11 @@ internal static class QualitySupport
     {
         var moment = DateTimeOffset.UtcNow.AddDays(days);
 
-        if (!string.IsNullOrWhiteSpace(timeZone))
+        if (!string.IsNullOrWhiteSpace(timeZone)
+            && TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var zone))
         {
-            try
-            {
-                return TimeZoneInfo.ConvertTime(moment, TimeZoneInfo.FindSystemTimeZoneById(timeZone))
-                    .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            }
-            catch (TimeZoneNotFoundException)
-            {
-            }
-            catch (InvalidTimeZoneException)
-            {
-            }
+            return TimeZoneInfo.ConvertTime(moment, zone)
+                .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
 
         return moment.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

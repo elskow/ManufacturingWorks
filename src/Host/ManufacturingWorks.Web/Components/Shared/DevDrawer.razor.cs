@@ -191,13 +191,7 @@ public partial class DevDrawer : IDisposable
 
     private async Task PersistAsync(string key, object value)
     {
-        try
-        {
-            await JS.InvokeVoidAsync(key, value);
-        }
-        catch (Exception exception) when (exception is JSDisconnectedException or ObjectDisposedException)
-        {
-        }
+        await CircuitClosed.IgnoreAsync(() => JS.InvokeVoidAsync(key, value).AsTask());
     }
 
     private async Task ToggleAsync()

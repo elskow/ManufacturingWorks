@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "createdAt": "2026-12-11T10:13:04.276221+00:00",
+  "updatedAt": "2026-12-11T10:13:04.277193+00:00",
+  "description": "Initial baseline created by 'slopwatch init' on 2026-12-11 10.13.04 UTC",
+  "entries": [
+    {
+      "hash": "e709f957c2ef6035",
+      "ruleId": "SW003",
+      "filePath": "src/Modules/Inventory/ManufacturingWorks.Inventory/Features/Dispositions/StockStatusApplier.cs",
+      "lineNumber": 393,
+      "codeSnippet": "catch (Rejection rejection) when (rejection.Code == RejectionCodes.INVENTORY_ACCOUNTING_PENDING)\n            {\n            }",
+      "message": "Empty catch block swallows exceptions without handling",
+      "baselinedAt": "2026-12-11T10:13:04.277182+00:00"
+    }
+  ]
+}

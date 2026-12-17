@@ -301,6 +301,7 @@ internal sealed class DemoApi : IDisposable
         CancellationToken cancellationToken)
     {
         var status = (int)response.StatusCode;
+        var fallback = new DemoProblem(null, $"{method.Method} {path} answered {status} {response.ReasonPhrase}.", status);
 
         try
         {
@@ -318,9 +319,10 @@ internal sealed class DemoApi : IDisposable
         }
         catch (Exception exception) when (exception is JsonException or NotSupportedException)
         {
+            return fallback;
         }
 
-        return new DemoProblem(null, $"{method.Method} {path} answered {status} {response.ReasonPhrase}.", status);
+        return fallback;
     }
 
     private static string WithQuery(string path, params string[] parameters)

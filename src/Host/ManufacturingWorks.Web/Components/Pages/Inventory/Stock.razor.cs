@@ -462,19 +462,8 @@ public partial class Stock : IDisposable
 
         _pendingPanelId = null;
 
-        try
-        {
-            await JS.InvokeVoidAsync("mwShell.openCreatePanel", panelId);
-        }
-        catch (JSException)
-        {
-        }
-        catch (JSDisconnectedException)
-        {
-        }
-        catch (InvalidOperationException)
-        {
-        }
+        await CircuitClosed.IgnoreInteropAsync(
+            () => JS.InvokeVoidAsync("mwShell.openCreatePanel", panelId).AsTask());
     }
 
     public void Dispose()
@@ -1185,6 +1174,7 @@ public partial class Stock : IDisposable
         }
         catch (TaskCanceledException)
         {
+            return;
         }
     }
 
@@ -1297,19 +1287,8 @@ public partial class Stock : IDisposable
         _fieldErrors.Clear();
         _fieldErrors[fieldId] = message;
 
-        try
-        {
-            await JS.InvokeVoidAsync("mwShell.focusById", fieldId);
-        }
-        catch (JSException)
-        {
-        }
-        catch (JSDisconnectedException)
-        {
-        }
-        catch (InvalidOperationException)
-        {
-        }
+        await CircuitClosed.IgnoreInteropAsync(
+            () => JS.InvokeVoidAsync("mwShell.focusById", fieldId).AsTask());
     }
 
     private void ClearFieldErrors() => _fieldErrors.Clear();
@@ -1325,20 +1304,11 @@ public partial class Stock : IDisposable
             return;
         }
 
-        try
+        await CircuitClosed.IgnoreInteropAsync(async () =>
         {
             var value = JsonSerializer.Serialize(new SavedScope(_entityId, _warehouseId, _locationId, _itemFilterId));
             await JS.InvokeVoidAsync("mwScope.set", "mw-stock-scope", value);
-        }
-        catch (JSException)
-        {
-        }
-        catch (JSDisconnectedException)
-        {
-        }
-        catch (InvalidOperationException)
-        {
-        }
+        });
     }
 
     private async Task<bool> RestoreScopeAsync()

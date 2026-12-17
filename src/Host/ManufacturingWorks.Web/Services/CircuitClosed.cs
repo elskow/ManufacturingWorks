@@ -15,4 +15,16 @@ internal static class CircuitClosed
             return;
         }
     }
+
+    internal static async Task IgnoreInteropAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception exception) when (exception is JSException or JSDisconnectedException or InvalidOperationException or ObjectDisposedException)
+        {
+            return;
+        }
+    }
 }

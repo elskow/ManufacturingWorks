@@ -979,6 +979,9 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_MEMBERSHIP_PROTECTED]
   /memberships/{membershipId}/reactivate:
     post:
       tags: [Platform]
@@ -2329,7 +2332,7 @@ paths:
           x-error-codes: [MASTERDATA_CODE_DUPLICATE]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [MASTERDATA_ADDRESS_DEFAULT_CONFLICT]
+          x-error-codes: [MASTERDATA_ADDRESS_DEFAULT_CONFLICT, MASTERDATA_ADDRESS_ROLE_INVALID, MASTERDATA_SETTINGS_SCOPE_INVALID, MASTERDATA_VALUE_INVALID]
   /business-partners/{partnerId}:
     get:
       tags: [MasterData]
@@ -2382,6 +2385,9 @@ paths:
         '409':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [MASTERDATA_VALUE_INVALID, MASTERDATA_PARTNER_PROFILE_REQUIRED]
   /business-partners/{partnerId}/customer-profile:
     get:
       tags: [MasterData]
@@ -2428,7 +2434,7 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [MASTERDATA_CURRENCY_UNKNOWN, MASTERDATA_SETTINGS_SCOPE_INVALID]
+          x-error-codes: [MASTERDATA_CURRENCY_UNKNOWN, MASTERDATA_SETTINGS_SCOPE_INVALID, MASTERDATA_PARTNER_PROFILE_REQUIRED, MASTERDATA_PAYMENT_TERM_UNKNOWN, MASTERDATA_VALUE_INVALID]
   /business-partners/{partnerId}/supplier-profile:
     get:
       tags: [MasterData]
@@ -2475,7 +2481,7 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [MASTERDATA_CURRENCY_UNKNOWN, MASTERDATA_TAX_REGISTRATION_MISMATCH]
+          x-error-codes: [MASTERDATA_CURRENCY_UNKNOWN, MASTERDATA_TAX_REGISTRATION_MISMATCH, MASTERDATA_SETTINGS_SCOPE_INVALID, MASTERDATA_PARTNER_PROFILE_REQUIRED, MASTERDATA_PAYMENT_TERM_UNKNOWN, MASTERDATA_VALUE_INVALID]
   /business-partners/{partnerId}/addresses:
     get:
       tags: [MasterData]
@@ -2526,7 +2532,7 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [MASTERDATA_ADDRESS_DEFAULT_CONFLICT]
+          x-error-codes: [MASTERDATA_ADDRESS_DEFAULT_CONFLICT, MASTERDATA_ADDRESS_ROLE_INVALID, MASTERDATA_SETTINGS_SCOPE_INVALID, MASTERDATA_VALUE_INVALID]
   /business-partners/{partnerId}/contacts:
     get:
       tags: [MasterData]
@@ -2575,6 +2581,9 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [MASTERDATA_VALUE_INVALID]
   /business-partners/{partnerId}/tax-registrations:
     get:
       tags: [MasterData]
@@ -2631,6 +2640,7 @@ paths:
           x-error-codes: [MASTERDATA_TAX_REGISTRATION_DUPLICATE]
         '422':
           $ref: '#/components/responses/Problem'
+          x-error-codes: [MASTERDATA_TAX_TYPE_INVALID]
   /payment-terms:
     get:
       tags: [MasterData]
@@ -3503,6 +3513,35 @@ paths:
           x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
         '422':
           $ref: '#/components/responses/Problem'
+  /purchase-requisitions/{purchaseRequisitionId}/submit:
+    post:
+      tags: [Procurement]
+      summary: Submit a draft purchase requisition
+      operationId: procurement.submitPurchaseRequisition
+      x-requirement: [REQ-PRC-014, REQ-PRC-015, REQ-PRC-016]
+      parameters:
+        - name: purchaseRequisitionId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: The submitted purchase requisition.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PurchaseRequisition'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, PROCUREMENT_REQUISITION_TRANSITION_INVALID]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
   /rfqs:
     get:
       tags: [Procurement]
@@ -3733,6 +3772,75 @@ paths:
         '409':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, PROCUREMENT_PO_TRANSITION_INVALID]
+  /purchase-orders/{purchaseOrderId}/submit:
+    post:
+      tags: [Procurement]
+      summary: Submit a draft purchase order for approval
+      operationId: procurement.submitPurchaseOrder
+      x-requirement: [REQ-PRC-001, REQ-PRC-016]
+      parameters:
+        - name: purchaseOrderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: The submitted purchase order.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PurchaseOrder'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, PROCUREMENT_PO_TRANSITION_INVALID]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
+  /purchase-orders/{purchaseOrderId}/reject:
+    post:
+      tags: [Procurement]
+      summary: Reject a submitted or pending purchase order
+      operationId: procurement.rejectPurchaseOrder
+      x-requirement: [REQ-PRC-001, REQ-PRC-016]
+      parameters:
+        - name: purchaseOrderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RejectPurchaseOrderRequest'}
+      responses:
+        '200':
+          description: The rejected purchase order returned to Draft with its stored rejection reason.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PurchaseOrder'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [WORKFLOW_SELF_APPROVAL_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, PROCUREMENT_PO_TRANSITION_INVALID]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
   /purchase-orders/{purchaseOrderId}/amend:
     post:
       tags: [Procurement]
@@ -3875,6 +3983,49 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+  /purchase-orders/{purchaseOrderId}/match-result/override:
+    post:
+      tags: [Procurement]
+      summary: Clear purchase order match exceptions with reasons
+      operationId: procurement.overrideMatchResult
+      x-requirement: [REQ-PRC-009, REQ-PRC-010, REQ-PRC-011, REQ-PRC-018]
+      parameters:
+        - name: purchaseOrderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OverrideMatchResultRequest'}
+      responses:
+        '200':
+          description: The match result with override evidence stored on cleared lines.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MatchResult'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PROCUREMENT_MATCH_OVERRIDE_REASON_REQUIRED]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
   /purchase-returns:
     get:
       tags: [Procurement]
@@ -3885,6 +4036,9 @@ paths:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
         - name: purchaseOrderId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: legalEntityId
           in: query
           schema: {type: string, format: uuid}
         - name: status
@@ -4022,6 +4176,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/WorkCenter'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
@@ -4276,6 +4433,31 @@ paths:
           $ref: '#/components/responses/Problem'
           x-error-codes: [MANUFACTURING_REVISION_ALREADY_ACTIVE, MANUFACTURING_REVISION_CONFLICT]
   /material-plans:
+    get:
+      tags: [Manufacturing]
+      summary: List material plan summaries
+      operationId: manufacturing.listMaterialPlans
+      x-requirement: [REQ-MFD-011, REQ-MFD-012]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: legalEntityId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+        - name: status
+          in: query
+          required: false
+          schema: {type: string}
+      responses:
+        '200':
+          description: Material plan summaries without bucket lines.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MaterialPlanPage'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CURSOR_INVALID, PLATFORM_PAGE_SIZE_EXCEEDED]
     post:
       tags: [Manufacturing]
       summary: Run material planning
@@ -4382,6 +4564,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ProductionOrder'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
@@ -4701,7 +4886,7 @@ paths:
             schema: {$ref: '#/components/schemas/CreateQuotation'}
       responses:
         '201':
-          description: Created quotation.
+          description: Created quotation with quantities normalized to item base UOM and prices in the legal-entity base currency.
           headers:
             Location: {$ref: '#/components/headers/Location'}
             ETag: {$ref: '#/components/headers/ETag'}
@@ -4710,10 +4895,10 @@ paths:
               schema: {$ref: '#/components/schemas/Quotation'}
         '404':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND, MASTERDATA_CONVERSION_NOT_FOUND]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [SALES_PRICE_NOT_FOUND, SALES_QUOTATION_EXPIRED]
+          x-error-codes: [SALES_PRICE_NOT_FOUND, SALES_QUOTATION_EXPIRED, SALES_QUANTITY_INVALID, ACCOUNTING_CURRENCY_UNSUPPORTED, SALES_DISCOUNT_OVERRIDE_REQUIRED]
   /quotations/{quotationId}:
     get:
       tags: [Sales]
@@ -4803,7 +4988,7 @@ paths:
             schema: {$ref: '#/components/schemas/CreateSalesOrder'}
       responses:
         '201':
-          description: Created sales order.
+          description: Created sales order with quantities normalized to item base UOM and prices in the legal-entity base currency.
           headers:
             Location: {$ref: '#/components/headers/Location'}
             ETag: {$ref: '#/components/headers/ETag'}
@@ -4812,10 +4997,10 @@ paths:
               schema: {$ref: '#/components/schemas/SalesOrder'}
         '404':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND, MASTERDATA_CONVERSION_NOT_FOUND]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [SALES_PRICE_NOT_FOUND]
+          x-error-codes: [SALES_PRICE_NOT_FOUND, SALES_QUANTITY_INVALID, ACCOUNTING_CURRENCY_UNSUPPORTED, SALES_DISCOUNT_OVERRIDE_REQUIRED, SALES_CUSTOMER_INELIGIBLE]
   /sales-orders/{salesOrderId}:
     get:
       tags: [Sales]
@@ -4850,14 +5035,25 @@ paths:
           required: true
           schema: {type: string, format: uuid}
         - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConfirmSalesOrderRequest'}
       responses:
         '200':
-          description: The confirmed sales order.
+          description: The confirmed sales order with observed credit exposure including open sales-order commitments.
           headers:
             ETag: {$ref: '#/components/headers/ETag'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SalesOrder'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED]
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
@@ -4921,10 +5117,7 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [SALES_ORDER_TRANSITION_INVALID]
-        '422':
-          $ref: '#/components/responses/Problem'
-          x-error-codes: [SALES_ORDER_HAS_DELIVERIES]
+          x-error-codes: [SALES_ORDER_TRANSITION_INVALID, SALES_ORDER_HAS_DELIVERIES]
   /delivery-requests:
     get:
       tags: [Sales]
@@ -4934,6 +5127,9 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
+        - name: legalEntityId
+          in: query
+          schema: {type: string, format: uuid}
         - name: salesOrderId
           in: query
           schema: {type: string, format: uuid}
@@ -4998,7 +5194,7 @@ paths:
   /delivery-requests/{deliveryRequestId}/confirm:
     post:
       tags: [Sales]
-      summary: Confirm a delivery request for goods issue
+      summary: Confirm a delivery request for goods issue and report invoice failure
       operationId: sales.confirmDeliveryRequest
       x-requirement: [REQ-SLS-007, REQ-SLS-016]
       parameters:
@@ -5009,7 +5205,7 @@ paths:
         - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: The confirmed delivery request.
+          description: The confirmed delivery request; an invoice failure is stored on its failed customer invoice request.
           headers:
             ETag: {$ref: '#/components/headers/ETag'}
           content:
@@ -5071,20 +5267,26 @@ paths:
             schema: {$ref: '#/components/schemas/CreateCustomerInvoiceRequest'}
       responses:
         '201':
-          description: Created customer invoice request.
+          description: Created customer invoice request; a failed status records failureCode and can be retried with a fresh idempotency key.
           headers:
             Location: {$ref: '#/components/headers/Location'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CustomerInvoiceRequest'}
         '200':
-          description: Existing request returned for a replayed idempotency key.
+          description: Existing request returned for a replayed idempotency key or an already posted request.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CustomerInvoiceRequest'}
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [SALES_DELIVERY_NOT_CONFIRMED]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [SALES_DELIVERY_ORDER_MISMATCH]
   /sales-returns:
     get:
       tags: [Sales]
@@ -5094,6 +5296,9 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
+        - name: legalEntityId
+          in: query
+          schema: {type: string, format: uuid}
         - name: salesOrderId
           in: query
           schema: {type: string, format: uuid}
@@ -5399,7 +5604,7 @@ paths:
           x-error-codes: [QUALITY_DUPLICATE_INSPECTION]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [QUALITY_SOURCE_INVALID, QUALITY_ITEM_INACTIVE, QUALITY_PLAN_NOT_ACTIVE, QUALITY_PLAN_CHARACTERISTIC_REQUIRED]
+          x-error-codes: [QUALITY_SOURCE_INVALID, QUALITY_QUANTITY_INVALID, QUALITY_ITEM_INACTIVE, QUALITY_PLAN_NOT_ACTIVE, QUALITY_PLAN_CHARACTERISTIC_REQUIRED]
   /inspections/{inspectionId}:
     get:
       tags: [Quality]
@@ -6963,6 +7168,39 @@ paths:
         '503':
           $ref: '#/components/responses/Problem'
           x-error-codes: [REPORTING_DATA_UNAVAILABLE]
+  /reports/open-purchase-orders:
+    get:
+      tags: [Reporting]
+      summary: Report open purchase order lines with open value and delivery state
+      operationId: reporting.getOpenPurchaseOrdersReport
+      x-requirement: [REQ-RPT-001, REQ-RPT-003, REQ-RPT-004]
+      parameters:
+        - name: legalEntityIds
+          in: query
+          required: true
+          schema:
+            type: array
+            minItems: 1
+            items: {type: string, format: uuid}
+        - $ref: '#/components/parameters/AsOf'
+      responses:
+        '200':
+          description: Open purchase order lines with the scope envelope and freshness.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OpenPurchaseOrderReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '503':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [REPORTING_DATA_UNAVAILABLE]
   /reports/sales-fulfillment:
     get:
       tags: [Reporting]
@@ -6996,6 +7234,46 @@ paths:
           x-error-codes: [PLATFORM_PERMISSION_DENIED]
         '422':
           $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [REPORTING_DATA_UNAVAILABLE]
+  /reports/sales-margin:
+    get:
+      tags: [Reporting]
+      summary: Report delivery revenue, cost, and margin per customer item line
+      operationId: reporting.getSalesMarginReport
+      x-requirement: [REQ-RPT-001, REQ-RPT-003, REQ-RPT-004]
+      parameters:
+        - name: legalEntityIds
+          in: query
+          required: true
+          schema:
+            type: array
+            minItems: 1
+            items: {type: string, format: uuid}
+        - name: from
+          in: query
+          required: true
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          required: true
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: Margin rows from posted delivery quantities and invoice revenue.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SalesMarginReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '503':
           $ref: '#/components/responses/Problem'
           x-error-codes: [REPORTING_DATA_UNAVAILABLE]
@@ -7069,7 +7347,7 @@ paths:
   /reports/production-variance:
     get:
       tags: [Reporting]
-      summary: Report accumulated actual WIP against output value
+      summary: Report actual material, labor, machine, overhead, WIP, and output values against plan
       operationId: reporting.getProductionVarianceReport
       x-requirement: [REQ-RPT-001, REQ-RPT-003, REQ-RPT-010]
       parameters:
@@ -7090,7 +7368,7 @@ paths:
           schema: {type: string, format: date}
       responses:
         '200':
-          description: Variance rows for closed production orders.
+          description: Variance rows with cost breakdown and residual WIP treatment.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ProductionVarianceReport'}
@@ -7099,7 +7377,86 @@ paths:
           x-error-codes: [PLATFORM_PERMISSION_DENIED]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [REPORTING_KPI_UNDEFINED]
+        '503':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [REPORTING_DATA_UNAVAILABLE]
+  /reports/production-scrap:
+    get:
+      tags: [Reporting]
+      summary: Report production scrap by order operation, kind, and reason code
+      operationId: reporting.getProductionScrapReport
+      x-requirement: [REQ-RPT-001, REQ-RPT-003, REQ-RPT-010]
+      parameters:
+        - name: legalEntityIds
+          in: query
+          required: true
+          schema:
+            type: array
+            minItems: 1
+            items: {type: string, format: uuid}
+        - name: from
+          in: query
+          required: true
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          required: true
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: Scrap quantities grouped by production order operation and reason.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductionScrapReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '503':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [REPORTING_DATA_UNAVAILABLE]
+  /reports/quality-metrics:
+    get:
+      tags: [Reporting]
+      summary: Report inspection pass rates, nonconformances, and corrective actions per item
+      operationId: reporting.getQualityMetricsReport
+      x-requirement: [REQ-RPT-001, REQ-RPT-003, REQ-RPT-004]
+      parameters:
+        - name: legalEntityIds
+          in: query
+          required: true
+          schema:
+            type: array
+            minItems: 1
+            items: {type: string, format: uuid}
+        - name: from
+          in: query
+          required: true
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          required: true
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: Quality metric rows sourced from Quality and labelled with Quality in the envelope.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QualityMetricsReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '503':
           $ref: '#/components/responses/Problem'
           x-error-codes: [REPORTING_DATA_UNAVAILABLE]
@@ -7132,6 +7489,46 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [REPORTING_CONSOLIDATION_UNSUPPORTED, REPORTING_CURRENCY_MIXED]
+  /reports/group-financials:
+    get:
+      tags: [Reporting]
+      summary: Report group inventory, WIP, receivables, payables, and revenue with a currency total
+      operationId: reporting.getGroupFinancialsReport
+      x-requirement: [REQ-RPT-005, REQ-RPT-006, REQ-RPT-003]
+      parameters:
+        - name: legalEntityIds
+          in: query
+          required: true
+          schema:
+            type: array
+            minItems: 1
+            items: {type: string, format: uuid}
+        - $ref: '#/components/parameters/AsOf'
+        - name: consolidate
+          in: query
+          required: false
+          schema: {type: boolean}
+      responses:
+        '200':
+          description: Per-entity figures with a group total; consolidation is not applied and eliminations is none.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GroupFinancialReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [REPORTING_CONSOLIDATION_UNSUPPORTED, REPORTING_CURRENCY_MIXED]
+        '503':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [REPORTING_DATA_UNAVAILABLE]
   /reports/lot-genealogy:
     get:
       tags: [Reporting]
@@ -7370,7 +7767,7 @@ components:
           items: {type: string, format: uuid}
         currency: {type: [string, 'null'], pattern: '^[A-Z]{3}$'}
         asOf: {type: string, format: date}
-        source: {type: string, enum: [Inventory, Procurement, Sales, Manufacturing, Accounting, Reporting]}
+        source: {type: string, enum: [Inventory, Procurement, Sales, Manufacturing, Quality, Accounting, Reporting]}
         rowCount: {type: integer, minimum: 0}
         freshness: {type: string, enum: [live]}
     DocumentRef:
@@ -8127,22 +8524,25 @@ components:
     Item:
       type: object
       additionalProperties: false
-      required: [id, code, name, itemType, baseUom, categoryId, trackingPolicy, expiryRequired, isActive, version]
+      required: [id, code, name, itemType, baseUom, categoryId, trackingPolicy, expiryRequired, isActive, version, createdAt, updatedAt]
       properties:
         id: {type: string, format: uuid}
         code: {type: string, pattern: '^[A-Za-z0-9._-]{1,48}$'}
         name: {type: string, minLength: 1, maxLength: 200}
+        description: {type: [string, 'null'], maxLength: 2000}
         itemType:
           type: string
           enum: [raw_material, packaging, component, semi_finished, finished_good, consumable, service, non_stock]
         baseUom: {type: string, pattern: '^[A-Za-z0-9._-]{1,16}$'}
-        categoryId: {type: string, format: uuid}
+        categoryId: {type: [string, 'null'], format: uuid}
         trackingPolicy:
           type: string
           enum: [none, lot, serial]
         expiryRequired: {type: boolean}
         isActive: {type: boolean}
         version: {type: integer, minimum: 1}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
     ItemCreate:
       type: object
       additionalProperties: false
@@ -8150,6 +8550,7 @@ components:
       properties:
         code: {type: string, pattern: '^[A-Za-z0-9._-]{1,48}$'}
         name: {type: string, minLength: 1, maxLength: 200}
+        description: {type: [string, 'null'], maxLength: 2000}
         itemType:
           type: string
           enum: [raw_material, packaging, component, semi_finished, finished_good, consumable, service, non_stock]
@@ -8166,6 +8567,7 @@ components:
       minProperties: 1
       properties:
         name: {type: string, minLength: 1, maxLength: 200}
+        description: {type: [string, 'null'], maxLength: 2000}
         itemType:
           type: string
           enum: [raw_material, packaging, component, semi_finished, finished_good, consumable, service, non_stock]
@@ -8330,9 +8732,10 @@ components:
     Address:
       type: object
       additionalProperties: false
-      required: [id, role, legalEntityId, line1, city, countryCode, isDefaultBilling, isDefaultShipping]
+      required: [id, version, role, legalEntityId, line1, city, countryCode, isDefault, isDefaultBilling, isDefaultShipping]
       properties:
         id: {type: string, format: uuid}
+        version: {type: integer, minimum: 1}
         role:
           type: string
           enum: [billing, shipping, registered]
@@ -8342,12 +8745,13 @@ components:
         city: {type: string, minLength: 1, maxLength: 120}
         postalCode: {type: string, maxLength: 20}
         countryCode: {type: string, pattern: '^[A-Z]{2}$'}
+        isDefault: {type: boolean}
         isDefaultBilling: {type: boolean}
         isDefaultShipping: {type: boolean}
     AddressCreate:
       type: object
       additionalProperties: false
-      required: [role, legalEntityId, line1, city, countryCode, isDefaultBilling, isDefaultShipping]
+      required: [role, legalEntityId, line1, city, countryCode]
       properties:
         role:
           type: string
@@ -8358,6 +8762,7 @@ components:
         city: {type: string, minLength: 1, maxLength: 120}
         postalCode: {type: string, maxLength: 20}
         countryCode: {type: string, pattern: '^[A-Z]{2}$'}
+        isDefault: {type: boolean}
         isDefaultBilling: {type: boolean}
         isDefaultShipping: {type: boolean}
     Contact:
@@ -8367,27 +8772,34 @@ components:
       properties:
         id: {type: string, format: uuid}
         name: {type: string, minLength: 1, maxLength: 120}
-        email: {type: string, format: email, maxLength: 254}
-        phone: {type: string, maxLength: 32}
+        email: {type: [string, 'null'], format: email, maxLength: 254}
+        phone: {type: [string, 'null'], maxLength: 32}
+        role: {type: [string, 'null'], maxLength: 32}
     ContactCreate:
       type: object
       additionalProperties: false
-      required: [name, email, phone]
+      required: [name]
+      anyOf:
+        - required: [email]
+        - required: [phone]
       properties:
         name: {type: string, minLength: 1, maxLength: 120}
-        email: {type: string, format: email, maxLength: 254}
-        phone: {type: string, maxLength: 32}
+        email: {type: [string, 'null'], format: email, maxLength: 254}
+        phone: {type: [string, 'null'], maxLength: 32}
+        role: {type: [string, 'null'], maxLength: 32}
     TaxRegistration:
       type: object
       additionalProperties: false
-      required: [id, countryCode, taxType, number]
+      required: [id, version, countryCode, taxType, number, isActive]
       properties:
         id: {type: string, format: uuid}
+        version: {type: integer, minimum: 1}
         countryCode: {type: string, pattern: '^[A-Z]{2}$'}
         taxType:
           type: string
-          enum: [vat, excise]
+          enum: [VAT, EXCISE, OTHER]
         number: {type: string, pattern: '^[A-Za-z0-9.-]{4,32}$'}
+        isActive: {type: boolean}
     TaxRegistrationCreate:
       type: object
       additionalProperties: false
@@ -8396,7 +8808,7 @@ components:
         countryCode: {type: string, pattern: '^[A-Z]{2}$'}
         taxType:
           type: string
-          enum: [vat, excise]
+          enum: [VAT, EXCISE, OTHER]
         number: {type: string, pattern: '^[A-Za-z0-9.-]{4,32}$'}
     PaymentTerms:
       type: object
@@ -9187,6 +9599,7 @@ components:
         promisedDate: {type: string, format: date}
         orderedTotal: {$ref: '#/components/schemas/Money'}
         approvalInstanceId: {type: [string, 'null'], format: uuid}
+        rejectionReason: {type: [string, 'null'], maxLength: 500}
         issuedAt: {type: [string, 'null'], format: date-time}
         closedAt: {type: [string, 'null'], format: date-time}
         createdBy: {type: string, format: uuid, description: 'The user who raised the order. Approval is refused to this user, so the raiser and the approver are different members.'}
@@ -9266,9 +9679,9 @@ components:
         priceVariance: {$ref: '#/components/schemas/Money'}
         amountVariance: {$ref: '#/components/schemas/Money'}
         withinTolerance: {type: boolean}
-        overrideReason: {type: string, maxLength: 500}
-        overrideActor: {type: string, format: uuid}
-        overriddenAt: {type: string, format: date-time}
+        overrideReason: {type: [string, 'null'], maxLength: 500}
+        overrideActorUserId: {type: [string, 'null'], format: uuid}
+        overriddenAt: {type: [string, 'null'], format: date-time}
     DeliveryPerformance:
       type: object
       additionalProperties: false
@@ -9419,6 +9832,27 @@ components:
             properties:
               purchaseOrderLineId: {type: string, format: uuid}
               waivedQuantity: {$ref: '#/components/schemas/Quantity'}
+    RejectPurchaseOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500}
+    OverrideMatchResultRequest:
+      type: object
+      additionalProperties: false
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [purchaseOrderLineId, reason]
+            properties:
+              purchaseOrderLineId: {type: string, format: uuid}
+              reason: {type: string, minLength: 1, maxLength: 500}
     CreatePurchaseReturnRequest:
       type: object
       additionalProperties: false
@@ -9658,6 +10092,15 @@ components:
       required: []
       properties:
         revisionId: {type: [string, 'null'], format: uuid}
+    MaterialPlanPage:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/MaterialPlan'}
+        page: {$ref: '#/components/schemas/PageMeta'}
     MaterialPlan:
       type: object
       additionalProperties: false
@@ -9919,7 +10362,7 @@ components:
     ProductionOrder:
       type: object
       additionalProperties: false
-      required: [id, orderNumber, legalEntityId, facilityId, outputItemId, plannedQuantity, productionModel, definitionRevisionIds, status, plannedStart, plannedFinish, materialRequirements, outputQuantity, scrapQuantity, lossQuantity, yield, parentProductionOrderId, parentLotId, cancellationReason, costFacts, varianceValue, postingReference, version, createdAt]
+      required: [id, orderNumber, legalEntityId, facilityId, outputItemId, plannedQuantity, productionModel, definitionRevisionIds, status, plannedStart, plannedFinish, materialRequirements, outputQuantity, scrapQuantity, lossQuantity, yield, parentProductionOrderId, parentLotId, outputLotId, cancellationReason, costFacts, varianceValue, postingReference, version, createdAt]
       properties:
         id: {type: string, format: uuid}
         orderNumber: {type: string, maxLength: 32}
@@ -9943,6 +10386,7 @@ components:
         yield: {type: [string, 'null'], pattern: '^\d{1,3}\.\d{4}$'}
         parentProductionOrderId: {type: [string, 'null'], format: uuid}
         parentLotId: {type: [string, 'null'], format: uuid}
+        outputLotId: {type: [string, 'null'], format: uuid}
         cancellationReason: {type: [string, 'null'], maxLength: 500}
         costFacts:
           anyOf:
@@ -10179,6 +10623,11 @@ components:
           type: array
           minItems: 1
           items: {$ref: '#/components/schemas/CreateSalesOrderLine'}
+    ConfirmSalesOrderRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        overrideReason: {type: [string, 'null'], maxLength: 500}
     DeliveryRequestLine:
       type: object
       additionalProperties: false
@@ -10385,7 +10834,7 @@ components:
     InspectionPlan:
       type: object
       additionalProperties: false
-      required: [id, planNumber, itemId, legalEntityId, sourceType, status, currentRevisionId, version]
+      required: [id, planNumber, itemId, legalEntityId, sourceType, status, currentRevisionId, revisions, currentRevisionPinned, version]
       properties:
         id: {type: string, format: uuid}
         planNumber: {type: string}
@@ -10397,6 +10846,7 @@ components:
         revisions:
           type: array
           items: {$ref: '#/components/schemas/InspectionPlanRevision'}
+        currentRevisionPinned: {type: boolean}
         version: {type: integer, minimum: 1}
     InspectionPlanPage:
       type: object
@@ -10410,10 +10860,10 @@ components:
     CreateInspectionCharacteristic:
       type: object
       additionalProperties: false
-      required: [code, uom, precision]
+      required: [code, precision]
       properties:
         code: {type: string}
-        uom: {type: string}
+        uom: {type: [string, 'null']}
         characteristicType: {type: [string, 'null'], enum: [numeric, attribute, null]}
         lowerLimit: {type: [string, 'null']}
         upperLimit: {type: [string, 'null']}
@@ -10545,11 +10995,11 @@ components:
     Disposition:
       type: object
       additionalProperties: false
-      required: [id, nonconformanceId, decision, quantity, appliesToStockStatus, decidedBy, decidedAt]
+      required: [id, nonconformanceId, inspectionId, decision, quantity, appliesToStockStatus, decidedBy, decidedAt]
       properties:
         id: {type: string, format: uuid}
         nonconformanceId: {type: string, format: uuid}
-        inspectionId: {type: string, format: uuid}
+        inspectionId: {type: [string, 'null'], format: uuid}
         decision: {type: string, enum: [accept, reject, rework, return_to_supplier, scrap, reverse_release]}
         quantity: {$ref: '#/components/schemas/Quantity'}
         appliesToStockStatus: {type: string, enum: [available, blocked, scrap, quality_hold]}
@@ -10595,7 +11045,7 @@ components:
       properties:
         itemId: {type: string, format: uuid}
         legalEntityId: {type: string, format: uuid}
-        inspectionId: {type: string, format: uuid}
+        inspectionId: {type: [string, 'null'], format: uuid}
         lotId: {type: string, format: uuid}
         quantityAffected: {$ref: '#/components/schemas/Quantity'}
         reasonCode: {type: string}
@@ -10608,7 +11058,7 @@ components:
         decision: {type: string, enum: [accept, reject, rework, return_to_supplier, scrap]}
         quantity: {$ref: '#/components/schemas/Quantity'}
         appliesToStockStatus: {type: string, enum: [available, blocked, scrap]}
-        inspectionId: {type: string, format: uuid}
+        inspectionId: {type: [string, 'null'], format: uuid}
     CorrectiveAction:
       type: object
       additionalProperties: false
@@ -11615,24 +12065,58 @@ components:
     ProductionVarianceReport:
       type: object
       additionalProperties: false
-      required: [envelope, from, to, rows]
+      required: [envelope, from, to, residualWipTreatment, rows]
       properties:
         envelope: {$ref: '#/components/schemas/ReportEnvelope'}
         from: {type: string, format: date}
         to: {type: string, format: date}
+        residualWipTreatment: {type: string}
         rows:
           type: array
           items:
             type: object
             additionalProperties: false
-            required: [productionOrderId, accumulatedWip, outputValue, variance, varianceAccountCode]
+            required: [legalEntityId, productionOrderId, orderNumber, itemId, itemCode, itemName, status, materialUom, plannedMaterialQuantity, consumedMaterialQuantity, materialVariance, plannedOutputQuantity, reportedOutputQuantity, outputVariance, scrapQuantity, materialCost, laborCost, machineCost, overheadCost, wipValue, outputValue, varianceValue, materials]
             properties:
+              legalEntityId: {type: string, format: uuid}
               productionOrderId: {type: string, format: uuid}
-              accumulatedWip: {$ref: '#/components/schemas/Money'}
+              orderNumber: {type: string}
+              itemId: {type: string, format: uuid}
+              itemCode: {type: string}
+              itemName: {type: string}
+              status: {type: string}
+              materialUom: {type: string}
+              plannedMaterialQuantity: {$ref: '#/components/schemas/Quantity'}
+              consumedMaterialQuantity: {$ref: '#/components/schemas/Quantity'}
+              materialVariance: {$ref: '#/components/schemas/Quantity'}
+              plannedOutputQuantity: {$ref: '#/components/schemas/Quantity'}
+              reportedOutputQuantity: {$ref: '#/components/schemas/Quantity'}
+              outputVariance: {$ref: '#/components/schemas/Quantity'}
+              scrapQuantity: {$ref: '#/components/schemas/Quantity'}
+              materialCost: {$ref: '#/components/schemas/Money'}
+              laborCost: {$ref: '#/components/schemas/Money'}
+              machineCost: {$ref: '#/components/schemas/Money'}
+              overheadCost: {$ref: '#/components/schemas/Money'}
+              wipValue: {$ref: '#/components/schemas/Money'}
               outputValue: {$ref: '#/components/schemas/Money'}
-              variance: {$ref: '#/components/schemas/Money'}
-              varianceAccountCode: {type: string, maxLength: 32}
-        page: {$ref: '#/components/schemas/PageMeta'}
+              varianceValue:
+                oneOf:
+                  - $ref: '#/components/schemas/Money'
+                  - type: 'null'
+              materials:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [itemId, itemCode, itemName, uom, plannedQuantity, consumedQuantity, variance]
+                  properties:
+                    itemId: {type: string, format: uuid}
+                    itemCode: {type: string}
+                    itemName: {type: string}
+                    uom: {type: string}
+                    plannedQuantity: {$ref: '#/components/schemas/Quantity'}
+                    consumedQuantity: {$ref: '#/components/schemas/Quantity'}
+                    variance: {$ref: '#/components/schemas/Quantity'}
     GroupSummaryReport:
       type: object
       additionalProperties: false
@@ -11655,6 +12139,171 @@ components:
               openSalesOrderCount: {type: integer, minimum: 0}
               productionOrdersInProgress: {type: integer, minimum: 0}
               inventoryValue: {$ref: '#/components/schemas/Money'}
+    OpenPurchaseOrderReport:
+      type: object
+      additionalProperties: false
+      required: [envelope, asOf, rows]
+      properties:
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
+        asOf: {type: string, format: date}
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [legalEntityId, purchaseOrderId, documentNumber, status, supplierId, supplierCode, supplierName, purchaseOrderLineId, lineNumber, itemId, itemCode, itemName, uom, orderedQuantity, receivedQuantity, invoicedQuantity, openQuantity, unitPrice, openValue, promisedDate, daysOverdue, deliveryState]
+            properties:
+              legalEntityId: {type: string, format: uuid}
+              purchaseOrderId: {type: string, format: uuid}
+              documentNumber: {type: string}
+              status: {type: string}
+              supplierId: {type: string, format: uuid}
+              supplierCode: {type: string}
+              supplierName: {type: string}
+              purchaseOrderLineId: {type: string, format: uuid}
+              lineNumber: {type: integer, minimum: 1}
+              itemId: {type: string, format: uuid}
+              itemCode: {type: string}
+              itemName: {type: string}
+              uom: {type: string}
+              orderedQuantity: {$ref: '#/components/schemas/Quantity'}
+              receivedQuantity: {$ref: '#/components/schemas/Quantity'}
+              invoicedQuantity: {$ref: '#/components/schemas/Quantity'}
+              openQuantity: {$ref: '#/components/schemas/Quantity'}
+              unitPrice: {$ref: '#/components/schemas/Money'}
+              openValue: {$ref: '#/components/schemas/Money'}
+              promisedDate: {type: string, format: date}
+              daysOverdue: {type: integer, minimum: 0}
+              deliveryState: {type: string, enum: [open, due_today, overdue]}
+    SalesMarginReport:
+      type: object
+      additionalProperties: false
+      required: [envelope, from, to, rows]
+      properties:
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [legalEntityId, salesOrderId, orderNumber, deliveryRequestId, deliveryNumber, customerId, customerCode, customerName, itemId, itemCode, itemName, uom, deliveryDate, quantity, revenue, cost, margin, marginPercentage]
+            properties:
+              legalEntityId: {type: string, format: uuid}
+              salesOrderId: {type: string, format: uuid}
+              orderNumber: {type: string}
+              deliveryRequestId: {type: string, format: uuid}
+              deliveryNumber: {type: string}
+              customerId: {type: string, format: uuid}
+              customerCode: {type: string}
+              customerName: {type: string}
+              itemId: {type: string, format: uuid}
+              itemCode: {type: string}
+              itemName: {type: string}
+              uom: {type: string}
+              deliveryDate: {type: string, format: date}
+              quantity: {$ref: '#/components/schemas/Quantity'}
+              revenue: {$ref: '#/components/schemas/Money'}
+              cost: {$ref: '#/components/schemas/Money'}
+              margin: {$ref: '#/components/schemas/Money'}
+              marginPercentage: {type: [number, 'null']}
+    ProductionScrapReport:
+      type: object
+      additionalProperties: false
+      required: [envelope, from, to, rows]
+      properties:
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [legalEntityId, productionOrderId, orderNumber, operationSequence, itemId, itemCode, itemName, uom, kind, reasonCode, recordCount, quantity, lastRecordedAt]
+            properties:
+              legalEntityId: {type: string, format: uuid}
+              productionOrderId: {type: string, format: uuid}
+              orderNumber: {type: string}
+              operationSequence: {type: integer, minimum: 0}
+              itemId: {type: string, format: uuid}
+              itemCode: {type: string}
+              itemName: {type: string}
+              uom: {type: string}
+              kind: {type: string}
+              reasonCode: {type: string}
+              recordCount: {type: integer, minimum: 0}
+              quantity: {$ref: '#/components/schemas/Quantity'}
+              lastRecordedAt: {type: string, format: date-time}
+    QualityMetricsReport:
+      type: object
+      additionalProperties: false
+      required: [envelope, from, to, rows]
+      properties:
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [itemId, itemCode, itemName, uom, inspectionCount, passedInspectionCount, failedInspectionCount, openInspectionCount, passRatePercentage, nonconformanceCount, openNonconformanceCount, affectedQuantity, remainingQuantity, correctiveActionCount, openCorrectiveActionCount, overdueCorrectiveActionCount]
+            properties:
+              itemId: {type: string, format: uuid}
+              itemCode: {type: string}
+              itemName: {type: string}
+              uom: {type: string}
+              inspectionCount: {type: integer, minimum: 0}
+              passedInspectionCount: {type: integer, minimum: 0}
+              failedInspectionCount: {type: integer, minimum: 0}
+              openInspectionCount: {type: integer, minimum: 0}
+              passRatePercentage: {type: [number, 'null'], minimum: 0, maximum: 100}
+              nonconformanceCount: {type: integer, minimum: 0}
+              openNonconformanceCount: {type: integer, minimum: 0}
+              affectedQuantity: {$ref: '#/components/schemas/Quantity'}
+              remainingQuantity: {$ref: '#/components/schemas/Quantity'}
+              correctiveActionCount: {type: integer, minimum: 0}
+              openCorrectiveActionCount: {type: integer, minimum: 0}
+              overdueCorrectiveActionCount: {type: integer, minimum: 0}
+    GroupFinancialReport:
+      type: object
+      additionalProperties: false
+      required: [envelope, asOf, periodStart, rows, total, consolidation, eliminations]
+      properties:
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
+        asOf: {type: string, format: date}
+        periodStart: {type: string, format: date}
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [legalEntityId, legalEntityCode, legalEntityName, currency, inventoryValue, workInProgress, accountsReceivable, accountsPayable, revenue]
+            properties:
+              legalEntityId: {type: string, format: uuid}
+              legalEntityCode: {type: string}
+              legalEntityName: {type: string}
+              currency: {type: string, pattern: '^[A-Z]{3}$'}
+              inventoryValue: {$ref: '#/components/schemas/Money'}
+              workInProgress: {$ref: '#/components/schemas/Money'}
+              accountsReceivable: {$ref: '#/components/schemas/Money'}
+              accountsPayable: {$ref: '#/components/schemas/Money'}
+              revenue: {$ref: '#/components/schemas/Money'}
+        total:
+          type: object
+          additionalProperties: false
+          required: [currency, inventoryValue, workInProgress, accountsReceivable, accountsPayable, revenue]
+          properties:
+            currency: {type: string, pattern: '^[A-Z]{3}$'}
+            inventoryValue: {$ref: '#/components/schemas/Money'}
+            workInProgress: {$ref: '#/components/schemas/Money'}
+            accountsReceivable: {$ref: '#/components/schemas/Money'}
+            accountsPayable: {$ref: '#/components/schemas/Money'}
+            revenue: {$ref: '#/components/schemas/Money'}
+        consolidation: {type: boolean}
+        eliminations: {type: string}
     LotGenealogyReport:
       type: object
       additionalProperties: false

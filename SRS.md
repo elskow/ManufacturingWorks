@@ -172,7 +172,7 @@ The authorization layer must also evaluate the resource's organizational scope. 
 
 Scoped assignments inherit downward only: an assignment at organization or legal-entity scope covers that scope and all its descendants (facilities, warehouses), never a parent and never a sibling (DEC-03). Membership is per tenant, so a user who works across two tenants holds two memberships.
 
-Permission names follow `<resource>.<action>` with a kebab-case resource and a lowercase verb, as in `goods-receipt.post` and `financial-period.close`. The permission catalog is fixed per release: tenants assign roles, they do not define new permission strings.
+Permission names follow `<resource>.<action>` with a kebab-case resource and a lowercase verb, as in `goods-receipt.post` and `financial-period.close`. The permission catalog is fixed per release: tenants assign roles, they do not define new permission strings. The release catalog includes `procurement.match.override`, `sales.credit.override`, and `sales.discount.override`. A user cannot suspend the membership bound to their own session: the request is rejected with `PLATFORM_MEMBERSHIP_PROTECTED` (HTTP 409) and the membership stays active.
 
 ---
 
@@ -360,9 +360,11 @@ stateDiagram-v2
     [*] --> Draft
     Draft --> Submitted
     Draft --> Cancelled
+    Submitted --> Draft
     Submitted --> PendingApproval
     Submitted --> Approved
     Submitted --> Cancelled
+    PendingApproval --> Draft
     PendingApproval --> Approved
     PendingApproval --> Rejected
     Approved --> Issued
@@ -379,7 +381,7 @@ stateDiagram-v2
     Closed --> [*]
 ```
 
-A PO preserves ordered quantity, received quantity, invoiced quantity, cancelled quantity, and remaining quantity as distinct concepts. `Submitted` moves to `Approved` directly when the configured approval threshold does not apply. Cancellation after any receipt requires waiving the remaining quantity, and `Rejected` ends the flow while the document is retained for audit.
+A PO preserves ordered quantity, received quantity, invoiced quantity, cancelled quantity, and remaining quantity as distinct concepts. Submitting moves a `Draft` order to `Submitted`; `Submitted` moves to `Approved` directly when the configured approval threshold does not apply, otherwise to `PendingApproval`. Rejection from `Submitted` or `PendingApproval` returns the order to `Draft`, stores the rejection reason, and clears the approval instance; resubmission clears the reason and creates a new approval instance. Cancelling an order with receipts requires `procurement.po.approve`, waives the remaining quantity on lines with a received quantity greater than zero, and cancels the remaining quantity on unreceived lines. An explicit waive applies only to `PartiallyReceived` or `FullyReceived` orders. `Rejected` remains a terminal workflow state while the document is retained for audit.
 
 ### 7.4 Three-way matching
 
@@ -389,7 +391,7 @@ The design should support matching among:
 2. Goods Receipt (accepted physical quantity); and
 3. Supplier Invoice (supplier's billed quantity and amount).
 
-Tolerance rules are configured per legal entity. The MVP default is zero tolerance for both price variance and quantity variance, so every difference becomes an exception. An exception requires the `procurement.match.override` permission and records a reason, the actor, and the matched quantities and amounts before the supplier invoice can post.
+Tolerance rules are configured per legal entity. The MVP default is zero tolerance for both price variance and quantity variance, so every difference becomes an exception. Price variance is computed from the supplier invoice line unit price against the purchase order line unit price, and amount variance from the resulting price and quantity differences. A match result line exposes `overrideReason`, `overrideActorUserId`, and `overriddenAt` after clearing. An exception requires the `procurement.match.override` permission and records a reason, the actor, and the matched quantities and amounts before the supplier invoice can post.
 
 ---
 
@@ -496,11 +498,11 @@ stateDiagram-v2
 
 `Cancelled` is reachable only while no consumption and no output has been recorded. `Completed` requires all output to be received and all consumption recorded; closing posts the remaining WIP variance.
 
-Releasing an order should validate the production definition revision, facility, dates, material requirements, and applicable authorization rules.
+Releasing an order should validate the production definition revision, facility, dates, material requirements, and applicable authorization rules. Creating a work center, production order, or production definition validates that the facility exists, is active, and belongs to the document's legal entity; failure is rejected with `PLATFORM_SETTING_VALUE_INVALID`.
 
 ### 8.6 Production execution and stock boundary
 
-Manufacturing records the intent and actuals of production. Inventory posts the physical stock effects.
+Manufacturing records the intent and actuals of production. Inventory posts the physical stock effects. Production reports may identify an output lot or serial by identifier or code; the system resolves `lotCode` and `serialCode` to stored records, and the order's `outputLotId` is populated from its first reported output lot.
 
 Typical interactions:
 
@@ -517,7 +519,7 @@ Manufacturing must not update the Inventory balance directly.
 
 Manufacturing calculates or supplies production-cost facts, such as consumed material, labor, machine/work-center time, overhead allocation, output, scrap, and variance.
 
-The MVP cost model is actual cost (DEC-20). Work-in-progress value equals material issued, valued at the inventory valuation of DEC-09, plus labor and machine time at the work-center rates recorded on production reports, plus an overhead percentage applied to labor and machine cost. Each production report posts its labor, machine, and overhead conversion cost to WIP under the posted `manufacturing.wip_absorption` event. Output is valued at the accumulated actual WIP of the order. WIP remaining at order close posts to the variance account configured for the legal entity. Standard cost, cost roll-up, and multi-level variance analysis are later-release capabilities.
+The MVP cost model is actual cost (DEC-20). Work-in-progress value equals material issued, valued at the inventory valuation of DEC-09, plus labor and machine time at the work-center rates recorded on production reports, plus an overhead percentage applied to labor and machine cost. Each production report posts its labor, machine, and overhead conversion cost to WIP under the posted `manufacturing.wip_absorption` event. Output is valued at the accumulated actual WIP of the order. WIP remaining at order close posts to the variance account configured for the legal entity. Production variance reports expose material, labor, machine, and overhead cost, WIP value, output value, variance value, and a `residualWipTreatment` statement that residual WIP posts to the variance account on order close. Standard cost, cost roll-up, and multi-level variance analysis are later-release capabilities.
 
 ---
 
@@ -567,13 +569,13 @@ stateDiagram-v2
 
 Order confirmation, stock reservation, delivery, and invoicing are separate events. Partial delivery and partial invoicing are supported, and an order whose reservation is short of the ordered quantity stays in a backorder condition that is reported on the order rather than stored as a lifecycle state.
 
-Sales order lines carry no discount of their own. When an order is created from an accepted quotation, each line takes the quotation's effective unit price — the line amount divided by the quoted quantity — so the order total matches the quote even when the quotation carried a line discount. A line with zero quantity falls back to the quotation's catalogue unit price.
+Sales order lines carry no discount of their own. When an order is created from an accepted quotation, each line takes the quotation's effective unit price — the line amount divided by the quoted quantity — so the order total matches the quote even when the quotation carried a line discount. A line with zero quantity falls back to the quotation's catalogue unit price. Quotation and sales-order lines normalize quantity and unit price to the item's base unit of measure; a missing conversion is rejected with `MASTERDATA_CONVERSION_NOT_FOUND`, an invalid converted quantity with `SALES_QUANTITY_INVALID`, and a unit price in any currency other than the legal entity's base currency with `ACCOUNTING_CURRENCY_UNSUPPORTED`. Delivery request and sales return collections accept an optional `legalEntityId` filter.
 
 ### 9.3 Credit control
 
 Customer credit limits and credit holds should be configured per legal entity. Sales may request a credit check, but the applicable credit policy and receivable balance should be sourced from Accounting.
 
-The MVP credit check is a synchronous Accounting contract, `GetCreditExposure(customerId, legalEntityId)`, evaluated at order confirmation against the configured limit (DEC-21). If Accounting cannot answer, confirmation is blocked with `SALES_CREDIT_CHECK_UNAVAILABLE` and Sales does not fall back to a locally cached exposure. Confirming an order that exceeds the limit requires the `sales.credit.override` permission and records the reason.
+The MVP credit check is a synchronous Accounting contract, `GetCreditExposure(customerId, legalEntityId)`, evaluated at order confirmation against the configured limit (DEC-21). Exposure combines Accounting's net Accounts Receivable balance — posted open customer invoices less posted customer credit notes — with open confirmed sales-order commitments read through `ISalesOrderCommitmentReader`. If Accounting cannot answer, confirmation is blocked with `SALES_CREDIT_CHECK_UNAVAILABLE` and Sales does not fall back to a locally cached exposure. The confirmation request accepts an optional `overrideReason` of at most 500 characters; confirming an order that exceeds the limit requires the `sales.credit.override` permission and records that reason.
 
 ### 9.4 Returns
 
@@ -609,7 +611,7 @@ For example:
 
 This prevents Quality from becoming a second inventory ledger.
 
-The gate is normative policy (DEC-13). Quality exposes `RequiresInspection(itemId, sourceType, legalEntityId)`, which Inventory calls during goods receipt, production-output posting, and sales-return receipt; a true answer records the received quantity as `quality_hold`. Stock becomes releasable only through `ApplyDisposition`, which carries the inspection or nonconformance reference and the target status. Quality never writes a stock quantity or a stock status directly.
+The gate is normative policy (DEC-13). Quality exposes `RequiresInspection(itemId, sourceType, legalEntityId)`, which Inventory calls during goods receipt, production-output posting, and sales-return receipt; a true answer records the received quantity as `quality_hold`. Stock becomes releasable only through `ApplyDisposition`, which carries at least one of an inspection or nonconformance reference and the target status; the inspection reference is nullable when the disposition is driven by a nonconformance. Inspection views include both accept and `reverse_release` dispositions, expose the latest `reverse_release`, and derive release identity and disposition state from server fields. Quality never writes a stock quantity or a stock status directly.
 
 ---
 
@@ -1609,7 +1611,7 @@ These requirements bind every module. Module clauses cite them instead of restat
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- A completed provisioning request yields exactly one tenant, one organization, one legal entity, one warehouse with one storage location, one COA with the template accounts, twelve fiscal periods of the current year, and one series per MVP document type.
+- A completed provisioning request yields exactly one tenant, one organization, one legal entity, one warehouse with one storage location, one COA with the template accounts, twelve fiscal periods of the current year, and one series per MVP document type including Inventory `cycle_count` with prefix `CC`.
 - Replaying the same provisioning request key returns the original tenant identifier and creates no second tenant, organization, or series.
 - A provisioning request that fails midway leaves no tenant, organization, legal entity, or series behind.
 **Source.** §4.1; §21 Stage 1; DEC-04, DEC-16
@@ -1942,6 +1944,7 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 - 2a. The tenant requires MFA and the code is missing: the sign-in is rejected with `PLATFORM_MFA_REQUIRED`.
 - 4a. The user was deactivated after sign-in: the call returns 401 `PLATFORM_SESSION_REVOKED`.
 - 4b. The session sat idle for 30 minutes: the next call returns 401 `PLATFORM_SESSION_EXPIRED`.
+- 4c. The user attempts to suspend the membership bound to the current session: the request is rejected with `PLATFORM_MEMBERSHIP_PROTECTED` and the membership stays active.
 
 **Postconditions.**
 - A session record exists with tenant identifier, issue time, and expiry; sign-out stores a revocation timestamp.
@@ -2439,12 +2442,12 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 2. The system trims the code and validates tenant-wide uniqueness case-insensitively.
 3. The administrator selects the tracking policy of none, lot, or serial and sets the required-expiry flag.
 4. The administrator saves; the system writes the identity row and publishes `ItemCreated`.
-5. The administrator changes the description or the category; the system stores the new version and publishes `ItemUpdated`.
+5. The administrator changes the description, up to 2000 characters, or the category; the system stores the new version and publishes `ItemUpdated`.
 6. The administrator requests deactivation; the system checks on-hand quantity and open documents before clearing the active flag.
 **Alternate flows.**
 - 1a. The item type is outside the eight-value enumeration: the save is rejected with `MASTERDATA_ITEM_TYPE_UNKNOWN` and no row is written.
 - 2a. The trimmed code matches an existing item of the tenant: the save is rejected with `MASTERDATA_CODE_DUPLICATE`.
-- 6a. On-hand quantity is non-zero or one open purchase order line references the item: deactivation is rejected with `MASTERDATA_ITEM_IN_USE`.
+- 6a. On-hand or in-transit quantity is non-zero or one open purchase order line references the item: deactivation is rejected with `MASTERDATA_ITEM_IN_USE`.
 **Postconditions.**
 - Exactly one tenant-scoped identity row exists for the item, and consumers project its code, description, base unit, tracking policy, and active flag.
 **Requirements.** REQ-MDM-001, REQ-MDM-002, REQ-MDM-007, REQ-MDM-012
@@ -2485,6 +2488,7 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 5. The administrator enters costing defaults and saves the settings row.
 6. The system returns the identity row and that entity's settings row in one response.
 **Alternate flows.**
+- 1a. The legal entity does not belong to the tenant: the save is rejected with `MASTERDATA_SETTINGS_SCOPE_INVALID`.
 - 2a. The tax code or price list belongs to another legal entity: the save is rejected with `MASTERDATA_SETTINGS_SCOPE_INVALID`.
 - 3a. The chosen sales unit has no conversion to the base unit: the save is rejected with `MASTERDATA_CONVERSION_MISSING`.
 **Postconditions.**
@@ -2537,12 +2541,14 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 1. The administrator enters the partner code, legal name, and country of registration.
 2. The system trims the code and validates tenant-wide uniqueness case-insensitively.
 3. The administrator adds billing, shipping, and registered addresses for a legal entity.
-4. The administrator marks one billing address and one shipping address as default.
+4. The administrator optionally marks one billing address and one shipping address as default.
 5. The administrator adds contacts with name, email address, and telephone number.
 6. The system stores the partner, its addresses, and its contacts, then publishes `BusinessPartnerUpdated`.
 **Alternate flows.**
 - 1a. The trimmed code matches an existing partner of the tenant: the save is rejected with `MASTERDATA_CODE_DUPLICATE`.
+- 3a. An address legal entity lies outside the tenant: the save is rejected with `MASTERDATA_SETTINGS_SCOPE_INVALID`.
 - 4a. A second default billing address is set for the same partner and legal entity: the save is rejected with `MASTERDATA_ADDRESS_DEFAULT_CONFLICT`.
+- 5a. A contact carries neither an email address nor a telephone number: the save is rejected with `MASTERDATA_VALUE_INVALID`.
 **Postconditions.**
 - The partner identity row, its addresses, and its contacts are stored, and consumers project the code, legal name, and active flag.
 **Requirements.** REQ-MDM-001, REQ-MDM-009, REQ-MDM-012
@@ -2561,6 +2567,7 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 4. The actor selects the default payment terms for the profile.
 5. The system stores the profile on the existing partner row and publishes `BusinessPartnerUpdated`.
 **Alternate flows.**
+- 1a. The legal entity does not belong to the tenant: the save is rejected with `MASTERDATA_SETTINGS_SCOPE_INVALID`.
 - 2a. The currency code is absent from the tenant catalog: the save is rejected with `MASTERDATA_CURRENCY_UNKNOWN`.
 - 2b. The price list belongs to another legal entity: the save is rejected with `MASTERDATA_SETTINGS_SCOPE_INVALID`.
 **Postconditions.**
@@ -2581,6 +2588,7 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 4. The system validates the currency against the tenant catalog and the terms against the tenant terms catalog.
 5. The system stores the profile on the existing partner row and publishes `BusinessPartnerUpdated`.
 **Alternate flows.**
+- 1a. The legal entity does not belong to the tenant: the save is rejected with `MASTERDATA_SETTINGS_SCOPE_INVALID`.
 - 2a. The currency code is absent from the tenant catalog: the save is rejected with `MASTERDATA_CURRENCY_UNKNOWN`.
 - 3a. The tax registration belongs to another partner: the save is rejected with `MASTERDATA_TAX_REGISTRATION_MISMATCH`.
 **Postconditions.**
@@ -2616,11 +2624,11 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 **Main flow.**
 1. The actor selects the partner and the country of registration.
 2. The actor selects the tax type and enters the registration number.
-3. The system validates the number against the format allowlisted for the country code.
+3. The system validates the number against the generic format of 4 to 32 alphanumeric characters, dots, or hyphens, or the country-specific rule where one applies.
 4. The system validates uniqueness for the partner, country, and tax type combination.
 5. The system stores the registration and publishes `BusinessPartnerUpdated`.
 **Alternate flows.**
-- 3a. The number fails the country format: the save is rejected with `MASTERDATA_TAX_NUMBER_INVALID`.
+- 3a. The number fails the format: the save is rejected with `MASTERDATA_TAX_NUMBER_INVALID`.
 - 4a. An identical registration exists for the same partner, country, and tax type: the save is rejected with `MASTERDATA_TAX_REGISTRATION_DUPLICATE`.
 **Postconditions.**
 - The registration is stored and resolvable when a tax code of the legal entity is applied to a document line.
@@ -2702,13 +2710,14 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 
 #### REQ-MDM-007 — Item deactivation requires zero stock and no open document
 
-**Requirement.** The system shall reject item deactivation while the item's on-hand quantity is non-zero or at least one open document references the item.
+**Requirement.** The system shall reject item deactivation while the item's on-hand or in-transit quantity is non-zero or at least one open document references the item.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - An item with on-hand 0.000000 and 0 open documents is deactivated and its active flag reads `false`.
 - An item with on-hand 1.000000 is rejected with `MASTERDATA_ITEM_IN_USE`.
+- An item with on-hand 0.000000 and in-transit 1.000000 is rejected with `MASTERDATA_ITEM_IN_USE`.
 - An item with on-hand 0.000000 referenced by 1 open purchase order line is rejected with `MASTERDATA_ITEM_IN_USE`.
 **Source.** §5.3; DEC-28; UC-MDM-01
 
@@ -2726,7 +2735,7 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 
 #### REQ-MDM-009 — Address roles and per-entity defaults
 
-**Requirement.** The system shall hold partner addresses under the roles billing, shipping, and registered, with exactly one default billing address and exactly one default shipping address per partner per legal entity.
+**Requirement.** The system shall hold partner addresses under the roles billing, shipping, and registered, with at most one default billing address and at most one default shipping address per partner per legal entity.
 
 **Priority.** MVP
 **Verification.** Test
@@ -2750,12 +2759,13 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 
 #### REQ-MDM-011 — Tax registrations are unique and format-checked
 
-**Requirement.** The system shall reject a partner tax registration that duplicates an existing registration for the same partner, country, and tax type or that fails the registration-number format allowlisted for that country code.
+**Requirement.** The system shall reject a partner tax registration that duplicates an existing registration for the same partner, country, and tax type or that fails the generic registration-number format of 4 to 32 alphanumeric characters, dots, or hyphens, or the country-specific rule where one applies.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - A second VAT registration `DE811234567` for partner `BP-0042`, country `DE`, is rejected with `MASTERDATA_TAX_REGISTRATION_DUPLICATE`.
+- A registration number shorter than 4 or longer than 32 characters, or carrying a character outside letters, digits, dots, and hyphens, is rejected with `MASTERDATA_TAX_NUMBER_INVALID`.
 - A `DE` VAT number of 6 characters is rejected with `MASTERDATA_TAX_NUMBER_INVALID`.
 - The same number stored under tax type `EXCISE` for the same partner and country is accepted.
 **Source.** §12.2; DEC-22; UC-MDM-10
@@ -2938,8 +2948,10 @@ The module does not own purchase orders, sales orders, production orders, inspec
 5. The system posts one adjustment entry and returns `ADJ-2026-000208` with the movement reference.
 **Alternate flows.**
 - 2a. A value of 140.0000 against an on-hand value of 10,000.0000 exceeds the 1 percent threshold with no approval instance: the posting is rejected with `INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED` and writes 0 entries.
+- 2b. The value exceeds the threshold and carries an approved approval instance, but the actor lacks `inventory.adjust.approve`: the posting is rejected with `PLATFORM_PERMISSION_DENIED` and writes 0 entries.
 - 4a. The approver is the creator: the approval is rejected with `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
 - 5a. The correction of an earlier entry carries no original entry reference: the posting is rejected with `INVENTORY_REVERSAL_SOURCE_REQUIRED`.
+- 5b. A reversal names an original entry whose stock key differs: the posting is rejected with `INVENTORY_REVERSAL_SOURCE_REQUIRED` and writes 0 entries.
 **Postconditions.**
 - One ledger entry references the evidence and the approval instance, the balance and the valuation are updated, and `StockAdjusted` is in the outbox.
 **Requirements.** REQ-INV-001, REQ-INV-002, REQ-INV-007, REQ-INV-021, REQ-INV-022
@@ -2954,13 +2966,15 @@ The module does not own purchase orders, sales orders, production orders, inspec
 **Main flow.**
 1. The system lists eligible demand documents for the legal entity with their status and owning-module document number; the operator searches by document number and selects the demand document and its requirement lines.
 2. The system computes the available quantity per stock key with the single server-side formula.
-3. The system locks the balance row and records the reservation with its expiry.
-4. The system returns the reservation references and the available quantity after the reservation.
+3. The system validates the legal entity and item, warehouse, and storage location identifiers, then locks the balance row and records the reservation with its expiry.
+4. Repeating a reservation with an existing `Idempotency-Key` returns the original reservation with HTTP 200 before identifier, status, or version checks apply.
+5. The system returns the reservation references and the available quantity after the reservation.
 **Alternate flows.**
 - 2a. The demand needs 41.000000 against 40.000000 available: the reservation is rejected with `INVENTORY_INSUFFICIENT_AVAILABLE` and 0 reservations are written.
 - 3a. A lock conflict clears on the retry: 1 reservation is written and 1 retry is recorded.
 - 3b. The lock conflict persists on the retry: the request fails with `INVENTORY_CONCURRENCY_CONFLICT` and 0 reservations are written.
 - 3c. No legal-entity expiry setting exists: the reservation is created with a 30-day expiry.
+- 3d. The legal entity identifier is absent, or an item, warehouse, or storage location identifier is invalid: the reservation is rejected with `PLATFORM_SETTING_VALUE_INVALID` and writes 0 reservations.
 **Postconditions.**
 - The reservation exists with expiry `2027-01-07`, reserved quantity 100.000000, available 0.000000, and `ReservationCreated` is in the outbox.
 **Requirements.** REQ-INV-004, REQ-INV-005, REQ-INV-015, REQ-INV-016, REQ-INV-022, REQ-INV-024
@@ -2977,7 +2991,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 3. The system releases the quantity and recomputes the available quantity for the stock key.
 4. The system publishes `ReservationReleased` and returns the release reference.
 **Alternate flows.**
-- 2a. The reservation already expired and the scheduled job released it: the request returns the existing release reference, sets reserved 0.000000, and writes 0 new records.
+- 2a. The reservation already expired and the scheduled job released it with reason `expired`: the request returns the existing release reference, sets reserved 0.000000, and writes 0 new records.
 - 3a. A partial release of 15.000000 from 40.000000 leaves reserved 25.000000 and available 75.000000.
 - 3b. The release takes reserved quantity to 0.000000 and restores available to 100.000000.
 **Postconditions.**
@@ -3053,14 +3067,17 @@ The module does not own purchase orders, sales orders, production orders, inspec
 - The count document is `Open` and the location holds at least one balance row.
 **Main flow.**
 1. The operator opens the count sheet for `WH-01/LOC-A-03`, which lists the stock keys of the location.
-2. The operator enters the counted quantity for each key without seeing the projected quantity.
-3. The system compares each counted quantity with the projected quantity and computes the difference and its value.
-4. The system requires an approval instance when the difference value exceeds 1 percent of on-hand value.
-5. The system posts one adjustment per stock key linked to `CC-2026-000019` and closes the count.
+2. The operator enters the counted quantity for each key without seeing the projected quantity, together with any lot or serial code for a tracked item.
+3. The system validates that the item is stock-managed in the legal entity and resolves lot and serial codes to existing records.
+4. The system compares each counted quantity with the projected quantity and computes the difference and its value.
+5. The system requires an approval instance when the difference value exceeds 1 percent of on-hand value.
+6. The system allocates the count number from the `cycle_count` series (`CC-2026-000019`), posts one adjustment per stock key linked to it, and closes the count.
 **Alternate flows.**
+- 1a. The item is not stock-managed in the legal entity: creation is rejected with `INVENTORY_ITEM_NOT_STOCK_MANAGED` and no count is written.
+- 2a. A lot or serial code does not resolve to an existing record: creation is rejected with `INVENTORY_LOT_NOT_FOUND` or `INVENTORY_SERIAL_NOT_FOUND` and no count is written.
 - 3a. The projected quantity of a counted key differs from its ledger sum: the count is blocked with `INVENTORY_LEDGER_PROJECTION_MISMATCH` for the affected key.
 - 4a. The approval instance is absent: the posting is rejected with `INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED` and the count stays `PendingApproval`.
-- 5a. The count line was already posted: the resubmission returns the existing adjustment reference and writes 0 new entries.
+- 6a. The count line was already posted: the resubmission returns the existing adjustment reference and writes 0 new entries.
 **Postconditions.**
 - One adjustment exists per stock key with a non-zero difference, 0 adjustments exist for keys without a difference, and the reconciliation query returns 0 discrepancy rows for the counted keys.
 **Requirements.** REQ-INV-007, REQ-INV-014, REQ-INV-020, REQ-INV-021, REQ-INV-022
@@ -3074,7 +3091,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 **Main flow.**
 1. The engineer selects a lot or serial number and the direction forward or backward.
 2. The system traverses the genealogy records from input lots to output lots.
-3. The system returns the production orders, deliveries, quantities, and timestamps of every reachable lot.
+3. The system returns the production orders, deliveries, quantities, and timestamps of every reachable lot; `deliveryId` is populated only when the genealogy link's source module is Sales and source type is delivery.
 4. The engineer exports the result with tenant, legal-entity scope, and as-of time.
 **Alternate flows.**
 - 2a. No genealogy record exists for the lot: the query returns 0 rows and 0 traversed nodes instead of an error.
@@ -3159,7 +3176,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 
 #### REQ-INV-007 — Posted entries are immutable and corrections reference the original
 
-**Requirement.** The system shall keep posted ledger entries immutable and route every correction through a reversal or adjustment entry that carries the identifier of the original entry.
+**Requirement.** The system shall keep posted ledger entries immutable and route every correction through a reversal or adjustment entry that carries the identifier of the original entry and targets the same stock key.
 
 **Priority.** MVP
 **Verification.** Test
@@ -3259,13 +3276,13 @@ The module does not own purchase orders, sales orders, production orders, inspec
 
 #### REQ-INV-015 — Reservations expire and are released by the scheduler
 
-**Requirement.** The system shall derive each reservation expiry from the legal-entity configuration, defaulting to 30 days, and release expired reservations in a scheduled job that records the job as the releasing actor.
+**Requirement.** The system shall derive each reservation expiry from the legal-entity configuration, defaulting to 30 days, and release open expired reservations in a scheduled job that records the job as the releasing actor with reason `expired`.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - A reservation created on `2026-12-08` under the 30-day default expires on `2027-01-07`.
-- The job releases a reservation that expired 1 day earlier, sets reserved to 0.000000, restores 40.000000 to available, and records actor `system:reservation-expiry-job`.
+- The job releases an open reservation that expired 1 day earlier, sets reserved to 0.000000, restores 40.000000 to available, and records actor `system:reservation-expiry-job` and reason `expired`.
 - A reservation expiring on `2027-01-07` keeps reserved 40.000000 after the job run on `2026-12-08`.
 **Source.** §6.3; DEC-12; DEC-25
 
@@ -3283,13 +3300,14 @@ The module does not own purchase orders, sales orders, production orders, inspec
 
 #### REQ-INV-017 — Posting requests are idempotent by key
 
-**Requirement.** The system shall return the original movement references and write nothing when a posting request repeats an idempotency key of the form `<module>:<docType>:<docId>:<version>`.
+**Requirement.** The system shall return the original result and write nothing when a create, receipt, or release request repeats an idempotency key, checking the replay before status or version validation.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - A second `POST` of `inventory:goodsReceipt:GR-2026-000123:1` returns HTTP 200 with the original 3 movement references and 0 new ledger entries.
 - A corrected version keyed `inventory:goodsReceipt:GR-2026-000123:2` creates 1 new entry set.
+- A repeated reservation create or release with its original key returns the original result with HTTP 200 even after the reservation reached a later status, writing 0 new records.
 - A stock-affecting `POST` without the `Idempotency-Key` header returns HTTP 400 and writes 0 ledger entries.
 **Source.** §14.4; DEC-15; DEC-26
 
@@ -3307,7 +3325,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 
 #### REQ-INV-019 — Disposition is the only release path
 
-**Requirement.** The system shall clear `quality_hold` only through `ApplyDisposition`, validating the permitted transition and requiring a disposition reference.
+**Requirement.** The system shall clear `quality_hold` only through `ApplyDisposition`, validating the permitted transition and requiring at least one of an inspection or nonconformance reference.
 
 **Priority.** MVP
 **Verification.** Test
@@ -3315,11 +3333,12 @@ The module does not own purchase orders, sales orders, production orders, inspec
 - `ApplyDisposition` with target `available` and reference `DISP-2026-00071` moves 50.000000 from `quality_hold` to `available` and publishes 1 `StockStatusChanged`.
 - A call without a disposition reference is rejected with `INVENTORY_DISPOSITION_REFERENCE_REQUIRED` and 50.000000 stays in `quality_hold`.
 - A direct status write against a `quality_hold` key outside `ApplyDisposition` modifies 0 rows.
+- A disposition linked to a nonconformance with a null inspection reference applies the transition and returns the movement reference.
 **Source.** §10.2; DEC-13; DEC-12
 
 #### REQ-INV-020 — Cycle count posts one adjustment per stock key
 
-**Requirement.** The system shall compare each counted quantity with the projected quantity of its stock key and post at most one adjustment per stock key per count document, linked to the count document.
+**Requirement.** The system shall allocate a cycle count number from the `cycle_count` document series with prefix `CC`, validate that the item is stock-managed in the legal entity, resolve lot and serial codes to existing records, compare each counted quantity with the projected quantity of its stock key, and post at most one adjustment per stock key per count document, linked to the count document.
 
 **Priority.** MVP
 **Verification.** Test
@@ -3327,19 +3346,20 @@ The module does not own purchase orders, sales orders, production orders, inspec
 - A counted quantity of 48.000000 against a projected 50.000000 posts 1 adjustment of −2.000000 with count reference `CC-2026-000019`.
 - A second submission for the same stock key on `CC-2026-000019` returns the existing adjustment and writes 0 new entries.
 - A counted quantity equal to the projected 50.000000 posts 0 adjustments and closes the count line.
+- Creating a count in legal entity L1 allocates `CC-2026-000001`; a non-stock-managed item is rejected with `INVENTORY_ITEM_NOT_STOCK_MANAGED`.
 **Source.** §6.4 rule 2; DEC-14; IV-INV-06
 
 #### REQ-INV-021 — Adjustment above the threshold requires approval
 
-**Requirement.** The system shall require an approved approval instance before posting a stock adjustment whose value exceeds the configured threshold, defaulting to 1 percent of on-hand value.
+**Requirement.** The system shall require an approval instance before posting a stock adjustment whose value exceeds the configured threshold, defaulting to 1 percent of on-hand value, validate the approval reference before checking `inventory.adjust.approve`, and reject a caller without that permission.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - An adjustment of 140.0000 on an on-hand value of 10,000.0000 is rejected with `INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED` and posts 0 entries.
-- The same adjustment posts after approval instance `APR-2026-002214` reaches `Approved`.
+- The same adjustment posts after approval instance `APR-2026-002214` reaches `Approved` by a caller holding `inventory.adjust.approve`.
+- The same approved adjustment submitted by a caller without `inventory.adjust.approve` is rejected with `PLATFORM_PERMISSION_DENIED` and posts 0 entries.
 - An adjustment of 90.0000 on an on-hand value of 10,000.0000 posts with 0 approvals.
-- An approval created by the adjustment author is rejected with `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
 **Source.** §6.4 rule 2; DEC-17; IV-WF-03
 
 #### REQ-INV-022 — Event written in the posting transaction
@@ -3483,6 +3503,7 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 5. The system publishes `PurchaseRequisitionApproved`.
 **Alternate flows.**
 - 3a. The approver rejects with a reason: the requisition returns to `Draft` with the reason stored and 0 approval instances stay open.
+- 3b. A requisition created in `Draft`, including a planning suggestion, is submitted explicitly with `If-Match`; a draft cannot be approved before submission and resubmission moves it to `Submitted`.
 - 1a. The approver attempts to approve a requisition created by the same user: the approval step is rejected with `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
 **Postconditions.**
 - The requisition status is `Approved` or `Draft` and the approval instance id, approver, decision, and UTC timestamp are stored.
@@ -3526,7 +3547,9 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 7. The system publishes `PurchaseOrderIssued` and returns the purchase order number.
 **Alternate flows.**
 - 2a. A line resolves no price: the save is rejected with `PROCUREMENT_PRICE_NOT_FOUND` and no line is stored.
+- 5a. A draft purchase order is submitted with `If-Match`: the status becomes `Submitted`; the configured threshold either moves it to `PendingApproval` or approves it directly.
 - 6a. The creator attempts to approve the purchase order: the approval step is rejected with `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
+- 6b. An approver rejects a `Submitted` or `PendingApproval` purchase order with a reason: the order returns to `Draft`, stores the reason on the order, and clears the approval instance; resubmitting clears the reason and starts a new approval instance.
 **Postconditions.**
 - The purchase order exists in `Issued` with 1 or more lines, ordered quantities, the approval instance reference, and a gapless document number.
 **Requirements.** REQ-PRC-001, REQ-PRC-003, REQ-PRC-014, REQ-PRC-016
@@ -3700,13 +3723,14 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 
 #### REQ-PRC-006 — Cancelling a received line requires a waive
 
-**Requirement.** The system shall reject the cancellation of a purchase order line that holds a received quantity greater than zero unless the remaining quantity is waived under the `procurement.po.waive` permission.
+**Requirement.** The system shall reject cancelling a purchase order that holds receipts unless the caller holds `procurement.po.approve`, waive the remaining quantity on lines with a received quantity greater than zero, and cancel the remaining quantity on unreceived lines; an explicit waive applies only to `PartiallyReceived` or `FullyReceived` orders.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- With ordered 50.000000 and received 20.000000, cancellation without the waive permission is rejected with `PROCUREMENT_WAIVE_REQUIRED` and cancelled quantity stays 0.000000.
-- The same cancellation with the waive permission stores waived 30.000000 and cancelled 0.000000.
+- With ordered 50.000000 and received 20.000000, cancellation without `procurement.po.approve` is rejected with `PROCUREMENT_WAIVE_REQUIRED` and cancelled quantity stays 0.000000.
+- The same cancellation with `procurement.po.approve` stores waived 30.000000 and cancelled 0.000000; an unreceived line is cancelled instead.
+- An explicit waive on an `Issued` order is rejected with `PROCUREMENT_PO_TRANSITION_INVALID`.
 **Source.** §7.3; IV-WF-04
 
 #### REQ-PRC-007 — Closure requires a fully accounted quantity
@@ -3733,7 +3757,7 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 
 #### REQ-PRC-009 — Three-way match reports per-line variances
 
-**Requirement.** The system shall compare the purchase order line, the accepted receipt quantity, and the supplier invoice line at line level and report quantity variance, price variance, and amount variance for each line.
+**Requirement.** The system shall compare the purchase order line, the accepted receipt quantity, and the supplier invoice line at line level, compute price variance from the invoiced unit price against the purchase order unit price, and report quantity variance, price variance, and amount variance for each line.
 
 **Priority.** MVP
 **Verification.** Test
@@ -3755,14 +3779,14 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 
 #### REQ-PRC-011 — An exception is cleared only with permission and evidence
 
-**Requirement.** The system shall clear a three-way match exception only under the `procurement.match.override` permission and store a reason, an actor, and a timestamp on the cleared exception.
+**Requirement.** The system shall clear a three-way match exception only under the `procurement.match.override` permission and store `overrideReason`, `overrideActorUserId`, and `overriddenAt` on the cleared match result line.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - A clearing request from a user holding no `procurement.match.override` permission is rejected with `PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN` and the line stays `Exception`.
 - A clearing request with an empty reason is rejected with `PROCUREMENT_MATCH_OVERRIDE_REASON_REQUIRED`.
-- A permitted clearing with a reason of 12 characters stores 1 reason, the actor id, the UTC timestamp, and sets the line to `Passed`.
+- A permitted clearing with a reason of 12 characters stores the reason, the actor id, the UTC timestamp, and sets the line to `Passed`; a provider invoice without a line unit price still matches using the purchase order unit price.
 **Source.** §7.4; DEC-17; DEC-25; IV-WF-02
 
 #### REQ-PRC-012 — An RFQ needs a supplier and a deadline
@@ -3813,13 +3837,13 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 
 #### REQ-PRC-016 — Approval is single step and recorded on the order
 
-**Requirement.** The system shall apply the single-step approval model of DEC-17 to a purchase order, store the approval instance reference on the purchase order, and return a rejected purchase order to `Draft` with the rejection reason.
+**Requirement.** The system shall apply the single-step approval model of DEC-17 to a purchase order, support explicit submit and resubmit, store the approval instance reference on the purchase order, and return a rejected `Submitted` or `PendingApproval` purchase order to `Draft` with the rejection reason stored while clearing the approval instance.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - An approval stores the approval instance id, the approver id, and status `Approved`.
-- A rejection stores status `Draft` with the rejection reason, and a resubmission creates approval instance 2.
+- A rejection stores status `Draft` with the rejection reason and no approval instance, and a resubmission clears the reason and creates approval instance 2.
 - A creator approving the own purchase order is rejected with `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
 **Source.** §7.3; DEC-17; IV-WF-03
 
@@ -3975,10 +3999,12 @@ This clause defines the requirements for process formulas, discrete bills of mat
 5. The system publishes `PurchaseRequisitionSuggested` for buy-item shortages.
 6. The planner reviews the planned orders and confirms or ignores each one explicitly.
 7. Confirmed planned orders become `Draft` production orders.
+8. The planner lists saved material plan summaries filtered by optional `legalEntityId` and `status`, paginated by cursor and limit, without weekly bucket lines.
 **Alternate flows.**
 - 1a. The run key already exists with a different horizon: the run is rejected with `MANUFACTURING_PLANNING_RUN_CONFLICT` and 0 planned orders are written.
 - 3a. An item has no active formula or BOM: the run reports warning `MANUFACTURING_REVISION_NOT_ACTIVE` for that item and creates 0 planned orders for it.
 - 6a. The planner ignores a planned order: its action becomes `Ignored` and 0 production orders are created.
+- 8a. A page limit above 200 is rejected with `PLATFORM_PAGE_SIZE_EXCEEDED`.
 **Postconditions.**
 - A planning run exists with its planned orders, each carrying a demand peg, and no purchase order, reservation, or stock movement has been written.
 **Requirements.** REQ-MFD-011, REQ-MFD-012, REQ-MFD-013, REQ-MFD-014
@@ -3997,6 +4023,7 @@ This clause defines the requirements for process formulas, discrete bills of mat
 5. The planner saves the order and the system records planned quantity, 0.000000 actual output, 0.000000 scrap, and 0.000000 loss.
 **Alternate flows.**
 - 1a. Planned quantity is 0.000000: creation is rejected with `MANUFACTURING_PLANNED_QUANTITY_INVALID` and no order is stored.
+- 1b. The facility is inactive or belongs to another legal entity: creation is rejected with `PLATFORM_SETTING_VALUE_INVALID` and no order is stored.
 - 2a. The planner selects a revision that is not active: the order is rejected with `MANUFACTURING_REVISION_NOT_ACTIVE` and no order is stored.
 **Postconditions.**
 - A `Draft` production order exists with explicit definition references and separate planned, output, scrap, and loss quantities.
@@ -4068,17 +4095,18 @@ This clause defines the requirements for process formulas, discrete bills of mat
 - The order is `In Progress`, the actor holds `manufacturing.consumption.record`, and the required material is issued.
 **Main flow.**
 1. The operator selects the order, the operation, and the component or output item.
-2. The operator enters the consumed quantity, the output quantity and lot, or the scrap quantity with a reason code.
-3. The system validates the UOM, quantity precision, and the presence of a scrap or loss reason.
+2. The operator enters the consumed quantity, the output quantity with a lot or serial identifier or code (`lotCode` or `serialCode`), or the scrap quantity with a reason code.
+3. The system validates the UOM, quantity precision, and the presence of a scrap or loss reason, resolves any lot or serial code to a stored record, and populates the order's `outputLotId` from its first reported output lot.
 4. The system records consumption, output, and scrap as separate facts with operation references.
 5. The system requests output receipt from Inventory and records `quality_hold` when `RequiresInspection` returns true.
 6. The system publishes `MaterialConsumed`, `ProductionOutputRecorded`, or `ScrapRecorded` for the recorded fact.
 **Alternate flows.**
 - 2a. Scrap is recorded without a reason code: the report is rejected with `MANUFACTURING_SCRAP_REASON_REQUIRED` and no record is written.
 - 2b. Consumption exceeds the planned quantity and the operator lacks `manufacturing.consumption.override`: the report is rejected with `MANUFACTURING_OVERRIDE_FORBIDDEN` and no consumption is recorded.
+- 2c. A lot or serial code does not resolve: the report is rejected with `INVENTORY_LOT_NOT_FOUND` or `INVENTORY_SERIAL_NOT_FOUND` and no output is recorded.
 - 5a. Quality requires inspection: 0.000000 EA of the output is available until `ApplyDisposition` records an acceptance.
 **Postconditions.**
-- Consumption, output, and scrap facts exist with operation references, and output stock exists only through an Inventory posting.
+- Consumption, output, and scrap facts exist with operation references, the first reported output lot is stored as `outputLotId`, and output stock exists only through an Inventory posting.
 **Requirements.** REQ-MFD-005, REQ-MFD-007, REQ-MFD-008, REQ-MFD-015, REQ-MFD-022
 
 #### UC-MFD-10 — Complete a production order
@@ -4128,10 +4156,10 @@ This clause defines the requirements for process formulas, discrete bills of mat
 - The parent order is `In Progress` or `Completed`, the parent output lot exists, and the actor holds `manufacturing.order.create`.
 **Main flow.**
 1. The planner selects the parent order and its output lot.
-2. The planner enters the rework quantity and the operations to redo.
-3. The system creates a child order in `Draft` that references the parent order and the parent lot.
+2. The planner enters the rework quantity and the operations to redo; `outputLotId` is optional at creation.
+3. The system creates a child order in `Draft` that references the parent order and the required parent lot.
 4. The planner releases the child order and requests the rework quantity from the parent lot.
-5. The child order records consumption from the parent lot and requests a new output lot.
+5. When the child output is reported, the system records the new output lot and stores it as the child's `outputLotId`.
 **Alternate flows.**
 - 1a. The selected lot is not an output of the parent order: creation is rejected with `MANUFACTURING_REWORK_LOT_INVALID` and no child order is stored.
 - 4a. The parent lot holds less than the rework quantity: Inventory rejects the issue with `INVENTORY_INSUFFICIENT_AVAILABLE` and 0.000000 consumption is recorded.
@@ -4379,14 +4407,14 @@ This clause defines the requirements for process formulas, discrete bills of mat
 
 #### REQ-MFD-019 — Rework is a child order with a new output lot
 
-**Requirement.** The system shall create a rework order as a child that references the parent production order and the parent's output lot, and post the child order's output as a new lot.
+**Requirement.** The system shall create a rework order as a child that requires the parent production order and parent lot reference, accepts creation without `outputLotId`, and records the child's new output lot as its `outputLotId` when the child output is reported.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- A rework order created from parent PO-100 and output lot LOT-FG-900 stores both references and starts in `Draft`.
-- Consuming 10.000000 EA from parent lot LOT-FG-900 and receiving 10.000000 EA of child output creates lot LOT-FG-901 and leaves LOT-FG-900 at 90.000000 EA.
-- A rework order whose selected lot is not an output of the parent order is rejected with `MANUFACTURING_REWORK_LOT_INVALID`.
+- A rework order created from parent PO-100 and parent lot LOT-FG-900 with no `outputLotId` stores the parent references, starts in `Draft`, and leaves `outputLotId` null.
+- Consuming 10.000000 EA from parent lot LOT-FG-900 and reporting 10.000000 EA of child output records lot LOT-FG-901 as `outputLotId` and leaves LOT-FG-900 at 90.000000 EA.
+- A rework order whose parent lot is not an output of the parent order is rejected with `MANUFACTURING_REWORK_LOT_INVALID`.
 **Source.** §8.4; §15.5; IV-MFG-02
 
 #### REQ-MFD-020 — Cancellation is permitted only before consumption and output
@@ -4500,16 +4528,19 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 **Main flow.**
 1. The representative selects the customer, the legal entity, the quotation date, and the requested delivery date.
 2. The representative adds item lines with quantity, unit of measure, and optional requested discount percentage.
-3. The system resolves the price for each line from the price list entry for (customer, item, quotation date), falls back to the item base price, and stores the resolved price source.
-4. The system computes line amounts and the quotation total in the legal entity base currency.
-5. The system sets the validity end date from the configured validity period and presents the quotation for review.
-6. The representative submits the quotation, which stores it with status `Draft` or issues it with status `Confirmed` for the customer.
-7. When the customer accepts an issued quotation, the system records the acceptance and publishes `QuotationAccepted` with the quotation reference, customer, total amount, and currency.
+3. The system resolves the item's base unit of measure, converts quantity and unit price to it, and rejects an invalid conversion with `MASTERDATA_CONVERSION_NOT_FOUND` or `SALES_QUANTITY_INVALID` and a price outside the legal entity base currency with `ACCOUNTING_CURRENCY_UNSUPPORTED`.
+4. The system resolves the price for each line from the price list entry for (customer, item, quotation date), falls back to the item base price, and stores the resolved price source.
+5. The system computes line amounts and the quotation total in the legal entity base currency.
+6. The system sets the validity end date from the configured validity period and presents the quotation for review.
+7. The representative submits the quotation, which stores it with status `Draft` or issues it with status `Confirmed` for the customer.
+8. When the customer accepts an issued quotation, the system records the acceptance and publishes `QuotationAccepted` with the quotation reference, customer, total amount, and currency.
 
 **Alternate flows.**
 - 3a. No price list entry and no base price exist for a line: the line is rejected with `SALES_PRICE_NOT_FOUND` and the quotation cannot be submitted.
-- 3b. The requested discount exceeds the configured maximum percentage and the representative lacks `sales.discount.override`: the line is rejected until the discount is reduced or a manager applies the override with a reason.
-- 5a. The configured validity period is 0: the quotation is rejected with `SALES_QUOTATION_EXPIRED` at submission.
+- 3a. The line unit of measure has no conversion to the item base unit: the line is rejected with `MASTERDATA_CONVERSION_NOT_FOUND`.
+- 3b. The converted quantity is not greater than zero: the line is rejected with `SALES_QUANTITY_INVALID`.
+- 3c. The requested discount exceeds the configured maximum percentage and the representative lacks `sales.discount.override`: the line is rejected until the discount is reduced or a manager applies the override with a reason.
+- 6a. The configured validity period is 0: the quotation is rejected with `SALES_QUOTATION_EXPIRED` at submission.
 
 **Postconditions.**
 - A quotation exists with status `Draft` or `Confirmed`, each line carrying its resolved price, price source, currency, and unit of measure.
@@ -4526,16 +4557,16 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 
 **Main flow.**
 1. The representative opens the draft order, optionally converted from an accepted quotation, and reviews lines, quantities, and dates.
-2. The representative submits the order for confirmation.
+2. The representative submits the order for confirmation, optionally supplying `overrideReason` of at most 500 characters.
 3. The system reads `GetItem` and `GetBusinessPartner` and validates that each line's item has company settings in the order's legal entity and that the customer is active in that entity.
-4. The system runs the credit check against Accounting exposure.
-5. The system applies the confirmed state to the order, stores the price source, currency, and unit of measure per line, and publishes `SalesOrderConfirmed`.
+4. The system runs the credit check against Accounting exposure including open confirmed sales-order commitments.
+5. The system applies the confirmed state to the order, stores the price source, currency, quantity, and base unit of measure per line, and publishes `SalesOrderConfirmed`.
 6. The system presents the confirmed order with its order number from the document series.
 
 **Alternate flows.**
 - 1a. The order's source quotation passed its validity end date: confirmation is rejected with `SALES_QUOTATION_EXPIRED`.
 - 3a. A line's item has no company settings in the legal entity, or the customer is inactive: confirmation is rejected with `SALES_CUSTOMER_INELIGIBLE` and the order stays `Draft`.
-- 4a. Accounting reports exposure above the limit: confirmation is blocked with `SALES_CREDIT_BLOCKED` unless a manager applies `sales.credit.override` with a reason.
+- 4a. Accounting reports exposure above the limit: confirmation is blocked with `SALES_CREDIT_BLOCKED` unless the caller holds `sales.credit.override` and supplies `overrideReason` on the confirmation request; an override reason longer than 500 characters is rejected with `PLATFORM_SETTING_VALUE_INVALID`.
 
 **Postconditions.**
 - The order is `Confirmed`, `SalesOrderConfirmed` is published in the same transaction, and the order's line prices are frozen against later catalogue changes.
@@ -4552,7 +4583,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 
 **Main flow.**
 1. The system calls Accounting `GetCreditExposure(customerId, legalEntityId)` with the correlation identifier of the confirmation attempt.
-2. Accounting returns the current exposure including open invoices, unposted credit notes, and confirmed order commitments.
+2. Accounting returns net Accounts Receivable exposure plus open confirmed sales-order commitments obtained through `ISalesOrderCommitmentReader`.
 3. The system compares exposure plus the candidate order total against the customer's credit limit for that legal entity.
 4. The system records the exposure value, the limit, the comparison result, and the observation timestamp on the confirmation attempt.
 5. The system permits confirmation when exposure plus the order total is at or below the limit.
@@ -4560,7 +4591,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 **Alternate flows.**
 - 1a. Accounting is unavailable or returns an error: confirmation is blocked with `SALES_CREDIT_CHECK_UNAVAILABLE` and no cached exposure is used.
 - 3a. Exposure plus the order total exceeds the limit: confirmation is blocked with `SALES_CREDIT_BLOCKED`.
-- 3b. Exposure exceeds the limit and a manager holds `sales.credit.override`: the manager records a reason and confirmation proceeds, with the reason stored on the order.
+- 3b. Exposure exceeds the limit and the caller holds `sales.credit.override`: the caller supplies `overrideReason` on the confirmation request and confirmation proceeds, with the reason and actor stored on the order.
 
 **Postconditions.**
 - The confirmation attempt carries the exposure observation, the limit, the outcome, and, when overridden, the override permission holder and reason.
@@ -4602,15 +4633,16 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 
 **Main flow.**
 1. The representative selects the order and the lines to ship, with the delivery warehouse and requested ship date.
-2. The system validates each requested quantity against the line's reserved quantity as recorded from Inventory.
+2. The system validates each requested quantity against the line's reserved quantity minus the quantities already held by open delivery requests for that line.
 3. The system creates a delivery request, publishes `DeliveryRequested`, and calls Inventory `RequestDelivery` with the validated quantities.
-4. The warehouse operator executes the physical issue in Inventory, which posts the stock movement.
+4. The warehouse operator executes the physical issue in Inventory, which posts the stock movement. On confirmation, the system attempts the customer invoice and stores a failed invoice request when Accounting rejects or cannot be reached.
 5. The system consumes the Inventory `GoodsIssuePosted` event and increases the delivered quantity of each line by the posted quantity.
 6. The system sets the order status to `PartiallyDelivered` or `Delivered` based on the delivered quantity, and leaves remaining quantity as open when partial.
 
 **Alternate flows.**
-- 2a. A requested quantity exceeds the reserved quantity of its line: the delivery request is rejected with `SALES_DELIVERY_EXCEEDS_RESERVATION` and no request is created.
+- 2a. A requested quantity exceeds the reserved quantity minus open delivery request quantities for its line: the delivery request is rejected with `SALES_DELIVERY_EXCEEDS_RESERVATION` and no request is created.
 - 4a. Inventory rejects the issue for insufficient on-hand: nothing posts, the delivery request stays open, and the line's reserved quantity is unchanged.
+- 4b. The invoice attempt fails during confirmation: the delivery confirms with HTTP 200, a failed customer invoice request stores `failureCode`, and a fresh idempotency key retries the request.
 - 5a. A `GoodsIssuePosted` event arrives twice for the same event ID: the duplicate is discarded without changing delivered quantity.
 
 **Postconditions.**
@@ -4635,8 +4667,9 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 6. The system sets the order status to `PartiallyInvoiced` or `Invoiced` according to the invoiced quantity.
 
 **Alternate flows.**
-- 2a. An invoice request already exists for the delivery identifier: no second request is created and the existing request reference is returned.
+- 2a. An invoice request already exists for the delivery identifier and is posted: no second request is created and the existing request reference is returned with HTTP 200.
 - 3a. Accounting rejects the posting: the goods issue remains valid, the invoice request is marked failed with the returned error code, and the delivery is reported for correction.
+- 3b. A failed invoice request is retried with a fresh idempotency key: the existing failed request is re-attempted and returned with HTTP 200 on success.
 - 5a. A partial delivery has occurred: the invoice request carries exactly the delivered quantity and the order becomes `PartiallyInvoiced`.
 
 **Postconditions.**
@@ -4688,7 +4721,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 5. The system publishes `SalesOrderCancelled` in the same transaction as the state change.
 
 **Alternate flows.**
-- 2a. The order has at least one posted goods issue: cancellation is rejected with `SALES_ORDER_HAS_DELIVERIES` and the order keeps its current state.
+- 2a. The order has at least one posted goods issue: cancellation is rejected with HTTP 409 `SALES_ORDER_HAS_DELIVERIES` and the order keeps its current state.
 - 3a. Inventory reports a reservation already consumed by a delivery: the release covers only the remaining open reservations and the response reports the consumed references.
 
 **Postconditions.**
@@ -4712,7 +4745,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 
 #### REQ-SLS-002 — Price resolution uses the price list before the item base price
 
-**Requirement.** The system shall price each sales order line from the price list entry for the customer, item, and order date, and otherwise from the item base price held in Master Data.
+**Requirement.** The system shall normalize each quotation and sales order line quantity and unit price to the item's base unit of measure, reject invalid conversions with `MASTERDATA_CONVERSION_NOT_FOUND` or `SALES_QUANTITY_INVALID`, require prices in the legal entity base currency or reject with `ACCOUNTING_CURRENCY_UNSUPPORTED`, and price each sales order line from the price list entry for the customer, item, and order date, and otherwise from the item base price held in Master Data.
 
 **Priority.** MVP
 **Verification.** Test
@@ -4720,6 +4753,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 - With a price list entry of 12.5000 effective on the order date, a line for quantity 4 stores unit price 12.5000 and source "price list" with that entry's identifier.
 - With no price list entry and an item base price of 9.7500, the line stores 9.7500 and source "item base price".
 - With neither source present, the line is rejected with `SALES_PRICE_NOT_FOUND` and no line row is written.
+- A line in a unit with no conversion to the item base unit is rejected with `MASTERDATA_CONVERSION_NOT_FOUND`; a price in USD for a EUR legal entity is rejected with `ACCOUNTING_CURRENCY_UNSUPPORTED`.
 **Source.** §9.2; DEC-06; UC-SLS-01
 
 #### REQ-SLS-003 — Discounts above the maximum require an override and store the applied maximum
@@ -4736,14 +4770,14 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 
 #### REQ-SLS-004 — Credit exposure above the limit blocks order confirmation
 
-**Requirement.** The system shall block sales order confirmation when the customer's Accounts Receivable exposure plus the order total exceeds the credit limit for the legal entity, unless an actor holding `sales.credit.override` records a reason.
+**Requirement.** The system shall block sales order confirmation when the customer's net Accounts Receivable exposure plus open confirmed sales-order commitments plus the order total exceeds the credit limit for the legal entity, unless the caller holds `sales.credit.override` and supplies `overrideReason` of at most 500 characters.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - With exposure 10,000.0000 and a limit of 10,000.0000, a confirmation totaling 0.0001 is blocked with `SALES_CREDIT_BLOCKED` and the order stays `Draft`.
 - With the same exposure and limit, a confirmation of exactly 10,000.0000 minus the order total succeeds and stores the observed exposure and limit.
-- A blocked confirmation performed by an actor holding `sales.credit.override` with a reason succeeds and stores the override actor identifier and reason on the order.
+- A blocked confirmation performed by an actor holding `sales.credit.override` with `overrideReason` succeeds and stores the override actor identifier and reason on the order; an omitted or overlong reason keeps the order `Draft`.
 **Source.** §9.3; DEC-21; IV-ACC-04
 
 #### REQ-SLS-005 — An unavailable credit check blocks confirmation without cached exposure
@@ -4772,19 +4806,20 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 
 #### REQ-SLS-007 — Delivery quantity never exceeds the reserved quantity
 
-**Requirement.** The system shall reject a delivery request whose line quantity exceeds the line's reserved quantity while accepting delivered quantity only from the Inventory `GoodsIssuePosted` event.
+**Requirement.** The system shall reject a delivery request whose line quantity exceeds the line's reserved quantity minus quantities already held by open delivery requests, while accepting delivered quantity only from the Inventory `GoodsIssuePosted` event.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - A line with 60.000000 reserved and a delivery request of 60.000001 is rejected with `SALES_DELIVERY_EXCEEDS_RESERVATION` and no delivery request row is written.
 - A delivery request of exactly 60.000000 is accepted and the line's delivered quantity stays 0.000000 until `GoodsIssuePosted` is consumed.
+- With 60.000000 reserved and 20.000000 already covered by open delivery requests, a new request of 40.000001 is rejected with `SALES_DELIVERY_EXCEEDS_RESERVATION` and 40.000000 is accepted.
 - After `GoodsIssuePosted` for 40.000000, the line's delivered quantity reads 40.000000 and the remaining 20.000000 stays reserved.
 **Source.** §6.4; §9.2; DEC-14; IV-INV-01
 
 #### REQ-SLS-008 — Each goods issue produces exactly one idempotent invoice request
 
-**Requirement.** The system shall create one customer invoice request per delivery when Inventory posts goods issue, keyed idempotently by the delivery identifier.
+**Requirement.** The system shall create one customer invoice request per delivery when Inventory posts or confirms goods issue, keyed idempotently by the delivery identifier, mark the request failed with `failureCode` when invoicing rejects, and retry an existing failed request with a fresh idempotency key.
 
 **Priority.** MVP
 **Verification.** Test
@@ -4792,6 +4827,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 - A `GoodsIssuePosted` event for delivery `D-000123` creates one invoice request storing delivery identifier `D-000123` and the posted quantity.
 - A replayed `GoodsIssuePosted` event with the same event ID creates no second invoice request and returns the existing request reference with status 200.
 - A remainder goods issue of 20.000000 for the same order creates a second request keyed by its own delivery identifier, and the first request keeps quantity 40.000000.
+- A failed request retried with a fresh idempotency key updates the existing request and returns HTTP 200; a posted request returns HTTP 200 without a second attempt.
 **Source.** §9.2; DEC-15; DEC-30
 
 #### REQ-SLS-009 — Invoiced quantity and amount come only from Accounting
@@ -4808,7 +4844,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 
 #### REQ-SLS-010 — Cancellation is blocked after goods issue and releases open reservations
 
-**Requirement.** The system shall reject sales order cancellation once any goods issue is posted for the order, releasing every open reservation through Inventory when cancellation succeeds.
+**Requirement.** The system shall allow sales order cancellation only before delivery, reject once any goods issue is posted with HTTP 409 `SALES_ORDER_HAS_DELIVERIES`, and release every open reservation through Inventory when cancellation succeeds.
 
 **Priority.** MVP
 **Verification.** Test
@@ -4959,15 +4995,17 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - The item exists as master data for the legal entity and the engineer holds `quality.plan.manage` at that scope.
 **Main flow.**
 1. The engineer selects the item, the legal entity, and one source type: goods receipt, production output, or sales return.
-2. The engineer adds characteristics, each either numeric with a unit, lower limit, upper limit, and precision in decimal places, or visual/attribute with an optional unit and an observation requirement and no numeric limits.
+2. The engineer adds characteristics, each either numeric with a required unit, lower limit, upper limit, and precision in decimal places, or visual/attribute with an optional unit of at most 16 characters, an observation requirement, and no numeric limits.
 3. The engineer sets the sampling rule, for example a sample size of 5 units from each receipt lot.
 4. The engineer activates the plan and the system stores it as revision 1 with an activation timestamp.
+5. The engineer updates the current revision with `PUT` before it is pinned; a pinned or superseded revision cannot be edited.
 **Alternate flows.**
 - 2a. A numeric characteristic is saved without a unit or without numeric lower and upper limits, or a visual/attribute characteristic carries numeric limits: creation is rejected with `QUALITY_PLAN_CHARACTERISTIC_REQUIRED`.
 - 3a. No sampling rule is set: activation is rejected with `QUALITY_PLAN_SAMPLING_REQUIRED`.
 - 4a. Another active plan already covers the same item, source type, and legal entity: activation is rejected with `QUALITY_PLAN_CONFLICT`.
+- 5a. The engineer attempts to edit a revision that is pinned or superseded: the update is rejected with `QUALITY_PLAN_REVISION_LOCKED` and the stored revision stays unchanged.
 **Postconditions.**
-- Revision 1 of the plan is active and available to the `RequiresInspection` gate; earlier revisions remain readable.
+- Revision 1 of the plan is active and available to the `RequiresInspection` gate; earlier revisions remain readable, and the plan view carries `currentRevisionPinned` to show whether the current revision is pinned by an inspection.
 **Requirements.** REQ-QLT-001
 
 #### UC-QLT-02 — Open an incoming inspection for a held goods receipt
@@ -4987,6 +5025,8 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - 2a. No active plan covers the item, source type, and legal entity: creation is rejected with `QUALITY_PLAN_NOT_ACTIVE` and no inspection is written.
 - 1b. The item lacks company settings in the legal entity: creation is rejected with `MASTERDATA_ITEM_SETTINGS_MISSING`.
 - 1c. The selected source event is not a held receipt for the item, source type, and legal entity, or its event identifier is not a valid identifier: creation is rejected with `QUALITY_SOURCE_INVALID`.
+- 1d. The selected source event belongs to another item, legal entity, source type, lot, or source document, or its quantity is no longer held: creation is rejected with `QUALITY_SOURCE_INVALID`.
+- 1e. A legacy manual source reference carries no quantity or a non-positive quantity: creation is rejected with `QUALITY_QUANTITY_INVALID` and no inspection is written.
 **Postconditions.**
 - Exactly one inspection references the goods receipt source reference and the pinned plan revision, in status Pending.
 **Requirements.** REQ-QLT-002, REQ-QLT-003, REQ-QLT-004, REQ-QLT-005
@@ -5060,9 +5100,10 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 1. The manager reviews the nonconformance, the inspection results, and the lot context returned by `GetLotContext`.
 2. The manager selects one disposition type and enters the quantity it covers.
 3. The system validates that accumulated dispositions do not exceed the nonconformance quantity.
-4. The system publishes `DispositionDecided` and calls Inventory `ApplyDisposition` with the reference, the target status, and the quantity.
-5. Inventory validates the DEC-12 transition, applies the status change, and returns the movement references.
-6. The manager sees the remaining quantity and the applied status on the affected stock.
+4. The disposition carries an inspection reference or relies on the nonconformance reference alone; at least one of an inspection or nonconformance reference is required and a missing reference is rejected with `QUALITY_DISPOSITION_REFERENCE_REQUIRED`.
+5. The system publishes `DispositionDecided` and calls Inventory `ApplyDisposition` with the reference, the target status, and the quantity.
+6. Inventory validates the DEC-12 transition, applies the status change, and returns the movement references.
+7. The manager sees the remaining quantity and the applied status on the affected stock.
 **Alternate flows.**
 - 2a. The selected type is outside accept, reject, rework, return to supplier, and scrap: the decision is rejected with `QUALITY_DISPOSITION_INVALID`.
 - 3a. The requested quantity exceeds the remaining quantity, for example 51 against 50: rejected with `QUALITY_DISPOSITION_EXCEEDS_QUANTITY` and nothing is applied.
@@ -5132,7 +5173,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 
 #### REQ-QLT-001 — An inspection plan names item, source type, characteristics, and sampling rule
 
-**Requirement.** The system shall persist an inspection plan that names one item, one source type from goods receipt, production output, and sales return, one legal entity, at least one characteristic, and one sampling rule; a numeric characteristic carries a unit, a lower limit, an upper limit, and a precision, while a visual/attribute characteristic carries no numeric limits and records only an observation.
+**Requirement.** The system shall persist an inspection plan that names one item, one source type from goods receipt, production output, and sales return, one legal entity, at least one characteristic, and one sampling rule; a numeric characteristic carries a unit, a lower limit, an upper limit, and a precision, while a visual/attribute characteristic carries no numeric limits, may carry an optional unit of at most 16 characters, and records only an observation; the plan view reports `currentRevisionPinned` and only an unpinned current revision can be edited.
 
 **Priority.** MVP
 **Verification.** Test
@@ -5170,7 +5211,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 
 #### REQ-QLT-004 — An inspection is opened on demand for a held source event
 
-**Requirement.** The system shall create at most one inspection per source type and source reference when an authorized user opens an inspection for a goods receipt, a production output, or a sales return that has a matching active plan.
+**Requirement.** The system shall create at most one inspection per source type and source reference when an authorized user opens an inspection for a goods receipt, a production output, or a sales return that has a matching active plan, validating the selected source event and requiring a positive quantity for a legacy manual source reference.
 
 **Priority.** MVP
 **Verification.** Test
@@ -5180,6 +5221,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - Opening an inspection for an item with no active plan for that source type is rejected with `QUALITY_PLAN_NOT_ACTIVE` and creates 0 inspections.
 - Opening an inspection for a production output stores the pinned plan revision identifier and the introduced quantity with its unit.
 - Opening an inspection with a source event identifier that is not a quality-held receipt, output, or return for the item and legal entity is rejected with `QUALITY_SOURCE_INVALID` and creates no inspection.
+- Opening a legacy manual inspection with quantity 0.000000 or an omitted quantity is rejected with `QUALITY_QUANTITY_INVALID` and creates no inspection.
 **Source.** §13.2 rule 12; DEC-30; UC-QLT-02
 
 #### REQ-QLT-005 — The source reference is unique per source type
@@ -5247,7 +5289,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 
 #### REQ-QLT-010 — `ApplyDisposition` is the only path from Quality to stock status
 
-**Requirement.** The system shall change stock status only by calling Inventory `ApplyDisposition` with the inspection or nonconformance reference, the target status, and the quantity, leaving the DEC-12 transition validation to Inventory.
+**Requirement.** The system shall change stock status only by calling Inventory `ApplyDisposition` with at least one of an inspection or nonconformance reference, the target status, and the quantity, allowing a null inspection reference when the disposition is driven by a nonconformance, leaving the DEC-12 transition validation to Inventory, and deriving release identity and disposition state from server fields.
 
 **Priority.** MVP
 **Verification.** Test
@@ -5256,6 +5298,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - A transition from `scrap` to `available` fails with `QUALITY_DISPOSITION_TRANSITION_INVALID` and leaves the status at `scrap`.
 - An `ApplyDisposition` request without a nonconformance or inspection reference is rejected with `QUALITY_DISPOSITION_REFERENCE_REQUIRED`.
 - Reversing an active inspection release moves the released quantity from available back to `quality_hold` and returns `QUALITY_DISPOSITION_REJECTED` when that quantity is no longer available.
+- An inspection with both an accept release and a `reverse_release` disposition exposes the latest `reverse_release` and its movement references; a nonconformance-only disposition stores a null `inspectionId`.
 **Source.** §10.2; DEC-12; DEC-13; IV-WF-01
 
 #### REQ-QLT-011 — A corrective action needs an owner, a due date, and a verification note before closure

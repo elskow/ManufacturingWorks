@@ -1,0 +1,61 @@
+<DetailPanel Eyebrow="Sales return" Title="@Return.ReturnNumber" Status="@Return.Status" OnClose="OnClose">
+    <Actions>
+        @if (Return.Status == "draft" && _canReturn)
+        {
+            <ConfirmAction Label="Authorize" Variant="primary"
+                           Prompt="Authorize this return and receive the stock?"
+                           ConfirmLabel="Authorize"
+                           Disabled="@Busy"
+                           OnConfirm="@(() => OnAuthorize.InvokeAsync(Return))" />
+        }
+    </Actions>
+    <ChildContent>
+        <dl class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 m-0 mb-3 text-[0.8125rem]">
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Sales order</dt>
+                <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@OrderNumber(Return.SalesOrderId)</dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Delivery</dt>
+                <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@DeliveryNumber(Return.DeliveryRequestId)</dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Customer</dt>
+                <dd class="m-0 mt-0.5 font-medium text-ink">@CustomerLabel(Return.CustomerId)</dd>
+            </div>
+        </dl>
+
+        <StatusTrack Steps="ReturnProgressSteps" CurrentIndex="ReturnProgressIndex(Return.Status)" AriaLabel="Sales return progress" />
+        <DocumentFlow Steps="ReturnFlow(Return)" AriaLabel="Sales return document flow" />
+        <p class="text-muted text-xs mt-2 mb-3">Reason @Return.Reason · authorized @Display.Timestamp(Return.AuthorizedAt)@(string.IsNullOrWhiteSpace(Return.StockPostingNumber) ? "" : $" · stock posting {Return.StockPostingNumber}")@(string.IsNullOrWhiteSpace(Return.AccountingReference) ? "" : $" · credit note {Return.AccountingReference}").</p>
+
+        <div class="w-full overflow-auto rounded-control border border-line bg-surface">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-9 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-9 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                <caption class="sr-only">Sales return lines</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Line</th>
+                        <th scope="col" class="min-w-56">Item</th>
+                        <th scope="col">Location</th>
+                        <th scope="col" class="text-right tabular-nums">Quantity</th>
+                        <th scope="col" class="text-right tabular-nums">Unit price</th>
+                        <th scope="col" class="text-right tabular-nums">Line amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in Return.Lines)
+                    {
+                        <tr @key="line.Id">
+                            <td>@line.LineNumber</td>
+                            <td>@ItemLabel(line.ItemId)</td>
+                            <td class="font-mono text-[0.82em] whitespace-nowrap">@LocationLabel(line.StorageLocationId)</td>
+                            <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(line.Quantity)</td>
+                            <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(line.UnitPrice)</td>
+                            <td class="text-right tabular-nums whitespace-nowrap font-medium">@Display.Money(line.LineAmount)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </ChildContent>
+</DetailPanel>

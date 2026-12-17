@@ -1,0 +1,213 @@
+@using System.Globalization
+@if (_pageProblem is not null || _actionProblem is not null || !string.IsNullOrWhiteSpace(_success))
+{
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-40 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:*:pointer-events-auto has-[>*]:*:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+}
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+        <div class="flex items-center gap-2">
+            <h2 id="orders">Order list</h2>
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted tabular-nums">@_orders.Count</span>
+        </div>
+        <div class="flex items-center gap-2">
+            @if (_canOrderManage)
+            {
+                <CreatePanelLink PanelId="create-sales-order" Label="New order" />
+            }
+        </div>
+    </div>
+
+    @if (_orders.Count == 0)
+    {
+        <EmptyState Icon="Lucide.Tag"
+                    Title="No sales orders"
+                    Description="Create a sales order to reserve stock and start fulfillment." />
+    }
+    else
+    {
+        var filteredOrders = FilteredOrders;
+        var orderTotals = OrderTotals(filteredOrders);
+        var cancelledCount = filteredOrders.Count(order => order.Status == "cancelled");
+
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="*:mb-0">
+                <StatusChips Groups="OrderStatusGroups" @bind-Value="_orderStatusFilter" Total="@_orders.Count" AriaLabel="Filter sales orders by status" />
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="relative min-w-52 sm:w-64">
+                    <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                    <input class="pl-8" type="search" placeholder="Filter sales orders…" @bind="_orderFilter" @bind:event="oninput" aria-label="Filter sales orders" />
+                </div>
+                <span class="text-muted text-xs tabular-nums whitespace-nowrap">@filteredOrders.Count of @_orders.Count</span>
+            </div>
+        </div>
+
+        @if (_selectedOrder is { } orderDetail)
+        {
+            <OrderDetail Order="orderDetail"
+                         Items="_items"
+                         Partners="_partners"
+                         Warehouses="_warehouses"
+                         Quotations="_quotations"
+                         Deliveries="_deliveries"
+                         InvoiceRequests="_invoiceRequests"
+                         Busy="@_busy"
+                         ShowNavigation="@(SelectedOrderIndex >= 0 && FilteredOrders.Count > 1)"
+                         Position="@OrderPosition"
+                         HasPrevious="@(SelectedOrderIndex > 0)"
+                         HasNext="@(SelectedOrderIndex < FilteredOrders.Count - 1)"
+                         OnClose="() => _selectedOrder = null"
+                         OnPrevious="() => StepOrder(-1)"
+                         OnNext="() => StepOrder(1)"
+                         OnConfirm="ConfirmOrderAsync"
+                         OnReserve="ReserveOrderAsync"
+                         OnCancel="CancelOrderAsync" />
+        }
+
+        @if (filteredOrders.Count == 0)
+        {
+            <p class="text-muted">No sales orders match the current filter.</p>
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-1 max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-2 max-sm:[&_th:first-child]:bg-surface">
+                    <caption class="sr-only">Sales order list</caption>
+                    <thead>
+                        <tr>
+                            <SortableHeader Label="Number" Field="number" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                            <SortableHeader Label="Customer" Field="customer" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                            <SortableHeader Label="Status" Field="status" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                            <SortableHeader Label="Order date" Field="date" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                            <SortableHeader Label="Requested" Field="requested" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                            <SortableHeader Label="Total" Field="total" Class="text-right tabular-nums" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" />
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var order in filteredOrders)
+                        {
+                            var isSelected = _selectedOrder?.Id == order.Id;
+                            <tr @key="order.Id"
+                                class="cursor-pointer @(isSelected ? "bg-accent-soft" : "")"
+                                tabindex="0"
+                                data-row-click
+                                aria-selected="@(isSelected ? "true" : null)"
+                                @onclick="() => SelectOrder(order)"
+                                @onkeydown="e => HandleRowKeyDown(e, () => SelectOrder(order))"
+                                @onkeydown:preventDefault="true">
+                                <td class="whitespace-nowrap font-mono text-xs">@order.OrderNumber</td>
+                                <td>@CustomerLabel(order.CustomerId)</td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(order.Status)">@Display.Label(order.Status)</span></td>
+                                <td>@order.OrderDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                                <td>@order.RequestedDeliveryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                                <td class="text-right tabular-nums">@Display.Money(order.TotalAmount)</td>
+                                <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation @onkeydown:stopPropagation>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectOrder(order)" disabled="@_busy">
+                                        <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                        <span>@(isSelected ? "Hide" : "Details")</span>
+                                    </button>
+                                    @if (order.Status == "draft" && _canOrderApprove)
+                                    {
+                                        <ConfirmAction Label="Confirm" Variant="primary"
+                                                       Prompt="@($"Confirm {order.OrderNumber} and run the credit check?")"
+                                                       ConfirmLabel="Confirm"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => ConfirmOrderAsync(order))" />
+                                    }
+                                    @if ((order.Status is "confirmed" or "partially_reserved" or "reserved")
+                                         && _canOrderManage
+                                         && order.Lines.Any(line => line.OrderedQuantity.Amount - line.ReservedQuantity.Amount > 0))
+                                    {
+                                        <ConfirmAction Label="Reserve" Variant="secondary"
+                                                       Prompt="@($"Reserve all remaining stock for {order.OrderNumber}?")"
+                                                       ConfirmLabel="Reserve stock"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => ReserveOrderAsync(order))" />
+                                    }
+                                    @if ((order.Status is "draft" or "confirmed" or "partially_delivered") && _canOrderManage)
+                                    {
+                                        <ConfirmAction Label="Cancel"
+                                                       Prompt="@($"Cancel {order.OrderNumber}?")"
+                                                       ConfirmLabel="Cancel order"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => CancelOrderAsync(order))" />
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr class="bg-surface-2 font-semibold">
+                            <td colspan="5" class="border-t-2 border-line px-3 py-2">Filtered total · @filteredOrders.Count @(filteredOrders.Count == 1 ? "order" : "orders")@(cancelledCount > 0 ? $" · excl. {cancelledCount} cancelled" : "")</td>
+                            <td class="border-t-2 border-line px-3 py-2 text-right tabular-nums">@Display.Money(orderTotals.Total, orderTotals.Currency)</td>
+                            <td class="border-t-2 border-line px-3 py-2"></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                @foreach (var order in filteredOrders)
+                {
+                    <li @key="order.Id" class="grid gap-2 rounded-panel border border-line bg-surface p-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="whitespace-nowrap font-mono text-xs font-medium">@order.OrderNumber</div>
+                                <div class="mt-0.5 text-sm font-semibold leading-snug">@CustomerLabel(order.CustomerId)</div>
+                            </div>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(order.Status)">@Display.Label(order.Status)</span>
+                        </div>
+                        <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted">
+                            <span class="tabular-nums">@order.OrderDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) · requested @order.RequestedDeliveryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                            <span class="font-semibold tabular-nums text-ink">@Display.Money(order.TotalAmount)</span>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectOrder(order)" disabled="@_busy">Open details</button>
+                            @if (order.Status == "draft" && _canOrderApprove)
+                            {
+                                <ConfirmAction Label="Confirm" Variant="primary"
+                                               Prompt="@($"Confirm {order.OrderNumber} and run the credit check?")"
+                                               ConfirmLabel="Confirm"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => ConfirmOrderAsync(order))" />
+                            }
+                            @if ((order.Status is "confirmed" or "partially_reserved" or "reserved")
+                                 && _canOrderManage
+                                 && order.Lines.Any(line => line.OrderedQuantity.Amount - line.ReservedQuantity.Amount > 0))
+                            {
+                                <ConfirmAction Label="Reserve" Variant="secondary"
+                                               Prompt="@($"Reserve all remaining stock for {order.OrderNumber}?")"
+                                               ConfirmLabel="Reserve stock"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => ReserveOrderAsync(order))" />
+                            }
+                            @if ((order.Status is "draft" or "confirmed" or "partially_delivered") && _canOrderManage)
+                            {
+                                <ConfirmAction Label="Cancel"
+                                               Prompt="@($"Cancel {order.OrderNumber}?")"
+                                               ConfirmLabel="Cancel order"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => CancelOrderAsync(order))" />
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    }
+
+    @if (_canOrderManage)
+    {
+        <OrderCreate @key="EntityId" EntityId="@EntityId" Currency="@Currency" Items="_items" Partners="_partners" Warehouses="_warehouses" Quotations="_quotations"
+                     PreselectSourceQuotationId="PreselectSourceQuotationId" OnCreated="OnOrderCreatedAsync" />
+    }
+</section>

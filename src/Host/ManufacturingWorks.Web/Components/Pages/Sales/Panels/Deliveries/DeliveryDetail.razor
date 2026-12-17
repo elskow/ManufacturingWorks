@@ -1,0 +1,77 @@
+@using System.Globalization
+<DetailPanel Eyebrow="Delivery request" Title="@Delivery.DeliveryRequestNumber" Status="@Delivery.Status" OnClose="OnClose">
+    <Actions>
+        @if (Delivery.Status == "open" && _canDelivery)
+        {
+            <ConfirmAction Label="Confirm" Variant="primary"
+                           Prompt="Confirm this delivery, issue stock, and create the customer invoice?"
+                           ConfirmLabel="Confirm delivery"
+                           Disabled="@Busy"
+                           OnConfirm="@(() => OnConfirm.InvokeAsync(Delivery))" />
+        }
+    </Actions>
+    <ChildContent>
+        <dl class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 m-0 mb-3 text-[0.8125rem]">
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Sales order</dt>
+                <dd class="m-0 mt-0.5 font-mono text-[0.82em]">
+                    <a href="@($"/sales/orders?entity={Delivery.LegalEntityId}&order={Delivery.SalesOrderId}")">@OrderNumber(Delivery.SalesOrderId)</a>
+                </dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Warehouse</dt>
+                <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@WarehouseLabel(Delivery.WarehouseId)</dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Ship date</dt>
+                <dd class="m-0 mt-0.5 tabular-nums">@Delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Invoice</dt>
+                <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@Display.Text(Delivery.InvoiceNumber)</dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Version</dt>
+                <dd class="m-0 mt-0.5 tabular-nums">@Delivery.Version</dd>
+            </div>
+        </dl>
+
+        <StatusTrack Steps="DeliveryProgressSteps" CurrentIndex="DeliveryProgressIndex(Delivery.Status)" AriaLabel="Delivery progress" />
+        <DocumentFlow Steps="DeliveryFlow(Delivery)" AriaLabel="Delivery document flow" />
+        <p class="text-muted text-xs mt-2 mb-3">
+            Confirmed @Display.Timestamp(Delivery.ConfirmedAt) ·
+            stock posting @Display.Text(Delivery.StockPostingNumber)
+        </p>
+
+        <div class="w-full overflow-auto rounded-control border border-line bg-surface">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-9 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-9 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                <caption class="sr-only">Delivery request lines</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Line</th>
+                        <th scope="col" class="min-w-56">Item</th>
+                        <th scope="col">Location</th>
+                        <th scope="col" class="text-right tabular-nums">Requested</th>
+                        <th scope="col" class="text-right tabular-nums">Delivered</th>
+                        <th scope="col" class="text-right tabular-nums">Unit price</th>
+                        <th scope="col" class="text-right tabular-nums">Line amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in Delivery.Lines)
+                    {
+                        <tr @key="line.Id">
+                            <td>@line.LineNumber</td>
+                            <td>@ItemLabel(line.ItemId)</td>
+                            <td class="font-mono text-[0.82em] whitespace-nowrap">@LocationLabel(line.StorageLocationId)</td>
+                            <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(line.RequestedQuantity)</td>
+                            <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(line.DeliveredQuantity)</td>
+                            <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(line.UnitPrice)</td>
+                            <td class="text-right tabular-nums whitespace-nowrap font-medium">@Display.Money(line.LineAmount)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </ChildContent>
+</DetailPanel>

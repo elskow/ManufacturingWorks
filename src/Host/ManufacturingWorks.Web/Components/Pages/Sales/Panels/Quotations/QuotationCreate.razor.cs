@@ -1,0 +1,123 @@
+using ManufacturingWorks.Web.Services;
+using Microsoft.AspNetCore.Components;
+
+namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Quotations;
+
+public partial class QuotationCreate
+{
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public string Currency { get; set; } = "USD";
+
+    [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<BusinessPartner> Partners { get; set; } = [];
+
+    [Parameter] public EventCallback<Quotation> OnCreated { get; set; }
+
+    private Guid? _customerId;
+    private string _date = SalesPanelHelpers.Today();
+    private string _deliveryDate = SalesPanelHelpers.Today(14);
+    private List<QuoteLineDraft> _lines = [new()];
+    private bool _busy;
+    private ApiProblem? _problem;
+
+    private IEnumerable<BusinessPartner> Customers =>
+        Partners.Where(x => x.IsActive && x.IsCustomer).OrderBy(x => x.Code);
+
+    private IEnumerable<Item> SellableItems =>
+        Items.Where(x => x.IsActive).OrderBy(x => x.Code);
+
+    private decimal QuoteDraftTotal =>
+        _lines.Sum(line =>
+            SalesPanelHelpers.TryPositive(line.Quantity, out var qty) && SalesPanelHelpers.TryNonNegative(line.UnitPrice, out var price)
+                ? qty * price
+                : 0m);
+
+    private void AddQuoteLine() => _lines.Add(new QuoteLineDraft());
+
+    private void RemoveQuoteLine(QuoteLineDraft line) => _lines.Remove(line);
+
+    private async Task CreateQuotationAsync()
+    {
+        _problem = null;
+
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        if (_customerId is null)
+        {
+            _problem = SalesPanelHelpers.Missing("customerId", "Choose a customer.");
+            return;
+        }
+
+        if (!SalesPanelHelpers.TryDate(_date, out var quotationDate) || !SalesPanelHelpers.TryDate(_deliveryDate, out var deliveryDate))
+        {
+            _problem = SalesPanelHelpers.Missing("quotationDate", "Enter dates as yyyy-MM-dd.");
+            return;
+        }
+
+        var lines = new List<object>();
+
+        foreach (var line in _lines)
+        {
+            if (line.ItemId is not { } itemId)
+            {
+                _problem = SalesPanelHelpers.Missing("lines.itemId", "Choose an item on every line.");
+                return;
+            }
+
+            var item = Items.FirstOrDefault(x => x.Id == itemId);
+
+            if (item is null)
+            {
+                _problem = SalesPanelHelpers.Missing("lines.itemId", "Choose an item on every line.");
+                return;
+            }
+
+            if (!SalesPanelHelpers.TryPositive(line.Quantity, out _))
+            {
+                _problem = SalesPanelHelpers.Missing("lines.quantity", "Enter a quantity greater than zero.");
+                return;
+            }
+
+            lines.Add(new
+            {
+                itemId = item.Id,
+                quantity = new { value = line.Quantity, uom = item.BaseUom },
+                unitPrice = new { amount = line.UnitPrice, currency = Currency },
+            });
+        }
+
+        _busy = true;
+        var result = await Api.PostAsync<Quotation>("quotations", new
+        {
+            legalEntityId = entityId,
+            customerId = _customerId,
+            quotationDate,
+            requestedDeliveryDate = deliveryDate,
+            lines,
+        });
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _lines = [new()];
+        await OnCreated.InvokeAsync(result.Value);
+    }
+
+    private sealed class QuoteLineDraft
+    {
+        public Guid? ItemId { get; set; }
+        public string Quantity { get; set; } = "1";
+        public string UnitPrice { get; set; } = "0";
+    }
+}

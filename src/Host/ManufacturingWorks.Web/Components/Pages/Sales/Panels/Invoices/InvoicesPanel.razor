@@ -1,0 +1,136 @@
+@if (_pageProblem is not null)
+{
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-40 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:*:pointer-events-auto has-[>*]:*:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+    </div>
+}
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+        <div class="flex items-center gap-2">
+            <h2 id="invoices">Invoice request list</h2>
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted tabular-nums">@_invoiceRequests.Count</span>
+        </div>
+    </div>
+
+    @if (_invoiceRequests.Count == 0)
+    {
+        <EmptyState Icon="Lucide.Receipt"
+                    Title="No invoice requests"
+                    Description="Request an invoice after a delivery so Accounting can issue it." />
+    }
+    else
+    {
+        var filteredInvoices = FilteredInvoiceRequests;
+
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="*:mb-0">
+                <StatusChips Groups="InvoiceStatusGroups" @bind-Value="_invoiceStatusFilter" Total="@_invoiceRequests.Count" AriaLabel="Filter invoice requests by status" />
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="relative min-w-52 sm:w-64">
+                    <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted">
+                        <Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    </span>
+                    <input class="pl-8" type="search" placeholder="Filter invoice requests…" @bind="_invoiceFilter" @bind:event="oninput" aria-label="Filter invoice requests" />
+                </div>
+                <span class="text-muted text-xs tabular-nums whitespace-nowrap">@filteredInvoices.Count of @_invoiceRequests.Count</span>
+            </div>
+        </div>
+
+        @if (filteredInvoices.Count == 0)
+        {
+            <p class="text-muted">No invoice requests match the current filter.</p>
+        }
+        else
+        {
+            var showFailure = filteredInvoices.Any(request => !string.IsNullOrWhiteSpace(request.FailureCode));
+            <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-1 max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-2 max-sm:[&_th:first-child]:bg-surface">
+                    <caption class="sr-only">Invoice request list</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Invoice</th>
+                            <th scope="col">Sales order</th>
+                            <th scope="col">Delivery</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Requested</th>
+                            <th scope="col" class="text-right tabular-nums">Net</th>
+                            <th scope="col" class="text-right tabular-nums">Tax</th>
+                            <th scope="col" class="text-right tabular-nums">Total</th>
+                            @if (showFailure)
+                            {
+                                <th scope="col">Failure</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var request in filteredInvoices)
+                        {
+                            <tr @key="request.Id">
+                                <td class="font-mono text-[0.82em]">
+                                    @if (request.InvoiceNumber is { } invoiceNumber)
+                                    {
+                                        <a href="@($"/accounting/customer-invoices?entity={EntityId}")">@invoiceNumber</a>
+                                    }
+                                    else
+                                    {
+                                        <span>None</span>
+                                    }
+                                </td>
+                                <td class="font-mono text-[0.82em]">
+                                    <a href="@($"/sales/orders?entity={EntityId}&order={request.SalesOrderId}")">@OrderNumber(request.SalesOrderId)</a>
+                                </td>
+                                <td class="font-mono text-[0.82em]">
+                                    <a href="@($"/sales/deliveries?entity={EntityId}&delivery={request.DeliveryRequestId}")">@DeliveryNumber(request.DeliveryRequestId)</a>
+                                </td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(request.Status)">@Display.Label(request.Status)</span></td>
+                                <td>@Display.DateInZone(request.RequestedAt, Timezone)</td>
+                                <td class="text-right tabular-nums">@Display.Money(request.NetAmount)</td>
+                                <td class="text-right tabular-nums">@Display.Money(request.TaxAmount)</td>
+                                <td class="text-right tabular-nums">@Display.Money(request.TotalAmount)</td>
+                                @if (showFailure)
+                                {
+                                    <td class="font-mono text-xs text-danger font-semibold">@request.FailureCode</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                @foreach (var request in filteredInvoices)
+                {
+                    <li @key="request.Id" class="grid gap-2 rounded-panel border border-line bg-surface p-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0 font-mono text-xs font-medium">
+                                @if (request.InvoiceNumber is { } invoiceNumber)
+                                {
+                                    <a href="@($"/accounting/customer-invoices?entity={EntityId}")">@invoiceNumber</a>
+                                }
+                                else
+                                {
+                                    <span>None</span>
+                                }
+                            </div>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(request.Status)">@Display.Label(request.Status)</span>
+                        </div>
+                        <div class="flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs text-muted">
+                            <a href="@($"/sales/orders?entity={EntityId}&order={request.SalesOrderId}")">@OrderNumber(request.SalesOrderId)</a>
+                            <a href="@($"/sales/deliveries?entity={EntityId}&delivery={request.DeliveryRequestId}")">@DeliveryNumber(request.DeliveryRequestId)</a>
+                        </div>
+                        <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted">
+                            <span class="tabular-nums">Requested @Display.DateInZone(request.RequestedAt, Timezone)</span>
+                            <span class="font-semibold tabular-nums text-ink">@Display.Money(request.TotalAmount)</span>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(request.FailureCode))
+                        {
+                            <p class="m-0 font-mono text-xs font-semibold text-danger-text">@request.FailureCode</p>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    }
+</section>

@@ -1,0 +1,255 @@
+@page "/sales/compose"
+
+<PageTitle>@(AppCatalog.TitleFor("sales", "compose")) · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="Compose order"
+               Subtitle="Drag items from the shelf into the order tray, pin a customer, then create the order. Nothing is written until you press Create order.">
+    <Tabs><ProcessFlow AppKey="sales" /></Tabs>
+</AppPageHeader>
+
+@if (_loading)
+{
+    <LoadingState Label="Loading the shelf…" />
+}
+else
+{
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:*:pointer-events-auto has-[>*]:*:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+    </div>
+
+    @if (_accessDenied)
+    {
+        <EmptyState Icon="Lucide.Shield"
+                    Title="Composing orders is not available to you"
+                    Description="Your account does not carry sales.order.manage. Ask a tenant administrator for the matching role." />
+    }
+    else if (_pageProblem is null)
+    {
+        @if (_created is { } created)
+        {
+            <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold grid gap-3">
+                <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                    <h2>Order @created.OrderNumber created</h2>
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(created.Status)">@Display.Label(created.Status)</span>
+                </div>
+                <p class="text-muted">
+                    @created.Lines.Count @(created.Lines.Count == 1 ? "line" : "lines") · @Display.Money(created.TotalAmount) · requested @created.RequestedDeliveryDate.ToString("yyyy-MM-dd")
+                </p>
+                <div class="flex flex-wrap gap-2">
+                    <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" href="/flow/order-to-cash">
+                        <Blazicon Svg="@(Lucide.Kanban.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        <span>Open the flow board</span>
+                    </a>
+                    <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" href="@($"/sales/orders?entity={created.LegalEntityId}&order={created.Id}")">Open in Sales</a>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="ComposeAnother">Compose another</button>
+                </div>
+            </section>
+        }
+        else
+        {
+            <section class="rounded-panel border border-line bg-surface [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold flex flex-wrap items-end gap-x-4 gap-y-3 px-4 py-3">
+                <div class="min-w-0 max-w-md m-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="compose-entity">Legal entity</label>
+                    <select id="compose-entity" @bind="_entityId" @bind:after="EntityChangedAsync">
+                        @foreach (var entity in _entities)
+                        {
+                            <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="min-w-0 m-0 grow basis-64 min-w-48">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="compose-search">Search the shelf</label>
+                    <input id="compose-search" type="search" placeholder="Item or customer" autocomplete="off"
+                           @bind="_search" @bind:event="oninput" />
+                </div>
+                <div class="ml-auto flex flex-wrap items-center gap-2">
+                    <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" href="/sales/orders">Sales orders</a>
+                </div>
+            </section>
+
+            <p class="m-0 inline-flex items-center gap-1.5 text-xs text-muted">
+                <Blazicon Svg="@(Lucide.MousePointerClick.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <span>Tap or drag an item into the tray to add a line. Tap a customer card to pin the customer. Adding the same item twice raises its quantity.</span>
+            </p>
+            <p class="sr-only" aria-live="polite">@_trayAnnouncement</p>
+
+            <div class="hidden max-[960px]:sticky max-[960px]:top-2 max-[960px]:z-20 max-[960px]:flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control border border-line bg-surface px-3 py-2 text-xs shadow-sm">
+                <span class="font-semibold tabular-nums text-ink">@_lines.Count @(_lines.Count == 1 ? "line" : "lines")</span>
+                <span class="tabular-nums text-muted">@Display.Money(Total, Currency)</span>
+                @if (Customer is null)
+                {
+                    <span class="font-semibold text-danger-text">No customer pinned</span>
+                }
+                else
+                {
+                    <span class="min-w-0 truncate text-muted">@Customer.Name</span>
+                }
+                <a class="ml-auto inline-flex min-h-9 items-center font-semibold text-accent-hover" href="#compose-tray">Review tray</a>
+            </div>
+
+            <div class="grid grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)] items-start gap-4 max-[960px]:grid-cols-1">
+                <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+                    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                        <h2>Shelf</h2>
+                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@FilteredItems.Count items</span>
+                    </div>
+
+                    <div class="mt-3">
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Customers</p>
+                        @if (FilteredCustomers.Count == 0)
+                        {
+                            <p class="text-muted text-xs">No customer matches the search.</p>
+                        }
+                        else
+                        {
+                            <div class="flex flex-wrap gap-1.5">
+                                @foreach (var candidate in FilteredCustomers)
+                                {
+                                    <button type="button"
+                                            class="cursor-grab rounded-full border px-2.5 py-[0.3125rem] text-xs font-bold pointer-coarse:min-h-11 @(_customerId == candidate.Id ? "border-accent bg-accent-soft text-accent-hover" : "border-line bg-surface text-ink hover:border-accent hover:bg-accent-soft")"
+                                            draggable="true"
+                                            @ondragstart="() => StartCustomerDrag(candidate)"
+                                            @ondragend="EndDrag"
+                                            @onclick="() => SelectCustomer(candidate)">
+                                        @candidate.Code · @candidate.Name
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="mt-3">
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Items</p>
+                        @if (FilteredItems.Count == 0)
+                        {
+                            <p class="text-muted text-xs">No item matches the search.</p>
+                        }
+                        else
+                        {
+                            <div class="grid max-h-[calc(100vh-30rem)] grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2 overflow-y-auto pr-1 scrollbar-thin [scrollbar-color:var(--color-line-strong)_transparent] max-[960px]:max-h-72">
+                                @foreach (var item in FilteredItems)
+                                {
+                                    <button type="button" class="flex cursor-grab flex-col gap-0.5 rounded-lg border border-line bg-surface px-3 py-2.5 text-left hover:border-accent hover:bg-accent-soft pointer-coarse:min-h-11"
+                                            draggable="true"
+                                            @ondragstart="() => StartItemDrag(item)"
+                                            @ondragend="EndDrag"
+                                            @onclick="() => AddItem(item)">
+                                        <span class="text-[0.8125rem] font-semibold text-ink">@item.Name</span>
+                                        <span class="text-[0.6875rem] text-muted">@item.Code · @item.BaseUom</span>
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                </section>
+
+                <section id="compose-tray" class="scroll-mt-24 rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold grid gap-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                        <h2>Order tray</h2>
+                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_lines.Count @(_lines.Count == 1 ? "line" : "lines")</span>
+                    </div>
+
+                    <div class="compose-drop flex min-h-17 items-center gap-2.5 rounded-xl border border-dashed px-4 py-3 [transition:border-color_120ms_ease,background_120ms_ease] @(_dragCustomer is not null ? "border-accent bg-accent-soft" : "border-line-strong bg-surface-2")"
+                         data-drop-target="true"
+                         @ondrop:preventDefault
+                         @ondrop="DropCustomer">
+                        @if (Customer is { } selectedCustomer)
+                        {
+                            <span class="inline-flex items-center gap-2 text-sm font-semibold text-ink">
+                                <Blazicon Svg="@(Lucide.Users.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                                <span>@selectedCustomer.Code · @selectedCustomer.Name</span>
+                            </span>
+                            <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Clear customer" @onclick="() => _customerId = null">
+                                <Blazicon Svg="@(Lucide.X.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                            </button>
+                        }
+                        else
+                        {
+                            <span class="inline-flex items-center gap-2 text-[0.8125rem] text-muted">
+                                <Blazicon Svg="@(Lucide.Users.WithSize("16px"))" aria-hidden="true" focusable="false" />
+                                <span>Drag a customer here, or click one on the shelf.</span>
+                            </span>
+                        }
+                    </div>
+
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-3">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="compose-warehouse">Warehouse</label>
+                            <select id="compose-warehouse" @bind="_warehouseId">
+                                @foreach (var warehouse in _warehouses)
+                                {
+                                    <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="compose-order-date">Order date</label>
+                            <input id="compose-order-date" type="date" value="@_orderDate"
+                                   @onchange="e => _orderDate = e.Value?.ToString() ?? string.Empty" />
+                            <span class="block mt-1 text-[0.6875rem] text-muted">Recorded as YYYY-MM-DD</span>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="compose-delivery-date">Requested delivery</label>
+                            <input id="compose-delivery-date" type="date" value="@_deliveryDate"
+                                   @onchange="e => _deliveryDate = e.Value?.ToString() ?? string.Empty" />
+                            <span class="block mt-1 text-[0.6875rem] text-muted">Recorded as YYYY-MM-DD</span>
+                        </div>
+                    </div>
+
+                    <div class="compose-drop grid min-h-22 content-start items-center gap-1.5 rounded-xl border border-dashed p-2 [transition:border-color_120ms_ease,background_120ms_ease] @(_dragItem is not null ? "border-accent bg-accent-soft" : "border-line-strong bg-surface-2")"
+                         data-drop-target="true"
+                         @ondrop:preventDefault
+                         @ondrop="DropItem">
+                        <p class="sr-only">Items added to the order tray appear here.</p>
+                        @if (_lines.Count == 0)
+                        {
+                            <p class="m-0 px-4 py-5 text-center text-xs text-muted">Drag items from the shelf into this tray. Each line needs a quantity and an explicit unit price.</p>
+                        }
+                        else
+                        {
+                            @foreach (var line in _lines)
+                            {
+                                <div class="grid gap-1.5 border-b border-line px-1 py-2 last:border-b-0 max-[960px]:rounded-control max-[960px]:border max-[960px]:border-line max-[960px]:bg-surface max-[960px]:p-2.5" @key="line.ItemId">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="min-w-0 truncate text-[0.8125rem] font-semibold text-ink">
+                                            @line.ItemName
+                                            <span class="block text-[0.6875rem] font-normal text-muted">@line.ItemCode</span>
+                                        </span>
+                                        <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="@($"Remove {line.ItemName}")" @onclick="() => RemoveLine(line)">
+                                            <Blazicon Svg="@(Lucide.X.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                        </button>
+                                    </div>
+                                    <div class="grid grid-cols-[minmax(6rem,1fr)_2.5rem_minmax(6rem,8rem)_auto] items-center gap-2 max-[960px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+                                        <label class="grid min-w-0 gap-0.5">
+                                            <span class="hidden text-[0.6875rem] text-muted max-[960px]:block">Quantity</span>
+                                            <input class="min-h-9 text-right" inputmode="decimal" aria-label="@($"Quantity for {line.ItemName}")"
+                                                   @bind="line.Quantity" @bind:event="oninput" />
+                                        </label>
+                                        <span class="self-end pb-2 text-xs text-muted">@line.Uom</span>
+                                        <label class="grid min-w-0 gap-0.5">
+                                            <span class="hidden text-[0.6875rem] text-muted max-[960px]:block">Unit price</span>
+                                            <input class="min-h-9 text-right" inputmode="decimal" aria-label="@($"Unit price for {line.ItemName}")"
+                                                   placeholder="Unit price" @bind="line.UnitPrice" @bind:event="oninput" />
+                                        </label>
+                                        <span class="text-right text-xs tabular-nums text-ink max-[960px]:col-span-3">@LineTotal(line)</span>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    <footer class="flex flex-wrap items-end justify-between gap-4 border-t border-line pt-3">
+                        <div>
+                            <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Order total</p>
+                            <strong class="text-xl tabular-nums">@Display.Money(Total, Currency)</strong>
+                        </div>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="CreateOrderAsync" disabled="@_busy">
+                            @(_busy ? "Creating…" : "Create order")
+                        </button>
+                    </footer>
+                </section>
+            </div>
+        }
+    }
+}

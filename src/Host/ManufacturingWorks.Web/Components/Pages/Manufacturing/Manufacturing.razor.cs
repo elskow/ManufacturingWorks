@@ -1,0 +1,145 @@
+using Blazicons;
+using ManufacturingWorks.Web.Services;
+using Microsoft.AspNetCore.Components;
+
+namespace ManufacturingWorks.Web.Components.Pages.Manufacturing;
+
+public partial class Manufacturing
+{
+    [Parameter] public string? Section { get; set; }
+
+    [SupplyParameterFromQuery(Name = "entity")]
+    public Guid? EntityPreselect { get; set; }
+
+    [SupplyParameterFromQuery(Name = "order")]
+    public Guid? OrderPreselect { get; set; }
+
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Inject] private SessionStore Session { get; set; } = default!;
+
+    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private sealed record WorkspaceCard(
+        string Slug,
+        string Title,
+        string Category,
+        string Description,
+        SvgIcon Icon);
+
+    private static readonly IReadOnlyList<WorkspaceCard> Workspaces =
+    [
+        new(
+            "definitions",
+            "Production definitions",
+            "Engineering",
+            "Configure bills of material, operation routings, and active production versions.",
+            Lucide.Layers),
+        new(
+            "work-centers",
+            "Work centers",
+            "Shop floor",
+            "Manage machine and labor capacities, setup times, and hourly cost rates.",
+            Lucide.Wrench),
+        new(
+            "orders",
+            "Production orders",
+            "Execution",
+            "Release shop-floor orders, issue components, record output, and close runs.",
+            Lucide.Factory),
+        new(
+            "material-planning",
+            "Material planning",
+            "Planning",
+            "Review net requirements, component shortages, and planned replenishment orders.",
+            Lucide.ListChecks),
+    ];
+
+    private static readonly string[] KnownSections =
+    [
+        "definitions", "work-centers", "orders", "material-planning",
+    ];
+
+    private bool _loading = true;
+    private ApiProblem? _pageProblem;
+    private List<LegalEntity> _entities = [];
+    private Guid? _entityId;
+
+    private string? CurrentSection => Section is null
+        ? null
+        : KnownSections.FirstOrDefault(x => string.Equals(x, Section, StringComparison.OrdinalIgnoreCase));
+
+    private string? EntityCurrency =>
+        _entities.FirstOrDefault(x => x.Id == _entityId)?.BaseCurrency;
+
+    private string PageSubtitle => CurrentSection switch
+    {
+        "definitions" => "Bills of material, routings, and the version each item builds from.",
+        "work-centers" => "Machines and labor, their capacity, and the hourly rates production costs use.",
+        "orders" => "Release shop-floor orders, report output, and close the run.",
+        "material-planning" => "Net requirements and replenishment suggestions across the planning horizon.",
+        _ => "Four workspaces for one legal entity, from the bill of material to the finished run."
+    };
+
+    private bool IsSection(string name) => CurrentSection == name;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            return;
+        }
+
+        await LoadEntitiesAsync();
+
+        _entityId = EntityPreselect is { } preselected && _entities.Any(x => x.Id == preselected && x.Status == "active")
+            ? preselected
+            : Scope.Resolve(_entities);
+        Scope.Remember(_entityId);
+
+        _loading = false;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_loading || !Session.IsAuthenticated)
+        {
+            return;
+        }
+
+        if (EntityPreselect is { } preselected
+            && preselected != _entityId
+            && _entities.Any(x => x.Id == preselected && x.Status == "active"))
+        {
+            _entityId = preselected;
+        }
+    }
+
+    private async Task LoadEntitiesAsync()
+    {
+        var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
+
+        if (!entities.Ok || entities.Value is null)
+        {
+            _pageProblem = entities.Problem;
+            return;
+        }
+
+        _entities = entities.Value;
+    }
+
+    private void EntityChanged()
+    {
+        Scope.Remember(_entityId);
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        var section = CurrentSection is null ? "" : $"/{CurrentSection}";
+        Nav.NavigateTo($"/manufacturing{section}?entity={entityId}", replace: true);
+    }
+}

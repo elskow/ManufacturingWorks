@@ -1,0 +1,246 @@
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                <h2 id="material-planning">Material planning</h2>
+                @if (_lastPlan is { } plan)
+                {
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@plan.PurchaseSuggestionCount purchase suggestions</span>
+                }
+            </div>
+
+            <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+                <ProblemAlert Problem="@_pageProblem" />
+                <ProblemAlert Problem="@_actionProblem" />
+                @if (!string.IsNullOrWhiteSpace(_success))
+                {
+                    <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+                }
+            </div>
+
+            @if (_loading)
+            {
+                <LoadingState Inline="true" Label="Loading manufacturing…" />
+            }
+            else
+            {
+            @if (_canOrderManage)
+            {
+                <form @onsubmit="RunPlanningAsync" @onsubmit:preventDefault>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="planning-start">Horizon start</label>
+                            <input id="planning-start" type="date" value="@_planningStart" @onchange="e => _planningStart = e.Value?.ToString() ?? string.Empty" required />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="planning-end">Horizon end</label>
+                            <input id="planning-end" type="date" value="@_planningEnd" @onchange="e => _planningEnd = e.Value?.ToString() ?? string.Empty" required />
+                        </div>
+                    </div>
+
+                    <h3>Demand</h3>
+                    <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                            <caption class="sr-only">Demand lines</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Item</th>
+                                    <th scope="col" class="text-right tabular-nums">Quantity</th>
+                                    <th scope="col">Need date</th>
+                                    <th scope="col">Source reference</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var index = 0; index < _demandLines.Count; index++)
+                                {
+                                    var line = _demandLines[index];
+                                    <tr @key="line">
+                                        <td>
+                                            <select @bind="line.ItemId" aria-label="@($"Demand line {index + 1} item")">
+                                                <option value="">Choose an item</option>
+                                                @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                                {
+                                                    <option value="@item.Id">@item.Code · @item.Name</option>
+                                                }
+                                            </select>
+                                        </td>
+                                        <td><input @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" aria-label="@($"Demand line {index + 1} quantity")" /></td>
+                                        <td><input type="date" value="@line.NeedDate" @onchange="e => line.NeedDate = e.Value?.ToString() ?? string.Empty" aria-label="@($"Demand line {index + 1} need date")" /></td>
+                                        <td><input @bind="line.SourceReference" maxlength="128" aria-label="@($"Demand line {index + 1} source reference")" /></td>
+                                        <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveDemandLine(line)" disabled="@(_demandLines.Count == 1)">Remove</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                        @for (var index = 0; index < _demandLines.Count; index++)
+                        {
+                            var line = _demandLines[index];
+                            <li @key="line" class="grid gap-2 rounded-panel border border-line bg-surface p-3">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-xs font-semibold text-muted">Demand line @(index + 1)</span>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveDemandLine(line)" disabled="@(_demandLines.Count == 1)">Remove</button>
+                                </div>
+                                <label class="grid gap-1 text-xs font-semibold text-ink">
+                                    Item
+                                    <select @bind="line.ItemId" aria-label="@($"Demand line {index + 1} item")">
+                                        <option value="">Choose an item</option>
+                                        @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                        {
+                                            <option value="@item.Id">@item.Code · @item.Name</option>
+                                        }
+                                    </select>
+                                </label>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <label class="grid gap-1 text-xs font-semibold text-ink">
+                                        Quantity
+                                        <input @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" aria-label="@($"Demand line {index + 1} quantity")" />
+                                    </label>
+                                    <label class="grid gap-1 text-xs font-semibold text-ink">
+                                        Need date
+                                        <input type="date" value="@line.NeedDate" @onchange="e => line.NeedDate = e.Value?.ToString() ?? string.Empty" aria-label="@($"Demand line {index + 1} need date")" />
+                                    </label>
+                                </div>
+                                <label class="grid gap-1 text-xs font-semibold text-ink">
+                                    Source reference
+                                    <input @bind="line.SourceReference" maxlength="128" aria-label="@($"Demand line {index + 1} source reference")" />
+                                </label>
+                            </li>
+                        }
+                    </ul>
+
+                    <div class="flex flex-wrap items-end gap-2">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddDemandLine">Add demand line</button>
+                        <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Run material planning")
+                        </button>
+                    </div>
+                </form>
+            }
+
+            @if (_lastPlan is { } lastPlan)
+            {
+                <p class="text-muted">
+                    Last run @lastPlan.Status.ToLowerInvariant() with
+                    <span class="tabular-nums">@lastPlan.PlannedOrderCount</span> planned @(lastPlan.PlannedOrderCount == 1 ? "order" : "orders") and
+                    <span class="tabular-nums">@lastPlan.PurchaseSuggestionCount</span> purchase @(lastPlan.PurchaseSuggestionCount == 1 ? "suggestion" : "suggestions") ·
+                    horizon @lastPlan.HorizonStart.ToString("yyyy-MM-dd") to @lastPlan.HorizonEnd.ToString("yyyy-MM-dd").
+                </p>
+
+                @if (lastPlan.WarningCodes.Count > 0)
+                {
+                    <p class="text-muted text-xs">Planning warnings: @string.Join(" · ", lastPlan.WarningCodes.Select(Display.Label))</p>
+                }
+
+                <h3>Planned production</h3>
+                @if (PlanLines("produce").Count == 0)
+                {
+                    <p class="text-muted">The run produced no planned production.</p>
+                }
+                else
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                            <caption class="sr-only">Planned production</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Item</th>
+                                    <th scope="col">Net requirement</th>
+                                    <th scope="col">Need date</th>
+                                    <th scope="col">Demand source</th>
+                                    <th scope="col">Production order</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in PlanLines("produce"))
+                                {
+                                    <tr @key="line.Id">
+                                        <td>@ItemLabel(line.ItemId)</td>
+                                        <td class="text-right tabular-nums">@Display.Quantity(line.NetRequirement)</td>
+                                        <td>@line.NeedDate.ToString("yyyy-MM-dd")</td>
+                                        <td class="font-mono text-[0.82em] text-xs">@Display.Text(line.SourceReference)</td>
+                                        <td class="font-mono text-[0.82em]">
+                                            @if (line.ProductionOrderId is { } productionOrderId)
+                                            {
+                                                <a href="@($"/manufacturing/orders?entity={EntityId}&order={productionOrderId}")">@OrderNumber(productionOrderId)</a>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">—</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                        @foreach (var line in PlanLines("produce"))
+                        {
+                            <li @key="line.Id" class="grid gap-1 rounded-panel border border-line bg-surface p-3">
+                                <div class="flex items-start justify-between gap-2">
+                                    <span class="text-sm font-semibold">@ItemLabel(line.ItemId)</span>
+                                    <span class="tabular-nums text-sm">@Display.Quantity(line.NetRequirement)</span>
+                                </div>
+                                <div class="text-xs text-muted">Need @line.NeedDate.ToString("yyyy-MM-dd") · @Display.Text(line.SourceReference)</div>
+                                @if (line.ProductionOrderId is { } productionOrderId)
+                                {
+                                    <a class="text-xs font-semibold" href="@($"/manufacturing/orders?entity={EntityId}&order={productionOrderId}")">@OrderNumber(productionOrderId)</a>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+
+                <h3>Purchase suggestions</h3>
+                @if (PlanLines("purchase").Count == 0)
+                {
+                    <p class="text-muted">The run produced no purchase suggestion.</p>
+                }
+                else
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                            <caption class="sr-only">Purchase suggestions</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Item</th>
+                                    <th scope="col">Net requirement</th>
+                                    <th scope="col">Need date</th>
+                                    <th scope="col">Demand source</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in PlanLines("purchase"))
+                                {
+                                    <tr @key="line.Id">
+                                        <td>@ItemLabel(line.ItemId)</td>
+                                        <td class="text-right tabular-nums">@Display.Quantity(line.NetRequirement)</td>
+                                        <td>@line.NeedDate.ToString("yyyy-MM-dd")</td>
+                                        <td class="font-mono text-[0.82em] text-xs">@Display.Text(line.SourceReference)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                        @foreach (var line in PlanLines("purchase"))
+                        {
+                            <li @key="line.Id" class="grid gap-1 rounded-panel border border-line bg-surface p-3">
+                                <div class="flex items-start justify-between gap-2">
+                                    <span class="text-sm font-semibold">@ItemLabel(line.ItemId)</span>
+                                    <span class="tabular-nums text-sm">@Display.Quantity(line.NetRequirement)</span>
+                                </div>
+                                <div class="text-xs text-muted">Need @line.NeedDate.ToString("yyyy-MM-dd") · @Display.Text(line.SourceReference)</div>
+                            </li>
+                        }
+                    </ul>
+                }
+            }
+            }
+        </section>

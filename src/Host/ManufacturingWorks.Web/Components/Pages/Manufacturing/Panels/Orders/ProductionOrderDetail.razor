@@ -1,0 +1,333 @@
+    <DetailPanel Eyebrow="Production order" Title="@Order.OrderNumber" Status="@Order.Status" OnClose="OnClose"
+                 Problem="@_problem"
+                 Notice="@_notice"
+                 OnPrevious="OnPrevious" OnNext="OnNext"
+                 HasPrevious="HasPrevious"
+                 HasNext="HasNext"
+                 Position="@Position">
+        <Actions>
+            @if ((Order.Status is "draft" or "planned") && _canOrderManage && _canOrderApprove)
+            {
+                <ConfirmAction Label="Release" Variant="primary"
+                               Prompt="@($"Release {Order.OrderNumber} for {Display.Quantity(Order.PlannedQuantity)}? It becomes available for material issue and reporting.")"
+                               ConfirmLabel="Release"
+                               Disabled="@_busy"
+                               OnConfirm="() => OnRelease.InvokeAsync(Order)" />
+            }
+            @if ((Order.Status is "released" or "in_progress") && _canOrderManage)
+            {
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OnReport.InvokeAsync(Order)" disabled="@_busy">Report</button>
+            }
+            @if (_canOrderApprove && Order.Status == "in_progress")
+            {
+                <ConfirmAction Label="Complete" Variant="primary"
+                               Prompt="@CompletionPrompt"
+                               ConfirmLabel="Complete"
+                               Disabled="@(_busy || CompletionBlockers.Count > 0)"
+                               OnConfirm="CompleteOrderAsync" />
+            }
+            @if (_canOrderApprove && Order.Status is "draft" or "planned")
+            {
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="BeginCancel" disabled="@_busy">Cancel order</button>
+            }
+            @if (_canOrderApprove && Order.Status == "completed" && Order.OutputLotId is not null)
+            {
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginRework" disabled="@_busy">Create rework order</button>
+            }
+            @if (_canOrderApprove && Order.Status == "completed")
+            {
+                <ConfirmAction Label="Close order" Variant="secondary"
+                               Prompt="@($"Close {Order.OrderNumber} and post its variance of {VarianceText} to accounting? This cannot be undone.")"
+                               ConfirmLabel="Close order"
+                               Disabled="@_busy"
+                               OnConfirm="CloseOrderAsync" />
+            }
+        </Actions>
+        <Facts>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Output item</dt>
+                <dd class="m-0 mt-0.5">@ItemLabel(Order.OutputItemId)</dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Planned quantity</dt>
+                <dd class="m-0 mt-0.5 tabular-nums">@Display.Quantity(Order.PlannedQuantity)</dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Facility</dt>
+                <dd class="m-0 mt-0.5">@FacilityCode(Order.FacilityId)</dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Revision</dt>
+                <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@Order.RevisionCode</dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Planned start</dt>
+                <dd class="m-0 mt-0.5">@Order.PlannedStart.ToString("yyyy-MM-dd")</dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Planned finish</dt>
+                <dd class="m-0 mt-0.5">@Order.PlannedFinish.ToString("yyyy-MM-dd")</dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Recorded output</dt>
+                <dd class="m-0 mt-0.5 tabular-nums">@Display.Quantity(Order.OutputQuantity)</dd>
+            </div>
+            @if (Order.ReleasedAt is not null)
+            {
+                <div>
+                    <dt class="text-[0.6875rem] font-semibold text-muted">Released</dt>
+                    <dd class="m-0 mt-0.5">@Display.Timestamp(Order.ReleasedAt)</dd>
+                </div>
+            }
+            @if (Order.CompletedAt is not null)
+            {
+                <div>
+                    <dt class="text-[0.6875rem] font-semibold text-muted">Completed</dt>
+                    <dd class="m-0 mt-0.5">@Display.Timestamp(Order.CompletedAt)</dd>
+                </div>
+            }
+        </Facts>
+        <ChildContent>
+        @if (_cancelling)
+        {
+            <form class="mb-3 grid gap-2 rounded-control border border-danger-line bg-danger-bg p-3" @onsubmit="CancelOrderAsync" @onsubmit:preventDefault>
+                <label class="grid gap-1 text-xs font-semibold text-ink" for="cancel-reason">
+                    Why is this order being cancelled?
+                    <textarea id="cancel-reason" rows="2" maxlength="500" required @bind="_cancelReason" @bind:event="oninput" placeholder="Say what makes this order unnecessary."></textarea>
+                </label>
+                <div class="flex flex-wrap justify-end gap-2">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AbortCancel" disabled="@_busy">Keep order</button>
+                    <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg" disabled="@(_busy || string.IsNullOrWhiteSpace(_cancelReason))">@(_busy ? "Cancelling…" : "Cancel order")</button>
+                </div>
+            </form>
+        }
+        @if (_reworking)
+        {
+            <form class="mb-3 grid gap-2 rounded-control border border-line-strong bg-surface-2 p-3" @onsubmit="CreateReworkAsync" @onsubmit:preventDefault>
+                <p class="m-0 text-xs text-muted">The rework order draws on the parent lot and carries its own revision.</p>
+                <div class="flex flex-wrap items-end gap-3">
+                    <label class="grid min-w-40 gap-1 text-xs font-semibold text-ink" for="rework-quantity">
+                        Quantity to rework
+                        <input id="rework-quantity" class="tabular-nums" inputmode="decimal" required @bind="_reworkQuantity" />
+                    </label>
+                    <span class="mb-2 font-mono text-xs text-muted">@Order.OutputQuantity.Uom</span>
+                    <div class="ml-auto flex flex-wrap gap-2">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AbortRework" disabled="@_busy">Not now</button>
+                        <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">@(_busy ? "Creating…" : "Create rework order")</button>
+                    </div>
+                </div>
+            </form>
+        }
+        <StatusTrack Steps="OrderProgressSteps" CurrentIndex="OrderProgressIndex(Order.Status)" AriaLabel="Production order progress" />
+        <DocumentFlow Steps="OrderFlow(Order)" AriaLabel="Production order document flow" />
+        @if (Order.Status == "in_progress" && CompletionBlockers.Count > 0)
+        {
+            <div class="mt-2 rounded-control border border-line bg-surface-2 px-3 py-2 text-xs text-muted">
+                <span class="font-semibold text-ink">Before this order can complete:</span>
+                <ul class="m-0 mt-1 list-disc pl-4">
+                    @foreach (var blocker in CompletionBlockers)
+                    {
+                        <li>@blocker</li>
+                    }
+                </ul>
+            </div>
+        }
+
+    @if (Order.MaterialRequirements.Count > 0)
+    {
+        <h4>Material requirements</h4>
+        <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                <caption class="sr-only">Material requirements</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Line</th>
+                        <th scope="col">Item</th>
+                        <th scope="col" class="text-right tabular-nums">Required</th>
+                        <th scope="col" class="text-right tabular-nums">Issued</th>
+                        <th scope="col" class="text-right tabular-nums">Consumed</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var requirement in Order.MaterialRequirements)
+                    {
+                        <tr @key="requirement.Id">
+                            <td>@requirement.LineNumber</td>
+                            <td>
+                                <span class="block max-w-[22rem]">@ItemLabel(requirement.ItemId)</span>
+                                <span class="text-xs text-muted">@Display.Label(requirement.IssuePolicy)</span>
+                            </td>
+                            <td class="text-right tabular-nums">@Display.Quantity(requirement.RequiredQuantity)</td>
+                            <td class="text-right tabular-nums">@Display.Quantity(requirement.IssuedQuantity)</td>
+                            <td class="text-right tabular-nums">
+                                @Display.Quantity(requirement.ConsumedQuantity)
+                                @if (requirement.OverConsumedQuantity.Amount > 0)
+                                {
+                                    <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">over @Display.Quantity(requirement.OverConsumedQuantity)</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+            @foreach (var requirement in Order.MaterialRequirements)
+            {
+                <li @key="requirement.Id" class="grid gap-1 rounded-panel border border-line bg-surface p-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <span class="text-sm font-semibold">@ItemLabel(requirement.ItemId)</span>
+                        <span class="text-xs text-muted">Line @requirement.LineNumber</span>
+                    </div>
+                    <div class="grid gap-0.5 text-xs text-muted">
+                        <span class="tabular-nums">Required @Display.Quantity(requirement.RequiredQuantity) · issued @Display.Quantity(requirement.IssuedQuantity)</span>
+                        <span class="tabular-nums">Consumed @Display.Quantity(requirement.ConsumedQuantity)@(requirement.OverConsumedQuantity.Amount > 0 ? $" · over {Display.Quantity(requirement.OverConsumedQuantity)}" : "")</span>
+                        <span>@Display.Label(requirement.IssuePolicy)</span>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (_canOrderManage && Order.Status is "released" or "in_progress" && _issueLines.Count > 0)
+    {
+        <h4>Issue materials</h4>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="stock-warehouse">Warehouse</label>
+                <select id="stock-warehouse" @bind="_stockWarehouseId" @bind:after="StockWarehouseChangedAsync">
+                    <option value="">Choose a warehouse</option>
+                    @foreach (var warehouse in Warehouses)
+                    {
+                        <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="stock-location">Storage location</label>
+                <select id="stock-location" @bind="_stockLocationId">
+                    <option value="">Choose a location</option>
+                    @foreach (var location in _stockLocations)
+                    {
+                        <option value="@location.Id">@location.Code · @location.Name</option>
+                    }
+                </select>
+            </div>
+        </div>
+
+        <form @onsubmit="IssueMaterialsAsync" @onsubmit:preventDefault>
+            <div class="w-full overflow-auto rounded-control border border-line">
+                <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                    <caption class="sr-only">Issue materials</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Item</th>
+                            <th scope="col">Quantity to issue</th>
+                            <th scope="col">Lot / serial code</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in _issueLines)
+                        {
+                            <tr @key="line">
+                                <td>@ItemLabel(line.ItemId)</td>
+                                <td>
+                                    <input @bind="line.Quantity" inputmode="decimal" aria-label="@($"Issue quantity for {ItemLabel(line.ItemId)}")" />
+                                </td>
+                                <td>
+                                    <select @bind="line.LotId" aria-label="@($"Lot for {ItemLabel(line.ItemId)}")">
+                                        <option value="">No lot</option>
+                                        @foreach (var lot in LotsFor(line.ItemId))
+                                        {
+                                            <option value="@lot.Id">@lot.Code</option>
+                                        }
+                                    </select>
+                                    <select @bind="line.SerialId" aria-label="@($"Serial for {ItemLabel(line.ItemId)}")">
+                                        <option value="">No serial</option>
+                                        @foreach (var serial in SerialsFor(line.ItemId))
+                                        {
+                                            <option value="@serial.Id">@serial.Code</option>
+                                        }
+                                    </select>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="flex flex-wrap items-end gap-2">
+                <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                    @(_busy ? "Working…" : "Issue materials")
+                </button>
+            </div>
+        </form>
+    }
+
+    @if (Order.Operations.Count > 0)
+    {
+        <h4>Operations</h4>
+        <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                <caption class="sr-only">Operations</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Sequence</th>
+                        <th scope="col">Work center</th>
+                        <th scope="col" class="text-right tabular-nums">Planned</th>
+                        <th scope="col">Started</th>
+                        <th scope="col">Completed</th>
+                        <th scope="col">Rejected</th>
+                        <th scope="col">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var operation in Order.Operations)
+                    {
+                        <tr @key="operation.Id">
+                            <td>@operation.Sequence</td>
+                            <td>@WorkCenterLabel(operation.WorkCenterId)</td>
+                            <td class="text-right tabular-nums">@Display.Quantity(operation.PlannedQuantity)</td>
+                            <td class="text-right tabular-nums">@Display.Quantity(operation.StartedQuantity)</td>
+                            <td class="text-right tabular-nums">@Display.Quantity(operation.CompletedQuantity)</td>
+                            <td class="text-right tabular-nums">@Display.Quantity(operation.RejectedQuantity)</td>
+                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(operation.Status)">@Display.Label(operation.Status)</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+            @foreach (var operation in Order.Operations)
+            {
+                <li @key="operation.Id" class="grid gap-1 rounded-panel border border-line bg-surface p-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <span class="text-sm font-semibold">@operation.Sequence · @WorkCenterLabel(operation.WorkCenterId)</span>
+                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(operation.Status)">@Display.Label(operation.Status)</span>
+                    </div>
+                    <div class="grid gap-0.5 text-xs text-muted">
+                        <span class="tabular-nums">Planned @Display.Quantity(operation.PlannedQuantity)</span>
+                        <span class="tabular-nums">Started @Display.Quantity(operation.StartedQuantity) · completed @Display.Quantity(operation.CompletedQuantity)</span>
+                        @if (operation.RejectedQuantity.Amount > 0)
+                        {
+                            <span class="tabular-nums text-danger-text">Rejected @Display.Quantity(operation.RejectedQuantity)</span>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (Order.CostFacts is { } cost)
+    {
+        <p class="text-muted text-xs">
+            @(Order.Status is "completed" or "closed" ? "Production cost" : "WIP") @Display.Money(cost.WipValue) · material @Display.Money(cost.MaterialValue) ·
+            labor @Display.Money(cost.LaborValue) · machine @Display.Money(cost.MachineValue) ·
+            overhead @Display.Money(cost.OverheadValue) ·
+            variance @(Order.VarianceValue is { } variance ? Display.Money(variance) : "None")
+        </p>
+    }
+
+        </ChildContent>
+    </DetailPanel>

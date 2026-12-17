@@ -1,0 +1,110 @@
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                <h2 id="definitions">Production definitions</h2>
+                <div class="flex items-center gap-2">
+                    @if (!_loading)
+                    {
+                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_definitions.Count</span>
+                    }
+                    @if (_canDefinitionManage)
+                    {
+                        <CreatePanelLink PanelId="create-production-definition" Label="New definition" />
+                    }
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+                <ProblemAlert Problem="@_pageProblem" />
+            </div>
+
+            @if (_loading)
+            {
+                <LoadingState Inline="true" Label="Loading manufacturing…" />
+            }
+            else
+            {
+            @if (_definitions.Count == 0)
+            {
+                <EmptyState Icon="Lucide.Layers"
+                            Title="No production definitions"
+                            Description="Define the materials, operations, and output for a producible item." />
+            }
+            else
+            {
+                <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                    <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                        <caption class="sr-only">Production definitions</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Code</th>
+                                <th scope="col">Name</th>
+                                <th scope="col">Item</th>
+                                <th scope="col">Model</th>
+                                <th scope="col">Facility</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var definition in _definitions)
+                            {
+                                <tr @key="definition.Id" class="cursor-pointer @(_selectedDefinition?.Id == definition.Id ? "bg-accent-soft" : "")" data-row-click @onclick="() => SelectDefinition(definition)">
+                                    <td class="font-mono text-[0.82em]">@definition.Code</td>
+                                    <td>@definition.Name</td>
+                                    <td>@ItemLabel(definition.ItemId)</td>
+                                    <td>@Display.Label(definition.ProductionModel)</td>
+                                    <td class="font-mono text-[0.82em]">@(definition.FacilityId is { } facilityId ? FacilityCode(facilityId) : "Shared")</td>
+                                    <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(definition.Status == "active" ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@definition.Status</span></td>
+                                    <td @onclick:stopPropagation>
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectDefinition(definition)">Open</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                    @foreach (var definition in _definitions)
+                    {
+                        <li @key="definition.Id" class="grid gap-1.5 rounded-panel border border-line bg-surface p-3">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="font-mono text-[0.82em] font-medium">@definition.Code</div>
+                                    <div class="mt-0.5 text-sm font-semibold">@definition.Name</div>
+                                </div>
+                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(definition.Status == "active" ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@Display.Label(definition.Status)</span>
+                            </div>
+                            <div class="text-xs text-muted">@ItemLabel(definition.ItemId)</div>
+                            <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+                                <span>@Display.Label(definition.ProductionModel)</span>
+                                <span>@(definition.FacilityId is { } facilityId ? FacilityCode(facilityId) : "Shared facility")</span>
+                            </div>
+                            <div>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectDefinition(definition)">Open</button>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+            }
+
+            @if (_canDefinitionManage)
+            {
+                <DefinitionCreate EntityId="EntityId ?? Guid.Empty"
+                                  Items="_items"
+                                  Facilities="_facilities"
+                                  WorkCenters="_workCenters"
+                                  OnCreated="DefinitionCreatedAsync" />
+            }
+
+            @if (_selectedDefinition is { } selectedDefinition)
+            {
+                <DefinitionDetail Definition="selectedDefinition"
+                                  Items="_items"
+                                  Facilities="_facilities"
+                                  WorkCenters="_workCenters"
+                                  OnClose="() => _selectedDefinition = null"
+                                  OnChanged="DefinitionChangedAsync" />
+            }
+        </section>

@@ -1,0 +1,165 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Orders;
+
+public partial class ProductionOrderCreate
+{
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public IReadOnlyList<ProductionDefinition> Definitions { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
+
+    [Parameter] public IEnumerable<Facility> Facilities { get; set; } = [];
+
+    [Parameter] public EventCallback<ProductionOrder> OnCreated { get; set; }
+
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private bool _busy;
+    private bool _initialized;
+    private ApiProblem? _problem;
+    private Guid? _loadedEntityId;
+    private Guid? _newDefinitionId;
+    private Guid? _newFacilityId;
+    private string _newQuantity = "";
+    private string _newStart = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _newFinish = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
+
+    private IEnumerable<ProductionDefinition> ActiveDefinitions =>
+        Definitions.Where(x => x.Status == "active" && x.ActiveRevisionId is not null).OrderBy(x => x.Code);
+
+    private ProductionDefinition? SelectedDefinition =>
+        ActiveDefinitions.FirstOrDefault(x => x.Id == _newDefinitionId);
+
+    protected override void OnParametersSet()
+    {
+        if (_initialized && _loadedEntityId == EntityId)
+        {
+            return;
+        }
+
+        _initialized = true;
+        _loadedEntityId = EntityId;
+        _problem = null;
+        _newDefinitionId = null;
+        _newFacilityId = Facilities.FirstOrDefault()?.Id;
+        _newQuantity = "";
+        _newStart = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+        _newFinish = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
+    }
+
+    private void DefinitionChanged()
+    {
+        if (SelectedDefinition?.FacilityId is { } facilityId)
+        {
+            _newFacilityId = facilityId;
+        }
+    }
+
+    private async Task CreateOrderAsync()
+    {
+        _problem = null;
+
+        if (EntityId is not { } entityId || _newFacilityId is not { } facilityId)
+        {
+            _problem = Missing("facilityId", "Choose a production definition and a facility.");
+            return;
+        }
+
+        if (SelectedDefinition is not { } definition)
+        {
+            _problem = Missing("definitionRevisionId", "Choose an active production definition.");
+            return;
+        }
+
+        if (definition.ActiveRevisionId is not { } revisionId)
+        {
+            _problem = Missing("definitionRevisionId", "The definition has no active revision.");
+            return;
+        }
+
+        var item = Items.FirstOrDefault(x => x.Id == definition.ItemId);
+
+        if (item is null)
+        {
+            _problem = Missing("outputItemId", "The definition's item is no longer in this list.");
+            return;
+        }
+
+        if (!TryQuantity(_newQuantity, out var quantity))
+        {
+            _problem = Missing("plannedQuantity", "Enter a quantity greater than zero.");
+            return;
+        }
+
+        if (!DateOnly.TryParse(_newStart, CultureInfo.InvariantCulture, out _)
+            || !DateOnly.TryParse(_newFinish, CultureInfo.InvariantCulture, out _))
+        {
+            _problem = Missing("plannedStart", "Enter planned start and finish dates as yyyy-MM-dd.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<ProductionOrder>(
+            "production-orders",
+            new
+            {
+                legalEntityId = entityId,
+                facilityId,
+                outputItemId = definition.ItemId,
+                plannedQuantity = new { value = quantity, uom = item.BaseUom },
+                productionModel = definition.ProductionModel,
+                definitionRevisionId = revisionId,
+                plannedStart = _newStart,
+                plannedFinish = _newFinish,
+            },
+            idempotencyKey: NewKey("production_order"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _newQuantity = "";
+        await OnCreated.InvokeAsync(result.Value);
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-production-order");
+    }
+
+    private string ItemLabel(Guid itemId)
+    {
+        var item = Items.FirstOrDefault(x => x.Id == itemId);
+        return item is null ? ShortId(itemId) : $"{item.Code} · {item.Name}";
+    }
+
+    private static string ShortId(Guid? id) =>
+        id is null ? "None" : id.Value.ToString()[..8];
+
+    private static string NewKey(string kind) =>
+        $"web:{kind}:{Guid.NewGuid():N}:1";
+
+    private static bool TryQuantity(string raw, out string formatted)
+    {
+        formatted = "";
+
+        if (!decimal.TryParse(raw.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || value <= 0)
+        {
+            return false;
+        }
+
+        formatted = value.ToString("0.000000", CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    private static ApiProblem Missing(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+}

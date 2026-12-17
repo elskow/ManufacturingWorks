@@ -1,0 +1,500 @@
+using Blazicons;
+using System.Globalization;
+using Microsoft.AspNetCore.Components;
+using ManufacturingWorks.Web.Components.Shared;
+using ManufacturingWorks.Web.Services;
+using static Blazicons.Lucide;
+
+namespace ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Orders;
+
+public partial class ProductionOrderDetail
+{
+    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = default!;
+
+    [Parameter] public IReadOnlyList<ProductionOrder> Orders { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<ProductionDefinition> Definitions { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<Facility> Facilities { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<WorkCenter> WorkCenters { get; set; } = [];
+
+    [Parameter] public IEnumerable<Warehouse> Warehouses { get; set; } = [];
+
+    [Parameter] public bool HasPrevious { get; set; }
+
+    [Parameter] public bool HasNext { get; set; }
+
+    [Parameter] public string? Position { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public EventCallback OnPrevious { get; set; }
+
+    [Parameter] public EventCallback OnNext { get; set; }
+
+    [Parameter] public EventCallback<ProductionOrder> OnRelease { get; set; }
+
+    [Parameter] public EventCallback<ProductionOrder> OnReport { get; set; }
+
+    [Parameter] public EventCallback<string> OnChanged { get; set; }
+
+    [Parameter] public EventCallback<ApiProblem?> OnProblem { get; set; }
+
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Inject] private SessionStore Session { get; set; } = default!;
+
+    private static readonly string[] OrderProgressSteps = ["Draft", "Planned", "Released", "In Progress", "Completed", "Closed"];
+
+    private bool _busy;
+    private List<StorageLocation> _stockLocations = [];
+    private Guid? _stockWarehouseId;
+    private Guid? _stockLocationId;
+    private List<MaterialIssueDraft> _issueLines = [];
+    private Dictionary<Guid, List<LotView>> _issueLots = [];
+    private Dictionary<Guid, List<SerialView>> _issueSerials = [];
+    private ProductionOrder? _preparedOrder;
+
+    private bool _canOrderManage => Session.HasPermission("manufacturing.order.manage");
+    private bool _canOrderApprove => Session.HasPermission("manufacturing.order.approve");
+
+    private ApiProblem? _problem;
+    private string? _notice;
+    private bool _cancelling;
+    private string _cancelReason = "";
+    private bool _reworking;
+    private string _reworkQuantity = "";
+
+    private List<string> CompletionBlockers
+    {
+        get
+        {
+            var blockers = new List<string>();
+
+            if (Order.Operations.Count > 0)
+            {
+                var open = Order.Operations
+                    .Count(operation => operation.CompletedQuantity.Amount < operation.PlannedQuantity.Amount);
+
+                if (open > 0)
+                {
+                    blockers.Add($"{open} of {Order.Operations.Count} operations still need a reported quantity.");
+                }
+            }
+
+            if (Order.OutputQuantity.Amount <= 0)
+            {
+                blockers.Add("No output has been recorded into stock.");
+            }
+
+            var unissued = Order.MaterialRequirements
+                .Count(requirement => requirement.IssuedQuantity.Amount < requirement.RequiredQuantity.Amount);
+
+            if (unissued > 0)
+            {
+                blockers.Add($"{unissued} material lines are not fully issued.");
+            }
+
+            return blockers;
+        }
+    }
+
+    private string CompletionPrompt => CompletionBlockers.Count > 0
+        ? $"This order cannot complete yet: {string.Join(" ", CompletionBlockers)}"
+        : $"Complete {Order.OrderNumber}? Recorded output of {Display.Quantity(Order.OutputQuantity)} is posted and the order stops accepting reports.";
+
+    private string VarianceText => Order.VarianceValue is { } variance ? Display.Money(variance) : "no variance";
+
+    private async Task ShowProblemAsync(ApiProblem? problem)
+    {
+        _problem = problem;
+        _notice = null;
+        await OnProblem.InvokeAsync(problem);
+    }
+
+    private async Task NotifyAsync(string notice)
+    {
+        _problem = null;
+        _notice = notice;
+        await OnChanged.InvokeAsync(notice);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(_preparedOrder, Order))
+        {
+            return;
+        }
+
+        _preparedOrder = Order;
+        await PrepareIssueAsync();
+    }
+
+    private async Task PrepareIssueAsync()
+    {
+        _issueLines = Order.MaterialRequirements
+            .Where(x => x.IssuedQuantity.Amount < x.RequiredQuantity.Amount)
+            .Select(x => new MaterialIssueDraft
+            {
+                MaterialLineId = x.Id,
+                ItemId = x.ItemId,
+                Quantity = (x.RequiredQuantity.Amount - x.IssuedQuantity.Amount)
+                    .ToString("0.000000", CultureInfo.InvariantCulture),
+                Uom = x.RequiredQuantity.Uom,
+            })
+            .ToList();
+
+        _issueLots = [];
+        _issueSerials = [];
+
+        foreach (var itemId in _issueLines.Select(x => x.ItemId).Distinct())
+        {
+            _issueLots[itemId] = await Api.GetLotsAsync(itemId);
+            _issueSerials[itemId] = await Api.GetSerialsAsync(itemId);
+        }
+
+        _stockWarehouseId = null;
+        _stockLocations = [];
+        _stockLocationId = null;
+
+        if (_stockWarehouseId is { } warehouseId)
+        {
+            await LoadStockLocationsAsync(warehouseId);
+        }
+    }
+
+    private async Task LoadStockLocationsAsync(Guid warehouseId)
+    {
+        _stockLocations = [];
+        _stockLocationId = null;
+
+        var result = await Api.GetAllAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations");
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        _stockLocations = result.Value.Where(x => x.Status == "active").ToList();
+        _stockLocationId = _stockLocations.FirstOrDefault(x => x.IsDefault)?.Id
+            ?? _stockLocations.FirstOrDefault()?.Id;
+    }
+
+    private async Task StockWarehouseChangedAsync()
+    {
+        if (_stockWarehouseId is { } warehouseId)
+        {
+            await LoadStockLocationsAsync(warehouseId);
+        }
+        else
+        {
+            _stockLocations = [];
+            _stockLocationId = null;
+        }
+    }
+
+    private async Task IssueMaterialsAsync()
+    {
+        if (_stockWarehouseId is not { } warehouseId || _stockLocationId is not { } locationId)
+        {
+            await ShowProblemAsync(Missing("stock", "Choose a warehouse and a storage location for the issue."));
+            return;
+        }
+
+        var lines = new List<object>();
+
+        foreach (var line in _issueLines)
+        {
+            if (string.IsNullOrWhiteSpace(line.Quantity))
+            {
+                continue;
+            }
+
+            if (!TryQuantity(line.Quantity, out var quantity))
+            {
+                await ShowProblemAsync(Missing("issue.quantity", "Enter a positive quantity on every issue line."));
+                return;
+            }
+
+            lines.Add(new
+            {
+                materialLineId = line.MaterialLineId,
+                itemId = line.ItemId,
+                quantity = new { value = quantity, uom = line.Uom },
+                warehouseId,
+                storageLocationId = locationId,
+                lotId = line.LotId,
+                serialId = line.SerialId,
+                overrideReason = (string?)null,
+            });
+        }
+
+        if (lines.Count == 0)
+        {
+            await ShowProblemAsync(Missing("issue.lines", "Nothing remains to issue for this order."));
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<ProductionReport>(
+            $"production-orders/{Order.Id}/material-issue",
+            new { lines },
+            idempotencyKey: NewKey("material_issue"),
+            ifMatch: Order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        await NotifyAsync($"Material issue {result.Value.ReportNumber} recorded.");
+    }
+
+    private void BeginRework()
+    {
+        _reworking = true;
+        _reworkQuantity = Order.OutputQuantity.Amount.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+        _problem = null;
+        _notice = null;
+    }
+
+    private void AbortRework()
+    {
+        _reworking = false;
+        _reworkQuantity = "";
+    }
+
+    private async Task CreateReworkAsync()
+    {
+        if (Order.OutputLotId is not { } parentLotId)
+        {
+            return;
+        }
+
+        if (!decimal.TryParse(_reworkQuantity.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var quantity)
+            || quantity <= 0)
+        {
+            _problem = new ApiProblem("WEB_FIELD_REQUIRED", "Enter the quantity to rework.", 400, new Dictionary<string, string> { ["reworkQuantity"] = "A positive quantity." });
+            return;
+        }
+
+        _busy = true;
+        _problem = null;
+
+        var result = await Api.PostAsync<ProductionOrder>(
+            $"production-orders/{Order.Id}/rework",
+            new
+            {
+                parentLotId,
+                reworkQuantity = new { value = quantity.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture), uom = Order.OutputQuantity.Uom },
+                definitionRevisionId = (Guid?)null,
+            },
+            idempotencyKey: NewKey("production_rework"),
+            ifMatch: Order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        _reworking = false;
+        _reworkQuantity = "";
+        await NotifyAsync($"Rework order {result.Value.OrderNumber} created from {Order.OrderNumber}.");
+    }
+
+    private void BeginCancel()
+    {
+        _cancelling = true;
+        _cancelReason = "";
+        _problem = null;
+        _notice = null;
+    }
+
+    private void AbortCancel()
+    {
+        _cancelling = false;
+        _cancelReason = "";
+    }
+
+    private async Task CancelOrderAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_cancelReason))
+        {
+            return;
+        }
+
+        _busy = true;
+        _problem = null;
+
+        var result = await Api.PostAsync<ProductionOrder>(
+            $"production-orders/{Order.Id}/cancel",
+            new { reason = _cancelReason.Trim() },
+            idempotencyKey: NewKey("production_cancel"),
+            ifMatch: Order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        _cancelling = false;
+        _cancelReason = "";
+        await NotifyAsync($"Production order {result.Value.OrderNumber} cancelled.");
+    }
+
+    private async Task CompleteOrderAsync()
+    {
+        _busy = true;
+
+        var result = await Api.PostAsync<ProductionOrder>(
+            $"production-orders/{Order.Id}/complete",
+            new { },
+            idempotencyKey: NewKey("production_complete"),
+            ifMatch: Order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        await NotifyAsync($"Production order {result.Value.OrderNumber} completed.");
+    }
+
+    private async Task CloseOrderAsync()
+    {
+        _busy = true;
+
+        var result = await Api.PostAsync<ProductionOrder>(
+            $"production-orders/{Order.Id}/close",
+            new { },
+            idempotencyKey: NewKey("production_close"),
+            ifMatch: Order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        var variance = result.Value.VarianceValue is { } amount ? Display.Money(amount) : "None";
+        await NotifyAsync($"Production order {result.Value.OrderNumber} closed with variance {variance}.");
+    }
+
+    private List<LotView> LotsFor(Guid itemId) =>
+        _issueLots.TryGetValue(itemId, out var lots) ? lots : [];
+
+    private List<SerialView> SerialsFor(Guid itemId) =>
+        _issueSerials.TryGetValue(itemId, out var serials) ? serials : [];
+
+    private string ItemLabel(Guid itemId)
+    {
+        var item = Items.FirstOrDefault(x => x.Id == itemId);
+        return item is null ? ShortId(itemId) : $"{item.Code} · {item.Name}";
+    }
+
+    private string FacilityCode(Guid facilityId) =>
+        Facilities.FirstOrDefault(x => x.Id == facilityId)?.Code ?? ShortId(facilityId);
+
+    private string WorkCenterLabel(Guid workCenterId) =>
+        WorkCenters.FirstOrDefault(x => x.Id == workCenterId)?.Code ?? ShortId(workCenterId);
+
+    private IReadOnlyList<DocumentFlow.Step> OrderFlow(ProductionOrder order)
+    {
+        var steps = new List<DocumentFlow.Step>();
+        var definition = Definitions.FirstOrDefault(x => x.Id == order.DefinitionId);
+
+        steps.Add(new("Definition", definition?.Code ?? ShortId(order.DefinitionId), Lucide.Layers, Href: "/manufacturing/definitions"));
+
+        if (order.ParentProductionOrderId is { } parentId)
+        {
+            var parent = Orders.FirstOrDefault(x => x.Id == parentId);
+            steps.Add(parent is null
+                ? new("Parent order", ShortId(parentId), Lucide.Factory, Muted: true)
+                : new("Parent order", parent.OrderNumber, Lucide.Factory, parent.Status,
+                    $"/manufacturing/orders?entity={order.LegalEntityId}&order={parentId}"));
+        }
+
+        steps.Add(new("Production order", order.OrderNumber, Lucide.Factory, order.Status, Current: true));
+
+        var issued = order.MaterialRequirements.Sum(requirement => requirement.IssuedQuantity.Amount);
+        steps.Add(issued > 0
+            ? new("Material issue", "Issued", Lucide.Package, Href: "/stock/ledger")
+            : new("Material issue", "Pending", Lucide.Package, Muted: true));
+
+        steps.Add(order.OutputQuantity.Amount > 0
+            ? new("Output", Display.Quantity(order.OutputQuantity), Lucide.Warehouse, Href: "/stock/balances")
+            : new("Output", "Pending", Lucide.Warehouse, Muted: true));
+
+        steps.Add(new("Quality", "Inspections", Lucide.CircleCheck, Href: $"/quality/inspections?entity={order.LegalEntityId}"));
+
+        return steps;
+    }
+
+    private static int OrderProgressIndex(string status) =>
+        status switch
+        {
+            "draft" => 0,
+            "planned" => 1,
+            "released" => 2,
+            "in_progress" or "on_hold" => 3,
+            "completed" => 4,
+            "closed" => 5,
+            _ => -1
+        };
+
+    private static string ShortId(Guid? id) =>
+        id is null ? "None" : id.Value.ToString()[..8];
+
+    private static string NewKey(string kind) =>
+        $"web:{kind}:{Guid.NewGuid():N}:1";
+
+    private static bool TryQuantity(string raw, out string formatted)
+    {
+        formatted = "";
+
+        if (!decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || value <= 0)
+        {
+            return false;
+        }
+
+        formatted = value.ToString("0.000000", CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    private static ApiProblem Missing(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+
+    private sealed class MaterialIssueDraft
+    {
+        public Guid MaterialLineId { get; set; }
+
+        public Guid ItemId { get; set; }
+
+        public string Quantity { get; set; } = "";
+
+        public string Uom { get; set; } = "";
+
+        public Guid? LotId { get; set; }
+
+        public Guid? SerialId { get; set; }
+    }
+}

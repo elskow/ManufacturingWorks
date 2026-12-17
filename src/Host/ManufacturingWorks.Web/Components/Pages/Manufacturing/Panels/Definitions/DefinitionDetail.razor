@@ -1,0 +1,139 @@
+<DetailPanel Eyebrow="Production definition" Title="@Shown.Code" Status="@Shown.Status" OnClose="OnClose"
+             Problem="@_problem" Notice="@_notice">
+    <Actions>
+        @if (SelectedRevision is { Status: "draft" } draft)
+        {
+            <ConfirmAction Label="Activate revision" Variant="primary"
+                           Prompt="@($"Make revision {draft.RevisionCode} the active revision of {Shown.Code}? New production orders will build from it.")"
+                           ConfirmLabel="Activate"
+                           Disabled="@_busy"
+                           OnConfirm="ActivateAsync" />
+        }
+    </Actions>
+    <Facts>
+        <div>
+            <dt class="text-[0.6875rem] font-semibold text-muted">Name</dt>
+            <dd class="m-0 mt-0.5">@Display.Text(Shown.Name)</dd>
+        </div>
+        <div>
+            <dt class="text-[0.6875rem] font-semibold text-muted">Output item</dt>
+            <dd class="m-0 mt-0.5">@ItemLabel(Shown.ItemId)</dd>
+        </div>
+        <div>
+            <dt class="text-[0.6875rem] font-semibold text-muted">Model</dt>
+            <dd class="m-0 mt-0.5">@Display.Label(Shown.ProductionModel)</dd>
+        </div>
+        <div>
+            <dt class="text-[0.6875rem] font-semibold text-muted">Facility</dt>
+            <dd class="m-0 mt-0.5">@(Shown.FacilityId is { } facilityId ? FacilityCode(facilityId) : "Shared")</dd>
+        </div>
+        <div>
+            <dt class="text-[0.6875rem] font-semibold text-muted">Active revision</dt>
+            <dd class="m-0 mt-0.5">@ActiveRevisionCode</dd>
+        </div>
+    </Facts>
+    <ChildContent>
+        @if (Revisions.Count == 0)
+        {
+            <p class="m-0 text-muted">This definition has no revision yet. Create one before releasing an order from it.</p>
+        }
+        else
+        {
+            <div class="mb-3 flex flex-wrap items-end gap-3">
+                <div class="min-w-56">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="revision-picker">Revision</label>
+                    <select id="revision-picker" @bind="_revisionId">
+                        @foreach (var revision in Revisions.OrderByDescending(x => x.EffectiveFrom))
+                        {
+                            <option value="@revision.Id">@revision.RevisionCode · @Display.Label(revision.Status) · @revision.EffectiveFrom.ToString("yyyy-MM-dd")</option>
+                        }
+                    </select>
+                </div>
+                @if (SelectedRevision is { } chosen)
+                {
+                    <span class="text-xs text-muted">Effective @chosen.EffectiveFrom.ToString("yyyy-MM-dd")@(chosen.EffectiveTo is { } to ? $" to {to:yyyy-MM-dd}" : "")</span>
+                }
+            </div>
+
+            @if (SelectedRevision is { } current)
+            {
+                <h4>Bill of material</h4>
+                @if (current.Lines.Count == 0)
+                {
+                    <p class="m-0 text-muted">This revision has no lines.</p>
+                }
+                else
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-9 [&_thead_th]:px-3 [&_thead_th]:bg-surface-2/60 [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-[0.6875rem] [&_thead_th]:font-semibold [&_thead_th]:uppercase [&_thead_th]:tracking-[0.06em] [&_thead_th]:text-muted [&_thead_th]:text-left [&_td]:h-9 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
+                            <caption class="sr-only">Bill of material</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Line</th>
+                                    <th scope="col">Type</th>
+                                    <th scope="col">Item</th>
+                                    <th scope="col" class="text-right tabular-nums">Quantity</th>
+                                    <th scope="col">Policy or yield</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in current.Lines.OrderBy(x => x.LineNumber))
+                                {
+                                    <tr @key="line.Id">
+                                        <td>@line.LineNumber</td>
+                                        <td>@Display.Label(line.LineType)</td>
+                                        <td>@ItemLabel(line.ItemId)</td>
+                                        <td class="text-right tabular-nums">@Display.Quantity(line.Quantity)</td>
+                                        <td>
+                                            @if (line.OutputType is not null)
+                                            {
+                                                <span>@Display.Label(line.OutputType) · yield @(line.PlannedYieldPercentage ?? "100.0000")%</span>
+                                            }
+                                            else
+                                            {
+                                                <span>@Display.Label(line.IssuePolicy)</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                <h4 class="mt-4">Routing</h4>
+                @if (current.Operations.Count == 0)
+                {
+                    <p class="m-0 text-muted">This revision has no operations.</p>
+                }
+                else
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-9 [&_thead_th]:px-3 [&_thead_th]:bg-surface-2/60 [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-[0.6875rem] [&_thead_th]:font-semibold [&_thead_th]:uppercase [&_thead_th]:tracking-[0.06em] [&_thead_th]:text-muted [&_thead_th]:text-left [&_td]:h-9 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
+                            <caption class="sr-only">Routing operations</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Sequence</th>
+                                    <th scope="col">Work center</th>
+                                    <th scope="col" class="text-right tabular-nums">Setup minutes</th>
+                                    <th scope="col" class="text-right tabular-nums">Minutes per unit</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var operation in current.Operations.OrderBy(x => x.Sequence))
+                                {
+                                    <tr @key="operation.Id">
+                                        <td>@operation.Sequence</td>
+                                        <td>@WorkCenterLabel(operation.WorkCenterId)</td>
+                                        <td class="text-right tabular-nums">@operation.SetupMinutes</td>
+                                        <td class="text-right tabular-nums">@operation.RunTimeMinutesPerUnit</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+        }
+    </ChildContent>
+</DetailPanel>

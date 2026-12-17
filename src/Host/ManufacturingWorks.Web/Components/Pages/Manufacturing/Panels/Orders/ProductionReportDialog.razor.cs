@@ -1,0 +1,275 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Components;
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.Manufacturing.Panels.Orders;
+
+public partial class ProductionReportDialog
+{
+    [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = default!;
+
+    [Parameter, EditorRequired] public IEnumerable<Warehouse> Warehouses { get; set; } = [];
+
+    [Parameter, EditorRequired] public IReadOnlyList<WorkCenter> WorkCenters { get; set; } = [];
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public EventCallback<string> OnRecorded { get; set; }
+
+    [Parameter] public EventCallback<ApiProblem?> OnProblem { get; set; }
+
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    private Guid? _loadedOrderId;
+    private ApiProblem? _problem;
+    private bool _busy;
+    private int _sequence = 1;
+    private string _started = "";
+    private string _completed = "";
+    private string _rejected = "0";
+    private string _outputQuantity = "";
+    private Guid? _warehouseId;
+    private Guid? _locationId;
+    private List<StorageLocation> _locations = [];
+    private string _lotChoice = "";
+    private string _newLotCode = "";
+    private string _lotExpiresAt = "";
+    private string _serialChoice = "";
+    private string _newSerialCode = "";
+    private List<LotView> _lots = [];
+    private List<SerialView> _serials = [];
+
+    private bool OutputEntered => !string.IsNullOrWhiteSpace(_outputQuantity);
+
+    private string WorkCenterLabel(Guid workCenterId) =>
+        WorkCenters.FirstOrDefault(center => center.Id == workCenterId)?.Name ?? "Work center";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedOrderId == Order.Id)
+        {
+            return;
+        }
+
+        _loadedOrderId = Order.Id;
+        _problem = null;
+        _busy = false;
+        _lots = await Api.GetLotsAsync(Order.OutputItemId);
+        _serials = await Api.GetSerialsAsync(Order.OutputItemId);
+        _lotChoice = "";
+        _newLotCode = "";
+        _lotExpiresAt = "";
+        _serialChoice = "";
+        _newSerialCode = "";
+
+        _outputQuantity = "";
+        _sequence = Order.Operations.OrderBy(x => x.Sequence).FirstOrDefault()?.Sequence ?? 1;
+        _started = RemainingForSequence(_sequence);
+        _completed = "";
+        _rejected = "0";
+        _warehouseId = Warehouses.FirstOrDefault()?.Id;
+        _locations = [];
+        _locationId = null;
+
+        if (_warehouseId is { } warehouseId)
+        {
+            await LoadLocationsAsync(warehouseId);
+        }
+    }
+
+    private void SequenceChanged()
+    {
+        _started = RemainingForSequence(_sequence);
+        _completed = "";
+    }
+
+    private string RemainingForSequence(int sequence)
+    {
+        var operation = Order.Operations.FirstOrDefault(x => x.Sequence == sequence);
+        var planned = operation?.PlannedQuantity.Amount ?? Order.PlannedQuantity.Amount;
+        var started = operation?.StartedQuantity.Amount ?? 0;
+        var remaining = planned - started;
+
+        return (remaining > 0 ? remaining : 0).ToString("0.000000", CultureInfo.InvariantCulture);
+    }
+
+    private async Task WarehouseChangedAsync()
+    {
+        _problem = null;
+
+        if (_warehouseId is { } warehouseId)
+        {
+            await LoadLocationsAsync(warehouseId);
+        }
+        else
+        {
+            _locations = [];
+            _locationId = null;
+        }
+    }
+
+    private async Task LoadLocationsAsync(Guid warehouseId)
+    {
+        _locations = [];
+        _locationId = null;
+
+        var result = await Api.GetAllAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _locations = result.Value.Where(location => location.Status == "active").ToList();
+        _locationId = _locations.FirstOrDefault(location => location.IsDefault)?.Id
+            ?? _locations.FirstOrDefault()?.Id;
+    }
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+
+    private async Task SubmitAsync()
+    {
+        _problem = null;
+
+        if (!TryQuantity(_started, out var started)
+            || !TryNonNegative(_completed, out var completed)
+            || !TryNonNegative(_rejected, out var rejected))
+        {
+            _problem = Missing("quantities", "Enter started, completed, and rejected quantities.");
+            return;
+        }
+
+        List<object>? outputs = null;
+
+        if (OutputEntered)
+        {
+            if (!TryQuantity(_outputQuantity, out var output))
+            {
+                _problem = Missing("outputQuantity", "Enter a positive output quantity or leave it blank.");
+                return;
+            }
+
+            if (_warehouseId is not { } warehouseId || _locationId is not { } locationId)
+            {
+                _problem = Missing("stock", "Choose a warehouse and a storage location for the output.");
+                return;
+            }
+
+            var lotId = Guid.TryParse(_lotChoice, out var selectedLotId) ? selectedLotId : (Guid?)null;
+            var newLotCode = _lotChoice == "new" && !string.IsNullOrWhiteSpace(_newLotCode)
+                ? _newLotCode.Trim()
+                : null;
+
+            if (_lotChoice == "new" && newLotCode is null)
+            {
+                _problem = Missing("output.lotCode", "Enter the new lot code.");
+                return;
+            }
+
+            var serialId = Guid.TryParse(_serialChoice, out var selectedSerialId)
+                ? selectedSerialId
+                : (Guid?)null;
+            var newSerialCode = _serialChoice == "new" && !string.IsNullOrWhiteSpace(_newSerialCode)
+                ? _newSerialCode.Trim()
+                : null;
+
+            if (_serialChoice == "new" && newSerialCode is null)
+            {
+                _problem = Missing("output.serialCode", "Enter the new serial code.");
+                return;
+            }
+
+            DateTimeOffset? lotExpiresAt = null;
+
+            if (_lotChoice == "new" && !string.IsNullOrWhiteSpace(_lotExpiresAt))
+            {
+                if (!DateOnly.TryParseExact(_lotExpiresAt, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiry))
+                {
+                    _problem = Missing("output.lotExpiresAt", "Enter a valid expiry date.");
+                    return;
+                }
+
+                lotExpiresAt = new DateTimeOffset(expiry.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
+            }
+
+            outputs =
+            [
+                new
+                {
+                    itemId = Order.OutputItemId,
+                    quantity = new { value = output, uom = Order.PlannedQuantity.Uom },
+                    plannedOutputPercentage = (string?)null,
+                    warehouseId,
+                    storageLocationId = locationId,
+                    lotId,
+                    serialId,
+                    lotCode = newLotCode,
+                    lotExpiresAt,
+                    serialCode = newSerialCode,
+                },
+            ];
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<ProductionReport>(
+            $"production-orders/{Order.Id}/report",
+            new
+            {
+                operationSequence = _sequence,
+                startedQuantity = new { value = started, uom = Order.PlannedQuantity.Uom },
+                completedQuantity = new { value = completed, uom = Order.PlannedQuantity.Uom },
+                rejectedQuantity = new { value = rejected, uom = Order.PlannedQuantity.Uom },
+                outputs,
+            },
+            idempotencyKey: NewKey("production_report"),
+            ifMatch: Order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = result.Problem;
+            await OnProblem.InvokeAsync(result.Problem);
+            return;
+        }
+
+        await OnRecorded.InvokeAsync($"Production report {result.Value.ReportNumber} recorded.");
+    }
+
+    private static string NewKey(string kind) =>
+        $"web:{kind}:{Guid.NewGuid():N}:1";
+
+    private static bool TryQuantity(string raw, out string formatted)
+    {
+        formatted = "";
+
+        if (!decimal.TryParse(Normalize(raw), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || value <= 0)
+        {
+            return false;
+        }
+
+        formatted = value.ToString("0.000000", CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    private static bool TryNonNegative(string raw, out string formatted)
+    {
+        formatted = "";
+
+        if (!decimal.TryParse(Normalize(raw), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || value < 0)
+        {
+            return false;
+        }
+
+        formatted = value.ToString("0.000000", CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    private static string Normalize(string raw) =>
+        raw.Trim().Replace(',', '.');
+
+    private static ApiProblem Missing(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+}

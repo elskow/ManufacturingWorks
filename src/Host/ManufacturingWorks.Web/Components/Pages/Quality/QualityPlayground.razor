@@ -1,0 +1,205 @@
+@page "/quality/playground"
+@page "/quality/gates"
+
+<PageTitle>Quality gates · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="Quality gates"
+               Subtitle="Work inspections by dragging them between gates. Results are recorded against the pinned plan revision, and only passed stock can be released to available.">
+    <Tabs><ProcessFlow AppKey="quality" /></Tabs>
+</AppPageHeader>
+
+@if (_loading)
+{
+    <LoadingState Label="Loading the quality gates…" />
+}
+else
+{
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+    </div>
+
+    @if (_accessDenied)
+    {
+        <EmptyState Icon="Lucide.Shield"
+                    Title="Quality gates are not available to you"
+                    Description="Your account does not have permission to view quality inspections. Ask a tenant administrator for the Quality inspector or Quality manager role." />
+    }
+    else if (_pageProblem is null)
+    {
+        <section class="rounded-panel border border-line bg-surface [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold flex flex-wrap items-end gap-x-4 gap-y-3 px-4 py-3">
+            <div class="min-w-0 max-w-md m-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="quality-entity">Legal entity</label>
+                <select id="quality-entity" @bind="_entityId" @bind:after="EntityChangedAsync">
+                    @foreach (var entity in _entities)
+                    {
+                        <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0 m-0 grow basis-64 min-w-48">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="quality-search">Find an inspection</label>
+                <input id="quality-search" type="search" placeholder="Number or item" autocomplete="off"
+                       @bind="_search" @bind:event="oninput" />
+            </div>
+            <div class="ml-auto flex flex-wrap items-center gap-2">
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="RefreshAsync">
+                    <Blazicon Svg="@(Lucide.RefreshCw.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    <span>Refresh</span>
+                </button>
+                <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" href="@($"/quality/inspections?entity={_entityId}")">
+                    <Blazicon Svg="@(Lucide.ArrowUpRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    <span>All inspections</span>
+                </a>
+            </div>
+        </section>
+
+        <div class="flex flex-wrap gap-1.5" aria-label="Inspections by gate">
+            @foreach (var lane in Lanes)
+            {
+                <span class="inline-flex items-baseline gap-1.5 rounded-full border border-line bg-surface px-2 py-1 text-xs text-muted">@lane.Label <strong class="text-[0.8125rem] tabular-nums text-ink">@CardsFor(lane).Count</strong></span>
+            }
+        </div>
+
+        <p class="m-0 inline-flex items-center gap-1.5 text-xs text-muted" aria-live="polite">
+            <Blazicon Svg="@(Lucide.GripVertical.WithSize("13px"))" aria-hidden="true" focusable="false" />
+            @if (_dragCard is { } dragging)
+            {
+                <span>Dragging @dragging.Inspection.InspectionNumber. Drop it on a highlighted gate.</span>
+            }
+            else
+            {
+                <span>Drag a pending inspection to Passed or Failed to open results with that outcome preselected; drag a passed inspection to Released or a failed one to Disposed to disposition stock.</span>
+            }
+        </p>
+
+        <h2 class="sr-only">Quality gates</h2>
+
+        @if (_inspections.Count == 0)
+        {
+            <EmptyState Icon="Lucide.CircleCheck"
+                        Title="No inspections in this legal entity"
+                        Description="Inspections appear when a quality plan requires one during receiving, production output, or a sales return." />
+        }
+        else if (Cards.Count == 0)
+        {
+            <div class="rounded-panel border border-line bg-surface px-5 py-5 text-center">
+                <p class="m-0 text-sm font-semibold text-ink">No inspections match "@_search.Trim()"</p>
+                <p class="m-0 mt-1 text-xs text-muted">@_inspections.Count inspections exist in this legal entity.</p>
+                <button type="button" class="mt-3 inline-flex items-center justify-center min-h-control rounded-control border px-4 text-sm font-semibold bg-surface border-line-strong text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="ClearSearch">Clear search</button>
+            </div>
+        }
+        else
+        {
+            <div class="grid grid-flow-col auto-cols-[minmax(11rem,1fr)] items-start gap-3 overflow-x-auto pb-2 [scrollbar-width:thin] [scrollbar-color:var(--color-line-strong)_transparent] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong max-[720px]:grid-flow-row max-[720px]:auto-cols-auto max-[720px]:grid-cols-1" aria-label="Quality gate board">
+                @foreach (var lane in Lanes)
+                {
+                    var laneCards = CardsFor(lane);
+                    <section @key="lane.Key"
+                             class="flow-column flex flex-col rounded-panel border [transition:border-color_120ms_ease,background_120ms_ease,box-shadow_120ms_ease] @LaneClass(lane)"
+                             aria-label="@($"{lane.Label}: {laneCards.Count} inspections")"
+                             @ondragenter="() => EnterLane(lane)"
+                             @ondragleave="() => LeaveLane(lane)"
+                             @ondrop:preventDefault
+                             @ondrop="() => DropOnLane(lane)">
+                        <header class="flex items-center gap-2 px-3.5 pb-2.5 pt-3">
+                            <span class="size-2 flex-none rounded-full @DotTone(lane.Tone)" aria-hidden="true"></span>
+                            <h3 class="m-0 min-w-0 flex-auto text-[0.8125rem] font-bold tracking-[0.02em]">@lane.Label</h3>
+                            <span class="inline-grid h-[1.375rem] min-w-6 place-items-center rounded-full border border-line bg-surface px-1.5 text-xs font-bold tabular-nums text-muted">@laneCards.Count</span>
+                        </header>
+                        @if (DropHint(lane) is { } hint)
+                        {
+                            <p class="mx-0 mb-2 mt-0 px-3.5 text-xs font-bold uppercase tracking-[0.06em] text-accent-hover">@hint</p>
+                        }
+                        <div class="flex flex-auto flex-col gap-2 overflow-y-auto px-2 pb-2 @(laneCards.Count == 0 ? "" : "max-h-[calc(100vh-22rem)]") [scrollbar-width:thin] [scrollbar-color:var(--color-line-strong)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong max-[720px]:max-h-none">
+                            @if (laneCards.Count == 0)
+                            {
+                                <p class="m-0 rounded-lg border border-dashed border-line-strong px-2.5 py-3 text-center text-xs leading-[1.4] text-muted">@lane.EmptyHint</p>
+                            }
+                            @foreach (var card in laneCards)
+                            {
+                                var primary = card.Stage switch
+                                {
+                                    "pending" or "in_progress" => "Record results",
+                                    "passed" => "Release stock",
+                                    "failed" => "Record disposition",
+                                    _ => null
+                                };
+                                <article @key="card.Inspection.Id"
+                                         class="relative flex flex-col gap-1.5 rounded-lg border border-line border-l-[3px] bg-surface px-3 pb-2 pt-2.5 shadow-[0_1px_2px_rgba(19,30,41,0.05)] [transition:box-shadow_120ms_ease,transform_120ms_ease,opacity_120ms_ease] @CardTone(card) @(CanDrag(card) ? "cursor-grab hover:border-line-strong hover:shadow-[0_4px_12px_rgba(19,30,41,0.12)] hover:-translate-y-px" : "") @(_dragCard?.Inspection.Id == card.Inspection.Id ? "border-dashed opacity-40" : "") @(_busyKey?.Contains(card.Inspection.Id.ToString()) == true ? "pointer-events-none opacity-[0.65]" : "")"
+                                         draggable="@(CanDrag(card) ? "true" : "false")"
+                                         @ondragstart="() => StartDrag(card)"
+                                         @ondragend="EndDrag">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="truncate text-xs font-bold uppercase tracking-[0.08em] text-muted">Inspection</span>
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap flex-none @Display.BadgeClass(card.Inspection.Status)">@Display.Label(card.Inspection.Status)</span>
+                                    </div>
+                                    <p class="m-0 text-sm font-bold tabular-nums text-ink">@card.Inspection.InspectionNumber</p>
+                                    <p class="m-0 truncate text-xs text-muted" title="@card.Item">@card.Item</p>
+                                    <p class="m-0 truncate text-xs text-muted">@card.Source · @card.Quantity</p>
+                                    <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs tabular-nums text-ink">
+                                        <span>@ItemCode(card)</span>
+                                        <span class="text-muted">@QualitySupport.Timestamp(card.Inspection.CompletedAt, EntityTimezone)</span>
+                                    </div>
+                                    <div class="mt-0.5 flex items-center gap-1.5">
+                                        <a class="mr-auto inline-flex min-h-11 items-center rounded-control px-2 text-xs font-semibold text-accent-hover hover:bg-surface-2" href="@($"/quality/inspections?entity={card.Inspection.LegalEntityId}&inspection={card.Inspection.Id}")">Open inspection</a>
+                                        @if (primary is not null && CanInspect)
+                                        {
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                                                    @onclick="() => ActFromButtonAsync(card, primary)">
+                                                @primary
+                                            </button>
+                                        }
+                                        @if (card.Stage == "released" && CanInspect)
+                                        {
+                                            <ConfirmAction Label="Reverse release" Variant="danger"
+                                                           Prompt="Return this released quantity to quality hold? Only stock that is still available can be reversed."
+                                                           ConfirmLabel="Reverse release"
+                                                           Disabled="@(_busyKey is not null)"
+                                                           OnConfirm="() => ReverseReleaseAsync(card.Inspection)" />
+                                        }
+                                    </div>
+                                </article>
+                            }
+                        </div>
+                    </section>
+                }
+            </div>
+        }
+    }
+}
+
+@if (_toast is not null)
+{
+    <div class="fixed right-5 bottom-5 z-[150] flex max-w-[min(26rem,calc(100vw_-_2.5rem))] items-center gap-3 rounded-lg border border-success-line border-l-[3px] border-l-success bg-surface px-3.5 py-3 shadow-popover [transition:opacity_180ms_ease-out,translate_180ms_ease-out] starting:opacity-0 starting:translate-y-2 motion-reduce:transition-none" role="status" aria-live="polite">
+        <Blazicon Svg="@(Lucide.CircleCheck.WithSize("16px"))" aria-hidden="true" focusable="false" />
+        <p class="m-0 text-[0.8125rem] text-ink">@_toast</p>
+        <button type="button" class="inline-grid place-items-center size-8 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Dismiss message" @onclick="DismissToast">
+            <Blazicon Svg="@(Lucide.X.WithSize("14px"))" aria-hidden="true" focusable="false" />
+        </button>
+    </div>
+}
+
+@if (_resultsInspection is { } resultsInspection)
+{
+    <QualityResultsSheet @key="resultsInspection.Id" Inspection="resultsInspection" DefaultPassed="_resultsDefaultPassed" OnCompleted="CompleteResultsAsync" OnCancel="CloseResults" />
+}
+
+@if (_disposeInspection is { } disposeInspection)
+{
+    <QualityDispositionSheet Inspection="disposeInspection" Items="_items" OnCompleted="CompleteDisposeAsync" OnCancel="CloseDispose" />
+}
+
+@if (_releaseInspection is { } releaseInspection)
+{
+    <div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CancelRelease">
+        <section class="grid max-h-[calc(100vh-2rem)] w-[min(28rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="release-dialog-title" tabindex="-1" @onclick:stopPropagation>
+            <h2 id="release-dialog-title" class="m-0 text-base">Release stock?</h2>
+            <p class="m-0 text-[0.8125rem] text-muted">@ReleasePrompt(releaseInspection)</p>
+            <div class="flex flex-wrap justify-end gap-2">
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold bg-surface border-line-strong text-accent-hover hover:bg-surface-2 cursor-pointer" data-modal-dismiss @onclick="CancelRelease">Cancel</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active cursor-pointer disabled:opacity-50" @onclick="ConfirmReleaseAsync" disabled="@(_busyKey is not null)">Release stock</button>
+            </div>
+        </section>
+    </div>
+}

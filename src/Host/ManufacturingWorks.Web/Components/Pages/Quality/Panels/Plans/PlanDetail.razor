@@ -1,0 +1,57 @@
+<DetailPanel Eyebrow="Inspection plan" Title="@Plan.PlanNumber" Status="@Plan.Status" OnClose="OnClose">
+    <Facts>
+        <div>
+            <dt class="text-xs font-semibold text-muted">Item</dt>
+            <dd class="m-0 mt-0.5">@QualitySupport.ItemLabel(Items, Plan.ItemId)</dd>
+        </div>
+        <div>
+            <dt class="text-xs font-semibold text-muted">Source</dt>
+            <dd class="m-0 mt-0.5">@Display.Label(Plan.SourceType)</dd>
+        </div>
+        <div>
+            <dt class="text-xs font-semibold text-muted">Current revision</dt>
+            <dd class="m-0 mt-0.5 tabular-nums">@CurrentRevisionLabel</dd>
+        </div>
+    </Facts>
+    <ChildContent>
+<div class="w-full overflow-auto rounded-control border border-line mt-3">
+    <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface bg-surface">
+        <caption class="sr-only">Inspection plan revisions</caption>
+        <thead>
+            <tr>
+                <th scope="col">Revision</th>
+                <th scope="col">Sampling</th>
+                <th scope="col">Characteristics</th>
+                <th scope="col">Activated</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var revision in Plan.Revisions.OrderByDescending(x => x.RevisionNumber))
+            {
+                <tr @key="revision.Id">
+                    <td>Revision @revision.RevisionNumber</td>
+                    <td>@revision.SamplingRule</td>
+                    <td>
+                        @foreach (var characteristic in revision.Characteristics)
+                        {
+                            <div class="text-xs">
+                                <span class="font-mono">@characteristic.Code</span>
+                                @if (characteristic.CharacteristicType == "attribute")
+                                {
+                                    <span>· Visual / attribute · observation required</span>
+                                }
+                                else
+                                {
+                                    <span>· @characteristic.LowerLimit to @characteristic.UpperLimit @characteristic.Uom · @characteristic.Precision decimals</span>
+                                }
+                            </div>
+                        }
+                    </td>
+                    <td>@QualitySupport.Timestamp(revision.ActivatedAt, Timezone)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+    </ChildContent>
+</DetailPanel>

@@ -1,0 +1,214 @@
+using Microsoft.AspNetCore.Components;
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.Quality.Panels.Plans;
+
+public partial class PlansPanel
+{
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public bool Active { get; set; }
+
+    [Parameter] public string Timezone { get; set; } = "";
+
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Inject] private SessionStore Session { get; set; } = default!;
+
+    private bool _busy;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
+    private List<Item> _items = [];
+    private List<InspectionPlan> _plans = [];
+    private string _planFilter = "";
+    private string? _planStatusFilter;
+    private InspectionPlan? _selectedPlan;
+    private InspectionPlan? _revisionPlan;
+    private PlanCreate? _planCreate;
+    private string _revisionSamplingRule = "100%";
+    private List<CharacteristicDraft> _revisionCharacteristics = [new()];
+    private Guid? _loadedEntityId;
+
+    private bool _canPlanManage => Session.HasPermission("quality.plan.manage");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EntityId == _loadedEntityId)
+        {
+            return;
+        }
+
+        _loadedEntityId = EntityId;
+        _pageProblem = null;
+        _actionProblem = null;
+        _success = null;
+        _selectedPlan = null;
+        _revisionPlan = null;
+        _planFilter = "";
+        _planStatusFilter = null;
+
+        if (EntityId is null)
+        {
+            _items = [];
+            _plans = [];
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        _pageProblem = null;
+
+        var items = await Api.GetAllAsync<Item>("items");
+        var plans = await Api.GetAllAsync<InspectionPlan>($"inspection-plans?legalEntityId={entityId}");
+
+        if (EntityId != entityId)
+        {
+            return;
+        }
+
+        if (!items.Ok || items.Value is null)
+        {
+            _pageProblem = items.Problem;
+            return;
+        }
+
+        if (!plans.Ok || plans.Value is null)
+        {
+            _pageProblem = plans.Problem;
+            return;
+        }
+
+        _items = items.Value;
+        _plans = plans.Value;
+    }
+
+    private void SelectPlan(InspectionPlan plan) =>
+        _selectedPlan = _selectedPlan?.Id == plan.Id ? null : plan;
+
+    private static InspectionPlanRevision? CurrentRevision(InspectionPlan plan) =>
+        plan.Revisions.FirstOrDefault(x => x.Id == plan.CurrentRevisionId);
+
+    private static string RevisionLabel(InspectionPlan plan)
+    {
+        var current = CurrentRevision(plan);
+        return current is null ? "—" : $"Revision {current.RevisionNumber}";
+    }
+
+    private List<(string Status, int Count)> PlanStatusGroups =>
+        _plans.GroupBy(plan => plan.Status)
+            .Select(group => (Status: group.Key, Count: group.Count()))
+            .ToList();
+
+    private List<InspectionPlan> FilteredPlans
+    {
+        get
+        {
+            var scoped = _planStatusFilter is { } status
+                ? _plans.Where(plan => plan.Status == status)
+                : _plans;
+            var query = _planFilter.Trim();
+            return query.Length == 0
+                ? scoped.OrderBy(plan => plan.PlanNumber, StringComparer.Ordinal).ToList()
+                : scoped.Where(plan => MatchesPlan(plan, query))
+                    .OrderBy(plan => plan.PlanNumber, StringComparer.Ordinal)
+                    .ToList();
+        }
+    }
+
+    private bool MatchesPlan(InspectionPlan plan, string query) =>
+        plan.PlanNumber.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || QualitySupport.ItemLabel(_items, plan.ItemId).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || Display.Label(plan.SourceType).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || Display.Label(plan.Status).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || CurrentRevision(plan)?.SamplingRule.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
+
+    private void AddRevisionCharacteristic() => _revisionCharacteristics.Add(new CharacteristicDraft());
+
+    private void RemoveRevisionCharacteristic(CharacteristicDraft characteristic) => _revisionCharacteristics.Remove(characteristic);
+
+    private void StartRevision(InspectionPlan plan)
+    {
+        _actionProblem = null;
+        _selectedPlan = null;
+        _revisionPlan = plan;
+        var current = CurrentRevision(plan);
+
+        if (current is null)
+        {
+            _revisionSamplingRule = "100%";
+            _revisionCharacteristics = [new()];
+            return;
+        }
+
+        _revisionSamplingRule = current.SamplingRule;
+        _revisionCharacteristics = current.Characteristics
+            .Select(x => new CharacteristicDraft
+            {
+                Code = x.Code,
+                Uom = x.Uom,
+                CharacteristicType = string.IsNullOrWhiteSpace(x.CharacteristicType) ? "numeric" : x.CharacteristicType,
+                LowerLimit = x.LowerLimit ?? "",
+                UpperLimit = x.UpperLimit ?? "",
+                Precision = x.Precision,
+            })
+            .ToList();
+    }
+
+    private void CancelRevision()
+    {
+        _revisionPlan = null;
+        _revisionCharacteristics = [new()];
+    }
+
+    private async Task CreateRevisionAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_revisionPlan is not { } plan)
+        {
+            return;
+        }
+
+        if (!QualitySupport.TryCharacteristics(_revisionCharacteristics, out var characteristics, out var detail))
+        {
+            _actionProblem = QualitySupport.Missing("characteristics", detail);
+            return;
+        }
+
+        _busy = true;
+        var result = await Api.PostAsync<InspectionPlanRevision>(
+            $"inspection-plans/{plan.Id}/revisions",
+            new { samplingRule = _revisionSamplingRule, characteristics },
+            ifMatch: plan.Version);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Revision {result.Value.RevisionNumber} of {plan.PlanNumber} activated.";
+        await LoadAsync();
+        _selectedPlan = _plans.FirstOrDefault(x => x.Id == plan.Id);
+        _revisionPlan = null;
+        _revisionCharacteristics = [new()];
+    }
+
+    private async Task PlanCreatedAsync(InspectionPlan plan)
+    {
+        _planCreate?.Close();
+        _success = $"Inspection plan {plan.PlanNumber} created.";
+        await LoadAsync();
+    }
+}

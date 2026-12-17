@@ -1,0 +1,105 @@
+using Microsoft.AspNetCore.Components;
+using Blazicons;
+using ManufacturingWorks.Web.Components.Shared;
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.Quality.Panels.Inspections;
+
+public partial class InspectionDetail
+{
+    [Parameter] public Inspection Inspection { get; set; } = null!;
+
+    [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<LotView> Lots { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<InspectionPlan> Plans { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<Nonconformance> Nonconformances { get; set; } = [];
+
+    [Parameter] public string Timezone { get; set; } = "";
+
+    [Parameter] public bool Busy { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public EventCallback<Inspection> OnRecordResult { get; set; }
+
+    [Parameter] public EventCallback<Inspection> OnRelease { get; set; }
+
+    [Parameter] public EventCallback<Inspection> OnReverseRelease { get; set; }
+
+    [Inject] private SessionStore Session { get; set; } = default!;
+
+    private static readonly string[] InspectionProgressSteps = ["Pending", "In Progress", "Completed"];
+
+    private bool _canInspect => Session.HasPermission("quality.inspect");
+
+    private string ReleasePrompt =>
+        $"Release {(Inspection.Quantity is { } quantity ? Display.Quantity(quantity) : "the inspected quantity")} from {Inspection.InspectionNumber} to available stock? Reversing is possible only while that stock remains available.";
+
+    private string ReverseReleasePrompt =>
+        $"Return {(Inspection.Quantity is { } quantity ? Display.Quantity(quantity) : "the released quantity")} from {Inspection.InspectionNumber} to quality hold? This reverses the release and blocks the stock until it is dispositioned again.";
+
+    private string ReleaseStateLabel =>
+        Inspection.ReleasedAt is { } releasedAt
+            ? $"Available since {QualitySupport.Timestamp(releasedAt, Timezone)}"
+            : Inspection.ReleaseReversedAt is { } reversedAt
+                ? $"Release reversed {QualitySupport.Timestamp(reversedAt, Timezone)}"
+                : Inspection.Status == "passed"
+                    ? "Held at quality"
+                    : "Not released";
+
+    private string RevisionLabel
+    {
+        get
+        {
+            var plan = Plans.FirstOrDefault(x => x.Id == Inspection.InspectionPlanId);
+            var revision = plan?.Revisions.FirstOrDefault(x => x.Id == Inspection.PlanRevisionId);
+
+            if (plan is not null && revision is not null)
+            {
+                return $"{plan.PlanNumber} · Revision {revision.RevisionNumber}";
+            }
+
+            return plan?.PlanNumber ?? QualitySupport.ShortId(Inspection.PlanRevisionId);
+        }
+    }
+
+    private static int InspectionProgressIndex(string status) =>
+        status switch
+        {
+            "pending" => 0,
+            "in_progress" => 1,
+            "passed" or "failed" => 2,
+            _ => -1
+        };
+
+    private IReadOnlyList<DocumentFlow.Step> InspectionFlow(Inspection inspection)
+    {
+        var steps = new List<DocumentFlow.Step>();
+        var plan = Plans.FirstOrDefault(x => x.Id == inspection.InspectionPlanId)
+            ?? Plans.FirstOrDefault(x => x.Revisions.Any(revision => revision.Id == inspection.PlanRevisionId));
+
+        steps.Add(new("Inspection plan", plan?.PlanNumber ?? QualitySupport.ShortId(inspection.InspectionPlanId), Lucide.ClipboardCheck, plan?.Status,
+            $"/quality/plans?entity={inspection.LegalEntityId}"));
+        steps.Add(new("Inspection", inspection.InspectionNumber, Lucide.SquareCheck, inspection.Status, Current: true));
+
+        if (inspection.ReleasedAt is not null)
+        {
+            steps.Add(new("Stock release", "Available", Lucide.Package, "released"));
+        }
+        else if (inspection.ReleaseReversedAt is not null)
+        {
+            steps.Add(new("Stock release", "Reversed to quality hold", Lucide.Undo2, "reversed"));
+        }
+
+        var nonconformance = Nonconformances.FirstOrDefault(x => x.InspectionId == inspection.Id);
+        steps.Add(nonconformance is null
+            ? new("Nonconformance", "Not linked", Lucide.TriangleExclamationPoint, Muted: true)
+            : new("Nonconformance", nonconformance.NonconformanceNumber, Lucide.TriangleExclamationPoint, nonconformance.Status,
+                $"/quality/nonconformances?entity={inspection.LegalEntityId}&nonconformance={nonconformance.Id}"));
+
+        return steps;
+    }
+}

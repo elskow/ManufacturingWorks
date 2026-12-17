@@ -1,0 +1,148 @@
+using Microsoft.AspNetCore.Components;
+using ManufacturingWorks.Web.Components.Shared;
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.Quality.Panels.Nonconformances;
+
+public partial class NonconformanceCreate
+{
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<LotView> Lots { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<Inspection> Inspections { get; set; } = [];
+
+    [Parameter] public bool Compact { get; set; }
+
+    [Parameter] public EventCallback<Nonconformance> OnCreated { get; set; }
+
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    private CreatePanel? _panel;
+    private bool _busy;
+    private ApiProblem? _problem;
+    private Guid? _nonconformanceItemId;
+    private Guid? _nonconformanceInspectionId;
+    private Guid? _nonconformanceLotId;
+    private string _nonconformanceQuantity = "";
+    private string _nonconformanceReason = "";
+
+    private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code);
+
+    private IReadOnlyList<Inspection> MatchingInspections =>
+        _nonconformanceItemId is not { } itemId
+            ? []
+            : Inspections
+                .Where(inspection => inspection.ItemId == itemId)
+                .OrderByDescending(inspection => inspection.InspectionNumber)
+                .ToArray();
+
+    private IReadOnlyList<LotView> MatchingLots =>
+        _nonconformanceItemId is not { } itemId
+            ? []
+            : Lots
+                .Where(lot => lot.ItemId == itemId)
+                .OrderBy(lot => lot.Code, StringComparer.Ordinal)
+                .ToArray();
+
+    private string MatchingInspectionsHint => _nonconformanceItemId is null
+        ? "Choose an item to see its inspections."
+        : MatchingInspections.Count == 0
+            ? "No inspections exist for this item yet."
+            : $"{MatchingInspections.Count} inspection(s) for this item.";
+
+    private string MatchingLotsHint => _nonconformanceItemId is null
+        ? "Choose an item to see its lots."
+        : MatchingLots.Count == 0
+            ? "No lots are recorded for this item."
+            : $"{MatchingLots.Count} lot(s) for this item.";
+
+    public void Close() => _panel?.Close();
+
+    private void NonconformanceItemChanged()
+    {
+        _nonconformanceInspectionId = null;
+        _nonconformanceLotId = null;
+        _problem = null;
+    }
+
+    private async Task CreateNonconformanceAsync()
+    {
+        _problem = null;
+
+        if (EntityId is not { } entityId || _nonconformanceItemId is not { } itemId)
+        {
+            _problem = QualitySupport.Missing("itemId", "Choose an item.");
+            return;
+        }
+
+        if (_nonconformanceInspectionId is null && _nonconformanceLotId is null)
+        {
+            _problem = new ApiProblem(
+                "WEB_VALIDATION_FAILED",
+                "A nonconformance needs an inspection or a lot reference for the affected stock.",
+                0,
+                new Dictionary<string, string>
+                {
+                    ["inspectionId"] = "Choose an inspection or a lot.",
+                    ["lotId"] = "Choose an inspection or a lot.",
+                });
+            return;
+        }
+
+        if (_nonconformanceInspectionId is { } inspectionId
+            && !Inspections.Any(inspection => inspection.Id == inspectionId && inspection.ItemId == itemId))
+        {
+            _problem = QualitySupport.Missing("inspectionId", "The inspection must belong to the selected item.");
+            return;
+        }
+
+        if (_nonconformanceLotId is { } lotId
+            && !Lots.Any(lot => lot.Id == lotId && lot.ItemId == itemId))
+        {
+            _problem = QualitySupport.Missing("lotId", "The lot must belong to the selected item.");
+            return;
+        }
+
+        var item = Items.FirstOrDefault(x => x.Id == itemId);
+
+        if (item is null || !QualitySupport.TryPositive(_nonconformanceQuantity, out _))
+        {
+            _problem = QualitySupport.Missing("quantityAffected", "Choose an item and enter a quantity greater than zero.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_nonconformanceReason))
+        {
+            _problem = QualitySupport.Missing("reasonCode", "Enter a reason code.");
+            return;
+        }
+
+        _busy = true;
+        var result = await Api.PostAsync<Nonconformance>("nonconformances", new
+        {
+            itemId,
+            legalEntityId = entityId,
+            inspectionId = _nonconformanceInspectionId,
+            lotId = _nonconformanceLotId,
+            quantityAffected = new { value = _nonconformanceQuantity, uom = item.BaseUom },
+            reasonCode = _nonconformanceReason.Trim(),
+        });
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _nonconformanceItemId = null;
+        _nonconformanceInspectionId = null;
+        _nonconformanceLotId = null;
+        _nonconformanceQuantity = "";
+        _nonconformanceReason = "";
+        await OnCreated.InvokeAsync(result.Value);
+    }
+}

@@ -1,0 +1,253 @@
+using Microsoft.AspNetCore.Components;
+using ManufacturingWorks.Web.Components.Shared;
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.Quality.Panels.Inspections;
+
+public partial class InspectionsPanel
+{
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public bool Active { get; set; }
+
+    [Parameter] public Guid? Preselect { get; set; }
+
+    [Parameter] public string Timezone { get; set; } = "";
+
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Inject] private SessionStore Session { get; set; } = default!;
+
+    private bool _busy;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
+    private List<Item> _items = [];
+    private List<LotView> _lots = [];
+    private List<InspectionPlan> _plans = [];
+    private List<Inspection> _inspections = [];
+    private List<Nonconformance> _nonconformances = [];
+    private string _inspectionFilter = "";
+    private string? _inspectionStatusFilter;
+    private Inspection? _selectedInspection;
+    private Inspection? _resultsInspection;
+    private bool _resultsDefaultPassed = true;
+    private InspectionCreate? _inspectionCreate;
+    private Guid? _appliedPreselect;
+    private Guid? _loadedEntityId;
+
+    private bool _canInspect => Session.HasPermission("quality.inspect");
+
+    private IReadOnlyList<DistributionBar.Segment> InspectionOutcomes =>
+    [
+        new("Passed", _inspections.Count(inspection => inspection.Status == "passed"), "ok"),
+        new("Failed", _inspections.Count(inspection => inspection.Status == "failed"), "danger"),
+        new("In progress", _inspections.Count(inspection => inspection.Status == "in_progress"), "accent"),
+        new("Pending", _inspections.Count(inspection => inspection.Status == "pending"), "warn")
+    ];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EntityId != _loadedEntityId)
+        {
+            _loadedEntityId = EntityId;
+            _pageProblem = null;
+            _actionProblem = null;
+            _success = null;
+            _selectedInspection = null;
+            _resultsInspection = null;
+            _appliedPreselect = null;
+            _inspectionStatusFilter = null;
+            _inspectionFilter = "";
+
+            if (EntityId is null)
+            {
+                _items = [];
+                _lots = [];
+                _plans = [];
+                _inspections = [];
+                _nonconformances = [];
+            }
+            else
+            {
+                await LoadAsync();
+            }
+        }
+
+        ApplyPreselect();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        _pageProblem = null;
+
+        var items = await Api.GetAllAsync<Item>("items");
+        var lots = await Api.GetAllAsync<LotView>("lots");
+        var plans = await Api.GetAllAsync<InspectionPlan>($"inspection-plans?legalEntityId={entityId}");
+        var inspections = await Api.GetAllAsync<Inspection>($"inspections?legalEntityId={entityId}");
+        var nonconformances = await Api.GetAllAsync<Nonconformance>($"nonconformances?legalEntityId={entityId}");
+
+        if (EntityId != entityId)
+        {
+            return;
+        }
+
+        if (!items.Ok || items.Value is null)
+        {
+            _pageProblem = items.Problem;
+            return;
+        }
+
+        if (!plans.Ok || plans.Value is null)
+        {
+            _pageProblem = plans.Problem;
+            return;
+        }
+
+        if (!inspections.Ok || inspections.Value is null)
+        {
+            _pageProblem = inspections.Problem;
+            return;
+        }
+
+        if (!nonconformances.Ok || nonconformances.Value is null)
+        {
+            _pageProblem = nonconformances.Problem;
+            return;
+        }
+
+        _items = items.Value;
+        _lots = lots.Ok && lots.Value is not null ? lots.Value : [];
+        _plans = plans.Value;
+        _inspections = inspections.Value.OrderByDescending(x => x.InspectionNumber).ToList();
+        _nonconformances = nonconformances.Value;
+    }
+
+    private void ApplyPreselect()
+    {
+        if (!Active
+            || Preselect is not { } inspectionId
+            || _appliedPreselect == inspectionId
+            || _inspections.Count == 0)
+        {
+            return;
+        }
+
+        var inspection = _inspections.FirstOrDefault(x => x.Id == inspectionId);
+
+        if (inspection is null)
+        {
+            return;
+        }
+
+        _appliedPreselect = inspectionId;
+        _selectedInspection = inspection;
+    }
+
+    private void SelectInspection(Inspection inspection) =>
+        _selectedInspection = _selectedInspection?.Id == inspection.Id ? null : inspection;
+
+    private async Task ReleaseInspectionAsync(Inspection inspection)
+    {
+        _busy = true;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.PostAsync<Disposition>(
+            $"inspections/{inspection.Id}/release",
+            new { decision = "accept", appliesToStockStatus = "available" },
+            idempotencyKey: $"web-release:{inspection.Id}:{inspection.Version}:{inspection.ReleaseReversedAt?.UtcTicks ?? 0}");
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Released {Display.Quantity(result.Value.Quantity)} to available.";
+        _selectedInspection = null;
+        await LoadAsync();
+    }
+
+    private async Task ReverseReleaseAsync(Inspection inspection)
+    {
+        _busy = true;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.PostAsync<Disposition>(
+            $"inspections/{inspection.Id}/release/reverse",
+            null,
+            idempotencyKey: $"web-reverse-release:{inspection.Id}:{inspection.Version}:{inspection.ReleasedAt?.UtcTicks ?? 0}");
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Returned {Display.Quantity(result.Value.Quantity)} to quality hold.";
+        _selectedInspection = null;
+        await LoadAsync();
+    }
+
+    private void StartResultsAsync(Inspection inspection)
+    {
+        _actionProblem = null;
+        _success = null;
+        _selectedInspection = null;
+        _resultsDefaultPassed = true;
+        _resultsInspection = inspection;
+    }
+
+    private void CancelResults() => _resultsInspection = null;
+
+    private async Task ResultsCompletedAsync(string message)
+    {
+        _resultsInspection = null;
+        _success = message;
+        await LoadAsync();
+    }
+
+    private async Task InspectionCreatedAsync(Inspection inspection)
+    {
+        _inspectionCreate?.Close();
+        _success = $"Inspection {inspection.InspectionNumber} opened.";
+        await LoadAsync();
+    }
+
+    private List<(string Status, int Count)> InspectionStatusGroups =>
+        _inspections.GroupBy(inspection => inspection.Status)
+            .Select(group => (Status: group.Key, Count: group.Count()))
+            .ToList();
+
+    private List<Inspection> FilteredInspections
+    {
+        get
+        {
+            var scoped = _inspectionStatusFilter is { } status
+                ? _inspections.Where(inspection => inspection.Status == status)
+                : _inspections;
+            var query = _inspectionFilter.Trim();
+            return query.Length == 0
+                ? scoped.ToList()
+                : scoped.Where(inspection => MatchesInspection(inspection, query)).ToList();
+        }
+    }
+
+    private bool MatchesInspection(Inspection inspection, string query) =>
+        inspection.InspectionNumber.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || Display.Label(inspection.SourceType).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || inspection.SourceEventId.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || QualitySupport.ItemLabel(_items, inspection.ItemId).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || Display.Label(inspection.Status).Contains(query, StringComparison.OrdinalIgnoreCase);
+}

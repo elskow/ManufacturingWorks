@@ -1,0 +1,103 @@
+<DetailPanel Eyebrow="Quality inspection" Title="@Inspection.InspectionNumber" Status="@Inspection.Status" OnClose="OnClose">
+    <Actions>
+        @if ((Inspection.Status is "pending" or "in_progress") && _canInspect)
+        {
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" @onclick="() => OnRecordResult.InvokeAsync(Inspection)" disabled="@Busy">Record results</button>
+        }
+        @if (Inspection.Status == "passed" && _canInspect)
+        {
+            @if (Inspection.ReleasedAt is null)
+            {
+                <ConfirmAction Label="Release to available" Variant="primary" Prompt="@ReleasePrompt" ConfirmLabel="Release stock" Disabled="@Busy" OnConfirm="() => OnRelease.InvokeAsync(Inspection)" />
+            }
+            else
+            {
+                <ConfirmAction Label="Reverse release" Variant="danger" Prompt="@ReverseReleasePrompt" ConfirmLabel="Return to quality hold" Disabled="@Busy" OnConfirm="() => OnReverseRelease.InvokeAsync(Inspection)" />
+            }
+        }
+    </Actions>
+    <Facts>
+        <div>
+            <dt class="text-xs font-semibold text-muted">Item</dt>
+            <dd class="m-0 mt-0.5">@QualitySupport.ItemLabel(Items, Inspection.ItemId)</dd>
+        </div>
+        <div>
+            <dt class="text-xs font-semibold text-muted">Lot</dt>
+            <dd class="m-0 mt-0.5 font-mono">@QualitySupport.LotLabel(Lots, Inspection.LotId)</dd>
+        </div>
+        <div>
+            <dt class="text-xs font-semibold text-muted">Source</dt>
+            <dd class="m-0 mt-0.5">@Display.Label(Inspection.SourceType)</dd>
+        </div>
+        <div>
+            <dt class="text-xs font-semibold text-muted">Plan revision</dt>
+            <dd class="m-0 mt-0.5 font-mono">@RevisionLabel</dd>
+        </div>
+        <div>
+            <dt class="text-xs font-semibold text-muted">Stock release</dt>
+            <dd class="m-0 mt-0.5">@ReleaseStateLabel</dd>
+        </div>
+    </Facts>
+    <ChildContent>
+    <StatusTrack Steps="InspectionProgressSteps" CurrentIndex="InspectionProgressIndex(Inspection.Status)" AriaLabel="Inspection progress" />
+    <DocumentFlow Steps="InspectionFlow(Inspection)" AriaLabel="Quality inspection document flow" />
+    <p class="text-muted text-xs mt-2">
+        Source reference <span class="font-mono" title="@Inspection.SourceEventId">@QualitySupport.SourceReference(Inspection.SourceEventId)</span> ·
+        completed @QualitySupport.Timestamp(Inspection.CompletedAt, Timezone)
+    </p>
+    @if (Inspection.ReleaseMovements.Count > 0)
+    {
+        <div class="mt-2 flex flex-wrap items-center gap-1.5">
+            <span class="text-xs text-muted">Inventory movement</span>
+            @foreach (var movement in Inspection.ReleaseMovements)
+            {
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted" title="@movement.DocumentType">
+                    <span class="font-mono">@QualitySupport.ShortId(movement.DocumentId)</span>
+                </span>
+            }
+            <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/availability?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}&lot={Inspection.LotId}")">View stock</a>
+            <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/ledger?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}")">View ledger</a>
+        </div>
+    }
+    else
+    {
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+            <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/availability?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}&lot={Inspection.LotId}")">View stock</a>
+            <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/ledger?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}")">View ledger</a>
+        </div>
+    }
+@if (Inspection.Results.Count == 0)
+{
+    <p class="text-muted">No result has been recorded.</p>
+}
+else
+{
+    <div class="w-full overflow-auto rounded-control border border-line mt-3">
+        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36">
+            <caption class="sr-only">Inspection results</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Characteristic</th>
+                    <th scope="col">Measured</th>
+                    <th scope="col">Observation</th>
+                    <th scope="col">Outcome</th>
+                    <th scope="col">Recorded</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var result in Inspection.Results)
+                {
+                    <tr @key="result.Id">
+                        <td class="font-mono">@result.CharacteristicCode</td>
+                        <td>@QualitySupport.Text(result.MeasuredValue) @(string.IsNullOrWhiteSpace(result.MeasuredValue) ? "" : result.Uom)</td>
+                        <td>@QualitySupport.Text(result.Observation)</td>
+                        <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(result.Passed ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-danger-line bg-danger-bg text-danger-text before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@(result.Passed ? "Pass" : "Fail")</span></td>
+                        <td>@QualitySupport.Timestamp(result.RecordedAt, Timezone)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+    </ChildContent>
+</DetailPanel>

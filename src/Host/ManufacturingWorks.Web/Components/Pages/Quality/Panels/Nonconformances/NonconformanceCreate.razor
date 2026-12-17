@@ -1,0 +1,62 @@
+<CreatePanel @ref="_panel" Id="create-nonconformance" Label="Record a nonconformance" Description="Item, inspection or lot, affected quantity, and reason." Icon="Lucide.TriangleExclamationPoint" Compact="@Compact">
+<ProblemAlert Problem="@_problem" />
+<form @onsubmit="CreateNonconformanceAsync" @onsubmit:preventDefault>
+    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
+        <div class="min-w-0">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-item">Item</label>
+            <select id="nonconformance-item" @bind="_nonconformanceItemId" @bind:after="NonconformanceItemChanged" required>
+                <option value="">Choose an item</option>
+                @foreach (var item in ActiveItems)
+                {
+                    <option value="@item.Id">@item.Code · @item.Name (@item.BaseUom)</option>
+                }
+            </select>
+        </div>
+        <div class="min-w-0">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-inspection">Inspection</label>
+            <select id="nonconformance-inspection" @bind="_nonconformanceInspectionId">
+                <option value="">No inspection</option>
+                @foreach (var inspection in MatchingInspections)
+                {
+                    <option value="@inspection.Id">@inspection.InspectionNumber · @Display.Label(inspection.Status) · @QualitySupport.ItemLabel(Items, inspection.ItemId)</option>
+                }
+            </select>
+            <span class="text-muted text-xs">@MatchingInspectionsHint</span>
+        </div>
+        <div class="min-w-0">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-lot">Lot</label>
+            <select id="nonconformance-lot" @bind="_nonconformanceLotId">
+                <option value="">No lot</option>
+                @foreach (var lot in MatchingLots)
+                {
+                    <option value="@lot.Id">@lot.Code</option>
+                }
+            </select>
+            <span class="text-muted text-xs">@MatchingLotsHint</span>
+        </div>
+        <div class="min-w-0">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-quantity">Quantity affected</label>
+            <input id="nonconformance-quantity" @bind="_nonconformanceQuantity" inputmode="decimal" required />
+        </div>
+        <div class="min-w-0">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-reason">Reason code</label>
+            <input id="nonconformance-reason" class="font-mono" list="nonconformance-reasons" @bind="_nonconformanceReason" maxlength="48" placeholder="DAMAGED" required />
+            <datalist id="nonconformance-reasons">
+                <option value="DAMAGED"></option>
+                <option value="VISUAL_DEFECT"></option>
+                <option value="DIMENSION_OUT"></option>
+                <option value="SHORT_WEIGHT"></option>
+                <option value="WRONG_ITEM"></option>
+                <option value="TEMPERATURE_DEVIATION"></option>
+            </datalist>
+            <span class="text-muted text-xs">Choose a common code or enter one up to 48 characters.</span>
+        </div>
+    </div>
+    <div class="flex flex-wrap items-end gap-2">
+        <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+            <Blazicon Svg="@(Lucide.TriangleExclamationPoint.WithSize("14px"))" aria-hidden="true" focusable="false" />
+            <span>@(_busy ? "Working…" : "Record nonconformance")</span>
+        </button>
+    </div>
+</form>
+</CreatePanel>

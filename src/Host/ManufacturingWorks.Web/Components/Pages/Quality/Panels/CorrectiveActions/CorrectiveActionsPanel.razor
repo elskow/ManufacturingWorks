@@ -1,0 +1,137 @@
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+        <h2 id="corrective-actions">Corrective actions</h2>
+        <div class="flex items-center gap-2">
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_correctiveActions.Count</span>
+            @if (_canPlanManage)
+            {
+                <CreatePanelLink PanelId="create-corrective-action" Label="New corrective action" />
+            }
+        </div>
+    </div>
+
+    @if (_correctiveActions.Count == 0)
+    {
+        <EmptyState Icon="Lucide.Wrench"
+                    Title="No corrective actions"
+                    Description="Create a corrective action to remove the cause of a nonconformance." />
+    }
+    else
+    {
+        var filteredActions = FilteredCorrectiveActions;
+        <StatusChips Groups="CorrectiveActionStatusGroups" @bind-Value="_correctiveActionStatusFilter" Total="@_correctiveActions.Count" AriaLabel="Filter corrective actions by status" />
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+            <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                <input class="pl-8" type="search" placeholder="Filter corrective actions" @bind="_correctiveActionFilter" @bind:event="oninput" aria-label="Filter corrective actions" />
+            </div>
+            <span class="text-muted text-xs">@filteredActions.Count of @_correctiveActions.Count</span>
+        </div>
+        @if (filteredActions.Count == 0)
+        {
+            <p class="text-muted">No corrective actions match the current filter.</p>
+        }
+        else
+        {
+        <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36">
+                <caption class="sr-only">Corrective actions</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Number</th>
+                        <th scope="col">Owner</th>
+                        <th scope="col">Due date</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Nonconformances</th>
+                        <th scope="col">Closed</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var action in filteredActions)
+                    {
+                        <tr @key="action.Id" class="cursor-pointer" tabindex="0" data-row-click data-row-key="@action.Id" @onclick="() => SelectAction(action)">
+                            <td class="font-mono">@action.ActionNumber</td>
+                            <td>@OwnerLabel(action.OwnerId)</td>
+                            <td class="tabular-nums @(IsOverdue(action) ? "text-danger-text font-semibold" : "")">
+                                @action.DueDate.ToString("yyyy-MM-dd")
+                                @if (IsOverdue(action))
+                                {
+                                    <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">Overdue</span>
+                                }
+                            </td>
+                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(action.Status)">@Display.Label(action.Status)</span></td>
+                            <td class="tabular-nums">@action.NonconformanceIds.Count</td>
+                            <td>@QualitySupport.Timestamp(action.ClosedAt, Timezone)</td>
+                            <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectAction(action)" disabled="@_busy">Details</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+            @foreach (var action in filteredActions)
+            {
+                <li @key="action.Id" class="grid gap-2 rounded-panel border border-line bg-surface p-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="whitespace-nowrap font-mono text-xs font-medium">@action.ActionNumber</div>
+                            <div class="mt-0.5 text-sm font-semibold leading-snug">@OwnerLabel(action.OwnerId)</div>
+                        </div>
+                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(action.Status)">@Display.Label(action.Status)</span>
+                    </div>
+                    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted">
+                        <span class="tabular-nums @(IsOverdue(action) ? "text-danger-text font-semibold" : "")">Due @action.DueDate.ToString("yyyy-MM-dd") @(IsOverdue(action) ? "· Overdue" : "")</span>
+                        <span>@action.NonconformanceIds.Count nonconformance(s)</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectAction(action)" disabled="@_busy">Details</button>
+                    </div>
+                </li>
+            }
+        </ul>
+        }
+    }
+
+    @if (_selectedAction is { } actionDetail)
+    {
+        <CorrectiveActionDetail Action="actionDetail" Members="_members" Nonconformances="_nonconformances" Items="_items" Timezone="@Timezone" Busy="_busy" OnClose="() => _selectedAction = null" OnCloseAction="StartClose" />
+    }
+
+    @if (_closingAction is { } closingAction && _canPlanManage)
+    {
+        <DetailPanel Eyebrow="Corrective action" Title="@($"Close corrective action · {closingAction.ActionNumber}")" OnClose="CancelClose" Problem="@_actionProblem">
+            <form @onsubmit="CloseCorrectiveActionAsync" @onsubmit:preventDefault>
+                <div class="grid gap-3 mb-3">
+                    <p class="m-0 text-[0.8125rem] text-muted">Confirm that the root cause and action taken address the linked nonconformance; the verification note is kept as the closure record.</p>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="capa-verification">Verification note</label>
+                        <textarea id="capa-verification" rows="3" @bind="_capaVerificationNote" maxlength="1024" placeholder="Describe how the effectiveness was verified." required></textarea>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-end gap-2">
+                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                        @(_busy ? "Working…" : "Close corrective action")
+                    </button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelClose" disabled="@_busy">Cancel</button>
+                </div>
+            </form>
+        </DetailPanel>
+    }
+
+    @if (_canPlanManage)
+    {
+        <CorrectiveActionCreate @ref="_correctiveActionCreate" EntityId="EntityId" Members="_members" Nonconformances="_nonconformances" Items="_items" DefaultOwnerId="_defaultOwnerId" Timezone="@Timezone" Compact="true" OnCreated="CorrectiveActionCreatedAsync" />
+    }
+</section>

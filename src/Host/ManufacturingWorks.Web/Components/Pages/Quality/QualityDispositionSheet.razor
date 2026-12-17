@@ -1,0 +1,234 @@
+<div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CancelAsync">
+    <section class="grid max-h-[calc(100vh-2rem)] w-[min(48rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="dispose-sheet-title" @onclick:stopPropagation>
+        <header class="flex items-start justify-between gap-4">
+            <div>
+                <p class="m-0 mb-1 text-xs font-bold tracking-[0.06em] uppercase text-muted">Dispose failed stock</p>
+                <h2 id="dispose-sheet-title" class="m-0 text-base">@Inspection.InspectionNumber</h2>
+                <p class="mt-1 mb-0 text-xs text-muted">Each open nonconformance is dispositioned to a stock status. The quantity can be split across several dispositions later.</p>
+            </div>
+            <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Close disposition" @onclick="CancelAsync">
+                <Blazicon Svg="@(Lucide.X.WithSize("16px"))" aria-hidden="true" focusable="false" />
+            </button>
+        </header>
+
+        <ProblemAlert Problem="@_problem" />
+
+        @if (_loading)
+        {
+            <LoadingState Label="Loading nonconformances…" />
+        }
+        else if (_rows.Count == 0)
+        {
+            <p class="text-muted text-xs">This inspection has no open nonconformance left to dispose.</p>
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line">
+                <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                    <thead>
+                        <tr>
+                            <th scope="col">Nonconformance</th>
+                            <th scope="col">Item</th>
+                            <th scope="col" class="text-right tabular-nums">Remaining</th>
+                            <th scope="col" class="text-right tabular-nums">Dispose now</th>
+                            <th scope="col">Decision</th>
+                            <th scope="col">State</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in _rows)
+                        {
+                            <tr @key="row.Id">
+                                <td class="font-mono">@row.Number</td>
+                                <td>@row.Item</td>
+                                <td class="text-right tabular-nums">@SheetInputs.Quantity(row.Remaining) @row.Uom</td>
+                                <td class="text-right">
+                                    <input class="w-[6.5rem] text-right" inputmode="decimal" disabled="@row.Posted"
+                                           aria-label="@($"Disposition quantity for {row.Number}")"
+                                           @bind="row.Quantity" @bind:event="oninput" />
+                                </td>
+                                <td>
+                                    <select disabled="@row.Posted" aria-label="@($"Decision for {row.Number}")"
+                                            @bind="row.Decision">
+                                        @foreach (var decision in Decisions)
+                                        {
+                                            <option value="@decision.Value">@decision.Label</option>
+                                        }
+                                    </select>
+                                </td>
+                                <td>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(row.Posted ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@(row.Posted ? "Disposed" : "Open")</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <footer class="flex flex-wrap justify-end gap-2">
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelAsync" disabled="@_busy">Cancel</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="DisposeAsync" disabled="@(_busy || _rows.All(row => row.Posted))">
+                    @(_busy ? "Disposing…" : "Record dispositions")
+                </button>
+            </footer>
+        }
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Inspection Inspection { get; set; } = default!;
+
+    [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
+
+    [Parameter] public EventCallback<string> OnCompleted { get; set; }
+
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    private static readonly (string Value, string Label)[] Decisions =
+    [
+        ("rework", "Rework to blocked stock"),
+        ("accept", "Accept to available"),
+        ("reject", "Reject to blocked"),
+        ("return_to_supplier", "Return to supplier"),
+        ("scrap", "Scrap")
+    ];
+
+    private bool _loading = true;
+    private bool _busy;
+    private ApiProblem? _problem;
+    private List<DispositionRow> _rows = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var nonconformances = await Api.GetAllAsync<Nonconformance>(
+            $"nonconformances?legalEntityId={Inspection.LegalEntityId}");
+
+        if (!nonconformances.Ok || nonconformances.Value is null)
+        {
+            _problem = nonconformances.Problem;
+            _loading = false;
+            return;
+        }
+
+        _rows = nonconformances.Value
+            .Where(row => row.InspectionId == Inspection.Id
+                && row.Status == "open"
+                && row.RemainingQuantity.Amount > 0)
+            .Select(row => new DispositionRow(
+                row.Id,
+                row.NonconformanceNumber,
+                ItemName(row.ItemId),
+                row.RemainingQuantity.Amount,
+                row.RemainingQuantity.Uom,
+                row.Version)
+            {
+                Quantity = SheetInputs.Quantity(row.RemainingQuantity.Amount)
+            })
+            .ToList();
+
+        _loading = false;
+    }
+
+    private string ItemName(Guid itemId) =>
+        Items.FirstOrDefault(item => item.Id == itemId)?.Name
+        ?? Items.FirstOrDefault(item => item.Id == itemId)?.Code
+        ?? "Item";
+
+    private async Task DisposeAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _problem = null;
+
+        foreach (var row in _rows.Where(row => !row.Posted))
+        {
+            if (!SheetInputs.TryQuantity(row.Quantity, out var quantity) || quantity > row.Remaining)
+            {
+                _problem = new ApiProblem(
+                    "WEB_DISPOSITION_QUANTITY_INVALID",
+                    $"{row.Number}: enter a quantity between 0 and the remaining {SheetInputs.Quantity(row.Remaining)} {row.Uom}.",
+                    422,
+                    new Dictionary<string, string> { ["quantity"] = "Out of range." });
+                return;
+            }
+        }
+
+        _busy = true;
+
+        foreach (var row in _rows.Where(row => !row.Posted))
+        {
+            var result = await Api.PostAsync<Disposition>(
+                $"nonconformances/{row.Id}/dispositions",
+                new
+                {
+                    decision = row.Decision,
+                    quantity = new { value = SheetInputs.Quantity(decimal.Parse(row.Quantity, System.Globalization.CultureInfo.InvariantCulture)), uom = row.Uom },
+                    appliesToStockStatus = TargetFor(row.Decision),
+                    inspectionId = Inspection.Id
+                },
+                idempotencyKey: $"playground:disposition:{Guid.NewGuid():N}",
+                ifMatch: row.Version);
+
+            if (!result.Ok || result.Value is null)
+            {
+                _busy = false;
+                _problem = result.Problem;
+                return;
+            }
+
+            row.Posted = true;
+        }
+
+        _busy = false;
+        await OnCompleted.InvokeAsync($"Disposed {_rows.Count} nonconformance(s) from {Inspection.InspectionNumber}.");
+    }
+
+    private async Task CancelAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        await OnCancel.InvokeAsync();
+    }
+
+    private static string TargetFor(string decision) => decision switch
+    {
+        "accept" => "available",
+        "scrap" => "scrap",
+        _ => "blocked"
+    };
+
+    private sealed class DispositionRow(
+        Guid id,
+        string number,
+        string item,
+        decimal remaining,
+        string uom,
+        int version)
+    {
+        public Guid Id { get; } = id;
+
+        public string Number { get; } = number;
+
+        public string Item { get; } = item;
+
+        public decimal Remaining { get; } = remaining;
+
+        public string Uom { get; } = uom;
+
+        public int Version { get; } = version;
+
+        public string Quantity { get; set; } = "";
+
+        public string Decision { get; set; } = "rework";
+
+        public bool Posted { get; set; }
+    }
+}

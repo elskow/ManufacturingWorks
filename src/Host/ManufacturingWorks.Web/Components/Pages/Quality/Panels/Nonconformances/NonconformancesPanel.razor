@@ -1,0 +1,155 @@
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+        <h2 id="nonconformances">Nonconformances</h2>
+        <div class="flex items-center gap-2">
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_nonconformances.Count</span>
+            @if (_canInspect)
+            {
+                <CreatePanelLink PanelId="create-nonconformance" Label="Record nonconformance" />
+            }
+        </div>
+    </div>
+
+    @if (_nonconformances.Count == 0)
+    {
+        <EmptyState Icon="Lucide.TriangleExclamationPoint"
+                    Title="No nonconformances"
+                    Description="Record a failed inspection or quality deviation to start resolution." />
+    }
+    else
+    {
+        var filteredNonconformances = FilteredNonconformances;
+        <StatusChips Groups="NonconformanceStatusGroups" @bind-Value="_nonconformanceStatusFilter" Total="@_nonconformances.Count" AriaLabel="Filter nonconformances by status" />
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+            <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                <input class="pl-8" type="search" placeholder="Filter nonconformances" @bind="_nonconformanceFilter" @bind:event="oninput" aria-label="Filter nonconformances" />
+            </div>
+            <span class="text-muted text-xs">@filteredNonconformances.Count of @_nonconformances.Count</span>
+        </div>
+        @if (filteredNonconformances.Count == 0)
+        {
+            <p class="text-muted">No nonconformances match the current filter.</p>
+        }
+        else
+        {
+        <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36">
+                <caption class="sr-only">Nonconformances</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Number</th>
+                        <th scope="col">Item</th>
+                        <th scope="col">Inspection</th>
+                        <th scope="col" class="text-right tabular-nums">Affected</th>
+                        <th scope="col" class="text-right tabular-nums">Remaining</th>
+                        <th scope="col">Reason</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var nonconformance in filteredNonconformances)
+                    {
+                        <tr @key="nonconformance.Id" class="cursor-pointer" tabindex="0" data-row-click data-row-key="@nonconformance.Id" @onclick="() => SelectNonconformance(nonconformance)">
+                            <td class="font-mono">@nonconformance.NonconformanceNumber</td>
+                            <td>@QualitySupport.ItemLabel(_items, nonconformance.ItemId)</td>
+                            <td class="font-mono">@QualitySupport.InspectionNumber(_inspections, nonconformance.InspectionId)</td>
+                            <td class="text-right tabular-nums">@Display.Quantity(nonconformance.QuantityAffected)</td>
+                            <td class="text-right tabular-nums">@Display.Quantity(nonconformance.RemainingQuantity)</td>
+                            <td class="font-mono">@nonconformance.ReasonCode</td>
+                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(nonconformance.Status)">@Display.Label(nonconformance.Status)</span></td>
+                            <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectNonconformance(nonconformance)" disabled="@_busy">Details</button>
+                                @if (nonconformance.Status == "open" && _canInspect)
+                                {
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartDisposition(nonconformance)" disabled="@_busy">Record disposition</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+            @foreach (var nonconformance in filteredNonconformances)
+            {
+                <li @key="nonconformance.Id" class="grid gap-2 rounded-panel border border-line bg-surface p-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="whitespace-nowrap font-mono text-xs font-medium">@nonconformance.NonconformanceNumber</div>
+                            <div class="mt-0.5 text-sm font-semibold leading-snug">@QualitySupport.ItemLabel(_items, nonconformance.ItemId)</div>
+                        </div>
+                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(nonconformance.Status)">@Display.Label(nonconformance.Status)</span>
+                    </div>
+                    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted">
+                        <span>@nonconformance.ReasonCode · @QualitySupport.InspectionNumber(_inspections, nonconformance.InspectionId)</span>
+                        <span class="tabular-nums">Remaining @Display.Quantity(nonconformance.RemainingQuantity)</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectNonconformance(nonconformance)" disabled="@_busy">Details</button>
+                        @if (nonconformance.Status == "open" && _canInspect)
+                        {
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-9 px-3 text-xs" @onclick="() => StartDisposition(nonconformance)" disabled="@_busy">Record disposition</button>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+        }
+    }
+
+    @if (_selectedNonconformance is { } nonconformanceDetail)
+    {
+        <NonconformanceDetail Nonconformance="nonconformanceDetail" Items="_items" Lots="_lots" Inspections="_inspections" Timezone="@Timezone" Busy="_busy" OnClose="() => _selectedNonconformance = null" OnDispose="StartDisposition" />
+    }
+
+    @if (_dispositionNonconformance is { } dispositionTarget && _canInspect)
+    {
+        <DetailPanel Eyebrow="Nonconformance" Title="@($"Record disposition · {dispositionTarget.NonconformanceNumber}")" OnClose="CancelDisposition" Problem="@_actionProblem">
+            <form @onsubmit="CreateDispositionAsync" @onsubmit:preventDefault>
+                <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="disposition-decision">Decision</label>
+                        <select id="disposition-decision" @bind="_dispositionDecision" @bind:after="DispositionDecisionChanged">
+                            <option value="accept">Accept · available</option>
+                            <option value="reject">Reject · blocked</option>
+                            <option value="rework">Rework · blocked</option>
+                            <option value="return_to_supplier">Return to supplier · blocked</option>
+                            <option value="scrap">Scrap · scrap</option>
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="disposition-quantity">Quantity</label>
+                        <input id="disposition-quantity" @bind="_dispositionQuantity" inputmode="decimal" required />
+                        <span class="text-muted text-xs">Remaining: @Display.Quantity(dispositionTarget.RemainingQuantity)</span>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="disposition-status">Applies to stock status</label>
+                        <input id="disposition-status" value="@TargetStatus(_dispositionDecision)" readonly />
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-end gap-2">
+                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                        @(_busy ? "Working…" : "Record disposition")
+                    </button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelDisposition" disabled="@_busy">Cancel</button>
+                </div>
+            </form>
+        </DetailPanel>
+    }
+
+    @if (_canInspect)
+    {
+        <NonconformanceCreate @ref="_nonconformanceCreate" EntityId="EntityId" Items="_items" Lots="_lots" Inspections="_inspections" Compact="true" OnCreated="NonconformanceCreatedAsync" />
+    }
+</section>

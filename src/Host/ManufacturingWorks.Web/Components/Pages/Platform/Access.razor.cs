@@ -72,6 +72,8 @@ public partial class Access
             ["accounting.journal.post"] = "Post journals",
             ["accounting.ledger.post"] = "Post to ledger",
             ["accounting.invoice.match.override"] = "Override invoice matching",
+            ["accounting.period.close"] = "Close fiscal periods",
+            ["accounting.period.reopen"] = "Reopen fiscal periods",
             ["accounting.read"] = "View accounting",
             ["accounting.subledger.manage"] = "Manage subledgers",
             ["quality.inspect"] = "Perform quality inspections",

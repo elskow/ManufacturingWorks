@@ -29,7 +29,10 @@ public partial class JournalCreate
     private Guid? _loadedEntityId;
 
     private IEnumerable<Account> ActiveAccounts =>
-        Accounts.Where(x => x.Active).OrderBy(x => x.Code, StringComparer.Ordinal);
+        Accounts.Where(x => x.Active && !IsRestricted(x)).OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private static bool IsRestricted(Account account) =>
+        account.ControlRole?.Trim().ToLowerInvariant() is "ar" or "ap" or "inventory" or "wip" or "gr_ir" or "production_variance";
 
     private decimal DraftDebit =>
         _journalDraftLines.Sum(line => AccountingInputs.TryPositiveMoney(line.Debit, _journalCurrency, out var value) ? value : 0m);

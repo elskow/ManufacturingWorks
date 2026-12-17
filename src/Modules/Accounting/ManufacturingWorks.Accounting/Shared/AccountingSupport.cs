@@ -20,6 +20,8 @@ internal static class AccountingPermissions
     internal const string SubledgerManage = "accounting.subledger.manage";
     internal const string LedgerPost = "accounting.ledger.post";
     internal const string MatchOverride = "accounting.invoice.match.override";
+    internal const string PeriodClose = "accounting.period.close";
+    internal const string PeriodReopen = "accounting.period.reopen";
 }
 
 internal static class AccountTypes
@@ -83,6 +85,8 @@ internal static class ControlRoles
     internal const string Expense = "expense";
     internal const string GrIr = "gr_ir";
     internal const string Inventory = "inventory";
+    internal const string Wip = "wip";
+    internal const string ProductionVariance = "production_variance";
     internal const string Bank = "bank";
 
     internal static string Describe(string role) => role.ToUpperInvariant();
@@ -92,16 +96,35 @@ internal static class JournalStatuses
 {
     internal const string Draft = "draft";
     internal const string Posted = "posted";
-    internal const string Reversed = "reversed";
-    internal const string Reversal = "reversal";
 
     internal static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
         Draft,
         Posted,
-        Reversed,
-        Reversal,
     };
+}
+
+internal static class JournalDimensions
+{
+    internal const string PartnerId = "partnerId";
+}
+
+internal static class ManualJournalAccounts
+{
+    private static readonly IReadOnlySet<string> RestrictedControlKinds = new HashSet<string>(StringComparer.Ordinal)
+    {
+        ControlRoles.Ar,
+        ControlRoles.Ap,
+        ControlRoles.Inventory,
+        ControlRoles.Wip,
+        ControlRoles.GrIr,
+        ControlRoles.ProductionVariance,
+    };
+
+    internal static bool IsRestricted(Account account) =>
+        account.IsControl
+        && !string.IsNullOrWhiteSpace(account.ControlKind)
+        && RestrictedControlKinds.Contains(account.ControlKind.Trim().ToLowerInvariant());
 }
 
 internal static class AccountingRequestContext

@@ -333,6 +333,23 @@ public sealed record BankStatementLine
     public bool Reconciled { get; set; }
 }
 
+public sealed record ReconciliationDiscrepancy
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid FiscalPeriodId { get; init; }
+    public string ControlKind { get; init; } = "";
+    public string ControlAccountCode { get; init; } = "";
+    public Guid? PartnerId { get; init; }
+    public decimal ControlBalance { get; init; }
+    public decimal SubledgerBalance { get; init; }
+    public decimal Difference { get; init; }
+    public string Code { get; init; } = "ACCOUNTING_CONTROL_MISMATCH";
+    public Guid RecordedByUserId { get; init; }
+    public DateTimeOffset RecordedAt { get; init; }
+}
+
 public sealed record IdempotencyKey
 {
     public Guid Id { get; init; }

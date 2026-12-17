@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -12,6 +11,8 @@ internal static partial class FiscalPeriodsEndpoints
     internal static async Task<IResult> Close(
         Guid fiscalPeriodId,
         AccountingDbContext database,
+        PeriodCloseService closeService,
+        ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -20,9 +21,10 @@ internal static partial class FiscalPeriodsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.JournalPost);
+        session.Demand(AccountingPermissions.PeriodClose);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
+        var correlationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -39,19 +41,27 @@ internal static partial class FiscalPeriodsEndpoints
                 new Dictionary<string, string> { ["status"] = period.Status });
         }
 
-        var hasDrafts = await database.JournalEntries
-            .AnyAsync(
-                x => x.TenantId == tenantId
-                    && x.FiscalPeriodId == period.Id
-                    && x.Status == JournalStatuses.Draft,
-                cancellationToken);
+        var entity = await legalEntities.GetForTenant(tenantId, period.LegalEntityId, cancellationToken);
+        var report = await closeService.ReconcileAsync(tenantId, entity, period, cancellationToken);
+        var evaluation = closeService.BuildChecklist(period, report);
 
-        if (hasDrafts)
+        await closeService.RecordControlDiscrepanciesAsync(
+            period,
+            evaluation,
+            session.UserId,
+            correlationId,
+            now,
+            cancellationToken);
+
+        if (!evaluation.View.CanClose)
         {
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
             throw new Rejection(
-                RejectionCodes.ACCOUNTING_PERIOD_NOT_CLEAN,
-                "Draft journal entries remain in the fiscal period.",
-                new Dictionary<string, string> { ["fiscalPeriodId"] = period.Id.ToString() });
+                RejectionCodes.ACCOUNTING_PERIOD_NOT_CLOSABLE,
+                "The fiscal period has blocking close checklist items.",
+                PeriodCloseService.CloseRejectionFields(evaluation));
         }
 
         var closed = period with
@@ -63,30 +73,7 @@ internal static partial class FiscalPeriodsEndpoints
         };
 
         database.Entry(period).CurrentValues.SetValues(closed);
-
-        var eventId = Guid.NewGuid();
-
-        Outbox.Add(
-            database,
-            Outbox.Create(
-                tenantId,
-                eventId,
-                "PeriodClosed",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = period.LegalEntityId,
-                    fiscalPeriodId = period.Id,
-                    periodMonth = AccountingFormat.PeriodMonth(period.Year, period.Month),
-                    year = period.Year,
-                    month = period.Month,
-                    closedBy = session.UserId,
-                    closedAt = now,
-                    occurredAt = now,
-                },
-                now,
-                AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+        AddPeriodClosedOutbox(database, closed, session.UserId, now, correlationId);
 
         try
         {
@@ -111,5 +98,4 @@ internal static partial class FiscalPeriodsEndpoints
         httpContext.SetVersionHeader(closed.Version);
         return Results.Ok(View(closed));
     }
-
 }

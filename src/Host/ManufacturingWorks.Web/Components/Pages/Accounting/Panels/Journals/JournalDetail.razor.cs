@@ -29,7 +29,7 @@ public partial class JournalDetail
 
     [Parameter] public EventCallback<JournalEntry> OnReverse { get; set; }
 
-    private static readonly string[] JournalProgressSteps = ["Draft", "Posted", "Reversed"];
+    private static readonly string[] JournalProgressSteps = ["Draft", "Posted"];
 
     private bool _canJournalPost => Session.HasPermission("accounting.journal.post");
 
@@ -38,7 +38,6 @@ public partial class JournalDetail
         {
             "draft" => 0,
             "posted" => 1,
-            "reversed" or "reversal" => 2,
             _ => -1
         };
 

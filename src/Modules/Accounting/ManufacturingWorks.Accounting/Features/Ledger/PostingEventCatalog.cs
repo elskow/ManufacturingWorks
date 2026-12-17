@@ -63,8 +63,8 @@ internal static class PostingEventCatalog
             "manufacturing.wip_absorption",
             "Manufacturing",
             "WIP overhead absorption",
-            "Absorbs overhead into work in progress when a production order closes.",
-            "Production order close"),
+            "Absorbs labor, machine, and overhead conversion cost into work in progress when production is reported.",
+            "Production report"),
         new(
             "manufacturing.wip_variance_gain",
             "Manufacturing",

@@ -5898,7 +5898,7 @@ paths:
         - name: status
           in: query
           required: false
-          schema: {type: string, enum: [draft, posted, reversed]}
+          schema: {type: string, enum: [draft, posted]}
         - name: sourceDocumentId
           in: query
           required: false
@@ -5931,7 +5931,7 @@ paths:
               schema: {$ref: '#/components/schemas/JournalEntry'}
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_UNBALANCED, ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_REASON_REQUIRED]
+          x-error-codes: [ACCOUNTING_ACCOUNT_INACTIVE, ACCOUNTING_ACCOUNT_MISSING, ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_ENTRY_DIRECTION_INVALID, ACCOUNTING_MANUAL_JOURNAL_ACCOUNT_RESTRICTED, ACCOUNTING_REASON_REQUIRED, ACCOUNTING_UNBALANCED]
   /journal-entries/{journalEntryId}:
     get:
       tags: [Accounting]
@@ -5983,10 +5983,10 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_PERIOD_CLOSED, PLATFORM_CONCURRENCY_CONFLICT]
+          x-error-codes: [ACCOUNTING_ENTRY_IMMUTABLE, ACCOUNTING_IDEMPOTENCY_KEY_REUSED, ACCOUNTING_PERIOD_CLOSED, PLATFORM_CONCURRENCY_CONFLICT]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_ENTRY_DIRECTION_INVALID, ACCOUNTING_REASON_REQUIRED, ACCOUNTING_UNBALANCED]
+          x-error-codes: [ACCOUNTING_ACCOUNT_INACTIVE, ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_ENTRY_DIRECTION_INVALID, ACCOUNTING_MANUAL_JOURNAL_ACCOUNT_RESTRICTED, ACCOUNTING_REASON_REQUIRED, ACCOUNTING_UNBALANCED]
   /journal-entries/{journalEntryId}/reverse:
     post:
       tags: [Accounting]
@@ -6018,10 +6018,10 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_PERIOD_CLOSED, ACCOUNTING_POSTED_IMMUTABLE, PLATFORM_CONCURRENCY_CONFLICT]
+          x-error-codes: [ACCOUNTING_IDEMPOTENCY_KEY_REUSED, ACCOUNTING_PERIOD_CLOSED, ACCOUNTING_POSTED_IMMUTABLE, PLATFORM_CONCURRENCY_CONFLICT]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_REASON_REQUIRED]
+          x-error-codes: [ACCOUNTING_ENTRY_NOT_POSTED, ACCOUNTING_REASON_REQUIRED]
   /supplier-invoices:
     get:
       tags: [Accounting]
@@ -6593,7 +6593,7 @@ paths:
             schema: {$ref: '#/components/schemas/FiscalPeriodCreate'}
       responses:
         '201':
-          description: The opened fiscal period.
+          description: The opened fiscal period; when another period was open it is closed in the same transaction after its close checklist passes.
           headers:
             Location: {$ref: '#/components/headers/Location'}
             ETag: {$ref: '#/components/headers/ETag'}
@@ -6603,12 +6603,62 @@ paths:
         '400':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED]
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_LEGAL_ENTITY_INACTIVE, ACCOUNTING_PERIOD_EXISTS, ACCOUNTING_PERIOD_OPEN_EXISTS]
+          x-error-codes: [ACCOUNTING_LEGAL_ENTITY_INACTIVE, ACCOUNTING_PERIOD_EXISTS, ACCOUNTING_PERIOD_NOT_CLOSABLE, ACCOUNTING_PERIOD_OPEN_EXISTS, PLATFORM_CONCURRENCY_CONFLICT]
+  /fiscal-periods/{fiscalPeriodId}/close-checklist:
+    get:
+      tags: [Accounting]
+      summary: Read the period close checklist and control reconciliation rows
+      operationId: accounting.getFiscalPeriodCloseChecklist
+      x-requirement: [REQ-ACC-019, REQ-ACC-021, REQ-ACC-023]
+      parameters:
+        - name: fiscalPeriodId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Blocking and advisory close checks, control reconciliation rows, and whether the period can close.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CloseChecklist'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+  /reconciliations/control-balances:
+    get:
+      tags: [Accounting]
+      summary: Compare control-account balances with AP, AR, inventory valuation, and WIP subledger balances
+      operationId: accounting.getControlReconciliation
+      x-requirement: [REQ-ACC-021, REQ-ACC-023]
+      parameters:
+        - name: legalEntityId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+        - name: periodMonth
+          in: query
+          required: true
+          schema: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}
+      responses:
+        '200':
+          description: Control reconciliation rows per partner or control role for the period-end date.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ControlReconciliation'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
   /fiscal-periods/{fiscalPeriodId}/close:
     post:
       tags: [Accounting]
@@ -6623,12 +6673,15 @@ paths:
         - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: The closed period with its signed close record.
+          description: The closed period with its signed close record; blocking close checklist items reject the close with ACCOUNTING_PERIOD_NOT_CLOSABLE.
           headers:
             ETag: {$ref: '#/components/headers/ETag'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/FiscalPeriod'}
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED]
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
@@ -6663,7 +6716,7 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
+          x-error-codes: [ACCOUNTING_PERIOD_NOT_CLOSABLE, PLATFORM_CONCURRENCY_CONFLICT]
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED]
@@ -10724,7 +10777,7 @@ components:
         fiscalPeriodId: {type: string, format: uuid}
         periodMonth: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}
         documentNumber: {type: string, maxLength: 32}
-        status: {type: string, enum: [draft, posted, reversed]}
+        status: {type: string, enum: [draft, posted]}
         eventType: {type: string, maxLength: 64}
         postingRuleVersion: {type: [integer, 'null'], minimum: 1}
         source: {$ref: '#/components/schemas/DocumentRef'}
@@ -11197,6 +11250,64 @@ components:
           type: array
           items: {$ref: '#/components/schemas/FiscalPeriod'}
         page: {$ref: '#/components/schemas/PageMeta'}
+    CloseCheckItem:
+      type: object
+      additionalProperties: false
+      required: [key, label, owner, status, blocking, blockerCount, detail]
+      properties:
+        key: {type: string, maxLength: 64}
+        label: {type: string, maxLength: 128}
+        owner: {type: string, maxLength: 64}
+        status: {type: string, enum: [clear, blocked, attention]}
+        blocking: {type: boolean}
+        blockerCount: {type: integer, minimum: 0}
+        detail: {type: string, maxLength: 512}
+    ControlReconciliationRow:
+      type: object
+      additionalProperties: false
+      required: [controlKind, controlAccountCode, partnerId, controlBalance, subledgerBalance, difference, status, code]
+      properties:
+        controlKind: {type: string, enum: [ap, ar, inventory, wip]}
+        controlAccountCode: {type: [string, 'null'], maxLength: 32}
+        partnerId: {type: [string, 'null'], format: uuid}
+        controlBalance: {$ref: '#/components/schemas/Money'}
+        subledgerBalance: {$ref: '#/components/schemas/Money'}
+        difference: {$ref: '#/components/schemas/Money'}
+        status: {type: string, enum: [reconciled, mismatch, control_account_missing]}
+        code: {type: [string, 'null'], enum: [ACCOUNTING_CONTROL_MISMATCH, ACCOUNTING_CONTROL_ACCOUNT_MISSING, null]}
+    CloseChecklist:
+      type: object
+      additionalProperties: false
+      required: [fiscalPeriodId, legalEntityId, periodMonth, status, currency, asOfDate, canClose, version, checks, reconciliations]
+      properties:
+        fiscalPeriodId: {type: string, format: uuid}
+        legalEntityId: {type: string, format: uuid}
+        periodMonth: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}
+        status: {type: string, enum: [open, closed]}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        asOfDate: {type: string, format: date}
+        canClose: {type: boolean}
+        version: {type: integer, minimum: 1}
+        checks:
+          type: array
+          items: {$ref: '#/components/schemas/CloseCheckItem'}
+        reconciliations:
+          type: array
+          items: {$ref: '#/components/schemas/ControlReconciliationRow'}
+    ControlReconciliation:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, fiscalPeriodId, periodMonth, currency, asOfDate, status, rows]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        fiscalPeriodId: {type: string, format: uuid}
+        periodMonth: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        asOfDate: {type: string, format: date}
+        status: {type: string, enum: [reconciled, mismatch]}
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/ControlReconciliationRow'}
     ReportingFinancialStatement:
       type: object
       additionalProperties: false

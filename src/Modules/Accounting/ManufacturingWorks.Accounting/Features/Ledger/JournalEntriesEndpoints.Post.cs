@@ -79,9 +79,13 @@ internal static partial class JournalEntriesEndpoints
         if (entry.SourceType == "manual_journal" && entry.CreatedByUserId == session.UserId)
         {
             throw new Rejection(
-                RejectionCodes.ACCOUNTING_MANUAL_JOURNAL_SELF_POST,
+                RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN,
                 "A manual journal is posted by a user other than its author.",
-                new Dictionary<string, string> { ["createdByUserId"] = entry.CreatedByUserId.ToString() });
+                new Dictionary<string, string>
+                {
+                    ["createdByUserId"] = entry.CreatedByUserId.ToString(),
+                    ["postedByUserId"] = session.UserId.ToString(),
+                });
         }
 
         if (string.IsNullOrWhiteSpace(entry.Reason))
@@ -120,11 +124,14 @@ internal static partial class JournalEntriesEndpoints
         }
 
         var accountIds = lines.Select(x => x.AccountId).Distinct().ToList();
-        var inactiveAccounts = await database.Accounts
+        var accounts = await database.Accounts
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && accountIds.Contains(x.Id) && !x.IsActive)
-            .Select(x => x.Code)
+            .Where(x => x.TenantId == tenantId && accountIds.Contains(x.Id))
             .ToListAsync(cancellationToken);
+        var inactiveAccounts = accounts
+            .Where(x => !x.IsActive)
+            .Select(x => x.Code)
+            .ToList();
 
         if (inactiveAccounts.Count > 0)
         {
@@ -132,6 +139,22 @@ internal static partial class JournalEntriesEndpoints
                 RejectionCodes.ACCOUNTING_ACCOUNT_INACTIVE,
                 "A journal line references an inactive account.",
                 new Dictionary<string, string> { ["accounts"] = string.Join(", ", inactiveAccounts) });
+        }
+
+        if (entry.SourceType == "manual_journal")
+        {
+            var restrictedAccount = accounts
+                .Where(ManualJournalAccounts.IsRestricted)
+                .OrderBy(x => x.Code, StringComparer.Ordinal)
+                .FirstOrDefault();
+
+            if (restrictedAccount is not null)
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_MANUAL_JOURNAL_ACCOUNT_RESTRICTED,
+                    $"Manual journals cannot post to control account {restrictedAccount.Code}.",
+                    new Dictionary<string, string> { ["accountCode"] = restrictedAccount.Code });
+            }
         }
 
         var totalDebit = Amounts.RoundMoney(lines.Sum(x => x.Debit));

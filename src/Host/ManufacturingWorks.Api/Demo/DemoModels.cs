@@ -61,6 +61,10 @@ internal sealed record ItemCategory(Guid Id, string Code, string Name);
 
 internal sealed record Uom(Guid Id, string Code, string Name);
 
+internal sealed record UomConversion(Guid Id, Guid ItemId, string FromUom, string ToUom, string Factor, int Version);
+
+internal sealed record TaxRegistration(Guid Id, string CountryCode, string TaxType, string Number);
+
 internal sealed record BusinessPartner(Guid Id, string Code, string Name, bool IsCustomer, bool IsSupplier);
 
 internal sealed record TaxCode(Guid Id, Guid LegalEntityId, string Code, decimal Rate, string Kind, bool Active);
@@ -136,6 +140,17 @@ internal sealed record PurchaseOrder(
     MoneyView OrderedTotal,
     Guid CreatedBy,
     List<PurchaseOrderLine>? Lines);
+
+internal sealed record PurchaseReturn(
+    Guid Id,
+    string DocumentNumber,
+    Guid PurchaseOrderId,
+    Guid PurchaseOrderLineId,
+    string Status,
+    QuantityView Quantity,
+    string ReasonCode,
+    Guid StorageLocationId,
+    string? AccountingReference);
 
 internal sealed record PurchaseOrderSource(string? Type, Guid DocumentId, string? DocumentNumber);
 
@@ -252,7 +267,9 @@ internal sealed record Inspection(
     Guid Id,
     string InspectionNumber,
     Guid InspectionPlanId,
+    Guid PlanRevisionId,
     string SourceType,
+    string SourceEventId,
     Guid? SourceDocumentId,
     Guid LegalEntityId,
     Guid ItemId,
@@ -281,6 +298,20 @@ internal sealed record Nonconformance(
     QuantityView RemainingQuantity,
     string ReasonCode,
     string Status,
+    int Version);
+
+internal sealed record CorrectiveAction(
+    Guid Id,
+    string ActionNumber,
+    Guid LegalEntityId,
+    Guid OwnerId,
+    DateOnly DueDate,
+    string Status,
+    string? RootCause,
+    string? ActionTaken,
+    string? VerificationNote,
+    List<Guid>? NonconformanceIds,
+    DateTimeOffset? ClosedAt,
     int Version);
 
 internal sealed record Quotation(
@@ -372,6 +403,21 @@ internal sealed record CustomerInvoice(
     MoneyView OutstandingAmount,
     int Version);
 
+internal sealed record CustomerCreditNote(
+    Guid Id,
+    string DocumentNumber,
+    Guid LegalEntityId,
+    Guid CustomerId,
+    Guid CorrectsInvoiceId,
+    DateOnly CreditDate,
+    string Currency,
+    string Reason,
+    string Status,
+    MoneyView NetAmount,
+    MoneyView TaxAmount,
+    MoneyView GrossAmount,
+    int Version);
+
 internal sealed record SupplierInvoice(
     Guid Id,
     string DocumentNumber,
@@ -449,4 +495,42 @@ internal sealed record StockBalance(
 
 internal sealed record Lot(Guid Id, Guid ItemId, string Code);
 
-internal sealed record StockTransfer(Guid Id, int Version, string Status);
+internal sealed record CycleCount(
+    Guid Id,
+    string Number,
+    Guid LegalEntityId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    string Status,
+    DateTimeOffset CountedAt,
+    List<CycleCountLine>? Lines,
+    int Version);
+
+internal sealed record CycleCountLine(
+    Guid ItemId,
+    Guid? LotId,
+    Guid? SerialId,
+    string StockStatus,
+    QuantityView ProjectedQuantity,
+    QuantityView CountedQuantity,
+    QuantityView DifferenceQuantity,
+    Guid? AdjustmentId);
+
+internal sealed record StockTransfer(
+    Guid Id,
+    string Reference,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid? LotId,
+    Guid? SerialId,
+    QuantityView Quantity,
+    string StockStatus,
+    Guid FromWarehouseId,
+    Guid FromStorageLocationId,
+    Guid ToWarehouseId,
+    Guid ToStorageLocationId,
+    DateTimeOffset IssuedAt,
+    DateTimeOffset? ReceivedAt,
+    Guid IssueMovementId,
+    Guid? ReceiptMovementId,
+    int Version);

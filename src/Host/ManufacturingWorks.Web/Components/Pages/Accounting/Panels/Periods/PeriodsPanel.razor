@@ -6,6 +6,7 @@
     <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
         <ProblemAlert Problem="@_pageProblem" />
         <ProblemAlert Problem="@_actionProblem" />
+        <ProblemAlert Problem="@_checklistProblem" />
         @if (!string.IsNullOrWhiteSpace(_success))
         {
             <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
@@ -23,7 +24,7 @@
                     <span>@(_exporting ? "Exporting…" : "Export CSV")</span>
                 </button>
             }
-            @if (_canJournalPost)
+            @if (_canClosePeriod)
             {
                 <CreatePanelLink PanelId="create-period" Label="Open period" />
             }
@@ -75,18 +76,21 @@
                             <td>@AccountingInputs.Timestamp(period.ClosedAt)</td>
                             <td @onclick:stopPropagation>
                                 <div class="flex flex-wrap gap-1.5">
-                                    @if (_canJournalPost && period.Status == "open")
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenChecklistAsync(period)" disabled="@_loadingChecklist">
+                                        Checklist
+                                    </button>
+                                    @if (_canClosePeriod && period.Status == "open")
                                     {
                                         <ConfirmAction Label="Close" Variant="secondary"
-                                                       Prompt="@($"Close fiscal period {period.PeriodMonth}? Posting into {period.PeriodMonth} will be blocked; draft journals must be posted first.")"
+                                                       Prompt="@ClosePrompt(period)"
                                                        ConfirmLabel="Close period"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => TogglePeriodAsync(period))" />
                                     }
-                                    else if (_canJournalPost && period.Status == "closed")
+                                    @if (_canReopenPeriod && period.Status == "closed" && period.ClosedAt is not null)
                                     {
                                         <ConfirmAction Label="Reopen" Variant="primary"
-                                                       Prompt="@($"Reopen fiscal period {period.PeriodMonth}? New postings can enter {period.PeriodMonth} again.")"
+                                                       Prompt="@ReopenPrompt(period)"
                                                        ConfirmLabel="Reopen period"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => TogglePeriodAsync(period))" />
@@ -110,33 +114,126 @@
                         <div><dt class="m-0 text-muted">Closed by</dt><dd class="m-0 mt-0.5 font-mono text-ink">@ShortId(period.ClosedBy)</dd></div>
                         <div><dt class="m-0 text-muted">Closed at</dt><dd class="m-0 mt-0.5 text-ink">@AccountingInputs.Timestamp(period.ClosedAt)</dd></div>
                     </dl>
-                    @if (_canJournalPost)
-                    {
-                        <div class="mt-3 flex flex-wrap gap-2">
-                            @if (period.Status == "open")
-                            {
-                                <ConfirmAction Label="Close" Variant="secondary"
-                                               Prompt="@($"Close fiscal period {period.PeriodMonth}? Posting into {period.PeriodMonth} will be blocked; draft journals must be posted first.")"
-                                               ConfirmLabel="Close period"
-                                               Disabled="@_busy"
-                                               OnConfirm="@(() => TogglePeriodAsync(period))" />
-                            }
-                            else if (period.Status == "closed")
-                            {
-                                <ConfirmAction Label="Reopen" Variant="primary"
-                                               Prompt="@($"Reopen fiscal period {period.PeriodMonth}? New postings can enter {period.PeriodMonth} again.")"
-                                               ConfirmLabel="Reopen period"
-                                               Disabled="@_busy"
-                                               OnConfirm="@(() => TogglePeriodAsync(period))" />
-                            }
-                        </div>
-                    }
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenChecklistAsync(period)" disabled="@_loadingChecklist">
+                            Checklist
+                        </button>
+                        @if (_canClosePeriod && period.Status == "open")
+                        {
+                            <ConfirmAction Label="Close" Variant="secondary"
+                                           Prompt="@ClosePrompt(period)"
+                                           ConfirmLabel="Close period"
+                                           Disabled="@_busy"
+                                           OnConfirm="@(() => TogglePeriodAsync(period))" />
+                        }
+                        @if (_canReopenPeriod && period.Status == "closed" && period.ClosedAt is not null)
+                        {
+                            <ConfirmAction Label="Reopen" Variant="primary"
+                                           Prompt="@ReopenPrompt(period)"
+                                           ConfirmLabel="Reopen period"
+                                           Disabled="@_busy"
+                                           OnConfirm="@(() => TogglePeriodAsync(period))" />
+                        }
+                    </div>
                 </article>
             }
         </div>
     }
 
-    @if (_canJournalPost)
+    @if (_checklist is not null)
+    {
+        <section class="mt-4 rounded-control border border-line bg-field p-4 max-sm:p-3" aria-labelledby="close-checklist-title">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+                <div>
+                    <p class="m-0 text-xs font-semibold uppercase tracking-wide text-muted">Period close checklist</p>
+                    <h3 id="close-checklist-title" class="m-0 mt-1 text-base font-semibold text-ink">
+                        @_checklist.PeriodMonth
+                        <span class="ml-1 align-middle inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(_checklist.Status)">@Display.Label(_checklist.Status)</span>
+                    </h3>
+                    <p class="m-0 mt-1 text-xs text-muted">As of @_checklist.AsOfDate.ToString("yyyy-MM-dd") · @_checklist.Currency · @(_checklist.Status == "closed" ? "Closed period snapshot" : _checklist.CanClose ? "Ready to close" : "Blocking items remain")</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="RefreshChecklistAsync" disabled="@_loadingChecklist">
+                        @(_loadingChecklist ? "Refreshing…" : "Refresh")
+                    </button>
+                    @if (_canClosePeriod && _checklist.Status == "open")
+                    {
+                        <ConfirmAction Label="Close period" Variant="primary"
+                                       Prompt="@ChecklistClosePrompt(_checklist)"
+                                       ConfirmLabel="Close period"
+                                       Disabled="@_busy"
+                                       OnConfirm="CloseChecklistPeriodAsync" />
+                    }
+                </div>
+            </div>
+            <div class="grid gap-4 lg:grid-cols-2">
+                <div>
+                    <h4 class="m-0 mb-2 text-sm font-semibold text-ink">Checks</h4>
+                    @foreach (var group in new[] { (Blocking: true, Title: "Blocking checks"), (Blocking: false, Title: "Advisory checks") })
+                    {
+                        var checks = _checklist.Checks.Where(check => check.Blocking == group.Blocking).ToList();
+                        if (checks.Count > 0)
+                        {
+                            <p class="m-0 mt-2 mb-1 text-xs font-semibold text-muted">@group.Title (@checks.Count)</p>
+                            <div class="flex flex-col gap-2">
+                                @foreach (var check in checks)
+                                {
+                                    <article @key="check.Key" class="rounded-control border border-line bg-surface px-3 py-2">
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <p class="m-0 text-sm font-semibold text-ink">@check.Label</p>
+                                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @ChecklistStatusClass(check.Status)">@ChecklistStatusLabel(check.Status)</span>
+                                        </div>
+                                        <p class="m-0 mt-1 text-xs text-muted">Owner: @check.Owner@(check.BlockerCount > 0 ? $" · {check.BlockerCount} blocker{(check.BlockerCount == 1 ? "" : "s")}" : "")</p>
+                                        <p class="m-0 mt-1 text-xs text-ink">@check.Detail</p>
+                                    </article>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+                <div>
+                    <h4 class="m-0 mb-2 text-sm font-semibold text-ink">Control reconciliation</h4>
+                    @if (_checklist.Reconciliations.Count == 0)
+                    {
+                        <p class="m-0 text-sm text-muted">No control accounts to reconcile.</p>
+                    }
+                    else
+                    {
+                        <div class="w-full overflow-auto rounded-control border border-line bg-surface">
+                            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-9 [&_thead_th]:px-2.5 [&_thead_th]:bg-surface-2 [&_thead_th]:border-b [&_thead_th]:border-line [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-9 [&_td]:px-2.5 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
+                                <caption class="sr-only">Control account reconciliation for @_checklist.PeriodMonth</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Control</th>
+                                        <th scope="col">Account</th>
+                                        <th scope="col">Control balance</th>
+                                        <th scope="col">Subledger</th>
+                                        <th scope="col">Difference</th>
+                                        <th scope="col">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var (row, index) in _checklist.Reconciliations.Select((row, index) => (row, index)))
+                                    {
+                                        <tr @key="@($"{row.ControlKind}-{row.PartnerId}-{index}")">
+                                            <td class="font-semibold text-ink">@ControlKindLabel(row.ControlKind)</td>
+                                            <td class="font-mono text-xs">@(row.ControlAccountCode ?? "—")@(row.PartnerId is { } partner ? $" · {AccountingInputs.ShortId(partner)}" : "")</td>
+                                            <td>@Display.Money(row.ControlBalance)</td>
+                                            <td>@Display.Money(row.SubledgerBalance)</td>
+                                            <td>@Display.Money(row.Difference)</td>
+                                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @ChecklistStatusClass(row.Status)">@ChecklistStatusLabel(row.Status)</span></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </section>
+    }
+
+    @if (_canClosePeriod)
     {
         <CreatePanel Id="create-period" Label="Open a fiscal period" Description="Open the month that receives postings for this legal entity." Icon="Lucide.Calendar" Compact="true">
             <ProblemAlert Problem="@_formProblem" />
@@ -173,10 +270,17 @@
 
     private string _newPeriodMonth = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM");
 
+    private CloseChecklist? _checklist;
+    private CloseChecklist? _openChecklist;
+    private Guid? _checklistPeriodId;
+    private bool _loadingChecklist;
+    private ApiProblem? _checklistProblem;
+
     private Guid? _loadedEntityId;
     private int _loadVersion;
 
-    private bool _canJournalPost => Session.HasPermission("accounting.journal.post");
+    private bool _canClosePeriod => Session.HasPermission("accounting.period.close");
+    private bool _canReopenPeriod => Session.HasPermission("accounting.period.reopen");
 
     private IReadOnlyList<(string Status, int Count)> PeriodStatusGroups =>
         _periods
@@ -215,6 +319,11 @@
         _success = null;
         _filter = "";
         _statusFilter = null;
+        _checklist = null;
+        _openChecklist = null;
+        _checklistPeriodId = null;
+        _checklistProblem = null;
+        _loadingChecklist = false;
         await LoadAsync(entityId);
     }
 
@@ -237,6 +346,81 @@
         }
 
         _periods = periods.Value.OrderByDescending(x => x.PeriodMonth, StringComparer.Ordinal).ToList();
+
+        var open = _periods.FirstOrDefault(x => x.Status == "open");
+        if (open is not null)
+        {
+            await LoadChecklistAsync(open);
+        }
+        else
+        {
+            _checklist = null;
+            _openChecklist = null;
+            _checklistPeriodId = null;
+            _checklistProblem = null;
+        }
+    }
+
+    private async Task LoadChecklistAsync(FiscalPeriod period)
+    {
+        _loadingChecklist = true;
+        _checklistProblem = null;
+
+        try
+        {
+            var result = await Api.GetAsync<CloseChecklist>($"fiscal-periods/{period.Id}/close-checklist");
+            if (!result.Ok || result.Value is null)
+            {
+                _checklistProblem = result.Problem;
+                return;
+            }
+
+            _checklist = result.Value;
+            _checklistPeriodId = period.Id;
+
+            if (result.Value.Status == "open")
+            {
+                _openChecklist = result.Value;
+            }
+        }
+        finally
+        {
+            _loadingChecklist = false;
+        }
+    }
+
+    private async Task OpenChecklistAsync(FiscalPeriod period)
+    {
+        _actionProblem = null;
+        await LoadChecklistAsync(period);
+    }
+
+    private async Task RefreshChecklistAsync()
+    {
+        if (_checklistPeriodId is not { } periodId)
+        {
+            return;
+        }
+
+        var period = _periods.FirstOrDefault(x => x.Id == periodId);
+        if (period is not null)
+        {
+            await LoadChecklistAsync(period);
+        }
+    }
+
+    private async Task CloseChecklistPeriodAsync()
+    {
+        if (_checklist is null)
+        {
+            return;
+        }
+
+        var period = _periods.FirstOrDefault(x => x.Id == _checklist.FiscalPeriodId);
+        if (period is not null)
+        {
+            await TogglePeriodAsync(period);
+        }
     }
 
     private async Task CreatePeriodAsync()
@@ -328,12 +512,74 @@
         if (!result.Ok || result.Value is null)
         {
             _actionProblem = result.Problem;
+            if (action == "close")
+            {
+                await LoadChecklistAsync(period);
+            }
+
             return;
         }
 
         _success = $"Fiscal period {result.Value.PeriodMonth} {result.Value.Status}.";
         await LoadAsync(period.LegalEntityId);
     }
+
+    private string ClosePrompt(FiscalPeriod period)
+    {
+        var checklist = _checklist is { } current && current.FiscalPeriodId == period.Id
+            ? current
+            : _openChecklist is { } open && open.FiscalPeriodId == period.Id
+                ? open
+                : null;
+
+        return checklist is null
+            ? $"Close fiscal period {period.PeriodMonth}? The close checklist must pass; {period.PeriodMonth} accepts no new postings afterwards and the close records your user and UTC timestamp."
+            : ChecklistClosePrompt(checklist);
+    }
+
+    private static string ReopenPrompt(FiscalPeriod period) =>
+        $"Reopen fiscal period {period.PeriodMonth}? Posting into {period.PeriodMonth} is allowed again; if another period is open now it must be the next month and its close checklist must pass.";
+
+    private static string ChecklistClosePrompt(CloseChecklist checklist)
+    {
+        var blockers = checklist.Checks
+            .Where(check => check.Blocking && check.Status != "clear")
+            .Select(check => $"{check.Label} ({check.Owner})")
+            .ToList();
+        var consequence = $"After closing, {checklist.PeriodMonth} accepts no new postings and the close records your user and UTC timestamp.";
+
+        return blockers.Count == 0
+            ? $"Close fiscal period {checklist.PeriodMonth}? {consequence}"
+            : $"Close fiscal period {checklist.PeriodMonth}? Blocking checks remain: {string.Join("; ", blockers)}. The close will be rejected until they are resolved. {consequence}";
+    }
+
+    private static string ChecklistStatusLabel(string status) => status switch
+    {
+        "clear" => "Clear",
+        "reconciled" => "Reconciled",
+        "blocked" => "Blocked",
+        "attention" => "Attention",
+        "mismatch" => "Mismatch",
+        "control_account_missing" => "Account missing",
+        _ => Display.Label(status),
+    };
+
+    private static string ChecklistStatusClass(string status) => status switch
+    {
+        "clear" or "reconciled" => Display.BadgeClass("reconciled"),
+        "blocked" or "mismatch" or "control_account_missing" => Display.BadgeClass("blocked"),
+        "attention" => Display.BadgeClass("pending"),
+        _ => Display.BadgeClass(status),
+    };
+
+    private static string ControlKindLabel(string kind) => kind.Trim().ToLowerInvariant() switch
+    {
+        "ap" => "AP",
+        "ar" => "AR",
+        "inventory" => "Inventory",
+        "wip" => "WIP",
+        _ => kind.ToUpperInvariant(),
+    };
 
     private static string ShortId(Guid? id) => AccountingInputs.ShortId(id);
 }

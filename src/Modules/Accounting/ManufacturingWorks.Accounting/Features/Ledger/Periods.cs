@@ -11,7 +11,7 @@ internal sealed record FiscalPeriodCreateRequest(Guid LegalEntityId, string? Per
 
 internal static partial class FiscalPeriodsEndpoints
 {
-    private static (int Year, int Month) ParseMonth(string? value)
+    internal static (int Year, int Month) ParseMonth(string? value)
     {
         var text = (value ?? "").Trim();
 
@@ -54,4 +54,36 @@ internal static partial class FiscalPeriodsEndpoints
         period.ClosedByUserId,
         period.ClosedAt,
         period.Version);
+
+    internal static void AddPeriodClosedOutbox(
+        AccountingDbContext database,
+        FiscalPeriod period,
+        Guid actorUserId,
+        DateTimeOffset now,
+        string correlationId)
+    {
+        var eventId = Guid.NewGuid();
+
+        Outbox.Add(
+            database,
+            Outbox.Create(
+                period.TenantId,
+                eventId,
+                "PeriodClosed",
+                new
+                {
+                    eventId,
+                    tenantId = period.TenantId,
+                    legalEntityId = period.LegalEntityId,
+                    periodId = period.Id,
+                    periodMonth = AccountingFormat.PeriodMonth(period.Year, period.Month),
+                    year = period.Year,
+                    month = period.Month,
+                    closedBy = actorUserId,
+                    closedAt = period.ClosedAt ?? now,
+                    occurredAt = now,
+                },
+                now,
+                correlationId));
+    }
 }

@@ -80,3 +80,43 @@ internal sealed record PostingRuleVersionView(
     string? ControlAccountCode,
     bool Active,
     DateTimeOffset CreatedAt);
+
+internal sealed record CloseCheckItemView(
+    string Key,
+    string Label,
+    string Owner,
+    string Status,
+    bool Blocking,
+    int BlockerCount,
+    string Detail);
+
+internal sealed record ControlReconciliationRowView(
+    string ControlKind,
+    string? ControlAccountCode,
+    Guid? PartnerId,
+    MoneyView ControlBalance,
+    MoneyView SubledgerBalance,
+    MoneyView Difference,
+    string Status,
+    string? Code);
+
+internal sealed record CloseChecklistView(
+    Guid FiscalPeriodId,
+    Guid LegalEntityId,
+    string PeriodMonth,
+    string Status,
+    string Currency,
+    DateOnly AsOfDate,
+    bool CanClose,
+    int Version,
+    IReadOnlyList<CloseCheckItemView> Checks,
+    IReadOnlyList<ControlReconciliationRowView> Reconciliations);
+
+internal sealed record ControlReconciliationView(
+    Guid LegalEntityId,
+    Guid FiscalPeriodId,
+    string PeriodMonth,
+    string Currency,
+    DateOnly AsOfDate,
+    string Status,
+    IReadOnlyList<ControlReconciliationRowView> Rows);

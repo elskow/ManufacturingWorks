@@ -14,6 +14,7 @@ public static class WebhookCatalog
             "BankStatementMatched",
             "CustomerCreditNotePosted",
             "CustomerInvoicePosted",
+            "ControlMismatchDetected",
             "CustomerReceiptPosted",
             "JournalEntryPosted",
             "JournalEntryReversed",

@@ -27,6 +27,7 @@ public static class AccountingModule
         services.AddScoped<IPurchaseReturnCrediting, PurchaseReturnCrediting>();
         services.AddScoped<ICustomerReturnCrediting, CustomerReturnCrediting>();
         services.AddScoped<ITenantAccountingProvisioning, TenantAccountingProvisioning>();
+        services.AddScoped<PeriodCloseService>();
 
         return services;
     }
@@ -53,8 +54,10 @@ public static class AccountingModule
 
         group.MapGet("/fiscal-periods", FiscalPeriodsEndpoints.List);
         group.MapPost("/fiscal-periods", FiscalPeriodsEndpoints.Create);
+        group.MapGet("/fiscal-periods/{fiscalPeriodId:guid}/close-checklist", FiscalPeriodsEndpoints.CloseChecklist);
         group.MapPost("/fiscal-periods/{fiscalPeriodId:guid}/close", FiscalPeriodsEndpoints.Close);
         group.MapPost("/fiscal-periods/{fiscalPeriodId:guid}/reopen", FiscalPeriodsEndpoints.Reopen);
+        group.MapGet("/reconciliations/control-balances", ReconciliationEndpoints.Get);
 
         group.MapGet("/tax-codes", TaxCodesEndpoints.List);
         group.MapPost("/tax-codes", TaxCodesEndpoints.Create);

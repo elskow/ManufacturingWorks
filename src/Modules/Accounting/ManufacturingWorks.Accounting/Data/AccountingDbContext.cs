@@ -23,6 +23,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     public DbSet<CustomerReceiptAllocation> CustomerReceiptAllocations => Set<CustomerReceiptAllocation>();
     public DbSet<BankStatement> BankStatements => Set<BankStatement>();
     public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
+    public DbSet<ReconciliationDiscrepancy> ReconciliationDiscrepancies => Set<ReconciliationDiscrepancy>();
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
@@ -271,6 +272,18 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.Property(x => x.Reference).HasMaxLength(140);
             entity.Property(x => x.MatchedDocumentType).HasMaxLength(32);
             entity.Property(x => x.Amount).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<ReconciliationDiscrepancy>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.FiscalPeriodId });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ControlKind, x.RecordedAt });
+            entity.Property(x => x.ControlKind).HasMaxLength(32);
+            entity.Property(x => x.ControlAccountCode).HasMaxLength(32);
+            entity.Property(x => x.Code).HasMaxLength(64);
+            entity.Property(x => x.ControlBalance).HasPrecision(19, 4);
+            entity.Property(x => x.SubledgerBalance).HasPrecision(19, 4);
+            entity.Property(x => x.Difference).HasPrecision(19, 4);
         });
 
         modelBuilder.Entity<IdempotencyKey>(entity =>

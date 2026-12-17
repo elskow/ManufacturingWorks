@@ -88,8 +88,10 @@ public sealed class DemoWorkspaceSeeder(
             await RunPhaseAsync("quality-plans", SeedQualityPlansAsync);
             await RunPhaseAsync("procurement", SeedProcurementAsync);
             await RunPhaseAsync("manufacturing", SeedManufacturingAsync);
+            await RunPhaseAsync("inventory", SeedInventoryAsync);
             await RunPhaseAsync("sales", SeedSalesAsync);
             await RunPhaseAsync("accounting", SeedAccountingAsync);
+            await RunPhaseAsync("quality", SeedQualityAsync);
             await LogCompletionAsync();
         }
 
@@ -146,6 +148,13 @@ public sealed class DemoWorkspaceSeeder(
 
             await EnsureUserAsync(options.DemoEmail, options.DemoPassword);
             await EnsureUserAsync(options.ApproverEmail, options.ApproverPassword);
+
+            var memberships = await operatorTenant.GetAllAsync<Membership>("/api/v1/memberships");
+            state.DemoUserId = memberships.FirstOrDefault(x => string.Equals(x.Email, options.DemoEmail, StringComparison.OrdinalIgnoreCase))?.UserId
+                ?? memberships.FirstOrDefault()?.UserId
+                ?? Guid.Empty;
+            state.ApproverUserId = memberships.FirstOrDefault(x => string.Equals(x.Email, options.ApproverEmail, StringComparison.OrdinalIgnoreCase))?.UserId
+                ?? state.DemoUserId;
 
             await demo.SignInAsync(options.DemoEmail, options.DemoPassword, state.TenantId, "tenant");
             await approver.SignInAsync(options.ApproverEmail, options.ApproverPassword, state.TenantId, "tenant");
@@ -399,6 +408,80 @@ public sealed class DemoWorkspaceSeeder(
             foreach (var partner in DemoRecipe.Partners)
             {
                 await EnsurePartnerAsync(partner);
+            }
+
+            foreach (var conversion in DemoRecipe.UomConversions)
+            {
+                await EnsureUomConversionAsync(conversion);
+            }
+
+            foreach (var registration in DemoRecipe.TaxRegistrations)
+            {
+                await EnsureTaxRegistrationAsync(registration);
+            }
+        }
+
+        private async Task EnsureUomConversionAsync(UomConversionRecipe recipe)
+        {
+            var conversions = await demo.GetAllAsync<UomConversion>($"/api/v1/uoms/{recipe.BaseUom}/conversions");
+
+            if (conversions.Any(x => x.ItemId == RequireItem(recipe.ItemCode) && x.ToUom == recipe.AlternateUom))
+            {
+                return;
+            }
+
+            var (created, problem) = await demo.TryPostAsync<UomConversion>(
+                $"/api/v1/uoms/{recipe.BaseUom}/conversions",
+                new
+                {
+                    fromUom = recipe.BaseUom,
+                    toUom = recipe.AlternateUom,
+                    factor = recipe.Factor,
+                    itemId = RequireItem(recipe.ItemCode),
+                });
+
+            if (created is not null)
+            {
+                return;
+            }
+
+            var refreshed = await demo.GetAllAsync<UomConversion>($"/api/v1/uoms/{recipe.BaseUom}/conversions");
+
+            if (!refreshed.Any(x => x.ItemId == RequireItem(recipe.ItemCode) && x.ToUom == recipe.AlternateUom))
+            {
+                throw new DemoException("POST", $"/api/v1/uoms/{recipe.BaseUom}/conversions", problem ?? new DemoProblem(null, "The unit conversion is missing.", 500));
+            }
+        }
+
+        private async Task EnsureTaxRegistrationAsync(TaxRegistrationRecipe recipe)
+        {
+            var partnerId = RequirePartner(recipe.PartnerCode);
+            var registrations = await demo.GetAllAsync<TaxRegistration>($"/api/v1/business-partners/{partnerId}/tax-registrations");
+
+            if (registrations.Any(x => x.CountryCode == recipe.CountryCode && x.TaxType == recipe.TaxType))
+            {
+                return;
+            }
+
+            var (created, problem) = await demo.TryPostAsync<TaxRegistration>(
+                $"/api/v1/business-partners/{partnerId}/tax-registrations",
+                new
+                {
+                    countryCode = recipe.CountryCode,
+                    taxType = recipe.TaxType,
+                    number = recipe.Number,
+                });
+
+            if (created is not null)
+            {
+                return;
+            }
+
+            var refreshed = await demo.GetAllAsync<TaxRegistration>($"/api/v1/business-partners/{partnerId}/tax-registrations");
+
+            if (!refreshed.Any(x => x.CountryCode == recipe.CountryCode && x.TaxType == recipe.TaxType))
+            {
+                throw new DemoException("POST", $"/api/v1/business-partners/{partnerId}/tax-registrations", problem ?? new DemoProblem(null, "The tax registration is missing.", 500));
             }
         }
 
@@ -689,18 +772,15 @@ public sealed class DemoWorkspaceSeeder(
                         itemId,
                         legalEntityId = state.EntityOne,
                         sourceType = recipe.SourceType,
-                        samplingRule = "100%",
-                        characteristics = new[]
+                        samplingRule = recipe.SamplingRule,
+                        characteristics = recipe.Characteristics.Select(characteristic => new
                         {
-                            new
-                            {
-                                code = recipe.CharacteristicCode,
-                                uom = recipe.Uom,
-                                lowerLimit = recipe.LowerLimit,
-                                upperLimit = recipe.UpperLimit,
-                                precision = recipe.Precision,
-                            },
-                        },
+                            code = characteristic.Code,
+                            uom = characteristic.Uom,
+                            lowerLimit = characteristic.LowerLimit,
+                            upperLimit = characteristic.UpperLimit,
+                            precision = characteristic.Precision,
+                        }),
                     });
 
                 if (created is null)
@@ -732,7 +812,135 @@ public sealed class DemoWorkspaceSeeder(
                 await RunRfqPurchaseAsync(recipe);
             }
 
+            await RunOpenRfqAsync(DemoRecipe.OpenRfq);
+            await EnsurePurchaseReturnAsync();
             await EnsureSubmittedRequisitionAsync();
+        }
+
+        private async Task RunOpenRfqAsync(OpenRfqRecipe recipe)
+        {
+            var legalEntityId = recipe.Entity == 2 ? state.EntityTwo : state.EntityOne;
+            var entityKey = recipe.Entity == 2 ? "two" : "one";
+            var currency = recipe.Entity == 2 ? DemoRecipe.CurrencyTwo : DemoRecipe.CurrencyOne;
+            var today = TodayFor(legalEntityId);
+
+            var requisition = await EnsureRequisitionAsync(
+                legalEntityId,
+                entityKey,
+                recipe.RequisitionKey,
+                recipe.ItemCode,
+                recipe.Quantity,
+                recipe.QuotedUnitPrice,
+                recipe.Uom);
+
+            var approved = await ApproveRequisitionAsync(requisition);
+            var itemId = RequireItem(recipe.ItemCode);
+            var requisitionLine = approved.Lines![0];
+            var rfqs = await demo.GetAllAsync<Rfq>($"/api/v1/rfqs?legalEntityId={legalEntityId}");
+            var rfq = rfqs.FirstOrDefault(x => x.Lines?.Any(line => line.PurchaseRequisitionLineId == requisitionLine.Id) == true);
+
+            if (rfq is null)
+            {
+                var (created, problem) = await demo.TryPostAsync<Rfq>(
+                    "/api/v1/rfqs",
+                    new
+                    {
+                        legalEntityId,
+                        responseDeadline = DateTimeOffset.UtcNow.AddDays(7),
+                        invitedSupplierIds = recipe.InvitedSupplierCodes.Select(RequirePartner).ToArray(),
+                        lines = new[]
+                        {
+                            new
+                            {
+                                purchaseRequisitionLineId = requisitionLine.Id,
+                                itemId,
+                                quantity = Quantity(recipe.Quantity, recipe.Uom),
+                            },
+                        },
+                    });
+
+                rfq = created
+                    ?? (await demo.GetAllAsync<Rfq>($"/api/v1/rfqs?legalEntityId={legalEntityId}"))
+                        .FirstOrDefault(x => x.Lines?.Any(line => line.PurchaseRequisitionLineId == requisitionLine.Id) == true)
+                    ?? throw new DemoException("POST", "/api/v1/rfqs", problem ?? new DemoProblem(null, "The open RFQ is missing.", 500));
+            }
+
+            var quotedSupplierId = RequirePartner(recipe.QuotedSupplierCode);
+
+            if (rfq.Quotations?.Any(x => x.SupplierId == quotedSupplierId) == true)
+            {
+                return;
+            }
+
+            await demo.SendAsync(
+                HttpMethod.Post,
+                $"/api/v1/rfqs/{rfq.Id}/quotations",
+                new
+                {
+                    supplierId = quotedSupplierId,
+                    rfqLineId = rfq.Lines![0].Id,
+                    unitPrice = Money(recipe.QuotedUnitPrice, currency),
+                    uom = recipe.Uom,
+                    deliveryDate = Clamp(today.AddDays(10)),
+                    paymentTermsCode = DemoRecipe.PaymentTermsNet30,
+                });
+        }
+
+        private async Task EnsurePurchaseReturnAsync()
+        {
+            var recipe = DemoRecipe.PurchaseReturn;
+            var requisitions = await demo.GetAllAsync<PurchaseRequisition>($"/api/v1/purchase-requisitions?legalEntityId={state.EntityOne}");
+            var requisition = requisitions.FirstOrDefault(x => x.PeggedDemandRef == recipe.RequisitionKey);
+
+            if (requisition is null)
+            {
+                return;
+            }
+
+            var orders = await demo.GetAllAsync<PurchaseOrder>($"/api/v1/purchase-orders?legalEntityId={state.EntityOne}");
+            var order = orders.FirstOrDefault(x => x.Source?.DocumentId == requisition.Id);
+
+            if (order?.Lines is not { Count: > 0 })
+            {
+                return;
+            }
+
+            var existing = await demo.GetAllAsync<PurchaseReturn>($"/api/v1/purchase-returns?purchaseOrderId={order.Id}");
+
+            if (existing.Any(x => x.Status == "completed"))
+            {
+                return;
+            }
+
+            var balances = await demo.GetAllAsync<StockBalance>(
+                $"/api/v1/stock-balances?legalEntityId={state.EntityOne}&itemId={RequireItem(recipe.ItemCode)}");
+            var source = balances
+                .Where(x => string.Equals(x.StockStatus, "available", StringComparison.Ordinal)
+                    && ParseQuantity(x.Quantity.Value) >= recipe.Quantity)
+                .OrderByDescending(x => x.WarehouseId == state.WarehouseRaw
+                    && x.StorageLocationId == state.LocationRaw)
+                .ThenByDescending(x => ParseQuantity(x.Quantity.Value))
+                .FirstOrDefault();
+
+            if (source is null)
+            {
+                return;
+            }
+
+            await demo.SendAsync(
+                HttpMethod.Post,
+                "/api/v1/purchase-returns",
+                new
+                {
+                    purchaseOrderId = order.Id,
+                    purchaseOrderLineId = order.Lines[0].Id,
+                    quantity = Quantity(recipe.Quantity, recipe.Uom),
+                    reasonCode = recipe.ReasonCode,
+                    warehouseId = source.WarehouseId,
+                    storageLocationId = source.StorageLocationId,
+                    lotId = source.LotId,
+                },
+                $"demo:purchase-return:{order.Id}");
         }
 
         private async Task RunPurchaseAsync(PurchaseRecipe recipe)
@@ -777,6 +985,11 @@ public sealed class DemoWorkspaceSeeder(
             else
             {
                 CaptureReceiptLot(receipt, recipe.ItemCode);
+            }
+
+            if (recipe.QualityOutcome != "pass")
+            {
+                return;
             }
 
             await EnsureInspectionReleasedAsync(
@@ -1143,16 +1356,25 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            if (inspection.Status is "pending" or "in_progress"
-                && inspection.Results?.Any(x => x.CharacteristicCode == planRecipe.CharacteristicCode) != true)
+            foreach (var characteristic in planRecipe.Characteristics)
             {
+                if (inspection.Status is "passed" or "failed")
+                {
+                    break;
+                }
+
+                if (inspection.Results?.Any(x => string.Equals(x.CharacteristicCode, characteristic.Code, StringComparison.OrdinalIgnoreCase)) == true)
+                {
+                    continue;
+                }
+
                 inspection = await demo.PostAsync<Inspection>(
                     $"/api/v1/inspections/{inspection.Id}/results",
                     new
                     {
-                        characteristicCode = planRecipe.CharacteristicCode,
-                        measuredValue = planRecipe.MeasuredValue,
-                        uom = planRecipe.Uom,
+                        characteristicCode = characteristic.Code,
+                        measuredValue = characteristic.MeasuredValue,
+                        uom = characteristic.Uom,
                         passed = true,
                     },
                     ifMatch: inspection.Version);
@@ -1167,7 +1389,7 @@ public sealed class DemoWorkspaceSeeder(
 
             if (scrapQuantity > 0m)
             {
-                await EnsureScrapAsync(inspection, planRecipe, scrapQuantity, baseUom);
+                await EnsureScrapAsync(inspection, scrapQuantity, baseUom);
             }
 
             var inspectedQuantity = ParseQuantity(inspection.Quantity?.Value ?? "0");
@@ -1191,7 +1413,7 @@ public sealed class DemoWorkspaceSeeder(
                 inspection.Version);
         }
 
-        private async Task EnsureScrapAsync(Inspection inspection, QualityPlanRecipe recipe, decimal quantity, string uom)
+        private async Task EnsureScrapAsync(Inspection inspection, decimal quantity, string uom)
         {
             var nonconformances = await demo.GetAllAsync<Nonconformance>($"/api/v1/nonconformances?legalEntityId={inspection.LegalEntityId}");
             var nonconformance = nonconformances.FirstOrDefault(x => x.InspectionId == inspection.Id);
@@ -1374,6 +1596,118 @@ public sealed class DemoWorkspaceSeeder(
             }
         }
 
+        private async Task SeedInventoryAsync()
+        {
+            if (state.EntityOne == Guid.Empty)
+            {
+                return;
+            }
+
+            foreach (var recipe in DemoRecipe.StockTransfers)
+            {
+                var transfer = await demo.PostAsync<StockTransfer>(
+                    "/api/v1/stock-transfers",
+                    new
+                    {
+                        legalEntityId = state.EntityOne,
+                        itemId = RequireItem(recipe.ItemCode),
+                        lotId = (Guid?)null,
+                        quantity = Quantity(recipe.Quantity, RequireItemUom(recipe.ItemCode)),
+                        fromWarehouseId = state.WarehouseRaw,
+                        fromStorageLocationId = state.LocationRaw,
+                        toWarehouseId = state.WarehouseFinished,
+                        toStorageLocationId = state.LocationFinished,
+                    },
+                    $"demo:transfer:{recipe.Key}");
+
+                if (!recipe.Receive)
+                {
+                    continue;
+                }
+
+                await demo.SendAsync(
+                    HttpMethod.Post,
+                    $"/api/v1/stock-transfers/{transfer.Id}/receive",
+                    new { },
+                    $"demo:transfer-receive:{recipe.Key}",
+                    transfer.Version);
+            }
+
+            foreach (var recipe in DemoRecipe.StockAdjustments)
+            {
+                await demo.SendAsync(
+                    HttpMethod.Post,
+                    "/api/v1/stock-adjustments",
+                    new
+                    {
+                        legalEntityId = state.EntityOne,
+                        itemId = RequireItem(recipe.ItemCode),
+                        warehouseId = state.WarehouseRaw,
+                        storageLocationId = state.LocationRaw,
+                        stockStatus = "available",
+                        quantityDelta = Quantity(recipe.QuantityDelta, RequireItemUom(recipe.ItemCode)),
+                        reasonCode = recipe.ReasonCode,
+                        lotId = (Guid?)null,
+                        serialId = (Guid?)null,
+                    },
+                    $"demo:adjustment:{recipe.Key}");
+            }
+
+            foreach (var recipe in DemoRecipe.CycleCounts)
+            {
+                var itemId = RequireItem(recipe.ItemCode);
+                var uom = RequireItemUom(recipe.ItemCode);
+                var projected = await AvailableAtRawAsync(itemId);
+                var count = await demo.PostAsync<CycleCount>(
+                    "/api/v1/cycle-counts",
+                    new
+                    {
+                        legalEntityId = state.EntityOne,
+                        warehouseId = state.WarehouseRaw,
+                        storageLocationId = state.LocationRaw,
+                        countedAt = DateTimeOffset.UtcNow,
+                        lines = new[]
+                        {
+                            new
+                            {
+                                itemId,
+                                stockStatus = "available",
+                                countedQuantity = Quantity(projected + recipe.Difference, uom),
+                                lotId = (Guid?)null,
+                                serialId = (Guid?)null,
+                            },
+                        },
+                    },
+                    $"demo:cycle-count:{recipe.Key}");
+
+                if (!recipe.Post || count.Status == "closed")
+                {
+                    continue;
+                }
+
+                await demo.SendAsync(
+                    HttpMethod.Post,
+                    $"/api/v1/cycle-counts/{count.Id}/post",
+                    new { },
+                    $"demo:cycle-count-post:{recipe.Key}",
+                    count.Version);
+            }
+        }
+
+        private async Task<decimal> AvailableAtRawAsync(Guid itemId)
+        {
+            var balances = await demo.GetAllAsync<StockBalance>(
+                $"/api/v1/stock-balances?legalEntityId={state.EntityOne}&itemId={itemId}");
+
+            return balances
+                .Where(x => x.WarehouseId == state.WarehouseRaw
+                    && x.StorageLocationId == state.LocationRaw
+                    && x.LotId is null
+                    && x.SerialId is null
+                    && string.Equals(x.StockStatus, "available", StringComparison.Ordinal))
+                .Sum(x => ParseQuantity(x.Quantity.Value));
+        }
+
         private async Task EnsureWorkCenterAsync(WorkCenterRecipe recipe)
         {
             var workCenters = await demo.GetAllAsync<WorkCenter>($"/api/v1/work-centers?legalEntityId={state.EntityOne}");
@@ -1521,6 +1855,19 @@ public sealed class DemoWorkspaceSeeder(
 
             order = await demo.GetAsync<ProductionOrder>($"/api/v1/production-orders/{order.Id}");
 
+            if (recipe.Stage == "cancelled")
+            {
+                if (order.Status != "cancelled")
+                {
+                    await approver.PostAsync<ProductionOrder>(
+                        $"/api/v1/production-orders/{order.Id}/cancel",
+                        new { reason = "The demo request was withdrawn." },
+                        ifMatch: order.Version);
+                }
+
+                return;
+            }
+
             if (order.Status is "draft" or "planned")
             {
                 order = await approver.PostAsync<ProductionOrder>(
@@ -1529,17 +1876,22 @@ public sealed class DemoWorkspaceSeeder(
                     ifMatch: order.Version);
             }
 
+            if (recipe.Stage == "released")
+            {
+                return;
+            }
+
             await EnsureMaterialIssuedAsync(order);
             order = await demo.GetAsync<ProductionOrder>($"/api/v1/production-orders/{order.Id}");
 
             if (recipe.Stage == "in_progress")
             {
-                var operation = order.Operations?.FirstOrDefault(x =>
-                    ParseQuantity(x.CompletedQuantity.Value) + ParseQuantity(x.RejectedQuantity.Value) <= 0m);
+                var operation = order.Operations?.OrderBy(x => x.Sequence).FirstOrDefault();
 
-                if (operation is not null)
+                if (operation is not null
+                    && ParseQuantity(operation.CompletedQuantity.Value) + ParseQuantity(operation.RejectedQuantity.Value) <= 0m)
                 {
-                    var half = recipe.Quantity / 2m;
+                    var half = ParseQuantity(operation.PlannedQuantity.Value) / 2m;
 
                     await demo.SendAsync(
                         HttpMethod.Post,
@@ -1547,8 +1899,8 @@ public sealed class DemoWorkspaceSeeder(
                         new
                         {
                             operationSequence = operation.Sequence,
-                            startedQuantity = Quantity(half, order.PlannedQuantity.Uom),
-                            completedQuantity = Quantity(half, order.PlannedQuantity.Uom),
+                            startedQuantity = Quantity(half, operation.PlannedQuantity.Uom),
+                            completedQuantity = Quantity(half, operation.PlannedQuantity.Uom),
                         },
                         $"demo:operation:{order.Id}:{operation.Sequence}");
                 }
@@ -1620,7 +1972,7 @@ public sealed class DemoWorkspaceSeeder(
                     ifMatch: order.Version);
             }
 
-            if (order.Status == "completed")
+            if (recipe.Stage == "closed" && order.Status == "completed")
             {
                 await approver.SendAsync(
                     HttpMethod.Post,
@@ -1785,6 +2137,11 @@ public sealed class DemoWorkspaceSeeder(
             {
                 await RunSalesOrderAsync(recipe, recipe.CustomerCode == quotationRecipe.CustomerCode ? quotation : null);
             }
+
+            foreach (var recipe in DemoRecipe.DraftQuotations)
+            {
+                await EnsureDraftQuotationAsync(recipe);
+            }
         }
 
         private async Task ResolveAvailableLotAsync(string itemCode)
@@ -1844,6 +2201,40 @@ public sealed class DemoWorkspaceSeeder(
                 ifMatch: quotation.Version);
         }
 
+        private async Task EnsureDraftQuotationAsync(DraftQuotationRecipe recipe)
+        {
+            var legalEntityId = recipe.Entity == 2 ? state.EntityTwo : state.EntityOne;
+            var currency = recipe.Entity == 2 ? DemoRecipe.CurrencyTwo : DemoRecipe.CurrencyOne;
+            var today = TodayFor(legalEntityId);
+            var customerId = RequirePartner(recipe.CustomerCode);
+            var quotations = await demo.GetAllAsync<Quotation>($"/api/v1/quotations?legalEntityId={legalEntityId}");
+
+            if (quotations.Any(x => x.LegalEntityId == legalEntityId && x.CustomerId == customerId && x.Status == "draft"))
+            {
+                return;
+            }
+
+            await demo.PostAsync<Quotation>(
+                "/api/v1/quotations",
+                new
+                {
+                    legalEntityId,
+                    customerId,
+                    quotationDate = today,
+                    requestedDeliveryDate = Clamp(today.AddDays(recipe.RequestedOffset)),
+                    lines = new[]
+                    {
+                        new
+                        {
+                            itemId = RequireItem(recipe.ItemCode),
+                            quantity = Quantity(recipe.Quantity, RequireItemUom(recipe.ItemCode)),
+                            uom = RequireItemUom(recipe.ItemCode),
+                            unitPrice = Money(recipe.UnitPrice, currency),
+                        },
+                    },
+                });
+        }
+
         private async Task RunSalesOrderAsync(SalesRecipe recipe, Quotation? quotation)
         {
             var legalEntityId = recipe.Entity == 2 ? state.EntityTwo : state.EntityOne;
@@ -1897,11 +2288,16 @@ public sealed class DemoWorkspaceSeeder(
                     order = await ConfirmSalesOrderAsync(order);
                     await ReserveSalesOrderAsync(order);
                     break;
+                case "shipping":
+                    order = await ConfirmSalesOrderAsync(order);
+                    order = await ReserveSalesOrderAsync(order);
+                    await EnsureDeliveryAsync(order, confirm: false);
+                    break;
                 case "delivered":
                 case "invoiced":
                     order = await ConfirmSalesOrderAsync(order);
                     order = await ReserveSalesOrderAsync(order);
-                    var delivery = await EnsureDeliveryAsync(order);
+                    var delivery = await EnsureDeliveryAsync(order, confirm: true);
 
                     if (delivery is not null)
                     {
@@ -1955,7 +2351,7 @@ public sealed class DemoWorkspaceSeeder(
                 ifMatch: order.Version);
         }
 
-        private async Task<DeliveryRequest?> EnsureDeliveryAsync(SalesOrder order)
+        private async Task<DeliveryRequest?> EnsureDeliveryAsync(SalesOrder order, bool confirm)
         {
             order = await demo.GetAsync<SalesOrder>($"/api/v1/sales-orders/{order.Id}");
 
@@ -1968,7 +2364,7 @@ public sealed class DemoWorkspaceSeeder(
 
             if (deliveries.FirstOrDefault() is { } existing)
             {
-                return existing.Status == "confirmed" ? existing : await ConfirmDeliveryAsync(existing);
+                return confirm && existing.Status == "open" ? await ConfirmDeliveryAsync(existing) : existing;
             }
 
             var line = order.Lines![0];
@@ -1997,7 +2393,7 @@ public sealed class DemoWorkspaceSeeder(
                     },
                 });
 
-            return await ConfirmDeliveryAsync(delivery);
+            return confirm ? await ConfirmDeliveryAsync(delivery) : delivery;
         }
 
         private Task<DeliveryRequest> ConfirmDeliveryAsync(DeliveryRequest delivery) =>
@@ -2094,7 +2490,8 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            await EnsureSalesReturnAsync();
+            await EnsureSalesReturnsAsync();
+            await EnsureCreditNoteAsync();
 
             var recipe = DemoRecipe.BankStatement;
             var statements = await demo.GetAllAsync<BankStatement>($"/api/v1/bank-statements?legalEntityId={state.EntityOne}");
@@ -2157,66 +2554,358 @@ public sealed class DemoWorkspaceSeeder(
                 ifMatch: statement.Version);
         }
 
-        private async Task EnsureSalesReturnAsync()
+        private async Task EnsureSalesReturnsAsync()
         {
-            var order = (await demo.GetAllAsync<SalesOrder>($"/api/v1/sales-orders?legalEntityId={state.EntityOne}"))
-                .FirstOrDefault(x => x.CustomerId == RequirePartner("CUST-SINAR"));
+            var orders = await demo.GetAllAsync<SalesOrder>($"/api/v1/sales-orders?legalEntityId={state.EntityOne}");
+            var returns = (await demo.GetAllAsync<SalesReturn>($"/api/v1/sales-returns?legalEntityId={state.EntityOne}")).ToList();
 
-            if (order is null)
+            foreach (var recipe in DemoRecipe.SalesReturns)
+            {
+                var customerId = RequirePartner(recipe.CustomerCode);
+
+                foreach (var order in orders.Where(x => x.CustomerId == customerId))
+                {
+                    var deliveries = await demo.GetAllAsync<DeliveryRequest>($"/api/v1/delivery-requests?salesOrderId={order.Id}");
+                    var delivery = deliveries.FirstOrDefault(x =>
+                        x.Status == "confirmed" && !string.IsNullOrEmpty(x.InvoiceNumber));
+
+                    if (delivery?.Lines is not { Count: > 0 })
+                    {
+                        continue;
+                    }
+
+                    var salesReturn = returns.FirstOrDefault(x => x.DeliveryRequestId == delivery.Id);
+
+                    if (salesReturn is null)
+                    {
+                        var line = delivery.Lines[0];
+                        salesReturn = await demo.PostAsync<SalesReturn>(
+                            "/api/v1/sales-returns",
+                            new
+                            {
+                                salesOrderId = delivery.SalesOrderId,
+                                deliveryRequestId = delivery.Id,
+                                reason = recipe.Reason,
+                                lines = new[]
+                                {
+                                    new
+                                    {
+                                        salesOrderLineId = line.SalesOrderLineId,
+                                        itemId = line.ItemId,
+                                        quantity = Quantity(recipe.Quantity, RequireItemUom(line.ItemId)),
+                                        uom = RequireItemUom(line.ItemId),
+                                        lotId = line.LotId,
+                                        deliveryRequestLineId = line.Id,
+                                        storageLocationId = line.StorageLocationId,
+                                    },
+                                },
+                            },
+                            $"demo:sales-return:{delivery.Id}");
+                        returns.Add(salesReturn);
+                    }
+
+                    if (recipe.Authorize && salesReturn.Status != "authorized")
+                    {
+                        await demo.SendAsync(
+                            HttpMethod.Post,
+                            $"/api/v1/sales-returns/{salesReturn.Id}/authorize",
+                            new { },
+                            ifMatch: salesReturn.Version);
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        private async Task EnsureCreditNoteAsync()
+        {
+            var recipe = DemoRecipe.CreditNote;
+            var customerId = RequirePartner(recipe.CustomerCode);
+            var invoices = await demo.GetAllAsync<CustomerInvoice>(
+                $"/api/v1/customer-invoices?legalEntityId={state.EntityOne}&customerId={customerId}");
+            var invoice = invoices.FirstOrDefault(x => x.Status is "posted" or "partially_paid");
+
+            if (invoice is null)
             {
                 return;
             }
 
-            var delivery = (await demo.GetAllAsync<DeliveryRequest>($"/api/v1/delivery-requests?salesOrderId={order.Id}"))
-                .FirstOrDefault(x => x.Status == "confirmed" && !string.IsNullOrEmpty(x.InvoiceNumber));
+            var notes = await demo.GetAllAsync<CustomerCreditNote>(
+                $"/api/v1/customer-credit-notes?legalEntityId={state.EntityOne}");
 
-            if (delivery?.Lines is not { Count: > 0 })
+            if (notes.Any(x => x.CorrectsInvoiceId == invoice.Id && x.Reason == recipe.Reason))
             {
                 return;
             }
 
-            var returns = await demo.GetAllAsync<SalesReturn>($"/api/v1/sales-returns?legalEntityId={state.EntityOne}");
+            var itemId = RequireItem(recipe.ItemCode);
 
-            if (returns.Any(x => x.DeliveryRequestId == delivery.Id))
-            {
-                return;
-            }
-
-            var line = delivery.Lines[0];
-
-            var salesReturn = await demo.PostAsync<SalesReturn>(
-                "/api/v1/sales-returns",
+            await demo.SendAsync(
+                HttpMethod.Post,
+                "/api/v1/customer-credit-notes",
                 new
                 {
-                    salesOrderId = delivery.SalesOrderId,
-                    deliveryRequestId = delivery.Id,
-                    reason = DemoRecipe.CustomerReturnReason,
+                    customerId,
+                    legalEntityId = state.EntityOne,
+                    correctsInvoiceId = invoice.Id,
+                    creditDate = todayOne,
+                    currency = DemoRecipe.CurrencyOne,
+                    reason = recipe.Reason,
                     lines = new[]
                     {
                         new
                         {
-                            salesOrderLineId = line.SalesOrderLineId,
-                            itemId = line.ItemId,
-                            quantity = Quantity(DemoRecipe.ReturnQuantity, RequireItemUom(line.ItemId)),
-                            uom = RequireItemUom(line.ItemId),
-                            lotId = line.LotId,
-                            deliveryRequestLineId = line.Id,
-                            storageLocationId = line.StorageLocationId,
+                            itemId,
+                            quantity = recipe.Quantity,
+                            uom = RequireItemUom(recipe.ItemCode),
+                            unitPrice = Money(recipe.UnitPrice, DemoRecipe.CurrencyOne),
+                            taxCode = TaxCodeFor(itemId, state.EntityOne),
+                            description = recipe.Description,
                         },
                     },
                 },
-                $"demo:sales-return:{delivery.Id}");
+                $"demo:credit-note:{invoice.Id}");
+        }
 
-            if (salesReturn.Status == "authorized")
+        private async Task SeedQualityAsync()
+        {
+            if (state.EntityOne == Guid.Empty)
+            {
+                return;
+            }
+
+            foreach (var recipe in DemoRecipe.Purchases.Where(x => x.QualityOutcome is "failed_hold" or "failed_dispose"))
+            {
+                var inspection = await FindPurchaseInspectionAsync(recipe.RequisitionKey);
+
+                if (inspection is null)
+                {
+                    continue;
+                }
+
+                inspection = await EnsureFailedInspectionAsync(inspection, recipe.ItemCode);
+
+                if (recipe.QualityOutcome == "failed_dispose")
+                {
+                    await DisposeFailedInspectionAsync(inspection);
+                }
+            }
+
+            var allNonconformances = await demo.GetAllAsync<Nonconformance>(
+                $"/api/v1/nonconformances?legalEntityId={state.EntityOne}");
+            var allActions = await demo.GetAllAsync<CorrectiveAction>(
+                $"/api/v1/corrective-actions?legalEntityId={state.EntityOne}");
+
+            foreach (var recipe in DemoRecipe.CorrectiveActions)
+            {
+                var inspection = await FindPurchaseInspectionAsync(recipe.Key);
+
+                if (inspection is null)
+                {
+                    continue;
+                }
+
+                var nonconformance = allNonconformances.FirstOrDefault(x => x.InspectionId == inspection.Id);
+
+                if (nonconformance is null)
+                {
+                    continue;
+                }
+
+                var action = allActions.FirstOrDefault(x =>
+                    x.NonconformanceIds?.Contains(nonconformance.Id) == true);
+
+                if (action is null)
+                {
+                    action = await demo.PostAsync<CorrectiveAction>(
+                        "/api/v1/corrective-actions",
+                        new
+                        {
+                            legalEntityId = state.EntityOne,
+                            ownerId = state.DemoUserId != Guid.Empty ? state.DemoUserId : state.ApproverUserId,
+                            dueDate = todayOne.AddDays(14),
+                            rootCause = recipe.RootCause,
+                            actionTaken = recipe.ActionTaken,
+                            nonconformanceIds = new[] { nonconformance.Id },
+                        });
+                }
+
+                if (!recipe.Close || action.Status != "open")
+                {
+                    continue;
+                }
+
+                await demo.SendAsync(
+                    HttpMethod.Post,
+                    $"/api/v1/corrective-actions/{action.Id}/close",
+                    new { verificationNote = recipe.VerificationNote },
+                    ifMatch: action.Version);
+            }
+
+            var inspections = await demo.GetAllAsync<Inspection>(
+                $"/api/v1/inspections?legalEntityId={state.EntityOne}");
+
+            foreach (var scenario in DemoRecipe.InspectionScenarios)
+            {
+                await ResolveAvailableLotAsync(scenario.ItemCode);
+                var inspection = inspections.FirstOrDefault(x =>
+                    string.Equals(x.SourceEventId, scenario.Key, StringComparison.Ordinal));
+
+                if (inspection is null)
+                {
+                    inspection = await demo.PostAsync<Inspection>(
+                        "/api/v1/inspections",
+                        new
+                        {
+                            itemId = RequireItem(scenario.ItemCode),
+                            legalEntityId = state.EntityOne,
+                            sourceType = scenario.SourceType,
+                            sourceEventId = scenario.Key,
+                            sourceDocumentId = (Guid?)null,
+                            lotId = state.Lots.TryGetValue(scenario.ItemCode, out var lotId) ? lotId : (Guid?)null,
+                            quantity = Quantity(scenario.Quantity, scenario.Uom),
+                        });
+                }
+
+                if (scenario.CharacteristicCode is null || inspection.Status is "passed" or "failed")
+                {
+                    continue;
+                }
+
+                if (inspection.Results?.Any(x =>
+                    string.Equals(x.CharacteristicCode, scenario.CharacteristicCode, StringComparison.OrdinalIgnoreCase)) == true)
+                {
+                    continue;
+                }
+
+                var characteristic = DemoRecipe.QualityPlans
+                    .FirstOrDefault(x => x.ItemCode == scenario.ItemCode && x.SourceType == scenario.SourceType)?
+                    .Characteristics.FirstOrDefault(x =>
+                        string.Equals(x.Code, scenario.CharacteristicCode, StringComparison.OrdinalIgnoreCase));
+
+                if (characteristic is null)
+                {
+                    continue;
+                }
+
+                await demo.SendAsync(
+                    HttpMethod.Post,
+                    $"/api/v1/inspections/{inspection.Id}/results",
+                    new
+                    {
+                        characteristicCode = characteristic.Code,
+                        measuredValue = scenario.MeasuredValue,
+                        uom = characteristic.Uom,
+                        passed = true,
+                    },
+                    ifMatch: inspection.Version);
+            }
+        }
+
+        private async Task<Inspection?> FindPurchaseInspectionAsync(string requisitionKey)
+        {
+            var requisitions = await demo.GetAllAsync<PurchaseRequisition>(
+                $"/api/v1/purchase-requisitions?legalEntityId={state.EntityOne}");
+            var requisition = requisitions.FirstOrDefault(x => x.PeggedDemandRef == requisitionKey);
+
+            if (requisition is null)
+            {
+                return null;
+            }
+
+            var orders = await demo.GetAllAsync<PurchaseOrder>(
+                $"/api/v1/purchase-orders?legalEntityId={state.EntityOne}");
+            var order = orders.FirstOrDefault(x => x.Source?.DocumentId == requisition.Id);
+
+            if (order is null)
+            {
+                return null;
+            }
+
+            var receipts = await demo.GetAllAsync<GoodsReceipt>(
+                $"/api/v1/goods-receipts?purchaseOrderId={order.Id}");
+            var receipt = receipts.FirstOrDefault();
+
+            if (receipt is null)
+            {
+                return null;
+            }
+
+            var inspections = await demo.GetAllAsync<Inspection>(
+                $"/api/v1/inspections?sourceDocumentId={receipt.Id}");
+            return inspections.FirstOrDefault();
+        }
+
+        private async Task<Inspection> EnsureFailedInspectionAsync(Inspection inspection, string itemCode)
+        {
+            if (inspection.Status is "failed" or "passed")
+            {
+                return inspection;
+            }
+
+            var plan = DemoRecipe.QualityPlans.FirstOrDefault(x =>
+                x.ItemCode == itemCode && x.SourceType == "goods_receipt");
+            var characteristic = plan?.Characteristics.FirstOrDefault();
+
+            if (characteristic is null)
+            {
+                return inspection;
+            }
+
+            if (inspection.Results?.Any(x =>
+                string.Equals(x.CharacteristicCode, characteristic.Code, StringComparison.OrdinalIgnoreCase)) == true)
+            {
+                return await demo.GetAsync<Inspection>($"/api/v1/inspections/{inspection.Id}");
+            }
+
+            var measured = ParseQuantity(characteristic.UpperLimit) + 1m;
+            var formatted = measured.ToString(
+                $"F{characteristic.Precision}",
+                CultureInfo.InvariantCulture);
+
+            return await demo.PostAsync<Inspection>(
+                $"/api/v1/inspections/{inspection.Id}/results",
+                new
+                {
+                    characteristicCode = characteristic.Code,
+                    measuredValue = formatted,
+                    uom = characteristic.Uom,
+                    passed = false,
+                },
+                ifMatch: inspection.Version);
+        }
+
+        private async Task DisposeFailedInspectionAsync(Inspection inspection)
+        {
+            var nonconformances = await demo.GetAllAsync<Nonconformance>(
+                $"/api/v1/nonconformances?legalEntityId={state.EntityOne}");
+            var nonconformance = nonconformances.FirstOrDefault(x => x.InspectionId == inspection.Id);
+
+            if (nonconformance is null || nonconformance.Status != "open")
+            {
+                return;
+            }
+
+            var remaining = ParseQuantity(nonconformance.RemainingQuantity.Value);
+
+            if (remaining <= 0m)
             {
                 return;
             }
 
             await demo.SendAsync(
                 HttpMethod.Post,
-                $"/api/v1/sales-returns/{salesReturn.Id}/authorize",
-                new { },
-                ifMatch: salesReturn.Version);
+                $"/api/v1/nonconformances/{nonconformance.Id}/dispositions",
+                new
+                {
+                    decision = "scrap",
+                    quantity = Quantity(remaining, nonconformance.RemainingQuantity.Uom),
+                    appliesToStockStatus = "scrap",
+                    inspectionId = inspection.Id,
+                },
+                $"demo:qa-dispose:{nonconformance.Id}",
+                nonconformance.Version);
         }
 
         private async Task LogCompletionAsync()
@@ -2373,6 +3062,10 @@ public sealed class DemoWorkspaceSeeder(
             public Guid TenantId { get; set; }
 
             public Guid OrganizationId { get; set; }
+
+            public Guid DemoUserId { get; set; }
+
+            public Guid ApproverUserId { get; set; }
 
             public Guid EntityOne { get; set; }
 

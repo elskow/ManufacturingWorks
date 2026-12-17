@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -12,6 +11,8 @@ internal static partial class FiscalPeriodsEndpoints
     internal static async Task<IResult> Reopen(
         Guid fiscalPeriodId,
         AccountingDbContext database,
+        PeriodCloseService closeService,
+        ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -20,9 +21,10 @@ internal static partial class FiscalPeriodsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.JournalPost);
+        session.Demand(AccountingPermissions.PeriodReopen);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
+        var correlationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -39,28 +41,103 @@ internal static partial class FiscalPeriodsEndpoints
                 new Dictionary<string, string> { ["status"] = period.Status });
         }
 
-        var latest = await database.FiscalPeriods
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.LegalEntityId == period.LegalEntityId)
-            .OrderByDescending(x => x.Year)
-            .ThenByDescending(x => x.Month)
-            .FirstAsync(cancellationToken);
-
-        var immediatelyPrecedesLatest =
-            (latest.Year == period.Year && latest.Month == period.Month)
-            || (latest.Year == period.Year && latest.Month == period.Month + 1)
-            || (latest.Year == period.Year + 1 && period.Month == 12 && latest.Month == 1);
-
-        if (!immediatelyPrecedesLatest)
+        if (period.ClosedAt is null)
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED,
-                "Only the fiscal period immediately preceding the latest period can be reopened.",
-                new Dictionary<string, string>
-                {
-                    ["period"] = AccountingFormat.PeriodMonth(period.Year, period.Month),
-                    ["latest"] = AccountingFormat.PeriodMonth(latest.Year, latest.Month),
-                });
+                "The fiscal period has not been closed yet; open it as the next period instead.",
+                new Dictionary<string, string> { ["periodMonth"] = AccountingFormat.PeriodMonth(period.Year, period.Month) });
+        }
+
+        var openPeriodId = await database.FiscalPeriods
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == period.LegalEntityId
+                && x.Id != period.Id
+                && x.Status == "open")
+            .OrderBy(x => x.Year)
+            .ThenBy(x => x.Month)
+            .Select(x => (Guid?)x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        var openPeriod = openPeriodId is { } openId
+            ? await LockPeriodAsync(database, tenantId, openId, cancellationToken)
+            : null;
+
+        FiscalPeriod? closedOpenPeriod = null;
+
+        if (openPeriod is not null)
+        {
+            if (!PeriodCloseService.IsImmediatelyPreceding(period, openPeriod))
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED,
+                    "Only the fiscal period immediately preceding the open period can be reopened.",
+                    new Dictionary<string, string>
+                    {
+                        ["period"] = AccountingFormat.PeriodMonth(period.Year, period.Month),
+                        ["latest"] = AccountingFormat.PeriodMonth(openPeriod.Year, openPeriod.Month),
+                    });
+            }
+
+            var entity = await legalEntities.GetForTenant(tenantId, period.LegalEntityId, cancellationToken);
+            var report = await closeService.ReconcileAsync(tenantId, entity, openPeriod, cancellationToken);
+            var evaluation = closeService.BuildChecklist(openPeriod, report);
+
+            await closeService.RecordControlDiscrepanciesAsync(
+                openPeriod,
+                evaluation,
+                session.UserId,
+                correlationId,
+                now,
+                cancellationToken);
+
+            if (!evaluation.View.CanClose)
+            {
+                await database.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_PERIOD_NOT_CLOSABLE,
+                    "The currently open period must pass its close checklist before the preceding period can be reopened.",
+                    PeriodCloseService.CloseRejectionFields(evaluation));
+            }
+
+            closedOpenPeriod = openPeriod with
+            {
+                Status = "closed",
+                ClosedAt = now,
+                ClosedByUserId = session.UserId,
+                Version = openPeriod.Version + 1,
+            };
+
+            database.Entry(openPeriod).CurrentValues.SetValues(closedOpenPeriod);
+            AddPeriodClosedOutbox(database, closedOpenPeriod, session.UserId, now, correlationId);
+        }
+        else
+        {
+            var latestClosed = await database.FiscalPeriods
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId
+                    && x.LegalEntityId == period.LegalEntityId
+                    && x.Status == "closed"
+                    && x.ClosedAt != null)
+                .OrderByDescending(x => x.Year)
+                .ThenByDescending(x => x.Month)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (latestClosed is null || latestClosed.Id != period.Id)
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED,
+                    "Only the latest closed fiscal period can be reopened.",
+                    new Dictionary<string, string>
+                    {
+                        ["period"] = AccountingFormat.PeriodMonth(period.Year, period.Month),
+                        ["latest"] = latestClosed is null
+                            ? ""
+                            : AccountingFormat.PeriodMonth(latestClosed.Year, latestClosed.Month),
+                    });
+            }
         }
 
         var previousClosedAt = period.ClosedAt;
@@ -87,7 +164,7 @@ internal static partial class FiscalPeriodsEndpoints
                     eventId,
                     tenantId,
                     legalEntityId = period.LegalEntityId,
-                    fiscalPeriodId = period.Id,
+                    periodId = period.Id,
                     periodMonth = AccountingFormat.PeriodMonth(period.Year, period.Month),
                     year = period.Year,
                     month = period.Month,
@@ -96,7 +173,7 @@ internal static partial class FiscalPeriodsEndpoints
                     occurredAt = now,
                 },
                 now,
-                AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                correlationId));
 
         try
         {
@@ -106,6 +183,19 @@ internal static partial class FiscalPeriodsEndpoints
         catch (DbUpdateConcurrencyException)
         {
             throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The fiscal period changed while the request was processed.");
+        }
+
+        if (closedOpenPeriod is not null)
+        {
+            await auditTrail.Append(
+                new AuditEntry(
+                    "accounting.period.close",
+                    "FiscalPeriod",
+                    closedOpenPeriod.Id,
+                    closedOpenPeriod.LegalEntityId,
+                    new { status = "open" },
+                    new { status = "closed", closedAt = now, closedBy = session.UserId }),
+                cancellationToken);
         }
 
         await auditTrail.Append(
@@ -121,5 +211,4 @@ internal static partial class FiscalPeriodsEndpoints
         httpContext.SetVersionHeader(reopened.Version);
         return Results.Ok(View(reopened));
     }
-
 }

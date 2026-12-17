@@ -163,7 +163,7 @@ internal static partial class JournalEntriesEndpoints
             EventType = "journal_reversal",
             Description = reason,
             Reason = reason,
-            Status = JournalStatuses.Reversal,
+            Status = JournalStatuses.Posted,
             ReversalOfEntryId = original.Id,
             PostingRuleVersion = original.PostingRuleVersion,
             Currency = original.Currency,
@@ -190,13 +190,6 @@ internal static partial class JournalEntriesEndpoints
             Dimensions = line.Dimensions,
         }).ToList();
 
-        var reversed = original with
-        {
-            Status = JournalStatuses.Reversed,
-            Version = original.Version + 1,
-        };
-
-        database.Entry(original).CurrentValues.SetValues(reversed);
         database.JournalEntries.Add(reversal);
         database.JournalLines.AddRange(reversalLines);
 

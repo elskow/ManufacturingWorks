@@ -31,7 +31,7 @@ internal static partial class AccountsEndpoints
 
         var query = database.Accounts
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.LegalEntityId == entity);
+            .Where(x => x.TenantId == tenantId);
 
         if (cursor is { } after)
         {

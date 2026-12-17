@@ -100,12 +100,10 @@ internal static partial class ProductionOrderLifecycle
 
         foreach (var report in productionReports)
         {
-            var labor = (report.LaborMinutes ?? 0m) / 60m * (report.LaborRatePerHour ?? 0m);
-            var machine = (report.MachineMinutes ?? 0m) / 60m * (report.MachineRatePerHour ?? 0m);
-
-            laborValue += labor;
-            machineValue += machine;
-            overheadValue += (report.OverheadPercentage ?? 0m) / 100m * (labor + machine);
+            var cost = ProductionCosts.Of(report);
+            laborValue += cost.Labor;
+            machineValue += cost.Machine;
+            overheadValue += cost.Overhead;
         }
 
         laborValue = Amounts.RoundMoney(laborValue);
@@ -197,30 +195,26 @@ internal static partial class ProductionOrderLifecycle
                 now,
                 correlationId));
 
-        if (absorptionValue > 0m || varianceValue != 0m)
+        var absorbingReports = productionReports
+            .Where(report => Amounts.RoundMoney(ProductionCosts.Of(report).Total) > 0m)
+            .ToList();
+
+        if (absorbingReports.Count > 0 || varianceValue != 0m)
         {
             var entity = await legalEntities.Get(order.LegalEntityId, cancellationToken);
             var businessDate = Format.BusinessDate(entity.TimeZone, now);
 
-            if (absorptionValue > 0m)
+            foreach (var report in absorbingReports)
             {
                 try
                 {
-                    await accounting.Post(
-                        new PostingRequest(
-                            $"manufacturing:wip-absorption:{order.Id}:{updated.Version}",
-                            tenantId,
-                            session.UserId,
-                            order.LegalEntityId,
-                            new DocumentReference("Manufacturing", "production_order", order.Id)
-                            {
-                                DocumentNumber = order.OrderNumber,
-                                Version = updated.Version,
-                            },
-                            "manufacturing.wip_absorption",
-                            businessDate,
-                            order.Currency,
-                            new[] { new PostingAmount("productionOrderId", absorptionValue) }),
+                    await ProductionCosts.PostWipAbsorptionAsync(
+                        accounting,
+                        order,
+                        report,
+                        session.UserId,
+                        correlationId,
+                        Format.BusinessDate(entity.TimeZone, report.ReportedAt),
                         cancellationToken);
                 }
                 catch (Rejection rejection)
@@ -237,7 +231,7 @@ internal static partial class ProductionOrderLifecycle
                 {
                     await accounting.Post(
                         new PostingRequest(
-                            $"manufacturing:wip-close:{order.Id}:{updated.Version}",
+                            $"manufacturing:ProductionOrder:{order.Id}:{updated.Version}",
                             tenantId,
                             session.UserId,
                             order.LegalEntityId,

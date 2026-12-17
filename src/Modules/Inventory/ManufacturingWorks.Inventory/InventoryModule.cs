@@ -29,6 +29,7 @@ public static class InventoryModule
         services.AddScoped<IStockMovementPostings>(provider => provider.GetRequiredService<StockMovementPostings>());
         services.AddScoped<StockStatusApplier>();
         services.AddScoped<IStockStatusApplier>(provider => provider.GetRequiredService<StockStatusApplier>());
+        services.AddScoped<IInventoryControlFactsReader, InventoryControlFactsReader>();
         services.AddScoped<QualitySourceEventReader>();
         services.AddScoped<IQualitySourceEventReader>(provider => provider.GetRequiredService<QualitySourceEventReader>());
         services.AddScoped<TrackingDirectory>();

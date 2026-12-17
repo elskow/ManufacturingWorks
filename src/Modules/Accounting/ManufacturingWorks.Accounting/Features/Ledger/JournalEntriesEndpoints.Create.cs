@@ -83,7 +83,7 @@ internal static partial class JournalEntriesEndpoints
 
         var accounts = await database.Accounts
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.LegalEntityId == body.LegalEntityId)
+            .Where(x => x.TenantId == tenantId)
             .ToDictionaryAsync(x => x.Code, cancellationToken);
 
         var entryId = Guid.NewGuid();
@@ -109,7 +109,7 @@ internal static partial class JournalEntriesEndpoints
             {
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
-                    "No account matches the line account code for the legal entity.",
+                    "No account matches the line account code in the tenant chart of accounts.",
                     new Dictionary<string, string> { [$"lines[{index}].accountCode"] = "A configured account code." });
             }
 
@@ -119,6 +119,14 @@ internal static partial class JournalEntriesEndpoints
                     RejectionCodes.ACCOUNTING_ACCOUNT_INACTIVE,
                     $"Account {accountCode} is inactive.",
                     new Dictionary<string, string> { [$"lines[{index}].accountCode"] = "Active." });
+            }
+
+            if (ManualJournalAccounts.IsRestricted(account))
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_MANUAL_JOURNAL_ACCOUNT_RESTRICTED,
+                    $"Manual journals cannot post to control account {accountCode}.",
+                    new Dictionary<string, string> { [$"lines[{index}].accountCode"] = "A non-control account." });
             }
 
             var debit = line.Debit is null

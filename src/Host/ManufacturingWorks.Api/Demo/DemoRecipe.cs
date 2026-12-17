@@ -37,15 +37,31 @@ internal sealed record PartnerRecipe(
     string ContactPhone,
     string ContactRole);
 
-internal sealed record QualityPlanRecipe(
-    string ItemCode,
-    string SourceType,
-    string CharacteristicCode,
+internal sealed record QualityCharacteristicRecipe(
+    string Code,
     string Uom,
     string LowerLimit,
     string UpperLimit,
     int Precision,
     string MeasuredValue);
+
+internal sealed record QualityPlanRecipe(
+    string ItemCode,
+    string SourceType,
+    string SamplingRule,
+    List<QualityCharacteristicRecipe> Characteristics);
+
+internal sealed record UomConversionRecipe(
+    string ItemCode,
+    string BaseUom,
+    string AlternateUom,
+    string Factor);
+
+internal sealed record TaxRegistrationRecipe(
+    string PartnerCode,
+    string CountryCode,
+    string TaxType,
+    string Number);
 
 internal sealed record PurchaseRecipe(
     string RequisitionKey,
@@ -59,7 +75,25 @@ internal sealed record PurchaseRecipe(
     bool Pay,
     bool Close,
     string? LotPrefix,
-    decimal ScrapQuantity = 0m);
+    decimal ScrapQuantity = 0m,
+    string QualityOutcome = "pass");
+
+internal sealed record PurchaseReturnRecipe(
+    string RequisitionKey,
+    string ItemCode,
+    decimal Quantity,
+    string Uom,
+    string ReasonCode);
+
+internal sealed record OpenRfqRecipe(
+    string RequisitionKey,
+    string ItemCode,
+    decimal Quantity,
+    string Uom,
+    int Entity,
+    List<string> InvitedSupplierCodes,
+    string QuotedSupplierCode,
+    decimal QuotedUnitPrice);
 
 internal sealed record RfqPurchaseRecipe(
     string RequisitionKey,
@@ -110,6 +144,62 @@ internal sealed record SalesRecipe(
     string Stage,
     int Entity);
 
+internal sealed record DraftQuotationRecipe(
+    string CustomerCode,
+    string ItemCode,
+    decimal Quantity,
+    decimal UnitPrice,
+    int RequestedOffset,
+    int Entity);
+
+internal sealed record SalesReturnRecipe(
+    string CustomerCode,
+    decimal Quantity,
+    bool Authorize,
+    string Reason);
+
+internal sealed record CustomerCreditNoteRecipe(
+    string CustomerCode,
+    string ItemCode,
+    decimal Quantity,
+    decimal UnitPrice,
+    string Reason,
+    string Description);
+
+internal sealed record InspectionScenarioRecipe(
+    string Key,
+    string ItemCode,
+    string SourceType,
+    decimal Quantity,
+    string Uom,
+    string? CharacteristicCode,
+    string? MeasuredValue);
+
+internal sealed record CorrectiveActionRecipe(
+    string Key,
+    string RootCause,
+    string ActionTaken,
+    string VerificationNote,
+    bool Close);
+
+internal sealed record StockTransferRecipe(
+    string Key,
+    string ItemCode,
+    decimal Quantity,
+    bool Receive);
+
+internal sealed record StockAdjustmentRecipe(
+    string Key,
+    string ItemCode,
+    decimal QuantityDelta,
+    string ReasonCode);
+
+internal sealed record CycleCountRecipe(
+    string Key,
+    string ItemCode,
+    decimal Difference,
+    bool Post);
+
 internal sealed record BankStatementRecipe(
     decimal OpeningBalance,
     List<BankStatementLineRecipe> Lines);
@@ -126,7 +216,28 @@ internal static class DemoRecipe
 
     internal const string PaymentTermsNet30 = "NET30";
 
-    internal static IReadOnlyList<string> Uoms { get; } = ["KG", "PCS", "ROLL"];
+    internal static IReadOnlyList<string> Uoms { get; } = ["KG", "PCS", "ROLL", "TON"];
+
+    internal static IReadOnlyList<UomConversionRecipe> UomConversions { get; } =
+    [
+        new("RM-ALG-1200", "KG", "TON", "0.001"),
+        new("RM-STL-0800", "KG", "TON", "0.001"),
+        new("RM-PNT-GRY", "KG", "TON", "0.001"),
+    ];
+
+    internal static IReadOnlyList<TaxRegistrationRecipe> TaxRegistrations { get; } =
+    [
+        new("CUST-ARCH", "ID", "VAT", "012345678901001"),
+        new("CUST-MEKT", "ID", "VAT", "012345678901002"),
+        new("CUST-PRIMA", "ID", "VAT", "012345678901003"),
+        new("CUST-SINAR", "ID", "VAT", "012345678901004"),
+        new("SUP-ALUM", "ID", "VAT", "012345678901005"),
+        new("SUP-STEEL", "ID", "VAT", "012345678901006"),
+        new("SUP-PACK", "ID", "VAT", "012345678901007"),
+        new("SUP-COAT", "ID", "VAT", "012345678901008"),
+        new("CUST-SG01", "SG", "VAT", "M90012345X"),
+        new("SUP-SG01", "SG", "VAT", "M90012346Y"),
+    ];
 
     internal static IReadOnlyList<(string Code, string Name)> Categories { get; } =
     [
@@ -230,10 +341,19 @@ internal static class DemoRecipe
 
     internal static IReadOnlyList<QualityPlanRecipe> QualityPlans { get; } =
     [
-        new("RM-ALG-1200", "goods_receipt", "THICKNESS", "mm", "1.1", "1.3", 2, "1.2"),
-        new("RM-STL-0800", "goods_receipt", "WIDTH", "mm", "0.7", "0.9", 2, "0.8"),
-        new("RM-PNT-GRY", "goods_receipt", "COLOR", "gloss", "0", "5", 0, "4"),
-        new("FG-BRK-200", "production_output", "LENGTH", "mm", "199", "201", 0, "200"),
+        new("RM-ALG-1200", "goods_receipt", "100%",
+            [new("THICKNESS", "mm", "1.1", "1.3", 2, "1.2")]),
+        new("RM-STL-0800", "goods_receipt", "100%",
+            [new("WIDTH", "mm", "0.7", "0.9", 2, "0.8")]),
+        new("RM-PNT-GRY", "goods_receipt", "100%",
+            [new("COLOR", "gloss", "0", "5", 0, "4")]),
+        new("FG-BRK-200", "production_output", "100%",
+            [new("LENGTH", "mm", "199", "201", 0, "200")]),
+        new("FG-ENC-6040", "production_output", "100%",
+            [
+                new("LENGTH", "mm", "599", "601", 0, "600"),
+                new("WIDTH", "mm", "399", "401", 0, "400"),
+            ]),
     ];
 
     internal static IReadOnlyList<PurchaseRecipe> Purchases { get; } =
@@ -243,7 +363,17 @@ internal static class DemoRecipe
         new("demo-pr-coat", "SUP-COAT", "RM-PNT-GRY", 50m, 65_000m, "KG", 50m, true, false, true, "PNT", 2m),
         new("demo-pr-pack-run", "SUP-PACK", "PK-BOX-4030", 1_000m, 3_500m, "PCS", 400m, false, false, false, null),
         new("demo-pr-qa-extra", "SUP-ALUM", "RM-ALG-1200", 100m, 46_000m, "KG", null, false, false, false, null),
+        new("demo-pr-film", "SUP-PACK", "PK-FILM-500", 120m, 42_000m, "ROLL", 120m, false, false, false, null),
+        new("demo-pr-qa-hold", "SUP-COAT", "RM-PNT-GRY", 5m, 65_000m, "KG", 5m, false, false, false, "QAH", 0m, "failed_hold"),
+        new("demo-pr-qa-dispose", "SUP-STEEL", "RM-STL-0800", 5m, 28_000m, "KG", 5m, false, false, false, "QAD", 0m, "failed_dispose"),
+        new("demo-pr-stl-restock", "SUP-STEEL", "RM-STL-0800", 100m, 28_500m, "KG", 100m, false, false, false, "RST"),
     ];
+
+    internal static PurchaseReturnRecipe PurchaseReturn { get; } =
+        new("demo-pr-pack-run", "PK-BOX-4030", 10m, "PCS", "DAMAGED");
+
+    internal static OpenRfqRecipe OpenRfq { get; } =
+        new("demo-pr-open-rfq", "PK-BOX-4030", 600m, "PCS", 1, ["SUP-PACK", "SUP-COAT"], "SUP-PACK", 3_350m);
 
     internal static IReadOnlyList<RfqPurchaseRecipe> RfqPurchases { get; } =
     [
@@ -290,6 +420,9 @@ internal static class DemoRecipe
         new("DEF-ENC", 30m, -6, -2, "closed"),
         new("DEF-BRK", 80m, -2, 2, "in_progress"),
         new("DEF-BRK", 50m, 3, 8, "draft"),
+        new("DEF-BRK", 25m, -1, 4, "released"),
+        new("DEF-ENC", 10m, -4, 0, "completed"),
+        new("DEF-ENC", 12m, 2, 6, "cancelled"),
     ];
 
     internal static IReadOnlyList<SalesRecipe> Sales { get; } =
@@ -301,7 +434,62 @@ internal static class DemoRecipe
         new("CUST-SINAR", "FG-BRK-200", 20m, 180_000m, -3, "delivered", 1),
         new("CUST-PRIMA", "FG-ENC-6040", 10m, 1_350_000m, -2, "invoiced", 1),
         new("CUST-MEKT", "FG-ENC-6040", 5m, 1_300_000m, 5, "cancelled", 1),
+        new("CUST-ARCH", "FG-BRK-200", 15m, 185_000m, 9, "shipping", 1),
         new("CUST-SG01", "FG-BRK-200", 5m, 280m, 14, "draft", 2),
+    ];
+
+    internal static IReadOnlyList<DraftQuotationRecipe> DraftQuotations { get; } =
+    [
+        new("CUST-SINAR", "FG-ENC-6040", 8m, 1_380_000m, 21, 1),
+        new("CUST-SG01", "FG-BRK-200", 4m, 295m, 14, 2),
+    ];
+
+    internal static IReadOnlyList<SalesReturnRecipe> SalesReturns { get; } =
+    [
+        new("CUST-SINAR", 2m, true, "Damaged in transit"),
+        new("CUST-PRIMA", 1m, false, "Finish shade differs from the approved sample"),
+    ];
+
+    internal static CustomerCreditNoteRecipe CreditNote { get; } =
+        new("CUST-PRIMA", "FG-ENC-6040", 1m, 1_350_000m, "Goodwill credit for finish variance", "Goodwill credit for enclosure finish");
+
+    internal static IReadOnlyList<InspectionScenarioRecipe> InspectionScenarios { get; } =
+    [
+        new("demo-inspection-pending", "FG-ENC-6040", "production_output", 2m, "PCS", null, null),
+        new("demo-inspection-progress", "FG-ENC-6040", "production_output", 1m, "PCS", "LENGTH", "600"),
+    ];
+
+    internal static IReadOnlyList<CorrectiveActionRecipe> CorrectiveActions { get; } =
+    [
+        new(
+            "demo-pr-qa-hold",
+            "Supplier coating batch drifted outside the gloss tolerance.",
+            "Added incoming gloss spot checks and notified the supplier.",
+            "",
+            false),
+        new(
+            "demo-pr-qa-dispose",
+            "Incoming stainless steel width exceeded the tolerance.",
+            "Quarantined the coil, moved it to scrap, and tightened receiving checks.",
+            "Verified the next incoming coil within width tolerance.",
+            true),
+    ];
+
+    internal static IReadOnlyList<StockTransferRecipe> StockTransfers { get; } =
+    [
+        new("demo-transfer-film-completed", "PK-FILM-500", 10m, true),
+        new("demo-transfer-film-in-transit", "PK-FILM-500", 5m, false),
+    ];
+
+    internal static IReadOnlyList<StockAdjustmentRecipe> StockAdjustments { get; } =
+    [
+        new("demo-adjustment-boxes-found", "PK-BOX-4030", 5m, "found"),
+    ];
+
+    internal static IReadOnlyList<CycleCountRecipe> CycleCounts { get; } =
+    [
+        new("demo-count-boxes-posted", "PK-BOX-4030", 1m, true),
+        new("demo-count-boxes-open", "PK-BOX-4030", 0m, false),
     ];
 
     internal static decimal PartialCustomerReceipt => 6_000_000m;
@@ -313,10 +501,6 @@ internal static class DemoRecipe
             new(6_000_000m, "in", "PRIMA settlement"),
             new(24_975_000m, "out", "ALUM settlement"),
         ]);
-
-    internal const string CustomerReturnReason = "Damaged in transit";
-
-    internal static decimal ReturnQuantity => 2m;
 
     internal static string LotCode(string prefix, int year) =>
         string.Create(CultureInfo.InvariantCulture, $"{prefix}-{year}-001");

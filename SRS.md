@@ -517,7 +517,7 @@ Manufacturing must not update the Inventory balance directly.
 
 Manufacturing calculates or supplies production-cost facts, such as consumed material, labor, machine/work-center time, overhead allocation, output, scrap, and variance.
 
-The MVP cost model is actual cost (DEC-20). Work-in-progress value equals material issued, valued at the inventory valuation of DEC-09, plus labor and machine time at the work-center rates recorded on production reports, plus an overhead percentage applied to labor and machine cost. Output is valued at the accumulated actual WIP of the order. WIP remaining at order close posts to the variance account configured for the legal entity. Standard cost, cost roll-up, and multi-level variance analysis are later-release capabilities.
+The MVP cost model is actual cost (DEC-20). Work-in-progress value equals material issued, valued at the inventory valuation of DEC-09, plus labor and machine time at the work-center rates recorded on production reports, plus an overhead percentage applied to labor and machine cost. Each production report posts its labor, machine, and overhead conversion cost to WIP under the posted `manufacturing.wip_absorption` event. Output is valued at the accumulated actual WIP of the order. WIP remaining at order close posts to the variance account configured for the legal entity. Standard cost, cost roll-up, and multi-level variance analysis are later-release capabilities.
 
 ---
 
@@ -4110,14 +4110,14 @@ This clause defines the requirements for process formulas, discrete bills of mat
 1. The accountant selects the completed order and requests close.
 2. The system reads material value from Inventory valuation and labor and machine cost from the stored production-report rates.
 3. The system applies the overhead percentage to labor and machine cost and computes the WIP value of the order.
-4. The system sends `PostOperationalEvent` to Accounting for the residual WIP with the order version as idempotency key.
-5. Accounting posts the variance entry and returns the posting reference.
+4. The system ensures each production report's conversion cost is posted to WIP under `manufacturing.wip_absorption` with idempotency key `manufacturing:wip-absorption:<reportId>`, then sends the residual WIP variance to Accounting with idempotency key `manufacturing:ProductionOrder:<orderId>:<version>`.
+5. Accounting posts any missing report absorption and the variance entry and returns the posting reference.
 6. The system sets the status to `Closed`, stores the posting reference, and publishes `ProductionOrderClosed`.
 **Alternate flows.**
 - 4a. Accounting rejects the posting with `ACCOUNTING_PERIOD_CLOSED`: the order stays `Completed`, no posting reference is stored, and the close fails with `ACCOUNTING_PERIOD_CLOSED`.
-- 5a. The close request is retried for the same order version: Accounting returns the original entry and 0 additional entries are created.
+- 5a. The close request is retried for the same order version: each absorption key and the variance key return their original entry and 0 additional entries are created.
 **Postconditions.**
-- The order is `Closed`, the residual WIP is posted to the variance account configured for the legal entity, and one event is published.
+- The order is `Closed`, every report conversion cost is absorbed to WIP once, the residual WIP is posted to the variance account configured for the legal entity, and one event is published.
 **Requirements.** REQ-MFD-017, REQ-MFD-018
 
 #### UC-MFD-12 — Create a rework order
@@ -4374,6 +4374,7 @@ This clause defines the requirements for process formulas, discrete bills of mat
 - An order with material 1,000.0000 USD, labor 200.0000 USD, machine 300.0000 USD, and overhead 10.0000 % reports WIP of 1,550.0000 USD.
 - An order with labor 0.0000 USD and machine 0.0000 USD reports overhead of 0.0000 USD and WIP equal to its material value of 1,000.0000 USD.
 - A report of 4.0000 labor hours at 50.00000000 USD per hour stores labor cost 200.0000 USD.
+- A production report with nonzero labor, machine, or overhead posts its conversion cost to WIP under `manufacturing.wip_absorption` once with idempotency key `manufacturing:wip-absorption:<reportId>`.
 **Source.** §8.7; DEC-20
 
 #### REQ-MFD-019 — Rework is a child order with a new output lot
@@ -5412,8 +5413,9 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 **Alternate flows.**
 - 2a. A line carries a currency other than the legal-entity base currency: the journal is rejected with `ACCOUNTING_CURRENCY_UNSUPPORTED`.
 - 2b. Debit total differs from credit total: the journal is rejected with `ACCOUNTING_UNBALANCED` and stays `Draft`.
+- 2c. A line targets a receivable, payable, inventory, WIP, GR/IR, or production-variance control account: the journal is rejected with `ACCOUNTING_MANUAL_JOURNAL_ACCOUNT_RESTRICTED` and stays `Draft`; those accounts post only from their source documents.
+- 2d. The reason is empty: the journal is rejected with `ACCOUNTING_REASON_REQUIRED`.
 - 4a. The creator attempts the post under segregation: the post is rejected with `WORKFLOW_SELF_APPROVAL_FORBIDDEN` and the journal stays `Draft`.
-- 2c. The reason is empty: the journal is rejected with `ACCOUNTING_REASON_REQUIRED`.
 **Postconditions.**
 - The entry is posted and immutable, the series number is consumed, and the entry appears in the ledger for its period.
 **Requirements.** REQ-ACC-001, REQ-ACC-003, REQ-ACC-007, REQ-ACC-024
@@ -5570,19 +5572,24 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 - The user holds `accounting.period.close` for the legal entity.
 - The period to close is the single open period of the legal entity.
 **Main flow.**
-1. The controller opens the period close checklist for the legal entity and month.
-2. The system reports unposted posting requests, draft journals, and control-account differences for the period.
-3. The controller resolves each blocking item.
-4. The system runs inventory valuation and WIP reconciliation and the AP and AR subledger reconciliation.
+1. The controller opens the period close checklist for the legal entity and month; the checklist reports each check with its owner, status, blocker count, detail, and the AP, AR, inventory, and WIP control reconciliation rows without writing any table.
+2. The system reports unposted posting requests, draft journals, open bank statements, and control-account differences for the period.
+3. The controller resolves each blocking item; open bank statements are shown as an advisory check for Finance.
+4. The system runs inventory valuation and WIP reconciliation and the AP and AR subledger reconciliation, storing one discrepancy line per mismatched partner or control role and publishing `ControlMismatchDetected`.
 5. The controller confirms the close; the system stores the closing actor and UTC timestamp and writes `PeriodClosed`.
-6. The controller reopens the immediately preceding period when a correction is required.
+6. Opening the next period through `POST /fiscal-periods` closes the currently open period in the same transaction after evaluating its close checklist.
+7. The controller reopens the immediately preceding period when a correction is required; when another period is open, that period must be the immediately next month, its close checklist must pass, and it is closed in the same transaction.
 **Alternate flows.**
 - 2a. Unposted posting requests or draft journals exist: the close is rejected with `ACCOUNTING_PERIOD_NOT_CLOSABLE` and the period stays `open`.
-- 4a. A valuation or WIP difference exceeds 0.0100: the system writes 1 discrepancy line with `ACCOUNTING_CONTROL_MISMATCH` and reports both balances.
-- 6a. The reopening target is not the immediately preceding period: the request is rejected with `ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED`.
-- 6b. The user lacks `accounting.period.reopen`: the request is rejected with `ACCOUNTING_PERMISSION_DENIED` and no audit record is written.
+- 4a. An AP, AR, inventory, or WIP control difference exceeds 0.0100: the system writes 1 discrepancy line per mismatched partner or control role with `ACCOUNTING_CONTROL_MISMATCH`, reports both balances, and blocks the close.
+- 4b. A control role has no active configured control account: the checklist row carries `ACCOUNTING_CONTROL_ACCOUNT_MISSING` and blocks the close.
+- 6a. The currently open period fails its close checklist when the next period is opened: the open period stays `open`, the requested period is not opened, the discrepancies are stored, and the call is rejected with `ACCOUNTING_PERIOD_NOT_CLOSABLE`.
+- 7a. The reopening target is not the immediately preceding period: the request is rejected with `ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED`.
+- 7b. The user lacks `accounting.period.reopen`: the request is rejected with `PLATFORM_PERMISSION_DENIED` and no audit record is written.
+- 7c. The currently open period fails its close checklist when reopening its predecessor: the open period stays `open`, the predecessor stays `closed`, and the call is rejected with `ACCOUNTING_PERIOD_NOT_CLOSABLE`.
 **Postconditions.**
 - The period is `closed` with a signed close record, or `open` again with 1 reopening audit record and `PeriodReopened` in the outbox.
+- Opening a period while another period is open leaves exactly 1 period `open` and runs the same close checklist atomically for the previously open period.
 **Requirements.** REQ-ACC-018, REQ-ACC-019, REQ-ACC-020, REQ-ACC-021, REQ-ACC-023, REQ-ACC-026
 
 #### UC-ACC-13 — Produce a trial balance and financial statements
@@ -5637,7 +5644,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 **Verification.** Test
 **Acceptance.**
 - With period 2026-07 open, a posting dated 2026-06-30 is rejected with `ACCOUNTING_PERIOD_CLOSED` and no entry is written.
-- Opening period 2026-08 closes 2026-07 in the same transaction, leaving exactly 1 period with status `open`.
+- Opening period 2026-08 when 2026-07 is open and its close checklist passes closes 2026-07 in the same transaction, leaving exactly 1 period with status `open`.
 **Source.** §11.2; DEC-23; IV-ACC-03
 
 #### REQ-ACC-004 — Posting rules are versioned per event type and legal entity
@@ -5808,7 +5815,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 
 #### REQ-ACC-019 — Period close requires a clean period and records the closer
 
-**Requirement.** The system shall close a fiscal period only when it holds zero unposted posting requests and zero draft journals and store the closing actor and UTC timestamp on the signed close record.
+**Requirement.** The system shall close a fiscal period only when every blocking close checklist item is clear: zero unposted posting requests and zero draft journals in the period, and AP, AR, inventory, and WIP control reconciliations within 0.0100. The close checklist query reports each check with owner, status, blocker count, detail, and control rows without writing, and the close stores the closing actor and UTC timestamp on the signed close record.
 
 **Priority.** MVP
 **Verification.** Test
@@ -5819,7 +5826,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 
 #### REQ-ACC-020 — Reopening is restricted to the preceding period and audited
 
-**Requirement.** The system shall reopen only the immediately preceding closed period and only for a user holding `accounting.period.reopen`, writing one audit record per reopening.
+**Requirement.** The system shall reopen only the immediately preceding closed period and only for a user holding `accounting.period.reopen`, writing one audit record per reopening. When no period is open, only the latest closed period may be reopened. When another period is open, it must be the immediately following month, its close checklist must pass, and it is closed in the same transaction.
 
 **Priority.** MVP
 **Verification.** Test
@@ -5830,7 +5837,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 
 #### REQ-ACC-021 — Valuation and WIP reconcile to control accounts
 
-**Requirement.** The system shall compare inventory valuation and WIP balances with their configured control-account balances per legal entity and period and write a discrepancy line when the difference exceeds 0.0100.
+**Requirement.** The system shall compare inventory valuation and WIP balances with their configured control-account balances per legal entity and period, expose the comparison through the control reconciliation query and close checklist, and write one discrepancy line per mismatched control role or partner when the difference exceeds 0.0100.
 
 **Priority.** MVP
 **Verification.** Test
@@ -5852,7 +5859,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 
 #### REQ-ACC-023 — AP and AR control balances equal the subledger
 
-**Requirement.** The system shall provide a reconciliation query that compares each AP and AR control-account balance with the sum of open invoice and payment items per partner and legal entity and returns the difference.
+**Requirement.** The system shall provide `GET /api/v1/reconciliations/control-balances` and the period close checklist to compare each AP and AR control-account balance with the sum of open invoice and payment items per partner and legal entity, and inventory and WIP controls with their subledger or valuation balances, returning the difference and a status per row.
 
 **Priority.** MVP
 **Verification.** Test
@@ -5914,8 +5921,8 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 | `CustomerInvoicePosted` | Published | Reporting, Sales | `tenantId`, `customerInvoiceId`, `deliveryId`, `customerId`, `outstandingAmount`, `currencyCode`, `eventId` |
 | `CustomerReceiptPosted` | Published | Reporting, Sales | `tenantId`, `receiptId`, `customerId`, `receivedAmount`, `unappliedAmount`, `currencyCode`, `eventId` |
 | `PeriodClosed` | Published | Reporting, Platform | `tenantId`, `legalEntityId`, `periodId`, `periodMonth`, `closedBy`, `closedAt`, `eventId` |
-| `PeriodReopened` | Published | Reporting, Platform | `tenantId`, `legalEntityId`, `periodId`, `reopenedBy`, `reopenedAt`, `auditRecordId`, `eventId` |
-| `ControlMismatchDetected` | Published | Reporting, Platform | `tenantId`, `legalEntityId`, `periodMonth`, `controlAccountCode`, `controlBalance`, `subledgerBalance`, `difference`, `eventId` |
+| `PeriodReopened` | Published | Reporting, Platform | `tenantId`, `legalEntityId`, `periodId`, `periodMonth`, `reopenedBy`, `reopenedAt`, `eventId` |
+| `ControlMismatchDetected` | Published | Reporting, Platform | `tenantId`, `legalEntityId`, `periodMonth`, `controlKind`, `controlAccountCode`, `partnerId`, `controlBalance`, `subledgerBalance`, `difference`, `eventId` |
 
 #### 33.7 Consumed contracts and events
 

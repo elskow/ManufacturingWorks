@@ -249,3 +249,15 @@ public interface ILotGenealogyReader
         GenealogyDirection direction,
         CancellationToken cancellationToken);
 }
+
+public sealed record InventoryControlFacts(decimal Valuation, int PendingPostingCount);
+
+public interface IInventoryControlFactsReader
+{
+    Task<InventoryControlFacts> Get(
+        Guid tenantId,
+        Guid legalEntityId,
+        DateTimeOffset periodStartInclusive,
+        DateTimeOffset periodEndExclusive,
+        CancellationToken cancellationToken);
+}

@@ -49,7 +49,7 @@ internal static partial class JournalEntriesEndpoints
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status is not a journal status.",
-                    new Dictionary<string, string> { ["status"] = "draft, posted, reversed, or reversal." });
+                    new Dictionary<string, string> { ["status"] = "draft or posted." });
             }
 
             query = query.Where(x => x.Status == status);

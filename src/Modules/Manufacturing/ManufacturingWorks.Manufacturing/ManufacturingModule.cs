@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.Inventory;
+using ManufacturingWorks.Contracts.Manufacturing;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -21,6 +22,7 @@ public static class ManufacturingModule
         services.AddOutboxFeed<ManufacturingDbContext, OutboxMessage>("Manufacturing");
         services.AddHttpContextAccessor();
         services.AddScoped<IReserveDemandSource, ProductionReserveDemandSource>();
+        services.AddScoped<IWipControlFactsReader, WipControlFactsReader>();
 
         return services;
     }

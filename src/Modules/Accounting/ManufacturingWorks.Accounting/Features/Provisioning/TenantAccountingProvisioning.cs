@@ -144,25 +144,42 @@ public sealed class TenantAccountingProvisioning(AccountingDbContext database) :
             });
         }
 
-        var periodExists = await database.FiscalPeriods
+        var existingMonths = await database.FiscalPeriods
+            .AsNoTracking()
+            .Where(x => x.TenantId == request.TenantId
+                && x.LegalEntityId == request.LegalEntityId
+                && x.Year == request.ProvisionDate.Year)
+            .Select(x => x.Month)
+            .ToListAsync(cancellationToken);
+
+        var existingMonthSet = existingMonths.ToHashSet();
+        var openPeriodExists = await database.FiscalPeriods
             .AsNoTracking()
             .AnyAsync(
                 x => x.TenantId == request.TenantId
                     && x.LegalEntityId == request.LegalEntityId
-                    && x.Year == request.ProvisionDate.Year
-                    && x.Month == request.ProvisionDate.Month,
+                    && x.Status == "open",
                 cancellationToken);
 
-        if (!periodExists)
+        for (var month = 1; month <= 12; month++)
         {
+            if (existingMonthSet.Contains(month))
+            {
+                continue;
+            }
+
+            var isOpenMonth = !openPeriodExists && month == request.ProvisionDate.Month;
+
             database.FiscalPeriods.Add(new FiscalPeriod
             {
                 Id = Guid.NewGuid(),
                 TenantId = request.TenantId,
                 LegalEntityId = request.LegalEntityId,
                 Year = request.ProvisionDate.Year,
-                Month = request.ProvisionDate.Month,
-                Status = "open",
+                Month = month,
+                Status = isOpenMonth ? "open" : "closed",
+                ClosedAt = month < request.ProvisionDate.Month ? now : null,
+                ClosedByUserId = null,
                 Version = 1,
             });
         }

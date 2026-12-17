@@ -104,10 +104,12 @@ internal sealed class PurchaseReturnCrediting(
 
         if (invoice is not null)
         {
-            lines.Add(Subledger.Debit(
-                accounts[ControlRoles.Ap],
+            lines.Add(new JournalLineInput(
+                accounts[ControlRoles.Ap].Id,
                 gross,
-                $"{request.Reason} AP reduction"));
+                0m,
+                $"{request.Reason} AP reduction",
+                new Dictionary<string, string> { [JournalDimensions.PartnerId] = request.SupplierId.ToString() }));
             lines.Add(Subledger.Credit(
                 accounts[role],
                 net,

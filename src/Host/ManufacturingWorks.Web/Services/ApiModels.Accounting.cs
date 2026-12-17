@@ -13,6 +13,14 @@ public sealed record PostingRuleVersion(Guid Id, Guid PostingRuleId, int Version
 
 public sealed record FiscalPeriod(Guid Id, Guid LegalEntityId, string PeriodMonth, string Status, Guid? ClosedBy, DateTimeOffset? ClosedAt, int Version);
 
+public sealed record CloseCheckItem(string Key, string Label, string Owner, string Status, bool Blocking, int BlockerCount, string Detail);
+
+public sealed record ControlReconciliationRow(string ControlKind, string? ControlAccountCode, Guid? PartnerId, MoneyValue ControlBalance, MoneyValue SubledgerBalance, MoneyValue Difference, string Status, string? Code);
+
+public sealed record CloseChecklist(Guid FiscalPeriodId, Guid LegalEntityId, string PeriodMonth, string Status, string Currency, DateOnly AsOfDate, bool CanClose, int Version, IReadOnlyList<CloseCheckItem> Checks, IReadOnlyList<ControlReconciliationRow> Reconciliations);
+
+public sealed record ControlReconciliation(Guid LegalEntityId, Guid FiscalPeriodId, string PeriodMonth, string Currency, DateOnly AsOfDate, string Status, IReadOnlyList<ControlReconciliationRow> Rows);
+
 public sealed record JournalEntry(Guid Id, Guid LegalEntityId, Guid FiscalPeriodId, string PeriodMonth, string DocumentNumber, string Status, string EventType, int? PostingRuleVersion, DocumentRef Source, DateOnly EntryDate, string Currency, string? Reason, IReadOnlyList<JournalLine> Lines, MoneyValue TotalDebit, MoneyValue TotalCredit, Guid? ReversesEntryId, string? CorrelationId, DateTimeOffset? PostedAt, string CreatedBy, string? PostedBy, int Version);
 
 public sealed record JournalLine(string AccountCode, MoneyValue Debit, MoneyValue Credit, Dictionary<string, string> Dimensions, string? Description);

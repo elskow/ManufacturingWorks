@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
@@ -446,6 +447,7 @@ internal static class ProductionReportsEndpoints
         ManufacturingDbContext database,
         IItemCatalog items,
         IStockMovementPostings stockMovements,
+        IAccountingPosting accounting,
         ILegalEntityDirectory legalEntities,
         IInspectionGate inspectionGate,
         IAuditTrail auditTrail,
@@ -807,27 +809,19 @@ internal static class ProductionReportsEndpoints
                 .Where(x => string.Equals(x.ReportType, ProductionReportTypes.MaterialIssue, StringComparison.Ordinal))
                 .Sum(x => x.MovementValue ?? 0m);
 
-            var priorLaborValue = 0m;
-            var priorMachineValue = 0m;
-            var priorOverheadValue = 0m;
+            var priorConversionValue = priorReports
+                .Where(x => string.Equals(x.ReportType, ProductionReportTypes.Production, StringComparison.Ordinal))
+                .Sum(prior => ProductionCosts.Of(prior).Total);
 
-            foreach (var prior in priorReports.Where(x => string.Equals(x.ReportType, ProductionReportTypes.Production, StringComparison.Ordinal)))
-            {
-                var priorLabor = (prior.LaborMinutes ?? 0m) / 60m * (prior.LaborRatePerHour ?? 0m);
-                var priorMachine = (prior.MachineMinutes ?? 0m) / 60m * (prior.MachineRatePerHour ?? 0m);
-
-                priorLaborValue += priorLabor;
-                priorMachineValue += priorMachine;
-                priorOverheadValue += (prior.OverheadPercentage ?? 0m) / 100m * (priorLabor + priorMachine);
-            }
-
-            var currentLaborValue = (laborMinutes ?? 0m) / 60m * (laborRate ?? 0m);
-            var currentMachineValue = (machineMinutes ?? 0m) / 60m * (machineRate ?? 0m);
-            var currentOverheadValue = (overheadPercentage ?? 0m) / 100m * (currentLaborValue + currentMachineValue);
+            var currentConversion = ProductionCosts.Of(
+                laborMinutes,
+                laborRate,
+                machineMinutes,
+                machineRate,
+                overheadPercentage);
 
             var accumulatedWipValue = Amounts.RoundMoney(
-                priorMaterialValue + priorLaborValue + priorMachineValue + priorOverheadValue
-                + currentLaborValue + currentMachineValue + currentOverheadValue);
+                priorMaterialValue + priorConversionValue + currentConversion.Total);
 
             var priorOutputQuantity = await database.ProductionReportOutputs
                 .AsNoTracking()
@@ -900,6 +894,29 @@ internal static class ProductionReportsEndpoints
             ReportedAt = reportedAt,
             CreatedAt = now,
         };
+
+        var conversionValue = Amounts.RoundMoney(ProductionCosts.Of(report).Total);
+
+        if (conversionValue > 0m)
+        {
+            try
+            {
+                await ProductionCosts.PostWipAbsorptionAsync(
+                    accounting,
+                    order,
+                    report,
+                    session.UserId,
+                    correlationId,
+                    businessDate,
+                    cancellationToken);
+            }
+            catch (Rejection rejection)
+            {
+                throw new Rejection(
+                    rejection.Code,
+                    $"The production report WIP absorption could not be posted: {rejection.Message}");
+            }
+        }
 
         var outputRecords = outputs
             .Select((x, index) => new ProductionReportOutput

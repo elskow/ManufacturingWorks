@@ -1108,6 +1108,82 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.ToTable("journal_lines", "accounting");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Accounting.ReconciliationDiscrepancy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("ControlAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("control_account_code");
+
+                    b.Property<decimal>("ControlBalance")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("control_balance");
+
+                    b.Property<string>("ControlKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("control_kind");
+
+                    b.Property<decimal>("Difference")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("difference");
+
+                    b.Property<Guid>("FiscalPeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("fiscal_period_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<Guid?>("PartnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_id");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid>("RecordedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by_user_id");
+
+                    b.Property<decimal>("SubledgerBalance")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("subledger_balance");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reconciliation_discrepancies");
+
+                    b.HasIndex("TenantId", "FiscalPeriodId")
+                        .HasDatabaseName("ix_reconciliation_discrepancies_tenant_id_fiscal_period_id");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "ControlKind", "RecordedAt")
+                        .HasDatabaseName("ix_reconciliation_discrepancies_tenant_id_legal_entity_id_cont~");
+
+                    b.ToTable("reconciliation_discrepancies", "accounting");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Accounting.OutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")

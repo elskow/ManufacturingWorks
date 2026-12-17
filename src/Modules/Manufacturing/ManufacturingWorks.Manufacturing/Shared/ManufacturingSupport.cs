@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -76,6 +77,71 @@ internal static class ProductionReportTypes
 {
     internal const string MaterialIssue = "material_issue";
     internal const string Production = "production";
+}
+
+internal readonly record struct ProductionCost(decimal Labor, decimal Machine, decimal Overhead)
+{
+    internal decimal Total => Labor + Machine + Overhead;
+}
+
+internal static class ProductionCosts
+{
+    internal static ProductionCost Of(
+        decimal? laborMinutes,
+        decimal? laborRatePerHour,
+        decimal? machineMinutes,
+        decimal? machineRatePerHour,
+        decimal? overheadPercentage)
+    {
+        var labor = (laborMinutes ?? 0m) / 60m * (laborRatePerHour ?? 0m);
+        var machine = (machineMinutes ?? 0m) / 60m * (machineRatePerHour ?? 0m);
+        var overhead = (overheadPercentage ?? 0m) / 100m * (labor + machine);
+
+        return new ProductionCost(labor, machine, overhead);
+    }
+
+    internal static ProductionCost Of(ProductionReport report) =>
+        Of(
+            report.LaborMinutes,
+            report.LaborRatePerHour,
+            report.MachineMinutes,
+            report.MachineRatePerHour,
+            report.OverheadPercentage);
+
+    internal static Task PostWipAbsorptionAsync(
+        IAccountingPosting accounting,
+        ProductionOrder order,
+        ProductionReport report,
+        Guid actorUserId,
+        string correlationId,
+        DateOnly effectiveDate,
+        CancellationToken cancellationToken)
+    {
+        var amount = Amounts.RoundMoney(Of(report).Total);
+
+        if (amount <= 0m)
+        {
+            return Task.CompletedTask;
+        }
+
+        return accounting.Post(
+            new PostingRequest(
+                $"manufacturing:wip-absorption:{report.Id}",
+                order.TenantId,
+                actorUserId,
+                order.LegalEntityId,
+                new DocumentReference("Manufacturing", "production_report", report.Id)
+                {
+                    DocumentNumber = report.ReportNumber ?? order.OrderNumber,
+                    Version = 1,
+                },
+                "manufacturing.wip_absorption",
+                effectiveDate,
+                order.Currency,
+                [new PostingAmount("productionOrderId", amount)],
+                CorrelationId: correlationId),
+            cancellationToken);
+    }
 }
 
 internal static class OperationStatuses

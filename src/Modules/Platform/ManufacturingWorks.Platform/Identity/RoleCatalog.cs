@@ -53,6 +53,8 @@ public static class RoleCatalog
             "accounting.journal.post",
             "accounting.ledger.post",
             "accounting.invoice.match.override",
+            "accounting.period.close",
+            "accounting.period.reopen",
             "accounting.read",
             "accounting.subledger.manage",
             "quality.inspect",

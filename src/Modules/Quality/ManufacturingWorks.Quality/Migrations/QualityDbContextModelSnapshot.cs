@@ -98,6 +98,9 @@ namespace ManufacturingWorks.Quality.Migrations
                     b.HasKey("Id")
                         .HasName("pk_corrective_actions");
 
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_corrective_actions_tenant_id_id");
+
                     b.HasIndex("TenantId", "LegalEntityId", "ActionNumber")
                         .IsUnique()
                         .HasDatabaseName("ix_corrective_actions_legal_entity_number");
@@ -177,6 +180,14 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("inspection_id");
 
+                    b.Property<Guid?>("InventoryDispositionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("inventory_disposition_id");
+
+                    b.Property<Guid?>("InventoryPostingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("inventory_posting_id");
+
                     b.Property<Guid>("LegalEntityId")
                         .HasColumnType("uuid")
                         .HasColumnName("legal_entity_id");
@@ -189,6 +200,10 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("quantity");
+
+                    b.Property<DateTimeOffset?>("ReversedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reversed_at");
 
                     b.Property<string>("TargetStatus")
                         .IsRequired()
@@ -318,6 +333,9 @@ namespace ManufacturingWorks.Quality.Migrations
                     b.HasKey("Id")
                         .HasName("pk_inspections");
 
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_inspections_tenant_id_id");
+
                     b.HasIndex("TenantId", "LotId")
                         .HasDatabaseName("ix_inspections_lot");
 
@@ -345,6 +363,12 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("CharacteristicType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("characteristic_type");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -355,7 +379,7 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("line_number");
 
-                    b.Property<decimal>("LowerLimit")
+                    b.Property<decimal?>("LowerLimit")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("lower_limit");
@@ -378,7 +402,7 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("uom");
 
-                    b.Property<decimal>("UpperLimit")
+                    b.Property<decimal?>("UpperLimit")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("upper_limit");
@@ -451,6 +475,9 @@ namespace ManufacturingWorks.Quality.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_inspection_plans");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_inspection_plans_tenant_id_id");
 
                     b.HasIndex("TenantId", "LegalEntityId", "PlanNumber")
                         .IsUnique()
@@ -677,6 +704,9 @@ namespace ManufacturingWorks.Quality.Migrations
                     b.HasKey("Id")
                         .HasName("pk_nonconformances");
 
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_nonconformances_tenant_id_id");
+
                     b.HasIndex("TenantId", "LotId")
                         .HasDatabaseName("ix_nonconformances_lot");
 
@@ -733,6 +763,9 @@ namespace ManufacturingWorks.Quality.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_outbox_messages");
+
+                    b.HasIndex("DispatchedAt", "OccurredAt")
+                        .HasDatabaseName("ix_outbox_messages_dispatched_at_occurred_at");
 
                     b.HasIndex("TenantId", "DispatchedAt", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_dispatch");

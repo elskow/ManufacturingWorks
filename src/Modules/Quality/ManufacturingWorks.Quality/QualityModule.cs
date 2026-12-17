@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.Quality;
+using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -16,10 +17,11 @@ public static class QualityModule
         var connectionString = configuration.GetConnectionString("Quality")
             ?? configuration.GetConnectionString("Platform");
 
-        services.AddDbContext<QualityDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddDbContextPool<QualityDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
         services.AddHttpContextAccessor();
         services.AddScoped<InspectionGate>();
         services.AddScoped<IInspectionGate>(provider => provider.GetRequiredService<InspectionGate>());
+        services.AddOutboxFeed<QualityDbContext, OutboxMessage>("Quality");
 
         return services;
     }
@@ -39,9 +41,12 @@ public static class QualityModule
             InspectionPlanEndpoints.UpdateRevision);
 
         group.MapGet("/inspections", InspectionEndpoints.List);
+        group.MapGet("/inspections/source-events", InspectionEndpoints.ListSourceEvents);
         group.MapPost("/inspections", InspectionEndpoints.Create);
         group.MapGet("/inspections/{inspectionId:guid}", InspectionEndpoints.Get);
         group.MapPost("/inspections/{inspectionId:guid}/results", InspectionEndpoints.RecordResult);
+        group.MapPost("/inspections/{inspectionId:guid}/release", DispositionEndpoints.Release);
+        group.MapPost("/inspections/{inspectionId:guid}/release/reverse", DispositionEndpoints.ReverseRelease);
 
         group.MapGet("/nonconformances", NonconformanceEndpoints.List);
         group.MapPost("/nonconformances", NonconformanceEndpoints.Create);

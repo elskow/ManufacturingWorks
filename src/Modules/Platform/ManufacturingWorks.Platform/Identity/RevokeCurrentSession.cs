@@ -15,7 +15,7 @@ public static class RevokeCurrentSession
         var sessionId = SessionContext.SessionId(user);
         var session = await database.Sessions
             .FirstOrDefaultAsync(x => x.Id == sessionId, cancellationToken)
-            ?? throw new Rejection("PLATFORM_SESSION_EXPIRED", "The session does not exist.");
+            ?? throw new Rejection(RejectionCodes.PLATFORM_SESSION_EXPIRED, "The session does not exist.");
 
         if (session.RevokedAt is null)
         {

@@ -3,4 +3,7 @@
     <TargetFramework>net9.0</TargetFramework>
     <RootNamespace>ManufacturingWorks.Contracts</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\BuildingBlocks\ManufacturingWorks.SharedKernel\ManufacturingWorks.SharedKernel.csproj" />
+  </ItemGroup>
 </Project>

@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.MasterData;
+using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -14,12 +15,13 @@ public static class MasterDataModule
         var connectionString = configuration.GetConnectionString("MasterData")
             ?? configuration.GetConnectionString("Platform");
 
-        services.AddDbContext<MasterDataDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddDbContextPool<MasterDataDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
         services.AddHttpContextAccessor();
         services.AddScoped<IItemCatalog, ItemCatalog>();
         services.AddScoped<IUomConverter, UomConverter>();
         services.AddScoped<IBusinessPartnerDirectory, BusinessPartnerDirectory>();
         services.AddScoped<ICustomerCreditSettings, CustomerCreditSettingsReader>();
+        services.AddOutboxFeed<MasterDataDbContext, OutboxMessage>("MasterData");
 
         return services;
     }
@@ -33,7 +35,6 @@ public static class MasterDataModule
         group.MapGet("/items/{itemId:guid}", ItemsGetEndpoint.Handle);
         group.MapPatch("/items/{itemId:guid}", ItemsPatchEndpoint.Handle);
         group.MapPost("/items/{itemId:guid}/deactivate", ItemsDeactivateEndpoint.Handle);
-        group.MapPut("/items/{itemId:guid}/tracking-policy", ItemsTrackingPolicyEndpoint.Handle);
         group.MapPost("/items/{itemId:guid}/tracking-policy", ItemsTrackingPolicyEndpoint.Handle);
 
         group.MapGet("/items/{itemId:guid}/company-settings", ItemCompanySettingsGetEndpoint.Handle);

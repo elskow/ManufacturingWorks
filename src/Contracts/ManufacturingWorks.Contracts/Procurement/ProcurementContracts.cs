@@ -15,7 +15,18 @@ public sealed record MatchResult(
     string Status,
     IReadOnlyList<MatchLineResult> Lines);
 
-public interface IMatchResultReader
+public sealed record SupplierInvoiceLineMatch(Guid ItemId, decimal Quantity);
+
+public sealed record SupplierInvoiceMatchRequest(
+    Guid TenantId,
+    Guid SupplierInvoiceId,
+    string SupplierInvoiceNumber,
+    Guid LegalEntityId,
+    Guid? PurchaseOrderId,
+    Guid? GoodsReceiptId,
+    IReadOnlyList<SupplierInvoiceLineMatch> Lines);
+
+public interface IPurchaseOrderInvoicing
 {
-    Task<MatchResult> Get(Guid purchaseOrderId, CancellationToken cancellationToken);
+    Task RecordSupplierInvoice(SupplierInvoiceMatchRequest request, CancellationToken cancellationToken);
 }

@@ -1,0 +1,72 @@
+using System.Security.Claims;
+using System.Text;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+
+namespace ManufacturingWorks.Reporting;
+
+internal static partial class InventoryReports
+{
+    internal static async Task<IResult> LotGenealogy(
+        ReportingDbContext database,
+        ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal,
+        Guid? legalEntityId,
+        Guid? lotId,
+        CancellationToken cancellationToken)
+    {
+        var session = ReportScope.Demand(principal);
+        var entity = await ReportScope.Entity(legalEntities, legalEntityId, cancellationToken);
+
+        if (lotId is null || lotId.Value == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "lotId is required.",
+                new Dictionary<string, string> { ["lotId"] = "Required." });
+        }
+
+        var tenantId = session.RequiredTenantId;
+        var lot = await LotAsync(database, tenantId, lotId.Value, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The lot is outside the session tenant.");
+
+        var parents = await GenealogyAsync(
+            database,
+            tenantId,
+            entity.LegalEntityId,
+            lotId.Value,
+            true,
+            cancellationToken);
+        var children = await GenealogyAsync(
+            database,
+            tenantId,
+            entity.LegalEntityId,
+            lotId.Value,
+            false,
+            cancellationToken);
+        var maxDepth = parents.Concat(children).Select(link => link.Depth).DefaultIfEmpty(0).Max();
+        var truncated = maxDepth >= 20;
+
+        return Results.Ok(new LotGenealogyReport(
+            ReportScope.Envelope(
+                tenantId,
+                [entity],
+                "Inventory",
+                ReportTime.Today(entity.TimeZone),
+                parents.Count + children.Count),
+            new LotGenealogyLot(
+                lot.LotId,
+                lot.Code,
+                lot.ItemId,
+                lot.ItemCode,
+                lot.ItemName,
+                lot.CreatedAt,
+                lot.ExpiresAt),
+            parents,
+            children,
+            truncated,
+            maxDepth));
+    }
+
+}

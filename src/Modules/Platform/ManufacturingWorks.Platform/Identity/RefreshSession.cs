@@ -17,34 +17,34 @@ public static class RefreshSession
     {
         if (request is null || string.IsNullOrWhiteSpace(request.RefreshToken))
         {
-            throw new Rejection("PLATFORM_SESSION_EXPIRED", "The refresh token is not valid.");
+            throw new Rejection(RejectionCodes.PLATFORM_SESSION_EXPIRED, "The refresh token is not valid.");
         }
 
         var now = DateTimeOffset.UtcNow;
         var refreshTokenHash = TokenIssuer.HashRefreshToken(request.RefreshToken);
         var session = await database.Sessions
             .FirstOrDefaultAsync(x => x.RefreshTokenHash == refreshTokenHash, cancellationToken)
-            ?? throw new Rejection("PLATFORM_SESSION_EXPIRED", "The refresh token is not valid.");
+            ?? throw new Rejection(RejectionCodes.PLATFORM_SESSION_EXPIRED, "The refresh token is not valid.");
 
         if (session.RevokedAt is not null)
         {
-            throw new Rejection("PLATFORM_SESSION_REVOKED", "The session was revoked.");
+            throw new Rejection(RejectionCodes.PLATFORM_SESSION_REVOKED, "The session was revoked.");
         }
 
         if (now >= session.RefreshExpiresAt || now >= session.IdleExpiresAt)
         {
-            throw new Rejection("PLATFORM_SESSION_EXPIRED", "The session expired.");
+            throw new Rejection(RejectionCodes.PLATFORM_SESSION_EXPIRED, "The session expired.");
         }
 
         if (!await database.Users.AnyAsync(x => x.Id == session.UserId && x.IsActive, cancellationToken))
         {
-            throw new Rejection("PLATFORM_SESSION_REVOKED", "The session was revoked.");
+            throw new Rejection(RejectionCodes.PLATFORM_SESSION_REVOKED, "The session was revoked.");
         }
 
         if (session.MembershipId is { } membershipId
-            && !await database.Memberships.AnyAsync(x => x.Id == membershipId && x.Status == "active", cancellationToken))
+            && !await database.Memberships.AnyAsync(x => x.Id == membershipId && x.Status == PlatformStatuses.Active, cancellationToken))
         {
-            throw new Rejection("PLATFORM_SESSION_REVOKED", "The session was revoked.");
+            throw new Rejection(RejectionCodes.PLATFORM_SESSION_REVOKED, "The session was revoked.");
         }
 
         var roleCodes = await SessionPermissions.RoleCodes(database, session, cancellationToken);

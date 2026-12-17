@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -16,12 +17,16 @@ public static class AccountingModule
         var connectionString = configuration.GetConnectionString("Accounting")
             ?? configuration.GetConnectionString("Platform");
 
-        services.AddDbContext<AccountingDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddDbContextPool<AccountingDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
+        services.AddOutboxFeed<AccountingDbContext, OutboxMessage>("Accounting");
         services.AddHttpContextAccessor();
         services.AddScoped<AccountingPosting>();
         services.AddScoped<IAccountingPosting>(provider => provider.GetRequiredService<AccountingPosting>());
         services.AddScoped<ICustomerInvoicing, CustomerInvoicing>();
         services.AddScoped<ICreditExposureReader, CreditExposureReader>();
+        services.AddScoped<IPurchaseReturnCrediting, PurchaseReturnCrediting>();
+        services.AddScoped<ICustomerReturnCrediting, CustomerReturnCrediting>();
+        services.AddScoped<ITenantAccountingProvisioning, TenantAccountingProvisioning>();
 
         return services;
     }
@@ -36,6 +41,7 @@ public static class AccountingModule
         group.MapPatch("/accounts/{accountId:guid}", AccountsEndpoints.Update);
 
         group.MapGet("/posting-rules", PostingRulesEndpoints.List);
+        group.MapGet("/posting-rules/events", PostingRulesEndpoints.Events);
         group.MapPost("/posting-rules", PostingRulesEndpoints.Create);
         group.MapPost("/posting-rules/{postingRuleId:guid}/versions", PostingRulesEndpoints.CreateVersion);
 

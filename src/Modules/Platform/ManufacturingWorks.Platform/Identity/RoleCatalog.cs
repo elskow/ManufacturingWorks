@@ -22,6 +22,7 @@ public static class RoleCatalog
             "masterdata.uom.manage",
             "platform.approval.configure",
             "platform.audit.read",
+            "platform.integration.manage",
             "platform.role.assign",
             "platform.series.manage",
             "platform.settings.manage",

@@ -1,3 +1,5 @@
+using ManufacturingWorks.SharedKernel;
+
 namespace ManufacturingWorks.Contracts.MasterData;
 
 public sealed record TrackingPolicy(bool LotTracked, bool SerialTracked, bool ExpiryRequired)
@@ -35,6 +37,11 @@ public interface IItemCatalog
         Guid itemId,
         Guid legalEntityId,
         CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ItemCompanySettings>> GetCompanySettingsMany(
+        IReadOnlyCollection<Guid> itemIds,
+        Guid legalEntityId,
+        CancellationToken cancellationToken);
 }
 
 public interface IUomConverter
@@ -45,6 +52,36 @@ public interface IUomConverter
         string toUom,
         Guid? itemId,
         CancellationToken cancellationToken);
+}
+
+public static class QuantityConversion
+{
+    public static async Task<decimal> ToBaseAsync(
+        IUomConverter? converter,
+        ItemSnapshot item,
+        decimal quantity,
+        string? uom,
+        string mismatchCode,
+        CancellationToken cancellationToken)
+    {
+        var requested = string.IsNullOrWhiteSpace(uom) ? item.BaseUom : uom.Trim();
+
+        if (string.Equals(requested, item.BaseUom, StringComparison.OrdinalIgnoreCase))
+        {
+            return Amounts.RoundQuantity(quantity);
+        }
+
+        if (converter is null)
+        {
+            throw new Rejection(
+                mismatchCode,
+                $"The quantity is expressed in {requested} but the item base unit is {item.BaseUom}.",
+                new Dictionary<string, string> { ["uom"] = requested });
+        }
+
+        return Amounts.RoundQuantity(
+            await converter.Convert(quantity, requested, item.BaseUom, item.ItemId, cancellationToken));
+    }
 }
 
 public sealed record BusinessPartnerSnapshot(

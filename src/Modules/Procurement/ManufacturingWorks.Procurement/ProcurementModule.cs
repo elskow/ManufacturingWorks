@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.Procurement;
+using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -16,9 +17,10 @@ public static class ProcurementModule
         var connectionString = configuration.GetConnectionString("Procurement")
             ?? configuration.GetConnectionString("Platform");
 
-        services.AddDbContext<ProcurementDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddDbContextPool<ProcurementDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
         services.AddHttpContextAccessor();
-        services.AddScoped<IMatchResultReader, MatchResultReader>();
+        services.AddScoped<IPurchaseOrderInvoicing, PurchaseOrderInvoicing>();
+        services.AddOutboxFeed<ProcurementDbContext, OutboxMessage>("Procurement");
 
         return services;
     }

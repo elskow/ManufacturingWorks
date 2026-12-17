@@ -109,6 +109,9 @@ namespace ManufacturingWorks.Sales.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_customer_invoice_requests_tenant_id_delivery_request_id");
 
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_customer_invoice_requests_tenant_id_id");
+
                     b.HasIndex("TenantId", "SalesOrderId", "RequestedAt")
                         .HasDatabaseName("ix_customer_invoice_requests_tenant_id_sales_order_id_requeste~");
 
@@ -268,6 +271,9 @@ namespace ManufacturingWorks.Sales.Migrations
 
                     b.HasIndex("SalesOrderId")
                         .HasDatabaseName("ix_delivery_requests_sales_order_id");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_delivery_requests_tenant_id_id");
 
                     b.HasIndex("TenantId", "LegalEntityId", "DocumentNumber")
                         .IsUnique()
@@ -450,6 +456,9 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.HasKey("Id")
                         .HasName("pk_outbox_messages");
 
+                    b.HasIndex("DispatchedAt", "OccurredAt")
+                        .HasDatabaseName("ix_outbox_messages_dispatched_at_occurred_at");
+
                     b.HasIndex("TenantId", "DispatchedAt", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_tenant_id_dispatched_at_occurred_at");
 
@@ -532,6 +541,9 @@ namespace ManufacturingWorks.Sales.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_quotations");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_quotations_tenant_id_id");
 
                     b.HasIndex("TenantId", "CustomerId", "CreatedAt")
                         .HasDatabaseName("ix_quotations_tenant_id_customer_id_created_at");
@@ -748,6 +760,9 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.HasKey("Id")
                         .HasName("pk_sales_orders");
 
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_sales_orders_tenant_id_id");
+
                     b.HasIndex("TenantId", "SourceQuotationId")
                         .HasDatabaseName("ix_sales_orders_tenant_id_source_quotation_id");
 
@@ -917,6 +932,10 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AccountingReference")
+                        .HasColumnType("text")
+                        .HasColumnName("accounting_reference");
+
                     b.Property<DateTimeOffset?>("AuthorizedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("authorized_at");
@@ -928,6 +947,10 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
+
+                    b.Property<Guid?>("CreditNoteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("credit_note_id");
 
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("uuid")
@@ -989,6 +1012,9 @@ namespace ManufacturingWorks.Sales.Migrations
 
                     b.HasIndex("DeliveryRequestId")
                         .HasDatabaseName("ix_sales_returns_delivery_request_id");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_sales_returns_tenant_id_id");
 
                     b.HasIndex("TenantId", "LegalEntityId", "DocumentNumber")
                         .IsUnique()

@@ -41,6 +41,23 @@ public sealed record LegalEntitySnapshot(
 public interface ILegalEntityDirectory
 {
     Task<LegalEntitySnapshot> Get(Guid legalEntityId, CancellationToken cancellationToken);
+
+    Task<LegalEntitySnapshot> GetForTenant(Guid tenantId, Guid legalEntityId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<Guid, LegalEntitySnapshot>> GetMany(
+        IReadOnlyCollection<Guid> legalEntityIds,
+        CancellationToken cancellationToken);
+}
+
+public sealed record FacilitySnapshot(
+    Guid FacilityId,
+    Guid LegalEntityId,
+    string Code,
+    bool IsActive);
+
+public interface IFacilityDirectory
+{
+    Task<FacilitySnapshot?> Find(Guid facilityId, CancellationToken cancellationToken);
 }
 
 public sealed record AuditEntry(
@@ -54,4 +71,9 @@ public sealed record AuditEntry(
 public interface IAuditTrail
 {
     Task Append(AuditEntry entry, CancellationToken cancellationToken);
+}
+
+public interface IUserDirectory
+{
+    Task<IReadOnlyDictionary<Guid, string>> GetEmails(Guid tenantId, IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
 }

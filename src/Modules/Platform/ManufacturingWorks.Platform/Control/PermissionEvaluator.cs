@@ -12,11 +12,11 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
     {
         if (!RoleCatalog.AllPermissions.Contains(request.Permission))
         {
-            throw new Rejection("PLATFORM_PERMISSION_UNKNOWN", $"The permission {request.Permission} is not in the release catalog.");
+            throw new Rejection(RejectionCodes.PLATFORM_PERMISSION_UNKNOWN, $"The permission {request.Permission} is not in the release catalog.");
         }
 
         var context = httpContextAccessor.HttpContext
-            ?? throw new Rejection("PLATFORM_TENANT_CONTEXT_MISSING", "A permission check requires an active request.");
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "A permission check requires an active request.");
 
         var session = context.User.Session();
         var target = await ResolveScope(request.ScopeType, request.ScopeId, cancellationToken);

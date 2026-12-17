@@ -40,7 +40,7 @@ internal static class AccessSupport
             || separator == email.Length - 1)
         {
             throw new Rejection(
-                "PLATFORM_SETTING_VALUE_INVALID",
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A valid email address is required.",
                 new Dictionary<string, string> { ["email"] = "A valid email address is required." });
         }
@@ -53,7 +53,7 @@ internal static class AccessSupport
         if (value is null || value.Length is < 12 or > 256)
         {
             throw new Rejection(
-                "PLATFORM_SETTING_VALUE_INVALID",
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The password must be between 12 and 256 characters.",
                 new Dictionary<string, string> { ["password"] = "Between 12 and 256 characters." });
         }
@@ -68,7 +68,7 @@ internal static class AccessSupport
         if (!RoleCatalog.Contains(roleCode))
         {
             throw new Rejection(
-                "PLATFORM_ROLE_UNKNOWN",
+                RejectionCodes.PLATFORM_ROLE_UNKNOWN,
                 "The role is not part of the release catalog.",
                 new Dictionary<string, string> { ["roleCode"] = "Unknown role." });
         }
@@ -76,7 +76,7 @@ internal static class AccessSupport
         if (RoleCatalog.IsPlatformRole(roleCode))
         {
             throw new Rejection(
-                "PLATFORM_SCOPE_FORBIDDEN",
+                RejectionCodes.PLATFORM_SCOPE_FORBIDDEN,
                 "The role is a platform role and cannot be granted to a tenant membership.");
         }
 
@@ -98,7 +98,7 @@ internal static class AccessSupport
         }
 
         throw new Rejection(
-            "PLATFORM_SCOPE_FORBIDDEN",
+            RejectionCodes.PLATFORM_SCOPE_FORBIDDEN,
             "An invitation records its role at the tenant scope.");
     }
 
@@ -178,7 +178,7 @@ internal static class AccessSupport
         return normalized is TenantScope or "organization" or "legal_entity" or "facility" or "warehouse"
             ? normalized
             : throw new Rejection(
-                "PLATFORM_SETTING_VALUE_INVALID",
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The scope type is not recognized.",
                 new Dictionary<string, string> { ["scopeType"] = "Unrecognized scope type." });
     }
@@ -193,7 +193,7 @@ internal static class AccessSupport
         if (!Guid.TryParse(value, out var id))
         {
             throw new Rejection(
-                "PLATFORM_SETTING_VALUE_INVALID",
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 $"{field} must be a UUID.",
                 new Dictionary<string, string> { [field] = "A UUID is required." });
         }
@@ -212,17 +212,17 @@ internal static class AccessSupport
             session.Demand(TenantProvision);
 
             var tenantId = requestedTenantId ?? throw new Rejection(
-                "PLATFORM_SETTING_VALUE_INVALID",
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A tenantId is required for a platform-scope invitation request.",
                 new Dictionary<string, string> { ["tenantId"] = "A tenant identifier is required." });
 
             var active = await database.Tenants
                 .AsNoTracking()
-                .AnyAsync(x => x.Id == tenantId && x.Status == "active", cancellationToken);
+                .AnyAsync(x => x.Id == tenantId && x.Status == PlatformStatuses.Active, cancellationToken);
 
             if (!active)
             {
-                throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No active tenant matches the identifier.");
+                throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No active tenant matches the identifier.");
             }
 
             return tenantId;
@@ -233,7 +233,7 @@ internal static class AccessSupport
 
         if (requestedTenantId is { } explicitTenant && explicitTenant != ownTenantId)
         {
-            throw new Rejection("PLATFORM_SCOPE_FORBIDDEN", "The tenant does not match the session.");
+            throw new Rejection(RejectionCodes.PLATFORM_SCOPE_FORBIDDEN, "The tenant does not match the session.");
         }
 
         return ownTenantId;
@@ -251,7 +251,7 @@ internal static class AccessSupport
 
         if (!member)
         {
-            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No member matches the user identifier.");
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No member matches the user identifier.");
         }
     }
 
@@ -313,10 +313,10 @@ internal static class AccessSupport
 
     private static Guid RequiredScopeId(Guid? scopeId) =>
         scopeId ?? throw new Rejection(
-            "PLATFORM_SETTING_VALUE_INVALID",
+            RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "A scope identifier is required for this scope type.",
             new Dictionary<string, string> { ["scopeId"] = "A scope identifier is required." });
 
     private static Rejection ScopeForbidden() =>
-        new("PLATFORM_SCOPE_FORBIDDEN", "The scope does not belong to the tenant.");
+        new(RejectionCodes.PLATFORM_SCOPE_FORBIDDEN, "The scope does not belong to the tenant.");
 }

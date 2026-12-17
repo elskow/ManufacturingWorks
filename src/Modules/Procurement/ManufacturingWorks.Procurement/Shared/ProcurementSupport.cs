@@ -1,0 +1,300 @@
+using ManufacturingWorks.Contracts;
+using System.Globalization;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using ManufacturingWorks.Contracts.MasterData;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace ManufacturingWorks.Procurement;
+
+internal static class ProcurementPermissions
+{
+    internal const string Read = "procurement.read";
+    internal const string RequisitionManage = "procurement.requisition.manage";
+    internal const string OrderManage = "procurement.order.manage";
+    internal const string OrderApprove = "procurement.order.approve";
+    internal const string ReceiptPost = "procurement.receipt.post";
+    internal const string ReturnManage = "procurement.return.manage";
+
+    internal const string OrdersPrefix = "procurement.order.";
+    internal const string ReceiptsPrefix = "procurement.receipt.";
+}
+
+internal static class PurchaseOrderStatuses
+{
+    internal const string Draft = "draft";
+    internal const string Submitted = "submitted";
+    internal const string PendingApproval = "pending_approval";
+    internal const string Approved = "approved";
+    internal const string Issued = "issued";
+    internal const string PartiallyReceived = "partially_received";
+    internal const string FullyReceived = "fully_received";
+    internal const string Closed = "closed";
+    internal const string Rejected = "rejected";
+    internal const string Cancelled = "cancelled";
+}
+
+internal static class PurchaseRequisitionStatuses
+{
+    internal const string Draft = "draft";
+    internal const string Submitted = "submitted";
+    internal const string Approved = "approved";
+}
+
+internal static class RfqStatuses
+{
+    internal const string Issued = "issued";
+    internal const string Closed = "closed";
+}
+
+internal static class PurchaseReturnStatuses
+{
+    internal const string Draft = "draft";
+    internal const string Completed = "completed";
+}
+
+internal static class ProcurementSources
+{
+    internal const string Manual = "manual";
+    internal const string PlanningSuggestion = "planning_suggestion";
+    internal const string PurchaseRequisition = "purchase_requisition";
+    internal const string SupplierQuotation = "supplier_quotation";
+}
+
+internal static class ProcurementRequestContext
+{
+    internal static SessionIdentity Session(IHttpContextAccessor accessor)
+    {
+        var context = accessor.HttpContext
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The procurement module requires an active request.");
+
+        return context.User.Session();
+    }
+
+    internal static Guid TenantId(IHttpContextAccessor accessor) => Session(accessor).RequiredTenantId;
+
+    internal static string CorrelationId(HttpContext? context) =>
+        context?.TraceIdentifier ?? Guid.NewGuid().ToString("N");
+
+    internal static SessionIdentity Session(ClaimsPrincipal principal) => principal.Session();
+}
+
+internal static class ProcurementRequest
+{
+    internal static Guid DeterministicId(Guid tenantId, string key) =>
+        new(SHA256.HashData(Encoding.UTF8.GetBytes($"{tenantId:N}:{key}")).AsSpan(0, 16));
+}
+
+internal static class ProcurementFormat
+{
+
+    internal static (decimal Value, string Uom) ParseQuantity(QuantityPayload? payload, string field)
+    {
+        if (payload is null
+            || string.IsNullOrWhiteSpace(payload.Value)
+            || !decimal.TryParse(payload.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var value))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A quantity value is required.",
+                new Dictionary<string, string> { [$"{field}.value"] = "A decimal quantity is required." });
+        }
+
+        if (value <= 0)
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
+                "A quantity must be greater than zero.",
+                new Dictionary<string, string> { [$"{field}.value"] = "Greater than zero." });
+        }
+
+        var uom = payload.Uom?.Trim() ?? "";
+
+        if (uom.Length is 0 or > 16)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A unit of measure is required and may not exceed 16 characters.",
+                new Dictionary<string, string> { [$"{field}.uom"] = "Required, at most 16 characters." });
+        }
+
+        return (Amounts.RoundQuantity(value), uom);
+    }
+
+    internal static (decimal Amount, string Currency) ParseMoney(MoneyPayload? payload, string field)
+    {
+        if (payload is null
+            || string.IsNullOrWhiteSpace(payload.Amount)
+            || !decimal.TryParse(payload.Amount, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A money amount is required.",
+                new Dictionary<string, string> { [$"{field}.amount"] = "A decimal amount is required." });
+        }
+
+        var currency = payload.Currency?.Trim().ToUpperInvariant() ?? "";
+
+        if (currency.Length != 3)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A three-letter currency code is required.",
+                new Dictionary<string, string> { [$"{field}.currency"] = "An ISO 4217 code." });
+        }
+
+        if (amount < 0)
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_PRICE_INVALID,
+                "A money amount may not be negative.",
+                new Dictionary<string, string> { [$"{field}.amount"] = "Not negative." });
+        }
+
+        return (Amounts.RoundMoney(amount), currency);
+    }
+
+    internal static void EnsureCurrency(decimal amount, string currency, string expectedCurrency, string field)
+    {
+        if (!string.Equals(currency, expectedCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                $"The amount in {currency} cannot be used in a document whose currency is {expectedCurrency}.",
+                new Dictionary<string, string> { [field] = expectedCurrency });
+        }
+    }
+
+    internal static void EnsureBaseCurrency(string currency, LegalEntitySnapshot entity)
+    {
+        if (!string.Equals(currency, entity.BaseCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                $"The legal entity posts in {entity.BaseCurrency}.",
+                new Dictionary<string, string> { ["currency"] = entity.BaseCurrency });
+        }
+    }
+
+    internal static void EnsureActive(LegalEntitySnapshot entity)
+    {
+        if (!entity.IsActive)
+        {
+            throw new Rejection(RejectionCodes.PROCUREMENT_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
+        }
+    }
+
+    internal static DateTimeOffset ToUtc(DateTimeOffset value) =>
+        value.ToUniversalTime();
+
+    internal static int BusinessYear(string timeZone, DateTimeOffset instant) =>
+        TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var zone)
+            ? TimeZoneInfo.ConvertTime(instant, zone).Year
+            : instant.UtcDateTime.Year;
+
+}
+
+internal static class ProcurementItems
+{
+    internal static async Task<BusinessPartnerSnapshot> EnsureSupplierAsync(
+        IBusinessPartnerDirectory partners,
+        Guid supplierId,
+        CancellationToken cancellationToken)
+    {
+        var partner = await partners.Get(supplierId, cancellationToken);
+
+        if (!partner.IsSupplier || !partner.IsActive)
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_SUPPLIER_REQUIRED,
+                $"The business partner {partner.Code} is not an active supplier.",
+                new Dictionary<string, string> { ["supplierId"] = supplierId.ToString() });
+        }
+
+        return partner;
+    }
+
+    internal static async Task<PurchasableCatalog> LoadPurchasableAsync(
+        IItemCatalog items,
+        Guid legalEntityId,
+        IEnumerable<Guid> itemIds,
+        CancellationToken cancellationToken)
+    {
+        var ids = itemIds.Distinct().ToArray();
+        var settings = await items.GetCompanySettingsMany(ids, legalEntityId, cancellationToken);
+        var snapshots = await items.GetMany(ids, cancellationToken);
+
+        return new PurchasableCatalog(
+            snapshots.ToDictionary(x => x.ItemId),
+            settings.ToDictionary(x => x.ItemId));
+    }
+
+    internal sealed class PurchasableCatalog(
+        IReadOnlyDictionary<Guid, ItemSnapshot> items,
+        IReadOnlyDictionary<Guid, ItemCompanySettings> settings)
+    {
+        internal async Task<(ItemSnapshot Item, ItemCompanySettings Settings, SerialQuantity Quantity)> EnsureAsync(
+            IUomConverter? converter,
+            Guid itemId,
+            decimal quantity,
+            string uom,
+            CancellationToken cancellationToken)
+        {
+            var item = items[itemId];
+            var companySettings = settings[itemId];
+
+            if (!item.IsActive)
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_ITEM_INACTIVE,
+                    $"The item {item.Code} is inactive.",
+                    new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+            }
+
+            if (!companySettings.Purchasable)
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_ITEM_NOT_PURCHASABLE,
+                    $"The item {item.Code} is not purchasable for the legal entity.",
+                    new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+            }
+
+            var value = await BaseQuantityAsync(converter, item, quantity, uom, cancellationToken);
+            return (item, companySettings, new SerialQuantity(value, item.BaseUom));
+        }
+    }
+
+    internal static Task<decimal> BaseQuantityAsync(
+        IUomConverter? converter,
+        ItemSnapshot item,
+        decimal quantity,
+        string? uom,
+        CancellationToken cancellationToken) =>
+        QuantityConversion.ToBaseAsync(
+            converter,
+            item,
+            quantity,
+            uom,
+            RejectionCodes.PROCUREMENT_UOM_MISMATCH,
+            cancellationToken);
+}
+
+internal readonly record struct SerialQuantity(decimal Value, string Uom);
+
+internal static class ProcurementSettings
+{
+    internal const string MatchTolerancePercentKey = "Procurement:MatchTolerancePercent";
+
+    internal static decimal MatchTolerancePercent(IConfiguration configuration)
+    {
+        var percent = configuration.GetValue<decimal?>(MatchTolerancePercentKey) ?? 0m;
+        return percent < 0 ? 0 : percent;
+    }
+}

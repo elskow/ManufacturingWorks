@@ -91,6 +91,9 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_accounts_tenant_id_code");
 
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_accounts_tenant_id_id");
+
                     b.HasIndex("TenantId", "LegalEntityId", "IsActive")
                         .HasDatabaseName("ix_accounts_tenant_id_legal_entity_id_is_active");
 
@@ -1144,6 +1147,9 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.HasKey("Id")
                         .HasName("pk_outbox_messages");
 
+                    b.HasIndex("DispatchedAt", "OccurredAt")
+                        .HasDatabaseName("ix_outbox_messages_dispatched_at_occurred_at");
+
                     b.HasIndex("TenantId", "DispatchedAt", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_tenant_id_dispatched_at_occurred_at");
 
@@ -1638,6 +1644,9 @@ namespace ManufacturingWorks.Accounting.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_tax_codes");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_tax_codes_tenant_id_id");
 
                     b.HasIndex("TenantId", "LegalEntityId", "Code")
                         .IsUnique()

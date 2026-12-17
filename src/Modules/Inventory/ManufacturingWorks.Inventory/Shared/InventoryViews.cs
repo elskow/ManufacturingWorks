@@ -1,0 +1,261 @@
+namespace ManufacturingWorks.Inventory;
+
+internal sealed record DocumentRefPayload(
+    string? Module,
+    string? DocumentType,
+    Guid? DocumentId,
+    string? DocumentNumber,
+    int? Version);
+
+internal sealed record CreateStockTransferRequest(
+    Guid LegalEntityId,
+    Guid ItemId,
+    QuantityPayload? Quantity,
+    Guid FromWarehouseId,
+    Guid FromStorageLocationId,
+    Guid ToWarehouseId,
+    Guid ToStorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    string? LotCode,
+    DateTimeOffset? LotExpiresAt,
+    string? SerialCode);
+
+internal sealed record CreateStockAdjustmentRequest(
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    string? StockStatus,
+    QuantityPayload? QuantityDelta,
+    string? ReasonCode,
+    Guid? LotId,
+    Guid? SerialId,
+    string? LotCode,
+    DateTimeOffset? LotExpiresAt,
+    string? SerialCode,
+    Guid? EvidenceAttachmentId,
+    Guid? ApprovalInstanceId,
+    Guid? ReversalOf);
+
+internal sealed record CreateReservationRequest(
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    QuantityPayload? Quantity,
+    DocumentRefPayload? DemandRef,
+    Guid? LotId,
+    Guid? SerialId,
+    string? LotCode,
+    DateTimeOffset? LotExpiresAt,
+    string? SerialCode);
+
+internal sealed record ReleaseReservationRequest(QuantityPayload? Quantity);
+
+internal sealed record ConsumeReservationRequest(string? Quantity);
+
+internal sealed record CreateStockDispositionRequest(
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    QuantityPayload? Quantity,
+    string? TargetStatus,
+    string? DispositionRef,
+    Guid? LotId,
+    Guid? SerialId,
+    string? SourceStatus = null);
+
+internal sealed record InventorySettingsView(
+    decimal AdjustmentApprovalThreshold,
+    int TransitTimeoutDays,
+    int ReservationExpiryDays);
+
+internal sealed record CreateCycleCountRequest(
+    Guid LegalEntityId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    DateTimeOffset? CountedAt,
+    IReadOnlyList<CycleCountLinePayload>? Lines);
+
+internal sealed record CycleCountLinePayload(
+    Guid ItemId,
+    string? StockStatus,
+    QuantityPayload? CountedQuantity,
+    Guid? LotId,
+    Guid? SerialId);
+
+internal sealed record StockBalanceView(
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    string? LotCode,
+    string? SerialCode,
+    string StockStatus,
+    QuantityView Quantity,
+    MoneyView UnitCost,
+    MoneyView Value);
+
+internal sealed record StockAvailabilityRowView(
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    string? LotCode,
+    string? SerialCode,
+    QuantityView OnHand,
+    QuantityView Reserved,
+    QuantityView QualityHeld,
+    QuantityView Blocked,
+    QuantityView InTransit,
+    QuantityView Available);
+
+internal sealed record StockLedgerEntryView(
+    Guid Id,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    string StockStatus,
+    QuantityView Quantity,
+    MoneyView UnitCost,
+    MoneyView Value,
+    DocumentRefView Source,
+    DateTimeOffset OccurredAt,
+    Guid ActorUserId,
+    string? ActorEmail,
+    Guid EventId,
+    Guid? ReversalOf);
+
+internal sealed record StockTransferView(
+    Guid Id,
+    string Reference,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid? LotId,
+    Guid? SerialId,
+    QuantityView Quantity,
+    string StockStatus,
+    Guid FromWarehouseId,
+    Guid FromStorageLocationId,
+    Guid ToWarehouseId,
+    Guid ToStorageLocationId,
+    DateTimeOffset IssuedAt,
+    DateTimeOffset? ReceivedAt,
+    Guid IssueMovementId,
+    Guid? ReceiptMovementId,
+    int Version);
+
+internal sealed record StockAdjustmentView(
+    Guid Id,
+    string Number,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    string StockStatus,
+    QuantityView QuantityDelta,
+    MoneyView ValueDelta,
+    string ReasonCode,
+    Guid? EvidenceAttachmentId,
+    Guid? ApprovalInstanceId,
+    Guid? ReversalOf,
+    DateTimeOffset? PostedAt,
+    Guid ActorUserId,
+    Guid MovementId);
+
+internal sealed record ReservationDemandView(
+    Guid LegalEntityId,
+    string Module,
+    string DocumentType,
+    Guid DocumentId,
+    string DocumentNumber,
+    string Status);
+
+internal sealed record ReservationView(
+    Guid Id,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    QuantityView Quantity,
+    QuantityView ReleasedQuantity,
+    QuantityView ConsumedQuantity,
+    QuantityView OpenQuantity,
+    string Status,
+    DocumentRefView DemandRef,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset CreatedAt,
+    int Version);
+
+internal sealed record CycleCountView(
+    Guid Id,
+    string Number,
+    Guid LegalEntityId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    string Status,
+    DateTimeOffset CountedAt,
+    IReadOnlyList<CycleCountLineView> Lines,
+    int Version);
+
+internal sealed record CycleCountLineView(
+    Guid ItemId,
+    Guid? LotId,
+    Guid? SerialId,
+    string StockStatus,
+    QuantityView ProjectedQuantity,
+    QuantityView CountedQuantity,
+    QuantityView DifferenceQuantity,
+    Guid? AdjustmentId);
+
+internal sealed record StockDispositionView(
+    Guid Id,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    QuantityView Quantity,
+    string PriorStatus,
+    string NewStatus,
+    string DispositionRef,
+    DateTimeOffset OccurredAt,
+    Guid ActorUserId,
+    Guid EventId);
+
+internal sealed record LotGenealogyNodeView(
+    Guid LotId,
+    Guid ItemId,
+    Guid LegalEntityId,
+    QuantityView Quantity,
+    Guid? ProductionOrderId,
+    Guid? DeliveryId,
+    DateTimeOffset OccurredAt);
+
+internal sealed record LotGenealogyEdgeView(
+    Guid FromLotId,
+    Guid ToLotId,
+    QuantityView Quantity,
+    Guid? ProductionOrderId,
+    Guid? DeliveryId,
+    DateTimeOffset OccurredAt);
+
+internal sealed record LotGenealogyGraphView(
+    DateTimeOffset AsOf,
+    IReadOnlyList<LotGenealogyNodeView> Nodes,
+    IReadOnlyList<LotGenealogyEdgeView> Edges,
+    int BoundaryRows);

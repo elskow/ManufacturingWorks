@@ -36,7 +36,7 @@ public static class DocumentSeriesListEndpoint
 
         if (limit is < 1 or > 200)
         {
-            throw new Rejection("PLATFORM_PAGE_SIZE_EXCEEDED", "The page size must be between 1 and 200.");
+            throw new Rejection(RejectionCodes.PLATFORM_PAGE_SIZE_EXCEEDED, "The page size must be between 1 and 200.");
         }
 
         var series = database.DocumentSeries.AsNoTracking();
@@ -68,16 +68,16 @@ public static class DocumentSeriesListEndpoint
         var items = rows.Select(DocumentSeriesPatchEndpoint.ToResponse).ToList();
         var nextCursor = hasMore && rows.Count > 0 ? rows[^1].Id.ToString("N") : null;
 
-        return Results.Ok(new DocumentSeriesPage(items, new PageMetadata(nextCursor, hasMore)));
+        return Results.Ok(new DocumentSeriesPage(items, new PageMetaView(nextCursor, hasMore)));
     }
 
     private static Guid ParseCursor(string cursor) =>
         Guid.TryParse(cursor, out var id)
             ? id
-            : throw new Rejection("PLATFORM_SETTING_VALUE_INVALID", "The cursor is not valid.");
+            : throw new Rejection(RejectionCodes.PLATFORM_CURSOR_INVALID, "The cursor is not valid.");
 }
 
-public sealed record DocumentSeriesPage(IReadOnlyList<DocumentSeriesResponse> Items, PageMetadata Page);
+public sealed record DocumentSeriesPage(IReadOnlyList<DocumentSeriesResponse> Items, PageMetaView Page);
 
 public static class DocumentSeriesPatchEndpoint
 {
@@ -97,16 +97,16 @@ public static class DocumentSeriesPatchEndpoint
         var series = await database.DocumentSeries
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == documentSeriesId, cancellationToken)
-            ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "The document series does not exist.");
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The document series does not exist.");
 
         if (!session.IsPlatformOperator && series.TenantId != session.RequiredTenantId)
         {
-            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "The document series does not exist.");
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The document series does not exist.");
         }
 
         if (series.Version != expectedVersion)
         {
-            throw new Rejection("PLATFORM_CONCURRENCY_CONFLICT", "The document series version does not match the If-Match header.");
+            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The document series version does not match the If-Match header.");
         }
 
         if (request.Prefix is not null)
@@ -115,7 +115,7 @@ public static class DocumentSeriesPatchEndpoint
 
             if (series.NextNumber > 1 && request.Prefix != series.Prefix)
             {
-                throw new Rejection("PLATFORM_DOCUMENT_SERIES_IN_USE", "The prefix cannot change after the series allocated a document.");
+                throw new Rejection(RejectionCodes.PLATFORM_DOCUMENT_SERIES_IN_USE, "The prefix cannot change after the series allocated a document.");
             }
         }
 
@@ -126,7 +126,7 @@ public static class DocumentSeriesPatchEndpoint
 
         if (request.Prefix is null && request.NextNumber is null)
         {
-            httpContext.Response.Headers.ETag = $"\"{series.Version}\"";
+            httpContext.SetVersionHeader(series.Version);
             return Results.Ok(ToResponse(series));
         }
 
@@ -147,7 +147,7 @@ public static class DocumentSeriesPatchEndpoint
 
         if (updated == 0)
         {
-            throw new Rejection("PLATFORM_CONCURRENCY_CONFLICT", "The document series version does not match the If-Match header.");
+            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The document series version does not match the If-Match header.");
         }
 
         var result = series with
@@ -163,7 +163,7 @@ public static class DocumentSeriesPatchEndpoint
 
         await transaction.CommitAsync(cancellationToken);
 
-        httpContext.Response.Headers.ETag = $"\"{result.Version}\"";
+        httpContext.SetVersionHeader(result.Version);
         return Results.Ok(ToResponse(result));
     }
 
@@ -191,19 +191,19 @@ public static class DocumentSeriesPatchEndpoint
 
         return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var version) && version >= 1
             ? version
-            : throw new Rejection("PLATFORM_CONCURRENCY_CONFLICT", "If-Match must carry the current version of the document series.");
+            : throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "If-Match must carry the current version of the document series.");
     }
 
     private static void ValidatePrefix(string prefix)
     {
         if (string.IsNullOrWhiteSpace(prefix))
         {
-            throw new Rejection("PLATFORM_SETTING_VALUE_INVALID", "A document series prefix is required.");
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A document series prefix is required.");
         }
 
         if (prefix.Length > 8 || prefix.Any(character => !char.IsAsciiLetterUpper(character) && !char.IsAsciiDigit(character)))
         {
-            throw new Rejection("PLATFORM_DOCUMENT_SERIES_PREFIX_INVALID", "A document series prefix is 1 to 8 uppercase letters or digits.");
+            throw new Rejection(RejectionCodes.PLATFORM_DOCUMENT_SERIES_PREFIX_INVALID, "A document series prefix is 1 to 8 uppercase letters or digits.");
         }
     }
 
@@ -211,17 +211,17 @@ public static class DocumentSeriesPatchEndpoint
     {
         if (nextNumber < 1)
         {
-            throw new Rejection("PLATFORM_SETTING_VALUE_INVALID", "The next number must be at least 1.");
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The next number must be at least 1.");
         }
 
         if (nextNumber > 999_999)
         {
-            throw new Rejection("PLATFORM_DOCUMENT_SERIES_EXHAUSTED", "The document series cannot exceed six digits.");
+            throw new Rejection(RejectionCodes.PLATFORM_DOCUMENT_SERIES_EXHAUSTED, "The document series cannot exceed six digits.");
         }
 
         if (currentNumber > 1 && nextNumber < currentNumber)
         {
-            throw new Rejection("PLATFORM_DOCUMENT_SERIES_IN_USE", "The next number cannot move backwards after the series allocated a document.");
+            throw new Rejection(RejectionCodes.PLATFORM_DOCUMENT_SERIES_IN_USE, "The next number cannot move backwards after the series allocated a document.");
         }
     }
 }

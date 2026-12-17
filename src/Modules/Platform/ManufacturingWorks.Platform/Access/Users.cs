@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -14,6 +15,31 @@ internal sealed record UserView(
     DateTimeOffset? LockedUntil,
     DateTimeOffset CreatedAt);
 
+internal sealed class UserDirectory(PlatformDbContext database) : IUserDirectory
+{
+    public async Task<IReadOnlyDictionary<Guid, string>> GetEmails(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> userIds,
+        CancellationToken cancellationToken)
+    {
+        if (userIds.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        var users = await (
+                from membership in database.Memberships.AsNoTracking()
+                join user in database.Users.AsNoTracking() on membership.UserId equals user.Id
+                where membership.TenantId == tenantId && userIds.Contains(user.Id)
+                select new { user.Id, user.Email })
+            .ToListAsync(cancellationToken);
+
+        return users
+            .GroupBy(user => user.Id)
+            .ToDictionary(group => group.Key, group => group.First().Email);
+    }
+}
+
 internal static class Users
 {
     internal static class Update
@@ -26,12 +52,11 @@ internal static class Users
             PlatformDbContext database,
             ClaimsPrincipal principal,
             HttpContext http,
-            IServiceProvider services,
             CancellationToken cancellationToken)
         {
             if (request is null || (request.Email is null && request.Unlock is not true))
             {
-                throw new Rejection("PLATFORM_SETTING_VALUE_INVALID", "A user update requires an email address or an unlock flag.");
+                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A user update requires an email address or an unlock flag.");
             }
 
             var session = principal.Session();
@@ -42,7 +67,7 @@ internal static class Users
 
             var user = await database.Users
                 .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
-                ?? throw new Rejection("PLATFORM_USER_NOT_FOUND", "No user matches the identifier.");
+                ?? throw new Rejection(RejectionCodes.PLATFORM_USER_NOT_FOUND, "No user matches the identifier.");
 
             string? email = null;
 
@@ -58,7 +83,7 @@ internal static class Users
 
                     if (taken)
                     {
-                        throw new Rejection("PLATFORM_USER_EXISTS", "An account with the email address already exists.");
+                        throw new Rejection(RejectionCodes.PLATFORM_USER_EXISTS, "An account with the email address already exists.");
                     }
                 }
             }
@@ -78,7 +103,6 @@ internal static class Users
             {
                 await TenancySupport.AuditAsync(
                     database,
-                    services,
                     http,
                     tenantId,
                     null,
@@ -94,9 +118,9 @@ internal static class Users
                 await database.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
-            catch (DbUpdateException exception) when (TenancySupport.IsUniqueViolation(exception))
+            catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
             {
-                throw new Rejection("PLATFORM_USER_EXISTS", "An account with the email address already exists.");
+                throw new Rejection(RejectionCodes.PLATFORM_USER_EXISTS, "An account with the email address already exists.");
             }
 
             return Results.Ok(ViewOf(updated));
@@ -110,7 +134,6 @@ internal static class Users
             PlatformDbContext database,
             ClaimsPrincipal principal,
             HttpContext http,
-            IServiceProvider services,
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
@@ -121,7 +144,7 @@ internal static class Users
 
             var user = await database.Users
                 .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
-                ?? throw new Rejection("PLATFORM_USER_NOT_FOUND", "No user matches the identifier.");
+                ?? throw new Rejection(RejectionCodes.PLATFORM_USER_NOT_FOUND, "No user matches the identifier.");
 
             if (user.IsActive)
             {
@@ -134,7 +157,6 @@ internal static class Users
                 await AccessSupport.RevokeUserSessions(database, user.Id, now, cancellationToken);
                 await TenancySupport.AuditAsync(
                     database,
-                    services,
                     http,
                     tenantId,
                     null,

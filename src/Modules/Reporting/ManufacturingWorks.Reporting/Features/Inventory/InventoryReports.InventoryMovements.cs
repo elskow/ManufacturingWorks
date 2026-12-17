@@ -1,0 +1,77 @@
+using System.Security.Claims;
+using System.Text;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+
+namespace ManufacturingWorks.Reporting;
+
+internal static partial class InventoryReports
+{
+    internal static async Task<IResult> InventoryMovements(
+        ReportingDbContext database,
+        ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal,
+        Guid? legalEntityId,
+        DateOnly? from,
+        DateOnly? to,
+        Guid? itemId,
+        Guid? warehouseId,
+        CancellationToken cancellationToken)
+    {
+        var session = ReportScope.Demand(principal);
+        var entity = await ReportScope.Entity(legalEntities, legalEntityId, cancellationToken);
+        var (fromDate, toDate) = ReportScope.Period(from, to);
+        var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
+        var entries = await MovementsAsync(
+            database,
+            session.RequiredTenantId,
+            entity.LegalEntityId,
+            fromInstant,
+            toInstant,
+            itemId,
+            warehouseId,
+            cancellationToken);
+
+        var rows = entries
+            .Select(entry => new InventoryMovementRow(
+                entry.MovementId,
+                entry.LegalEntityId,
+                entry.ItemId,
+                entry.ItemCode,
+                entry.ItemName,
+                entry.Uom,
+                entry.WarehouseId,
+                entry.WarehouseCode,
+                entry.WarehouseName,
+                entry.StorageLocationId,
+                entry.StorageLocationCode,
+                entry.StorageLocationName,
+                entry.LotId,
+                entry.LotCode,
+                entry.SerialId,
+                entry.StockStatus,
+                entry.MovementType,
+                entry.SourceModule,
+                entry.SourceType,
+                entry.SourceId,
+                entry.DocumentNumber,
+                ReportFormat.Quantity(entry.Quantity, entry.Uom),
+                ReportFormat.Money(entry.Value, entry.Currency),
+                ReportFormat.Quantity(entry.RunningQuantity, entry.Uom),
+                entry.PostedAt))
+            .ToList();
+
+        return Results.Ok(new InventoryMovementReport(
+            ReportScope.Envelope(
+                session.RequiredTenantId,
+                [entity],
+                "Inventory",
+                toDate,
+                rows.Count),
+            fromDate,
+            toDate,
+            rows));
+    }
+
+}

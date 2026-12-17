@@ -1,8 +1,11 @@
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Platform.Access;
+using ManufacturingWorks.Platform.Integrations;
+using ManufacturingWorks.Platform.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using ManufacturingWorks.Contracts.Platform;
-using ManufacturingWorks.Platform.Tenancy;
+using Microsoft.Extensions.Hosting;
 
 namespace ManufacturingWorks.Platform;
 
@@ -12,9 +15,35 @@ public static class PlatformModule
     {
         services.AddHttpContextAccessor();
         services.AddScoped<ILegalEntityDirectory, LegalEntityDirectory>();
+        services.AddScoped<IFacilityDirectory, FacilityDirectory>();
+        services.AddScoped<IUserDirectory, UserDirectory>();
 
-        services.AddDbContext<PlatformDbContext>(options =>
-            options.UseNpgsql(configuration.GetConnectionString("Platform")));
+        services.AddDbContextPool<PlatformDbContext>(
+            options => options.UseNpgsql(configuration.GetConnectionString("Platform")),
+            poolSize: 64);
+
+        services
+            .AddHttpClient(WebhookOutbound.ClientName, client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(10);
+            })
+            .ConfigurePrimaryHttpMessageHandler(provider =>
+            {
+                var development = provider.GetRequiredService<IHostEnvironment>().IsDevelopment();
+
+                return new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false,
+                    UseCookies = false,
+                    UseProxy = false,
+                    ConnectCallback = (context, cancellationToken) =>
+                        WebhookOutbound.ConnectAsync(context, development, cancellationToken),
+                };
+            });
+
+        services.AddScoped<WebhookSender>();
+        services.AddHostedService<WebhookDispatcher>();
+        services.AddHostedService<WebhookDeliveryWorker>();
 
         return services;
     }

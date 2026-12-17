@@ -1,9 +1,9 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Platform.Control;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -22,7 +22,7 @@ internal static class TenancySupport
         if (code.Length is 0 or > 32)
         {
             throw new Rejection(
-                "PLATFORM_CODE_INVALID",
+                RejectionCodes.PLATFORM_CODE_INVALID,
                 "A code is required and may not exceed 32 characters.",
                 new Dictionary<string, string> { [field] = "Required, at most 32 characters." });
         }
@@ -37,7 +37,7 @@ internal static class TenancySupport
         if (name.Length is 0 or > 200)
         {
             throw new Rejection(
-                "PLATFORM_SETTING_VALUE_INVALID",
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A name is required and may not exceed 200 characters.",
                 new Dictionary<string, string> { [field] = "Required, at most 200 characters." });
         }
@@ -52,7 +52,7 @@ internal static class TenancySupport
         if (code.Length != 2 || !code.All(char.IsAsciiLetter))
         {
             throw new Rejection(
-                "PLATFORM_SETTING_VALUE_INVALID",
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A country code is two ISO 3166-1 letters.",
                 new Dictionary<string, string> { [field] = "Two letters." });
         }
@@ -67,7 +67,7 @@ internal static class TenancySupport
         if (code.Length != 3 || !code.All(char.IsAsciiLetter))
         {
             throw new Rejection(
-                "PLATFORM_SETTING_VALUE_INVALID",
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A currency code is three ISO 4217 letters.",
                 new Dictionary<string, string> { [field] = "Three letters." });
         }
@@ -79,116 +79,24 @@ internal static class TenancySupport
     {
         var zone = value?.Trim() ?? "";
 
-        try
+        if (zone.Length > 0 && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _))
         {
-            if (zone.Length > 0)
-            {
-                TimeZoneInfo.FindSystemTimeZoneById(zone);
-                return zone;
-            }
-        }
-        catch (TimeZoneNotFoundException)
-        {
-        }
-        catch (InvalidTimeZoneException)
-        {
+            return zone;
         }
 
         throw new Rejection(
-            "PLATFORM_SETTING_VALUE_INVALID",
+            RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "The timezone must exist in the IANA database.",
             new Dictionary<string, string> { [field] = "Unknown IANA timezone." });
     }
 
+    internal static DateOnly ProvisionDate(string timeZone) =>
+        TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var zone)
+            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime)
+            : DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime);
+
     internal static Guid? Actor(ClaimsPrincipal principal) =>
         Guid.TryParse(principal.FindFirstValue(SessionClaims.UserId), out var id) ? id : null;
-
-    internal static int Limit(HttpRequest request)
-    {
-        var raw = request.Query["limit"].ToString();
-
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return 50;
-        }
-
-        if (!int.TryParse(raw, out var limit) || limit is < 1 or > 200)
-        {
-            throw new Rejection("PLATFORM_PAGE_SIZE_EXCEEDED", "limit must be between 1 and 200.");
-        }
-
-        return limit;
-    }
-
-    internal static Guid? Cursor(HttpRequest request)
-    {
-        var raw = request.Query["cursor"].ToString();
-
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return null;
-        }
-
-        var normalized = raw.Replace('-', '+').Replace('_', '/');
-        normalized = normalized.PadRight(normalized.Length + (4 - normalized.Length % 4) % 4, '=');
-
-        byte[] bytes;
-
-        try
-        {
-            bytes = Convert.FromBase64String(normalized);
-        }
-        catch (FormatException)
-        {
-            throw new Rejection("PLATFORM_CURSOR_INVALID", "The cursor is not valid for this collection.");
-        }
-
-        if (bytes.Length != 16)
-        {
-            throw new Rejection("PLATFORM_CURSOR_INVALID", "The cursor is not valid for this collection.");
-        }
-
-        return new Guid(bytes);
-    }
-
-    internal static string EncodeCursor(Guid id) =>
-        Convert.ToBase64String(id.ToByteArray()).Replace('+', '-').Replace('/', '_').TrimEnd('=');
-
-    internal static async Task<(List<T> Items, bool HasMore)> PageAsync<T>(
-        IQueryable<T> query,
-        int limit,
-        CancellationToken cancellationToken)
-    {
-        var rows = await query.Take(limit + 1).ToListAsync(cancellationToken);
-        var hasMore = rows.Count > limit;
-
-        if (hasMore)
-        {
-            rows.RemoveAt(limit);
-        }
-
-        return (rows, hasMore);
-    }
-
-    internal static int RequireVersion(HttpRequest request, int currentVersion)
-    {
-        var raw = request.Headers.IfMatch.ToString().Trim().Trim('"');
-
-        if (!int.TryParse(raw, out var version))
-        {
-            throw new Rejection("PLATFORM_PRECONDITION_REQUIRED", "If-Match is required and must carry the current version.");
-        }
-
-        if (version != currentVersion)
-        {
-            throw new Rejection(
-                "PLATFORM_CONCURRENCY_CONFLICT",
-                $"The record is at version {currentVersion}.",
-                new Dictionary<string, string> { ["version"] = currentVersion.ToString() });
-        }
-
-        return currentVersion;
-    }
 
     internal static async Task SaveCodesAsync(
         PlatformDbContext database,
@@ -200,21 +108,47 @@ internal static class TenancySupport
         {
             await database.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
+        catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
             throw new Rejection(
-                "PLATFORM_CODE_CONFLICT",
+                RejectionCodes.PLATFORM_CODE_CONFLICT,
                 $"The code {code} already exists in this scope.",
                 new Dictionary<string, string> { [field] = code });
         }
     }
 
-    internal static bool IsUniqueViolation(DbUpdateException exception) =>
-        exception.InnerException is PostgresException { SqlState: "23505" };
+
+    internal static AuditRecord Record(
+        HttpContext http,
+        Guid tenantId,
+        Guid? legalEntityId,
+        Guid? actorUserId,
+        string scopeType,
+        Guid scopeId,
+        string action,
+        string entityType,
+        Guid entityId,
+        object? before,
+        object? after) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            LegalEntityId = legalEntityId,
+            ActorUserId = actorUserId,
+            ScopeType = scopeType,
+            ScopeId = scopeId,
+            Action = action,
+            EntityType = entityType,
+            EntityId = entityId,
+            BeforeJson = AuditJson.Serialize(before),
+            AfterJson = AuditJson.Serialize(after),
+            CorrelationId = http.TraceIdentifier,
+            OccurredAt = DateTimeOffset.UtcNow,
+        };
 
     internal static async Task AuditAsync(
         PlatformDbContext database,
-        IServiceProvider services,
         HttpContext http,
         Guid tenantId,
         Guid? legalEntityId,
@@ -228,36 +162,22 @@ internal static class TenancySupport
         object? after,
         CancellationToken cancellationToken)
     {
-        if (services.GetService<IAuditTrail>() is { } trail)
-        {
-            await trail.Append(
-                new AuditEntry(action, entityType, entityId, legalEntityId ?? Guid.Empty, before, after),
-                cancellationToken);
-            return;
-        }
+        database.AuditRecords.Add(Record(
+            http,
+            tenantId,
+            legalEntityId,
+            actorUserId,
+            scopeType,
+            scopeId,
+            action,
+            entityType,
+            entityId,
+            before,
+            after));
 
-        database.AuditRecords.Add(new AuditRecord
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            LegalEntityId = legalEntityId,
-            ActorUserId = actorUserId,
-            ScopeType = scopeType,
-            ScopeId = scopeId,
-            Action = action,
-            EntityType = entityType,
-            EntityId = entityId,
-            BeforeJson = before is null ? null : JsonSerializer.Serialize(before),
-            AfterJson = after is null ? null : JsonSerializer.Serialize(after),
-            CorrelationId = http.TraceIdentifier,
-            OccurredAt = DateTimeOffset.UtcNow,
-        });
+        await database.SaveChangesAsync(cancellationToken);
     }
 }
-
-internal sealed record PageView<T>(IReadOnlyList<T> Items, PageMetaView Page);
-
-internal sealed record PageMetaView(string? NextCursor, bool HasMore);
 
 internal sealed record AddressRequest(string? Line1, string? Line2, string? City, string? PostalCode, string? CountryCode);
 
@@ -275,7 +195,7 @@ internal static class AddressNormalization
         if (address is null)
         {
             throw new Rejection(
-                "PLATFORM_SETTING_VALUE_INVALID",
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A facility address is required.",
                 new Dictionary<string, string> { [prefix] = "Required." });
         }
@@ -285,7 +205,7 @@ internal static class AddressNormalization
         if (line1.Length is 0 or > 200)
         {
             throw new Rejection(
-                "PLATFORM_SETTING_VALUE_INVALID",
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The first address line is required and may not exceed 200 characters.",
                 new Dictionary<string, string> { [$"{prefix}.line1"] = "Required, at most 200 characters." });
         }
@@ -295,7 +215,7 @@ internal static class AddressNormalization
         if (line2?.Length > 200)
         {
             throw new Rejection(
-                "PLATFORM_SETTING_VALUE_INVALID",
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The second address line may not exceed 200 characters.",
                 new Dictionary<string, string> { [$"{prefix}.line2"] = "At most 200 characters." });
         }
@@ -305,7 +225,7 @@ internal static class AddressNormalization
         if (city.Length is 0 or > 100)
         {
             throw new Rejection(
-                "PLATFORM_SETTING_VALUE_INVALID",
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The city is required and may not exceed 100 characters.",
                 new Dictionary<string, string> { [$"{prefix}.city"] = "Required, at most 100 characters." });
         }
@@ -315,7 +235,7 @@ internal static class AddressNormalization
         if (postalCode?.Length > 32)
         {
             throw new Rejection(
-                "PLATFORM_SETTING_VALUE_INVALID",
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The postal code may not exceed 32 characters.",
                 new Dictionary<string, string> { [$"{prefix}.postalCode"] = "At most 32 characters." });
         }

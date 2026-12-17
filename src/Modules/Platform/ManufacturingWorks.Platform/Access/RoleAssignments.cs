@@ -30,8 +30,8 @@ internal static class RoleAssignments
             session.Demand(AccessSupport.RoleAssign);
             var tenantId = session.RequiredTenantId;
 
-            var limit = TenancySupport.Limit(request);
-            var cursor = TenancySupport.Cursor(request);
+            var limit = request.Limit();
+            var cursor = request.Cursor();
             var membershipId = AccessSupport.QueryGuid(request.Query["membershipId"], "membershipId");
             var userId = AccessSupport.QueryGuid(request.Query["userId"], "userId");
             var scopeType = AccessSupport.ScopeFilter(request.Query["scopeType"]);
@@ -68,10 +68,9 @@ internal static class RoleAssignments
                 query = query.Where(x => x.Assignment.Id > after);
             }
 
-            var (items, hasMore) = await TenancySupport.PageAsync(
-                query.OrderBy(x => x.Assignment.Id),
-                limit,
-                cancellationToken);
+            var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Assignment.Id),
+            limit,
+            cancellationToken);
 
             var views = items
                 .Select(x => new RoleAssignmentView(
@@ -84,7 +83,7 @@ internal static class RoleAssignments
                     x.Assignment.CreatedAt))
                 .ToList();
 
-            var page = new PageMetaView(hasMore ? TenancySupport.EncodeCursor(items[^1].Assignment.Id) : null, hasMore);
+            var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Assignment.Id) : null, hasMore);
 
             return Results.Ok(new PageView<RoleAssignmentView>(views, page));
         }
@@ -104,12 +103,11 @@ internal static class RoleAssignments
             PlatformDbContext database,
             ClaimsPrincipal principal,
             HttpContext http,
-            IServiceProvider services,
             CancellationToken cancellationToken)
         {
             if (request is null)
             {
-                throw new Rejection("PLATFORM_SETTING_VALUE_INVALID", "A role assignment requires a membership, a role, and a scope.");
+                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A role assignment requires a membership, a role, and a scope.");
             }
 
             var session = principal.Session();
@@ -130,12 +128,12 @@ internal static class RoleAssignments
             }
             else
             {
-                throw new Rejection("PLATFORM_MEMBERSHIP_REQUIRED", "A membership or user identifier is required.");
+                throw new Rejection(RejectionCodes.PLATFORM_MEMBERSHIP_REQUIRED, "A membership or user identifier is required.");
             }
 
             if (membership is null)
             {
-                throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "The assignee holds no membership in this tenant.");
+                throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The assignee holds no membership in this tenant.");
             }
 
             var roleCode = AccessSupport.Role(request.RoleCode);
@@ -166,7 +164,7 @@ internal static class RoleAssignments
 
             if (duplicate)
             {
-                throw new Rejection("PLATFORM_ROLE_ASSIGNMENT_EXISTS", "The membership already holds this role at this scope.");
+                throw new Rejection(RejectionCodes.PLATFORM_ROLE_ASSIGNMENT_EXISTS, "The membership already holds this role at this scope.");
             }
 
             var assignment = new RoleAssignment
@@ -185,7 +183,6 @@ internal static class RoleAssignments
             database.RoleAssignments.Add(assignment);
             await TenancySupport.AuditAsync(
                 database,
-                services,
                 http,
                 tenantId,
                 null,
@@ -221,7 +218,6 @@ internal static class RoleAssignments
             PlatformDbContext database,
             ClaimsPrincipal principal,
             HttpContext http,
-            IServiceProvider services,
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
@@ -234,7 +230,7 @@ internal static class RoleAssignments
                         && x.MembershipId != null
                         && database.Memberships.Any(membership => membership.Id == x.MembershipId && membership.TenantId == tenantId),
                     cancellationToken)
-                ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No role assignment matches the identifier.");
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No role assignment matches the identifier.");
 
             if (RoleCatalog.Grants(assignment.RoleCode, AccessSupport.RoleAssign))
             {
@@ -253,7 +249,7 @@ internal static class RoleAssignments
 
                 if (!anotherAdministrator)
                 {
-                    throw new Rejection("PLATFORM_LAST_ADMINISTRATOR", "The tenant must keep at least one role that grants platform.role.assign.");
+                    throw new Rejection(RejectionCodes.PLATFORM_LAST_ADMINISTRATOR, "The tenant must keep at least one role that grants platform.role.assign.");
                 }
             }
 
@@ -262,7 +258,6 @@ internal static class RoleAssignments
             database.RoleAssignments.Remove(assignment);
             await TenancySupport.AuditAsync(
                 database,
-                services,
                 http,
                 tenantId,
                 null,

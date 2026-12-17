@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Platform.Identity;
 
-public sealed record SessionCreateRequest(string Email, string Password, string? TotpCode, Guid? TenantId);
+public sealed record SessionCreateRequest(string Email, string Password, string? TotpCode, Guid? TenantId, string? Scope);
 
 public static class CreateSession
 {
@@ -21,7 +21,7 @@ public static class CreateSession
     {
         if (request is null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password))
         {
-            throw new Rejection("PLATFORM_CREDENTIALS_INVALID", "The email address or password is incorrect.");
+            throw new Rejection(RejectionCodes.PLATFORM_CREDENTIALS_INVALID, "The email address or password is incorrect.");
         }
 
         var email = request.Email.Trim().ToLowerInvariant();
@@ -30,33 +30,48 @@ public static class CreateSession
 
         if (user is null || !user.IsActive)
         {
-            throw new Rejection("PLATFORM_CREDENTIALS_INVALID", "The email address or password is incorrect.");
+            throw new Rejection(RejectionCodes.PLATFORM_CREDENTIALS_INVALID, "The email address or password is incorrect.");
         }
 
         if (user.LockedUntil is { } lockedUntil && lockedUntil > now)
         {
-            throw new Rejection("PLATFORM_ACCOUNT_LOCKED", "The account is locked after repeated failed sign-ins.");
+            throw new Rejection(RejectionCodes.PLATFORM_ACCOUNT_LOCKED, "The account is locked after repeated failed sign-ins.");
         }
 
         if (!hashing.Verify(request.Password, user.PasswordHash))
         {
             await RecordFailedAttempt(database, user, now, cancellationToken);
-            throw new Rejection("PLATFORM_CREDENTIALS_INVALID", "The email address or password is incorrect.");
+            throw new Rejection(RejectionCodes.PLATFORM_CREDENTIALS_INVALID, "The email address or password is incorrect.");
         }
 
         var platformRoleCodes = await SessionPermissions.PlatformRoleCodes(database, user.Id, cancellationToken);
         var memberships = await ActiveMemberships(database, user.Id, cancellationToken);
+        var platformScopeRequested = string.Equals(
+            request.Scope?.Trim(),
+            SessionClaims.PlatformScope,
+            StringComparison.OrdinalIgnoreCase);
+
+        if (platformScopeRequested && platformRoleCodes.Count == 0)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SCOPE_FORBIDDEN,
+                "The account holds no platform role for a platform session.");
+        }
 
         Membership? membership = null;
 
-        if (request.TenantId is { } tenantId)
+        if (platformScopeRequested)
+        {
+            membership = null;
+        }
+        else if (request.TenantId is { } tenantId)
         {
             membership = memberships.FirstOrDefault(candidate => candidate.TenantId == tenantId)
-                ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "The tenant has no active membership for this user.");
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The tenant has no active membership for this user.");
         }
         else if (memberships.Count > 1)
         {
-            throw new Rejection("PLATFORM_MEMBERSHIP_SELECTION_REQUIRED", "The user holds memberships in more than one tenant; select a tenant.");
+            throw new Rejection(RejectionCodes.PLATFORM_MEMBERSHIP_SELECTION_REQUIRED, "The user holds memberships in more than one tenant; select a tenant.");
         }
         else if (memberships.Count == 1)
         {
@@ -84,7 +99,7 @@ public static class CreateSession
         }
         else
         {
-            throw new Rejection("PLATFORM_CREDENTIALS_INVALID", "The email address or password is incorrect.");
+            throw new Rejection(RejectionCodes.PLATFORM_CREDENTIALS_INVALID, "The email address or password is incorrect.");
         }
 
         var sessionId = Guid.NewGuid();
@@ -161,7 +176,7 @@ public static class CreateSession
         database.Memberships
             .AsNoTracking()
             .Where(x => x.UserId == userId
-                && x.Status == "active"
-                && database.Tenants.Any(tenant => tenant.Id == x.TenantId && tenant.Status == "active"))
+                && x.Status == PlatformStatuses.Active
+                && database.Tenants.Any(tenant => tenant.Id == x.TenantId && tenant.Status == PlatformStatuses.Active))
             .ToListAsync(cancellationToken);
 }

@@ -1,0 +1,55 @@
+namespace ManufacturingWorks.Platform.Tenancy;
+
+internal static class DocumentSeriesProvisioning
+{
+    private static readonly (string Module, string DocumentType, string Prefix, bool Financial)[] Types =
+    [
+        ("Inventory", "goods_receipt", "GRN", false),
+        ("Inventory", "goods_issue", "GIN", false),
+        ("Inventory", "stock_transfer", "TRF", false),
+        ("Inventory", "stock_adjustment", "ADJ", false),
+        ("Procurement", "purchase_requisition", "PRQ", false),
+        ("Procurement", "purchase_order", "PO", false),
+        ("Procurement", "purchase_return", "PRT", false),
+        ("Sales", "quotation", "QTN", false),
+        ("Sales", "sales_order", "SO", false),
+        ("Sales", "delivery", "DO", false),
+        ("Sales", "sales_return", "SRT", false),
+        ("Manufacturing", "production_order", "PRO", false),
+        ("Accounting", "journal_entry", "JE", true),
+        ("Accounting", "supplier_invoice", "SI", true),
+        ("Accounting", "customer_invoice", "CI", true),
+        ("Accounting", "payment", "PAY", true),
+        ("Accounting", "receipt", "RCP", true),
+        ("Accounting", "customer_credit_note", "CRN", true),
+        ("Quality", "inspection_plan", "QLP", false),
+        ("Quality", "inspection", "QIN", false),
+        ("Quality", "nonconformance", "QNC", false),
+        ("Quality", "corrective_action", "QCA", false),
+    ];
+
+    internal static int Year(string timeZone, DateTimeOffset now) =>
+        TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var zone)
+            ? TimeZoneInfo.ConvertTime(now, zone).Year
+            : now.Year;
+
+    internal static IEnumerable<DocumentSeries> BuildSeries(Guid tenantId, Guid legalEntityId, int year)
+    {
+        foreach (var (module, documentType, prefix, financial) in Types)
+        {
+            yield return new DocumentSeries
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                LegalEntityId = legalEntityId,
+                Version = 1,
+                Module = module,
+                DocumentType = documentType,
+                Prefix = prefix,
+                Year = year,
+                NextNumber = 1,
+                Financial = financial,
+            };
+        }
+    }
+}

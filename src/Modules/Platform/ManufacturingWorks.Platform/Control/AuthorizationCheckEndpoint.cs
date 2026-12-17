@@ -21,12 +21,12 @@ public static class AuthorizationCheckEndpoint
     {
         if (string.IsNullOrWhiteSpace(request.Permission))
         {
-            throw new Rejection("PLATFORM_SETTING_VALUE_INVALID", "A permission is required.");
+            throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A permission is required.");
         }
 
         var scopeType = ParseScopeType(request.ScopeType);
         var scopeId = request.ScopeId
-            ?? throw new Rejection("PLATFORM_SETTING_VALUE_INVALID", "A scope identifier is required.");
+            ?? throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A scope identifier is required.");
 
         var decision = await evaluator.Evaluate(
             new PermissionRequest(request.Permission.Trim(), scopeType, scopeId),
@@ -46,7 +46,7 @@ public static class AuthorizationCheckEndpoint
         "legal_entity" or "legalentity" => ScopeType.LegalEntity,
         "facility" => ScopeType.Facility,
         "warehouse" => ScopeType.Warehouse,
-        _ => throw new Rejection("PLATFORM_SETTING_VALUE_INVALID", "The scope type is not recognized."),
+        _ => throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The scope type is not recognized."),
     };
 
     private static string ToWireName(ScopeType scopeType) => scopeType switch
@@ -56,6 +56,6 @@ public static class AuthorizationCheckEndpoint
         ScopeType.LegalEntity => "legal_entity",
         ScopeType.Facility => "facility",
         ScopeType.Warehouse => "warehouse",
-        _ => throw new Rejection("PLATFORM_SETTING_VALUE_INVALID", "The scope type is not recognized."),
+        _ => throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The scope type is not recognized."),
     };
 }

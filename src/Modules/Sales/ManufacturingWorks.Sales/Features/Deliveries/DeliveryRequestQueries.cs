@@ -1,0 +1,118 @@
+using ManufacturingWorks.Contracts;
+using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ManufacturingWorks.Sales;
+
+internal static class DeliveryRequestQueries
+{
+    internal static Task<DeliveryRequest?> FindAsync(
+        SalesDbContext database,
+        Guid tenantId,
+        Guid deliveryRequestId,
+        CancellationToken cancellationToken) =>
+        database.DeliveryRequests
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.Id == deliveryRequestId,
+                cancellationToken);
+
+    internal static async Task<DeliveryRequest> LockAsync(
+        SalesDbContext database,
+        Guid tenantId,
+        Guid deliveryRequestId,
+        CancellationToken cancellationToken)
+    {
+        await database.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            SELECT id FROM sales.delivery_requests
+            WHERE tenant_id = {tenantId} AND id = {deliveryRequestId}
+            FOR UPDATE
+            """,
+            cancellationToken);
+
+        return await database.DeliveryRequests
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.Id == deliveryRequestId,
+                cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No delivery request matches the identifier.");
+    }
+
+    internal static Task<List<DeliveryRequestLine>> LinesAsync(
+        SalesDbContext database,
+        Guid tenantId,
+        Guid deliveryRequestId,
+        CancellationToken cancellationToken) =>
+        database.DeliveryRequestLines
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.DeliveryRequestId == deliveryRequestId)
+            .OrderBy(x => x.LineNumber)
+            .ToListAsync(cancellationToken);
+
+    internal static async Task<List<DeliveryRequestLine>> LockLinesAsync(
+        SalesDbContext database,
+        Guid tenantId,
+        Guid deliveryRequestId,
+        CancellationToken cancellationToken)
+    {
+        await database.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            SELECT id FROM sales.delivery_request_lines
+            WHERE tenant_id = {tenantId} AND delivery_request_id = {deliveryRequestId}
+            ORDER BY line_number
+            FOR UPDATE
+            """,
+            cancellationToken);
+
+        return await database.DeliveryRequestLines
+            .Where(x => x.TenantId == tenantId && x.DeliveryRequestId == deliveryRequestId)
+            .OrderBy(x => x.LineNumber)
+            .ToListAsync(cancellationToken);
+    }
+
+    internal static DeliveryRequestView View(DeliveryRequest delivery, IEnumerable<DeliveryRequestLine> lines) => new(
+        delivery.Id,
+        delivery.DocumentNumber,
+        delivery.SalesOrderId,
+        delivery.LegalEntityId,
+        delivery.WarehouseId,
+        delivery.Status,
+        delivery.ShipDate,
+        delivery.ConfirmedAt,
+        delivery.StockPostingId,
+        delivery.StockPostingNumber,
+        delivery.InvoiceId,
+        delivery.InvoiceNumber,
+        lines
+            .OrderBy(x => x.LineNumber)
+            .Select(line => new DeliveryRequestLineView(
+                line.Id,
+                line.LineNumber,
+                line.SalesOrderLineId,
+                line.ItemId,
+                line.LotId,
+                line.StorageLocationId,
+                Format.Quantity(line.RequestedQuantity, line.Uom),
+                Format.Quantity(line.DeliveredQuantity, line.Uom),
+                Format.Money(line.UnitPrice, line.Currency),
+                Format.Money(line.LineAmount, line.Currency)))
+            .ToList(),
+        delivery.Version);
+
+    internal static async Task<DeliveryRequestView> ViewAsync(
+        SalesDbContext database,
+        Guid tenantId,
+        Guid deliveryRequestId,
+        CancellationToken cancellationToken)
+    {
+        var delivery = await FindAsync(database, tenantId, deliveryRequestId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No delivery request matches the identifier.");
+
+        var lines = await LinesAsync(database, tenantId, deliveryRequestId, cancellationToken);
+        return View(delivery, lines);
+    }
+}

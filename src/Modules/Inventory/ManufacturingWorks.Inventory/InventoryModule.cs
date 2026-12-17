@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.Inventory;
+using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +17,8 @@ public static class InventoryModule
         var connectionString = configuration.GetConnectionString("Inventory")
             ?? configuration.GetConnectionString("Platform");
 
-        services.AddDbContext<InventoryDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddDbContextPool<InventoryDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
+        services.AddOutboxFeed<InventoryDbContext, OutboxMessage>("Inventory");
 
         services.AddHttpContextAccessor();
         services.AddScoped<StockAvailabilityReader>();
@@ -27,9 +29,14 @@ public static class InventoryModule
         services.AddScoped<IStockMovementPostings>(provider => provider.GetRequiredService<StockMovementPostings>());
         services.AddScoped<StockStatusApplier>();
         services.AddScoped<IStockStatusApplier>(provider => provider.GetRequiredService<StockStatusApplier>());
+        services.AddScoped<QualitySourceEventReader>();
+        services.AddScoped<IQualitySourceEventReader>(provider => provider.GetRequiredService<QualitySourceEventReader>());
+        services.AddScoped<TrackingDirectory>();
+        services.AddScoped<ITrackingDirectory>(provider => provider.GetRequiredService<TrackingDirectory>());
         services.AddScoped<LotGenealogyReader>();
         services.AddScoped<ILotGenealogyReader>(provider => provider.GetRequiredService<LotGenealogyReader>());
         services.AddHostedService<ReservationExpiryService>();
+        services.AddHostedService<AccountingRetryService>();
 
         return services;
     }
@@ -41,6 +48,9 @@ public static class InventoryModule
         group.MapGet("/stock-availability", StockAvailabilityEndpoint.Handle);
         group.MapGet("/stock-balances", StockBalancesEndpoint.Handle);
         group.MapGet("/stock-ledger-entries", StockLedgerEntriesEndpoint.Handle);
+        group.MapGet("/inventory-settings", InventorySettingsEndpoint.Handle);
+        group.MapGet("/lots", LotsEndpoint.List);
+        group.MapGet("/serials", LotsEndpoint.ListSerials);
 
         group.MapPost("/stock-transfers", StockTransfers.Create);
         group.MapGet("/stock-transfers", StockTransfers.List);
@@ -53,6 +63,7 @@ public static class InventoryModule
 
         group.MapPost("/reservations", ReservationsEndpoints.Create);
         group.MapGet("/reservations", ReservationsEndpoints.List);
+        group.MapGet("/reservation-demands", ReservationsEndpoints.Demands);
         group.MapPost("/reservations/{reservationId:guid}/release", ReservationsEndpoints.Release);
         group.MapPost("/reservations/{reservationId:guid}/consume", ReservationsEndpoints.Consume);
 

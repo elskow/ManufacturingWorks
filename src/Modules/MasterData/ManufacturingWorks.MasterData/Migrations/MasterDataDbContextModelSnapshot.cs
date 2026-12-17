@@ -84,6 +84,9 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_business_partners_tenant_id_code");
 
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_business_partners_tenant_id_id");
+
                     b.ToTable("business_partners", "masterdata");
                 });
 
@@ -118,6 +121,9 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.HasIndex("TenantId", "Code")
                         .IsUnique()
                         .HasDatabaseName("ix_currencies_tenant_id_code");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_currencies_tenant_id_id");
 
                     b.ToTable("currencies", "masterdata");
                 });
@@ -260,6 +266,9 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_items_tenant_id_code");
 
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_items_tenant_id_id");
+
                     b.ToTable("items", "masterdata", t =>
                         {
                             t.HasCheckConstraint("items_item_type_check", "item_type IN ('raw_material', 'packaging', 'component', 'semi_finished', 'finished_good', 'consumable', 'service', 'non_stock')");
@@ -313,6 +322,9 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.HasIndex("TenantId", "Code")
                         .IsUnique()
                         .HasDatabaseName("ix_item_categories_tenant_id_code");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_item_categories_tenant_id_id");
 
                     b.ToTable("item_categories", "masterdata");
                 });
@@ -416,6 +428,12 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("correlation_id");
+
                     b.Property<DateTimeOffset?>("DispatchedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("dispatched_at");
@@ -442,8 +460,8 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.HasKey("Id")
                         .HasName("pk_outbox_messages");
 
-                    b.HasIndex("DispatchedAt")
-                        .HasDatabaseName("ix_outbox_messages_dispatched_at");
+                    b.HasIndex("DispatchedAt", "OccurredAt")
+                        .HasDatabaseName("ix_outbox_messages_dispatched_at_occurred_at");
 
                     b.HasIndex("TenantId", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_tenant_id_occurred_at");
@@ -574,6 +592,9 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.HasIndex("PartnerId")
                         .HasDatabaseName("ix_partner_contacts_partner_id");
 
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_partner_contacts_tenant_id_id");
+
                     b.ToTable("partner_contacts", "masterdata");
                 });
 
@@ -634,6 +655,9 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.HasIndex("TenantId", "Code")
                         .IsUnique()
                         .HasDatabaseName("ix_payment_terms_tenant_id_code");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_payment_terms_tenant_id_id");
 
                     b.ToTable("payment_terms", "masterdata", t =>
                         {
@@ -735,6 +759,9 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.HasKey("Id")
                         .HasName("pk_tax_registrations");
 
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_tax_registrations_tenant_id_id");
+
                     b.HasIndex("PartnerId", "CountryCode", "TaxType")
                         .IsUnique()
                         .HasDatabaseName("ix_tax_registrations_partner_id_country_code_tax_type");
@@ -783,6 +810,9 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.HasIndex("TenantId", "Code")
                         .IsUnique()
                         .HasDatabaseName("ix_uoms_tenant_id_code");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_uoms_tenant_id_id");
 
                     b.ToTable("uoms", "masterdata");
                 });

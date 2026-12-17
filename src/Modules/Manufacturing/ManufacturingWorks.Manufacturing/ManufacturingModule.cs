@@ -1,3 +1,5 @@
+using ManufacturingWorks.Contracts.Inventory;
+using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -15,8 +17,10 @@ public static class ManufacturingModule
         var connectionString = configuration.GetConnectionString("Manufacturing")
             ?? configuration.GetConnectionString("Platform");
 
-        services.AddDbContext<ManufacturingDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddDbContextPool<ManufacturingDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
+        services.AddOutboxFeed<ManufacturingDbContext, OutboxMessage>("Manufacturing");
         services.AddHttpContextAccessor();
+        services.AddScoped<IReserveDemandSource, ProductionReserveDemandSource>();
 
         return services;
     }

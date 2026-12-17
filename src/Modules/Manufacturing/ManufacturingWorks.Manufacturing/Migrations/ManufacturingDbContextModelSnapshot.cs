@@ -336,6 +336,9 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                     b.HasKey("Id")
                         .HasName("pk_outbox_messages");
 
+                    b.HasIndex("DispatchedAt", "OccurredAt")
+                        .HasDatabaseName("ix_outbox_messages_dispatched_at_occurred_at");
+
                     b.HasIndex("TenantId", "DispatchedAt", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_tenant_id_dispatched_at_occurred_at");
 
@@ -411,6 +414,9 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                     b.HasIndex("TenantId", "Code")
                         .IsUnique()
                         .HasDatabaseName("ix_production_definitions_tenant_id_code");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_production_definitions_tenant_id_id");
 
                     b.HasIndex("TenantId", "ItemId")
                         .IsUnique()
@@ -688,6 +694,9 @@ namespace ManufacturingWorks.Manufacturing.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_production_orders");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_production_orders_tenant_id_id");
 
                     b.HasIndex("TenantId", "MaterialPlanId")
                         .HasDatabaseName("ix_production_orders_tenant_id_material_plan_id");
@@ -1316,6 +1325,9 @@ namespace ManufacturingWorks.Manufacturing.Migrations
 
                     b.HasIndex("TenantId", "FacilityId")
                         .HasDatabaseName("ix_work_centers_tenant_id_facility_id");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_work_centers_tenant_id_id");
 
                     b.HasIndex("TenantId", "LegalEntityId", "Code")
                         .IsUnique()

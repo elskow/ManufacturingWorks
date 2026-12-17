@@ -4,7 +4,10 @@ namespace ManufacturingWorks.SharedKernel;
 
 public static class RejectionProblem
 {
-    public static IResult Create(HttpContext context, Rejection rejection)
+    public static IResult Create(HttpContext context, Rejection rejection) =>
+        Create(context, rejection, StatusFor(rejection.Code));
+
+    public static IResult Create(HttpContext context, Rejection rejection, int statusCode)
     {
         var extensions = new Dictionary<string, object?> { ["code"] = rejection.Code };
 
@@ -16,64 +19,100 @@ public static class RejectionProblem
         return Results.Problem(
             title: rejection.Code,
             detail: rejection.Message,
-            statusCode: StatusFor(rejection.Code),
+            statusCode: statusCode,
             instance: context.Request.Path,
             extensions: extensions);
     }
 
+    public static Rejection? FromRequest(Exception exception) => exception switch
+    {
+        Rejection rejection => rejection,
+        BadHttpRequestException { StatusCode: StatusCodes.Status400BadRequest } =>
+            new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The request body is not valid JSON."),
+        BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } =>
+            new Rejection(RejectionCodes.PLATFORM_ATTACHMENT_TOO_LARGE, "The request body exceeds the allowed size."),
+        BadHttpRequestException { StatusCode: StatusCodes.Status415UnsupportedMediaType } =>
+            new Rejection(RejectionCodes.PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED, "The request content type is not accepted."),
+        _ => null,
+    };
+
     public static int StatusFor(string code) => code switch
     {
-        "PLATFORM_RESOURCE_NOT_FOUND" or "PLATFORM_USER_NOT_FOUND" or "MASTERDATA_CONVERSION_NOT_FOUND" => StatusCodes.Status404NotFound,
-        "PLATFORM_SESSION_EXPIRED" or "PLATFORM_SESSION_REVOKED" or "PLATFORM_CREDENTIALS_INVALID"
-            or "PLATFORM_MFA_REQUIRED" or "PLATFORM_ACCOUNT_LOCKED" or "PLATFORM_AUTHENTICATION_LOCKED" => StatusCodes.Status401Unauthorized,
-        "PLATFORM_PERMISSION_DENIED" or "PLATFORM_SCOPE_FORBIDDEN" or "PLATFORM_ACCESS_DENIED" => StatusCodes.Status403Forbidden,
-        "PLATFORM_CONCURRENCY_CONFLICT" or "PLATFORM_MEMBERSHIP_SELECTION_REQUIRED"
-            or "PLATFORM_CODE_CONFLICT" or "PLATFORM_SCOPE_IN_USE" or "PLATFORM_DOCUMENT_SERIES_IN_USE"
-            or "PLATFORM_DOCUMENT_SERIES_DUPLICATE" or "PLATFORM_PROVISIONING_KEY_REUSED"
-            or "PLATFORM_INVITATION_PENDING" or "PLATFORM_INVITATION_CONSUMED" or "PLATFORM_USER_EXISTS"
-            or "PLATFORM_MEMBERSHIP_EXISTS" or "PLATFORM_MEMBERSHIP_PROTECTED"
-            or "PLATFORM_ROLE_ASSIGNMENT_EXISTS" or "PLATFORM_LAST_ADMINISTRATOR"
-            or "MASTERDATA_CODE_DUPLICATE" or "MASTERDATA_CONVERSION_DUPLICATE"
-            or "MASTERDATA_TAX_REGISTRATION_DUPLICATE"
-            or "INVENTORY_CONCURRENCY_CONFLICT" or "INVENTORY_TRANSFER_ALREADY_RECEIVED"
-            or "INVENTORY_LEDGER_PROJECTION_MISMATCH"
-            or "PROCUREMENT_PO_TRANSITION_INVALID" or "PROCUREMENT_OVER_RECEIPT"
-            or "PROCUREMENT_PO_REAPPROVAL_REQUIRED"
-            or "MANUFACTURING_REVISION_CONFLICT" or "MANUFACTURING_PLANNING_RUN_CONFLICT"
-            or "MANUFACTURING_RATE_PERIOD_CONFLICT" or "MANUFACTURING_DEFINITION_DUPLICATE"
-            or "MANUFACTURING_DEFINITION_CODE_DUPLICATE" or "MANUFACTURING_WORK_CENTER_CODE_DUPLICATE"
-            or "ACCOUNTING_ACCOUNT_CODE_DUPLICATE" or "ACCOUNTING_ACCOUNT_IN_USE"
-            or "ACCOUNTING_CONTROL_ACCOUNT_IN_USE" or "ACCOUNTING_PERIOD_EXISTS"
-            or "ACCOUNTING_PERIOD_OPEN_EXISTS" or "ACCOUNTING_PERIOD_NOT_CLEAN"
-            or "ACCOUNTING_PERIOD_NOT_CLOSABLE" or "ACCOUNTING_ENTRY_IMMUTABLE"
-            or "ACCOUNTING_POSTED_IMMUTABLE" or "ACCOUNTING_IDEMPOTENCY_KEY_REUSED"
-            or "ACCOUNTING_POSTING_RULE_VERSION_CONFLICT" or "ACCOUNTING_POSTING_RULE_SUPERSEDED"
-            or "ACCOUNTING_JOURNAL_NUMBER_CONFLICT" or "ACCOUNTING_POSTING_CONFLICT"
-            or "QUALITY_PLAN_CONFLICT" or "QUALITY_DUPLICATE_INSPECTION"
-            or "QUALITY_DISPOSITION_TRANSITION_INVALID" or "QUALITY_PLAN_REVISION_LOCKED"
-            or "QUALITY_RESULT_ALREADY_RECORDED" or "QUALITY_INSPECTION_CLOSED"
-            or "QUALITY_CAPA_ALREADY_CLOSED"
-            or "INVENTORY_ACCOUNTING_PENDING"
-            or "SALES_ORDER_TRANSITION_INVALID" or "SALES_QUOTATION_TRANSITION_INVALID"
-            or "SALES_DELIVERY_TRANSITION_INVALID" or "SALES_RETURN_TRANSITION_INVALID"
-            or "SALES_DELIVERY_NOT_CONFIRMED" or "SALES_QUOTATION_NOT_ACCEPTED"
-            or "SALES_DELIVERY_EXCEEDS_RESERVATION" or "SALES_CREDIT_BLOCKED"
-            or "SALES_RETURN_EXCEEDS_DELIVERED" or "SALES_RETURN_DELIVERY_REQUIRED"
-            or "INVENTORY_RESERVATION_NOT_OPEN" or "INVENTORY_RESERVATION_EXCEEDS_OPEN"
-            or "INVENTORY_IDEMPOTENCY_KEY_REUSED" or "SALES_RESERVATION_MISSING"
-            or "ACCOUNTING_CONTROL_ACCOUNT_MISSING"
-            or "ACCOUNTING_CREDIT_NOTE_INVOICE_INVALID"
-            or "ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE"
-            or "ACCOUNTING_MATCH_REFERENCE_REQUIRED" => StatusCodes.Status409Conflict,
-        "PLATFORM_INVITATION_EXPIRED" => StatusCodes.Status410Gone,
-        "PLATFORM_PRECONDITION_REQUIRED" => StatusCodes.Status428PreconditionRequired,
-        "PLATFORM_TENANT_CONTEXT_MISSING" or "PLATFORM_CODE_INVALID" or "PLATFORM_HIERARCHY_INVALID"
-            or "PLATFORM_SETTING_VALUE_INVALID" or "PLATFORM_AUDIT_RANGE_INVALID" or "PLATFORM_CURSOR_INVALID"
-            or "PLATFORM_PAGE_SIZE_EXCEEDED" or "PLATFORM_DEFAULT_LOCATION_REQUIRED"
-            or "MASTERDATA_CODE_INVALID" or "MASTERDATA_TAX_NUMBER_INVALID" or "INVENTORY_STOCK_KEY_INCOMPLETE"
-            or "QUALITY_HISTORY_RANGE_INVALID" => StatusCodes.Status400BadRequest,
-        "INVENTORY_ACCOUNTING_UNAVAILABLE" or "SALES_CREDIT_CHECK_UNAVAILABLE"
-            or "SALES_INVOICE_UNAVAILABLE" or "SALES_INVENTORY_UNAVAILABLE" => StatusCodes.Status503ServiceUnavailable,
+        RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND or RejectionCodes.PLATFORM_USER_NOT_FOUND or RejectionCodes.MASTERDATA_CONVERSION_NOT_FOUND
+            or RejectionCodes.PLATFORM_WEBHOOK_NOT_FOUND or RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND
+            or RejectionCodes.PLATFORM_ENDPOINT_NOT_FOUND => StatusCodes.Status404NotFound,
+        RejectionCodes.PLATFORM_SESSION_EXPIRED or RejectionCodes.PLATFORM_SESSION_REVOKED or RejectionCodes.PLATFORM_CREDENTIALS_INVALID
+            or RejectionCodes.PLATFORM_ACCOUNT_LOCKED => StatusCodes.Status401Unauthorized,
+        RejectionCodes.PLATFORM_PERMISSION_DENIED or RejectionCodes.PLATFORM_SCOPE_FORBIDDEN or RejectionCodes.PLATFORM_ACCESS_DENIED
+            or RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN or RejectionCodes.MANUFACTURING_OVERRIDE_FORBIDDEN => StatusCodes.Status403Forbidden,
+        RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT or RejectionCodes.PLATFORM_MEMBERSHIP_SELECTION_REQUIRED
+            or RejectionCodes.PLATFORM_CODE_CONFLICT or RejectionCodes.PLATFORM_SCOPE_IN_USE or RejectionCodes.PLATFORM_DOCUMENT_SERIES_IN_USE
+            or RejectionCodes.PLATFORM_PROVISIONING_KEY_REUSED
+            or RejectionCodes.PLATFORM_INVITATION_PENDING or RejectionCodes.PLATFORM_INVITATION_CONSUMED or RejectionCodes.PLATFORM_USER_EXISTS
+            or RejectionCodes.PLATFORM_MEMBERSHIP_EXISTS or RejectionCodes.PLATFORM_MEMBERSHIP_PROTECTED
+            or RejectionCodes.PLATFORM_ROLE_ASSIGNMENT_EXISTS or RejectionCodes.PLATFORM_LAST_ADMINISTRATOR
+            or RejectionCodes.MASTERDATA_CODE_DUPLICATE or RejectionCodes.MASTERDATA_CONVERSION_DUPLICATE
+            or RejectionCodes.MASTERDATA_TAX_REGISTRATION_DUPLICATE
+            or RejectionCodes.INVENTORY_CONCURRENCY_CONFLICT or RejectionCodes.INVENTORY_TRANSFER_ALREADY_RECEIVED
+            or RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH
+            or RejectionCodes.PROCUREMENT_PO_TRANSITION_INVALID or RejectionCodes.PROCUREMENT_OVER_RECEIPT
+            or RejectionCodes.MANUFACTURING_REVISION_CONFLICT or RejectionCodes.MANUFACTURING_PLANNING_RUN_CONFLICT
+            or RejectionCodes.MANUFACTURING_RATE_PERIOD_CONFLICT or RejectionCodes.MANUFACTURING_DEFINITION_DUPLICATE
+            or RejectionCodes.MANUFACTURING_DEFINITION_CODE_DUPLICATE or RejectionCodes.MANUFACTURING_WORK_CENTER_CODE_DUPLICATE
+            or RejectionCodes.ACCOUNTING_ACCOUNT_CODE_DUPLICATE or RejectionCodes.ACCOUNTING_ACCOUNT_IN_USE
+            or RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_IN_USE or RejectionCodes.ACCOUNTING_PERIOD_EXISTS
+            or RejectionCodes.ACCOUNTING_PERIOD_OPEN_EXISTS or RejectionCodes.ACCOUNTING_PERIOD_NOT_CLEAN
+            or RejectionCodes.ACCOUNTING_PERIOD_NOT_CLOSABLE or RejectionCodes.ACCOUNTING_ENTRY_IMMUTABLE
+            or RejectionCodes.ACCOUNTING_POSTED_IMMUTABLE or RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED
+            or RejectionCodes.ACCOUNTING_POSTING_RULE_VERSION_CONFLICT or RejectionCodes.ACCOUNTING_POSTING_RULE_SUPERSEDED
+            or RejectionCodes.ACCOUNTING_JOURNAL_NUMBER_CONFLICT or RejectionCodes.ACCOUNTING_POSTING_CONFLICT
+            or RejectionCodes.QUALITY_PLAN_CONFLICT or RejectionCodes.QUALITY_DUPLICATE_INSPECTION
+            or RejectionCodes.QUALITY_DISPOSITION_TRANSITION_INVALID or RejectionCodes.QUALITY_PLAN_REVISION_LOCKED
+            or RejectionCodes.QUALITY_RESULT_ALREADY_RECORDED or RejectionCodes.QUALITY_INSPECTION_CLOSED
+            or RejectionCodes.QUALITY_INSPECTION_ALREADY_RELEASED
+            or RejectionCodes.QUALITY_CAPA_ALREADY_CLOSED
+            or RejectionCodes.INVENTORY_ACCOUNTING_PENDING
+            or RejectionCodes.SALES_ORDER_TRANSITION_INVALID or RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID
+            or RejectionCodes.SALES_DELIVERY_TRANSITION_INVALID or RejectionCodes.SALES_RETURN_TRANSITION_INVALID
+            or RejectionCodes.SALES_DELIVERY_NOT_CONFIRMED or RejectionCodes.SALES_QUOTATION_NOT_ACCEPTED
+            or RejectionCodes.SALES_DELIVERY_EXCEEDS_RESERVATION or RejectionCodes.SALES_CREDIT_BLOCKED
+            or RejectionCodes.SALES_RETURN_EXCEEDS_DELIVERED or RejectionCodes.SALES_RETURN_DELIVERY_REQUIRED
+            or RejectionCodes.INVENTORY_RESERVATION_NOT_OPEN or RejectionCodes.INVENTORY_RESERVATION_EXCEEDS_OPEN
+            or RejectionCodes.INVENTORY_IDEMPOTENCY_KEY_REUSED or RejectionCodes.SALES_RESERVATION_MISSING
+            or RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_MISSING
+            or RejectionCodes.ACCOUNTING_CREDIT_NOTE_INVOICE_INVALID
+            or RejectionCodes.ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE
+            or RejectionCodes.ACCOUNTING_MATCH_REFERENCE_REQUIRED or RejectionCodes.PLATFORM_WEBHOOK_LIMIT_REACHED
+            or RejectionCodes.ACCOUNTING_PERIOD_CLOSED or RejectionCodes.ACCOUNTING_DUPLICATE_INVOICE
+            or RejectionCodes.ACCOUNTING_BANK_ALREADY_MATCHED or RejectionCodes.ACCOUNTING_BANK_STATEMENT_CLOSED
+            or RejectionCodes.ACCOUNTING_TAX_CODE_DUPLICATE
+            or RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE or RejectionCodes.INVENTORY_LEGAL_ENTITY_INACTIVE
+            or RejectionCodes.MANUFACTURING_LEGAL_ENTITY_INACTIVE or RejectionCodes.PROCUREMENT_LEGAL_ENTITY_INACTIVE
+            or RejectionCodes.QUALITY_LEGAL_ENTITY_INACTIVE or RejectionCodes.SALES_LEGAL_ENTITY_INACTIVE
+            or RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID or RejectionCodes.MANUFACTURING_REVISION_ALREADY_ACTIVE
+            or RejectionCodes.MANUFACTURING_DEFINITION_IMMUTABLE or RejectionCodes.MANUFACTURING_CANCEL_TOO_LATE
+            or RejectionCodes.MANUFACTURING_IDEMPOTENCY_KEY_REUSED
+            or RejectionCodes.PROCUREMENT_REQUISITION_TRANSITION_INVALID or RejectionCodes.PROCUREMENT_RFQ_CLOSED
+            or RejectionCodes.PROCUREMENT_PO_NOT_CLOSABLE
+            or RejectionCodes.INVENTORY_STATUS_TRANSITION_INVALID or RejectionCodes.INVENTORY_RESERVATION_EXPIRED
+            or RejectionCodes.INVENTORY_TRANSFER_INVALID or RejectionCodes.QUALITY_DISPOSITION_REJECTED
+            or RejectionCodes.PLATFORM_DOCUMENT_SERIES_EXHAUSTED or RejectionCodes.PLATFORM_BASE_CURRENCY_LOCKED => StatusCodes.Status409Conflict,
+        RejectionCodes.PLATFORM_INVITATION_EXPIRED => StatusCodes.Status410Gone,
+        RejectionCodes.PLATFORM_PRECONDITION_REQUIRED => StatusCodes.Status428PreconditionRequired,
+        RejectionCodes.PLATFORM_ATTACHMENT_TOO_LARGE => StatusCodes.Status413PayloadTooLarge,
+        RejectionCodes.PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED => StatusCodes.Status415UnsupportedMediaType,
+        RejectionCodes.PLATFORM_METHOD_NOT_ALLOWED => StatusCodes.Status405MethodNotAllowed,
+        RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING or RejectionCodes.PLATFORM_CODE_INVALID or RejectionCodes.PLATFORM_HIERARCHY_INVALID
+            or RejectionCodes.PLATFORM_SETTING_VALUE_INVALID or RejectionCodes.PLATFORM_AUDIT_RANGE_INVALID or RejectionCodes.PLATFORM_CURSOR_INVALID
+            or RejectionCodes.PLATFORM_PAGE_SIZE_EXCEEDED or RejectionCodes.PLATFORM_AUDIT_EXPORT_LIMIT or RejectionCodes.PLATFORM_DEFAULT_LOCATION_REQUIRED
+            or RejectionCodes.PLATFORM_ATTACHMENT_INVALID
+            or RejectionCodes.PLATFORM_WEBHOOK_NAME_INVALID or RejectionCodes.PLATFORM_WEBHOOK_URL_INVALID
+            or RejectionCodes.PLATFORM_WEBHOOK_EVENT_INVALID
+            or RejectionCodes.PLATFORM_WEBHOOK_STATUS_INVALID
+            or RejectionCodes.MASTERDATA_CODE_INVALID or RejectionCodes.MASTERDATA_TAX_NUMBER_INVALID or RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE
+            or RejectionCodes.QUALITY_HISTORY_RANGE_INVALID
+            or RejectionCodes.PLATFORM_PERMISSION_UNKNOWN or RejectionCodes.PLATFORM_ROLE_UNKNOWN or RejectionCodes.PLATFORM_SETTING_UNKNOWN => StatusCodes.Status400BadRequest,
+        RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE or RejectionCodes.SALES_INVOICE_UNAVAILABLE or RejectionCodes.REPORTING_DATA_UNAVAILABLE => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status422UnprocessableEntity,
     };
 }

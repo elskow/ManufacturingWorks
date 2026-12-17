@@ -1,0 +1,337 @@
+using ManufacturingWorks.Contracts;
+using System.Globalization;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using ManufacturingWorks.Contracts.MasterData;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace ManufacturingWorks.Manufacturing;
+
+internal static class ManufacturingPermissions
+{
+    internal const string Read = "manufacturing.read";
+    internal const string DefinitionManage = "manufacturing.definition.manage";
+    internal const string OrderManage = "manufacturing.order.manage";
+    internal const string OrderApprove = "manufacturing.order.approve";
+}
+
+internal static class ProductionOrderStatuses
+{
+    internal const string Draft = "draft";
+    internal const string Planned = "planned";
+    internal const string Released = "released";
+    internal const string InProgress = "in_progress";
+    internal const string OnHold = "on_hold";
+    internal const string Completed = "completed";
+    internal const string Closed = "closed";
+    internal const string Cancelled = "cancelled";
+}
+
+internal static class DefinitionStatuses
+{
+    internal const string Active = "active";
+    internal const string Inactive = "inactive";
+}
+
+internal static class RevisionStatuses
+{
+    internal const string Draft = "draft";
+    internal const string Active = "active";
+    internal const string Inactive = "inactive";
+}
+
+internal static class ProductionModels
+{
+    internal const string Process = "process";
+    internal const string Discrete = "discrete";
+}
+
+internal static class DefinitionLineTypes
+{
+    internal const string Input = "input";
+    internal const string Output = "output";
+}
+
+internal static class OutputTypes
+{
+    internal const string Main = "main";
+    internal const string CoProduct = "co_product";
+    internal const string ByProduct = "by_product";
+}
+
+internal static class IssuePolicies
+{
+    internal const string Manual = "manual";
+    internal const string Backflush = "backflush";
+}
+
+internal static class ProductionReportTypes
+{
+    internal const string MaterialIssue = "material_issue";
+    internal const string Production = "production";
+}
+
+internal static class OperationStatuses
+{
+    internal const string Pending = "pending";
+    internal const string InProgress = "in_progress";
+    internal const string Completed = "completed";
+}
+
+internal static class ScrapKinds
+{
+    internal const string Scrap = "scrap";
+    internal const string Loss = "loss";
+}
+
+internal static class MaterialPlanActions
+{
+    internal const string Produce = "produce";
+    internal const string Purchase = "purchase";
+    internal const string None = "none";
+}
+
+internal static class ManufacturingRequestContext
+{
+    internal static SessionIdentity Session(IHttpContextAccessor accessor)
+    {
+        var context = accessor.HttpContext
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The manufacturing module requires an active request.");
+
+        return context.User.Session();
+    }
+
+    internal static Guid TenantId(IHttpContextAccessor accessor) => Session(accessor).RequiredTenantId;
+
+    internal static string CorrelationId(HttpContext? context) =>
+        context?.TraceIdentifier ?? Guid.NewGuid().ToString("N");
+}
+
+internal static class ManufacturingRequest
+{
+    internal static Guid DeterministicId(Guid tenantId, string key) =>
+        new(SHA256.HashData(Encoding.UTF8.GetBytes($"{tenantId:N}:{key}")).AsSpan(0, 16));
+}
+
+internal static class ManufacturingFormat
+{
+
+    internal static (decimal Value, string Uom) ParseQuantity(QuantityPayload? payload, string field)
+    {
+        if (payload is null
+            || string.IsNullOrWhiteSpace(payload.Value)
+            || !decimal.TryParse(payload.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var value))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A quantity value is required.",
+                new Dictionary<string, string> { [$"{field}.value"] = "A decimal quantity is required." });
+        }
+
+        if (value <= 0)
+        {
+            throw new Rejection(
+                RejectionCodes.MANUFACTURING_QUANTITY_INVALID,
+                "A quantity must be greater than zero.",
+                new Dictionary<string, string> { [$"{field}.value"] = "Greater than zero." });
+        }
+
+        var uom = payload.Uom?.Trim() ?? "";
+
+        if (uom.Length is 0 or > 16)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A unit of measure is required and may not exceed 16 characters.",
+                new Dictionary<string, string> { [$"{field}.uom"] = "Required, at most 16 characters." });
+        }
+
+        return (Amounts.RoundQuantity(value), uom);
+    }
+
+    internal static decimal ParseNonNegativeQuantity(QuantityPayload? payload, string field, string expectedUom)
+    {
+        if (payload is null
+            || string.IsNullOrWhiteSpace(payload.Value)
+            || !decimal.TryParse(payload.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var value))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A quantity value is required.",
+                new Dictionary<string, string> { [$"{field}.value"] = "A decimal quantity is required." });
+        }
+
+        if (value < 0)
+        {
+            throw new Rejection(
+                RejectionCodes.MANUFACTURING_QUANTITY_INVALID,
+                "A reported quantity may not be negative.",
+                new Dictionary<string, string> { [$"{field}.value"] = "Not negative." });
+        }
+
+        var uom = payload.Uom?.Trim() ?? "";
+
+        if (!string.Equals(uom, expectedUom, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new Rejection(
+                RejectionCodes.MANUFACTURING_UOM_CONVERSION_MISSING,
+                $"The reported quantity is expressed in {uom} but the order is in {expectedUom}.",
+                new Dictionary<string, string> { [$"{field}.uom"] = expectedUom });
+        }
+
+        return Amounts.RoundQuantity(value);
+    }
+
+    internal static (decimal Amount, string Currency) ParseMoney(MoneyPayload? payload, string field)
+    {
+        if (payload is null
+            || string.IsNullOrWhiteSpace(payload.Amount)
+            || !decimal.TryParse(payload.Amount, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A money amount is required.",
+                new Dictionary<string, string> { [$"{field}.amount"] = "A decimal amount is required." });
+        }
+
+        var currency = payload.Currency?.Trim().ToUpperInvariant() ?? "";
+
+        if (currency.Length != 3)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A three-letter currency code is required.",
+                new Dictionary<string, string> { [$"{field}.currency"] = "An ISO 4217 code." });
+        }
+
+        if (amount < 0)
+        {
+            throw new Rejection(
+                RejectionCodes.MANUFACTURING_RATE_INVALID,
+                "A rate may not be negative.",
+                new Dictionary<string, string> { [$"{field}.amount"] = "Not negative." });
+        }
+
+        return (Amounts.RoundRate(amount), currency);
+    }
+
+    internal static decimal ParsePercentage(string? value, string field, decimal minimum, decimal maximum)
+    {
+        if (string.IsNullOrWhiteSpace(value)
+            || !decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A percentage is required.",
+                new Dictionary<string, string> { [field] = "A decimal percentage is required." });
+        }
+
+        if (parsed < minimum || parsed > maximum)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                $"The percentage must lie between {minimum} and {maximum}.",
+                new Dictionary<string, string> { [field] = $"{minimum:0.####} to {maximum:0.####}." });
+        }
+
+        return Amounts.RoundPercent(parsed);
+    }
+
+    internal static decimal? OptionalPercentage(string? value, string field, decimal minimum, decimal maximum) =>
+        string.IsNullOrWhiteSpace(value) ? null : ParsePercentage(value, field, minimum, maximum);
+
+    internal static decimal ParseRunTime(string? value, string field)
+    {
+        if (string.IsNullOrWhiteSpace(value)
+            || !decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A run time per unit is required.",
+                new Dictionary<string, string> { [field] = "A decimal minute value is required." });
+        }
+
+        if (parsed < 0)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A run time may not be negative.",
+                new Dictionary<string, string> { [field] = "Not negative." });
+        }
+
+        return Math.Round(parsed, 4, MidpointRounding.AwayFromZero);
+    }
+
+    internal static void EnsureCurrency(string currency, string expectedCurrency, string field)
+    {
+        if (!string.Equals(currency, expectedCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                $"The amount is in {currency} but the legal entity posts in {expectedCurrency}.",
+                new Dictionary<string, string> { [field] = expectedCurrency });
+        }
+    }
+
+    internal static void EnsureActive(LegalEntitySnapshot entity)
+    {
+        if (!entity.IsActive)
+        {
+            throw new Rejection(RejectionCodes.MANUFACTURING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
+        }
+    }
+
+}
+
+internal static class ManufacturingItems
+{
+    internal static async Task<ItemSnapshot> EnsureItemAsync(
+        IItemCatalog items,
+        Guid itemId,
+        CancellationToken cancellationToken)
+    {
+        var item = await items.Get(itemId, cancellationToken);
+
+        if (!item.IsActive)
+        {
+            throw new Rejection(
+                RejectionCodes.MANUFACTURING_ITEM_INACTIVE,
+                $"The item {item.Code} is inactive.",
+                new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+        }
+
+        return item;
+    }
+
+    internal static Task<decimal> BaseQuantityAsync(
+        IUomConverter? converter,
+        ItemSnapshot item,
+        decimal quantity,
+        string? uom,
+        CancellationToken cancellationToken) =>
+        QuantityConversion.ToBaseAsync(
+            converter,
+            item,
+            quantity,
+            uom,
+            RejectionCodes.MANUFACTURING_UOM_CONVERSION_MISSING,
+            cancellationToken);
+}
+
+internal static class ManufacturingSettings
+{
+    internal const string OverConsumptionTolerancePercentKey = "Manufacturing:OverConsumptionTolerancePercent";
+
+    internal static decimal OverConsumptionTolerancePercent(IConfiguration configuration)
+    {
+        var percent = configuration.GetValue<decimal?>(OverConsumptionTolerancePercentKey) ?? 0m;
+        return percent < 0 ? 0 : percent;
+    }
+}

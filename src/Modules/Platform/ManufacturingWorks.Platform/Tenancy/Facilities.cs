@@ -14,7 +14,6 @@ internal static class CreateFacility
         PlatformDbContext database,
         ClaimsPrincipal principal,
         HttpContext http,
-        IServiceProvider services,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -27,7 +26,7 @@ internal static class CreateFacility
         if (!legalEntityExists)
         {
             throw new Rejection(
-                "PLATFORM_HIERARCHY_INVALID",
+                RejectionCodes.PLATFORM_HIERARCHY_INVALID,
                 "The legal entity does not belong to this tenant.",
                 new Dictionary<string, string> { ["legalEntityId"] = request.LegalEntityId.ToString() });
         }
@@ -43,7 +42,7 @@ internal static class CreateFacility
         if (duplicate)
         {
             throw new Rejection(
-                "PLATFORM_CODE_CONFLICT",
+                RejectionCodes.PLATFORM_CODE_CONFLICT,
                 $"The code {code} already exists in this legal entity.",
                 new Dictionary<string, string> { ["code"] = code });
         }
@@ -61,7 +60,7 @@ internal static class CreateFacility
             City = address.City,
             PostalCode = address.PostalCode,
             CountryCode = address.CountryCode,
-            Status = "active",
+            Status = PlatformStatuses.Active,
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
@@ -69,7 +68,7 @@ internal static class CreateFacility
 
         database.Facilities.Add(facility);
         await TenancySupport.SaveCodesAsync(database, code, "code", cancellationToken);
-        await TenancySupport.AuditAsync(database, services, http, tenantId, facility.LegalEntityId, TenancySupport.Actor(principal), "facility", facility.Id, "created", "Facility", facility.Id, null, facility, cancellationToken);
+        await TenancySupport.AuditAsync(database, http, tenantId, facility.LegalEntityId, TenancySupport.Actor(principal), "facility", facility.Id, "created", "Facility", facility.Id, null, facility, cancellationToken);
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -89,8 +88,8 @@ internal static class ListFacilities
         session.Demand(TenancySupport.StructureRead);
         var tenantId = session.RequiredTenantId;
 
-        var limit = TenancySupport.Limit(request);
-        var cursor = TenancySupport.Cursor(request);
+        var limit = request.Limit();
+        var cursor = request.Cursor();
 
         var query = database.Facilities.AsNoTracking().Where(x => x.TenantId == tenantId);
 
@@ -99,12 +98,11 @@ internal static class ListFacilities
             query = query.Where(x => x.Id > after);
         }
 
-        var (items, hasMore) = await TenancySupport.PageAsync(
-            query.OrderBy(x => x.Id),
-            limit,
-            cancellationToken);
+        var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
+        limit,
+        cancellationToken);
 
-        var page = new PageMetaView(hasMore ? TenancySupport.EncodeCursor(items[^1].Id) : null, hasMore);
+        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
 
         return Results.Ok(new PageView<FacilityView>(items.Select(FacilityView.From).ToList(), page));
     }
@@ -129,10 +127,10 @@ internal static class GetFacility
 
         if (facility is null)
         {
-            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No facility matches the identifier.");
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No facility matches the identifier.");
         }
 
-        http.Response.Headers.ETag = facility.Version.ToString();
+        http.SetVersionHeader(facility.Version);
 
         return Results.Ok(FacilityView.From(facility));
     }
@@ -148,7 +146,6 @@ internal static class PatchFacility
         PlatformDbContext database,
         ClaimsPrincipal principal,
         HttpContext http,
-        IServiceProvider services,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -160,20 +157,20 @@ internal static class PatchFacility
 
         if (facility is null)
         {
-            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No facility matches the identifier.");
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No facility matches the identifier.");
         }
 
-        var version = TenancySupport.RequireVersion(http.Request, facility.Version);
+        var version = http.Request.RequireVersion(facility.Version);
         var name = request.Name is null ? facility.Name : TenancySupport.Name(request.Name);
         var address = request.Address is null
             ? new AddressView(facility.AddressLine1, facility.AddressLine2, facility.City, facility.PostalCode, facility.CountryCode)
             : AddressNormalization.Normalize(request.Address);
         var status = request.Status is null ? facility.Status : FacilityStatus(request.Status);
-        var deactivatedAt = status == "inactive"
-            ? facility.Status == "inactive" ? facility.DeactivatedAt : DateTimeOffset.UtcNow
+        var deactivatedAt = status == PlatformStatuses.Inactive
+            ? facility.Status == PlatformStatuses.Inactive ? facility.DeactivatedAt : DateTimeOffset.UtcNow
             : null;
 
-        if (status == "inactive" && facility.Status != "inactive")
+        if (status == PlatformStatuses.Inactive && facility.Status != PlatformStatuses.Inactive)
         {
             await EnsureUnusedAsync(database, tenantId, facilityId, cancellationToken);
         }
@@ -205,22 +202,22 @@ internal static class PatchFacility
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        await TenancySupport.AuditAsync(database, services, http, tenantId, facility.LegalEntityId, TenancySupport.Actor(principal), "facility", facilityId, "updated", "Facility", facilityId, facility, updated, cancellationToken);
+        await TenancySupport.AuditAsync(database, http, tenantId, facility.LegalEntityId, TenancySupport.Actor(principal), "facility", facilityId, "updated", "Facility", facilityId, facility, updated, cancellationToken);
         database.Entry(facility).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        http.Response.Headers.ETag = updated.Version.ToString();
+        http.SetVersionHeader(updated.Version);
 
         return Results.Ok(FacilityView.From(updated));
     }
 
     private static string FacilityStatus(string status) => status.Trim().ToLowerInvariant() switch
     {
-        "active" => "active",
-        "inactive" => "inactive",
+        PlatformStatuses.Active => PlatformStatuses.Active,
+        PlatformStatuses.Inactive => PlatformStatuses.Inactive,
         _ => throw new Rejection(
-            "PLATFORM_SETTING_VALUE_INVALID",
+            RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "status must be active or inactive.",
             new Dictionary<string, string> { ["status"] = "active or inactive." }),
     };
@@ -232,12 +229,12 @@ internal static class PatchFacility
         CancellationToken cancellationToken)
     {
         var warehouseInUse = await database.Warehouses
-            .AnyAsync(x => x.TenantId == tenantId && x.FacilityId == facilityId && x.Status != "inactive", cancellationToken);
+            .AnyAsync(x => x.TenantId == tenantId && x.FacilityId == facilityId && x.Status != PlatformStatuses.Inactive, cancellationToken);
 
         if (warehouseInUse)
         {
             throw new Rejection(
-                "PLATFORM_SCOPE_IN_USE",
+                RejectionCodes.PLATFORM_SCOPE_IN_USE,
                 "An active warehouse still references the facility.",
                 new Dictionary<string, string> { ["facilityId"] = facilityId.ToString() });
         }
@@ -251,7 +248,6 @@ internal static class DeactivateFacility
         PlatformDbContext database,
         ClaimsPrincipal principal,
         HttpContext http,
-        IServiceProvider services,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -263,10 +259,10 @@ internal static class DeactivateFacility
 
         if (facility is null)
         {
-            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No facility matches the identifier.");
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No facility matches the identifier.");
         }
 
-        if (facility.Status == "inactive")
+        if (facility.Status == PlatformStatuses.Inactive)
         {
             return Results.Ok(FacilityView.From(facility));
         }
@@ -275,19 +271,19 @@ internal static class DeactivateFacility
 
         var updated = facility with
         {
-            Status = "inactive",
+            Status = PlatformStatuses.Inactive,
             DeactivatedAt = DateTimeOffset.UtcNow,
             Version = facility.Version + 1,
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        await TenancySupport.AuditAsync(database, services, http, tenantId, facility.LegalEntityId, TenancySupport.Actor(principal), "facility", facilityId, "deactivated", "Facility", facilityId, facility, updated, cancellationToken);
+        await TenancySupport.AuditAsync(database, http, tenantId, facility.LegalEntityId, TenancySupport.Actor(principal), "facility", facilityId, "deactivated", "Facility", facilityId, facility, updated, cancellationToken);
         database.Entry(facility).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        http.Response.Headers.ETag = updated.Version.ToString();
+        http.SetVersionHeader(updated.Version);
 
         return Results.Ok(FacilityView.From(updated));
     }

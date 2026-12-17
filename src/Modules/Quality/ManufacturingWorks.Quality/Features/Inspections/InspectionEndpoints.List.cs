@@ -1,0 +1,96 @@
+using System.Security.Claims;
+using ManufacturingWorks.Contracts.MasterData;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ManufacturingWorks.Quality;
+
+internal static partial class InspectionEndpoints
+{
+    internal static async Task<IResult> List(
+        QualityDbContext database,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        Guid? legalEntityId,
+        Guid? itemId,
+        Guid? lotId,
+        Guid? sourceDocumentId,
+        DateOnly? fromDate,
+        DateOnly? toDate,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(QualityPermissions.Read);
+        var tenantId = session.RequiredTenantId;
+        var limit = request.Limit();
+        var cursor = request.Cursor();
+        var (from, to) = Range(fromDate, toDate);
+
+        var query = database.Inspections
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId);
+
+        if (legalEntityId is { } entity)
+        {
+            query = query.Where(x => x.LegalEntityId == entity);
+        }
+
+        if (itemId is { } item)
+        {
+            query = query.Where(x => x.ItemId == item);
+        }
+
+        if (lotId is { } lot)
+        {
+            query = query.Where(x => x.LotId == lot);
+        }
+
+        if (sourceDocumentId is { } document)
+        {
+            query = query.Where(x => x.SourceDocumentId == document);
+        }
+
+        if (from is { } start)
+        {
+            var startAt = new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+            query = query.Where(x => x.OpenedAt >= startAt);
+        }
+
+        if (to is { } end)
+        {
+            var endAt = new DateTimeOffset(end.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+            query = query.Where(x => x.OpenedAt < endAt);
+        }
+
+        if (cursor is { } after)
+        {
+            query = query.Where(x => x.Id > after);
+        }
+
+        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
+        limit,
+        cancellationToken);
+
+        var results = await InspectionViews.ResultsAsync(
+            database,
+            tenantId,
+            rows.Select(x => x.Id).ToList(),
+            cancellationToken);
+        var releases = await InspectionViews.ReleasesAsync(
+            database,
+            tenantId,
+            rows.Select(x => x.Id).ToList(),
+            cancellationToken);
+
+        var page = new PageMetaView(
+            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
+            hasMore);
+
+        return Results.Ok(new PageView<InspectionView>(
+            rows.Select(x => InspectionViews.View(x, results, releases.GetValueOrDefault(x.Id))).ToList(),
+            page));
+    }
+}

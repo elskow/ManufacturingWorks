@@ -13,7 +13,7 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
     public async Task<DocumentNumber> Allocate(DocumentNumberRequest request, CancellationToken cancellationToken)
     {
         var session = accessor.HttpContext?.User.Session()
-            ?? throw new Rejection("PLATFORM_TENANT_CONTEXT_MISSING", "The call carries no session.");
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The call carries no session.");
 
         var tenantId = session.RequiredTenantId;
 
@@ -22,7 +22,7 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
             .Where(x => x.Id == request.LegalEntityId && x.TenantId == tenantId)
             .Select(x => x.TimeZone)
             .SingleOrDefaultAsync(cancellationToken)
-            ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "The legal entity does not exist.");
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The legal entity does not exist.");
 
         var now = DateTimeOffset.UtcNow;
         var year = TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var zone)
@@ -38,13 +38,13 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
                     && x.DocumentType == request.DocumentType
                     && x.Year == year,
                 cancellationToken)
-            ?? throw new Rejection("PLATFORM_DOCUMENT_SERIES_MISSING", "No document series covers this legal entity, module, document type, and year.");
+            ?? throw new Rejection(RejectionCodes.PLATFORM_DOCUMENT_SERIES_MISSING, "No document series covers this legal entity, module, document type, and year.");
 
         var sequence = await Increment(series.Id, cancellationToken);
 
         if (sequence > 999_999)
         {
-            throw new Rejection("PLATFORM_DOCUMENT_SERIES_EXHAUSTED", "The document series exhausted its six-digit sequence.");
+            throw new Rejection(RejectionCodes.PLATFORM_DOCUMENT_SERIES_EXHAUSTED, "The document series exhausted its six-digit sequence.");
         }
 
         var value = FormattableString.Invariant($"{series.Prefix}-{series.Year:D4}-{sequence:D6}");
@@ -76,7 +76,7 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
 
             if (allocated is null or DBNull)
             {
-                throw new Rejection("PLATFORM_DOCUMENT_SERIES_MISSING", "The document series no longer exists.");
+                throw new Rejection(RejectionCodes.PLATFORM_DOCUMENT_SERIES_MISSING, "The document series no longer exists.");
             }
 
             return Convert.ToInt32(allocated, CultureInfo.InvariantCulture);

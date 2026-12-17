@@ -1,0 +1,242 @@
+namespace ManufacturingWorks.Sales;
+
+internal sealed record CreditCheckView(
+    MoneyView? Exposure,
+    MoneyView? CreditLimit,
+    string Decision,
+    DateTimeOffset? ObservedAt);
+
+internal sealed record CreateQuotationLinePayload(
+    Guid ItemId,
+    QuantityPayload? Quantity,
+    string? Uom,
+    MoneyPayload? UnitPrice,
+    string? DiscountPercent,
+    string? DiscountOverrideReason);
+
+internal sealed record CreateQuotationRequest(
+    Guid LegalEntityId,
+    Guid CustomerId,
+    DateOnly QuotationDate,
+    DateOnly RequestedDeliveryDate,
+    IReadOnlyList<CreateQuotationLinePayload>? Lines);
+
+internal sealed record QuotationLineView(
+    Guid Id,
+    int LineNumber,
+    Guid ItemId,
+    QuantityView Quantity,
+    string Uom,
+    MoneyView UnitPrice,
+    string PriceSource,
+    string DiscountPercent,
+    string AppliedMaxDiscountPercent,
+    string Currency,
+    MoneyView LineAmount);
+
+internal sealed record QuotationView(
+    Guid Id,
+    string QuotationNumber,
+    Guid LegalEntityId,
+    Guid CustomerId,
+    string Status,
+    DateOnly QuotationDate,
+    DateOnly RequestedDeliveryDate,
+    DateOnly ValidityEndDate,
+    string Currency,
+    MoneyView TotalAmount,
+    DateTimeOffset? AcceptedAt,
+    IReadOnlyList<QuotationLineView> Lines,
+    int Version);
+
+internal sealed record CreateSalesOrderLinePayload(
+    Guid ItemId,
+    QuantityPayload? Quantity,
+    string? Uom,
+    Guid WarehouseId,
+    Guid? StorageLocationId,
+    Guid? LotId,
+    DateOnly? RequiredDate,
+    MoneyPayload? UnitPrice,
+    string? DiscountPercent,
+    string? DiscountOverrideReason);
+
+internal sealed record CreateSalesOrderRequest(
+    Guid LegalEntityId,
+    Guid CustomerId,
+    Guid? SourceQuotationId,
+    DateOnly OrderDate,
+    DateOnly RequestedDeliveryDate,
+    IReadOnlyList<CreateSalesOrderLinePayload>? Lines);
+
+internal sealed record ConfirmSalesOrderRequest(string? OverrideReason);
+
+internal sealed record ReserveSalesOrderLinePayload(
+    Guid SalesOrderLineId,
+    Guid? StorageLocationId,
+    Guid? LotId);
+
+internal sealed record ReserveSalesOrderRequest(IReadOnlyList<ReserveSalesOrderLinePayload>? Lines);
+
+internal sealed record CancelSalesOrderRequest(string? Reason);
+
+internal sealed record SalesOrderLineView(
+    Guid Id,
+    int LineNumber,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid? StorageLocationId,
+    Guid? LotId,
+    string Uom,
+    DateOnly RequiredDate,
+    QuantityView OrderedQuantity,
+    QuantityView ReservedQuantity,
+    QuantityView DeliveredQuantity,
+    QuantityView InvoicedQuantity,
+    QuantityView ReturnedQuantity,
+    QuantityView CancelledQuantity,
+    QuantityView BackorderQuantity,
+    MoneyView InvoicedAmount,
+    MoneyView UnitPrice,
+    string PriceSource,
+    string DiscountPercent,
+    string AppliedMaxDiscountPercent,
+    string Currency,
+    MoneyView LineAmount);
+
+internal sealed record SalesOrderView(
+    Guid Id,
+    string OrderNumber,
+    Guid LegalEntityId,
+    Guid CustomerId,
+    Guid? SourceQuotationId,
+    string Status,
+    DateOnly OrderDate,
+    DateOnly RequestedDeliveryDate,
+    string Currency,
+    MoneyView TotalAmount,
+    CreditCheckView? CreditCheck,
+    Guid? CreditOverrideActorId,
+    string? CreditOverrideReason,
+    string? CancellationReason,
+    DateTimeOffset? ConfirmedAt,
+    DateTimeOffset? CancelledAt,
+    IReadOnlyList<SalesOrderLineView> Lines,
+    int Version);
+
+internal sealed record CreateDeliveryRequestLinePayload(
+    Guid SalesOrderLineId,
+    QuantityPayload? Quantity,
+    Guid? LotId,
+    Guid? StorageLocationId);
+
+internal sealed record CreateDeliveryRequestRequest(
+    Guid SalesOrderId,
+    Guid WarehouseId,
+    DateOnly ShipDate,
+    IReadOnlyList<CreateDeliveryRequestLinePayload>? Lines);
+
+internal sealed record DeliveryRequestLineView(
+    Guid Id,
+    int LineNumber,
+    Guid SalesOrderLineId,
+    Guid ItemId,
+    Guid? LotId,
+    Guid StorageLocationId,
+    QuantityView RequestedQuantity,
+    QuantityView DeliveredQuantity,
+    MoneyView UnitPrice,
+    MoneyView LineAmount);
+
+internal sealed record DeliveryRequestView(
+    Guid Id,
+    string DeliveryRequestNumber,
+    Guid SalesOrderId,
+    Guid LegalEntityId,
+    Guid WarehouseId,
+    string Status,
+    DateOnly ShipDate,
+    DateTimeOffset? ConfirmedAt,
+    Guid? StockPostingId,
+    string? StockPostingNumber,
+    Guid? InvoiceId,
+    string? InvoiceNumber,
+    IReadOnlyList<DeliveryRequestLineView> Lines,
+    int Version);
+
+internal sealed record CreateCustomerInvoiceRequestRequest(
+    Guid SalesOrderId,
+    Guid DeliveryRequestId);
+
+internal sealed record CustomerInvoiceRequestLineView(
+    Guid Id,
+    int LineNumber,
+    Guid SalesOrderLineId,
+    Guid ItemId,
+    QuantityView Quantity,
+    MoneyView UnitPrice,
+    MoneyView LineAmount,
+    string? TaxCode);
+
+internal sealed record CustomerInvoiceRequestView(
+    Guid Id,
+    Guid SalesOrderId,
+    Guid DeliveryRequestId,
+    Guid CustomerId,
+    Guid LegalEntityId,
+    string Currency,
+    MoneyView NetAmount,
+    MoneyView TaxAmount,
+    MoneyView TotalAmount,
+    string Status,
+    DateTimeOffset RequestedAt,
+    string? FailureCode,
+    Guid? InvoiceId,
+    string? InvoiceNumber,
+    IReadOnlyList<CustomerInvoiceRequestLineView> Lines);
+
+internal sealed record CreateSalesReturnLinePayload(
+    Guid SalesOrderLineId,
+    Guid ItemId,
+    QuantityPayload? Quantity,
+    string? Uom,
+    Guid? LotId,
+    Guid? DeliveryRequestLineId,
+    Guid? StorageLocationId);
+
+internal sealed record CreateSalesReturnRequest(
+    Guid SalesOrderId,
+    Guid DeliveryRequestId,
+    string? Reason,
+    IReadOnlyList<CreateSalesReturnLinePayload>? Lines);
+
+internal sealed record SalesReturnLineView(
+    Guid Id,
+    int LineNumber,
+    Guid SalesOrderLineId,
+    Guid DeliveryRequestLineId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    string Uom,
+    QuantityView Quantity,
+    MoneyView UnitPrice,
+    MoneyView LineAmount);
+
+internal sealed record SalesReturnView(
+    Guid Id,
+    string ReturnNumber,
+    Guid SalesOrderId,
+    Guid DeliveryRequestId,
+    Guid CustomerId,
+    Guid LegalEntityId,
+    string Status,
+    string Reason,
+    DateTimeOffset? AuthorizedAt,
+    Guid? StockPostingId,
+    string? StockPostingNumber,
+    Guid? CreditNoteId,
+    string? AccountingReference,
+    IReadOnlyList<SalesReturnLineView> Lines,
+    int Version);

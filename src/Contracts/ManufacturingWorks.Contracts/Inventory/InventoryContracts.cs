@@ -1,3 +1,5 @@
+using ManufacturingWorks.Contracts.Quality;
+
 namespace ManufacturingWorks.Contracts.Inventory;
 
 public static class StockStatuses
@@ -37,6 +39,11 @@ public interface IStockAvailabilityReader
     Task<IReadOnlyList<StockAvailability>> Get(
         StockAvailabilityQuery query,
         CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<StockAvailability>> GetMany(
+        Guid legalEntityId,
+        IReadOnlyCollection<Guid> itemIds,
+        CancellationToken cancellationToken);
 }
 
 public sealed record ReservationRequest(
@@ -58,6 +65,32 @@ public sealed record Reservation(
     string Uom,
     DateTimeOffset ExpiresAt);
 
+public sealed record ReservationDemandDocument(
+    Guid LegalEntityId,
+    string Module,
+    string DocumentType,
+    Guid DocumentId,
+    string DocumentNumber,
+    string Status);
+
+public interface IReserveDemandSource
+{
+    string Module { get; }
+
+    Task<IReadOnlyList<ReservationDemandDocument>> Search(
+        Guid tenantId,
+        Guid legalEntityId,
+        string? query,
+        int limit,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<Guid, ReservationDemandDocument>> Find(
+        Guid tenantId,
+        Guid legalEntityId,
+        IReadOnlyCollection<Guid> documentIds,
+        CancellationToken cancellationToken);
+}
+
 public sealed record ReservationConsumptionRequest(
     string IdempotencyKey,
     Guid ReservationId,
@@ -68,13 +101,25 @@ public sealed record ReservationConsumption(
     decimal ConsumedQuantity,
     decimal RemainingQuantity);
 
+public sealed record ReservationOutcome(
+    Reservation? Reservation,
+    string? RejectionCode);
+
 public interface IStockReservations
 {
     Task<Reservation> Reserve(ReservationRequest request, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<ReservationOutcome>> ReserveMany(
+        IReadOnlyList<ReservationRequest> requests,
+        CancellationToken cancellationToken);
+
     Task Release(Guid reservationId, CancellationToken cancellationToken);
 
     Task<ReservationConsumption> Consume(ReservationConsumptionRequest request, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ReservationConsumption>> ConsumeMany(
+        IReadOnlyList<ReservationConsumptionRequest> requests,
+        CancellationToken cancellationToken);
 }
 
 public sealed record StockMovementLine(
@@ -86,7 +131,10 @@ public sealed record StockMovementLine(
     decimal? UnitCost = null,
     Guid? LotId = null,
     Guid? SerialId = null,
-    IReadOnlyList<Guid>? ParentLotIds = null);
+    IReadOnlyList<Guid>? ParentLotIds = null,
+    string? LotCode = null,
+    DateTimeOffset? LotExpiresAt = null,
+    string? SerialCode = null);
 
 public sealed record StockMovementRequest(
     string IdempotencyKey,
@@ -109,7 +157,20 @@ public interface IStockMovementPostings
 
     Task<StockMovement> PostProductionOutput(StockMovementRequest request, CancellationToken cancellationToken);
 
+    Task<StockMovement> PostProductionIssue(StockMovementRequest request, CancellationToken cancellationToken);
+
     Task<StockMovement> PostSalesReturnReceipt(StockMovementRequest request, CancellationToken cancellationToken);
+}
+
+public sealed record LotReference(Guid Id, Guid ItemId, string Code, DateTimeOffset? ExpiresAt);
+
+public sealed record SerialReference(Guid Id, Guid ItemId, string Code, Guid? LotId);
+
+public interface ITrackingDirectory
+{
+    Task<LotReference> ResolveLot(Guid itemId, string code, DateTimeOffset? expiresAt, bool create, CancellationToken cancellationToken);
+
+    Task<SerialReference> ResolveSerial(Guid itemId, string code, Guid? lotId, bool create, CancellationToken cancellationToken);
 }
 
 public sealed record DispositionLine(
@@ -127,11 +188,45 @@ public sealed record DispositionRequest(
     Guid LegalEntityId,
     Guid InspectionId,
     IReadOnlyList<DispositionLine> Lines,
-    Guid? NonconformanceId = null);
+    Guid? NonconformanceId = null,
+    string? SourceStatus = null);
+
+public sealed record StockDispositionReference(
+    Guid StockDispositionId,
+    Guid PostingId,
+    string Reference);
 
 public interface IStockStatusApplier
 {
-    Task ApplyDisposition(DispositionRequest request, CancellationToken cancellationToken);
+    Task<StockDispositionReference> ApplyDisposition(DispositionRequest request, CancellationToken cancellationToken);
+}
+
+public sealed record QualitySourceEvent(
+    Guid EventId,
+    InspectionSourceType SourceType,
+    Guid SourceDocumentId,
+    string DocumentNumber,
+    Guid ItemId,
+    Guid? LotId,
+    string? LotCode,
+    decimal Quantity,
+    string Uom,
+    DateTimeOffset OccurredAt);
+
+public interface IQualitySourceEventReader
+{
+    Task<IReadOnlyList<QualitySourceEvent>> List(
+        Guid legalEntityId,
+        Guid itemId,
+        InspectionSourceType sourceType,
+        CancellationToken cancellationToken);
+
+    Task<QualitySourceEvent?> Find(
+        Guid legalEntityId,
+        Guid itemId,
+        InspectionSourceType sourceType,
+        Guid eventId,
+        CancellationToken cancellationToken);
 }
 
 public enum GenealogyDirection

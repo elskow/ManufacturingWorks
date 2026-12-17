@@ -1,0 +1,463 @@
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.EntityFrameworkCore;
+
+namespace ManufacturingWorks.Accounting;
+
+internal static class SubledgerStatuses
+{
+    internal const string Draft = "draft";
+    internal const string Posted = "posted";
+    internal const string PartiallyPaid = "partially_paid";
+    internal const string Paid = "paid";
+    internal const string Open = "open";
+    internal const string Closed = "closed";
+
+    internal static readonly IReadOnlySet<string> Invoice = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Draft,
+        Posted,
+        PartiallyPaid,
+        Paid,
+    };
+
+    internal static readonly IReadOnlySet<string> BankStatement = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Open,
+        Closed,
+    };
+}
+
+internal static class BankDirections
+{
+    internal const string In = "in";
+    internal const string Out = "out";
+
+    internal static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
+    {
+        In,
+        Out,
+    };
+
+    internal static bool IsIn(string direction) => string.Equals(direction, In, StringComparison.Ordinal);
+}
+
+internal static class MatchedDocumentTypes
+{
+    internal const string SupplierPayment = "supplier_payment";
+    internal const string CustomerReceipt = "customer_receipt";
+}
+
+internal static class SubledgerOperations
+{
+    internal const string SupplierInvoiceCreate = "supplier_invoice.create";
+    internal const string CustomerInvoiceCreate = "customer_invoice.create";
+    internal const string CustomerInvoiceRequest = "customer_invoice.request";
+    internal const string CustomerCreditNoteCreate = "customer_credit_note.create";
+    internal const string SupplierPaymentCreate = "supplier_payment.create";
+    internal const string CustomerReceiptCreate = "customer_receipt.create";
+}
+
+internal static class SubledgerDocuments
+{
+    internal const string SupplierInvoice = "supplier_invoice";
+    internal const string CustomerInvoice = "customer_invoice";
+    internal const string CustomerCreditNote = "customer_credit_note";
+    internal const string SupplierPayment = "supplier_payment";
+    internal const string CustomerReceipt = "customer_receipt";
+    internal const string PurchaseReturn = "purchase_return";
+}
+
+internal static class SubledgerEvents
+{
+    internal const string SupplierInvoicePosted = "supplier_invoice_posted";
+    internal const string CustomerInvoicePosted = "customer_invoice_posted";
+    internal const string CustomerCreditNotePosted = "customer_credit_note_posted";
+    internal const string SupplierPaymentPosted = "supplier_payment_posted";
+    internal const string CustomerReceiptPosted = "customer_receipt_posted";
+    internal const string PurchaseReturnCredited = "purchase_return_credited";
+}
+
+internal sealed record SubledgerPosting(
+    Guid TenantId,
+    Guid LegalEntityId,
+    DateOnly EntryDate,
+    string Currency,
+    string Description,
+    JournalSource Source,
+    IReadOnlyList<JournalLineInput> Lines,
+    string IdempotencyKey,
+    Guid UserId,
+    string CorrelationId,
+    DateTimeOffset Now);
+
+internal static class Subledger
+{
+    internal static async Task<JournalPosting> PostAsync(
+        AccountingDbContext database,
+        IDocumentNumbering numbering,
+        SubledgerPosting posting,
+        CancellationToken cancellationToken) =>
+        await JournalWriter.CreateAsync(
+            database,
+            numbering,
+            posting.TenantId,
+            posting.LegalEntityId,
+            posting.EntryDate,
+            posting.Currency,
+            posting.Description,
+            posting.Source,
+            posting.Lines,
+            posting.IdempotencyKey,
+            posting.UserId,
+            posting.CorrelationId,
+            posting.Now,
+            cancellationToken);
+
+    internal static async Task<Dictionary<string, Account>> ControlAccountsAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        IReadOnlyCollection<string> roles,
+        CancellationToken cancellationToken)
+    {
+        var normalized = roles
+            .Select(role => role.ToLowerInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        var accounts = await database.Accounts
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && x.IsActive
+                && x.IsControl
+                && x.ControlKind != null
+                && normalized.Contains(x.ControlKind.ToLower()))
+            .ToListAsync(cancellationToken);
+
+        var byRole = new Dictionary<string, Account>(StringComparer.Ordinal);
+
+        foreach (var account in accounts.OrderBy(x => x.Code))
+        {
+            if (account.ControlKind is { } kind)
+            {
+                byRole.TryAdd(kind.ToLowerInvariant(), account);
+            }
+        }
+
+        foreach (var role in normalized)
+        {
+            if (!byRole.ContainsKey(role))
+            {
+                var described = ControlRoles.Describe(role);
+
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_MISSING,
+                    $"No active {described} control account is configured for the legal entity.",
+                    new Dictionary<string, string> { ["controlRole"] = described });
+            }
+        }
+
+        return byRole;
+    }
+
+    internal static async Task<Dictionary<string, TaxCode>> TaxCodesAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        IEnumerable<string?> codes,
+        string kind,
+        CancellationToken cancellationToken)
+    {
+        var normalized = codes
+            .Where(code => !string.IsNullOrWhiteSpace(code))
+            .Select(code => code!.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (normalized.Count == 0)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_TAX_CODE_NOT_FOUND,
+                "A tax code is required on every invoice line.",
+                new Dictionary<string, string> { ["taxCode"] = "Required." });
+        }
+
+        var found = await database.TaxCodes
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && x.IsActive
+                && normalized.Contains(x.Code))
+            .ToListAsync(cancellationToken);
+
+        var byCode = found.ToDictionary(x => x.Code, StringComparer.Ordinal);
+
+        foreach (var code in normalized)
+        {
+            if (!byCode.TryGetValue(code, out var taxCode))
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_TAX_CODE_NOT_FOUND,
+                    $"No active tax code {code} is configured for the legal entity.",
+                    new Dictionary<string, string> { ["taxCode"] = code });
+            }
+
+            if (!string.Equals(taxCode.Kind, kind, StringComparison.Ordinal))
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_TAX_CODE_INVALID,
+                    $"Tax code {code} is not a {kind} tax code.",
+                    new Dictionary<string, string> { ["taxCode"] = code });
+            }
+        }
+
+        return byCode;
+    }
+
+    internal static JournalLineInput Debit(Account account, decimal amount, string? description) =>
+        new(account.Id, amount, 0m, description);
+
+    internal static JournalLineInput Credit(Account account, decimal amount, string? description) =>
+        new(account.Id, 0m, amount, description);
+
+    internal static Task AuditJournalAsync(
+        IAuditTrail auditTrail,
+        JournalEntry entry,
+        CancellationToken cancellationToken) =>
+        auditTrail.Append(
+            new AuditEntry(
+                "accounting.journal.post",
+                "JournalEntry",
+                entry.Id,
+                entry.LegalEntityId,
+                null,
+                new
+                {
+                    entry.Number,
+                    entry.EntryDate,
+                    entry.Currency,
+                    entry.SourceModule,
+                    entry.SourceType,
+                    entry.SourceId,
+                    entry.EventType,
+                }),
+            cancellationToken);
+
+    internal static async Task<string> NumberAsync(
+        IDocumentNumbering numbering,
+        string documentType,
+        Guid legalEntityId,
+        CancellationToken cancellationToken) =>
+        (await numbering.Allocate(
+            new DocumentNumberRequest("Accounting", documentType, legalEntityId),
+            cancellationToken)).Value;
+
+    internal static string InvoiceStatus(decimal grossAmount, decimal openAmount) =>
+        openAmount <= 0m
+            ? SubledgerStatuses.Paid
+            : openAmount < grossAmount
+                ? SubledgerStatuses.PartiallyPaid
+                : SubledgerStatuses.Posted;
+
+    internal static async Task<IdempotencyKey?> FindIdempotencyAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        string idempotencyKey,
+        string operation,
+        CancellationToken cancellationToken)
+    {
+        var existing = await database.IdempotencyKeys
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.Key == idempotencyKey,
+                cancellationToken);
+
+        if (existing is not null && !string.Equals(existing.Operation, operation, StringComparison.Ordinal))
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
+                "The Idempotency-Key was already used by another operation.",
+                new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
+        }
+
+        return existing;
+    }
+
+    internal static void AddIdempotencyKey(
+        AccountingDbContext database,
+        Guid tenantId,
+        string idempotencyKey,
+        string operation,
+        Guid documentId,
+        DateTimeOffset now) =>
+        database.IdempotencyKeys.Add(new IdempotencyKey
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            Key = idempotencyKey,
+            Operation = operation,
+            DocumentId = documentId,
+            CreatedAt = now,
+        });
+
+    internal static Task<List<SupplierInvoice>> LockSupplierInvoicesAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        IReadOnlyCollection<Guid> invoiceIds,
+        CancellationToken cancellationToken)
+    {
+        if (invoiceIds.Count == 0)
+        {
+            return Task.FromResult(new List<SupplierInvoice>());
+        }
+
+        var identifiers = invoiceIds.ToArray();
+
+        return database.SupplierInvoices
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM accounting.supplier_invoices
+                WHERE tenant_id = {tenantId} AND id = ANY({identifiers})
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .ToListAsync(cancellationToken);
+    }
+
+    internal static Task<List<CustomerInvoice>> LockCustomerInvoicesAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        IReadOnlyCollection<Guid> invoiceIds,
+        CancellationToken cancellationToken)
+    {
+        if (invoiceIds.Count == 0)
+        {
+            return Task.FromResult(new List<CustomerInvoice>());
+        }
+
+        var identifiers = invoiceIds.ToArray();
+
+        return database.CustomerInvoices
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM accounting.customer_invoices
+                WHERE tenant_id = {tenantId} AND id = ANY({identifiers})
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .ToListAsync(cancellationToken);
+    }
+
+    internal static Task<SupplierInvoice?> LockSupplierInvoiceAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid invoiceId,
+        CancellationToken cancellationToken) =>
+        database.SupplierInvoices
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM accounting.supplier_invoices
+                WHERE tenant_id = {tenantId} AND id = {invoiceId}
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+
+    internal static Task<CustomerInvoice?> LockCustomerInvoiceAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid invoiceId,
+        CancellationToken cancellationToken) =>
+        database.CustomerInvoices
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM accounting.customer_invoices
+                WHERE tenant_id = {tenantId} AND id = {invoiceId}
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+
+    internal static Task<SupplierPayment?> LockSupplierPaymentAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid paymentId,
+        CancellationToken cancellationToken) =>
+        database.SupplierPayments
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM accounting.supplier_payments
+                WHERE tenant_id = {tenantId} AND id = {paymentId}
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+
+    internal static Task<CustomerReceipt?> LockCustomerReceiptAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid receiptId,
+        CancellationToken cancellationToken) =>
+        database.CustomerReceipts
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM accounting.customer_receipts
+                WHERE tenant_id = {tenantId} AND id = {receiptId}
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+
+    internal static Task<BankStatement?> LockBankStatementAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid statementId,
+        CancellationToken cancellationToken) =>
+        database.BankStatements
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM accounting.bank_statements
+                WHERE tenant_id = {tenantId} AND id = {statementId}
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+
+    internal static void EnsureDate(DateOnly date, string field)
+    {
+        if (date == default)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                $"{field} is required.",
+                new Dictionary<string, string> { [field] = "Required." });
+        }
+    }
+
+    internal static void EnsureAmountCurrency(MoneyPayload? payload, string currency, string field)
+    {
+        if (payload is null || string.IsNullOrWhiteSpace(payload.Currency))
+        {
+            return;
+        }
+
+        AccountingFormat.EnsureBaseCurrency(AccountingFormat.ParseCurrency(payload, field), currency);
+    }
+
+    internal static string RequiredText(string? value, string field, int maxLength)
+    {
+        var text = (value ?? "").Trim();
+
+        if (text.Length is 0 || text.Length > maxLength)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                $"{field} is required and may not exceed {maxLength} characters.",
+                new Dictionary<string, string> { [field] = $"Required, at most {maxLength} characters." });
+        }
+
+        return text;
+    }
+}

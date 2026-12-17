@@ -1,0 +1,73 @@
+using System.Security.Claims;
+using ManufacturingWorks.Contracts.MasterData;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+
+namespace ManufacturingWorks.Accounting;
+
+internal static partial class CustomerReceiptsEndpoints
+{
+    internal static async Task<IResult> List(
+        AccountingDbContext database,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        Guid? legalEntityId,
+        Guid? customerId,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(AccountingPermissions.Read);
+        var tenantId = session.RequiredTenantId;
+        var limit = request.Limit();
+        var cursor = AccountingRequest.JournalCursorValue(request);
+
+        if (legalEntityId is not { } entity || entity == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "legalEntityId is required.",
+                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+        }
+
+        var query = database.CustomerReceipts
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.LegalEntityId == entity);
+
+        if (customerId is { } customer && customer != Guid.Empty)
+        {
+            query = query.Where(x => x.CustomerId == customer);
+        }
+
+        if (cursor is { } after)
+        {
+            query = query.Where(x =>
+                x.CreatedAt > after.CreatedAt
+                || (x.CreatedAt == after.CreatedAt && x.Id > after.Id));
+        }
+
+        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id),
+        limit,
+        cancellationToken);
+
+        var page = new PageMetaView(
+            hasMore && rows.Count > 0
+                ? AccountingRequest.EncodeJournalCursor(rows[^1].CreatedAt, rows[^1].Id)
+                : null,
+            hasMore);
+
+        var allocations = await AllocationsAsync(
+            database,
+            tenantId,
+            rows.Select(x => x.Id).ToList(),
+            cancellationToken);
+
+        var views = rows
+            .Select(receipt => View(receipt, allocations.GetValueOrDefault(receipt.Id) ?? []))
+            .ToList();
+
+        return Results.Ok(new PageView<CustomerReceiptView>(views, page));
+    }
+
+}

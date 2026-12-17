@@ -28,8 +28,8 @@ internal static class Memberships
             session.Demand(AccessSupport.UserManage);
             var tenantId = session.RequiredTenantId;
 
-            var limit = TenancySupport.Limit(request);
-            var cursor = TenancySupport.Cursor(request);
+            var limit = request.Limit();
+            var cursor = request.Cursor();
 
             var query = database.Memberships
                 .AsNoTracking()
@@ -40,10 +40,9 @@ internal static class Memberships
                 query = query.Where(x => x.Id > after);
             }
 
-            var (items, hasMore) = await TenancySupport.PageAsync(
-                query.OrderBy(x => x.Id),
-                limit,
-                cancellationToken);
+            var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
+            limit,
+            cancellationToken);
 
             var membershipIds = items.Select(x => x.Id).ToList();
             var userIds = items.Select(x => x.UserId).Distinct().ToList();
@@ -79,7 +78,7 @@ internal static class Memberships
                     x.CreatedAt))
                 .ToList();
 
-            var page = new PageMetaView(hasMore ? TenancySupport.EncodeCursor(items[^1].Id) : null, hasMore);
+            var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
 
             return Results.Ok(new PageView<MembershipView>(views, page));
         }
@@ -94,12 +93,11 @@ internal static class Memberships
             PlatformDbContext database,
             ClaimsPrincipal principal,
             HttpContext http,
-            IServiceProvider services,
             CancellationToken cancellationToken)
         {
             if (request is null)
             {
-                throw new Rejection("PLATFORM_SETTING_VALUE_INVALID", "A membership requires an email address and a role.");
+                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A membership requires an email address and a role.");
             }
 
             var session = principal.Session();
@@ -112,7 +110,7 @@ internal static class Memberships
             var user = await database.Users
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Email == email && x.IsActive, cancellationToken)
-                ?? throw new Rejection("PLATFORM_USER_NOT_FOUND", "No active user matches the email address.");
+                ?? throw new Rejection(RejectionCodes.PLATFORM_USER_NOT_FOUND, "No active user matches the email address.");
 
             var exists = await database.Memberships
                 .AsNoTracking()
@@ -120,7 +118,7 @@ internal static class Memberships
 
             if (exists)
             {
-                throw new Rejection("PLATFORM_MEMBERSHIP_EXISTS", "The user already holds a membership in this tenant.");
+                throw new Rejection(RejectionCodes.PLATFORM_MEMBERSHIP_EXISTS, "The user already holds a membership in this tenant.");
             }
 
             var now = DateTimeOffset.UtcNow;
@@ -129,7 +127,7 @@ internal static class Memberships
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
                 UserId = user.Id,
-                Status = "active",
+                Status = PlatformStatuses.Active,
                 CreatedAt = now,
             };
 
@@ -153,7 +151,6 @@ internal static class Memberships
             {
                 await TenancySupport.AuditAsync(
                     database,
-                    services,
                     http,
                     tenantId,
                     null,
@@ -169,9 +166,9 @@ internal static class Memberships
                 await database.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
-            catch (DbUpdateException exception) when (TenancySupport.IsUniqueViolation(exception))
+            catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
             {
-                throw new Rejection("PLATFORM_MEMBERSHIP_EXISTS", "The user already holds a membership in this tenant.");
+                throw new Rejection(RejectionCodes.PLATFORM_MEMBERSHIP_EXISTS, "The user already holds a membership in this tenant.");
             }
 
             return Results.Created(
@@ -190,7 +187,6 @@ internal static class Memberships
             PlatformDbContext database,
             ClaimsPrincipal principal,
             HttpContext http,
-            IServiceProvider services,
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
@@ -199,7 +195,7 @@ internal static class Memberships
 
             var membership = await database.Memberships
                 .FirstOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken)
-                ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No membership matches the identifier.");
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No membership matches the identifier.");
 
             var platformRole = await database.RoleAssignments
                 .AsNoTracking()
@@ -211,7 +207,7 @@ internal static class Memberships
 
             if (platformRole)
             {
-                throw new Rejection("PLATFORM_MEMBERSHIP_PROTECTED", "A platform operator membership cannot be suspended.");
+                throw new Rejection(RejectionCodes.PLATFORM_MEMBERSHIP_PROTECTED, "A platform operator membership cannot be suspended.");
             }
 
             if (membership.Status != "suspended")
@@ -226,7 +222,6 @@ internal static class Memberships
                 await AccessSupport.RevokeMembershipSessions(database, membership.Id, now, cancellationToken);
                 await TenancySupport.AuditAsync(
                     database,
-                    services,
                     http,
                     tenantId,
                     null,
@@ -256,7 +251,6 @@ internal static class Memberships
             PlatformDbContext database,
             ClaimsPrincipal principal,
             HttpContext http,
-            IServiceProvider services,
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
@@ -265,18 +259,17 @@ internal static class Memberships
 
             var membership = await database.Memberships
                 .FirstOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken)
-                ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No membership matches the identifier.");
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No membership matches the identifier.");
 
-            if (membership.Status != "active")
+            if (membership.Status != PlatformStatuses.Active)
             {
                 await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
                 var previousStatus = membership.Status;
-                var active = membership with { Status = "active" };
+                var active = membership with { Status = PlatformStatuses.Active };
                 database.Entry(membership).CurrentValues.SetValues(active);
                 await TenancySupport.AuditAsync(
                     database,
-                    services,
                     http,
                     tenantId,
                     null,

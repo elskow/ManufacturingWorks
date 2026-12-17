@@ -22,7 +22,7 @@ internal sealed class SessionValidator(PlatformDbContext database)
                     && (session.MembershipId == null
                         || database.Memberships.Any(membership => membership.Id == session.MembershipId
                             && membership.TenantId == session.TenantId
-                            && membership.Status == "active")),
+                            && membership.Status == PlatformStatuses.Active)),
                 cancellationToken);
     }
 }

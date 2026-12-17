@@ -1,0 +1,213 @@
+using ManufacturingWorks.SharedKernel;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+
+namespace ManufacturingWorks.Sales;
+
+public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : DbContext(options)
+{
+    public DbSet<Quotation> Quotations => Set<Quotation>();
+    public DbSet<QuotationLine> QuotationLines => Set<QuotationLine>();
+    public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
+    public DbSet<SalesOrderLine> SalesOrderLines => Set<SalesOrderLine>();
+    public DbSet<DeliveryRequest> DeliveryRequests => Set<DeliveryRequest>();
+    public DbSet<DeliveryRequestLine> DeliveryRequestLines => Set<DeliveryRequestLine>();
+    public DbSet<CustomerInvoiceRequest> CustomerInvoiceRequests => Set<CustomerInvoiceRequest>();
+    public DbSet<CustomerInvoiceRequestLine> CustomerInvoiceRequestLines => Set<CustomerInvoiceRequestLine>();
+    public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
+    public DbSet<SalesReturnLine> SalesReturnLines => Set<SalesReturnLine>();
+    public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasDefaultSchema("sales");
+
+        modelBuilder.Entity<Quotation>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.DocumentNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status, x.CreatedAt });
+            entity.HasIndex(x => new { x.TenantId, x.CustomerId, x.CreatedAt });
+            entity.Property(x => x.DocumentNumber).HasMaxLength(64);
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.TotalAmount).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<QuotationLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.QuotationId, x.LineNumber }).IsUnique();
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.PriceSource).HasMaxLength(32);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            entity.Property(x => x.DiscountPercent).HasPrecision(9, 4);
+            entity.Property(x => x.AppliedMaxDiscountPercent).HasPrecision(9, 4);
+            entity.Property(x => x.LineAmount).HasPrecision(19, 4);
+            entity.Property(x => x.DiscountOverrideReason).HasMaxLength(500);
+            entity.HasOne<Quotation>().WithMany()
+                .HasForeignKey(x => x.QuotationId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SalesOrder>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.DocumentNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status, x.CreatedAt });
+            entity.HasIndex(x => new { x.TenantId, x.CustomerId, x.CreatedAt });
+            entity.HasIndex(x => new { x.TenantId, x.SourceQuotationId });
+            entity.Property(x => x.DocumentNumber).HasMaxLength(64);
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.TotalAmount).HasPrecision(19, 4);
+            entity.Property(x => x.CreditExposure).HasPrecision(19, 4);
+            entity.Property(x => x.CreditLimit).HasPrecision(19, 4);
+            entity.Property(x => x.CreditDecision).HasMaxLength(32);
+            entity.Property(x => x.CreditOverrideReason).HasMaxLength(500);
+            entity.Property(x => x.CancellationReason).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<SalesOrderLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.SalesOrderId, x.LineNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.ReservationId });
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.PriceSource).HasMaxLength(32);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.DiscountOverrideReason).HasMaxLength(500);
+            entity.Property(x => x.OrderedQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.ReservedQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.DeliveredQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.InvoicedQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.ReturnedQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.CancelledQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.BackorderQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            entity.Property(x => x.DiscountPercent).HasPrecision(9, 4);
+            entity.Property(x => x.AppliedMaxDiscountPercent).HasPrecision(9, 4);
+            entity.Property(x => x.LineAmount).HasPrecision(19, 4);
+            entity.Property(x => x.InvoicedAmount).HasPrecision(19, 4);
+            entity.HasOne<SalesOrder>().WithMany()
+                .HasForeignKey(x => x.SalesOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DeliveryRequest>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.DocumentNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.SalesOrderId, x.Status });
+            entity.Property(x => x.DocumentNumber).HasMaxLength(64);
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.StockPostingNumber).HasMaxLength(64);
+            entity.Property(x => x.InvoiceNumber).HasMaxLength(64);
+            entity.HasOne<SalesOrder>().WithMany()
+                .HasForeignKey(x => x.SalesOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DeliveryRequestLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.DeliveryRequestId, x.LineNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.SalesOrderLineId });
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.RequestedQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.DeliveredQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            entity.Property(x => x.DiscountPercent).HasPrecision(9, 4);
+            entity.Property(x => x.LineAmount).HasPrecision(19, 4);
+            entity.HasOne<DeliveryRequest>().WithMany()
+                .HasForeignKey(x => x.DeliveryRequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<SalesOrderLine>().WithMany()
+                .HasForeignKey(x => x.SalesOrderLineId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CustomerInvoiceRequest>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.DeliveryRequestId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.SalesOrderId, x.RequestedAt });
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.FailureCode).HasMaxLength(64);
+            entity.Property(x => x.InvoiceNumber).HasMaxLength(64);
+            entity.Property(x => x.NetAmount).HasPrecision(19, 4);
+            entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
+            entity.Property(x => x.TotalAmount).HasPrecision(19, 4);
+            entity.HasOne<DeliveryRequest>().WithMany()
+                .HasForeignKey(x => x.DeliveryRequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<CustomerInvoiceRequestLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.CustomerInvoiceRequestId, x.LineNumber }).IsUnique();
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.TaxCode).HasMaxLength(32);
+            entity.Property(x => x.Description).HasMaxLength(500);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            entity.Property(x => x.LineAmount).HasPrecision(19, 4);
+            entity.HasOne<CustomerInvoiceRequest>().WithMany()
+                .HasForeignKey(x => x.CustomerInvoiceRequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SalesReturn>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.DocumentNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.SalesOrderId, x.Status });
+            entity.Property(x => x.DocumentNumber).HasMaxLength(64);
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.Reason).HasMaxLength(500);
+            entity.Property(x => x.StockPostingNumber).HasMaxLength(64);
+            entity.HasOne<DeliveryRequest>().WithMany()
+                .HasForeignKey(x => x.DeliveryRequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SalesReturnLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.SalesReturnId, x.LineNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.SalesOrderLineId });
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            entity.Property(x => x.DiscountPercent).HasPrecision(9, 4);
+            entity.Property(x => x.LineAmount).HasPrecision(19, 4);
+            entity.HasOne<SalesReturn>().WithMany()
+                .HasForeignKey(x => x.SalesReturnId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<DeliveryRequestLine>().WithMany()
+                .HasForeignKey(x => x.DeliveryRequestLineId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<IdempotencyKey>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.Operation, x.Key }).IsUnique();
+            entity.Property(x => x.Operation).HasMaxLength(48);
+            entity.Property(x => x.Key).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<OutboxMessage>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.DispatchedAt, x.OccurredAt });
+            entity.HasIndex(x => new { x.DispatchedAt, x.OccurredAt });
+            entity.Property(x => x.Type).HasMaxLength(64);
+            entity.Property(x => x.Payload).HasColumnType("jsonb");
+            entity.Property(x => x.CorrelationId).HasMaxLength(128);
+        });
+
+        modelBuilder.Entity<CustomerInvoiceRequest>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<DeliveryRequest>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Quotation>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<SalesOrder>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<SalesReturn>().HasIndex(x => new { x.TenantId, x.Id });
+
+        SnakeCaseNaming.Apply(modelBuilder);
+    }
+}

@@ -1,0 +1,110 @@
+namespace ManufacturingWorks.Platform.Integrations;
+
+public sealed record WebhookEventModule(string Module, string[] Types);
+
+public static class WebhookCatalog
+{
+    public const string Wildcard = "*";
+
+    public static IReadOnlyList<WebhookEventModule> Modules { get; } =
+    [
+        new("Accounting",
+        [
+            "BankStatementClosed",
+            "BankStatementMatched",
+            "CustomerCreditNotePosted",
+            "CustomerInvoicePosted",
+            "CustomerReceiptPosted",
+            "JournalEntryPosted",
+            "JournalEntryReversed",
+            "PeriodClosed",
+            "PeriodReopened",
+            "SupplierInvoicePosted",
+            "SupplierPaymentPosted",
+            "TaxReportGenerated",
+        ]),
+        new("Inventory",
+        [
+            "GoodsIssuePosted",
+            "GoodsReceiptPosted",
+            "ProductionIssuePosted",
+            "ProductionOutputRecorded",
+            "ReservationConsumed",
+            "ReservationCreated",
+            "ReservationReleased",
+            "SalesReturnReceived",
+            "StockAdjusted",
+            "StockStatusChanged",
+            "StockTransferred",
+        ]),
+        new("Manufacturing",
+        [
+            "MaterialConsumed",
+            "MaterialPlanCompleted",
+            "ProductionDefinitionCreated",
+            "ProductionDefinitionRevisionActivated",
+            "ProductionDefinitionRevisionCreated",
+            "ProductionDefinitionRevisionUpdated",
+            "ProductionOrderCancelled",
+            "ProductionOrderClosed",
+            "ProductionOrderCompleted",
+            "ProductionOrderCreated",
+            "ProductionOrderReleased",
+            "ProductionOutputRecorded",
+            "ProductionReportRecorded",
+            "ProductionWipClosed",
+            "PurchaseRequisitionSuggested",
+            "ScrapRecorded",
+        ]),
+        new("MasterData",
+        [
+            "BusinessPartnerUpdated",
+            "ItemCreated",
+            "ItemDeactivated",
+            "ItemUpdated",
+            "PaymentTermsChanged",
+            "UomConversionChanged",
+        ]),
+        new("Procurement",
+        [
+            "GoodsReceiptPosted",
+            "PurchaseOrderAmended",
+            "PurchaseOrderClosed",
+            "PurchaseOrderIssued",
+            "PurchaseRequisitionApproved",
+            "PurchaseReturnPosted",
+        ]),
+        new("Quality",
+        [
+            "CorrectiveActionClosed",
+            "CorrectiveActionOpened",
+            "DispositionApplied",
+            "InspectionFailed",
+            "InspectionOpened",
+            "InspectionPlanCreated",
+            "InspectionPlanRevisionCreated",
+            "InspectionPlanRevisionUpdated",
+            "NonconformanceOpened",
+        ]),
+        new("Sales",
+        [
+            "CustomerInvoiceRequested",
+            "DeliveryConfirmed",
+            "DeliveryRequested",
+            "QuotationAccepted",
+            "QuotationCreated",
+            "SalesOrderCancelled",
+            "SalesOrderConfirmed",
+            "SalesOrderCreated",
+            "SalesOrderReserved",
+            "SalesReturnAuthorized",
+            "SalesReturnCreated",
+        ]),
+    ];
+
+    private static readonly HashSet<string> Types = Modules
+        .SelectMany(module => module.Types)
+        .ToHashSet(StringComparer.Ordinal);
+
+    public static bool IsKnown(string type) => Types.Contains(type);
+}

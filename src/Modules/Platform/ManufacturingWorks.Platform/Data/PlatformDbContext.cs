@@ -1,0 +1,171 @@
+using ManufacturingWorks.SharedKernel;
+using ManufacturingWorks.Platform.Integrations;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+
+namespace ManufacturingWorks.Platform;
+
+public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> options) : DbContext(options)
+{
+    public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<Organization> Organizations => Set<Organization>();
+    public DbSet<LegalEntity> LegalEntities => Set<LegalEntity>();
+    public DbSet<Facility> Facilities => Set<Facility>();
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+    public DbSet<StorageLocation> StorageLocations => Set<StorageLocation>();
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<DocumentSeries> DocumentSeries => Set<DocumentSeries>();
+    public DbSet<AuditRecord> AuditRecords => Set<AuditRecord>();
+    public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<Membership> Memberships => Set<Membership>();
+    public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
+    public DbSet<Invitation> Invitations => Set<Invitation>();
+    public DbSet<UserSession> Sessions => Set<UserSession>();
+    public DbSet<Attachment> Attachments => Set<Attachment>();
+    public DbSet<TenantSettings> TenantSettings => Set<TenantSettings>();
+    public DbSet<WebhookSubscription> WebhookSubscriptions => Set<WebhookSubscription>();
+    public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasDefaultSchema("platform");
+
+        modelBuilder.Entity<Tenant>(entity =>
+        {
+            entity.HasIndex(x => x.ProvisioningRequestKey).IsUnique();
+        });
+
+        modelBuilder.Entity<Organization>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<LegalEntity>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<Facility>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<Warehouse>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<StorageLocation>(entity =>
+        {
+            entity.HasIndex(x => new { x.WarehouseId, x.Code }).IsUnique();
+            entity.HasIndex(x => new { x.WarehouseId, x.IsDefault }).IsUnique().HasFilter("is_default");
+        });
+
+        modelBuilder.Entity<Department>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<DocumentSeries>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.Module, x.DocumentType, x.LegalEntityId, x.Year }).IsUnique();
+        });
+
+        modelBuilder.Entity<AuditRecord>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.OccurredAt });
+            entity.HasIndex(x => new { x.TenantId, x.OccurredAt, x.Id });
+            entity.HasIndex(x => x.CorrelationId);
+            entity.Property(x => x.BeforeJson).HasColumnType("jsonb");
+            entity.Property(x => x.AfterJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<AppUser>(entity =>
+        {
+            entity.HasIndex(x => x.Email).IsUnique();
+        });
+
+        modelBuilder.Entity<Membership>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.UserId }).IsUnique();
+            entity.HasIndex(x => new { x.UserId, x.Status });
+        });
+
+        modelBuilder.Entity<RoleAssignment>(entity =>
+        {
+            entity.HasIndex(x => new { x.MembershipId, x.RoleCode });
+            entity.HasIndex(x => new { x.RoleCode, x.ScopeType, x.ScopeId });
+        });
+
+        modelBuilder.Entity<Invitation>(entity =>
+        {
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.Email });
+        });
+
+        modelBuilder.Entity<UserSession>(entity =>
+        {
+            entity.HasIndex(x => x.RefreshTokenHash).IsUnique();
+            entity.HasIndex(x => new { x.UserId, x.RevokedAt });
+            entity.HasIndex(x => x.MembershipId);
+        });
+
+        modelBuilder.Entity<Attachment>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.EntityType, x.EntityId });
+            entity.HasIndex(x => x.StorageKey).IsUnique();
+        });
+
+        modelBuilder.Entity<TenantSettings>(entity =>
+        {
+            entity.HasKey(x => x.TenantId);
+            entity.Property(x => x.AttachmentMimeAllowlist).HasColumnType("text[]");
+        });
+
+        modelBuilder.Entity<WebhookSubscription>(entity =>
+        {
+            entity.Property(x => x.Name).HasMaxLength(80);
+            entity.Property(x => x.Url).HasMaxLength(2048);
+            entity.Property(x => x.Secret).HasMaxLength(128);
+            entity.Property(x => x.EventTypes).HasColumnType("text[]");
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAt });
+        });
+
+        modelBuilder.Entity<WebhookDelivery>(entity =>
+        {
+            entity.Property(x => x.Module).HasMaxLength(64);
+            entity.Property(x => x.EventType).HasMaxLength(128);
+            entity.Property(x => x.CorrelationId).HasMaxLength(128);
+            entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.LastError).HasMaxLength(1000);
+            entity.HasIndex(x => new { x.SubscriptionId, x.Module, x.EventId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.EventId });
+            entity.HasIndex(x => new { x.Status, x.NextAttemptAt });
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAt });
+            entity.HasIndex(x => new { x.TenantId, x.SubscriptionId, x.CreatedAt });
+            entity.HasOne<WebhookSubscription>()
+                .WithMany()
+                .HasForeignKey(x => x.SubscriptionId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Department>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Facility>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Invitation>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<LegalEntity>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Membership>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Organization>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<StorageLocation>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Warehouse>().HasIndex(x => new { x.TenantId, x.Id });
+
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            if (entityType.FindProperty("Version") is { ClrType: var type } version && type == typeof(int))
+            {
+                version.IsConcurrencyToken = true;
+            }
+        }
+
+        SnakeCaseNaming.Apply(modelBuilder);
+    }
+}

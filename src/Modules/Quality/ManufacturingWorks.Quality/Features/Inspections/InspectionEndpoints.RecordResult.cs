@@ -1,0 +1,247 @@
+using ManufacturingWorks.Contracts;
+using System.Security.Claims;
+using ManufacturingWorks.Contracts.MasterData;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ManufacturingWorks.Quality;
+
+internal static partial class InspectionEndpoints
+{
+    internal static async Task<IResult> RecordResult(
+        Guid inspectionId,
+        CreateInspectionResultRequest body,
+        QualityDbContext database,
+        IDocumentNumbering numbering,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(QualityPermissions.Inspect);
+        var tenantId = session.RequiredTenantId;
+        var actorUserId = session.UserId;
+        var correlationId = QualityRequestContext.CorrelationId(context);
+        var now = DateTimeOffset.UtcNow;
+
+        var characteristicCode = Format.Text(
+            body.CharacteristicCode,
+            "characteristicCode",
+            32,
+            true,
+            "PLATFORM_SETTING_VALUE_INVALID").ToUpperInvariant();
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var inspection = await InspectionViews.LockAsync(database, tenantId, inspectionId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection matches the identifier.");
+
+        request.RequireVersion(inspection.Version);
+
+        if (inspection.Status is QualityStatuses.InspectionPassed or QualityStatuses.InspectionFailed)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_INSPECTION_CLOSED,
+                "A completed inspection cannot receive further results.",
+                new Dictionary<string, string> { ["status"] = inspection.Status });
+        }
+
+        var revision = await QualityPlans.FindRevisionAsync(
+            database,
+            tenantId,
+            inspection.InspectionPlanId,
+            inspection.PlanRevisionId,
+            cancellationToken)
+            ?? throw new Rejection(
+                RejectionCodes.QUALITY_PLAN_NOT_ACTIVE,
+                "The pinned inspection plan revision no longer exists.",
+                new Dictionary<string, string> { ["planRevisionId"] = inspection.PlanRevisionId.ToString() });
+
+        var characteristics = await database.InspectionCharacteristics
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.RevisionId == revision.Id)
+            .ToListAsync(cancellationToken);
+
+        var characteristic = characteristics.FirstOrDefault(
+            x => string.Equals(x.Code, characteristicCode, StringComparison.OrdinalIgnoreCase))
+            ?? throw new Rejection(
+                RejectionCodes.QUALITY_CHARACTERISTIC_NOT_FOUND,
+                "No characteristic of the pinned revision carries this code.",
+                new Dictionary<string, string> { ["characteristicCode"] = characteristicCode });
+
+        var existing = await database.InspectionResults
+            .Where(x => x.TenantId == tenantId && x.InspectionId == inspection.Id)
+            .ToListAsync(cancellationToken);
+
+        if (existing.Any(x => x.CharacteristicId == characteristic.Id))
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_RESULT_ALREADY_RECORDED,
+                "A result already exists for this characteristic.",
+                new Dictionary<string, string> { ["characteristicCode"] = characteristicCode });
+        }
+
+        var (measuredValue, uom, observation, failed) = ValidateMeasurement(body, characteristic);
+
+        var result = new InspectionResult
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            InspectionId = inspection.Id,
+            CharacteristicId = characteristic.Id,
+            CharacteristicCode = characteristic.Code,
+            MeasuredValue = measuredValue,
+            Uom = uom,
+            Observation = observation,
+            Passed = !failed,
+            RecordedAt = now,
+            RecordedByUserId = actorUserId,
+        };
+
+        var priorStatus = inspection.Status;
+        var priorVersion = inspection.Version;
+
+        database.InspectionResults.Add(result);
+
+        var completed = existing.Count + 1 == characteristics.Count;
+        var anyFailed = failed || existing.Any(x => !x.Passed);
+        var status = completed
+            ? anyFailed
+                ? QualityStatuses.InspectionFailed
+                : QualityStatuses.InspectionPassed
+            : QualityStatuses.InspectionInProgress;
+
+        var updated = inspection with
+        {
+            Status = status,
+            InspectorId = actorUserId,
+            CompletedAt = completed ? now : inspection.CompletedAt,
+            Version = inspection.Version + 1,
+        };
+
+        database.Entry(inspection).CurrentValues.SetValues(updated);
+
+        var eventId = Guid.NewGuid();
+        var failureNonconformance = failed
+            ? await OpenFailureNonconformanceAsync(
+                database,
+                numbering,
+                inspection,
+                characteristic,
+                tenantId,
+                actorUserId,
+                correlationId,
+                now,
+                cancellationToken)
+            : null;
+
+        if (failureNonconformance is not null)
+        {
+            var nonconformanceEvent = Guid.NewGuid();
+
+            Outbox.Add(
+                database,
+                Outbox.Create(
+                    tenantId,
+                    nonconformanceEvent,
+                    "NonconformanceOpened",
+                    new
+                    {
+                        eventId = nonconformanceEvent,
+                        tenantId,
+                        occurredAt = now,
+                        nonconformanceId = failureNonconformance.Id,
+                        failureNonconformance.NonconformanceNumber,
+                        failureNonconformance.InspectionId,
+                        failureNonconformance.LotId,
+                        failureNonconformance.ItemId,
+                        failureNonconformance.LegalEntityId,
+                        failureNonconformance.QuantityAffected,
+                        failureNonconformance.Uom,
+                        failureNonconformance.ReasonCode,
+                        failureNonconformance.DetectedAt,
+                        failureNonconformance.Status,
+                    },
+                    now,
+                    correlationId));
+        }
+
+        Outbox.Add(
+            database,
+            Outbox.Create(
+                tenantId,
+                eventId,
+                completed
+                    ? anyFailed
+                        ? "InspectionFailed"
+                        : "InspectionCompleted"
+                    : "InspectionResultRecorded",
+                new
+                {
+                    eventId,
+                    tenantId,
+                    occurredAt = now,
+                    inspectionId = inspection.Id,
+                    inspection.InspectionNumber,
+                    inspection.SourceType,
+                    inspection.SourceEventId,
+                    inspection.SourceDocumentId,
+                    inspection.LegalEntityId,
+                    inspection.ItemId,
+                    inspection.LotId,
+                    inspection.PlanRevisionId,
+                    status,
+                    characteristicCode = characteristic.Code,
+                    measuredValue,
+                    uom,
+                    observation,
+                    passed = !failed,
+                    inspectorId = actorUserId,
+                    nonconformanceId = failureNonconformance?.Id,
+                },
+                now,
+                correlationId));
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                completed ? anyFailed ? "failed" : "passed" : "result-recorded",
+                "Inspection",
+                inspection.Id,
+                inspection.LegalEntityId,
+                new { status = priorStatus, version = priorVersion },
+                new { status, characteristicCode, passed = !failed }),
+            cancellationToken);
+
+        if (failureNonconformance is not null)
+        {
+            await auditTrail.Append(
+                new AuditEntry(
+                    "recorded",
+                    "Nonconformance",
+                    failureNonconformance.Id,
+                    failureNonconformance.LegalEntityId,
+                    null,
+                    new
+                    {
+                        failureNonconformance.NonconformanceNumber,
+                        failureNonconformance.InspectionId,
+                        failureNonconformance.CharacteristicId,
+                        failureNonconformance.QuantityAffected,
+                        failureNonconformance.ReasonCode,
+                    }),
+                cancellationToken);
+        }
+
+        context.SetVersionHeader(updated.Version);
+
+        return Results.Ok(InspectionViews.View(updated, [ ..existing, result ]));
+    }
+}

@@ -22,10 +22,10 @@ public sealed record SessionIdentity(
     IReadOnlySet<string> Permissions)
 {
     public Guid RequiredTenantId =>
-        TenantId ?? throw new Rejection("PLATFORM_TENANT_CONTEXT_MISSING", "The request carries no tenant in its session.");
+        TenantId ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The request carries no tenant in its session.");
 
     public Guid RequiredMembershipId =>
-        MembershipId ?? throw new Rejection("PLATFORM_TENANT_CONTEXT_MISSING", "The request carries no membership in its session.");
+        MembershipId ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The request carries no membership in its session.");
 
     public bool Holds(string permission) => Permissions.Contains(permission);
 
@@ -33,7 +33,7 @@ public sealed record SessionIdentity(
     {
         if (!Holds(permission))
         {
-            throw new Rejection("PLATFORM_PERMISSION_DENIED", $"The session does not hold {permission}.");
+            throw new Rejection(RejectionCodes.PLATFORM_PERMISSION_DENIED, $"The session does not hold {permission}.");
         }
     }
 }
@@ -51,5 +51,5 @@ public static class SessionPrincipal
         Guid.TryParse(value, out var parsed) ? parsed : null;
 
     private static Rejection Unauthenticated() =>
-        new("PLATFORM_SESSION_EXPIRED", "The session carries no subject.");
+        new(RejectionCodes.PLATFORM_SESSION_EXPIRED, "The session carries no subject.");
 }

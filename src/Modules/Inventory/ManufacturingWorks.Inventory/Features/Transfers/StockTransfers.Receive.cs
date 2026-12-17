@@ -1,0 +1,246 @@
+using System.Security.Claims;
+using ManufacturingWorks.Contracts.Inventory;
+using ManufacturingWorks.Contracts.MasterData;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ManufacturingWorks.Inventory;
+
+internal static partial class StockTransfers
+{
+    internal static async Task<IResult> Receive(
+        Guid stockTransferId,
+        InventoryDbContext database,
+        ILegalEntityDirectory legalEntities,
+        IAuditTrail auditTrail,
+        IHttpContextAccessor httpContextAccessor,
+        ClaimsPrincipal principal,
+        HttpContext http,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(InventoryPermissions.TransferManage);
+        var tenantId = session.RequiredTenantId;
+        var actorUserId = session.UserId;
+        var correlationId = InventoryRequestContext.CorrelationId(httpContextAccessor.HttpContext);
+        var idempotencyKey = http.Request.IdempotencyKey();
+        var now = DateTimeOffset.UtcNow;
+
+        var document = await LoadAsync(database, tenantId, stockTransferId, cancellationToken);
+        var version = http.Request.RequireVersion(document.Header.Version);
+
+        var existingKey = await InventoryPostingKeys.FindAsync(
+            database,
+            tenantId,
+            ReceiveKind,
+            idempotencyKey,
+            cancellationToken);
+
+        if (existingKey is not null)
+        {
+            http.SetVersionHeader(version);
+            return Results.Ok(View(document));
+        }
+
+        if (document.Header.Status != "in_transit")
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_TRANSFER_ALREADY_RECEIVED,
+                "The transfer has already been received.",
+                new Dictionary<string, string> { ["stockTransferId"] = stockTransferId.ToString() });
+        }
+
+        var entity = await legalEntities.Get(document.Header.LegalEntityId, cancellationToken);
+        var sourceKey = new StockKey(
+            document.Line.ItemId,
+            document.Header.FromWarehouseId,
+            document.Header.FromStorageLocationId,
+            document.Line.LotId,
+            document.Line.SerialId,
+            StockStatuses.InTransit);
+
+        var destinationKey = new StockKey(
+            document.Line.ItemId,
+            document.Header.ToWarehouseId,
+            document.Header.ToStorageLocationId,
+            document.Line.LotId,
+            document.Line.SerialId,
+            StockStatuses.Available);
+
+        var receiptPostingId = Guid.NewGuid();
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var postingKey = new PostingKey
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            Kind = ReceiveKind,
+            IdempotencyKey = idempotencyKey,
+            PostingId = stockTransferId,
+            CreatedAt = now,
+        };
+
+        if (!await InventoryPostingKeys.TryReserveAsync(database, postingKey, cancellationToken))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            http.SetVersionHeader(version);
+            return Results.Ok(View(document));
+        }
+
+        await InventoryBalances.UpsertAsync(database, tenantId, document.Header.LegalEntityId, sourceKey, cancellationToken);
+        await InventoryBalances.UpsertAsync(database, tenantId, document.Header.LegalEntityId, destinationKey, cancellationToken);
+
+        var lockedGroups = new Dictionary<Guid, List<StockBalance>>();
+
+        foreach (var warehouseId in new[] { document.Header.FromWarehouseId, document.Header.ToWarehouseId }
+                     .Distinct()
+                     .OrderBy(x => x))
+        {
+            lockedGroups[warehouseId] = await InventoryBalances.LockGroupAsync(
+                database,
+                tenantId,
+                document.Header.LegalEntityId,
+                document.Line.ItemId,
+                warehouseId,
+                document.Line.LotId,
+                cancellationToken);
+        }
+
+        var sourceRows = lockedGroups[document.Header.FromWarehouseId];
+        var transit = InventoryBalances.Find(sourceRows, sourceKey);
+
+        if (transit.Quantity < document.Line.Quantity)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                "The in-transit source quantity no longer covers the transfer.",
+                new Dictionary<string, string>
+                {
+                    ["inTransit"] = transit.Quantity.ToString("0.000000"),
+                    ["requested"] = document.Line.Quantity.ToString("0.000000"),
+                });
+        }
+
+        var destinationRows = lockedGroups[document.Header.ToWarehouseId];
+        var destination = InventoryBalances.Find(destinationRows, destinationKey);
+        var unitCost = document.Line.UnitCost;
+        var value = document.Line.Value;
+
+        var updatedTransit = transit with
+        {
+            Quantity = Amounts.RoundQuantity(transit.Quantity - document.Line.Quantity),
+            Value = Math.Max(0, Valuation.RoundValue(transit.Value - value)),
+            AverageCost = transit.Quantity == document.Line.Quantity ? 0 : transit.AverageCost,
+            Version = transit.Version + 1,
+        };
+
+        var destinationQuantity = Valuation.BasisQuantity(destinationRows);
+        var destinationValue = Valuation.BasisValue(destinationRows);
+        var updatedDestination = destination with
+        {
+            Quantity = Amounts.RoundQuantity(destination.Quantity + document.Line.Quantity),
+            Value = Valuation.RoundValue(destination.Value + value),
+            AverageCost = Valuation.MovingAverage(destinationQuantity, destinationValue, document.Line.Quantity, value),
+            Version = destination.Version + 1,
+        };
+
+        InventoryBalances.Set(database, transit, updatedTransit);
+        InventoryBalances.Set(database, destination, updatedDestination);
+
+        var eventId = Guid.NewGuid();
+        var entries = new[]
+        {
+            Entry(tenantId, document.Header.LegalEntityId, receiptPostingId, stockTransferId, document.Header.Reference,
+                document.Line.ItemId, document.Header.FromWarehouseId, document.Header.FromStorageLocationId,
+                document.Line.LotId, document.Line.SerialId, StockStatuses.InTransit,
+                -document.Line.Quantity, unitCost, -value, entity.BaseCurrency, actorUserId, eventId, correlationId, now),
+            Entry(tenantId, document.Header.LegalEntityId, receiptPostingId, stockTransferId, document.Header.Reference,
+                document.Line.ItemId, document.Header.ToWarehouseId, document.Header.ToStorageLocationId,
+                document.Line.LotId, document.Line.SerialId, StockStatuses.Available,
+                document.Line.Quantity, unitCost, value, entity.BaseCurrency, actorUserId, eventId, correlationId, now),
+        };
+
+        var updatedHeader = document.Header with
+        {
+            Status = "received",
+            ReceivedAt = now,
+            Version = version + 1,
+        };
+
+        var updatedLine = document.Line with { ReceiptPostingId = receiptPostingId };
+
+        database.Entry(await database.StockTransfers.FirstAsync(x => x.Id == stockTransferId, cancellationToken))
+            .CurrentValues.SetValues(updatedHeader);
+        database.Entry(await database.StockTransferLines.FirstAsync(x => x.Id == document.Line.Id, cancellationToken))
+            .CurrentValues.SetValues(updatedLine);
+
+        database.StockLedgerEntries.AddRange(entries);
+        database.StockPostings.Add(new StockPosting
+        {
+            Id = receiptPostingId,
+            TenantId = tenantId,
+            LegalEntityId = document.Header.LegalEntityId,
+            Kind = "stock_transfer_receipt",
+            DocumentNumber = document.Header.Reference,
+            SourceModule = "Inventory",
+            SourceType = "stock_transfer",
+            SourceId = stockTransferId,
+            TotalValue = value,
+            Currency = entity.BaseCurrency,
+            PostedAt = now,
+            ActorUserId = actorUserId,
+            CorrelationId = correlationId,
+            IdempotencyKey = idempotencyKey,
+        });
+
+        Outbox.Add(
+            database,
+            Outbox.Create(
+                tenantId,
+                eventId,
+                "StockTransferred",
+                new
+                {
+                    eventId,
+                    tenantId,
+                    legalEntityId = document.Header.LegalEntityId,
+                    transferId = stockTransferId,
+                    reference = document.Header.Reference,
+                    legType = "receipt",
+                    document.Line.ItemId,
+                    document.Line.LotId,
+                    document.Line.SerialId,
+                    fromWarehouseId = document.Header.FromWarehouseId,
+                    toWarehouseId = document.Header.ToWarehouseId,
+                    quantity = document.Line.Quantity,
+                    unitCost,
+                    value,
+                    occurredAt = now,
+                },
+                now,
+                correlationId));
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "received",
+                "StockTransfer",
+                stockTransferId,
+                document.Header.LegalEntityId,
+                document.Header,
+                updatedHeader),
+            cancellationToken);
+
+        http.SetVersionHeader(updatedHeader.Version);
+
+        return Results.Ok(View(new TransferDocument(updatedHeader, updatedLine)));
+    }
+
+}

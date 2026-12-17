@@ -19,7 +19,6 @@ internal static class CreateDepartment
         PlatformDbContext database,
         ClaimsPrincipal principal,
         HttpContext http,
-        IServiceProvider services,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -32,7 +31,7 @@ internal static class CreateDepartment
         if (!legalEntityExists)
         {
             throw new Rejection(
-                "PLATFORM_HIERARCHY_INVALID",
+                RejectionCodes.PLATFORM_HIERARCHY_INVALID,
                 "The legal entity does not belong to this tenant.",
                 new Dictionary<string, string> { ["legalEntityId"] = request.LegalEntityId.ToString() });
         }
@@ -45,7 +44,7 @@ internal static class CreateDepartment
             if (!facilityMatches)
             {
                 throw new Rejection(
-                    "PLATFORM_HIERARCHY_INVALID",
+                    RejectionCodes.PLATFORM_HIERARCHY_INVALID,
                     "The facility does not belong to the legal entity.",
                     new Dictionary<string, string> { ["facilityId"] = facilityId.ToString() });
             }
@@ -61,7 +60,7 @@ internal static class CreateDepartment
         if (duplicate)
         {
             throw new Rejection(
-                "PLATFORM_CODE_CONFLICT",
+                RejectionCodes.PLATFORM_CODE_CONFLICT,
                 $"The code {code} already exists in this legal entity.",
                 new Dictionary<string, string> { ["code"] = code });
         }
@@ -76,7 +75,7 @@ internal static class CreateDepartment
             Code = code,
             Name = name,
             CostCenterCode = costCenterCode,
-            Status = "active",
+            Status = PlatformStatuses.Active,
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
@@ -84,7 +83,7 @@ internal static class CreateDepartment
 
         database.Departments.Add(department);
         await TenancySupport.SaveCodesAsync(database, code, "code", cancellationToken);
-        await TenancySupport.AuditAsync(database, services, http, tenantId, department.LegalEntityId, TenancySupport.Actor(principal), "department", department.Id, "created", "Department", department.Id, null, department, cancellationToken);
+        await TenancySupport.AuditAsync(database, http, tenantId, department.LegalEntityId, TenancySupport.Actor(principal), "department", department.Id, "created", "Department", department.Id, null, department, cancellationToken);
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -103,7 +102,7 @@ internal static class CreateDepartment
         if (code.Length > 32)
         {
             throw new Rejection(
-                "PLATFORM_CODE_INVALID",
+                RejectionCodes.PLATFORM_CODE_INVALID,
                 "A cost center code may not exceed 32 characters.",
                 new Dictionary<string, string> { ["costCenterCode"] = "At most 32 characters." });
         }
@@ -124,8 +123,8 @@ internal static class ListDepartments
         session.Demand(TenancySupport.StructureRead);
         var tenantId = session.RequiredTenantId;
 
-        var limit = TenancySupport.Limit(request);
-        var cursor = TenancySupport.Cursor(request);
+        var limit = request.Limit();
+        var cursor = request.Cursor();
 
         var query = database.Departments.AsNoTracking().Where(x => x.TenantId == tenantId);
 
@@ -134,12 +133,11 @@ internal static class ListDepartments
             query = query.Where(x => x.Id > after);
         }
 
-        var (items, hasMore) = await TenancySupport.PageAsync(
-            query.OrderBy(x => x.Id),
-            limit,
-            cancellationToken);
+        var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
+        limit,
+        cancellationToken);
 
-        var page = new PageMetaView(hasMore ? TenancySupport.EncodeCursor(items[^1].Id) : null, hasMore);
+        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
 
         return Results.Ok(new PageView<DepartmentView>(items.Select(DepartmentView.From).ToList(), page));
     }
@@ -152,7 +150,6 @@ internal static class DeactivateDepartment
         PlatformDbContext database,
         ClaimsPrincipal principal,
         HttpContext http,
-        IServiceProvider services,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -164,29 +161,29 @@ internal static class DeactivateDepartment
 
         if (department is null)
         {
-            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No department matches the identifier.");
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No department matches the identifier.");
         }
 
-        if (department.Status == "inactive")
+        if (department.Status == PlatformStatuses.Inactive)
         {
             return Results.Ok(DepartmentView.From(department));
         }
 
         var updated = department with
         {
-            Status = "inactive",
+            Status = PlatformStatuses.Inactive,
             DeactivatedAt = DateTimeOffset.UtcNow,
             Version = department.Version + 1,
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        await TenancySupport.AuditAsync(database, services, http, tenantId, department.LegalEntityId, TenancySupport.Actor(principal), "department", departmentId, "deactivated", "Department", departmentId, department, updated, cancellationToken);
+        await TenancySupport.AuditAsync(database, http, tenantId, department.LegalEntityId, TenancySupport.Actor(principal), "department", departmentId, "deactivated", "Department", departmentId, department, updated, cancellationToken);
         database.Entry(department).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        http.Response.Headers.ETag = updated.Version.ToString();
+        http.SetVersionHeader(updated.Version);
 
         return Results.Ok(DepartmentView.From(updated));
     }

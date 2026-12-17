@@ -1,0 +1,204 @@
+using ManufacturingWorks.Contracts;
+using System.Security.Claims;
+using ManufacturingWorks.Contracts.MasterData;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ManufacturingWorks.Sales;
+
+internal static partial class QuotationsEndpoints
+{
+    internal static async Task<IResult> Create(
+        CreateQuotationRequest body,
+        SalesDbContext database,
+        ILegalEntityDirectory legalEntities,
+        IBusinessPartnerDirectory partners,
+        IDocumentNumbering numbering,
+        IAuditTrail auditTrail,
+        IHttpContextAccessor httpContextAccessor,
+        IConfiguration configuration,
+        ClaimsPrincipal principal,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(SalesPermissions.OrderManage);
+        var tenantId = session.RequiredTenantId;
+        var now = DateTimeOffset.UtcNow;
+
+        if (body.LegalEntityId == Guid.Empty || body.CustomerId == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A legal entity and a customer are required.",
+                new Dictionary<string, string>
+                {
+                    ["legalEntityId"] = "Required.",
+                    ["customerId"] = "Required.",
+                });
+        }
+
+        if (body.Lines is not { Count: > 0 })
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A quotation requires at least one line.",
+                new Dictionary<string, string> { ["lines"] = "At least one line." });
+        }
+
+        var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
+
+        if (!entity.IsActive)
+        {
+            throw new Rejection(RejectionCodes.SALES_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
+        }
+
+        await SalesPartners.EnsureCustomerAsync(partners, body.CustomerId, cancellationToken);
+
+        var quotationDate = Format.EnsureDate(body.QuotationDate, "quotationDate");
+        var requestedDeliveryDate = Format.EnsureDate(body.RequestedDeliveryDate, "requestedDeliveryDate");
+        var maxDiscount = SalesSettings.MaxDiscountPercent(configuration);
+        var quotationId = Guid.NewGuid();
+        var lines = new List<QuotationLine>(body.Lines.Count);
+
+        for (var index = 0; index < body.Lines.Count; index++)
+        {
+            var payload = body.Lines[index];
+            var field = $"lines[{index}]";
+
+            if (payload.ItemId == Guid.Empty)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "Every line requires an item.",
+                    new Dictionary<string, string> { [$"{field}.itemId"] = "Required." });
+            }
+
+            var quantity = SalesFormat.ParseQuantity(payload.Quantity, payload.Uom, $"{field}.quantity");
+            var price = SalesFormat.ParsePrice(payload.UnitPrice, entity.BaseCurrency, $"{field}.unitPrice");
+            var discount = SalesFormat.ParseDiscount(payload.DiscountPercent, $"{field}.discountPercent");
+            var overrideActorId = (Guid?)null;
+            var overrideReason = (string?)null;
+
+            if (discount > maxDiscount)
+            {
+                if (!session.Holds(SalesPermissions.OrderApprove))
+                {
+                    throw new Rejection(
+                        RejectionCodes.SALES_DISCOUNT_OVERRIDE_REQUIRED,
+                        $"The discount exceeds the configured maximum of {maxDiscount:0.0000} percent.",
+                        new Dictionary<string, string> { [$"{field}.discountPercent"] = "Requires sales.order.approve." });
+                }
+
+                overrideReason = Format.Text(payload.DiscountOverrideReason, $"{field}.discountOverrideReason", 500, true);
+                overrideActorId = session.UserId;
+            }
+
+            lines.Add(new QuotationLine
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                QuotationId = quotationId,
+                LineNumber = index + 1,
+                ItemId = payload.ItemId,
+                Quantity = quantity.Value,
+                Uom = quantity.Uom,
+                UnitPrice = price.Amount,
+                PriceSource = SalesSources.Manual,
+                DiscountPercent = discount,
+                AppliedMaxDiscountPercent = maxDiscount,
+                DiscountOverrideActorId = overrideActorId,
+                DiscountOverrideReason = overrideReason,
+                Currency = price.Currency,
+                LineAmount = SalesFormat.LineAmount(quantity.Value, price.Amount, discount),
+            });
+        }
+
+        var total = Amounts.RoundMoney(lines.Sum(x => x.LineAmount));
+        var validityDays = SalesSettings.QuotationValidityDays(configuration);
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var allocated = await numbering.Allocate(
+            new DocumentNumberRequest("Sales", "quotation", body.LegalEntityId),
+            cancellationToken);
+
+        var quotation = new Quotation
+        {
+            Id = quotationId,
+            TenantId = tenantId,
+            Version = 1,
+            DocumentNumber = allocated.Value,
+            LegalEntityId = body.LegalEntityId,
+            CustomerId = body.CustomerId,
+            Status = QuotationStatuses.Draft,
+            QuotationDate = quotationDate,
+            RequestedDeliveryDate = requestedDeliveryDate,
+            ValidityEndDate = quotationDate.AddDays(validityDays),
+            Currency = entity.BaseCurrency,
+            TotalAmount = total,
+            CreatedBy = session.UserId,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+
+        database.Quotations.Add(quotation);
+        database.QuotationLines.AddRange(lines);
+
+        var eventId = Guid.NewGuid();
+
+        Outbox.Add(
+            database,
+            Outbox.Create(
+                tenantId,
+                eventId,
+                "QuotationCreated",
+                new
+                {
+                    eventId,
+                    tenantId,
+                    occurredAt = now,
+                    quotationId,
+                    quotation.DocumentNumber,
+                    quotation.LegalEntityId,
+                    quotation.CustomerId,
+                    quotation.QuotationDate,
+                    quotation.ValidityEndDate,
+                    quotation.Currency,
+                    quotation.TotalAmount,
+                    lines = lines.Select(x => new
+                    {
+                        x.ItemId,
+                        x.Quantity,
+                        x.Uom,
+                        x.UnitPrice,
+                        x.DiscountPercent,
+                        x.LineAmount,
+                    }),
+                },
+                now,
+                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "created",
+                "Quotation",
+                quotation.Id,
+                quotation.LegalEntityId,
+                null,
+                new { quotation.DocumentNumber, quotation.CustomerId, quotation.TotalAmount, lineCount = lines.Count }),
+            cancellationToken);
+
+        context.SetVersionHeader(quotation.Version);
+        return Results.Created(
+            $"/api/v1/quotations/{quotation.Id}",
+            QuotationQueries.View(quotation, lines));
+    }
+}

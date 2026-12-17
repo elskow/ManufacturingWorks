@@ -42,7 +42,7 @@ internal static class Invitations
         {
             if (request is null)
             {
-                throw new Rejection("PLATFORM_SETTING_VALUE_INVALID", "An invitation requires an email address and a role.");
+                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "An invitation requires an email address and a role.");
             }
 
             var session = principal.Session();
@@ -65,7 +65,7 @@ internal static class Invitations
 
             if (isMember)
             {
-                throw new Rejection("PLATFORM_MEMBERSHIP_EXISTS", "The email address already holds a membership in this tenant.");
+                throw new Rejection(RejectionCodes.PLATFORM_MEMBERSHIP_EXISTS, "The email address already holds a membership in this tenant.");
             }
 
             var now = DateTimeOffset.UtcNow;
@@ -80,7 +80,7 @@ internal static class Invitations
 
             if (pending)
             {
-                throw new Rejection("PLATFORM_INVITATION_PENDING", "A pending invitation exists for the email address.");
+                throw new Rejection(RejectionCodes.PLATFORM_INVITATION_PENDING, "A pending invitation exists for the email address.");
             }
 
             var token = AccessSupport.CreateInvitationToken();
@@ -142,8 +142,8 @@ internal static class Invitations
                 AccessSupport.QueryGuid(request.Query["tenantId"], "tenantId"),
                 cancellationToken);
 
-            var limit = TenancySupport.Limit(request);
-            var cursor = TenancySupport.Cursor(request);
+            var limit = request.Limit();
+            var cursor = request.Cursor();
             var now = DateTimeOffset.UtcNow;
 
             var query = database.Invitations
@@ -155,12 +155,11 @@ internal static class Invitations
                 query = query.Where(x => x.Id > after);
             }
 
-            var (items, hasMore) = await TenancySupport.PageAsync(
-                query.OrderBy(x => x.Id),
-                limit,
-                cancellationToken);
+            var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
+            limit,
+            cancellationToken);
 
-            var page = new PageMetaView(hasMore ? TenancySupport.EncodeCursor(items[^1].Id) : null, hasMore);
+            var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
             var views = items
                 .Select(x => new InvitationView(
                     x.Id,
@@ -186,7 +185,6 @@ internal static class Invitations
             PlatformDbContext database,
             ClaimsPrincipal principal,
             HttpContext http,
-            IServiceProvider services,
             CancellationToken cancellationToken)
         {
             var session = principal.Session();
@@ -195,11 +193,11 @@ internal static class Invitations
 
             var invitation = await database.Invitations
                 .FirstOrDefaultAsync(x => x.Id == invitationId && x.TenantId == tenantId, cancellationToken)
-                ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No invitation matches the identifier.");
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No invitation matches the identifier.");
 
             if (invitation.ConsumedAt is not null)
             {
-                throw new Rejection("PLATFORM_INVITATION_CONSUMED", "The invitation was already accepted.");
+                throw new Rejection(RejectionCodes.PLATFORM_INVITATION_CONSUMED, "The invitation was already accepted.");
             }
 
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -207,7 +205,6 @@ internal static class Invitations
             database.Invitations.Remove(invitation);
             await TenancySupport.AuditAsync(
                 database,
-                services,
                 http,
                 tenantId,
                 null,
@@ -241,32 +238,32 @@ internal static class Invitations
         {
             if (request is null || string.IsNullOrWhiteSpace(request.Token))
             {
-                throw new Rejection("PLATFORM_CREDENTIALS_INVALID", "The invitation token is not valid.");
+                throw new Rejection(RejectionCodes.PLATFORM_CREDENTIALS_INVALID, "The invitation token is not valid.");
             }
 
             var now = DateTimeOffset.UtcNow;
             var invitation = await database.Invitations
                 .FirstOrDefaultAsync(x => x.Id == invitationId, cancellationToken)
-                ?? throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No invitation matches the identifier.");
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No invitation matches the identifier.");
 
             if (!AccessSupport.TokenMatches(request.Token, invitation.TokenHash))
             {
-                throw new Rejection("PLATFORM_CREDENTIALS_INVALID", "The invitation token is not valid.");
+                throw new Rejection(RejectionCodes.PLATFORM_CREDENTIALS_INVALID, "The invitation token is not valid.");
             }
 
             if (invitation.ConsumedAt is not null)
             {
-                throw new Rejection("PLATFORM_INVITATION_CONSUMED", "The invitation was already accepted.");
+                throw new Rejection(RejectionCodes.PLATFORM_INVITATION_CONSUMED, "The invitation was already accepted.");
             }
 
             if (invitation.ExpiresAt <= now)
             {
-                throw new Rejection("PLATFORM_INVITATION_EXPIRED", "The invitation expired 7 days after issue.");
+                throw new Rejection(RejectionCodes.PLATFORM_INVITATION_EXPIRED, "The invitation expired 7 days after issue.");
             }
 
             if (!RoleCatalog.Contains(invitation.RoleCode) || RoleCatalog.IsPlatformRole(invitation.RoleCode))
             {
-                throw new Rejection("PLATFORM_ROLE_UNKNOWN", "The invited role cannot be granted to a tenant membership.");
+                throw new Rejection(RejectionCodes.PLATFORM_ROLE_UNKNOWN, "The invited role cannot be granted to a tenant membership.");
             }
 
             var existingUser = await database.Users
@@ -282,8 +279,8 @@ internal static class Invitations
                         cancellationToken);
 
                 throw member
-                    ? new Rejection("PLATFORM_MEMBERSHIP_EXISTS", "The email address already holds a membership in this tenant.")
-                    : new Rejection("PLATFORM_USER_EXISTS", "An account with the email address already exists.");
+                    ? new Rejection(RejectionCodes.PLATFORM_MEMBERSHIP_EXISTS, "The email address already holds a membership in this tenant.")
+                    : new Rejection(RejectionCodes.PLATFORM_USER_EXISTS, "An account with the email address already exists.");
             }
 
             var password = AccessSupport.Password(request.Password);
@@ -302,7 +299,7 @@ internal static class Invitations
                 Id = Guid.NewGuid(),
                 TenantId = invitation.TenantId,
                 UserId = user.Id,
-                Status = "active",
+                Status = PlatformStatuses.Active,
                 CreatedAt = now,
             };
 
@@ -343,9 +340,9 @@ internal static class Invitations
                 await database.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
-            catch (DbUpdateException exception) when (TenancySupport.IsUniqueViolation(exception))
+            catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
             {
-                throw new Rejection("PLATFORM_USER_EXISTS", "An account with the email address already exists.");
+                throw new Rejection(RejectionCodes.PLATFORM_USER_EXISTS, "An account with the email address already exists.");
             }
 
             return Results.Ok(new MembershipView(

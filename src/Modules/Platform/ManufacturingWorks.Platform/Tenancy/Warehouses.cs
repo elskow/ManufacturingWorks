@@ -14,7 +14,6 @@ internal static class CreateWarehouse
         PlatformDbContext database,
         ClaimsPrincipal principal,
         HttpContext http,
-        IServiceProvider services,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -25,10 +24,10 @@ internal static class CreateWarehouse
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == request.FacilityId, cancellationToken);
 
-        if (facility is null || facility.Status != "active" || facility.LegalEntityId != request.LegalEntityId)
+        if (facility is null || facility.Status != PlatformStatuses.Active || facility.LegalEntityId != request.LegalEntityId)
         {
             throw new Rejection(
-                "PLATFORM_HIERARCHY_INVALID",
+                RejectionCodes.PLATFORM_HIERARCHY_INVALID,
                 "The warehouse must belong to the legal entity of an active facility in this tenant.",
                 new Dictionary<string, string>
                 {
@@ -46,7 +45,7 @@ internal static class CreateWarehouse
         if (duplicate)
         {
             throw new Rejection(
-                "PLATFORM_CODE_CONFLICT",
+                RejectionCodes.PLATFORM_CODE_CONFLICT,
                 $"The code {code} already exists in this legal entity.",
                 new Dictionary<string, string> { ["code"] = code });
         }
@@ -60,7 +59,7 @@ internal static class CreateWarehouse
             Version = 1,
             Code = code,
             Name = name,
-            Status = "active",
+            Status = PlatformStatuses.Active,
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
@@ -73,7 +72,7 @@ internal static class CreateWarehouse
             Code = "DEFAULT",
             Name = "Default",
             IsDefault = true,
-            Status = "active",
+            Status = PlatformStatuses.Active,
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
@@ -86,8 +85,8 @@ internal static class CreateWarehouse
 
         var actorUserId = TenancySupport.Actor(principal);
 
-        await TenancySupport.AuditAsync(database, services, http, tenantId, warehouse.LegalEntityId, actorUserId, "warehouse", warehouse.Id, "created", "Warehouse", warehouse.Id, null, warehouse, cancellationToken);
-        await TenancySupport.AuditAsync(database, services, http, tenantId, warehouse.LegalEntityId, actorUserId, "storage-location", defaultLocation.Id, "created", "StorageLocation", defaultLocation.Id, null, defaultLocation, cancellationToken);
+        await TenancySupport.AuditAsync(database, http, tenantId, warehouse.LegalEntityId, actorUserId, "warehouse", warehouse.Id, "created", "Warehouse", warehouse.Id, null, warehouse, cancellationToken);
+        await TenancySupport.AuditAsync(database, http, tenantId, warehouse.LegalEntityId, actorUserId, "storage-location", defaultLocation.Id, "created", "StorageLocation", defaultLocation.Id, null, defaultLocation, cancellationToken);
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -103,29 +102,34 @@ internal static class ListWarehouses
         PlatformDbContext database,
         ClaimsPrincipal principal,
         HttpRequest request,
+        Guid? legalEntityId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
         session.Demand(TenancySupport.StructureRead);
         var tenantId = session.RequiredTenantId;
 
-        var limit = TenancySupport.Limit(request);
-        var cursor = TenancySupport.Cursor(request);
+        var limit = request.Limit();
+        var cursor = request.Cursor();
 
         var query = database.Warehouses.AsNoTracking().Where(x => x.TenantId == tenantId);
+
+        if (legalEntityId is { } entity)
+        {
+            query = query.Where(x => x.LegalEntityId == entity);
+        }
 
         if (cursor is { } after)
         {
             query = query.Where(x => x.Id > after);
         }
 
-        var (items, hasMore) = await TenancySupport.PageAsync(
-            query.OrderBy(x => x.Id),
-            limit,
-            cancellationToken);
+        var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
+        limit,
+        cancellationToken);
 
         var defaults = await DefaultLocationsAsync(database, items, cancellationToken);
-        var page = new PageMetaView(hasMore ? TenancySupport.EncodeCursor(items[^1].Id) : null, hasMore);
+        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
 
         return Results.Ok(new PageView<WarehouseView>(
             items.Select(x => WarehouseView.From(x, defaults.GetValueOrDefault(x.Id))).ToList(),
@@ -170,7 +174,7 @@ internal static class GetWarehouse
 
         if (warehouse is null)
         {
-            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No warehouse matches the identifier.");
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No warehouse matches the identifier.");
         }
 
         var defaultLocationId = await database.StorageLocations
@@ -179,7 +183,7 @@ internal static class GetWarehouse
             .Select(x => (Guid?)x.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
-        http.Response.Headers.ETag = warehouse.Version.ToString();
+        http.SetVersionHeader(warehouse.Version);
 
         return Results.Ok(WarehouseView.From(warehouse, defaultLocationId));
     }
@@ -195,7 +199,6 @@ internal static class PatchWarehouse
         PlatformDbContext database,
         ClaimsPrincipal principal,
         HttpContext http,
-        IServiceProvider services,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -207,15 +210,15 @@ internal static class PatchWarehouse
 
         if (warehouse is null)
         {
-            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No warehouse matches the identifier.");
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No warehouse matches the identifier.");
         }
 
-        var version = TenancySupport.RequireVersion(http.Request, warehouse.Version);
+        var version = http.Request.RequireVersion(warehouse.Version);
         var name = request.Name is null ? warehouse.Name : TenancySupport.Name(request.Name);
         var status = request.Status is null ? warehouse.Status : WarehouseStatus(request.Status);
         var now = DateTimeOffset.UtcNow;
-        var deactivatedAt = status == "inactive"
-            ? warehouse.Status == "inactive" ? warehouse.DeactivatedAt : now
+        var deactivatedAt = status == PlatformStatuses.Inactive
+            ? warehouse.Status == PlatformStatuses.Inactive ? warehouse.DeactivatedAt : now
             : null;
 
         var defaultLocation = await database.StorageLocations
@@ -238,15 +241,15 @@ internal static class PatchWarehouse
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        if (status == "inactive" && warehouse.Status != "inactive")
+        if (status == PlatformStatuses.Inactive && warehouse.Status != PlatformStatuses.Inactive)
         {
             var locations = await database.StorageLocations
-                .Where(x => x.WarehouseId == warehouseId && x.Status != "inactive")
+                .Where(x => x.WarehouseId == warehouseId && x.Status != PlatformStatuses.Inactive)
                 .ToListAsync(cancellationToken);
 
-            await WarehouseDeactivation.CascadeAsync(database, services, http, principal, tenantId, warehouse.LegalEntityId, locations, now, cancellationToken);
+            await WarehouseDeactivation.CascadeAsync(database, http, principal, tenantId, warehouse.LegalEntityId, locations, now, cancellationToken);
         }
-        else if (status == "active" && warehouse.Status != "active")
+        else if (status == PlatformStatuses.Active && warehouse.Status != PlatformStatuses.Active)
         {
             if (defaultLocation is null)
             {
@@ -259,45 +262,45 @@ internal static class PatchWarehouse
                     Code = "DEFAULT",
                     Name = "Default",
                     IsDefault = true,
-                    Status = "active",
+                    Status = PlatformStatuses.Active,
                     CreatedAt = now,
                 };
 
                 database.StorageLocations.Add(createdDefault);
                 defaultLocationId = createdDefault.Id;
 
-                await TenancySupport.AuditAsync(database, services, http, tenantId, warehouse.LegalEntityId, TenancySupport.Actor(principal), "storage-location", createdDefault.Id, "created", "StorageLocation", createdDefault.Id, null, createdDefault, cancellationToken);
+                await TenancySupport.AuditAsync(database, http, tenantId, warehouse.LegalEntityId, TenancySupport.Actor(principal), "storage-location", createdDefault.Id, "created", "StorageLocation", createdDefault.Id, null, createdDefault, cancellationToken);
             }
-            else if (defaultLocation.Status != "active")
+            else if (defaultLocation.Status != PlatformStatuses.Active)
             {
                 var reactivated = defaultLocation with
                 {
-                    Status = "active",
+                    Status = PlatformStatuses.Active,
                     DeactivatedAt = null,
                     Version = defaultLocation.Version + 1,
                 };
 
-                await TenancySupport.AuditAsync(database, services, http, tenantId, warehouse.LegalEntityId, TenancySupport.Actor(principal), "storage-location", defaultLocation.Id, "updated", "StorageLocation", defaultLocation.Id, defaultLocation, reactivated, cancellationToken);
+                await TenancySupport.AuditAsync(database, http, tenantId, warehouse.LegalEntityId, TenancySupport.Actor(principal), "storage-location", defaultLocation.Id, "updated", "StorageLocation", defaultLocation.Id, defaultLocation, reactivated, cancellationToken);
                 database.Entry(defaultLocation).CurrentValues.SetValues(reactivated);
             }
         }
 
-        await TenancySupport.AuditAsync(database, services, http, tenantId, warehouse.LegalEntityId, TenancySupport.Actor(principal), "warehouse", warehouseId, "updated", "Warehouse", warehouseId, warehouse, updated, cancellationToken);
+        await TenancySupport.AuditAsync(database, http, tenantId, warehouse.LegalEntityId, TenancySupport.Actor(principal), "warehouse", warehouseId, "updated", "Warehouse", warehouseId, warehouse, updated, cancellationToken);
         database.Entry(warehouse).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        http.Response.Headers.ETag = updated.Version.ToString();
+        http.SetVersionHeader(updated.Version);
 
         return Results.Ok(WarehouseView.From(updated, defaultLocationId));
     }
 
     private static string WarehouseStatus(string status) => status.Trim().ToLowerInvariant() switch
     {
-        "active" => "active",
-        "inactive" => "inactive",
+        PlatformStatuses.Active => PlatformStatuses.Active,
+        PlatformStatuses.Inactive => PlatformStatuses.Inactive,
         _ => throw new Rejection(
-            "PLATFORM_SETTING_VALUE_INVALID",
+            RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "status must be active or inactive.",
             new Dictionary<string, string> { ["status"] = "active or inactive." }),
     };
@@ -310,7 +313,6 @@ internal static class DeactivateWarehouse
         PlatformDbContext database,
         ClaimsPrincipal principal,
         HttpContext http,
-        IServiceProvider services,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -322,7 +324,7 @@ internal static class DeactivateWarehouse
 
         if (warehouse is null)
         {
-            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No warehouse matches the identifier.");
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No warehouse matches the identifier.");
         }
 
         var locations = await database.StorageLocations
@@ -330,32 +332,32 @@ internal static class DeactivateWarehouse
             .ToListAsync(cancellationToken);
 
         var defaultLocationId = locations.FirstOrDefault(x => x.IsDefault)?.Id;
-        var activeLocations = locations.Where(x => x.Status != "inactive").ToList();
+        var activeLocations = locations.Where(x => x.Status != PlatformStatuses.Inactive).ToList();
 
-        if (warehouse.Status == "inactive" && activeLocations.Count == 0)
+        if (warehouse.Status == PlatformStatuses.Inactive && activeLocations.Count == 0)
         {
             return Results.Ok(WarehouseView.From(warehouse, defaultLocationId));
         }
 
         var now = DateTimeOffset.UtcNow;
-        var updated = warehouse.Status == "inactive"
+        var updated = warehouse.Status == PlatformStatuses.Inactive
             ? warehouse
-            : warehouse with { Status = "inactive", DeactivatedAt = now, Version = warehouse.Version + 1 };
+            : warehouse with { Status = PlatformStatuses.Inactive, DeactivatedAt = now, Version = warehouse.Version + 1 };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        await WarehouseDeactivation.CascadeAsync(database, services, http, principal, tenantId, warehouse.LegalEntityId, activeLocations, now, cancellationToken);
+        await WarehouseDeactivation.CascadeAsync(database, http, principal, tenantId, warehouse.LegalEntityId, activeLocations, now, cancellationToken);
 
-        if (warehouse.Status != "inactive")
+        if (warehouse.Status != PlatformStatuses.Inactive)
         {
-            await TenancySupport.AuditAsync(database, services, http, tenantId, warehouse.LegalEntityId, TenancySupport.Actor(principal), "warehouse", warehouseId, "deactivated", "Warehouse", warehouseId, warehouse, updated, cancellationToken);
+            await TenancySupport.AuditAsync(database, http, tenantId, warehouse.LegalEntityId, TenancySupport.Actor(principal), "warehouse", warehouseId, "deactivated", "Warehouse", warehouseId, warehouse, updated, cancellationToken);
             database.Entry(warehouse).CurrentValues.SetValues(updated);
         }
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        http.Response.Headers.ETag = updated.Version.ToString();
+        http.SetVersionHeader(updated.Version);
 
         return Results.Ok(WarehouseView.From(updated, defaultLocationId));
     }
@@ -365,7 +367,6 @@ internal static class WarehouseDeactivation
 {
     internal static async Task CascadeAsync(
         PlatformDbContext database,
-        IServiceProvider services,
         HttpContext http,
         ClaimsPrincipal principal,
         Guid tenantId,
@@ -378,12 +379,12 @@ internal static class WarehouseDeactivation
         {
             var deactivatedLocation = location with
             {
-                Status = "inactive",
+                Status = PlatformStatuses.Inactive,
                 DeactivatedAt = now,
                 Version = location.Version + 1,
             };
 
-            await TenancySupport.AuditAsync(database, services, http, tenantId, legalEntityId, TenancySupport.Actor(principal), "storage-location", location.Id, "deactivated", "StorageLocation", location.Id, location, deactivatedLocation, cancellationToken);
+            await TenancySupport.AuditAsync(database, http, tenantId, legalEntityId, TenancySupport.Actor(principal), "storage-location", location.Id, "deactivated", "StorageLocation", location.Id, location, deactivatedLocation, cancellationToken);
             database.Entry(location).CurrentValues.SetValues(deactivatedLocation);
         }
     }

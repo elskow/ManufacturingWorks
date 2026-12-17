@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,9 +19,9 @@ internal static class CreateLegalEntity
     internal static async Task<IResult> Handle(
         Request request,
         PlatformDbContext database,
+        ITenantAccountingProvisioning accounting,
         ClaimsPrincipal principal,
         HttpContext http,
-        IServiceProvider services,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -33,7 +34,7 @@ internal static class CreateLegalEntity
         if (!organizationExists)
         {
             throw new Rejection(
-                "PLATFORM_HIERARCHY_INVALID",
+                RejectionCodes.PLATFORM_HIERARCHY_INVALID,
                 "The organization does not belong to this tenant.",
                 new Dictionary<string, string> { ["organizationId"] = request.OrganizationId.ToString() });
         }
@@ -47,7 +48,7 @@ internal static class CreateLegalEntity
         if (await database.LegalEntities.AnyAsync(x => x.TenantId == tenantId && x.Code == code, cancellationToken))
         {
             throw new Rejection(
-                "PLATFORM_CODE_CONFLICT",
+                RejectionCodes.PLATFORM_CODE_CONFLICT,
                 $"The code {code} already exists in this tenant.",
                 new Dictionary<string, string> { ["code"] = code });
         }
@@ -63,17 +64,38 @@ internal static class CreateLegalEntity
             CountryCode = countryCode,
             BaseCurrency = baseCurrency,
             TimeZone = timeZone,
-            Status = "active",
+            Status = PlatformStatuses.Active,
             CreatedAt = DateTimeOffset.UtcNow,
         };
+
+        var series = DocumentSeriesProvisioning
+            .BuildSeries(tenantId, legalEntity.Id, DocumentSeriesProvisioning.Year(legalEntity.TimeZone, DateTimeOffset.UtcNow))
+            .ToList();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         database.LegalEntities.Add(legalEntity);
+        database.DocumentSeries.AddRange(series);
         await TenancySupport.SaveCodesAsync(database, code, "code", cancellationToken);
-        await TenancySupport.AuditAsync(database, services, http, tenantId, legalEntity.Id, TenancySupport.Actor(principal), "legal-entity", legalEntity.Id, "created", "LegalEntity", legalEntity.Id, null, legalEntity, cancellationToken);
+        await TenancySupport.AuditAsync(database, http, tenantId, legalEntity.Id, TenancySupport.Actor(principal), "legal-entity", legalEntity.Id, "created", "LegalEntity", legalEntity.Id, null, legalEntity, cancellationToken);
+
+        foreach (var documentSeries in series)
+        {
+            await TenancySupport.AuditAsync(database, http, tenantId, legalEntity.Id, TenancySupport.Actor(principal), "document-series", documentSeries.Id, "created", "DocumentSeries", documentSeries.Id, null, documentSeries, cancellationToken);
+        }
+
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
+        await accounting.Provision(
+            new TenantAccountingProvisionRequest(
+                tenantId,
+                legalEntity.Id,
+                legalEntity.BaseCurrency,
+                legalEntity.TimeZone,
+                TenancySupport.ProvisionDate(legalEntity.TimeZone),
+                session.UserId),
+            cancellationToken);
 
         return Results.Created($"/api/v1/legal-entities/{legalEntity.Id}", LegalEntityView.From(legalEntity));
     }
@@ -91,8 +113,8 @@ internal static class ListLegalEntities
         session.Demand(TenancySupport.StructureRead);
         var tenantId = session.RequiredTenantId;
 
-        var limit = TenancySupport.Limit(request);
-        var cursor = TenancySupport.Cursor(request);
+        var limit = request.Limit();
+        var cursor = request.Cursor();
 
         var query = database.LegalEntities.AsNoTracking().Where(x => x.TenantId == tenantId);
 
@@ -101,12 +123,11 @@ internal static class ListLegalEntities
             query = query.Where(x => x.Id > after);
         }
 
-        var (items, hasMore) = await TenancySupport.PageAsync(
-            query.OrderBy(x => x.Id),
-            limit,
-            cancellationToken);
+        var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
+        limit,
+        cancellationToken);
 
-        var page = new PageMetaView(hasMore ? TenancySupport.EncodeCursor(items[^1].Id) : null, hasMore);
+        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
 
         return Results.Ok(new PageView<LegalEntityView>(items.Select(LegalEntityView.From).ToList(), page));
     }
@@ -131,10 +152,10 @@ internal static class GetLegalEntity
 
         if (legalEntity is null)
         {
-            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No legal entity matches the identifier.");
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
         }
 
-        http.Response.Headers.ETag = legalEntity.Version.ToString();
+        http.SetVersionHeader(legalEntity.Version);
 
         return Results.Ok(LegalEntityView.From(legalEntity));
     }
@@ -150,7 +171,6 @@ internal static class PatchLegalEntity
         PlatformDbContext database,
         ClaimsPrincipal principal,
         HttpContext http,
-        IServiceProvider services,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -162,19 +182,28 @@ internal static class PatchLegalEntity
 
         if (legalEntity is null)
         {
-            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No legal entity matches the identifier.");
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
         }
 
-        var version = TenancySupport.RequireVersion(http.Request, legalEntity.Version);
+        var version = http.Request.RequireVersion(legalEntity.Version);
         var name = request.Name is null ? legalEntity.Name : TenancySupport.Name(request.Name);
         var timeZone = request.TimeZone is null ? legalEntity.TimeZone : TenancySupport.TimeZone(request.TimeZone);
         var baseCurrency = request.BaseCurrency is null ? legalEntity.BaseCurrency : TenancySupport.Currency(request.BaseCurrency);
+
+        if (baseCurrency != legalEntity.BaseCurrency)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_BASE_CURRENCY_LOCKED,
+                "The base currency of a legal entity is fixed once the entity exists.",
+                new Dictionary<string, string> { ["baseCurrency"] = legalEntity.BaseCurrency });
+        }
+
         var status = request.Status is null ? legalEntity.Status : LegalEntityStatus(request.Status);
-        var deactivatedAt = status == "inactive"
-            ? legalEntity.Status == "inactive" ? legalEntity.DeactivatedAt : DateTimeOffset.UtcNow
+        var deactivatedAt = status == PlatformStatuses.Inactive
+            ? legalEntity.Status == PlatformStatuses.Inactive ? legalEntity.DeactivatedAt : DateTimeOffset.UtcNow
             : null;
 
-        if (status == "inactive" && legalEntity.Status != "inactive")
+        if (status == PlatformStatuses.Inactive && legalEntity.Status != PlatformStatuses.Inactive)
         {
             await EnsureUnusedAsync(database, tenantId, legalEntityId, cancellationToken);
         }
@@ -201,22 +230,22 @@ internal static class PatchLegalEntity
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        await TenancySupport.AuditAsync(database, services, http, tenantId, legalEntityId, TenancySupport.Actor(principal), "legal-entity", legalEntityId, "updated", "LegalEntity", legalEntityId, legalEntity, updated, cancellationToken);
+        await TenancySupport.AuditAsync(database, http, tenantId, legalEntityId, TenancySupport.Actor(principal), "legal-entity", legalEntityId, "updated", "LegalEntity", legalEntityId, legalEntity, updated, cancellationToken);
         database.Entry(legalEntity).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        http.Response.Headers.ETag = updated.Version.ToString();
+        http.SetVersionHeader(updated.Version);
 
         return Results.Ok(LegalEntityView.From(updated));
     }
 
     private static string LegalEntityStatus(string status) => status.Trim().ToLowerInvariant() switch
     {
-        "active" => "active",
-        "inactive" => "inactive",
+        PlatformStatuses.Active => PlatformStatuses.Active,
+        PlatformStatuses.Inactive => PlatformStatuses.Inactive,
         _ => throw new Rejection(
-            "PLATFORM_SETTING_VALUE_INVALID",
+            RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
             "status must be active or inactive.",
             new Dictionary<string, string> { ["status"] = "active or inactive." }),
     };
@@ -228,15 +257,15 @@ internal static class PatchLegalEntity
         CancellationToken cancellationToken)
     {
         var facilityInUse = await database.Facilities
-            .AnyAsync(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Status != "inactive", cancellationToken);
+            .AnyAsync(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Status != PlatformStatuses.Inactive, cancellationToken);
 
         var warehouseInUse = await database.Warehouses
-            .AnyAsync(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Status != "inactive", cancellationToken);
+            .AnyAsync(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Status != PlatformStatuses.Inactive, cancellationToken);
 
         if (facilityInUse || warehouseInUse)
         {
             throw new Rejection(
-                "PLATFORM_SCOPE_IN_USE",
+                RejectionCodes.PLATFORM_SCOPE_IN_USE,
                 "An active facility or warehouse still references the legal entity.",
                 new Dictionary<string, string> { ["legalEntityId"] = legalEntityId.ToString() });
         }
@@ -250,7 +279,6 @@ internal static class DeactivateLegalEntity
         PlatformDbContext database,
         ClaimsPrincipal principal,
         HttpContext http,
-        IServiceProvider services,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -262,43 +290,43 @@ internal static class DeactivateLegalEntity
 
         if (legalEntity is null)
         {
-            throw new Rejection("PLATFORM_RESOURCE_NOT_FOUND", "No legal entity matches the identifier.");
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
         }
 
-        if (legalEntity.Status == "inactive")
+        if (legalEntity.Status == PlatformStatuses.Inactive)
         {
             return Results.Ok(LegalEntityView.From(legalEntity));
         }
 
         var facilityInUse = await database.Facilities
-            .AnyAsync(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Status != "inactive", cancellationToken);
+            .AnyAsync(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Status != PlatformStatuses.Inactive, cancellationToken);
 
         var warehouseInUse = await database.Warehouses
-            .AnyAsync(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Status != "inactive", cancellationToken);
+            .AnyAsync(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Status != PlatformStatuses.Inactive, cancellationToken);
 
         if (facilityInUse || warehouseInUse)
         {
             throw new Rejection(
-                "PLATFORM_SCOPE_IN_USE",
+                RejectionCodes.PLATFORM_SCOPE_IN_USE,
                 "An active facility or warehouse still references the legal entity.",
                 new Dictionary<string, string> { ["legalEntityId"] = legalEntityId.ToString() });
         }
 
         var updated = legalEntity with
         {
-            Status = "inactive",
+            Status = PlatformStatuses.Inactive,
             DeactivatedAt = DateTimeOffset.UtcNow,
             Version = legalEntity.Version + 1,
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        await TenancySupport.AuditAsync(database, services, http, tenantId, legalEntityId, TenancySupport.Actor(principal), "legal-entity", legalEntityId, "deactivated", "LegalEntity", legalEntityId, legalEntity, updated, cancellationToken);
+        await TenancySupport.AuditAsync(database, http, tenantId, legalEntityId, TenancySupport.Actor(principal), "legal-entity", legalEntityId, "deactivated", "LegalEntity", legalEntityId, legalEntity, updated, cancellationToken);
         database.Entry(legalEntity).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        http.Response.Headers.ETag = updated.Version.ToString();
+        http.SetVersionHeader(updated.Version);
 
         return Results.Ok(LegalEntityView.From(updated));
     }

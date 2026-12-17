@@ -22,7 +22,7 @@ public static class ReportingModule
         this IServiceCollection services,
         string? connectionString)
     {
-        services.AddDbContext<ReportingDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddDbContextPool<ReportingDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
         services.AddHttpContextAccessor();
 
         return services;

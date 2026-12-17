@@ -1,0 +1,198 @@
+using ManufacturingWorks.Contracts;
+using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ManufacturingWorks.Procurement;
+
+internal static partial class PurchaseOrderLifecycleEndpoints
+{
+    internal static async Task<IResult> Amend(
+        Guid purchaseOrderId,
+        AmendPurchaseOrderRequest body,
+        ProcurementDbContext database,
+        IAuditTrail auditTrail,
+        IHttpContextAccessor httpContextAccessor,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(ProcurementPermissions.OrderApprove);
+        var tenantId = session.RequiredTenantId;
+        var now = DateTimeOffset.UtcNow;
+        var correlationId = ProcurementRequestContext.CorrelationId(httpContextAccessor.HttpContext);
+
+        var reason = Format.Text(body.Reason, "reason", 500, true);
+
+        if (body.Lines is not { Count: > 0 })
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "An amendment requires at least one line.",
+                new Dictionary<string, string> { ["lines"] = "At least one line." });
+        }
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var order = await PurchaseOrderQueries.LockAsync(database, tenantId, purchaseOrderId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
+
+        request.RequireVersion(order.Version);
+
+        if (order.Status is not (PurchaseOrderStatuses.Approved
+            or PurchaseOrderStatuses.Issued
+            or PurchaseOrderStatuses.PartiallyReceived))
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_PO_TRANSITION_INVALID,
+                $"A purchase order in {order.Status} cannot be amended.",
+                new Dictionary<string, string> { ["status"] = order.Status });
+        }
+
+        var lines = await PurchaseOrderQueries.LockLinesAsync(database, tenantId, order.Id, cancellationToken);
+        var tracked = lines.ToDictionary(x => x.Id);
+        var current = lines.ToDictionary(x => x.Id);
+        var changed = new List<object>(body.Lines.Count);
+        var requiresApproval = false;
+
+        foreach (var edit in body.Lines)
+        {
+            if (!tracked.TryGetValue(edit.PurchaseOrderLineId, out var trackedLine))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                    "The purchase order line does not belong to this purchase order.",
+                    new Dictionary<string, string> { ["purchaseOrderLineId"] = edit.PurchaseOrderLineId.ToString() });
+            }
+
+            var line = current[trackedLine.Id];
+            var previousQuantity = line.OrderedQuantity;
+            var previousPrice = line.UnitPrice;
+            var updatedLine = line;
+
+            if (edit.OrderedQuantity is not null)
+            {
+                var quantity = ProcurementFormat.ParseQuantity(edit.OrderedQuantity, "lines.orderedQuantity");
+                var accounted = Amounts.RoundQuantity(
+                    line.ReceivedQuantity + line.CancelledQuantity + line.WaivedQuantity);
+
+                if (quantity.Value < accounted)
+                {
+                    throw new Rejection(
+                        RejectionCodes.PROCUREMENT_QUANTITY_BELOW_RECEIVED,
+                        "The ordered quantity cannot fall below the received, cancelled, and waived quantity.",
+                        new Dictionary<string, string>
+                        {
+                            ["purchaseOrderLineId"] = line.Id.ToString(),
+                            ["minimum"] = accounted.ToString("0.000000"),
+                        });
+                }
+
+                updatedLine = updatedLine with { OrderedQuantity = quantity.Value };
+                requiresApproval |= PurchaseOrderLifecycle.RequiresReapproval(previousQuantity, quantity.Value);
+            }
+
+            if (edit.UnitPrice is not null)
+            {
+                var price = ProcurementFormat.ParseMoney(edit.UnitPrice, "lines.unitPrice");
+                ProcurementFormat.EnsureCurrency(price.Amount, price.Currency, order.Currency, "lines.unitPrice.currency");
+                updatedLine = updatedLine with { UnitPrice = price.Amount };
+                requiresApproval |= PurchaseOrderLifecycle.RequiresReapproval(previousPrice, price.Amount);
+            }
+
+            if (edit.PromisedDate is { } promisedDate)
+            {
+                updatedLine = updatedLine with { PromisedDate = Format.EnsureDate(promisedDate, "lines.promisedDate") };
+            }
+
+            database.Entry(trackedLine).CurrentValues.SetValues(updatedLine);
+            current[trackedLine.Id] = updatedLine;
+
+            changed.Add(new
+            {
+                purchaseOrderLineId = line.Id,
+                previousQuantity,
+                newQuantity = updatedLine.OrderedQuantity,
+                previousUnitPrice = previousPrice,
+                newUnitPrice = updatedLine.UnitPrice,
+                promisedDate = updatedLine.PromisedDate,
+            });
+        }
+
+        var finalLines = lines.Select(line => current[line.Id]).ToList();
+        var orderedTotal = Amounts.RoundMoney(finalLines.Sum(x => x.OrderedQuantity * x.UnitPrice));
+        var status = requiresApproval ? PurchaseOrderStatuses.PendingApproval : order.Status;
+        var approvalInstanceId = requiresApproval ? Guid.NewGuid() : order.ApprovalInstanceId;
+
+        var version = order.Version + 1;
+
+        var updated = order with
+        {
+            Version = version,
+            Status = status,
+            ApprovalInstanceId = approvalInstanceId,
+            OrderedTotal = orderedTotal,
+            UpdatedAt = now,
+        };
+
+        database.Entry(order).CurrentValues.SetValues(updated);
+
+        database.PurchaseOrderVersions.Add(new PurchaseOrderVersion
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            PurchaseOrderId = order.Id,
+            Version = version,
+            Status = status,
+            Reason = reason,
+            LinesJson = PurchaseOrderQueries.Snapshot(finalLines),
+            ActorUserId = session.UserId,
+            CreatedAt = now,
+        });
+
+        var eventId = Guid.NewGuid();
+
+        Outbox.Add(
+            database,
+            Outbox.Create(
+                tenantId,
+                eventId,
+                "PurchaseOrderAmended",
+                new
+                {
+                    eventId,
+                    tenantId,
+                    occurredAt = now,
+                    purchaseOrderId = order.Id,
+                    version,
+                    previousVersion = order.Version,
+                    reason,
+                    requiresApproval,
+                    changedLines = changed,
+                },
+                now,
+                correlationId));
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "amended",
+                "PurchaseOrder",
+                order.Id,
+                order.LegalEntityId,
+                new { version = order.Version, status = order.Status, order.OrderedTotal },
+                new { version, status, orderedTotal, reason }),
+            cancellationToken);
+
+        context.SetVersionHeader(version);
+        return Results.Ok(await PurchaseOrderQueries.ViewAsync(database, tenantId, order.Id, cancellationToken));
+    }
+
+}

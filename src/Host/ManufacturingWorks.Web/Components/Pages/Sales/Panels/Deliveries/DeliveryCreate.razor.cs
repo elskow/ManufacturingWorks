@@ -15,6 +15,8 @@ public partial class DeliveryCreate
 
     [Parameter] public IReadOnlyList<SalesOrder> Orders { get; set; } = [];
 
+    [Parameter] public IReadOnlyList<DeliveryRequest> Deliveries { get; set; } = [];
+
     [Parameter] public IReadOnlyList<BusinessPartner> Partners { get; set; } = [];
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
@@ -133,15 +135,29 @@ public partial class DeliveryCreate
 
     private void BuildDeliveryLines(SalesOrder order, Guid warehouseId)
     {
+        var openRequestedByLine = Deliveries
+            .Where(x => x.SalesOrderId == order.Id && x.Status == "open")
+            .SelectMany(x => x.Lines)
+            .GroupBy(x => x.SalesOrderLineId)
+            .ToDictionary(group => group.Key, group => group.Sum(x => x.RequestedQuantity.Amount));
+
         _deliveryLines = order.Lines
-            .Where(x => x.WarehouseId == warehouseId && x.ReservedQuantity.Amount - x.DeliveredQuantity.Amount > 0)
+            .Where(x => x.WarehouseId == warehouseId)
+            .Select(x => new
+            {
+                Line = x,
+                Available = x.ReservedQuantity.Amount
+                    - x.DeliveredQuantity.Amount
+                    - openRequestedByLine.GetValueOrDefault(x.Id),
+            })
+            .Where(x => x.Available > 0)
             .Select(x => new DeliveryLineDraft
             {
-                SalesOrderLineId = x.Id,
-                ItemId = x.ItemId,
-                Reserved = x.ReservedQuantity,
-                Uom = x.Uom,
-                Quantity = (x.ReservedQuantity.Amount - x.DeliveredQuantity.Amount).ToString("0.######", CultureInfo.InvariantCulture),
+                SalesOrderLineId = x.Line.Id,
+                ItemId = x.Line.ItemId,
+                Reserved = x.Line.ReservedQuantity,
+                Uom = x.Line.Uom,
+                Quantity = x.Available.ToString("0.######", CultureInfo.InvariantCulture),
             })
             .ToList();
     }

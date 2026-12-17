@@ -42,13 +42,41 @@ public partial class OrderDetail
 
     [Parameter] public EventCallback<SalesOrder> OnConfirm { get; set; }
 
+    [Parameter] public EventCallback<(SalesOrder Order, string? OverrideReason)> OnConfirmWithOverride { get; set; }
+
     [Parameter] public EventCallback<SalesOrder> OnReserve { get; set; }
 
     [Parameter] public EventCallback<SalesOrder> OnCancel { get; set; }
 
     private bool _canOrderManage => Session.HasPermission("sales.order.manage");
     private bool _canOrderApprove => Session.HasPermission("sales.order.approve");
+    private bool _canCreditOverride => Session.HasPermission("sales.credit.override");
     private bool _canDelivery => Session.HasPermission("sales.delivery.manage");
+
+    private Guid? _overrideOrderId;
+    private string _overrideReason = "";
+
+    protected override void OnParametersSet()
+    {
+        if (_overrideOrderId != Order.Id)
+        {
+            _overrideOrderId = Order.Id;
+            _overrideReason = "";
+        }
+    }
+
+    private async Task ConfirmWithOverrideAsync()
+    {
+        var reason = _overrideReason.Trim();
+
+        if (reason.Length == 0)
+        {
+            return;
+        }
+
+        _overrideReason = "";
+        await OnConfirmWithOverride.InvokeAsync((Order, reason));
+    }
 
     private string CustomerLabel(Guid customerId) => SalesPanelHelpers.CustomerLabel(Partners, customerId);
 
@@ -57,6 +85,18 @@ public partial class OrderDetail
     private string WarehouseLabel(Guid warehouseId) => SalesPanelHelpers.WarehouseLabel(Warehouses, warehouseId);
 
     private string QuotationNumber(Guid quotationId) => SalesPanelHelpers.QuotationNumber(Quotations, quotationId);
+
+    private bool HasUnrequestedReservedQuantity()
+    {
+        var openRequested = Deliveries
+            .Where(x => x.SalesOrderId == Order.Id && x.Status == "open")
+            .SelectMany(x => x.Lines)
+            .GroupBy(x => x.SalesOrderLineId)
+            .ToDictionary(group => group.Key, group => group.Sum(x => x.RequestedQuantity.Amount));
+
+        return Order.Lines.Any(line =>
+            line.ReservedQuantity.Amount - line.DeliveredQuantity.Amount - openRequested.GetValueOrDefault(line.Id) > 0);
+    }
 
     private IReadOnlyList<DocumentFlow.Step> OrderFlow(SalesOrder order)
     {

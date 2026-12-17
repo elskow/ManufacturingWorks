@@ -19,6 +19,7 @@ internal static class OrderLifecycleEndpoints
         SalesDbContext database,
         ILegalEntityDirectory legalEntities,
         IBusinessPartnerDirectory partners,
+        ICustomerCreditSettings customerCreditSettings,
         IItemCatalog items,
         ICreditExposureReader creditExposure,
         IAuditTrail auditTrail,
@@ -29,7 +30,13 @@ internal static class OrderLifecycleEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.OrderApprove);
+
+        if (!session.Holds(SalesPermissions.OrderApprove)
+            && !session.Holds(SalesPermissions.CreditOverride))
+        {
+            session.Demand(SalesPermissions.OrderApprove);
+        }
+
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var body = await SalesRequest.OptionalBodyAsync<ConfirmSalesOrderRequest>(request, cancellationToken);
@@ -73,7 +80,12 @@ internal static class OrderLifecycleEndpoints
             }
         }
 
-        await SalesPartners.EnsureCustomerAsync(partners, order.CustomerId, cancellationToken);
+        await SalesPartners.EnsureCustomerAsync(
+            partners,
+            customerCreditSettings,
+            order.CustomerId,
+            order.LegalEntityId,
+            cancellationToken);
 
         foreach (var line in lines)
         {
@@ -86,7 +98,8 @@ internal static class OrderLifecycleEndpoints
             order.LegalEntityId,
             cancellationToken);
 
-        var projectedExposure = Amounts.RoundMoney(exposure.Exposure + order.TotalAmount);
+        var observedExposure = Amounts.RoundMoney(exposure.Exposure);
+        var projectedExposure = Amounts.RoundMoney(observedExposure + order.TotalAmount);
         var creditBlocked = exposure.CustomerInactive || projectedExposure > exposure.CreditLimit;
 
         var overrideActorId = (Guid?)null;
@@ -94,7 +107,7 @@ internal static class OrderLifecycleEndpoints
 
         if (creditBlocked)
         {
-            var reason = session.Holds(SalesPermissions.OrderApprove)
+            var reason = session.Holds(SalesPermissions.CreditOverride)
                 ? Format.Text(body?.OverrideReason, "overrideReason", 500, false)
                 : "";
 
@@ -121,7 +134,7 @@ internal static class OrderLifecycleEndpoints
         {
             Version = order.Version + 1,
             Status = SalesOrderStatuses.Confirmed,
-            CreditExposure = projectedExposure,
+            CreditExposure = observedExposure,
             CreditLimit = exposure.CreditLimit,
             CreditDecision = creditBlocked ? "blocked" : "approved",
             CreditObservedAt = now,
@@ -155,7 +168,8 @@ internal static class OrderLifecycleEndpoints
                     order.TotalAmount,
                     credit = new
                     {
-                        exposure = projectedExposure,
+                        exposure = observedExposure,
+                        projectedExposure,
                         creditLimit = exposure.CreditLimit,
                         decision = updated.CreditDecision,
                         observedAt = now,
@@ -236,6 +250,7 @@ internal static class OrderLifecycleEndpoints
         }
 
         var lines = await SalesOrderQueries.LockLinesAsync(database, tenantId, salesOrderId, cancellationToken);
+        var reservationRows = await SalesReservations.EnsureOpenAsync(database, tenantId, lines, cancellationToken);
         var requested = (body?.Lines ?? [])
             .GroupBy(x => x.SalesOrderLineId)
             .ToDictionary(x => x.Key, x => x.Last());
@@ -250,7 +265,7 @@ internal static class OrderLifecycleEndpoints
             var remaining = Amounts.RoundQuantity(
                 line.OrderedQuantity - line.ReservedQuantity - line.DeliveredQuantity - line.CancelledQuantity);
 
-            if (remaining <= 0 || line.ReservationId is not null)
+            if (remaining <= 0)
             {
                 continue;
             }
@@ -319,9 +334,11 @@ internal static class OrderLifecycleEndpoints
                 continue;
             }
 
+            var attemptNumber = reservationRows.Count(x => x.SalesOrderLineId == candidate.Line.Id);
+
             reservationLines.Add(candidate.Line);
             reservationRequests.Add(new ReservationRequest(
-                $"sales-reserve:{order.Id}:{candidate.Line.Id}",
+                $"sales-reserve:{order.Id}:{candidate.Line.Id}:{order.Version}:{attemptNumber}",
                 order.LegalEntityId,
                 candidate.Line.ItemId,
                 candidate.Line.WarehouseId,
@@ -350,6 +367,19 @@ internal static class OrderLifecycleEndpoints
 
             var line = reservationLines[index];
             var requestLine = reservationRequests[index];
+            var lineReservation = new SalesOrderLineReservation
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                SalesOrderLineId = line.Id,
+                ReservationId = reservation.ReservationId,
+                Quantity = Amounts.RoundQuantity(reservation.Quantity),
+                CreatedAt = now,
+            };
+
+            database.SalesOrderLineReservations.Add(lineReservation);
+            reservationRows.Add(lineReservation);
+
             var updatedLine = line with
             {
                 ReservationId = reservation.ReservationId,
@@ -481,25 +511,39 @@ internal static class OrderLifecycleEndpoints
             return Results.Ok(SalesOrderQueries.View(order, cancelledLines));
         }
 
-        OrderLifecycle.EnsureTransition(order.Status, SalesOrderStatuses.Cancelled);
-
         var lines = await SalesOrderQueries.LockLinesAsync(database, tenantId, salesOrderId, cancellationToken);
 
         if (lines.Any(x => x.DeliveredQuantity > 0))
         {
-            session.Demand(SalesPermissions.OrderApprove);
+            throw new Rejection(
+                SalesRejections.OrderHasDeliveries,
+                "A sales order with a posted goods issue cannot be cancelled.",
+                new Dictionary<string, string> { ["status"] = order.Status });
         }
 
+        OrderLifecycle.EnsureTransition(order.Status, SalesOrderStatuses.Cancelled);
+
+        var reservationRows = await SalesReservations.EnsureOpenAsync(database, tenantId, lines, cancellationToken);
         var released = 0;
+
+        foreach (var row in reservationRows)
+        {
+            if (row.Quantity <= 0)
+            {
+                continue;
+            }
+
+            await reservations.Release(row.ReservationId, cancellationToken);
+            released++;
+        }
+
+        if (reservationRows.Count > 0)
+        {
+            database.SalesOrderLineReservations.RemoveRange(reservationRows);
+        }
 
         foreach (var line in lines)
         {
-            if (line.ReservationId is { } reservationId && line.ReservedQuantity > 0)
-            {
-                await reservations.Release(reservationId, cancellationToken);
-                released++;
-            }
-
             var cancelledQuantity = Math.Max(
                 0,
                 Amounts.RoundQuantity(
@@ -510,6 +554,7 @@ internal static class OrderLifecycleEndpoints
                 CancelledQuantity = Amounts.RoundQuantity(line.CancelledQuantity + cancelledQuantity),
                 ReservedQuantity = 0,
                 BackorderQuantity = 0,
+                ReservationId = null,
             };
 
             database.Entry(line).CurrentValues.SetValues(updatedLine);

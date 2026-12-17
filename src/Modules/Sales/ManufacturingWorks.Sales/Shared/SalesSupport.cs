@@ -20,6 +20,8 @@ internal static class SalesPermissions
     internal const string Read = "sales.read";
     internal const string OrderManage = "sales.order.manage";
     internal const string OrderApprove = "sales.order.approve";
+    internal const string DiscountOverride = "sales.discount.override";
+    internal const string CreditOverride = "sales.credit.override";
     internal const string DeliveryManage = "sales.delivery.manage";
     internal const string ReturnManage = "sales.return.manage";
 }
@@ -68,6 +70,11 @@ internal static class CustomerInvoiceRequestStatuses
 internal static class SalesSources
 {
     internal const string Manual = "manual";
+}
+
+internal static class SalesRejections
+{
+    internal const string OrderHasDeliveries = "SALES_ORDER_HAS_DELIVERIES";
 }
 
 internal static class SalesRequestContext
@@ -284,23 +291,88 @@ internal static class SalesPartners
 {
     internal static async Task EnsureCustomerAsync(
         IBusinessPartnerDirectory partners,
+        ICustomerCreditSettings creditSettings,
         Guid customerId,
+        Guid legalEntityId,
         CancellationToken cancellationToken)
     {
-        var partner = await partners.Get(customerId, cancellationToken);
-
-        if (!partner.IsCustomer || !partner.IsActive)
+        try
         {
-            throw new Rejection(
-                RejectionCodes.SALES_CUSTOMER_INELIGIBLE,
-                $"The business partner {partner.Code} is not an active customer.",
-                new Dictionary<string, string> { ["customerId"] = customerId.ToString() });
+            var partner = await partners.Get(customerId, cancellationToken);
+
+            if (!partner.IsCustomer || !partner.IsActive)
+            {
+                throw Ineligible($"The business partner {partner.Code} is not an active customer.");
+            }
         }
+        catch (Rejection rejection) when (rejection.Code == RejectionCodes.MASTERDATA_PARTNER_INACTIVE)
+        {
+            throw Ineligible("The customer is inactive for the legal entity.");
+        }
+
+        var settings = await creditSettings.Get(customerId, legalEntityId, cancellationToken);
+
+        if (settings is null || !settings.IsActive)
+        {
+            throw Ineligible("The customer is inactive for the legal entity.");
+        }
+
+        Rejection Ineligible(string message) =>
+            new(
+                RejectionCodes.SALES_CUSTOMER_INELIGIBLE,
+                message,
+                new Dictionary<string, string>
+                {
+                    ["customerId"] = customerId.ToString(),
+                    ["legalEntityId"] = legalEntityId.ToString(),
+                });
     }
 }
 
 internal static class SalesItems
 {
+    internal static async Task<(ItemSnapshot Item, decimal Quantity, string Uom)> BaseAsync(
+        IItemCatalog items,
+        IUomConverter? converter,
+        Guid itemId,
+        decimal quantity,
+        string uom,
+        CancellationToken cancellationToken)
+    {
+        var item = await items.Get(itemId, cancellationToken);
+
+        if (!item.IsActive)
+        {
+            throw new Rejection(
+                RejectionCodes.SALES_ITEM_INACTIVE,
+                $"The item {item.Code} is inactive.",
+                new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+        }
+
+        var baseQuantity = await QuantityConversion.ToBaseAsync(
+            converter,
+            item,
+            quantity,
+            uom,
+            RejectionCodes.SALES_QUANTITY_INVALID,
+            cancellationToken);
+
+        if (baseQuantity <= 0)
+        {
+            throw new Rejection(
+                RejectionCodes.SALES_QUANTITY_INVALID,
+                "The converted quantity must be greater than zero.",
+                new Dictionary<string, string> { ["uom"] = uom });
+        }
+
+        return (item, baseQuantity, item.BaseUom);
+    }
+
+    internal static decimal ConvertedUnitPrice(decimal inputQuantity, decimal baseQuantity, decimal unitPrice) =>
+        baseQuantity == inputQuantity
+            ? unitPrice
+            : Amounts.RoundMoney(unitPrice * inputQuantity / baseQuantity);
+
     internal static async Task EnsureSellableAsync(
         IItemCatalog items,
         Guid itemId,

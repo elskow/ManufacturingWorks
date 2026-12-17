@@ -28,16 +28,17 @@ internal static class OrderLifecycle
             [
                 SalesOrderStatuses.Reserved,
                 SalesOrderStatuses.PartiallyDelivered,
+                SalesOrderStatuses.Cancelled,
             ],
             [SalesOrderStatuses.Reserved] =
             [
                 SalesOrderStatuses.PartiallyDelivered,
                 SalesOrderStatuses.Delivered,
+                SalesOrderStatuses.Cancelled,
             ],
             [SalesOrderStatuses.PartiallyDelivered] =
             [
                 SalesOrderStatuses.Delivered,
-                SalesOrderStatuses.Cancelled,
             ],
             [SalesOrderStatuses.Delivered] =
             [

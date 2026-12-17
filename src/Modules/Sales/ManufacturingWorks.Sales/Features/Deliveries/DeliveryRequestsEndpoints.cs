@@ -14,6 +14,7 @@ internal static class DeliveryRequestsEndpoints
         SalesDbContext database,
         ClaimsPrincipal principal,
         HttpRequest request,
+        Guid? legalEntityId,
         Guid? salesOrderId,
         string? status,
         CancellationToken cancellationToken)
@@ -27,6 +28,11 @@ internal static class DeliveryRequestsEndpoints
         var query = database.DeliveryRequests
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId);
+
+        if (legalEntityId is { } entity)
+        {
+            query = query.Where(x => x.LegalEntityId == entity);
+        }
 
         if (salesOrderId is { } orderId)
         {
@@ -135,6 +141,19 @@ internal static class DeliveryRequestsEndpoints
             cancellationToken);
 
         var orderLineById = orderLines.ToDictionary(x => x.Id);
+        var orderLineIds = orderLines.Select(x => x.Id).ToList();
+        var openDeliveryRows = await (
+                from openLine in database.DeliveryRequestLines.AsNoTracking()
+                join openDelivery in database.DeliveryRequests.AsNoTracking() on openLine.DeliveryRequestId equals openDelivery.Id
+                where openLine.TenantId == tenantId
+                    && openDelivery.TenantId == tenantId
+                    && openDelivery.Status == DeliveryRequestStatuses.Open
+                    && orderLineIds.Contains(openLine.SalesOrderLineId)
+                select new { openLine.SalesOrderLineId, openLine.RequestedQuantity })
+            .ToListAsync(cancellationToken);
+        var openRequestedByLine = openDeliveryRows
+            .GroupBy(x => x.SalesOrderLineId)
+            .ToDictionary(group => group.Key, group => Amounts.RoundQuantity(group.Sum(x => x.RequestedQuantity)));
         var requestedByLine = new Dictionary<Guid, decimal>();
         var deliveryRequestId = Guid.NewGuid();
         var prepared = new List<DeliveryRequestLine>(body.Lines.Count);
@@ -166,17 +185,22 @@ internal static class DeliveryRequestsEndpoints
 
             var quantity = SalesFormat.ParseQuantity(payload.Quantity, orderLine.Uom, $"{field}.quantity");
             var requested = Amounts.RoundQuantity(requestedByLine.GetValueOrDefault(orderLine.Id) + quantity.Value);
-            var deliverable = Amounts.RoundQuantity(orderLine.ReservedQuantity);
+            var alreadyRequested = openRequestedByLine.GetValueOrDefault(orderLine.Id);
+            var deliverable = Math.Max(
+                0,
+                Amounts.RoundQuantity(orderLine.ReservedQuantity - alreadyRequested));
 
             if (requested > deliverable)
             {
                 throw new Rejection(
                     RejectionCodes.SALES_DELIVERY_EXCEEDS_RESERVATION,
-                    "The delivery quantity exceeds the reserved quantity of the line.",
+                    "The delivery quantity exceeds the reserved quantity of the line after open delivery requests.",
                     new Dictionary<string, string>
                     {
                         [$"{field}.quantity.value"] = deliverable.ToString("0.000000"),
                         ["salesOrderLineId"] = orderLine.Id.ToString(),
+                        ["reserved"] = orderLine.ReservedQuantity.ToString("0.000000"),
+                        ["openRequested"] = alreadyRequested.ToString("0.000000"),
                     });
             }
 

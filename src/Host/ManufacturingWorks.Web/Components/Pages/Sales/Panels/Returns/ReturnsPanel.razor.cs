@@ -131,12 +131,12 @@ public partial class ReturnsPanel
 
         _pageProblem = null;
 
-        var returns = await Api.GetAllAsync<SalesReturn>("sales-returns");
-        var deliveries = await Api.GetAllAsync<DeliveryRequest>("delivery-requests");
+        var returns = await Api.GetAllAsync<SalesReturn>($"sales-returns?legalEntityId={entityId}");
+        var deliveries = await Api.GetAllAsync<DeliveryRequest>($"delivery-requests?legalEntityId={entityId}");
         var orders = await Api.GetAllAsync<SalesOrder>($"sales-orders?legalEntityId={entityId}");
-        var items = await Api.GetAllAsync<Item>($"items?legalEntityId={entityId}&sellable=true");
+        var items = await Api.GetAllAsync<Item>($"items?legalEntityId={entityId}");
         var partners = await Api.GetAllAsync<BusinessPartner>($"business-partners?legalEntityId={entityId}&customer=true");
-        var warehouses = await Api.GetAllAsync<Warehouse>("warehouses");
+        var warehouses = await Api.GetAllAsync<Warehouse>($"warehouses?legalEntityId={entityId}");
 
         if (EntityId != entityId)
         {

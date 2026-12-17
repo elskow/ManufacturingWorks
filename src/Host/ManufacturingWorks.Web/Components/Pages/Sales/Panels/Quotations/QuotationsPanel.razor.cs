@@ -171,7 +171,7 @@ public partial class QuotationsPanel
 
         var quotations = await Api.GetAllAsync<Quotation>($"quotations?legalEntityId={entityId}");
         var orders = await Api.GetAllAsync<SalesOrder>($"sales-orders?legalEntityId={entityId}");
-        var deliveries = await Api.GetAllAsync<DeliveryRequest>("delivery-requests");
+        var deliveries = await Api.GetAllAsync<DeliveryRequest>($"delivery-requests?legalEntityId={entityId}");
         var invoiceRequests = await Api.GetAllAsync<CustomerInvoiceRequest>($"customer-invoice-requests?legalEntityId={entityId}");
         var items = await Api.GetAllAsync<Item>($"items?legalEntityId={entityId}&sellable=true");
         var partners = await Api.GetAllAsync<BusinessPartner>($"business-partners?legalEntityId={entityId}&customer=true");

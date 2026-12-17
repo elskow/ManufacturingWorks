@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.Inventory;
+using ManufacturingWorks.Contracts.Sales;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -21,6 +22,7 @@ public static class SalesModule
         services.AddOutboxFeed<SalesDbContext, OutboxMessage>("Sales");
         services.AddHttpContextAccessor();
         services.AddScoped<IReserveDemandSource, SalesReserveDemandSource>();
+        services.AddScoped<ISalesOrderCommitmentReader, SalesOrderCommitmentReader>();
 
         return services;
     }

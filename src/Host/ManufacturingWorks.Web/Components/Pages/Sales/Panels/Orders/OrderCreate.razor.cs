@@ -46,6 +46,10 @@ public partial class OrderCreate
     private IEnumerable<Warehouse> WarehousesForEntity =>
         Warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
 
+    private Guid? DefaultWarehouseId() =>
+        WarehousesForEntity.FirstOrDefault(x => x.DefaultStorageLocationId is not null)?.Id
+        ?? WarehousesForEntity.FirstOrDefault()?.Id;
+
     private decimal OrderDraftTotal =>
         _lines.Sum(line =>
             SalesPanelHelpers.TryPositive(line.Quantity, out var qty) && SalesPanelHelpers.TryNonNegative(line.UnitPrice, out var price)
@@ -92,10 +96,13 @@ public partial class OrderCreate
 
         if (quotation is null)
         {
+            _customerId = null;
+            _deliveryDate = SalesPanelHelpers.Today(14);
+            _lines = [new() { WarehouseId = DefaultWarehouseId() }];
             return;
         }
 
-        var warehouseId = WarehousesForEntity.FirstOrDefault()?.Id;
+        var warehouseId = DefaultWarehouseId();
 
         _customerId = quotation.CustomerId;
         _deliveryDate = quotation.RequestedDeliveryDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -121,7 +128,7 @@ public partial class OrderCreate
     private void AddOrderLine()
     {
         var inheritedWarehouse = _lines.LastOrDefault(x => x.WarehouseId is not null)?.WarehouseId
-            ?? WarehousesForEntity.FirstOrDefault()?.Id;
+            ?? DefaultWarehouseId();
         _lines.Add(new OrderLineDraft { WarehouseId = inheritedWarehouse });
     }
 
@@ -208,7 +215,7 @@ public partial class OrderCreate
         }
 
         _sourceQuotationId = null;
-        _lines = [new() { WarehouseId = WarehousesForEntity.FirstOrDefault()?.Id }];
+        _lines = [new() { WarehouseId = DefaultWarehouseId() }];
         await OnCreated.InvokeAsync(result.Value);
     }
 

@@ -7,6 +7,8 @@ public partial class InvoicesPanel
 {
     [Inject] private ApiClient Api { get; set; } = default!;
 
+    [Inject] private SessionStore Session { get; set; } = default!;
+
     [Parameter] public Guid? EntityId { get; set; }
 
     [Parameter] public int RefreshVersion { get; set; }
@@ -19,11 +21,16 @@ public partial class InvoicesPanel
 
     private string _invoiceFilter = "";
     private string? _invoiceStatusFilter;
+    private bool _busy;
     private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
 
     private Guid? _loadedEntityId;
     private int _loadedRefreshVersion;
     private bool _loaded;
+
+    private bool _canDelivery => Session.HasPermission("sales.delivery.manage");
 
     private string OrderNumber(Guid orderId) => SalesPanelHelpers.OrderNumber(_orders, orderId);
 
@@ -89,7 +96,10 @@ public partial class InvoicesPanel
         _orders = [];
         _deliveries = [];
         _invoiceStatusFilter = null;
+        _busy = false;
         _pageProblem = null;
+        _actionProblem = null;
+        _success = null;
     }
 
     private async Task LoadAsync()
@@ -103,7 +113,7 @@ public partial class InvoicesPanel
 
         var invoiceRequests = await Api.GetAllAsync<CustomerInvoiceRequest>($"customer-invoice-requests?legalEntityId={entityId}");
         var orders = await Api.GetAllAsync<SalesOrder>($"sales-orders?legalEntityId={entityId}");
-        var deliveries = await Api.GetAllAsync<DeliveryRequest>("delivery-requests");
+        var deliveries = await Api.GetAllAsync<DeliveryRequest>($"delivery-requests?legalEntityId={entityId}");
 
         if (EntityId != entityId)
         {
@@ -131,5 +141,40 @@ public partial class InvoicesPanel
         _invoiceRequests = invoiceRequests.Value.OrderByDescending(x => x.RequestedAt).ToList();
         _orders = orders.Value.OrderByDescending(x => x.OrderDate).ToList();
         _deliveries = deliveries.Value.Where(x => x.LegalEntityId == entityId).OrderByDescending(x => x.ShipDate).ToList();
+    }
+
+    private async Task RetryInvoiceRequestAsync(CustomerInvoiceRequest request)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<CustomerInvoiceRequest>(
+            "customer-invoice-requests",
+            new
+            {
+                salesOrderId = request.SalesOrderId,
+                deliveryRequestId = request.DeliveryRequestId,
+            },
+            idempotencyKey: $"web-invoice-retry:{request.Id}:{Guid.NewGuid():N}");
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        if (result.Value.Status != "posted")
+        {
+            var code = result.Value.FailureCode ?? "SALES_INVOICE_FAILED";
+            _actionProblem = new ApiProblem(code, $"The invoice request failed: {code}.", 422, new Dictionary<string, string>());
+            await LoadAsync();
+            return;
+        }
+
+        _success = $"Invoice {result.Value.InvoiceNumber} created for delivery {DeliveryNumber(request.DeliveryRequestId)}.";
+        await LoadAsync();
     }
 }

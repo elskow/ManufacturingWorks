@@ -68,6 +68,7 @@
                          OnPrevious="() => StepOrder(-1)"
                          OnNext="() => StepOrder(1)"
                          OnConfirm="ConfirmOrderAsync"
+                         OnConfirmWithOverride="ConfirmOverrideAsync"
                          OnReserve="ReserveOrderAsync"
                          OnCancel="CancelOrderAsync" />
         }
@@ -133,7 +134,7 @@
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => ReserveOrderAsync(order))" />
                                     }
-                                    @if ((order.Status is "draft" or "confirmed" or "partially_delivered") && _canOrderManage)
+                                    @if ((order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved") && _canOrderManage)
                                     {
                                         <ConfirmAction Label="Cancel"
                                                        Prompt="@($"Cancel {order.OrderNumber}?")"
@@ -190,7 +191,7 @@
                                                Disabled="@_busy"
                                                OnConfirm="@(() => ReserveOrderAsync(order))" />
                             }
-                            @if ((order.Status is "draft" or "confirmed" or "partially_delivered") && _canOrderManage)
+                            @if ((order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved") && _canOrderManage)
                             {
                                 <ConfirmAction Label="Cancel"
                                                Prompt="@($"Cancel {order.OrderNumber}?")"

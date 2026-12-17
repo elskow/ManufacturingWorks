@@ -99,6 +99,16 @@ public sealed record SalesOrderLine
     public decimal InvoicedAmount { get; init; }
 }
 
+public sealed record SalesOrderLineReservation
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid SalesOrderLineId { get; init; }
+    public Guid ReservationId { get; init; }
+    public decimal Quantity { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
 public sealed record DeliveryRequest
 {
     public Guid Id { get; init; }

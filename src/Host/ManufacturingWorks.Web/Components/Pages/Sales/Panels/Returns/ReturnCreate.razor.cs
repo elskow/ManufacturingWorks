@@ -136,6 +136,7 @@ public partial class ReturnCreate
             return;
         }
 
+        _returnDeliveryId = null;
         _returnReason = "";
         _returnLines = [];
         await OnCreated.InvokeAsync(result.Value);

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Contracts.Sales;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +19,7 @@ public sealed class CreditExposureReader(
     AccountingDbContext database,
     ILegalEntityDirectory legalEntities,
     ICustomerCreditSettings customerCreditSettings,
+    ISalesOrderCommitmentReader salesOrderCommitments,
     IHttpContextAccessor httpContextAccessor,
     IConfiguration configuration) : ContractICreditExposureReader
 {
@@ -50,7 +52,13 @@ public sealed class CreditExposureReader(
                 && x.Status == SubledgerStatuses.Posted)
             .SumAsync(x => (decimal?)x.GrossAmount, cancellationToken) ?? 0m;
 
-        exposure = Amounts.RoundMoney(exposure - credited);
+        var committed = await salesOrderCommitments.GetConfirmedCommitment(
+            tenantId,
+            customerId,
+            legalEntityId,
+            cancellationToken);
+
+        exposure = Amounts.RoundMoney(exposure - credited + committed);
 
         var creditLimit = settings?.CreditLimit is { } profileLimit && profileLimit > 0m
             ? Amounts.RoundMoney(profileLimit)

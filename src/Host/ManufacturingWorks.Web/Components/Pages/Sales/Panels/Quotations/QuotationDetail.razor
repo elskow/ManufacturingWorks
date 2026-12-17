@@ -25,9 +25,10 @@
             var customer = CustomerPartner;
             var linkedOrder = LinkedOrderFor(Quotation);
             var latestDelivery = linkedOrder is null ? null : SalesPanelHelpers.LatestDeliveryFor(Deliveries, linkedOrder.Id);
-            var invoiceRequest = string.IsNullOrWhiteSpace(latestDelivery?.InvoiceNumber)
+            var invoiceRequest = latestDelivery is null
                 ? null
-                : InvoiceRequests.FirstOrDefault(x => x.InvoiceNumber == latestDelivery.InvoiceNumber);
+                : InvoiceRequests.FirstOrDefault(x => x.DeliveryRequestId == latestDelivery.Id);
+            var invoiceFailed = invoiceRequest is { Status: "failed" };
             var progressIndex = QuotationProgressIndex(Quotation.Status);
         }
 
@@ -215,9 +216,9 @@
                 }
 
                 
-                @if (latestDelivery is not null && !string.IsNullOrWhiteSpace(latestDelivery.InvoiceNumber))
+                @if (latestDelivery is not null && (!string.IsNullOrWhiteSpace(latestDelivery.InvoiceNumber) || invoiceFailed))
                 {
-                    <a href="@SalesPanelHelpers.InvoicesHref(Quotation.LegalEntityId)"
+                    <a href="@(invoiceFailed ? SalesPanelHelpers.InvoicesHref(Quotation.LegalEntityId) : SalesPanelHelpers.AccountingInvoicesHref(Quotation.LegalEntityId))"
                        class="group flex flex-col justify-between rounded-control border border-line bg-surface p-2.5 no-underline transition-colors hover:border-line-strong hover:bg-surface-2">
                         <div class="flex items-center justify-between gap-2">
                             <span class="inline-flex h-6 w-6 items-center justify-center rounded-control border border-line bg-surface-2 text-ink group-hover:text-accent">
@@ -235,7 +236,7 @@
                                 <span>Invoice</span>
                                 <Blazicon Svg="@(Lucide.ArrowRight.WithSize("11px"))" aria-hidden="true" focusable="false" />
                             </div>
-                            <div class="mt-0.5 truncate font-mono text-xs font-semibold text-accent-hover group-hover:underline">@latestDelivery.InvoiceNumber</div>
+                            <div class="mt-0.5 truncate font-mono text-xs font-semibold text-accent-hover group-hover:underline">@(string.IsNullOrWhiteSpace(latestDelivery.InvoiceNumber) ? (invoiceRequest?.FailureCode ?? "Failed") : latestDelivery.InvoiceNumber)</div>
                         </div>
                     </a>
                 }

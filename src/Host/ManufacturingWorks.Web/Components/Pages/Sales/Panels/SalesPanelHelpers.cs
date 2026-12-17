@@ -95,6 +95,9 @@ internal static class SalesPanelHelpers
     public static string InvoicesHref(Guid legalEntityId) =>
         $"/sales/invoices?entity={legalEntityId}";
 
+    public static string AccountingInvoicesHref(Guid legalEntityId) =>
+        $"/accounting/customer-invoices?entity={legalEntityId}";
+
     public static decimal ReturnedQuantity(IReadOnlyList<SalesReturn> returns, Guid deliveryLineId) =>
         returns
             .SelectMany(salesReturn => salesReturn.Lines)
@@ -137,14 +140,23 @@ internal static class SalesPanelHelpers
         DeliveryRequest delivery,
         IReadOnlyList<CustomerInvoiceRequest> invoiceRequests)
     {
+        var invoiceRequest = invoiceRequests.FirstOrDefault(x => x.DeliveryRequestId == delivery.Id);
+
         if (string.IsNullOrWhiteSpace(delivery.InvoiceNumber))
         {
+            if (invoiceRequest is { Status: "failed" })
+            {
+                steps.Add(new("Invoice", invoiceRequest.FailureCode ?? "Failed", Lucide.Receipt, invoiceRequest.Status, InvoicesHref(legalEntityId)));
+                return;
+            }
+
             steps.Add(new("Invoice", "Not issued", Lucide.Receipt, Muted: true));
             return;
         }
 
-        var status = invoiceRequests.FirstOrDefault(x => x.InvoiceNumber == delivery.InvoiceNumber)?.Status;
-        steps.Add(new("Invoice", delivery.InvoiceNumber, Lucide.Receipt, status, InvoicesHref(legalEntityId)));
+        var status = invoiceRequest?.Status
+            ?? invoiceRequests.FirstOrDefault(x => x.InvoiceNumber == delivery.InvoiceNumber)?.Status;
+        steps.Add(new("Invoice", delivery.InvoiceNumber, Lucide.Receipt, status, AccountingInvoicesHref(legalEntityId)));
     }
 
     public static void AddEmptyDeliveryTail(List<DocumentFlow.Step> steps)

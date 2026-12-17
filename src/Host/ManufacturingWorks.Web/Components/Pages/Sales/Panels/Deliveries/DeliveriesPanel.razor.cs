@@ -144,11 +144,11 @@ public partial class DeliveriesPanel
 
         _pageProblem = null;
 
-        var deliveries = await Api.GetAllAsync<DeliveryRequest>("delivery-requests");
+        var deliveries = await Api.GetAllAsync<DeliveryRequest>($"delivery-requests?legalEntityId={entityId}");
         var orders = await Api.GetAllAsync<SalesOrder>($"sales-orders?legalEntityId={entityId}");
-        var items = await Api.GetAllAsync<Item>($"items?legalEntityId={entityId}&sellable=true");
+        var items = await Api.GetAllAsync<Item>($"items?legalEntityId={entityId}");
         var partners = await Api.GetAllAsync<BusinessPartner>($"business-partners?legalEntityId={entityId}&customer=true");
-        var warehouses = await Api.GetAllAsync<Warehouse>("warehouses");
+        var warehouses = await Api.GetAllAsync<Warehouse>($"warehouses?legalEntityId={entityId}");
         var invoiceRequests = await Api.GetAllAsync<CustomerInvoiceRequest>($"customer-invoice-requests?legalEntityId={entityId}");
 
         if (EntityId != entityId)
@@ -253,11 +253,25 @@ public partial class DeliveriesPanel
             return;
         }
 
+        await LoadAsync();
+        _selectedDelivery = _deliveries.FirstOrDefault(x => x.Id == delivery.Id);
+
+        var invoiceRequest = _invoiceRequests.FirstOrDefault(x => x.DeliveryRequestId == delivery.Id);
+
+        if (invoiceRequest is { Status: "failed" })
+        {
+            var code = invoiceRequest.FailureCode ?? "SALES_INVOICE_UNAVAILABLE";
+            _actionProblem = new ApiProblem(
+                code,
+                $"Delivery request {result.Value.DeliveryRequestNumber} confirmed, but the invoice request failed: {code}. Retry it from Invoices.",
+                422,
+                new Dictionary<string, string>());
+            return;
+        }
+
         _success = string.IsNullOrWhiteSpace(result.Value.InvoiceNumber)
             ? $"Delivery request {result.Value.DeliveryRequestNumber} confirmed."
             : $"Delivery request {result.Value.DeliveryRequestNumber} confirmed; invoice {result.Value.InvoiceNumber} created.";
-        await LoadAsync();
-        _selectedDelivery = _deliveries.FirstOrDefault(x => x.Id == delivery.Id);
     }
 
     private async Task OnDeliveryCreatedAsync(DeliveryRequest delivery)

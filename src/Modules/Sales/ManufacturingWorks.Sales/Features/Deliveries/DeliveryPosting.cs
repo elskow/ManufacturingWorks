@@ -88,13 +88,17 @@ internal static class DeliveryPosting
             cancellationToken);
 
         var orderLineById = orderLines.ToDictionary(x => x.Id);
+        var reservationRows = await SalesReservations.EnsureOpenAsync(database, tenantId, orderLines, cancellationToken);
+        var reservationRowsByOrderLine = reservationRows
+            .GroupBy(x => x.SalesOrderLineId)
+            .ToDictionary(group => group.Key, group => group.ToList());
         var requestedByOrderLine = deliveryLines
             .GroupBy(x => x.SalesOrderLineId)
             .ToDictionary(x => x.Key, x => Amounts.RoundQuantity(x.Sum(y => y.RequestedQuantity)));
 
         foreach (var (orderLineId, requested) in requestedByOrderLine)
         {
-            if (!orderLineById.TryGetValue(orderLineId, out var orderLine))
+            if (!orderLineById.ContainsKey(orderLineId))
             {
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
@@ -102,15 +106,16 @@ internal static class DeliveryPosting
                     new Dictionary<string, string> { ["salesOrderLineId"] = orderLineId.ToString() });
             }
 
-            if (orderLine.ReservationId is null)
+            var deliverable = Amounts.RoundQuantity(
+                reservationRowsByOrderLine.GetValueOrDefault(orderLineId, []).Sum(x => x.Quantity));
+
+            if (deliverable <= 0)
             {
                 throw new Rejection(
                     RejectionCodes.SALES_RESERVATION_MISSING,
                     "Every delivery line requires an open stock reservation.",
                     new Dictionary<string, string> { ["salesOrderLineId"] = orderLineId.ToString() });
             }
-
-            var deliverable = Amounts.RoundQuantity(orderLine.ReservedQuantity);
 
             if (requested > deliverable)
             {
@@ -124,26 +129,6 @@ internal static class DeliveryPosting
                         ["requested"] = requested.ToString("0.000000"),
                     });
             }
-        }
-
-        var taxCodes = new Dictionary<Guid, string>();
-        var itemIds = deliveryLines.Select(x => x.ItemId).Distinct().ToArray();
-        var settingsByItem = (await items.GetCompanySettingsMany(itemIds, delivery.LegalEntityId, cancellationToken))
-            .ToDictionary(x => x.ItemId);
-
-        foreach (var itemId in itemIds)
-        {
-            var settings = settingsByItem[itemId];
-
-            if (string.IsNullOrWhiteSpace(settings.DefaultTaxCode))
-            {
-                throw new Rejection(
-                    RejectionCodes.SALES_TAX_CODE_MISSING,
-                    "Every delivered item requires a default tax code for the legal entity.",
-                    new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
-            }
-
-            taxCodes[itemId] = settings.DefaultTaxCode;
         }
 
         var movement = await movements.PostGoodsIssue(
@@ -167,73 +152,110 @@ internal static class DeliveryPosting
                     .ToList()),
             cancellationToken);
 
-        var consumedByOrderLine = new Dictionary<Guid, decimal>();
-        var consumptionRequests = deliveryLines
-            .Select(line => new ReservationConsumptionRequest(
-                $"sales-consume:{delivery.Id}:{line.Id}",
-                orderLineById[line.SalesOrderLineId].ReservationId!.Value,
-                line.RequestedQuantity))
-            .ToList();
-        var consumptions = await reservations.ConsumeMany(consumptionRequests, cancellationToken);
+        var consumptionPlans = new List<(DeliveryRequestLine Line, SalesOrderLineReservation Row, decimal Quantity, ReservationConsumptionRequest Request)>();
+
+        foreach (var line in deliveryLines)
+        {
+            var need = Amounts.RoundQuantity(line.RequestedQuantity);
+
+            foreach (var row in reservationRowsByOrderLine.GetValueOrDefault(line.SalesOrderLineId, []))
+            {
+                if (need <= 0)
+                {
+                    break;
+                }
+
+                var take = Math.Min(need, Amounts.RoundQuantity(row.Quantity));
+
+                if (take <= 0)
+                {
+                    continue;
+                }
+
+                consumptionPlans.Add((
+                    line,
+                    row,
+                    take,
+                    new ReservationConsumptionRequest(
+                        $"sales-consume:{delivery.Id}:{line.Id}:{row.ReservationId}",
+                        row.ReservationId,
+                        take)));
+                need = Amounts.RoundQuantity(need - take);
+            }
+
+            if (need > 0)
+            {
+                throw new Rejection(
+                    RejectionCodes.SALES_RESERVATION_MISSING,
+                    "Every delivery line requires an open stock reservation.",
+                    new Dictionary<string, string> { ["salesOrderLineId"] = line.SalesOrderLineId.ToString() });
+            }
+        }
+
+        var consumptions = await reservations.ConsumeMany(
+            consumptionPlans.Select(x => x.Request).ToList(),
+            cancellationToken);
 
         for (var index = 0; index < consumptions.Count; index++)
         {
-            var line = deliveryLines[index];
+            var plan = consumptionPlans[index];
             var consumption = consumptions[index];
-            var orderLine = orderLineById[line.SalesOrderLineId];
 
-            if (consumption.ConsumedQuantity != Amounts.RoundQuantity(line.RequestedQuantity))
+            if (consumption.ConsumedQuantity != Amounts.RoundQuantity(plan.Quantity))
             {
                 throw new Rejection(
                     RejectionCodes.INVENTORY_RESERVATION_EXCEEDS_OPEN,
                     "The reservation did not cover the whole delivered quantity.",
                     new Dictionary<string, string>
                     {
-                        ["reservationId"] = orderLine.ReservationId!.Value.ToString(),
+                        ["reservationId"] = plan.Row.ReservationId.ToString(),
                         ["consumed"] = consumption.ConsumedQuantity.ToString("0.000000"),
-                        ["requested"] = line.RequestedQuantity.ToString("0.000000"),
+                        ["requested"] = plan.Quantity.ToString("0.000000"),
                     });
             }
-
-            consumedByOrderLine[line.SalesOrderLineId] = Amounts.RoundQuantity(
-                consumedByOrderLine.GetValueOrDefault(line.SalesOrderLineId) + consumption.ConsumedQuantity);
         }
 
-        ManufacturingWorks.Contracts.Accounting.CustomerInvoiceResult invoice;
+        var remainingByRowId = reservationRows.ToDictionary(
+            row => row.Id,
+            row => Math.Max(
+                0,
+                Amounts.RoundQuantity(
+                    row.Quantity - consumptionPlans.Where(plan => plan.Row.Id == row.Id).Sum(plan => plan.Quantity))));
 
-        try
+        foreach (var row in reservationRows)
         {
-            invoice = await invoicing.RequestInvoice(
-                new ManufacturingWorks.Contracts.Accounting.CustomerInvoiceRequest(
-                    $"sales-invoice:{delivery.Id}",
-                    delivery.LegalEntityId,
-                    order.CustomerId,
-                    delivery.Id,
-                    delivery.DocumentNumber,
-                    delivery.ShipDate,
-                    order.Currency,
-                    null,
-                    deliveryLines
-                        .Select(line => new CustomerInvoiceLine(
-                            line.ItemId,
-                            line.RequestedQuantity,
-                            line.Uom,
-                            SalesFormat.NetUnitPrice(line.UnitPrice, line.DiscountPercent),
-                            taxCodes[line.ItemId],
-                            null))
-                        .ToList()),
-                cancellationToken);
+            var remaining = remainingByRowId[row.Id];
+
+            if (remaining <= 0)
+            {
+                database.SalesOrderLineReservations.Remove(row);
+            }
+            else if (remaining != row.Quantity)
+            {
+                database.Entry(row).CurrentValues.SetValues(row with { Quantity = remaining });
+            }
         }
-        catch (Rejection)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            throw new Rejection(
-                RejectionCodes.SALES_INVOICE_UNAVAILABLE,
-                $"The customer invoice could not be requested: {exception.Message}");
-        }
+
+        var reservedRemainingByOrderLine = reservationRows
+            .GroupBy(x => x.SalesOrderLineId)
+            .ToDictionary(group => group.Key, group => Amounts.RoundQuantity(group.Sum(x => remainingByRowId[x.Id])));
+        var reservationIdByOrderLine = reservationRows
+            .Where(x => remainingByRowId[x.Id] > 0)
+            .GroupBy(x => x.SalesOrderLineId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).First().ReservationId);
+
+        var invoiceAttempt = await CustomerInvoiceAttempts.RunAsync(
+            items,
+            invoicing,
+            delivery,
+            order,
+            deliveryLines,
+            cancellationToken);
+        var invoice = invoiceAttempt.Invoice;
+        var invoiceSucceeded = invoice is not null;
+        var netFromLines = Amounts.RoundMoney(deliveryLines.Sum(x => x.LineAmount));
 
         var invoiceRequestId = Guid.NewGuid();
 
@@ -245,14 +267,15 @@ internal static class DeliveryPosting
             DeliveryRequestId = delivery.Id,
             CustomerId = order.CustomerId,
             LegalEntityId = delivery.LegalEntityId,
-            Currency = invoice.Currency,
-            NetAmount = Amounts.RoundMoney(invoice.NetAmount),
-            TaxAmount = Amounts.RoundMoney(invoice.TaxAmount),
-            TotalAmount = Amounts.RoundMoney(invoice.TotalAmount),
-            Status = CustomerInvoiceRequestStatuses.Posted,
+            Currency = invoice?.Currency ?? order.Currency,
+            NetAmount = invoice is null ? netFromLines : Amounts.RoundMoney(invoice.NetAmount),
+            TaxAmount = invoice is null ? 0m : Amounts.RoundMoney(invoice.TaxAmount),
+            TotalAmount = invoice is null ? netFromLines : Amounts.RoundMoney(invoice.TotalAmount),
+            Status = invoiceSucceeded ? CustomerInvoiceRequestStatuses.Posted : CustomerInvoiceRequestStatuses.Failed,
             RequestedAt = now,
-            InvoiceId = invoice.InvoiceId,
-            InvoiceNumber = invoice.Number,
+            FailureCode = invoiceSucceeded ? null : invoiceAttempt.FailureCode ?? RejectionCodes.SALES_INVOICE_UNAVAILABLE,
+            InvoiceId = invoice?.InvoiceId,
+            InvoiceNumber = invoice?.Number,
             CreatedBy = session.UserId,
         };
 
@@ -269,7 +292,7 @@ internal static class DeliveryPosting
                 Uom = line.Uom,
                 UnitPrice = Amounts.RoundMoney(SalesFormat.NetUnitPrice(line.UnitPrice, line.DiscountPercent)),
                 LineAmount = line.LineAmount,
-                TaxCode = taxCodes[line.ItemId],
+                TaxCode = invoiceAttempt.TaxCodes.TryGetValue(line.ItemId, out var taxCode) ? taxCode : null,
                 Description = null,
             })
             .ToList();
@@ -292,13 +315,15 @@ internal static class DeliveryPosting
 
             var updatedLine = line with
             {
-                ReservedQuantity = Math.Max(
-                    0,
-                    Amounts.RoundQuantity(
-                        line.ReservedQuantity - consumedByOrderLine.GetValueOrDefault(orderLineId))),
+                ReservedQuantity = reservedRemainingByOrderLine.GetValueOrDefault(orderLineId),
+                ReservationId = reservationIdByOrderLine.GetValueOrDefault(orderLineId),
                 DeliveredQuantity = Amounts.RoundQuantity(line.DeliveredQuantity + requested),
-                InvoicedQuantity = Amounts.RoundQuantity(line.InvoicedQuantity + requested),
-                InvoicedAmount = Amounts.RoundMoney(line.InvoicedAmount + amount),
+                InvoicedQuantity = invoiceSucceeded
+                    ? Amounts.RoundQuantity(line.InvoicedQuantity + requested)
+                    : line.InvoicedQuantity,
+                InvoicedAmount = invoiceSucceeded
+                    ? Amounts.RoundMoney(line.InvoicedAmount + amount)
+                    : line.InvoicedAmount,
             };
 
             database.Entry(line).CurrentValues.SetValues(updatedLine);
@@ -339,8 +364,8 @@ internal static class DeliveryPosting
             ConfirmedAt = now,
             StockPostingId = movement.PostingId,
             StockPostingNumber = movement.DocumentNumber,
-            InvoiceId = invoice.InvoiceId,
-            InvoiceNumber = invoice.Number,
+            InvoiceId = invoice?.InvoiceId,
+            InvoiceNumber = invoice?.Number,
             UpdatedAt = now,
         };
 
@@ -374,8 +399,8 @@ internal static class DeliveryPosting
                     confirmedAt = now,
                     stockPostingId = movement.PostingId,
                     stockPostingNumber = movement.DocumentNumber,
-                    invoiceId = invoice.InvoiceId,
-                    invoiceNumber = invoice.Number,
+                    invoiceId = invoice?.InvoiceId,
+                    invoiceNumber = invoice?.Number,
                     lines = deliveryLines.Select(x => new
                     {
                         x.SalesOrderLineId,
@@ -389,43 +414,46 @@ internal static class DeliveryPosting
                 now,
                 correlationId));
 
-        Outbox.Add(
-            database,
-            Outbox.Create(
-                tenantId,
-                invoicedEventId,
-                "CustomerInvoiceRequested",
-                new
-                {
-                    eventId = invoicedEventId,
+        if (invoice is { } issued)
+        {
+            Outbox.Add(
+                database,
+                Outbox.Create(
                     tenantId,
-                    occurredAt = now,
-                    invoiceRequestId,
-                    deliveryRequestId = delivery.Id,
-                    deliveryNumber = delivery.DocumentNumber,
-                    salesOrderId = order.Id,
-                    orderNumber = order.DocumentNumber,
-                    order.CustomerId,
-                    delivery.LegalEntityId,
-                    invoiceId = invoice.InvoiceId,
-                    invoiceNumber = invoice.Number,
-                    currency = invoice.Currency,
-                    netAmount = invoice.NetAmount,
-                    taxAmount = invoice.TaxAmount,
-                    totalAmount = invoice.TotalAmount,
-                    idempotencyKey = $"sales-invoice:{delivery.Id}",
-                    lines = invoiceLines.Select(x => new
+                    invoicedEventId,
+                    "CustomerInvoiceRequested",
+                    new
                     {
-                        x.SalesOrderLineId,
-                        x.ItemId,
-                        x.Quantity,
-                        x.Uom,
-                        x.UnitPrice,
-                        x.LineAmount,
-                    }),
-                },
-                now,
-                correlationId));
+                        eventId = invoicedEventId,
+                        tenantId,
+                        occurredAt = now,
+                        invoiceRequestId,
+                        deliveryRequestId = delivery.Id,
+                        deliveryNumber = delivery.DocumentNumber,
+                        salesOrderId = order.Id,
+                        orderNumber = order.DocumentNumber,
+                        order.CustomerId,
+                        delivery.LegalEntityId,
+                        invoiceId = issued.InvoiceId,
+                        invoiceNumber = issued.Number,
+                        currency = issued.Currency,
+                        netAmount = issued.NetAmount,
+                        taxAmount = issued.TaxAmount,
+                        totalAmount = issued.TotalAmount,
+                        idempotencyKey = invoiceAttempt.IdempotencyKey,
+                        lines = invoiceLines.Select(x => new
+                        {
+                            x.SalesOrderLineId,
+                            x.ItemId,
+                            x.Quantity,
+                            x.Uom,
+                            x.UnitPrice,
+                            x.LineAmount,
+                        }),
+                    },
+                    now,
+                    correlationId));
+        }
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -442,7 +470,7 @@ internal static class DeliveryPosting
                     status = updatedDelivery.Status,
                     updatedDelivery.Version,
                     stockPostingId = movement.PostingId,
-                    invoiceId = invoice.InvoiceId,
+                    invoiceId = invoice?.InvoiceId,
                     orderStatus = updatedOrder.Status,
                 }),
             cancellationToken);
@@ -454,7 +482,14 @@ internal static class DeliveryPosting
                 invoiceRequest.Id,
                 invoiceRequest.LegalEntityId,
                 null,
-                new { invoiceRequest.InvoiceNumber, invoiceRequest.TotalAmount, deliveryRequestId = delivery.Id }),
+                new
+                {
+                    invoiceRequest.InvoiceNumber,
+                    invoiceRequest.TotalAmount,
+                    invoiceRequest.Status,
+                    invoiceRequest.FailureCode,
+                    deliveryRequestId = delivery.Id,
+                }),
             cancellationToken);
 
         context.SetVersionHeader(updatedDelivery.Version);

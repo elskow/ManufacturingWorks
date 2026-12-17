@@ -11,6 +11,9 @@
         }
     </Actions>
     <ChildContent>
+        @{
+            var invoiceRequest = InvoiceRequests.FirstOrDefault(x => x.DeliveryRequestId == Delivery.Id);
+        }
         <dl class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 m-0 mb-3 text-[0.8125rem]">
             <div>
                 <dt class="text-[0.6875rem] font-semibold text-muted">Sales order</dt>
@@ -28,7 +31,25 @@
             </div>
             <div>
                 <dt class="text-[0.6875rem] font-semibold text-muted">Invoice</dt>
-                <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@Display.Text(Delivery.InvoiceNumber)</dd>
+                <dd class="m-0 mt-0.5 font-mono text-[0.82em]">
+                    @if (invoiceRequest is { Status: "failed" })
+                    {
+                        <span class="text-danger-text font-semibold">Failed · @invoiceRequest.FailureCode</span>
+                        <a class="ml-1.5" href="@($"/sales/invoices?entity={Delivery.LegalEntityId}")">Retry</a>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(Delivery.InvoiceNumber))
+                    {
+                        <span>@Delivery.InvoiceNumber</span>
+                    }
+                    else if (invoiceRequest is not null)
+                    {
+                        <span>@Display.Label(invoiceRequest.Status)</span>
+                    }
+                    else
+                    {
+                        <span class="text-muted">None</span>
+                    }
+                </dd>
             </div>
             <div>
                 <dt class="text-[0.6875rem] font-semibold text-muted">Version</dt>

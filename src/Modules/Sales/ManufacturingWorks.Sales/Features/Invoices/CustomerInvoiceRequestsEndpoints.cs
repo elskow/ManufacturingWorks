@@ -151,7 +151,7 @@ internal static class CustomerInvoiceRequestsEndpoints
             throw new Rejection(
                 RejectionCodes.SALES_DELIVERY_ORDER_MISMATCH,
                 "The delivery request does not belong to the sales order.",
-                new Dictionary<string, string> { ["supplierDeliveryId"] = delivery.Id.ToString() });
+                new Dictionary<string, string> { ["deliveryRequestId"] = delivery.Id.ToString() });
         }
 
         if (delivery.Status != DeliveryRequestStatuses.Confirmed)
@@ -163,12 +163,11 @@ internal static class CustomerInvoiceRequestsEndpoints
         }
 
         var existing = await database.CustomerInvoiceRequests
-            .AsNoTracking()
             .FirstOrDefaultAsync(
                 x => x.TenantId == tenantId && x.DeliveryRequestId == delivery.Id,
                 cancellationToken);
 
-        if (existing is not null)
+        if (existing is not null && existing.Status == CustomerInvoiceRequestStatuses.Posted)
         {
             await transaction.RollbackAsync(cancellationToken);
             return Results.Ok(await CustomerInvoiceRequestQueries.ViewAsync(
@@ -178,56 +177,24 @@ internal static class CustomerInvoiceRequestsEndpoints
                 cancellationToken));
         }
 
-        var order = await SalesOrderQueries.FindAsync(database, tenantId, delivery.SalesOrderId, cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No sales order matches the identifier.");
+        var order = await SalesOrderQueries.LockAsync(database, tenantId, delivery.SalesOrderId, cancellationToken);
+        var orderLines = await SalesOrderQueries.LockLinesAsync(database, tenantId, order.Id, cancellationToken);
+        var orderLineById = orderLines.ToDictionary(x => x.Id);
+        var deliveryLines = await DeliveryRequestQueries.LinesAsync(database, tenantId, delivery.Id, cancellationToken);
 
-        var deliveryLines = await DeliveryRequestQueries.LinesAsync(
-            database,
-            tenantId,
-            delivery.Id,
+        var attempt = await CustomerInvoiceAttempts.RunAsync(
+            items,
+            invoicing,
+            delivery,
+            order,
+            deliveryLines,
             cancellationToken);
+        var invoice = attempt.Invoice;
+        var succeeded = invoice is not null;
+        var netFromLines = Amounts.RoundMoney(deliveryLines.Sum(x => x.LineAmount));
+        var invoiceRequestId = existing?.Id ?? Guid.NewGuid();
 
-        var taxCodes = new Dictionary<Guid, string>();
-
-        foreach (var itemId in deliveryLines.Select(x => x.ItemId).Distinct())
-        {
-            var settings = await items.GetCompanySettings(itemId, delivery.LegalEntityId, cancellationToken);
-
-            if (string.IsNullOrWhiteSpace(settings.DefaultTaxCode))
-            {
-                throw new Rejection(
-                    RejectionCodes.SALES_TAX_CODE_MISSING,
-                    "Every invoiced item requires a default tax code for the legal entity.",
-                    new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
-            }
-
-            taxCodes[itemId] = settings.DefaultTaxCode;
-        }
-
-        var invoice = await invoicing.RequestInvoice(
-            new ManufacturingWorks.Contracts.Accounting.CustomerInvoiceRequest(
-                $"sales-invoice:{delivery.Id}",
-                delivery.LegalEntityId,
-                order.CustomerId,
-                delivery.Id,
-                delivery.DocumentNumber,
-                delivery.ShipDate,
-                order.Currency,
-                null,
-                deliveryLines
-                    .Select(line => new CustomerInvoiceLine(
-                        line.ItemId,
-                        line.RequestedQuantity,
-                        line.Uom,
-                        SalesFormat.NetUnitPrice(line.UnitPrice, line.DiscountPercent),
-                        taxCodes[line.ItemId],
-                        null))
-                    .ToList()),
-            cancellationToken);
-
-        var invoiceRequestId = Guid.NewGuid();
-
-        var invoiceRequest = new CustomerInvoiceRequest
+        var updatedRequest = new CustomerInvoiceRequest
         {
             Id = invoiceRequestId,
             TenantId = tenantId,
@@ -235,16 +202,29 @@ internal static class CustomerInvoiceRequestsEndpoints
             DeliveryRequestId = delivery.Id,
             CustomerId = order.CustomerId,
             LegalEntityId = delivery.LegalEntityId,
-            Currency = invoice.Currency,
-            NetAmount = Amounts.RoundMoney(invoice.NetAmount),
-            TaxAmount = Amounts.RoundMoney(invoice.TaxAmount),
-            TotalAmount = Amounts.RoundMoney(invoice.TotalAmount),
-            Status = CustomerInvoiceRequestStatuses.Posted,
-            RequestedAt = now,
-            InvoiceId = invoice.InvoiceId,
-            InvoiceNumber = invoice.Number,
-            CreatedBy = session.UserId,
+            Currency = invoice?.Currency ?? existing?.Currency ?? order.Currency,
+            NetAmount = invoice is null ? netFromLines : Amounts.RoundMoney(invoice.NetAmount),
+            TaxAmount = invoice is null ? 0m : Amounts.RoundMoney(invoice.TaxAmount),
+            TotalAmount = invoice is null ? netFromLines : Amounts.RoundMoney(invoice.TotalAmount),
+            Status = succeeded ? CustomerInvoiceRequestStatuses.Posted : CustomerInvoiceRequestStatuses.Failed,
+            RequestedAt = existing?.RequestedAt ?? now,
+            FailureCode = succeeded ? null : attempt.FailureCode ?? RejectionCodes.SALES_INVOICE_UNAVAILABLE,
+            InvoiceId = invoice?.InvoiceId,
+            InvoiceNumber = invoice?.Number,
+            CreatedBy = existing?.CreatedBy ?? session.UserId,
         };
+
+        if (existing is null)
+        {
+            database.CustomerInvoiceRequests.Add(updatedRequest);
+        }
+        else
+        {
+            database.Entry(existing).CurrentValues.SetValues(updatedRequest);
+            await database.CustomerInvoiceRequestLines
+                .Where(x => x.TenantId == tenantId && x.CustomerInvoiceRequestId == invoiceRequestId)
+                .ExecuteDeleteAsync(cancellationToken);
+        }
 
         var invoiceLines = deliveryLines
             .Select((line, index) => new CustomerInvoiceRequestLine
@@ -259,12 +239,11 @@ internal static class CustomerInvoiceRequestsEndpoints
                 Uom = line.Uom,
                 UnitPrice = Amounts.RoundMoney(SalesFormat.NetUnitPrice(line.UnitPrice, line.DiscountPercent)),
                 LineAmount = line.LineAmount,
-                TaxCode = taxCodes[line.ItemId],
+                TaxCode = attempt.TaxCodes.TryGetValue(line.ItemId, out var taxCode) ? taxCode : null,
                 Description = null,
             })
             .ToList();
 
-        database.CustomerInvoiceRequests.Add(invoiceRequest);
         database.CustomerInvoiceRequestLines.AddRange(invoiceLines);
         database.IdempotencyKeys.Add(new IdempotencyKey
         {
@@ -276,45 +255,110 @@ internal static class CustomerInvoiceRequestsEndpoints
             CreatedAt = now,
         });
 
-        var eventId = Guid.NewGuid();
+        if (invoice is { } issued)
+        {
+            var updatedDelivery = delivery with
+            {
+                Version = delivery.Version + 1,
+                InvoiceId = issued.InvoiceId,
+                InvoiceNumber = issued.Number,
+                UpdatedAt = now,
+            };
 
-        Outbox.Add(
-            database,
-            Outbox.Create(
-                tenantId,
-                eventId,
-                "CustomerInvoiceRequested",
-                new
+            database.Entry(delivery).CurrentValues.SetValues(updatedDelivery);
+
+            var requestedByOrderLine = deliveryLines
+                .GroupBy(x => x.SalesOrderLineId)
+                .ToDictionary(group => group.Key, group => Amounts.RoundQuantity(group.Sum(x => x.RequestedQuantity)));
+
+            foreach (var (orderLineId, requested) in requestedByOrderLine)
+            {
+                if (!orderLineById.TryGetValue(orderLineId, out var line))
                 {
-                    eventId,
+                    continue;
+                }
+
+                var amount = Amounts.RoundMoney(
+                    deliveryLines
+                        .Where(x => x.SalesOrderLineId == orderLineId)
+                        .Sum(x => x.LineAmount));
+                var updatedLine = line with
+                {
+                    InvoicedQuantity = Amounts.RoundQuantity(line.InvoicedQuantity + requested),
+                    InvoicedAmount = Amounts.RoundMoney(line.InvoicedAmount + amount),
+                };
+
+                database.Entry(line).CurrentValues.SetValues(updatedLine);
+                orderLineById[orderLineId] = updatedLine;
+            }
+
+            var updatedOrderLines = orderLineById.Values.ToList();
+            var allInvoiced = updatedOrderLines.All(
+                x => x.InvoicedQuantity + x.CancelledQuantity >= x.OrderedQuantity);
+            var nextStatus = OrderLifecycle.AfterDelivery(updatedOrderLines, order.Status, allInvoiced);
+
+            if (nextStatus != order.Status)
+            {
+                if (nextStatus == SalesOrderStatuses.Invoiced && order.Status != SalesOrderStatuses.Delivered)
+                {
+                    OrderLifecycle.EnsureTransition(order.Status, SalesOrderStatuses.Delivered);
+                    OrderLifecycle.EnsureTransition(SalesOrderStatuses.Delivered, SalesOrderStatuses.Invoiced);
+                }
+                else
+                {
+                    OrderLifecycle.EnsureTransition(order.Status, nextStatus);
+                }
+            }
+
+            var updatedOrder = order with
+            {
+                Version = order.Version + 1,
+                Status = nextStatus,
+                UpdatedAt = now,
+            };
+
+            database.Entry(order).CurrentValues.SetValues(updatedOrder);
+
+            var eventId = Guid.NewGuid();
+
+            Outbox.Add(
+                database,
+                Outbox.Create(
                     tenantId,
-                    occurredAt = now,
-                    invoiceRequestId,
-                    deliveryRequestId = delivery.Id,
-                    deliveryNumber = delivery.DocumentNumber,
-                    salesOrderId = order.Id,
-                    orderNumber = order.DocumentNumber,
-                    order.CustomerId,
-                    delivery.LegalEntityId,
-                    invoiceId = invoice.InvoiceId,
-                    invoiceNumber = invoice.Number,
-                    currency = invoice.Currency,
-                    netAmount = invoice.NetAmount,
-                    taxAmount = invoice.TaxAmount,
-                    totalAmount = invoice.TotalAmount,
-                    idempotencyKey = $"sales-invoice:{delivery.Id}",
-                    lines = invoiceLines.Select(x => new
+                    eventId,
+                    "CustomerInvoiceRequested",
+                    new
                     {
-                        x.SalesOrderLineId,
-                        x.ItemId,
-                        x.Quantity,
-                        x.Uom,
-                        x.UnitPrice,
-                        x.LineAmount,
-                    }),
-                },
-                now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                        eventId,
+                        tenantId,
+                        occurredAt = now,
+                        invoiceRequestId,
+                        deliveryRequestId = delivery.Id,
+                        deliveryNumber = delivery.DocumentNumber,
+                        salesOrderId = order.Id,
+                        orderNumber = order.DocumentNumber,
+                        order.CustomerId,
+                        delivery.LegalEntityId,
+                        invoiceId = issued.InvoiceId,
+                        invoiceNumber = issued.Number,
+                        currency = issued.Currency,
+                        netAmount = issued.NetAmount,
+                        taxAmount = issued.TaxAmount,
+                        totalAmount = issued.TotalAmount,
+                        idempotencyKey = attempt.IdempotencyKey,
+                        lines = invoiceLines.Select(x => new
+                        {
+                            x.SalesOrderLineId,
+                            x.ItemId,
+                            x.Quantity,
+                            x.Uom,
+                            x.UnitPrice,
+                            x.LineAmount,
+                        }),
+                    },
+                    now,
+                    SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+        }
 
         try
         {
@@ -345,16 +389,25 @@ internal static class CustomerInvoiceRequestsEndpoints
 
         await auditTrail.Append(
             new AuditEntry(
-                "requested",
+                succeeded ? "requested" : "failed",
                 "CustomerInvoiceRequest",
-                invoiceRequest.Id,
-                invoiceRequest.LegalEntityId,
+                invoiceRequestId,
+                delivery.LegalEntityId,
                 null,
-                new { invoiceRequest.InvoiceNumber, invoiceRequest.TotalAmount, deliveryRequestId = delivery.Id }),
+                new
+                {
+                    updatedRequest.InvoiceNumber,
+                    updatedRequest.TotalAmount,
+                    updatedRequest.Status,
+                    updatedRequest.FailureCode,
+                    deliveryRequestId = delivery.Id,
+                }),
             cancellationToken);
 
-        return Results.Created(
-            $"/api/v1/customer-invoice-requests/{invoiceRequest.Id}",
-            CustomerInvoiceRequestQueries.View(invoiceRequest, invoiceLines));
+        var view = await CustomerInvoiceRequestQueries.ViewAsync(database, tenantId, invoiceRequestId, cancellationToken);
+
+        return existing is null
+            ? Results.Created($"/api/v1/customer-invoice-requests/{invoiceRequestId}", view)
+            : Results.Ok(view);
     }
 }

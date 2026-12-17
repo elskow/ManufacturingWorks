@@ -11,9 +11,12 @@ internal static class CreditCheck
         Guid legalEntityId,
         CancellationToken cancellationToken)
     {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+
         try
         {
-            return await reader.Get(customerId, legalEntityId, cancellationToken)
+            return await reader.Get(customerId, legalEntityId, timeout.Token)
                 ?? throw Unavailable("Accounting returned no credit exposure.");
         }
         catch (Rejection rejection) when (rejection.Code == RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE)

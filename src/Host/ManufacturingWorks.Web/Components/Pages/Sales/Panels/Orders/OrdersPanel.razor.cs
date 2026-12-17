@@ -156,11 +156,11 @@ public partial class OrdersPanel
 
         var orders = await Api.GetAllAsync<SalesOrder>($"sales-orders?legalEntityId={entityId}");
         var quotations = await Api.GetAllAsync<Quotation>($"quotations?legalEntityId={entityId}");
-        var deliveries = await Api.GetAllAsync<DeliveryRequest>("delivery-requests");
+        var deliveries = await Api.GetAllAsync<DeliveryRequest>($"delivery-requests?legalEntityId={entityId}");
         var invoiceRequests = await Api.GetAllAsync<CustomerInvoiceRequest>($"customer-invoice-requests?legalEntityId={entityId}");
         var items = await Api.GetAllAsync<Item>($"items?legalEntityId={entityId}&sellable=true");
         var partners = await Api.GetAllAsync<BusinessPartner>($"business-partners?legalEntityId={entityId}&customer=true");
-        var warehouses = await Api.GetAllAsync<Warehouse>("warehouses");
+        var warehouses = await Api.GetAllAsync<Warehouse>($"warehouses?legalEntityId={entityId}");
 
         if (EntityId != entityId)
         {
@@ -297,7 +297,12 @@ public partial class OrdersPanel
         || order.RequestedDeliveryDate.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase)
         || Display.Money(order.TotalAmount).Contains(query, StringComparison.OrdinalIgnoreCase);
 
-    private async Task ConfirmOrderAsync(SalesOrder order)
+    private Task ConfirmOrderAsync(SalesOrder order) => ConfirmOrderWithOverrideAsync(order, null);
+
+    private Task ConfirmOverrideAsync((SalesOrder Order, string? OverrideReason) args) =>
+        ConfirmOrderWithOverrideAsync(args.Order, args.OverrideReason);
+
+    private async Task ConfirmOrderWithOverrideAsync(SalesOrder order, string? overrideReason)
     {
         _actionProblem = null;
         _success = null;
@@ -305,7 +310,7 @@ public partial class OrdersPanel
 
         var result = await Api.PostAsync<SalesOrder>(
             $"sales-orders/{order.Id}/confirm",
-            new { overrideReason = (string?)null },
+            new { overrideReason },
             ifMatch: order.Version);
 
         _busy = false;

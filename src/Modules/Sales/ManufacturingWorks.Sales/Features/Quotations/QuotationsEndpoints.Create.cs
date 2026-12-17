@@ -17,6 +17,9 @@ internal static partial class QuotationsEndpoints
         SalesDbContext database,
         ILegalEntityDirectory legalEntities,
         IBusinessPartnerDirectory partners,
+        IItemCatalog items,
+        IUomConverter uomConverter,
+        ICustomerCreditSettings customerCreditSettings,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -57,7 +60,12 @@ internal static partial class QuotationsEndpoints
             throw new Rejection(RejectionCodes.SALES_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
         }
 
-        await SalesPartners.EnsureCustomerAsync(partners, body.CustomerId, cancellationToken);
+        await SalesPartners.EnsureCustomerAsync(
+            partners,
+            customerCreditSettings,
+            body.CustomerId,
+            body.LegalEntityId,
+            cancellationToken);
 
         var quotationDate = Format.EnsureDate(body.QuotationDate, "quotationDate");
         var requestedDeliveryDate = Format.EnsureDate(body.RequestedDeliveryDate, "requestedDeliveryDate");
@@ -80,18 +88,26 @@ internal static partial class QuotationsEndpoints
 
             var quantity = SalesFormat.ParseQuantity(payload.Quantity, payload.Uom, $"{field}.quantity");
             var price = SalesFormat.ParsePrice(payload.UnitPrice, entity.BaseCurrency, $"{field}.unitPrice");
+            var (_, baseQuantity, baseUom) = await SalesItems.BaseAsync(
+                items,
+                uomConverter,
+                payload.ItemId,
+                quantity.Value,
+                quantity.Uom,
+                cancellationToken);
+            var basePrice = SalesItems.ConvertedUnitPrice(quantity.Value, baseQuantity, price.Amount);
             var discount = SalesFormat.ParseDiscount(payload.DiscountPercent, $"{field}.discountPercent");
             var overrideActorId = (Guid?)null;
             var overrideReason = (string?)null;
 
             if (discount > maxDiscount)
             {
-                if (!session.Holds(SalesPermissions.OrderApprove))
+                if (!session.Holds(SalesPermissions.DiscountOverride))
                 {
                     throw new Rejection(
                         RejectionCodes.SALES_DISCOUNT_OVERRIDE_REQUIRED,
                         $"The discount exceeds the configured maximum of {maxDiscount:0.0000} percent.",
-                        new Dictionary<string, string> { [$"{field}.discountPercent"] = "Requires sales.order.approve." });
+                        new Dictionary<string, string> { [$"{field}.discountPercent"] = "Requires sales.discount.override." });
                 }
 
                 overrideReason = Format.Text(payload.DiscountOverrideReason, $"{field}.discountOverrideReason", 500, true);
@@ -105,16 +121,16 @@ internal static partial class QuotationsEndpoints
                 QuotationId = quotationId,
                 LineNumber = index + 1,
                 ItemId = payload.ItemId,
-                Quantity = quantity.Value,
-                Uom = quantity.Uom,
-                UnitPrice = price.Amount,
+                Quantity = baseQuantity,
+                Uom = baseUom,
+                UnitPrice = basePrice,
                 PriceSource = SalesSources.Manual,
                 DiscountPercent = discount,
                 AppliedMaxDiscountPercent = maxDiscount,
                 DiscountOverrideActorId = overrideActorId,
                 DiscountOverrideReason = overrideReason,
                 Currency = price.Currency,
-                LineAmount = SalesFormat.LineAmount(quantity.Value, price.Amount, discount),
+                LineAmount = SalesFormat.LineAmount(baseQuantity, basePrice, discount),
             });
         }
 

@@ -10,6 +10,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
     public DbSet<QuotationLine> QuotationLines => Set<QuotationLine>();
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
     public DbSet<SalesOrderLine> SalesOrderLines => Set<SalesOrderLine>();
+    public DbSet<SalesOrderLineReservation> SalesOrderLineReservations => Set<SalesOrderLineReservation>();
     public DbSet<DeliveryRequest> DeliveryRequests => Set<DeliveryRequest>();
     public DbSet<DeliveryRequestLine> DeliveryRequestLines => Set<DeliveryRequestLine>();
     public DbSet<CustomerInvoiceRequest> CustomerInvoiceRequests => Set<CustomerInvoiceRequest>();
@@ -90,6 +91,16 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.Property(x => x.InvoicedAmount).HasPrecision(19, 4);
             entity.HasOne<SalesOrder>().WithMany()
                 .HasForeignKey(x => x.SalesOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SalesOrderLineReservation>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.ReservationId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.SalesOrderLineId });
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.HasOne<SalesOrderLine>().WithMany()
+                .HasForeignKey(x => x.SalesOrderLineId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

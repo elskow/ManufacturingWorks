@@ -155,7 +155,7 @@
 
     @if (_canDelivery)
     {
-        <DeliveryCreate @key="EntityId" EntityId="@EntityId" Orders="_orders" Partners="_partners" Items="_items" Warehouses="_warehouses" Locations="@Locations"
+        <DeliveryCreate @key="EntityId" EntityId="@EntityId" Orders="_orders" Deliveries="_deliveries" Partners="_partners" Items="_items" Warehouses="_warehouses" Locations="@Locations"
                         PreselectOrderId="PreselectOrderId" OnCreated="OnDeliveryCreatedAsync" />
     }
 </section>

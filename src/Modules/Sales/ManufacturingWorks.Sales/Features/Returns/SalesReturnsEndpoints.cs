@@ -16,6 +16,7 @@ internal static class SalesReturnsEndpoints
         SalesDbContext database,
         ClaimsPrincipal principal,
         HttpRequest request,
+        Guid? legalEntityId,
         Guid? salesOrderId,
         string? status,
         CancellationToken cancellationToken)
@@ -29,6 +30,11 @@ internal static class SalesReturnsEndpoints
         var query = database.SalesReturns
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId);
+
+        if (legalEntityId is { } entity)
+        {
+            query = query.Where(x => x.LegalEntityId == entity);
+        }
 
         if (salesOrderId is { } orderId)
         {
@@ -146,23 +152,25 @@ internal static class SalesReturnsEndpoints
             cancellationToken);
 
         var deliveryLineById = deliveryLines.ToDictionary(x => x.Id);
-        var orderLineIds = orderLines.Select(x => x.Id).ToList();
-        var pendingReturns = await database.SalesReturnLines
-            .AsNoTracking()
-            .Where(line => line.TenantId == tenantId
-                && orderLineIds.Contains(line.SalesOrderLineId)
-                && database.SalesReturns.Any(salesReturn =>
-                    salesReturn.TenantId == tenantId
-                    && salesReturn.Id == line.SalesReturnId
-                    && salesReturn.Status == SalesReturnStatuses.Draft))
-            .Select(line => new { line.SalesOrderLineId, line.Quantity })
+        var deliveryLineIds = deliveryLines.Select(x => x.Id).ToList();
+        var returnLineRows = await (
+                from line in database.SalesReturnLines.AsNoTracking()
+                join header in database.SalesReturns.AsNoTracking() on line.SalesReturnId equals header.Id
+                where line.TenantId == tenantId
+                    && header.TenantId == tenantId
+                    && deliveryLineIds.Contains(line.DeliveryRequestLineId)
+                    && (header.Status == SalesReturnStatuses.Authorized || header.Status == SalesReturnStatuses.Draft)
+                select new { line.DeliveryRequestLineId, line.Quantity, header.Status })
             .ToListAsync(cancellationToken);
-        var pendingByLine = pendingReturns
-            .GroupBy(x => x.SalesOrderLineId)
-            .ToDictionary(
-                group => group.Key,
-                group => Amounts.RoundQuantity(group.Sum(x => x.Quantity)));
-        var requestedByLine = new Dictionary<Guid, decimal>();
+        var authorizedByDeliveryLine = returnLineRows
+            .Where(x => x.Status == SalesReturnStatuses.Authorized)
+            .GroupBy(x => x.DeliveryRequestLineId)
+            .ToDictionary(group => group.Key, group => Amounts.RoundQuantity(group.Sum(x => x.Quantity)));
+        var draftByDeliveryLine = returnLineRows
+            .Where(x => x.Status == SalesReturnStatuses.Draft)
+            .GroupBy(x => x.DeliveryRequestLineId)
+            .ToDictionary(group => group.Key, group => Amounts.RoundQuantity(group.Sum(x => x.Quantity)));
+        var requestedByDeliveryLine = new Dictionary<Guid, decimal>();
         var salesReturnId = Guid.NewGuid();
         var prepared = new List<SalesReturnLine>(body.Lines.Count);
 
@@ -183,28 +191,29 @@ internal static class SalesReturnsEndpoints
                 ? deliveryLineById.GetValueOrDefault(deliveryLineId)
                 : deliveryLines.FirstOrDefault(x => x.SalesOrderLineId == orderLine.Id);
 
-            if (deliveryLine is null)
+            if (deliveryLine is null || deliveryLine.SalesOrderLineId != orderLine.Id)
             {
                 throw new Rejection(
                     RejectionCodes.SALES_RETURN_DELIVERY_REQUIRED,
-                    "The return line must reference a line of the original delivery.",
+                    "The return line must reference a line of the original delivery for the sales order line.",
                     new Dictionary<string, string> { [$"{field}.deliveryRequestLineId"] = "Required." });
             }
 
-            if (payload.ItemId != Guid.Empty && payload.ItemId != orderLine.ItemId)
+            if (payload.ItemId != Guid.Empty && payload.ItemId != deliveryLine.ItemId)
             {
                 throw new Rejection(
                     RejectionCodes.SALES_RETURN_ITEM_MISMATCH,
-                    "The return line item does not match the sales order line.",
-                    new Dictionary<string, string> { [$"{field}.itemId"] = orderLine.ItemId.ToString() });
+                    "The return line item does not match the delivered item.",
+                    new Dictionary<string, string> { [$"{field}.itemId"] = deliveryLine.ItemId.ToString() });
             }
 
             var quantity = SalesFormat.ParseQuantity(payload.Quantity, orderLine.Uom, $"{field}.quantity");
-            var requested = Amounts.RoundQuantity(requestedByLine.GetValueOrDefault(orderLine.Id) + quantity.Value);
+            var requested = Amounts.RoundQuantity(
+                requestedByDeliveryLine.GetValueOrDefault(deliveryLine.Id) + quantity.Value);
             var returnable = Amounts.RoundQuantity(
-                orderLine.DeliveredQuantity
-                - orderLine.ReturnedQuantity
-                - pendingByLine.GetValueOrDefault(orderLine.Id));
+                deliveryLine.DeliveredQuantity
+                - authorizedByDeliveryLine.GetValueOrDefault(deliveryLine.Id)
+                - draftByDeliveryLine.GetValueOrDefault(deliveryLine.Id));
 
             if (requested > returnable)
             {
@@ -214,11 +223,12 @@ internal static class SalesReturnsEndpoints
                     new Dictionary<string, string>
                     {
                         [$"{field}.quantity.value"] = returnable.ToString("0.000000"),
+                        ["deliveryRequestLineId"] = deliveryLine.Id.ToString(),
                         ["salesOrderLineId"] = orderLine.Id.ToString(),
                     });
             }
 
-            requestedByLine[orderLine.Id] = requested;
+            requestedByDeliveryLine[deliveryLine.Id] = requested;
 
             prepared.Add(new SalesReturnLine
             {
@@ -228,7 +238,7 @@ internal static class SalesReturnsEndpoints
                 LineNumber = index + 1,
                 SalesOrderLineId = orderLine.Id,
                 DeliveryRequestLineId = deliveryLine.Id,
-                ItemId = orderLine.ItemId,
+                ItemId = deliveryLine.ItemId,
                 WarehouseId = orderLine.WarehouseId,
                 StorageLocationId = payload.StorageLocationId ?? orderLine.StorageLocationId ?? deliveryLine.StorageLocationId,
                 LotId = payload.LotId ?? deliveryLine.LotId,
@@ -374,21 +384,58 @@ internal static class SalesReturnsEndpoints
             cancellationToken);
 
         var orderLineById = orderLines.ToDictionary(x => x.Id);
-        var requestedByLine = lines
+        var deliveryLines = await DeliveryRequestQueries.LinesAsync(
+            database,
+            tenantId,
+            salesReturn.DeliveryRequestId,
+            cancellationToken);
+        var deliveryLineById = deliveryLines.ToDictionary(x => x.Id);
+        var deliveryLineIds = deliveryLines.Select(x => x.Id).ToList();
+        var previouslyReturned = await (
+                from returnLine in database.SalesReturnLines.AsNoTracking()
+                join existingReturn in database.SalesReturns.AsNoTracking() on returnLine.SalesReturnId equals existingReturn.Id
+                where returnLine.TenantId == tenantId
+                    && existingReturn.TenantId == tenantId
+                    && existingReturn.Status == SalesReturnStatuses.Authorized
+                    && deliveryLineIds.Contains(returnLine.DeliveryRequestLineId)
+                select new { returnLine.DeliveryRequestLineId, returnLine.Quantity })
+            .ToListAsync(cancellationToken);
+        var returnedByDeliveryLine = previouslyReturned
+            .GroupBy(x => x.DeliveryRequestLineId)
+            .ToDictionary(group => group.Key, group => Amounts.RoundQuantity(group.Sum(x => x.Quantity)));
+        var requestedByDeliveryLine = lines
+            .GroupBy(x => x.DeliveryRequestLineId)
+            .ToDictionary(x => x.Key, x => Amounts.RoundQuantity(x.Sum(y => y.Quantity)));
+        var requestedByOrderLine = lines
             .GroupBy(x => x.SalesOrderLineId)
             .ToDictionary(x => x.Key, x => Amounts.RoundQuantity(x.Sum(y => y.Quantity)));
 
-        foreach (var (orderLineId, requested) in requestedByLine)
+        foreach (var line in lines)
         {
-            if (!orderLineById.TryGetValue(orderLineId, out var orderLine))
+            if (!deliveryLineById.TryGetValue(line.DeliveryRequestLineId, out var deliveryLine)
+                || deliveryLine.SalesOrderLineId != line.SalesOrderLineId)
+            {
+                throw new Rejection(
+                    RejectionCodes.SALES_RETURN_ITEM_MISMATCH,
+                    "The return line does not match the original delivery line.",
+                    new Dictionary<string, string> { ["deliveryRequestLineId"] = line.DeliveryRequestLineId.ToString() });
+            }
+        }
+
+        foreach (var (deliveryLineId, requested) in requestedByDeliveryLine)
+        {
+            var deliveryLine = deliveryLineById[deliveryLineId];
+
+            if (!orderLineById.ContainsKey(deliveryLine.SalesOrderLineId))
             {
                 throw new Rejection(
                     RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "The sales order line does not belong to the sales order.",
-                    new Dictionary<string, string> { ["salesOrderLineId"] = orderLineId.ToString() });
+                    new Dictionary<string, string> { ["salesOrderLineId"] = deliveryLine.SalesOrderLineId.ToString() });
             }
 
-            var returnable = Amounts.RoundQuantity(orderLine.DeliveredQuantity - orderLine.ReturnedQuantity);
+            var returnable = Amounts.RoundQuantity(
+                deliveryLine.DeliveredQuantity - returnedByDeliveryLine.GetValueOrDefault(deliveryLineId));
 
             if (requested > returnable)
             {
@@ -397,7 +444,8 @@ internal static class SalesReturnsEndpoints
                     "The return quantity exceeds the delivered quantity minus the quantity already returned.",
                     new Dictionary<string, string>
                     {
-                        ["salesOrderLineId"] = orderLineId.ToString(),
+                        ["deliveryRequestLineId"] = deliveryLineId.ToString(),
+                        ["salesOrderLineId"] = deliveryLine.SalesOrderLineId.ToString(),
                         ["returnable"] = returnable.ToString("0.000000"),
                         ["requested"] = requested.ToString("0.000000"),
                     });
@@ -442,7 +490,7 @@ internal static class SalesReturnsEndpoints
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)),
             cancellationToken);
 
-        foreach (var (orderLineId, requested) in requestedByLine)
+        foreach (var (orderLineId, requested) in requestedByOrderLine)
         {
             var line = orderLineById[orderLineId];
             var updatedLine = line with

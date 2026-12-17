@@ -21,6 +21,24 @@
                            Disabled="@Busy"
                            OnConfirm="@(() => OnConfirm.InvokeAsync(Order))" />
         }
+        @if (Order.Status == "draft" && _canCreditOverride)
+        {
+            <div class="inline-flex flex-wrap items-center gap-1.5">
+                <input type="text"
+                       class="min-w-44"
+                       placeholder="Credit override reason"
+                       aria-label="Credit override reason"
+                       disabled="@Busy"
+                       @bind="_overrideReason"
+                       @bind:event="oninput" />
+                <button type="button"
+                        class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-line-strong bg-surface text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs"
+                        disabled="@(Busy || string.IsNullOrWhiteSpace(_overrideReason))"
+                        @onclick="ConfirmWithOverrideAsync">
+                    Override &amp; confirm
+                </button>
+            </div>
+        }
         @if ((Order.Status is "confirmed" or "partially_reserved" or "reserved")
              && _canOrderManage
              && Order.Lines.Any(line => line.OrderedQuantity.Amount - line.ReservedQuantity.Amount > 0))
@@ -33,14 +51,14 @@
         }
         @if (_canDelivery
              && (Order.Status is "partially_reserved" or "reserved" or "partially_delivered")
-             && Order.Lines.Any(line => line.ReservedQuantity.Amount - line.DeliveredQuantity.Amount > 0))
+             && HasUnrequestedReservedQuantity())
         {
             <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover min-h-8 px-3 text-xs" href="@($"/sales/deliveries?entity={Order.LegalEntityId}&order={Order.Id}")">
                 <Blazicon Svg="@(Lucide.Truck.WithSize("13px"))" aria-hidden="true" focusable="false" />
                 <span>Create delivery</span>
             </a>
         }
-        @if ((Order.Status is "draft" or "confirmed" or "partially_delivered") && _canOrderManage)
+        @if ((Order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved") && _canOrderManage)
         {
             <ConfirmAction Label="Cancel order" Variant="secondary" Icon="Lucide.X"
                            Prompt="@($"Cancel {Order.OrderNumber}?")"
@@ -90,8 +108,15 @@
                         }
                         else
                         {
-                            <span class="inline-flex items-center rounded border border-line bg-surface px-1.5 py-0.5 text-[0.6875rem] font-semibold">@Display.Label(Order.CreditCheck.Decision)</span>
-                            <span class="tabular-nums text-muted">@Display.Money(Order.CreditCheck.Exposure ?? new MoneyValue("0", Order.Currency))</span>
+                            <span class="inline-flex items-center rounded border border-line bg-surface px-1.5 py-0.5 text-[0.6875rem] font-semibold">@(Order.CreditOverrideActorId is not null ? "Overridden" : Display.Label(Order.CreditCheck.Decision))</span>
+                            <span class="tabular-nums text-muted">
+                                @Display.Money(Order.CreditCheck.Exposure ?? new MoneyValue("0", Order.Currency)) of
+                                @(Order.CreditCheck.CreditLimit is { } creditLimit ? Display.Money(creditLimit) : "—")
+                            </span>
+                            @if (!string.IsNullOrWhiteSpace(Order.CreditOverrideReason))
+                            {
+                                <span class="w-full text-[0.6875rem] text-muted">Override: @Order.CreditOverrideReason</span>
+                            }
                         }
                     </dd>
                 </div>

@@ -104,6 +104,7 @@ public sealed class ProcurementDbContext(DbContextOptions<ProcurementDbContext> 
             entity.Property(x => x.SourceType).HasMaxLength(48);
             entity.Property(x => x.SourceDocumentNumber).HasMaxLength(64);
             entity.Property(x => x.PaymentTermsCode).HasMaxLength(32);
+            entity.Property(x => x.RejectionReason).HasMaxLength(500);
             entity.Property(x => x.OrderedTotal).HasPrecision(19, 4);
         });
 
@@ -116,9 +117,11 @@ public sealed class ProcurementDbContext(DbContextOptions<ProcurementDbContext> 
             entity.Property(x => x.OrderedQuantity).HasPrecision(18, 6);
             entity.Property(x => x.ReceivedQuantity).HasPrecision(18, 6);
             entity.Property(x => x.InvoicedQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.InvoicedUnitPrice).HasPrecision(19, 4);
             entity.Property(x => x.CancelledQuantity).HasPrecision(18, 6);
             entity.Property(x => x.WaivedQuantity).HasPrecision(18, 6);
             entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            entity.Property(x => x.MatchOverrideReason).HasMaxLength(500);
             entity.HasOne<PurchaseOrder>().WithMany()
                 .HasForeignKey(x => x.PurchaseOrderId)
                 .OnDelete(DeleteBehavior.Restrict);

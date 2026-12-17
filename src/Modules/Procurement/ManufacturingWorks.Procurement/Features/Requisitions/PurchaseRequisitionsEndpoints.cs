@@ -292,6 +292,66 @@ internal static class PurchaseRequisitionsEndpoints
         return Results.Ok(await PurchaseRequisitionQueries.ViewAsync(database, tenantId, requisition.Id, cancellationToken));
     }
 
+    internal static async Task<IResult> Submit(
+        Guid purchaseRequisitionId,
+        ProcurementDbContext database,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(ProcurementPermissions.RequisitionManage);
+        var tenantId = session.RequiredTenantId;
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var requisition = await PurchaseRequisitionQueries.LockAsync(
+            database,
+            tenantId,
+            purchaseRequisitionId,
+            cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase requisition matches the identifier.");
+
+        request.RequireVersion(requisition.Version);
+
+        if (!string.Equals(requisition.Status, PurchaseRequisitionStatuses.Draft, StringComparison.Ordinal))
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_REQUISITION_TRANSITION_INVALID,
+                $"A purchase requisition in {requisition.Status} cannot be submitted.");
+        }
+
+        var updated = requisition with
+        {
+            Version = requisition.Version + 1,
+            Status = PurchaseRequisitionStatuses.Submitted,
+            RejectionReason = null,
+            ApprovalInstanceId = null,
+            UpdatedAt = now,
+        };
+
+        database.Entry(requisition).CurrentValues.SetValues(updated);
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "submitted",
+                "PurchaseRequisition",
+                requisition.Id,
+                requisition.LegalEntityId,
+                new { status = requisition.Status, version = requisition.Version },
+                new { status = updated.Status, version = updated.Version }),
+            cancellationToken);
+
+        context.SetVersionHeader(updated.Version);
+        return Results.Ok(await PurchaseRequisitionQueries.ViewAsync(database, tenantId, requisition.Id, cancellationToken));
+    }
+
     internal static async Task<IResult> List(
         ProcurementDbContext database,
         ClaimsPrincipal principal,

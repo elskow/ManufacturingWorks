@@ -314,7 +314,7 @@ internal static partial class SupplierInvoicesEndpoints
                 invoice.LegalEntityId,
                 invoice.PurchaseOrderId,
                 invoice.GoodsReceiptId,
-                lines.Select(x => new SupplierInvoiceLineMatch(x.ItemId, x.Quantity)).ToList()),
+                lines.Select(x => new SupplierInvoiceLineMatch(x.ItemId, x.Quantity, x.UnitPrice)).ToList()),
             cancellationToken);
     }
 }

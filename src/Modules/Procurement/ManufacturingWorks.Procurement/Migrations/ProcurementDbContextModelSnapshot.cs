@@ -379,6 +379,11 @@ namespace ManufacturingWorks.Procurement.Migrations
                         .HasColumnType("date")
                         .HasColumnName("promised_date");
 
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("rejection_reason");
+
                     b.Property<Guid>("SourceDocumentId")
                         .HasColumnType("uuid")
                         .HasColumnName("source_document_id");
@@ -452,6 +457,11 @@ namespace ManufacturingWorks.Procurement.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("invoiced_quantity");
 
+                    b.Property<decimal?>("InvoicedUnitPrice")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("invoiced_unit_price");
+
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uuid")
                         .HasColumnName("item_id");
@@ -459,6 +469,19 @@ namespace ManufacturingWorks.Procurement.Migrations
                     b.Property<int>("LineNumber")
                         .HasColumnType("integer")
                         .HasColumnName("line_number");
+
+                    b.Property<Guid?>("MatchOverrideActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("match_override_actor_user_id");
+
+                    b.Property<string>("MatchOverrideReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("match_override_reason");
+
+                    b.Property<DateTimeOffset?>("MatchOverriddenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("match_overridden_at");
 
                     b.Property<decimal>("OrderedQuantity")
                         .HasPrecision(18, 6)

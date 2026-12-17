@@ -96,6 +96,14 @@
                                         {
                                             <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover min-h-7 px-2.5 text-xs" href="@($"/procurement/orders?entity={EntityId}&requisition={requisition.Id}#create-po-requisition")">Create order</a>
                                         }
+                                        @if (requisition.Status == "draft" && _canRequisitionManage)
+                                        {
+                                            <ConfirmAction Label="Resubmit" Variant="primary"
+                                                           Prompt="@($"Resubmit {requisition.DocumentNumber} for approval?")"
+                                                           ConfirmLabel="Resubmit"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => ResubmitRequisitionAsync(requisition))" />
+                                        }
                                         @if (CanApproveRequisition(requisition))
                                         {
                                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" disabled="@_busy" @onclick="() => BeginReject(requisition)">Return</button>
@@ -133,7 +141,8 @@
                                    Items="_items"
                                    Flow="RequisitionFlow(requisitionDetail)"
                                    RequestedBy="@RequestedByLabel(requisitionDetail.RequesterId)"
-                                   OnClose="() => _selectedRequisition = null" />
+                                   OnClose="() => _selectedRequisition = null"
+                                   OnResubmit="ResubmitRequisitionAsync" />
             }
 
             @if (_rejecting is { } rejecting)
@@ -142,7 +151,7 @@
                     <section class="grid w-[min(30rem,100%)] gap-3 rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="reject-title" @onclick:stopPropagation>
                         <header class="grid gap-1">
                             <h2 id="reject-title" class="m-0 text-base">Return @rejecting.DocumentNumber</h2>
-                            <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">The requester sees this reason. The requisition stays recorded and cannot be approved afterwards.</p>
+                            <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">The requester sees this reason. The requisition returns to draft and can be resubmitted for approval.</p>
                         </header>
                         <ProblemAlert Problem="@_rejectProblem" />
                         <label class="grid gap-1 text-xs font-semibold text-ink" for="reject-reason">
@@ -162,6 +171,7 @@
                 <RequisitionCreate EntityId="EntityId"
                                    Departments="DepartmentsForEntity"
                                    Items="_items"
+                                   Currency="@EntityCurrency"
                                    OnCreated="RequisitionCreatedAsync" />
             }
         </section>

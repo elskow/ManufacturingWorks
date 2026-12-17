@@ -26,6 +26,7 @@ public partial class RequisitionsPanel
     private string? _success;
 
     private List<Department> _departments = [];
+    private List<LegalEntity> _entities = [];
     private List<Item> _items = [];
     private List<Membership> _memberships = [];
     private List<PurchaseOrder> _orders = [];
@@ -45,12 +46,16 @@ public partial class RequisitionsPanel
 
     private bool _loaded;
 
+    private string EntityCurrency =>
+        _entities.FirstOrDefault(x => x.Id == EntityId)?.BaseCurrency ?? "";
+
     private IEnumerable<Department> DepartmentsForEntity =>
         _departments.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
 
     protected override async Task OnInitializedAsync()
     {
         var departments = await Api.GetAllAsync<Department>("departments");
+        var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
         var items = await Api.GetAllAsync<Item>("items");
         var memberships = await Api.GetAllAsync<Membership>("memberships");
 
@@ -66,6 +71,7 @@ public partial class RequisitionsPanel
         }
 
         _items = items.Value;
+        _entities = entities.Value ?? [];
         _memberships = memberships.Value ?? [];
         await LoadAsync();
     }
@@ -213,6 +219,29 @@ public partial class RequisitionsPanel
     private async Task RequisitionCreatedAsync(PurchaseRequisition requisition)
     {
         _success = $"Requisition {requisition.DocumentNumber} created.";
+        await LoadAsync();
+        _selectedRequisition = _requisitions.FirstOrDefault(x => x.Id == requisition.Id);
+    }
+
+    private async Task ResubmitRequisitionAsync(PurchaseRequisition requisition)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<PurchaseRequisition>(
+            $"purchase-requisitions/{requisition.Id}/submit",
+            ifMatch: requisition.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Requisition {result.Value.DocumentNumber} resubmitted for approval.";
         await LoadAsync();
         _selectedRequisition = _requisitions.FirstOrDefault(x => x.Id == requisition.Id);
     }

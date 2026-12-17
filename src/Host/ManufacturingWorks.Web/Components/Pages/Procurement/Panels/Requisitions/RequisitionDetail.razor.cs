@@ -20,9 +20,16 @@ public partial class RequisitionDetail
 
     [Parameter] public EventCallback OnClose { get; set; }
 
+    [Parameter] public EventCallback<PurchaseRequisition> OnResubmit { get; set; }
+
     [Inject] private SessionStore Session { get; set; } = default!;
 
     private bool _canOrderManage => Session.HasPermission("procurement.order.manage");
+
+    private bool _canRequisitionManage => Session.HasPermission("procurement.requisition.manage");
+
+    private bool CanResubmit(PurchaseRequisition requisition) =>
+        _canRequisitionManage && requisition.Status == "draft";
 
     private PurchaseOrder? LinkedPurchaseOrderFor(PurchaseRequisition requisition) =>
         Orders.FirstOrDefault(x => x.Source.DocumentId == requisition.Id && x.Status != "cancelled");

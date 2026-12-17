@@ -42,7 +42,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
 
         request.RequireVersion(order.Version);
 
-        if (order.Status is not (PurchaseOrderStatuses.Issued or PurchaseOrderStatuses.PartiallyReceived))
+        if (order.Status is not (PurchaseOrderStatuses.PartiallyReceived or PurchaseOrderStatuses.FullyReceived))
         {
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_PO_TRANSITION_INVALID,
@@ -66,6 +66,15 @@ internal static partial class PurchaseOrderLifecycleEndpoints
 
             var line = current[trackedLine.Id];
             var quantity = ProcurementFormat.ParseQuantity(edit.WaivedQuantity, "lines.waivedQuantity");
+
+            if (!string.Equals(quantity.Uom, line.Uom, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_UOM_MISMATCH,
+                    $"The waived quantity is expressed in {quantity.Uom} but the purchase order line is in {line.Uom}.",
+                    new Dictionary<string, string> { ["uom"] = line.Uom });
+            }
+
             var remaining = PurchaseOrderQueries.Remaining(line);
 
             if (quantity.Value > remaining)

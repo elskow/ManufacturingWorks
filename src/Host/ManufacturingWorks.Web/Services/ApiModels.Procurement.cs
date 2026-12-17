@@ -8,7 +8,7 @@ public sealed record PurchaseRequisition(Guid Id, int Version, string DocumentNu
 
 public sealed record PurchaseRequisitionLine(Guid Id, int LineNumber, Guid ItemId, QuantityValue Quantity, MoneyValue EstimatedUnitPrice, DateOnly NeedDate, string? PeggedDemandRef);
 
-public sealed record PurchaseOrder(Guid Id, int Version, string DocumentNumber, string Status, Guid LegalEntityId, Guid SupplierId, string Currency, PurchaseOrderSource Source, string? PaymentTermsCode, DateOnly PromisedDate, MoneyValue OrderedTotal, Guid? ApprovalInstanceId, DateTimeOffset? IssuedAt, DateTimeOffset? ClosedAt, Guid CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<PurchaseOrderLine> Lines);
+public sealed record PurchaseOrder(Guid Id, int Version, string DocumentNumber, string Status, Guid LegalEntityId, Guid SupplierId, string Currency, PurchaseOrderSource Source, string? PaymentTermsCode, DateOnly PromisedDate, MoneyValue OrderedTotal, Guid? ApprovalInstanceId, string? RejectionReason, DateTimeOffset? IssuedAt, DateTimeOffset? ClosedAt, Guid CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<PurchaseOrderLine> Lines);
 
 public sealed record PurchaseOrderSource(string Type, Guid DocumentId, string? DocumentNumber);
 
@@ -22,7 +22,7 @@ public sealed record PurchaseReturn(Guid Id, string DocumentNumber, Guid Purchas
 
 public sealed record MatchResult(Guid PurchaseOrderId, Guid? SupplierInvoiceId, string Status, DateTimeOffset ComparedAt, IReadOnlyList<MatchResultLine> Lines);
 
-public sealed record MatchResultLine(Guid PurchaseOrderLineId, string Status, QuantityValue OrderedQuantity, QuantityValue ReceivedQuantity, QuantityValue InvoicedQuantity, QuantityValue QuantityVariance, MoneyValue PriceVariance, MoneyValue AmountVariance, bool WithinTolerance);
+public sealed record MatchResultLine(Guid PurchaseOrderLineId, string Status, QuantityValue OrderedQuantity, QuantityValue ReceivedQuantity, QuantityValue InvoicedQuantity, QuantityValue QuantityVariance, MoneyValue PriceVariance, MoneyValue AmountVariance, bool WithinTolerance, string? OverrideReason, Guid? OverrideActorUserId, DateTimeOffset? OverriddenAt);
 
 public sealed record DeliveryPerformance(Guid SupplierId, Guid? LegalEntityId, DateOnly? FromDate, DateOnly? ToDate, DeliveryPerformanceTotals Totals, IReadOnlyList<DeliveryPerformanceLine> Lines);
 

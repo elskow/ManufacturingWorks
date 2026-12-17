@@ -68,49 +68,81 @@ public sealed class PurchaseOrderInvoicing(ProcurementDbContext database) : IPur
             order.Id,
             cancellationToken);
 
-        var updated = new Dictionary<Guid, decimal>();
+        var state = lines.ToDictionary(
+            x => x.Id,
+            x => (Quantity: x.InvoicedQuantity, UnitPrice: x.InvoicedUnitPrice ?? x.UnitPrice));
+        var changed = new HashSet<Guid>();
+
+        void Apply(Guid lineId, decimal quantity, decimal unitPrice)
+        {
+            var current = state[lineId];
+            var nextQuantity = Amounts.RoundQuantity(current.Quantity + quantity);
+            var nextPrice = nextQuantity > 0m
+                ? Amounts.RoundMoney((current.Quantity * current.UnitPrice + quantity * unitPrice) / nextQuantity)
+                : unitPrice;
+            state[lineId] = (nextQuantity, nextPrice);
+            changed.Add(lineId);
+        }
 
         foreach (var itemGroup in request.Lines.GroupBy(x => x.ItemId))
         {
-            var remaining = Amounts.RoundQuantity(itemGroup.Sum(x => x.Quantity));
             var itemLines = lines
                 .Where(x => x.ItemId == itemGroup.Key)
                 .OrderBy(x => x.LineNumber)
                 .ToList();
 
-            foreach (var line in itemLines)
+            if (itemLines.Count == 0)
             {
-                if (remaining <= 0m)
-                {
-                    break;
-                }
-
-                var capacity = Amounts.RoundQuantity(line.OrderedQuantity - line.InvoicedQuantity);
-
-                if (capacity <= 0m)
-                {
-                    continue;
-                }
-
-                var applied = Math.Min(capacity, remaining);
-                updated[line.Id] = Amounts.RoundQuantity(line.InvoicedQuantity + applied);
-                remaining = Amounts.RoundQuantity(remaining - applied);
+                continue;
             }
 
-            if (remaining > 0m && itemLines.Count > 0)
+            foreach (var invoiceLine in itemGroup)
             {
-                var last = itemLines[^1];
-                var current = updated.TryGetValue(last.Id, out var recorded) ? recorded : last.InvoicedQuantity;
-                updated[last.Id] = Amounts.RoundQuantity(current + remaining);
+                var remaining = Amounts.RoundQuantity(invoiceLine.Quantity);
+
+                foreach (var line in itemLines)
+                {
+                    if (remaining <= 0m)
+                    {
+                        break;
+                    }
+
+                    var capacity = Amounts.RoundQuantity(line.OrderedQuantity - state[line.Id].Quantity);
+
+                    if (capacity <= 0m)
+                    {
+                        continue;
+                    }
+
+                    var applied = Math.Min(capacity, remaining);
+                    Apply(line.Id, applied, invoiceLine.UnitPrice ?? line.UnitPrice);
+                    remaining = Amounts.RoundQuantity(remaining - applied);
+                }
+
+                if (remaining > 0m)
+                {
+                    var last = itemLines[^1];
+                    Apply(last.Id, remaining, invoiceLine.UnitPrice ?? last.UnitPrice);
+                }
             }
         }
 
         foreach (var line in lines)
         {
-            if (updated.TryGetValue(line.Id, out var invoiced))
+            if (!changed.Contains(line.Id))
             {
-                database.Entry(line).CurrentValues.SetValues(line with { InvoicedQuantity = invoiced });
+                continue;
             }
+
+            var next = state[line.Id];
+            database.Entry(line).CurrentValues.SetValues(line with
+            {
+                InvoicedQuantity = next.Quantity,
+                InvoicedUnitPrice = Amounts.RoundMoney(next.UnitPrice),
+                MatchOverrideReason = null,
+                MatchOverrideActorUserId = null,
+                MatchOverriddenAt = null,
+            });
         }
 
         database.IdempotencyKeys.Add(new IdempotencyKey

@@ -15,7 +15,7 @@ public sealed record MatchResult(
     string Status,
     IReadOnlyList<MatchLineResult> Lines);
 
-public sealed record SupplierInvoiceLineMatch(Guid ItemId, decimal Quantity);
+public sealed record SupplierInvoiceLineMatch(Guid ItemId, decimal Quantity, decimal? UnitPrice = null);
 
 public sealed record SupplierInvoiceMatchRequest(
     Guid TenantId,

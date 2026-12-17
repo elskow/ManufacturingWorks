@@ -13,6 +13,8 @@ public partial class PurchaseReturnCreate
 
     [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
 
+    [Parameter] public IReadOnlyDictionary<Guid, decimal> ReturnedQuantities { get; set; } = new Dictionary<Guid, decimal>();
+
     [Parameter] public EventCallback<PurchaseReturn> OnCreated { get; set; }
 
     [Inject] private ApiClient Api { get; set; } = default!;
@@ -32,9 +34,15 @@ public partial class PurchaseReturnCreate
     private List<SerialView> _returnSerials = [];
     private string? _returnKey;
 
+    private decimal Returned(Guid purchaseOrderLineId) =>
+        ReturnedQuantities.TryGetValue(purchaseOrderLineId, out var quantity) ? quantity : 0m;
+
+    private decimal Returnable(PurchaseOrderLine line) =>
+        Math.Max(0m, line.ReceivedQuantity.Amount - Returned(line.Id));
+
     private List<PurchaseOrderLine> ReturnLines =>
         Orders.FirstOrDefault(x => x.Id == _returnOrderId)?.Lines
-            .Where(x => x.ReceivedQuantity.Amount > 0)
+            .Where(x => Returnable(x) > 0)
             .OrderBy(x => x.LineNumber)
             .ToList() ?? [];
 
@@ -53,7 +61,7 @@ public partial class PurchaseReturnCreate
 
         if (order is not null)
         {
-            var line = order.Lines.FirstOrDefault(x => x.ReceivedQuantity.Amount > 0);
+            var line = ReturnLines.FirstOrDefault();
             _returnLineId = line?.Id;
             await ReturnLineChangedAsync();
         }
@@ -64,7 +72,7 @@ public partial class PurchaseReturnCreate
     private async Task ReturnLineChangedAsync()
     {
         var line = ReturnLines.FirstOrDefault(x => x.Id == _returnLineId);
-        _returnQuantity = line is null ? "" : line.ReceivedQuantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture);
+        _returnQuantity = line is null ? "" : Returnable(line).ToString("0.000000", CultureInfo.InvariantCulture);
         _returnLotId = null;
         _returnLots = [];
         _returnSerialId = null;
@@ -124,9 +132,9 @@ public partial class PurchaseReturnCreate
 
         if (!TryQuantity(_returnQuantity, out var quantity)
             || !decimal.TryParse(quantity, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsedQuantity)
-            || parsedQuantity > line.ReceivedQuantity.Amount)
+            || parsedQuantity > Returnable(line))
         {
-            _actionProblem = Missing("quantity", "The return quantity exceeds the received quantity.");
+            _actionProblem = Missing("quantity", "The return quantity exceeds the received quantity minus the quantity already returned.");
             return;
         }
 

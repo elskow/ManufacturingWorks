@@ -43,6 +43,10 @@
                             <input id="rfq-quote-price" inputmode="decimal" @bind="_quotePrice" required />
                         </div>
                         <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="rfq-quote-currency">Currency</label>
+                            <input id="rfq-quote-currency" @bind="_quoteCurrency" maxlength="3" required />
+                        </div>
+                        <div class="min-w-0">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="rfq-quote-uom">Unit of measure</label>
                             <input id="rfq-quote-uom" @bind="_quoteUom" maxlength="16" required />
                         </div>

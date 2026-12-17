@@ -78,6 +78,15 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             if (edit.OrderedQuantity is not null)
             {
                 var quantity = ProcurementFormat.ParseQuantity(edit.OrderedQuantity, "lines.orderedQuantity");
+
+                if (!string.Equals(quantity.Uom, line.Uom, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new Rejection(
+                        RejectionCodes.PROCUREMENT_UOM_MISMATCH,
+                        $"The ordered quantity is expressed in {quantity.Uom} but the purchase order line is in {line.Uom}.",
+                        new Dictionary<string, string> { ["uom"] = line.Uom });
+                }
+
                 var accounted = Amounts.RoundQuantity(
                     line.ReceivedQuantity + line.CancelledQuantity + line.WaivedQuantity);
 

@@ -11,12 +11,40 @@
             <ConfirmAction Label="Issue" Variant="primary"
                            Prompt="@($"Issue {Order.DocumentNumber} to {Supplier}?")"
                            ConfirmLabel="Issue"
-                           Disabled="@Busy"
+                           Disabled="@(Busy || _actionBusy)"
                            OnConfirm="@(() => OnIssue.InvokeAsync(Order))" />
         }
         else if (AwaitsApprover)
         {
             <span class="text-xs text-muted">Another approver must issue this order.</span>
+        }
+        @if (CanReject(Order))
+        {
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="BeginReject" disabled="@(Busy || _actionBusy)">Reject</button>
+        }
+        @if (CanSubmit(Order))
+        {
+            <ConfirmAction Label="Submit order" Variant="primary"
+                           Prompt="@($"Submit {Order.DocumentNumber} for approval?")"
+                           ConfirmLabel="Submit order"
+                           Disabled="@(Busy || _actionBusy)"
+                           OnConfirm="@(() => SubmitOrderAsync())" />
+        }
+        @if (CanAmend(Order))
+        {
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginAmend" disabled="@(Busy || _actionBusy)">Amend</button>
+        }
+        @if (CanWaive(Order))
+        {
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginWaive" disabled="@(Busy || _actionBusy)">Waive remaining</button>
+        }
+        @if (CanCancel(Order))
+        {
+            <ConfirmAction Label="Cancel order" Variant="secondary"
+                           Prompt="@($"Cancel {Order.DocumentNumber}? This cannot be undone.")"
+                           ConfirmLabel="Cancel order"
+                           Disabled="@(Busy || _actionBusy)"
+                           OnConfirm="@(() => CancelOrderAsync())" />
         }
         @if (_canReceiptPost
              && (Order.Status is "issued" or "partially_received")
@@ -29,7 +57,7 @@
         }
         @if (CanReceiveAll(Order))
         {
-            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" @onclick="() => OnReceiveAll.InvokeAsync(Order)" disabled="@Busy">
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" @onclick="() => OnReceiveAll.InvokeAsync(Order)" disabled="@(Busy || _actionBusy)">
                 <Blazicon Svg="@(Lucide.Inbox.WithSize("13px"))" aria-hidden="true" focusable="false" />
                 <span>Receive all</span>
             </button>
@@ -39,21 +67,20 @@
             <ConfirmAction Label="Invoice received" Variant="primary"
                            Prompt="@($"Record a supplier invoice for {Order.DocumentNumber} · {Display.Money(InvoiceableSubtotal(Order), Order.Currency)}?")"
                            ConfirmLabel="Invoice received"
-                           Disabled="@Busy"
+                           Disabled="@(Busy || _actionBusy)"
                            OnConfirm="@(() => OnInvoiceReceived.InvokeAsync(Order))" />
         }
-        @if (_canOrderApprove
-             && (Order.Status is "issued" or "partially_received" or "fully_received")
-             && Order.Lines.All(line => line.RemainingQuantity.Amount == 0))
+        @if (CanCloseOrder(Order))
         {
             <ConfirmAction Label="Close order" Variant="secondary" Icon="Lucide.Check"
                            Prompt="@($"Close {Order.DocumentNumber}?")"
                            ConfirmLabel="Close order"
-                           Disabled="@Busy"
+                           Disabled="@(Busy || _actionBusy)"
                            OnConfirm="@(() => OnCloseOrder.InvokeAsync(Order))" />
         }
     </Actions>
     <ChildContent>
+        <ProblemAlert Problem="@_actionProblem" />
         <div class="mb-4 rounded-panel border border-line bg-surface-2/40 p-4">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div class="min-w-0">
@@ -117,6 +144,13 @@
             </dl>
         </div>
 
+        @if (!string.IsNullOrWhiteSpace(Order.RejectionReason))
+        {
+            <div class="mb-3 rounded-panel border border-danger-line bg-danger-bg px-4 py-3 text-[0.8125rem] text-danger-text" role="status">
+                <span class="font-semibold">Rejected:</span> @Order.RejectionReason
+            </div>
+        }
+
         <DocumentFlow Steps="Flow" AriaLabel="Purchase order document flow" />
 
         <section class="mt-4">
@@ -133,6 +167,8 @@
                             <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Ordered</th>
                             <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Received</th>
                             <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Invoiced</th>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Cancelled</th>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Waived</th>
                             <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Remaining</th>
                             <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Amount</th>
                         </tr>
@@ -155,6 +191,12 @@
                                 </td>
                                 <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top tabular-nums max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1 max-sm:text-left">
                                     <span class="text-[0.6875rem] text-muted sm:hidden">Invoiced </span>@Display.Quantity(line.InvoicedQuantity)
+                                </td>
+                                <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top tabular-nums max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1 max-sm:text-left">
+                                    <span class="text-[0.6875rem] text-muted sm:hidden">Cancelled </span>@Display.Quantity(line.CancelledQuantity)
+                                </td>
+                                <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top tabular-nums max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1 max-sm:text-left">
+                                    <span class="text-[0.6875rem] text-muted sm:hidden">Waived </span>@Display.Quantity(line.WaivedQuantity)
                                 </td>
                                 <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top font-semibold tabular-nums max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1 max-sm:text-left">
                                     <span class="text-[0.6875rem] font-normal text-muted sm:hidden">Remaining </span>@Display.Quantity(line.RemainingQuantity)
@@ -187,8 +229,11 @@
             @if (_matchResult is { } match)
             {
                 <p class="mt-2 mb-2 text-xs text-muted">
-                    <span class="font-semibold text-ink">@Display.Label(match.Status)</span> · compared @Display.Timestamp(match.ComparedAt) ·
-                    invoice @ShortId(match.SupplierInvoiceId)
+                    <span class="font-semibold text-ink">@Display.Label(match.Status)</span> · compared @Display.Timestamp(match.ComparedAt)
+                    @if (match.SupplierInvoiceId is { } supplierInvoiceId)
+                    {
+                        <span> · invoice @ShortId(supplierInvoiceId)</span>
+                    }
                 </p>
                 <div class="w-full overflow-auto rounded-panel border border-line">
                     <table class="w-full border-collapse text-[0.8125rem] [&_thead_th]:h-9 [&_thead_th]:px-2.5 [&_thead_th]:bg-surface-2/60 [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-[0.6875rem] [&_thead_th]:font-semibold [&_thead_th]:uppercase [&_thead_th]:tracking-[0.06em] [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:px-2.5 [&_td]:py-2 [&_td]:align-top [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
@@ -201,13 +246,14 @@
                                 <th scope="col" class="text-right">Price variance</th>
                                 <th scope="col" class="text-right">Amount variance</th>
                                 <th scope="col">Within tolerance</th>
+                                <th scope="col">Override</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach (var line in match.Lines)
                             {
                                 <tr @key="line.PurchaseOrderLineId">
-                                    <td class="font-mono text-xs">@ShortId(line.PurchaseOrderLineId)</td>
+                                    <td class="font-mono text-xs">@LineLabel(line.PurchaseOrderLineId)</td>
                                     <td>
                                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(line.Status == "passed" ? "border-success-line bg-success-bg text-success" : "border-danger-line bg-danger-bg text-danger-text")">@Display.Label(line.Status)</span>
                                     </td>
@@ -215,12 +261,147 @@
                                     <td class="text-right tabular-nums">@Display.Money(line.PriceVariance)</td>
                                     <td class="text-right tabular-nums">@Display.Money(line.AmountVariance)</td>
                                     <td>@(line.WithinTolerance ? "Yes" : "No")</td>
+                                    <td>
+                                        @if (!string.IsNullOrWhiteSpace(line.OverrideReason))
+                                        {
+                                            <span class="text-xs text-muted">@line.OverrideReason · @ActorLabel(line.OverrideActorUserId) · @Display.Timestamp(line.OverriddenAt)</span>
+                                        }
+                                        else if (line.Status == "exception" && _canOverrideMatch)
+                                        {
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginOverride(line.PurchaseOrderLineId)" disabled="@_overrideBusy">Override</button>
+                                        }
+                                    </td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
+
+                @if (_overrideLineId is { } overrideLineId)
+                {
+                    <div class="mt-3 rounded-panel border border-line bg-surface-2/40 p-4">
+                        <h4 class="m-0 mb-2 text-sm font-semibold text-ink">Clear match exception · @LineLabel(overrideLineId)</h4>
+                        <ProblemAlert Problem="@_formProblem" />
+                        <label class="grid gap-1 text-xs font-semibold text-ink" for="match-override-reason">
+                            Reason
+                            <textarea id="match-override-reason" rows="2" maxlength="500" required @bind="_overrideReason" @bind:event="oninput" placeholder="Explain why the variance is accepted."></textarea>
+                        </label>
+                        <div class="mt-2 flex justify-end gap-2">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" disabled="@_overrideBusy" @onclick="CancelOverride">Cancel</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" disabled="@(_overrideBusy || string.IsNullOrWhiteSpace(_overrideReason))" @onclick="ConfirmOverrideAsync">@(_overrideBusy ? "Clearing…" : "Clear exception")</button>
+                        </div>
+                    </div>
+                }
             }
         </section>
+
+        @if (_rejecting)
+        {
+            <div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CancelReject">
+                <section class="grid w-[min(30rem,100%)] gap-3 rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="po-reject-title" @onclick:stopPropagation>
+                    <header class="grid gap-1">
+                        <h2 id="po-reject-title" class="m-0 text-base">Reject @Order.DocumentNumber</h2>
+                        <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">The order returns to draft with this reason and can be resubmitted for approval.</p>
+                    </header>
+                    <ProblemAlert Problem="@_formProblem" />
+                    <label class="grid gap-1 text-xs font-semibold text-ink" for="po-reject-reason">
+                        Reason
+                        <textarea id="po-reject-reason" rows="3" maxlength="500" required @bind="_rejectReason" @bind:event="oninput" placeholder="Say what needs to change before the order can be issued."></textarea>
+                    </label>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" disabled="@_rejectBusy" @onclick="CancelReject">Cancel</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg" disabled="@(_rejectBusy || string.IsNullOrWhiteSpace(_rejectReason))" @onclick="ConfirmRejectAsync">@(_rejectBusy ? "Rejecting…" : "Reject order")</button>
+                    </div>
+                </section>
+            </div>
+        }
+
+        @if (_amending)
+        {
+            <div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CancelAmend">
+                <section class="grid max-h-[calc(100dvh-2rem)] w-[min(56rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="po-amend-title" @onclick:stopPropagation>
+                    <header class="grid gap-1">
+                        <h2 id="po-amend-title" class="m-0 text-base">Amend @Order.DocumentNumber</h2>
+                        <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">A quantity or price increase reopens approval. The current version stays read-only after the new one is stored.</p>
+                    </header>
+                    <ProblemAlert Problem="@_formProblem" />
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums">
+                            <caption class="sr-only">Amend purchase order lines</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Line</th>
+                                    <th scope="col">Ordered @(Order.Lines.FirstOrDefault()?.Uom ?? "")</th>
+                                    <th scope="col">Unit price @Order.Currency</th>
+                                    <th scope="col">Promised date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in _amendLines)
+                                {
+                                    <tr @key="line.PurchaseOrderLineId">
+                                        <td>@line.LineNumber · @ItemLabel(line.ItemId)</td>
+                                        <td><input @bind="line.Quantity" inputmode="decimal" aria-label="@($"Line {line.LineNumber} ordered quantity")" /></td>
+                                        <td><input @bind="line.UnitPrice" inputmode="decimal" aria-label="@($"Line {line.LineNumber} unit price")" /></td>
+                                        <td><input type="date" value="@line.PromisedDate" @onchange="e => line.PromisedDate = e.Value?.ToString() ?? string.Empty" aria-label="@($"Line {line.LineNumber} promised date")" /></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <label class="grid gap-1 text-xs font-semibold text-ink" for="po-amend-reason">
+                        Reason
+                        <textarea id="po-amend-reason" rows="2" maxlength="500" required @bind="_amendReason" @bind:event="oninput" placeholder="Why is the order changing?"></textarea>
+                    </label>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" disabled="@_amendBusy" @onclick="CancelAmend">Cancel</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@(_amendBusy || string.IsNullOrWhiteSpace(_amendReason))" @onclick="ConfirmAmendAsync">@(_amendBusy ? "Saving…" : "Save amendment")</button>
+                    </div>
+                </section>
+            </div>
+        }
+
+        @if (_waiving)
+        {
+            <div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CancelWaive">
+                <section class="grid max-h-[calc(100dvh-2rem)] w-[min(44rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="po-waive-title" @onclick:stopPropagation>
+                    <header class="grid gap-1">
+                        <h2 id="po-waive-title" class="m-0 text-base">Waive remaining quantity · @Order.DocumentNumber</h2>
+                        <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">Waived quantity closes the line against further receipts. Close the order once every line is accounted for.</p>
+                    </header>
+                    <ProblemAlert Problem="@_formProblem" />
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums">
+                            <caption class="sr-only">Waive purchase order lines</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Line</th>
+                                    <th scope="col" class="text-right">Remaining</th>
+                                    <th scope="col">Waived quantity</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in _waiveLines)
+                                {
+                                    <tr @key="line.PurchaseOrderLineId">
+                                        <td>@line.LineNumber · @ItemLabel(line.ItemId)</td>
+                                        <td class="text-right">@line.Remaining.ToString("0.######", CultureInfo.InvariantCulture) @line.Uom</td>
+                                        <td><input @bind="line.WaivedQuantity" inputmode="decimal" aria-label="@($"Line {line.LineNumber} waived quantity")" /></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <label class="grid gap-1 text-xs font-semibold text-ink" for="po-waive-reason">
+                        Reason
+                        <textarea id="po-waive-reason" rows="2" maxlength="500" required @bind="_waiveReason" @bind:event="oninput" placeholder="Why will the outstanding quantity not be delivered?"></textarea>
+                    </label>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" disabled="@_waiveBusy" @onclick="CancelWaive">Cancel</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@(_waiveBusy || string.IsNullOrWhiteSpace(_waiveReason))" @onclick="ConfirmWaiveAsync">@(_waiveBusy ? "Saving…" : "Waive remaining")</button>
+                    </div>
+                </section>
+            </div>
+        }
     </ChildContent>
 </DetailPanel>

@@ -141,7 +141,10 @@ public partial class ReceiptCreate
             return;
         }
 
-        _receiptQuantity = line.RemainingQuantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture);
+        var item = Items.FirstOrDefault(x => x.Id == line.ItemId);
+        _receiptQuantity = item?.TrackingPolicy == "serial"
+            ? "1.000000"
+            : line.RemainingQuantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture);
         _receiptUnitCost = line.UnitPrice.AmountValue.ToString("0.0000", CultureInfo.InvariantCulture);
         _receiptCurrency = line.UnitPrice.Currency;
     }
@@ -198,6 +201,13 @@ public partial class ReceiptCreate
         if (!TryMoney(_receiptUnitCost, out var unitCost))
         {
             _actionProblem = Missing("unitCost", "Enter a unit cost of zero or more.");
+            return;
+        }
+
+        if ((!string.IsNullOrWhiteSpace(_receiptSerialChoice) || !string.IsNullOrWhiteSpace(_receiptNewSerialCode))
+            && (!decimal.TryParse(quantity, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var serialQuantity) || serialQuantity != 1m))
+        {
+            _actionProblem = Missing("quantity", "A receipt that names a serial carries a quantity of exactly one.");
             return;
         }
 

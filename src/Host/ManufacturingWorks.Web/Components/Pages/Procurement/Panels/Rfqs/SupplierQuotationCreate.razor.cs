@@ -25,6 +25,7 @@ public partial class SupplierQuotationCreate
     private Guid? _quoteLineId;
     private Guid? _quoteSupplierId;
     private string _quotePrice = "";
+    private string _quoteCurrency = "";
     private string _quoteUom = "";
     private string _quoteDeliveryDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14)).ToString("yyyy-MM-dd");
     private string _quoteTerms = "";
@@ -37,6 +38,7 @@ public partial class SupplierQuotationCreate
         _quoteLineId = null;
         _quoteSupplierId = null;
         _quoteUom = "";
+        _quoteCurrency = Currency;
     }
 
     private void QuoteLineChanged()
@@ -84,9 +86,11 @@ public partial class SupplierQuotationCreate
             return;
         }
 
-        if (Currency.Length != 3)
+        var currency = _quoteCurrency.Trim().ToUpperInvariant();
+
+        if (currency.Length != 3)
         {
-            _actionProblem = Missing("currency", "The legal entity has no three-letter base currency.");
+            _actionProblem = Missing("currency", "Enter the three-letter quotation currency code.");
             return;
         }
 
@@ -99,7 +103,7 @@ public partial class SupplierQuotationCreate
             unitPrice = new
             {
                 amount = unitPrice.ToString("0.0000", CultureInfo.InvariantCulture),
-                currency = Currency,
+                currency,
             },
             uom = _quoteUom.Trim(),
             deliveryDate,

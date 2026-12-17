@@ -1,3 +1,4 @@
+@using System.Globalization
                 <CreatePanel Id="create-purchase-return" Label="Create a purchase return" Description="Choose a received line and the quantity going back to the supplier." Icon="Lucide.Undo2">
                 <ProblemAlert Problem="@_actionProblem" />
                 <form @onsubmit="CreateReturnAsync" @onsubmit:preventDefault>
@@ -18,7 +19,7 @@
                                 <option value="">Choose a line</option>
                                 @foreach (var line in ReturnLines)
                                 {
-                                    <option value="@line.Id">@line.LineNumber · @ItemLabel(line.ItemId) · received @Display.Quantity(line.ReceivedQuantity)</option>
+                                    <option value="@line.Id">@line.LineNumber · @ItemLabel(line.ItemId) · returnable @Display.Quantity(new QuantityValue(Returnable(line).ToString(CultureInfo.InvariantCulture), line.Uom))</option>
                                 }
                             </select>
                         </div>

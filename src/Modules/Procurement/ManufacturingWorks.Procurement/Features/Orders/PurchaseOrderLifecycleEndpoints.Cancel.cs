@@ -32,9 +32,9 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         PurchaseOrderLifecycle.EnsureTransition(order.Status, PurchaseOrderStatuses.Cancelled);
 
         var lines = await PurchaseOrderQueries.LockLinesAsync(database, tenantId, order.Id, cancellationToken);
-        var receivedLine = lines.FirstOrDefault(x => x.ReceivedQuantity > 0);
+        var hasReceipts = lines.Any(x => x.ReceivedQuantity > 0);
 
-        if (receivedLine is not null && !session.Holds(ProcurementPermissions.OrderApprove))
+        if (hasReceipts && !session.Holds(ProcurementPermissions.OrderApprove))
         {
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_WAIVE_REQUIRED,
@@ -51,7 +51,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 continue;
             }
 
-            var updatedLine = receivedLine is not null
+            var updatedLine = line.ReceivedQuantity > 0
                 ? line with { WaivedQuantity = Amounts.RoundQuantity(line.WaivedQuantity + remaining) }
                 : line with { CancelledQuantity = Amounts.RoundQuantity(line.CancelledQuantity + remaining) };
 
@@ -77,7 +77,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 order.Id,
                 order.LegalEntityId,
                 new { status = order.Status, version = order.Version },
-                new { status = updated.Status, version = updated.Version, waived = receivedLine is not null }),
+                new { status = updated.Status, version = updated.Version, waived = hasReceipts }),
             cancellationToken);
 
         context.SetVersionHeader(updated.Version);

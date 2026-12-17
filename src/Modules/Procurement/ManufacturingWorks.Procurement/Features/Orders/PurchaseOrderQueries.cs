@@ -116,6 +116,7 @@ internal static class PurchaseOrderQueries
         order.PromisedDate,
         Format.Money(order.OrderedTotal, order.Currency),
         order.ApprovalInstanceId,
+        order.RejectionReason,
         order.IssuedAt,
         order.ClosedAt,
         order.CreatedBy,

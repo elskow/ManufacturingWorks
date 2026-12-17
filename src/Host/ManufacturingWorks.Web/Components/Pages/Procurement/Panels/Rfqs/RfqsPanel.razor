@@ -90,12 +90,13 @@
                             <caption class="sr-only">RFQ supplier comparison</caption>
                             <thead>
                                 <tr class="max-sm:block max-sm:border-b max-sm:border-line max-sm:px-3 max-sm:py-2">
-                                    <th scope="col" colspan="5" class="max-sm:block max-sm:whitespace-normal max-sm:text-left">@ItemLabel(line.ItemId) · @Display.Quantity(line.Quantity)</th>
+                                    <th scope="col" colspan="6" class="max-sm:block max-sm:whitespace-normal max-sm:text-left">@ItemLabel(line.ItemId) · @Display.Quantity(line.Quantity)</th>
                                 </tr>
                                 <tr class="max-sm:hidden">
                                     <th scope="col">Supplier</th>
                                     <th scope="col" class="text-right tabular-nums">Unit price</th>
                                     <th scope="col">Delivery</th>
+                                    <th scope="col">Terms</th>
                                     <th scope="col">Rank</th>
                                     <th scope="col">Eligible</th>
                                 </tr>
@@ -106,10 +107,11 @@
                                     <tr @key="ranking.QuotationId" class="max-sm:block max-sm:rounded-panel max-sm:border max-sm:border-line max-sm:bg-surface-2 max-sm:p-3">
                                         <td class="max-sm:block max-sm:px-0 max-sm:py-0">
                                             @SupplierLabel(ranking.SupplierId)
-                                            <span class="mt-1 block text-xs tabular-nums text-muted sm:hidden">@Display.Money(ranking.UnitPrice) · delivery @ranking.DeliveryDate.ToString("yyyy-MM-dd") · rank @(ranking.Rank?.ToString() ?? "—")</span>
+                                            <span class="mt-1 block text-xs tabular-nums text-muted sm:hidden">@Display.Money(ranking.UnitPrice) · delivery @ranking.DeliveryDate.ToString("yyyy-MM-dd") · terms @(string.IsNullOrWhiteSpace(ranking.PaymentTermsCode) ? "—" : ranking.PaymentTermsCode) · rank @(ranking.Rank?.ToString() ?? "—")</span>
                                         </td>
                                         <td class="text-right tabular-nums max-sm:hidden">@Display.Money(ranking.UnitPrice)</td>
                                         <td class="max-sm:hidden">@ranking.DeliveryDate.ToString("yyyy-MM-dd")</td>
+                                        <td class="max-sm:hidden">@(string.IsNullOrWhiteSpace(ranking.PaymentTermsCode) ? "—" : ranking.PaymentTermsCode)</td>
                                         <td class="max-sm:hidden">@(ranking.Rank?.ToString() ?? "—")</td>
                                         <td class="max-sm:block max-sm:px-0 max-sm:pb-0 max-sm:pt-2">
                                             @if (ranking.Eligible)
@@ -131,7 +133,7 @@
                                 }
                                 @if (line.Rankings.Count == 0)
                                 {
-                                    <tr><td colspan="5" class="text-muted">No quotation was received for this line.</td></tr>
+                                    <tr><td colspan="6" class="text-muted">No quotation was received for this line.</td></tr>
                                 }
                             </tbody>
                         </table>

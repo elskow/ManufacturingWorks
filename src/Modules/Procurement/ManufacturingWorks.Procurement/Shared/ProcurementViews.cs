@@ -152,6 +152,12 @@ internal sealed record WaivePurchaseOrderRequest(string? Reason, IReadOnlyList<W
 
 internal sealed record WaivePurchaseOrderLinePayload(Guid PurchaseOrderLineId, QuantityPayload? WaivedQuantity);
 
+internal sealed record RejectPurchaseOrderRequest(string? Reason);
+
+internal sealed record OverrideMatchResultRequest(IReadOnlyList<OverrideMatchLinePayload>? Lines);
+
+internal sealed record OverrideMatchLinePayload(Guid PurchaseOrderLineId, string? Reason);
+
 internal sealed record CreateGoodsReceiptRequest(
     Guid LegalEntityId,
     Guid PurchaseOrderId,
@@ -194,6 +200,7 @@ internal sealed record PurchaseOrderView(
     DateOnly PromisedDate,
     MoneyView OrderedTotal,
     Guid? ApprovalInstanceId,
+    string? RejectionReason,
     DateTimeOffset? IssuedAt,
     DateTimeOffset? ClosedAt,
     Guid CreatedBy,
@@ -291,4 +298,7 @@ internal sealed record MatchResultLineView(
     QuantityView QuantityVariance,
     MoneyView PriceVariance,
     MoneyView AmountVariance,
-    bool WithinTolerance);
+    bool WithinTolerance,
+    string? OverrideReason,
+    Guid? OverrideActorUserId,
+    DateTimeOffset? OverriddenAt);

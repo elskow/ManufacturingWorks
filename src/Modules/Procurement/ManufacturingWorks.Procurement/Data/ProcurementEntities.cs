@@ -103,6 +103,7 @@ public sealed record PurchaseOrder
     public DateOnly PromisedDate { get; init; }
     public decimal OrderedTotal { get; init; }
     public Guid? ApprovalInstanceId { get; init; }
+    public string? RejectionReason { get; init; }
     public DateTimeOffset? IssuedAt { get; init; }
     public DateTimeOffset? ClosedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
@@ -122,11 +123,15 @@ public sealed record PurchaseOrderLine
     public decimal OrderedQuantity { get; init; }
     public decimal ReceivedQuantity { get; init; }
     public decimal InvoicedQuantity { get; init; }
+    public decimal? InvoicedUnitPrice { get; init; }
     public decimal CancelledQuantity { get; init; }
     public decimal WaivedQuantity { get; init; }
     public decimal UnitPrice { get; init; }
     public string PriceSource { get; init; } = "";
     public DateOnly PromisedDate { get; init; }
+    public string? MatchOverrideReason { get; init; }
+    public Guid? MatchOverrideActorUserId { get; init; }
+    public DateTimeOffset? MatchOverriddenAt { get; init; }
 }
 
 public sealed record PurchaseOrderVersion

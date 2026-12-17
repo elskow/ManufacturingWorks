@@ -58,8 +58,9 @@ internal static partial class RfqsEndpoints
 
             var ranked = candidates
                 .Where(x => x.Eligible)
-                .OrderBy(x => x.Line.UnitPrice)
-                .ThenBy(x => x.Line.DeliveryDate)
+                .OrderBy(x => x.Line.DeliveryDate)
+                .ThenBy(x => x.Line.UnitPrice)
+                .ThenBy(x => x.Line.PaymentTermsCode ?? "")
                 .ThenBy(x => x.Quotation.SupplierId)
                 .Select((x, index) => new QuotationRankingView(
                     x.Quotation.Id,

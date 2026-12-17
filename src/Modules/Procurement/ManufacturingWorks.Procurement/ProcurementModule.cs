@@ -32,6 +32,7 @@ public static class ProcurementModule
         group.MapGet("/purchase-requisitions", PurchaseRequisitionsEndpoints.List);
         group.MapPost("/purchase-requisitions", PurchaseRequisitionsEndpoints.Create);
         group.MapGet("/purchase-requisitions/{purchaseRequisitionId:guid}", PurchaseRequisitionsEndpoints.Get);
+        group.MapPost("/purchase-requisitions/{purchaseRequisitionId:guid}/submit", PurchaseRequisitionsEndpoints.Submit);
         group.MapPost("/purchase-requisitions/{purchaseRequisitionId:guid}/approve", PurchaseRequisitionsEndpoints.Approve);
 
         group.MapGet("/rfqs", RfqsEndpoints.List);
@@ -44,11 +45,14 @@ public static class ProcurementModule
         group.MapPost("/purchase-orders", PurchaseOrdersEndpoints.Create);
         group.MapGet("/purchase-orders/{purchaseOrderId:guid}", PurchaseOrdersEndpoints.Get);
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/issue", PurchaseOrderLifecycleEndpoints.Issue);
+        group.MapPost("/purchase-orders/{purchaseOrderId:guid}/reject", PurchaseOrderLifecycleEndpoints.Reject);
+        group.MapPost("/purchase-orders/{purchaseOrderId:guid}/submit", PurchaseOrderLifecycleEndpoints.Submit);
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/amend", PurchaseOrderLifecycleEndpoints.Amend);
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/cancel", PurchaseOrderLifecycleEndpoints.Cancel);
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/waive", PurchaseOrderLifecycleEndpoints.Waive);
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/close", PurchaseOrderLifecycleEndpoints.Close);
         group.MapGet("/purchase-orders/{purchaseOrderId:guid}/match-result", MatchResultEndpoint.Handle);
+        group.MapPost("/purchase-orders/{purchaseOrderId:guid}/match-result/override", MatchResultEndpoint.Override);
 
         group.MapGet("/goods-receipts", GoodsReceiptsEndpoints.List);
         group.MapPost("/goods-receipts", GoodsReceiptsEndpoints.Create);

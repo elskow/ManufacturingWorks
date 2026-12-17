@@ -22,9 +22,17 @@ internal static class ProcurementPermissions
     internal const string OrderApprove = "procurement.order.approve";
     internal const string ReceiptPost = "procurement.receipt.post";
     internal const string ReturnManage = "procurement.return.manage";
+    internal const string MatchOverride = "procurement.match.override";
+    internal const string LegacyMatchOverride = "accounting.invoice.match.override";
 
     internal const string OrdersPrefix = "procurement.order.";
     internal const string ReceiptsPrefix = "procurement.receipt.";
+}
+
+internal static class ProcurementRejections
+{
+    internal const string MatchOverrideForbidden = "PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN";
+    internal const string MatchOverrideReasonRequired = "PROCUREMENT_MATCH_OVERRIDE_REASON_REQUIRED";
 }
 
 internal static class PurchaseOrderStatuses

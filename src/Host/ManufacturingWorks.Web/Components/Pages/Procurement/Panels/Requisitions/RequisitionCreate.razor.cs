@@ -13,6 +13,8 @@ public partial class RequisitionCreate
 
     [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
 
+    [Parameter] public string Currency { get; set; } = "";
+
     [Parameter] public EventCallback<PurchaseRequisition> OnCreated { get; set; }
 
     [Inject] private ApiClient Api { get; set; } = default!;
@@ -21,6 +23,7 @@ public partial class RequisitionCreate
     private bool _busy;
     private Guid? _requisitionDepartmentId;
     private string _requisitionRequiredDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
+    private string _peggedDemandRef = "";
     private List<RequisitionLineDraft> _requisitionDraftLines = [new()];
 
     private void AddRequisitionLine() => _requisitionDraftLines.Add(new RequisitionLineDraft());
@@ -81,10 +84,30 @@ public partial class RequisitionCreate
                 return;
             }
 
+            object? estimatedPrice = null;
+
+            if (!string.IsNullOrWhiteSpace(draft.EstimatedUnitPrice))
+            {
+                if (Currency.Length != 3
+                    || !decimal.TryParse(draft.EstimatedUnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var price)
+                    || price < 0)
+                {
+                    _actionProblem = Missing("lines.estimatedUnitPrice", "Enter an estimated unit price of zero or more.");
+                    return;
+                }
+
+                estimatedPrice = new
+                {
+                    amount = price.ToString("0.0000", CultureInfo.InvariantCulture),
+                    currency = Currency,
+                };
+            }
+
             lines.Add(new
             {
                 itemId,
                 quantity = new { value = quantity, uom = item.BaseUom },
+                estimatedUnitPrice = estimatedPrice,
                 needDate = draft.NeedDate,
             });
         }
@@ -98,6 +121,7 @@ public partial class RequisitionCreate
                 legalEntityId = EntityId,
                 departmentId,
                 requiredDate = _requisitionRequiredDate,
+                peggedDemandRef = string.IsNullOrWhiteSpace(_peggedDemandRef) ? null : _peggedDemandRef.Trim(),
                 lines,
             },
             idempotencyKey: NewKey("purchase_requisition"));
@@ -140,5 +164,7 @@ public partial class RequisitionCreate
         public string Quantity { get; set; } = "";
 
         public string NeedDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
+
+        public string EstimatedUnitPrice { get; set; } = "";
     }
 }

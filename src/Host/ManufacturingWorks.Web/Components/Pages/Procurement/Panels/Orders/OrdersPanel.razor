@@ -14,9 +14,9 @@
                 {
                     <CreatePanelLink PanelId="create-po-requisition" Label="New order" />
                 }
-                else if (_canOrderManage && ReceivedQuotations.Any())
+                @if (_canOrderManage && ReceivedQuotations.Any())
                 {
-                    <CreatePanelLink PanelId="create-po-quotation" Label="New order" />
+                    <CreatePanelLink PanelId="create-po-quotation" Label="From quotation" />
                 }
             </div>
 
@@ -147,7 +147,8 @@
                              OnIssue="IssueOrderAsync"
                              OnCloseOrder="CloseOrderAsync"
                              OnInvoiceReceived="InvoiceReceivedAsync"
-                             OnReceiveAll="OpenReceiveChain" />
+                             OnReceiveAll="OpenReceiveChain"
+                             OnUpdated="OrderUpdatedAsync" />
             }
 
             @if (_canOrderManage && ApprovedRequisitions.Any())

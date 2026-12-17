@@ -28,12 +28,17 @@ public partial class ReturnsPanel
     private List<PurchaseOrder> ReturnableOrders =>
         _orders.Where(x => x.Status is "issued" or "partially_received" or "fully_received").OrderBy(x => x.DocumentNumber).ToList();
 
+    private IReadOnlyDictionary<Guid, decimal> ReturnedByLine =>
+        _returns
+            .GroupBy(x => x.PurchaseOrderLineId)
+            .ToDictionary(group => group.Key, group => group.Sum(x => x.Quantity.Amount));
+
     protected override async Task OnInitializedAsync()
     {
         var items = await Api.GetAllAsync<Item>("items");
         var warehouses = await Api.GetAllAsync<Warehouse>("warehouses");
         var orders = await Api.GetAllAsync<PurchaseOrder>($"purchase-orders?legalEntityId={EntityId}");
-        var returns = await Api.GetAllAsync<PurchaseReturn>("purchase-returns");
+        var returns = await Api.GetAllAsync<PurchaseReturn>($"purchase-returns?legalEntityId={EntityId}");
 
         if (!items.Ok || items.Value is null)
         {
@@ -62,7 +67,7 @@ public partial class ReturnsPanel
         _items = items.Value;
         _warehouses = warehouses.Value;
         _orders = orders.Value;
-        _returns = returns.Value.Where(x => orders.Value.Any(order => order.Id == x.PurchaseOrderId)).ToList();
+        _returns = returns.Value;
     }
 
     private async Task LoadAsync()
@@ -73,7 +78,7 @@ public partial class ReturnsPanel
         _returns = [];
 
         var orders = await Api.GetAllAsync<PurchaseOrder>($"purchase-orders?legalEntityId={entityId}");
-        var returns = await Api.GetAllAsync<PurchaseReturn>("purchase-returns");
+        var returns = await Api.GetAllAsync<PurchaseReturn>($"purchase-returns?legalEntityId={entityId}");
 
         if (EntityId != entityId)
         {
@@ -93,7 +98,7 @@ public partial class ReturnsPanel
         }
 
         _orders = orders.Value;
-        _returns = returns.Value.Where(x => orders.Value.Any(order => order.Id == x.PurchaseOrderId)).ToList();
+        _returns = returns.Value;
     }
 
     private async Task ReturnCreatedAsync(PurchaseReturn purchaseReturn)

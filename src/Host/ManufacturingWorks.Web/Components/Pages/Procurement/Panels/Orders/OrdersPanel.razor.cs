@@ -256,6 +256,15 @@ public partial class OrdersPanel
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
 
+    private async Task OrderUpdatedAsync(string message)
+    {
+        var orderId = _selectedOrder?.Id;
+        _actionProblem = null;
+        _success = message;
+        await LoadAsync();
+        _selectedOrder = orderId is null ? null : _orders.FirstOrDefault(x => x.Id == orderId.Value);
+    }
+
     private async Task QuotationAwardedAsync(PurchaseOrder order)
     {
         _success = $"Purchase order {order.DocumentNumber} created from the quotation.";

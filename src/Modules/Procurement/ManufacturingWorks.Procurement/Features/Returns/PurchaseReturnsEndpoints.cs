@@ -336,6 +336,7 @@ internal static class PurchaseReturnsEndpoints
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? purchaseOrderId,
+        Guid? legalEntityId,
         string? status,
         CancellationToken cancellationToken)
     {
@@ -352,6 +353,11 @@ internal static class PurchaseReturnsEndpoints
         if (purchaseOrderId is { } orderId)
         {
             query = query.Where(x => x.PurchaseOrderId == orderId);
+        }
+
+        if (legalEntityId is { } entityId)
+        {
+            query = query.Where(x => x.LegalEntityId == entityId);
         }
 
         if (!string.IsNullOrWhiteSpace(status))

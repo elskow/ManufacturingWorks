@@ -16,7 +16,15 @@ internal sealed record MatchLineComputation(
     decimal QuantityVariance,
     decimal PriceVariance,
     decimal AmountVariance,
-    bool WithinTolerance);
+    bool WithinTolerance,
+    string? OverrideReason,
+    Guid? OverrideActorUserId,
+    DateTimeOffset? OverriddenAt)
+{
+    internal bool Overridden => !string.IsNullOrWhiteSpace(OverrideReason);
+
+    internal bool Passed => WithinTolerance || Overridden;
+}
 
 internal static class Matching
 {
@@ -34,8 +42,10 @@ internal static class Matching
             var quantityVariance = invoiced > 0
                 ? Amounts.RoundQuantity(invoiced - received)
                 : Amounts.RoundQuantity(received - ordered);
-            var priceVariance = 0m;
-            var amountVariance = Amounts.RoundMoney(quantityVariance * line.UnitPrice);
+            var priceVariance = invoiced > 0 && line.InvoicedUnitPrice is { } invoicedUnitPrice
+                ? Amounts.RoundMoney(invoicedUnitPrice - line.UnitPrice)
+                : 0m;
+            var amountVariance = Amounts.RoundMoney(quantityVariance * line.UnitPrice + priceVariance * invoiced);
             var quantityTolerance = ordered * tolerancePercent / 100m;
             var priceTolerance = Math.Abs(line.UnitPrice) * tolerancePercent / 100m;
             var withinTolerance = Math.Abs(quantityVariance) <= quantityTolerance
@@ -50,15 +60,18 @@ internal static class Matching
                 quantityVariance,
                 priceVariance,
                 amountVariance,
-                withinTolerance));
+                withinTolerance,
+                line.MatchOverrideReason,
+                line.MatchOverrideActorUserId,
+                line.MatchOverriddenAt));
         }
 
         return results;
     }
 
     internal static string Status(IReadOnlyList<MatchLineComputation> lines) =>
-        lines.All(x => x.WithinTolerance) ? "matched" : "exception";
+        lines.All(x => x.Passed) ? "matched" : "exception";
 
     internal static string LineStatus(MatchLineComputation line) =>
-        line.WithinTolerance ? "passed" : "exception";
+        line.Passed ? "passed" : "exception";
 }

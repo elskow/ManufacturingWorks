@@ -15,6 +15,13 @@
                 <span>Create order</span>
             </a>
         }
+        else if (CanResubmit(Requisition))
+        {
+            <ConfirmAction Label="Resubmit" Variant="primary"
+                           Prompt="@($"Resubmit {Requisition.DocumentNumber} for approval?")"
+                           ConfirmLabel="Resubmit"
+                           OnConfirm="@(() => OnResubmit.InvokeAsync(Requisition))" />
+        }
     </Actions>
     <ChildContent>
         <div class="mb-4 rounded-panel border border-line bg-surface-2/40 p-4">

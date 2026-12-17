@@ -1,0 +1,110 @@
+using Microsoft.AspNetCore.Components;
+using ManufacturingWorks.Web.Components.Shared;
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Returns;
+
+public partial class ReturnsPanel
+{
+    [Parameter] public Guid EntityId { get; set; }
+
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Inject] private SessionStore Session { get; set; } = default!;
+
+    private ApiProblem? _pageProblem;
+    private string? _success;
+
+    private List<Warehouse> _warehouses = [];
+    private List<Item> _items = [];
+    private List<PurchaseOrder> _orders = [];
+    private List<PurchaseReturn> _returns = [];
+
+    private bool _canReturnManage => Session.HasPermission("procurement.return.manage");
+
+    private List<Warehouse> WarehousesForEntity =>
+        _warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code).ToList();
+
+    private List<PurchaseOrder> ReturnableOrders =>
+        _orders.Where(x => x.Status is "issued" or "partially_received" or "fully_received").OrderBy(x => x.DocumentNumber).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var items = await Api.GetAllAsync<Item>("items");
+        var warehouses = await Api.GetAllAsync<Warehouse>("warehouses");
+        var orders = await Api.GetAllAsync<PurchaseOrder>($"purchase-orders?legalEntityId={EntityId}");
+        var returns = await Api.GetAllAsync<PurchaseReturn>("purchase-returns");
+
+        if (!items.Ok || items.Value is null)
+        {
+            _pageProblem = items.Problem;
+            return;
+        }
+
+        if (!warehouses.Ok || warehouses.Value is null)
+        {
+            _pageProblem = warehouses.Problem;
+            return;
+        }
+
+        if (!orders.Ok || orders.Value is null)
+        {
+            _pageProblem = orders.Problem;
+            return;
+        }
+
+        if (!returns.Ok || returns.Value is null)
+        {
+            _pageProblem = returns.Problem;
+            return;
+        }
+
+        _items = items.Value;
+        _warehouses = warehouses.Value;
+        _orders = orders.Value;
+        _returns = returns.Value.Where(x => orders.Value.Any(order => order.Id == x.PurchaseOrderId)).ToList();
+    }
+
+    private async Task LoadAsync()
+    {
+        var entityId = EntityId;
+        _pageProblem = null;
+        _orders = [];
+        _returns = [];
+
+        var orders = await Api.GetAllAsync<PurchaseOrder>($"purchase-orders?legalEntityId={entityId}");
+        var returns = await Api.GetAllAsync<PurchaseReturn>("purchase-returns");
+
+        if (EntityId != entityId)
+        {
+            return;
+        }
+
+        if (!orders.Ok || orders.Value is null)
+        {
+            _pageProblem = orders.Problem;
+            return;
+        }
+
+        if (!returns.Ok || returns.Value is null)
+        {
+            _pageProblem = returns.Problem;
+            return;
+        }
+
+        _orders = orders.Value;
+        _returns = returns.Value.Where(x => orders.Value.Any(order => order.Id == x.PurchaseOrderId)).ToList();
+    }
+
+    private async Task ReturnCreatedAsync(PurchaseReturn purchaseReturn)
+    {
+        _success = $"Purchase return {purchaseReturn.DocumentNumber} created.";
+        await LoadAsync();
+    }
+
+    private string OrderNumber(Guid orderId) =>
+        _orders.FirstOrDefault(x => x.Id == orderId)?.DocumentNumber ?? ShortId(orderId);
+
+    private static string ShortId(Guid? id) =>
+        id is null ? "None" : id.Value.ToString()[..8];
+}

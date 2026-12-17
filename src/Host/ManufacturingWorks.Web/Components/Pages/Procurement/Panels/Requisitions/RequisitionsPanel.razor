@@ -1,0 +1,167 @@
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
+                <h2 id="requisitions">Requisition list</h2>
+                @if (_canRequisitionManage)
+                {
+                    <CreatePanelLink PanelId="create-requisition" Label="New requisition" />
+                }
+            </div>
+
+            @if (!_loaded)
+            {
+                <LoadingState Label="Loading requisitions..." />
+            }
+            else if (_requisitions.Count == 0)
+            {
+                <EmptyState Icon="Lucide.Clipboard"
+                            Title="No purchase requisitions"
+                            Description="Raise a requisition to start the purchasing flow."
+                            Href="@(_canRequisitionManage ? "#create-requisition" : null)"
+                            LinkLabel="@(_canRequisitionManage ? "Create a requisition" : null)" />
+            }
+            else
+            {
+                var filteredRequisitions = FilteredRequisitions;
+                var requisitionTotals = RequisitionTotals(filteredRequisitions);
+
+                <StatusChips Groups="RequisitionStatusGroups" @bind-Value="_requisitionStatusFilter" Total="@_requisitions.Count" AriaLabel="Filter requisitions by status" />
+                <div class="mb-3 mt-3 flex flex-wrap items-center gap-2">
+                    <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                        <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                        <input class="pl-8" type="search" placeholder="Filter requisitions" @bind="_requisitionFilter" @bind:event="oninput" aria-label="Filter requisitions" />
+                    </div>
+                    @if (filteredRequisitions.Count != _requisitions.Count)
+                    {
+                        <span class="text-muted text-xs">@filteredRequisitions.Count of @_requisitions.Count</span>
+                    }
+                </div>
+
+                @if (filteredRequisitions.Count == 0)
+                {
+                    <div class="flex flex-wrap items-center gap-3 py-2">
+                        <p class="m-0 text-muted">No requisitions match the current filter.</p>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ClearRequisitionFilters">Clear filters</button>
+                    </div>
+                }
+                else
+                {
+                <div class="w-full overflow-auto rounded-panel border border-line bg-surface max-sm:overflow-visible max-sm:border-0 max-sm:bg-transparent">
+                    <table class="w-full border-collapse text-[0.8125rem] [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 max-sm:block">
+                        <caption class="sr-only">Purchase requisition list</caption>
+                        <thead class="max-sm:hidden">
+                            <tr>
+                                <SortableHeader Label="Number" Field="number" Sort="@_requisitionSort" Descending="@_requisitionSortDescending" OnSort="SortRequisitionsBy" Class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted max-sm:hidden" />
+                                <SortableHeader Label="Required" Field="required" Sort="@_requisitionSort" Descending="@_requisitionSortDescending" OnSort="SortRequisitionsBy" Class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
+                                <SortableHeader Label="Status" Field="status" Sort="@_requisitionSort" Descending="@_requisitionSortDescending" OnSort="SortRequisitionsBy" Class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
+                                <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Source</th>
+                                <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Lines</th>
+                                <SortableHeader Label="Estimated total" Field="total" Sort="@_requisitionSort" Descending="@_requisitionSortDescending" OnSort="SortRequisitionsBy" Class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
+                                <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="max-sm:block max-sm:space-y-2">
+                            @foreach (var requisition in filteredRequisitions)
+                            {
+                                <tr @key="requisition.Id" class="cursor-pointer max-sm:block max-sm:rounded-panel max-sm:border max-sm:border-line max-sm:bg-surface max-sm:p-3" tabindex="0" data-row-click data-row-key="@requisition.Id" @onclick="() => SelectRequisition(requisition)">
+                                    <td class="border-b border-line px-2.5 py-2.5 max-sm:block max-sm:border-0 max-sm:p-0">
+                                        <div class="font-mono text-[0.82em] font-medium">@requisition.DocumentNumber</div>
+                                    </td>
+                                    <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 tabular-nums max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1">
+                                        <span class="text-[0.6875rem] text-muted sm:hidden">Required </span>@requisition.RequiredDate.ToString("yyyy-MM-dd")
+                                    </td>
+                                    <td class="border-b border-line px-2.5 py-2.5 max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1">
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted @Display.BadgeClass(requisition.Status)">@Display.Label(requisition.Status)</span>
+                                    </td>
+                                    <td class="border-b border-line px-2.5 py-2.5 max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1">
+                                        <span class="text-[0.6875rem] text-muted sm:hidden">Source </span>@Display.Label(requisition.Source)
+                                    </td>
+                                    <td class="border-b border-line px-2.5 py-2.5 max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1">
+                                        <span class="text-[0.6875rem] text-muted sm:hidden">Lines </span>@requisition.Lines.Count
+                                    </td>
+                                    <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right tabular-nums max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1 max-sm:text-left">
+                                        <span class="text-[0.6875rem] text-muted sm:hidden">Estimated total </span>@Display.Money(requisition.EstimatedTotal)
+                                    </td>
+                                    <td class="flex flex-wrap gap-1.5 border-b border-line px-2.5 py-2.5 max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-3" @onclick:stopPropagation>
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectRequisition(requisition)" disabled="@_busy"><Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" /><span>Lines</span></button>
+                                        @if (requisition.Status == "approved" && !HasPurchaseOrder(requisition) && _canOrderManage)
+                                        {
+                                            <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover min-h-7 px-2.5 text-xs" href="@($"/procurement/orders?entity={EntityId}&requisition={requisition.Id}#create-po-requisition")">Create order</a>
+                                        }
+                                        @if (CanApproveRequisition(requisition))
+                                        {
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" disabled="@_busy" @onclick="() => BeginReject(requisition)">Return</button>
+                                            <ConfirmAction Label="Approve" Variant="primary"
+                                                           Prompt="@($"Approve {requisition.DocumentNumber} · {DepartmentLabel(requisition.DepartmentId)} · {Display.Money(requisition.EstimatedTotal)}?")"
+                                                           ConfirmLabel="Approve"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => ApproveRequisitionAsync(requisition))" />
+                                        }
+                                        else if (RequisitionAwaitsAnotherApprover(requisition))
+                                        {
+                                            <span class="text-xs text-muted">You raised this — another approver must decide.</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot class="max-sm:hidden">
+                            <tr class="bg-surface-2 font-semibold">
+                                <td colspan="5" class="border-t-2 border-line px-2 py-2">Estimated value · @filteredRequisitions.Count @(filteredRequisitions.Count == 1 ? "requisition" : "requisitions")</td>
+                                <td class="border-t-2 border-line px-2 py-2 text-right tabular-nums">@Display.Money(requisitionTotals.Total, requisitionTotals.Currency)</td>
+                                <td class="border-t-2 border-line px-2 py-2"></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                }
+            }
+
+            @if (_selectedRequisition is { } requisitionDetail)
+            {
+                <RequisitionDetail Requisition="requisitionDetail"
+                                   Orders="_orders"
+                                   Departments="_departments"
+                                   Items="_items"
+                                   Flow="RequisitionFlow(requisitionDetail)"
+                                   RequestedBy="@RequestedByLabel(requisitionDetail.RequesterId)"
+                                   OnClose="() => _selectedRequisition = null" />
+            }
+
+            @if (_rejecting is { } rejecting)
+            {
+                <div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CancelReject">
+                    <section class="grid w-[min(30rem,100%)] gap-3 rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="reject-title" @onclick:stopPropagation>
+                        <header class="grid gap-1">
+                            <h2 id="reject-title" class="m-0 text-base">Return @rejecting.DocumentNumber</h2>
+                            <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">The requester sees this reason. The requisition stays recorded and cannot be approved afterwards.</p>
+                        </header>
+                        <ProblemAlert Problem="@_rejectProblem" />
+                        <label class="grid gap-1 text-xs font-semibold text-ink" for="reject-reason">
+                            Reason
+                            <textarea id="reject-reason" rows="3" maxlength="500" required @bind="_rejectReason" @bind:event="oninput" placeholder="Say what needs to change before it can be approved."></textarea>
+                        </label>
+                        <div class="flex justify-end gap-2">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" disabled="@_rejectBusy" @onclick="CancelReject">Cancel</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg" disabled="@(_rejectBusy || string.IsNullOrWhiteSpace(_rejectReason))" @onclick="ConfirmRejectAsync">@(_rejectBusy ? "Returning…" : "Return requisition")</button>
+                        </div>
+                    </section>
+                </div>
+            }
+
+            @if (_canRequisitionManage)
+            {
+                <RequisitionCreate EntityId="EntityId"
+                                   Departments="DepartmentsForEntity"
+                                   Items="_items"
+                                   OnCreated="RequisitionCreatedAsync" />
+            }
+        </section>

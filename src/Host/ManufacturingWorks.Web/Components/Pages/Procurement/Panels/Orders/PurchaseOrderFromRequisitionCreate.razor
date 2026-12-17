@@ -1,0 +1,88 @@
+                <CreatePanel Id="create-po-requisition" Label="Create from an approved requisition" Description="Convert a requisition into a purchase order." Icon="Lucide.Clipboard">
+                <ProblemAlert Problem="@_actionProblem" />
+                <form @onsubmit="CreateOrderAsync" @onsubmit:preventDefault>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="order-requisition">Approved requisition</label>
+                            <select id="order-requisition" @bind="_orderRequisitionId" @bind:after="RequisitionForOrderChanged" required>
+                                <option value="">Choose a requisition</option>
+                                @foreach (var requisition in Requisitions)
+                                {
+                                    <option value="@requisition.Id">@requisition.DocumentNumber · @requisition.RequiredDate.ToString("yyyy-MM-dd")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="order-supplier">Supplier</label>
+                            <select id="order-supplier" @bind="_orderSupplierId" required>
+                                <option value="">Choose a supplier</option>
+                                @foreach (var supplier in Suppliers)
+                                {
+                                    <option value="@supplier.Id">@supplier.Code · @supplier.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="order-currency">Currency</label>
+                            <input id="order-currency" value="@_orderCurrency" readonly aria-readonly="true" required />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="order-terms">Payment terms</label>
+                            <select id="order-terms" @bind="_orderTerms">
+                                <option value="">No terms</option>
+                                @foreach (var term in Terms)
+                                {
+                                    <option value="@term.Code">@term.Code · @term.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="order-promised">Promised date</label>
+                            <input id="order-promised" type="date" value="@_orderPromisedDate" @onchange="e => _orderPromisedDate = e.Value?.ToString() ?? string.Empty" required />
+                        </div>
+                    </div>
+
+                    @if (_orderDraftLines.Count > 0)
+                    {
+                        <div class="w-full overflow-auto rounded-control border border-line">
+                            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                                <caption class="sr-only">Purchase order line editor</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Item</th>
+                                        <th scope="col" class="text-right tabular-nums">Quantity</th>
+                                        <th scope="col" class="text-right tabular-nums">Unit price</th>
+                                        <th scope="col">Tax code</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var line in _orderDraftLines)
+                                    {
+                                        <tr @key="line">
+                                            <td>@ItemLabel(line.ItemId)</td>
+                                            <td>@line.Quantity</td>
+                                            <td><input @bind="line.UnitPrice" inputmode="decimal" placeholder="0.0000" aria-label="@($"Unit price for {ItemLabel(line.ItemId)}")" /></td>
+                                            <td>
+                                                <select @bind="line.TaxCode" required aria-label="@($"Tax code for {ItemLabel(line.ItemId)}")">
+                                                    <option value="">Choose a tax code</option>
+                                                    @foreach (var code in TaxCodes.Where(code => code.Active))
+                                                    {
+                                                        <option value="@(code.Code)">@($"{code.Code} · {code.Rate.ToString("P0")} {code.Kind}")</option>
+                                                    }
+                                                </select>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+
+                    <div class="flex flex-wrap items-end gap-2">
+                        <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || _orderDraftLines.Count == 0)">
+                            <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                            <span>@(_busy ? "Working…" : "Create purchase order")</span>
+                        </button>
+                    </div>
+                </form>
+                </CreatePanel>

@@ -1,0 +1,78 @@
+                <CreatePanel Id="create-po-quotation" Label="Create from a supplier quotation" Description="Award a received quotation and create the order." Icon="Lucide.FileText">
+                <ProblemAlert Problem="@_actionProblem" />
+                <form @onsubmit="CreateOrderFromQuotationAsync" @onsubmit:preventDefault>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="order-quotation">Supplier quotation</label>
+                            <select id="order-quotation" @bind="_orderQuotationId" @bind:after="OrderQuotationChanged" required>
+                                <option value="">Choose a received quotation</option>
+                                @foreach (var option in Quotations)
+                                {
+                                    <option value="@option.SupplierQuotationId">@option.Rfq.DocumentNumber · @SupplierLabel(option.SupplierId) · @option.LineCount line(s)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="award-currency">Currency</label>
+                            <input id="award-currency" value="@_awardCurrency" readonly aria-readonly="true" required />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="award-terms">Payment terms</label>
+                            <select id="award-terms" @bind="_awardTerms">
+                                <option value="">No terms</option>
+                                @foreach (var term in Terms)
+                                {
+                                    <option value="@term.Code">@term.Code · @term.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="award-promised">Promised date</label>
+                            <input id="award-promised" type="date" value="@_awardPromisedDate" @onchange="e => _awardPromisedDate = e.Value?.ToString() ?? string.Empty" required />
+                        </div>
+                    </div>
+
+                    @if (_awardDraftLines.Count > 0)
+                    {
+                        <div class="w-full overflow-auto rounded-control border border-line">
+                            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                                <caption class="sr-only">Awarded quotation lines</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Item</th>
+                                        <th scope="col" class="text-right tabular-nums">Quantity</th>
+                                        <th scope="col">Quoted price</th>
+                                        <th scope="col">Tax code</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var line in _awardDraftLines)
+                                    {
+                                        <tr @key="line">
+                                            <td>@ItemLabel(line.ItemId)</td>
+                                            <td><input @bind="line.Quantity" inputmode="decimal" aria-label="@($"Quantity for {ItemLabel(line.ItemId)}")" /></td>
+                                            <td>@line.UnitPrice</td>
+                                            <td>
+                                                <select @bind="line.TaxCode" required aria-label="@($"Tax code for {ItemLabel(line.ItemId)}")">
+                                                    <option value="">Choose a tax code</option>
+                                                    @foreach (var code in TaxCodes.Where(code => code.Active))
+                                                    {
+                                                        <option value="@(code.Code)">@($"{code.Code} · {code.Rate.ToString("P0")} {code.Kind}")</option>
+                                                    }
+                                                </select>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+
+                    <div class="flex flex-wrap items-end gap-2">
+                        <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || _awardDraftLines.Count == 0)">
+                            <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                            <span>@(_busy ? "Working…" : "Create purchase order from quotation")</span>
+                        </button>
+                    </div>
+                </form>
+                </CreatePanel>

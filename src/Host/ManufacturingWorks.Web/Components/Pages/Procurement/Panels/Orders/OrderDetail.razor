@@ -1,0 +1,226 @@
+@using System.Globalization
+<DetailPanel Eyebrow="Purchase order" Title="@Order.DocumentNumber" Status="@Order.Status"
+             OnClose="Close"
+             OnPrevious="OnPrevious" OnNext="OnNext"
+             HasPrevious="@HasPrevious"
+             HasNext="@HasNext"
+             Position="@Position">
+    <Actions>
+        @if (CanIssue)
+        {
+            <ConfirmAction Label="Issue" Variant="primary"
+                           Prompt="@($"Issue {Order.DocumentNumber} to {Supplier}?")"
+                           ConfirmLabel="Issue"
+                           Disabled="@Busy"
+                           OnConfirm="@(() => OnIssue.InvokeAsync(Order))" />
+        }
+        else if (AwaitsApprover)
+        {
+            <span class="text-xs text-muted">Another approver must issue this order.</span>
+        }
+        @if (_canReceiptPost
+             && (Order.Status is "issued" or "partially_received")
+             && Order.Lines.Any(line => line.RemainingQuantity.Amount > 0))
+        {
+            <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" href="@($"/procurement/receipts?entity={Order.LegalEntityId}&order={Order.Id}")">
+                <Blazicon Svg="@(Lucide.Inbox.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <span>Receive lines</span>
+            </a>
+        }
+        @if (CanReceiveAll(Order))
+        {
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" @onclick="() => OnReceiveAll.InvokeAsync(Order)" disabled="@Busy">
+                <Blazicon Svg="@(Lucide.Inbox.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <span>Receive all</span>
+            </button>
+        }
+        @if (CanInvoiceReceived(Order))
+        {
+            <ConfirmAction Label="Invoice received" Variant="primary"
+                           Prompt="@($"Record a supplier invoice for {Order.DocumentNumber} · {Display.Money(InvoiceableSubtotal(Order), Order.Currency)}?")"
+                           ConfirmLabel="Invoice received"
+                           Disabled="@Busy"
+                           OnConfirm="@(() => OnInvoiceReceived.InvokeAsync(Order))" />
+        }
+        @if (_canOrderApprove
+             && (Order.Status is "issued" or "partially_received" or "fully_received")
+             && Order.Lines.All(line => line.RemainingQuantity.Amount == 0))
+        {
+            <ConfirmAction Label="Close order" Variant="secondary" Icon="Lucide.Check"
+                           Prompt="@($"Close {Order.DocumentNumber}?")"
+                           ConfirmLabel="Close order"
+                           Disabled="@Busy"
+                           OnConfirm="@(() => OnCloseOrder.InvokeAsync(Order))" />
+        }
+    </Actions>
+    <ChildContent>
+        <div class="mb-4 rounded-panel border border-line bg-surface-2/40 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div class="min-w-0">
+                    <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Supplier</p>
+                    <p class="m-0 mt-1 text-sm font-semibold leading-snug text-ink">@Supplier</p>
+                    <p class="m-0 mt-1 text-xs text-muted">
+                        @if (Order.Source is { } source)
+                        {
+                            <span>@Display.Label(source.Type)</span>
+                            @if (source.Type == "purchase_requisition")
+                            {
+                                <a class="ml-1 font-medium" href="@($"/procurement/requisitions?entity={Order.LegalEntityId}&requisition={source.DocumentId}")">@Display.Text(source.DocumentNumber)</a>
+                            }
+                            else
+                            {
+                                <span class="ml-1">@Display.Text(source.DocumentNumber)</span>
+                            }
+                        }
+                        else
+                        {
+                            <span>Direct order</span>
+                        }
+                    </p>
+                </div>
+                <div class="text-right">
+                    <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Ordered total</p>
+                    <p class="m-0 mt-1 text-lg font-semibold leading-tight tabular-nums text-ink">@Display.Money(Order.OrderedTotal)</p>
+                    <p class="m-0 mt-0.5 text-xs tabular-nums text-muted">Version @Order.Version</p>
+                </div>
+            </div>
+            <dl class="m-0 mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-3 text-xs sm:grid-cols-4">
+                <div>
+                    <dt class="text-muted">Promised</dt>
+                    <dd class="m-0 mt-0.5 tabular-nums">@Order.PromisedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd>
+                </div>
+                <div>
+                    <dt class="text-muted">Raised by</dt>
+                    <dd class="m-0 mt-0.5">@RaisedBy</dd>
+                </div>
+                <div>
+                    <dt class="text-muted">Payment terms</dt>
+                    <dd class="m-0 mt-0.5">@(string.IsNullOrWhiteSpace(Order.PaymentTermsCode) ? "—" : Order.PaymentTermsCode)</dd>
+                </div>
+                <div>
+                    <dt class="text-muted">Record</dt>
+                    <dd class="m-0 mt-0.5 tabular-nums">
+                        @if (Order.ClosedAt is { } closedAt)
+                        {
+                            <span>Closed @Display.Timestamp(closedAt)</span>
+                        }
+                        else if (Order.IssuedAt is { } issuedAt)
+                        {
+                            <span>Issued @Display.Timestamp(issuedAt)</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">Not yet issued</span>
+                        }
+                    </dd>
+                </div>
+            </dl>
+        </div>
+
+        <DocumentFlow Steps="Flow" AriaLabel="Purchase order document flow" />
+
+        <section class="mt-4">
+            <div class="mb-2 flex items-baseline justify-between gap-3">
+                <h3 class="m-0 text-sm font-semibold text-ink">Lines</h3>
+                <span class="text-xs text-muted">@Order.Lines.Count in this order</span>
+            </div>
+            <div class="w-full overflow-auto rounded-panel border border-line bg-surface max-sm:overflow-visible max-sm:border-0 max-sm:bg-transparent">
+                <table class="w-full border-collapse text-[0.8125rem] [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover max-sm:block">
+                    <caption class="sr-only">Purchase order lines</caption>
+                    <thead class="max-sm:hidden">
+                        <tr>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Item</th>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Ordered</th>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Received</th>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Invoiced</th>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Remaining</th>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody class="max-sm:block max-sm:space-y-2">
+                        @foreach (var line in Order.Lines)
+                        {
+                            <tr @key="line.Id" class="max-sm:block max-sm:rounded-panel max-sm:border max-sm:border-line max-sm:bg-surface max-sm:p-3">
+                                <td class="border-b border-line px-2.5 py-2.5 align-top max-sm:block max-sm:border-0 max-sm:p-0">
+                                    <div class="font-medium leading-snug text-ink">
+                                        <span class="mr-1.5 text-xs tabular-nums text-muted">@line.LineNumber</span>@ItemLabel(line.ItemId)
+                                    </div>
+                                    <span class="mt-0.5 block text-[0.6875rem] tabular-nums text-muted">Due @line.PromisedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                                </td>
+                                <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top tabular-nums max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-2 max-sm:text-left">
+                                    <span class="text-[0.6875rem] text-muted sm:hidden">Ordered </span>@Display.Quantity(line.OrderedQuantity)
+                                </td>
+                                <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top tabular-nums max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1 max-sm:text-left">
+                                    <span class="text-[0.6875rem] text-muted sm:hidden">Received </span>@Display.Quantity(line.ReceivedQuantity)
+                                </td>
+                                <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top tabular-nums max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1 max-sm:text-left">
+                                    <span class="text-[0.6875rem] text-muted sm:hidden">Invoiced </span>@Display.Quantity(line.InvoicedQuantity)
+                                </td>
+                                <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top font-semibold tabular-nums max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1 max-sm:text-left">
+                                    <span class="text-[0.6875rem] font-normal text-muted sm:hidden">Remaining </span>@Display.Quantity(line.RemainingQuantity)
+                                </td>
+                                <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-2">
+                                    <span class="block font-semibold tabular-nums">@Display.Money(line.OrderedQuantity.Amount * line.UnitPrice.AmountValue, line.UnitPrice.Currency)</span>
+                                    <span class="mt-0.5 block text-[0.6875rem] tabular-nums text-muted">@Display.Money(line.UnitPrice) each · @Display.Text(line.TaxCode)</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="mt-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h3 class="m-0 text-sm font-semibold text-ink">Three-way match</h3>
+                    <p class="m-0 text-xs text-muted">Compare this order with its receipts and supplier invoice.</p>
+                </div>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="LoadMatchResultAsync" disabled="@(_matchBusy || Busy)">
+                    <Blazicon Svg="@(Lucide.Scale.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <span>@(_matchBusy ? "Checking…" : "Load match")</span>
+                </button>
+            </div>
+
+            <ProblemAlert Problem="@_problem" />
+
+            @if (_matchResult is { } match)
+            {
+                <p class="mt-2 mb-2 text-xs text-muted">
+                    <span class="font-semibold text-ink">@Display.Label(match.Status)</span> · compared @Display.Timestamp(match.ComparedAt) ·
+                    invoice @ShortId(match.SupplierInvoiceId)
+                </p>
+                <div class="w-full overflow-auto rounded-panel border border-line">
+                    <table class="w-full border-collapse text-[0.8125rem] [&_thead_th]:h-9 [&_thead_th]:px-2.5 [&_thead_th]:bg-surface-2/60 [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-[0.6875rem] [&_thead_th]:font-semibold [&_thead_th]:uppercase [&_thead_th]:tracking-[0.06em] [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:px-2.5 [&_td]:py-2 [&_td]:align-top [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
+                        <caption class="sr-only">Three-way match lines</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">PO line</th>
+                                <th scope="col">Status</th>
+                                <th scope="col" class="text-right">Quantity variance</th>
+                                <th scope="col" class="text-right">Price variance</th>
+                                <th scope="col" class="text-right">Amount variance</th>
+                                <th scope="col">Within tolerance</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in match.Lines)
+                            {
+                                <tr @key="line.PurchaseOrderLineId">
+                                    <td class="font-mono text-xs">@ShortId(line.PurchaseOrderLineId)</td>
+                                    <td>
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(line.Status == "passed" ? "border-success-line bg-success-bg text-success" : "border-danger-line bg-danger-bg text-danger-text")">@Display.Label(line.Status)</span>
+                                    </td>
+                                    <td class="text-right tabular-nums">@Display.Quantity(line.QuantityVariance)</td>
+                                    <td class="text-right tabular-nums">@Display.Money(line.PriceVariance)</td>
+                                    <td class="text-right tabular-nums">@Display.Money(line.AmountVariance)</td>
+                                    <td>@(line.WithinTolerance ? "Yes" : "No")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </ChildContent>
+</DetailPanel>

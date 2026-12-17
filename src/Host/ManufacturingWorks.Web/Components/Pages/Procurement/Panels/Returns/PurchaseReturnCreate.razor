@@ -1,0 +1,82 @@
+                <CreatePanel Id="create-purchase-return" Label="Create a purchase return" Description="Choose a received line and the quantity going back to the supplier." Icon="Lucide.Undo2">
+                <ProblemAlert Problem="@_actionProblem" />
+                <form @onsubmit="CreateReturnAsync" @onsubmit:preventDefault>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="return-order">Purchase order</label>
+                            <select id="return-order" @bind="_returnOrderId" @bind:after="ReturnOrderChangedAsync" required>
+                                <option value="">Choose a purchase order</option>
+                                @foreach (var order in Orders)
+                                {
+                                    <option value="@order.Id">@order.DocumentNumber · @Display.Label(order.Status)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="return-line">PO line</label>
+                            <select id="return-line" @bind="_returnLineId" @bind:after="ReturnLineChangedAsync" disabled="@(_returnOrderId is null)" required>
+                                <option value="">Choose a line</option>
+                                @foreach (var line in ReturnLines)
+                                {
+                                    <option value="@line.Id">@line.LineNumber · @ItemLabel(line.ItemId) · received @Display.Quantity(line.ReceivedQuantity)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="return-warehouse">Warehouse</label>
+                            <select id="return-warehouse" @bind="_returnWarehouseId" @bind:after="ReturnWarehouseChangedAsync" required>
+                                <option value="">Choose a warehouse</option>
+                                @foreach (var warehouse in Warehouses)
+                                {
+                                    <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="return-location">Storage location</label>
+                            <select id="return-location" @bind="_returnLocationId" disabled="@(_returnWarehouseId is null)" required>
+                                <option value="">Choose a location</option>
+                                @foreach (var location in _returnLocations)
+                                {
+                                    <option value="@location.Id">@location.Code · @location.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="return-lot">Lot / batch <span class="font-normal text-muted">existing lots for the item</span></label>
+                            <select id="return-lot" @bind="_returnLotId" disabled="@(_returnLots.Count == 0)">
+                                <option value="">No lot</option>
+                                @foreach (var lot in _returnLots)
+                                {
+                                    <option value="@lot.Id">@lot.Code@(lot.ExpiresAt is null ? "" : $" · expires {lot.ExpiresAt:yyyy-MM-dd}")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="return-serial">Serial <span class="font-normal text-muted">existing serials for the item</span></label>
+                            <select id="return-serial" @bind="_returnSerialId" disabled="@(_returnSerials.Count == 0)">
+                                <option value="">No serial</option>
+                                @foreach (var serial in _returnSerials)
+                                {
+                                    <option value="@serial.Id">@serial.Code</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="return-quantity">Quantity</label>
+                            <input id="return-quantity" @bind="_returnQuantity" inputmode="decimal" required />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="return-reason">Reason code</label>
+                            <input id="return-reason" @bind="_returnReason" maxlength="48" required />
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-end gap-2">
+                        <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                            <Blazicon Svg="@(Lucide.Undo2.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                            <span>@(_busy ? "Working…" : "Create return")</span>
+                        </button>
+                    </div>
+                </form>
+                </CreatePanel>

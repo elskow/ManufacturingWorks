@@ -1,0 +1,71 @@
+                <CreatePanel Id="create-requisition" Label="Create a purchase requisition" Description="Department, need date, and requested lines." Icon="Lucide.Clipboard">
+                <ProblemAlert Problem="@_actionProblem" />
+                <form @onsubmit="CreateRequisitionAsync" @onsubmit:preventDefault>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="requisition-department">Department</label>
+                            <select id="requisition-department" @bind="_requisitionDepartmentId" required>
+                                <option value="">Choose a department</option>
+                                @foreach (var department in Departments)
+                                {
+                                    <option value="@department.Id">@department.Code · @department.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="requisition-required-date">Required date</label>
+                            <input id="requisition-required-date" type="date" value="@_requisitionRequiredDate" @onchange="e => _requisitionRequiredDate = e.Value?.ToString() ?? string.Empty" required />
+                        </div>
+                    </div>
+
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                            <caption class="sr-only">Requisition line editor</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Item</th>
+                                    <th scope="col" class="text-right tabular-nums">Quantity</th>
+                                    <th scope="col">Need date</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var index = 0; index < _requisitionDraftLines.Count; index++)
+                                {
+                                    var line = _requisitionDraftLines[index];
+                                    <tr @key="line">
+                                        <td>
+                                            <select @bind="line.ItemId" aria-label="@($"Requisition line {index + 1} item")">
+                                                <option value="">Choose an item</option>
+                                                @foreach (var item in Items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                                {
+                                                    <option value="@item.Id">@item.Code · @item.Name</option>
+                                                }
+                                            </select>
+                                        </td>
+                                        <td><input @bind="line.Quantity" inputmode="decimal" placeholder="e.g. 500" aria-label="@($"Requisition line {index + 1} quantity")" /></td>
+                                        <td><input type="date" value="@line.NeedDate" @onchange="e => line.NeedDate = e.Value?.ToString() ?? string.Empty" aria-label="@($"Requisition line {index + 1} need date")" /></td>
+                                        <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveRequisitionLine(line)" disabled="@(_requisitionDraftLines.Count == 1)">
+                                                <Blazicon Svg="@(Lucide.Trash.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                <span>Remove</span>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="flex flex-wrap items-end gap-2">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddRequisitionLine">
+                            <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <span>Add line</span>
+                        </button>
+                        <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                            <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                            <span>@(_busy ? "Working…" : "Create requisition")</span>
+                        </button>
+                    </div>
+                </form>
+                </CreatePanel>

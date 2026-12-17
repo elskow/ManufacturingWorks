@@ -1,0 +1,190 @@
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
+                <h2 id="orders">Order list</h2>
+                @if (_canOrderManage && ApprovedRequisitions.Any())
+                {
+                    <CreatePanelLink PanelId="create-po-requisition" Label="New order" />
+                }
+                else if (_canOrderManage && ReceivedQuotations.Any())
+                {
+                    <CreatePanelLink PanelId="create-po-quotation" Label="New order" />
+                }
+            </div>
+
+            @if (!_loaded)
+            {
+                <LoadingState Label="Loading purchase orders..." />
+            }
+            else if (_orders.Count == 0)
+            {
+                <EmptyState Icon="Lucide.ShoppingCart"
+                            Title="No purchase orders"
+                            Description="Convert an approved requisition into a purchase order to start the buying flow."
+                            Href="/procurement/requisitions"
+                            LinkLabel="Open requisitions" />
+            }
+            else
+            {
+                var filteredOrders = FilteredOrders;
+                var orderTotals = OrderTotals(filteredOrders);
+                <StatusChips Groups="OrderStatusGroups" @bind-Value="_orderStatusFilter" Total="@_orders.Count" AriaLabel="Filter purchase orders by status" />
+                <div class="mb-3 mt-3 flex flex-wrap items-center gap-2">
+                    <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                        <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                        <input class="pl-8" type="search" placeholder="Filter purchase orders" @bind="_orderFilter" @bind:event="oninput" aria-label="Filter purchase orders" />
+                    </div>
+                    @if (filteredOrders.Count != _orders.Count)
+                    {
+                        <span class="text-muted text-xs">@filteredOrders.Count of @_orders.Count</span>
+                    }
+                </div>
+                @if (filteredOrders.Count == 0)
+                {
+                    <div class="flex flex-wrap items-center gap-3 py-2">
+                        <p class="m-0 text-muted">No purchase orders match the current filter.</p>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ClearOrderFilters">Clear filters</button>
+                    </div>
+                }
+                else
+                {
+                <div class="w-full overflow-auto rounded-panel border border-line bg-surface max-sm:overflow-visible max-sm:border-0 max-sm:bg-transparent">
+                    <table class="w-full border-collapse text-[0.8125rem] max-sm:block">
+                        <caption class="sr-only">Purchase order list</caption>
+                        <thead class="max-sm:hidden">
+                            <tr>
+                                <SortableHeader Label="Number" Field="number" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
+                                <SortableHeader Label="Supplier" Field="supplier" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
+                                <SortableHeader Label="Status" Field="status" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
+                                <SortableHeader Label="Promised" Field="promised" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
+                                <SortableHeader Label="Total" Field="total" Sort="@_orderSort" Descending="@_orderSortDescending" OnSort="SortOrdersBy" Class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted" />
+                                <th scope="col" class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Raised by</th>
+                                <th scope="col" class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Lines</th>
+                                <th scope="col" class="h-10 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="max-sm:block max-sm:space-y-2">
+                            @foreach (var order in filteredOrders)
+                            {
+                                <tr @key="order.Id" class="cursor-pointer max-sm:block max-sm:rounded-panel max-sm:border max-sm:border-line max-sm:bg-surface max-sm:p-3 @(_selectedOrder?.Id == order.Id ? "bg-accent-soft" : "")" tabindex="0" data-row-click data-row-key="@order.Id" aria-selected="@(_selectedOrder?.Id == order.Id ? "true" : null)" @onclick="() => SelectOrder(order)">
+                                    <td class="border-b border-line px-2.5 py-2.5 font-mono text-[0.82em] max-sm:block max-sm:border-0 max-sm:p-0">
+                                        @order.DocumentNumber
+                                        <span class="mt-1 flex sm:hidden">
+                                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted @Display.BadgeClass(order.Status)">@Display.Label(order.Status)</span>
+                                        </span>
+                                    </td>
+                                    <td class="border-b border-line px-2.5 py-2.5 max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1">
+                                        @SupplierLabel(order.SupplierId)
+                                        <span class="mt-1 block text-xs text-muted sm:hidden">
+                                            @order.PromisedDate.ToString("yyyy-MM-dd") · @Display.Money(order.OrderedTotal) · raised by @RaisedByLabel(order.CreatedBy)
+                                        </span>
+                                    </td>
+                                    <td class="border-b border-line px-2.5 py-2.5 max-sm:hidden">
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted @Display.BadgeClass(order.Status)">@Display.Label(order.Status)</span>
+                                    </td>
+                                    <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 tabular-nums max-sm:hidden">@order.PromisedDate.ToString("yyyy-MM-dd")</td>
+                                    <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right tabular-nums max-sm:hidden">@Display.Money(order.OrderedTotal)</td>
+                                    <td class="border-b border-line px-2.5 py-2.5 max-sm:hidden">@RaisedByLabel(order.CreatedBy)</td>
+                                    <td class="border-b border-line px-2.5 py-2.5 max-sm:hidden">@order.Lines.Count</td>
+                                    <td class="border-b border-line px-2.5 py-2.5 max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-3" @onclick:stopPropagation>
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectOrder(order)" disabled="@_busy"><Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" /><span>Lines</span></button>
+                                            @if (CanIssueOrder(order))
+                                            {
+                                                <ConfirmAction Label="Issue" Variant="primary"
+                                                               Prompt="@($"Issue {order.DocumentNumber} to {SupplierLabel(order.SupplierId)}?")"
+                                                               ConfirmLabel="Issue"
+                                                               Disabled="@_busy"
+                                                               OnConfirm="@(() => IssueOrderAsync(order))" />
+                                            }
+                                            else if (OrderAwaitsAnotherApprover(order))
+                                            {
+                                                <span class="text-xs text-muted" title="Approvals are separate from creation.">You raised this — another approver must issue it.</span>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot class="max-sm:hidden">
+                            <tr class="bg-surface-2 font-semibold">
+                                <td colspan="4" class="border-t-2 border-line px-2 py-2">Filtered total · @filteredOrders.Count @(filteredOrders.Count == 1 ? "order" : "orders")</td>
+                                <td class="border-t-2 border-line px-2 py-2 text-right tabular-nums">@Display.Money(orderTotals.Total, orderTotals.Currency)</td>
+                                <td class="border-t-2 border-line px-2 py-2"></td>
+                                <td class="border-t-2 border-line px-2 py-2"></td>
+                                <td class="border-t-2 border-line px-2 py-2"></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                }
+            }
+
+            @if (_selectedOrder is { } orderDetail)
+            {
+                <OrderDetail Order="orderDetail"
+                             Items="_items"
+                             Flow="PurchaseOrderFlow(orderDetail)"
+                             Supplier="@SupplierLabel(orderDetail.SupplierId)"
+                             RaisedBy="@RaisedByLabel(orderDetail.CreatedBy)"
+                             CanIssue="CanIssueOrder(orderDetail)"
+                             AwaitsApprover="OrderAwaitsAnotherApprover(orderDetail)"
+                             Busy="_busy"
+                             HasPrevious="@(SelectedOrderIndex > 0)"
+                             HasNext="@(SelectedOrderIndex >= 0 && SelectedOrderIndex < FilteredOrders.Count - 1)"
+                             Position="@OrderPosition"
+                             OnPrevious="() => StepOrder(-1)"
+                             OnNext="() => StepOrder(1)"
+                             OnClose="CloseOrderDetail"
+                             OnIssue="IssueOrderAsync"
+                             OnCloseOrder="CloseOrderAsync"
+                             OnInvoiceReceived="InvoiceReceivedAsync"
+                             OnReceiveAll="OpenReceiveChain" />
+            }
+
+            @if (_canOrderManage && ApprovedRequisitions.Any())
+            {
+                <PurchaseOrderFromRequisitionCreate EntityId="EntityId"
+                                                    Requisitions="ApprovedRequisitions"
+                                                    Suppliers="Suppliers"
+                                                    Items="_items"
+                                                    Terms="_terms"
+                                                    TaxCodes="_taxCodes"
+                                                    Currency="@EntityCurrency"
+                                                    RequisitionPreselect="RequisitionPreselect"
+                                                    OnCreated="OrderCreatedAsync" />
+            }
+
+            @if (_canOrderManage && ReceivedQuotations.Any())
+            {
+                <PurchaseOrderFromQuotationCreate EntityId="EntityId"
+                                                  Quotations="ReceivedQuotations"
+                                                  Suppliers="Suppliers"
+                                                  Items="_items"
+                                                  Terms="_terms"
+                                                  TaxCodes="_taxCodes"
+                                                  Currency="@EntityCurrency"
+                                                  Preselect="QuotationPreselect"
+                                                  OnCreated="QuotationAwardedAsync" />
+            }
+        </section>
+
+@if (_chainPlan is { } chainPlan)
+{
+    <FlowChainDialog Plan="chainPlan"
+                     Progress="_chainProgress"
+                     Problem="@_chainResult?.Problem"
+                     Busy="_chainBusy"
+                     ProblemHref="@($"/quality/inspections?entity={EntityId}")"
+                     ProblemHrefLabel="Open Quality inspections"
+                     OnConfirm="ConfirmChainAsync"
+                     OnClose="CloseChain" />
+}

@@ -186,7 +186,7 @@ public sealed record DispositionLine(
 public sealed record DispositionRequest(
     string IdempotencyKey,
     Guid LegalEntityId,
-    Guid InspectionId,
+    Guid? InspectionId,
     IReadOnlyList<DispositionLine> Lines,
     Guid? NonconformanceId = null,
     string? SourceStatus = null);

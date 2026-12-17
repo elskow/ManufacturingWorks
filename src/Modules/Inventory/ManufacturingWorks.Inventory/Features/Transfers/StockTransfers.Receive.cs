@@ -31,7 +31,6 @@ internal static partial class StockTransfers
         var now = DateTimeOffset.UtcNow;
 
         var document = await LoadAsync(database, tenantId, stockTransferId, cancellationToken);
-        var version = http.Request.RequireVersion(document.Header.Version);
 
         var existingKey = await InventoryPostingKeys.FindAsync(
             database,
@@ -42,9 +41,19 @@ internal static partial class StockTransfers
 
         if (existingKey is not null)
         {
-            http.SetVersionHeader(version);
+            if (existingKey.PostingId != stockTransferId)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_IDEMPOTENCY_KEY_REUSED,
+                    "The idempotency key is already bound to another transfer receipt.",
+                    new Dictionary<string, string> { ["idempotencyKey"] = idempotencyKey });
+            }
+
+            http.SetVersionHeader(document.Header.Version);
             return Results.Ok(View(document));
         }
+
+        var version = http.Request.RequireVersion(document.Header.Version);
 
         if (document.Header.Status != "in_transit")
         {

@@ -68,6 +68,19 @@ internal static class AdjustmentPoster
                     RejectionCodes.INVENTORY_REVERSAL_SOURCE_REQUIRED,
                     "The referenced ledger entry does not exist in this legal entity.",
                     new Dictionary<string, string> { ["reversalOf"] = reversalOf.ToString() });
+
+            if (original.ItemId != instruction.ItemId
+                || original.WarehouseId != instruction.WarehouseId
+                || original.StorageLocationId != instruction.StorageLocationId
+                || original.LotId != instruction.LotId
+                || original.SerialId != instruction.SerialId
+                || !string.Equals(original.StockStatus, instruction.StockStatus, StringComparison.Ordinal))
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_REVERSAL_SOURCE_REQUIRED,
+                    "The reversal must target the same stock key as the original ledger entry.",
+                    new Dictionary<string, string> { ["reversalOf"] = reversalOf.ToString() });
+            }
         }
 
         var key = new StockKey(
@@ -137,27 +150,24 @@ internal static class AdjustmentPoster
 
         var thresholdExceeded = Math.Abs(valueDelta) > approvalThreshold;
 
-        if (thresholdExceeded)
+        if (thresholdExceeded && (instruction.ApprovalInstanceId is null || instruction.ApprovalInstanceId == Guid.Empty))
         {
-            if (!approvalHeld)
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_PERMISSION_DENIED,
-                    $"The adjustment exceeds the approval threshold and requires {InventoryPermissions.AdjustApprove}.",
-                    new Dictionary<string, string> { ["permission"] = InventoryPermissions.AdjustApprove });
-            }
+            throw new Rejection(
+                RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
+                "The adjustment value exceeds the configured threshold and requires an approval reference.",
+                new Dictionary<string, string>
+                {
+                    ["valueDelta"] = valueDelta.ToString("0.000000"),
+                    ["threshold"] = approvalThreshold.ToString("0.000000"),
+                });
+        }
 
-            if (instruction.ApprovalInstanceId is null)
-            {
-                throw new Rejection(
-                    RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
-                    "The adjustment value exceeds the configured threshold and requires an approval reference.",
-                    new Dictionary<string, string>
-                    {
-                        ["valueDelta"] = valueDelta.ToString("0.000000"),
-                        ["threshold"] = approvalThreshold.ToString("0.000000"),
-                    });
-            }
+        if (thresholdExceeded && !approvalHeld)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_PERMISSION_DENIED,
+                $"The adjustment exceeds the approval threshold and requires {InventoryPermissions.AdjustApprove}.",
+                new Dictionary<string, string> { ["permission"] = InventoryPermissions.AdjustApprove });
         }
 
         InventoryBalances.Set(database, balance, updated);

@@ -1,6 +1,7 @@
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -19,6 +20,8 @@ internal static class CycleCounts
     internal static async Task<IResult> Create(
         InventoryDbContext database,
         IItemCatalog items,
+        ILegalEntityDirectory legalEntities,
+        ITrackingDirectory tracking,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -40,6 +43,9 @@ internal static class CycleCounts
         Format.EnsureIdentifier(body.WarehouseId, "warehouseId");
         Format.EnsureIdentifier(body.StorageLocationId, "storageLocationId");
 
+        var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
+        InventoryFormat.EnsureActive(entity);
+
         if (body.Lines is null || body.Lines.Count == 0)
         {
             throw new Rejection(
@@ -57,7 +63,7 @@ internal static class CycleCounts
 
         var countId = Guid.NewGuid();
         var number = (await numbering.Allocate(
-            new DocumentNumberRequest("Inventory", "stock_adjustment", body.LegalEntityId),
+            new DocumentNumberRequest("Inventory", "cycle_count", body.LegalEntityId),
             cancellationToken)).Value;
 
         var resolved = new List<CycleCountLine>(body.Lines.Count);
@@ -71,6 +77,9 @@ internal static class CycleCounts
         {
             var status = StockStatusTransitions.EnsureKnown(line.StockStatus);
             var snapshot = snapshots[line.ItemId];
+            var company = await items.GetCompanySettings(line.ItemId, body.LegalEntityId, cancellationToken);
+            InventoryItems.EnsureStockManaged(snapshot, company);
+
             var counted = InventoryFormat.ParseQuantity(line.CountedQuantity, "countedQuantity");
             var quantity = await InventoryItems.BaseQuantityAsync(
                 uomConverter,
@@ -87,7 +96,34 @@ internal static class CycleCounts
                     new Dictionary<string, string> { ["countedQuantity"] = quantity.ToString("0.000000") });
             }
 
-            var key = new StockKey(line.ItemId, body.WarehouseId, body.StorageLocationId, line.LotId, line.SerialId, status);
+            var resolvedTracking = await InventoryTracking.ResolveAsync(
+                tracking,
+                snapshot,
+                line.LotId,
+                line.LotCode,
+                line.LotExpiresAt,
+                line.SerialId,
+                line.SerialCode,
+                cancellationToken);
+
+            var lot = resolvedTracking.LotId is { } resolvedLotId
+                ? await database.Lots.AsNoTracking().FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == resolvedLotId, cancellationToken)
+                : null;
+
+            var serial = resolvedTracking.SerialId is { } resolvedSerialId
+                ? await database.SerialNumbers.AsNoTracking().FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == resolvedSerialId, cancellationToken)
+                : null;
+
+            InventoryItems.EnsureTracking(
+                snapshot,
+                quantity == 0m ? 1m : quantity,
+                resolvedTracking.LotId,
+                resolvedTracking.SerialId,
+                lot,
+                serial,
+                now);
+
+            var key = new StockKey(line.ItemId, body.WarehouseId, body.StorageLocationId, resolvedTracking.LotId, resolvedTracking.SerialId, status);
 
             if (!keys.Add(key))
             {
@@ -103,8 +139,8 @@ internal static class CycleCounts
                 TenantId = tenantId,
                 CycleCountId = countId,
                 ItemId = line.ItemId,
-                LotId = line.LotId,
-                SerialId = line.SerialId,
+                LotId = resolvedTracking.LotId,
+                SerialId = resolvedTracking.SerialId,
                 StockStatus = status,
                 CountedQuantity = quantity,
                 Uom = snapshot.BaseUom,
@@ -234,15 +270,24 @@ internal static class CycleCounts
             .OrderBy(x => x.Id)
             .ToListAsync(cancellationToken);
 
-        var version = http.Request.RequireVersion(count.Version);
         var existing = await InventoryPostingKeys.FindAsync(database, tenantId, PostKind, idempotencyKey, cancellationToken);
 
         if (existing is not null)
         {
+            if (existing.PostingId != cycleCountId)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_IDEMPOTENCY_KEY_REUSED,
+                    "The idempotency key is already bound to another cycle count posting.",
+                    new Dictionary<string, string> { ["idempotencyKey"] = idempotencyKey });
+            }
+
             await RetryAccountingAsync(database, legalEntities, accounting, tenantId, cycleCountId, cancellationToken);
-            http.SetVersionHeader(version);
+            http.SetVersionHeader(count.Version);
             return Results.Ok(await ViewAsync(database, tenantId, cycleCountId, cancellationToken));
         }
+
+        var version = http.Request.RequireVersion(count.Version);
 
         if (count.Status == "posted")
         {

@@ -30,23 +30,35 @@ public sealed class StockStatusApplier(
         var tenantId = session.RequiredTenantId;
         var actorUserId = session.UserId;
         var correlationId = InventoryRequestContext.CorrelationId(httpContextAccessor.HttpContext);
-        if (request.InspectionId == Guid.Empty)
+        var inspectionId = request.InspectionId is { } requestedInspection && requestedInspection != Guid.Empty
+            ? requestedInspection
+            : (Guid?)null;
+        var nonconformanceId = request.NonconformanceId is { } requestedNonconformance && requestedNonconformance != Guid.Empty
+            ? requestedNonconformance
+            : Guid.Empty;
+
+        if (inspectionId is null && nonconformanceId == Guid.Empty)
         {
             throw new Rejection(
                 RejectionCodes.INVENTORY_DISPOSITION_REFERENCE_REQUIRED,
-                "A disposition requires an inspection reference.",
-                new Dictionary<string, string> { ["inspectionId"] = "Required." });
+                "A disposition requires an inspection or nonconformance reference.",
+                new Dictionary<string, string>
+                {
+                    ["inspectionId"] = "Required when nonconformanceId is absent.",
+                    ["nonconformanceId"] = "Required when inspectionId is absent.",
+                });
         }
 
-        var reference = request.InspectionId.ToString();
+        var qualityReference = inspectionId ?? nonconformanceId;
+        var reference = qualityReference.ToString();
 
         var result = await ApplyCoreAsync(
             tenantId,
             actorUserId,
             correlationId,
             request.LegalEntityId,
-            request.InspectionId,
-            request.NonconformanceId,
+            inspectionId,
+            nonconformanceId == Guid.Empty ? null : nonconformanceId,
             reference,
             request.Lines,
             request.IdempotencyKey,
@@ -115,6 +127,7 @@ public sealed class StockStatusApplier(
         var dispositionId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
         var snapshots = await InventoryItems.SnapshotsAsync(items, lines.Select(x => x.ItemId), cancellationToken);
+        var settings = await InventoryItems.SettingsAsync(items, lines.Select(x => x.ItemId), legalEntityId, cancellationToken);
         var lots = await InventoryItems.LotsAsync(database, tenantId, lines.Select(x => x.LotId), cancellationToken);
         var serials = await InventoryItems.SerialsAsync(database, tenantId, lines.Select(x => x.SerialId), cancellationToken);
 
@@ -127,6 +140,13 @@ public sealed class StockStatusApplier(
             Format.EnsureIdentifier(line.StorageLocationId, "storageLocationId");
 
             var item = snapshots[line.ItemId];
+
+            if (!settings.TryGetValue(line.ItemId, out var company))
+            {
+                company = await items.GetCompanySettings(line.ItemId, legalEntityId, cancellationToken);
+            }
+
+            InventoryItems.EnsureStockManaged(item, company);
             var target = StockStatusTransitions.EnsureKnown(line.TargetStatus);
             StockStatusTransitions.EnsureAllowed(fromStatus, target);
 
@@ -192,6 +212,11 @@ public sealed class StockStatusApplier(
                 throw new Rejection(RejectionCodes.INVENTORY_SERIAL_ITEM_MISMATCH, "The serial number belongs to another item.");
             }
 
+            if (serial is not null && lot is not null && serial.LotId is not null && serial.LotId != lot.Id)
+            {
+                throw new Rejection(RejectionCodes.INVENTORY_SERIAL_LOT_MISMATCH, "The serial number belongs to another lot.");
+            }
+
             resolved.Add(new ResolvedDispositionLine(
                 line.ItemId,
                 line.WarehouseId,
@@ -228,6 +253,14 @@ public sealed class StockStatusApplier(
         var entries = new List<StockLedgerEntry>(resolved.Count * 2);
         var linesOut = new List<StockDispositionLine>(resolved.Count);
         var scrapValue = 0m;
+        var qualitySource = inspectionId is not null || nonconformanceId is not null;
+        var sourceModule = qualitySource ? "Quality" : "Inventory";
+        var sourceType = inspectionId is not null
+            ? "inspection"
+            : nonconformanceId is not null
+                ? "nonconformance"
+                : "stock_disposition";
+        var sourceId = inspectionId ?? nonconformanceId ?? dispositionId;
 
         foreach (var group in resolved
                      .GroupBy(x => new { x.ItemId, x.WarehouseId, x.LotId })
@@ -307,9 +340,11 @@ public sealed class StockStatusApplier(
                 Replace(rows, updatedTarget);
 
                 entries.Add(Entry(tenantId, legalEntityId, postingId, dispositionId, reference, line,
+                    sourceModule, sourceType, sourceId,
                     fromStatus, -line.Quantity, unitCost, -value, entity.BaseCurrency,
                     actorUserId, eventId, correlationId, now));
                 entries.Add(Entry(tenantId, legalEntityId, postingId, dispositionId, reference, line,
+                    sourceModule, sourceType, sourceId,
                     line.TargetStatus, line.Quantity, unitCost, value, entity.BaseCurrency,
                     actorUserId, eventId, correlationId, now));
 
@@ -356,9 +391,9 @@ public sealed class StockStatusApplier(
             LegalEntityId = legalEntityId,
             Kind = "stock_disposition",
             DocumentNumber = reference,
-            SourceModule = "Quality",
-            SourceType = "inspection",
-            SourceId = inspectionId ?? dispositionId,
+            SourceModule = sourceModule,
+            SourceType = sourceType,
+            SourceId = sourceId,
             TotalValue = entries.Where(x => x.Quantity > 0).Sum(x => x.Value),
             Currency = entity.BaseCurrency,
             PostedAt = now,
@@ -518,6 +553,9 @@ public sealed class StockStatusApplier(
         Guid dispositionId,
         string reference,
         ResolvedDispositionLine line,
+        string sourceModule,
+        string sourceType,
+        Guid sourceId,
         string status,
         decimal quantity,
         decimal unitCost,
@@ -542,9 +580,9 @@ public sealed class StockStatusApplier(
         UnitCost = unitCost,
         Value = value,
         Currency = currency,
-        SourceModule = "Quality",
-        SourceType = "inspection",
-        SourceId = dispositionId,
+        SourceModule = sourceModule,
+        SourceType = sourceType,
+        SourceId = sourceId,
         DocumentNumber = reference,
         ActorUserId = actorUserId,
         EventId = eventId,

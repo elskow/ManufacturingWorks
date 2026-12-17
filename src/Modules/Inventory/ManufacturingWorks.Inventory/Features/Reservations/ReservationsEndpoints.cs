@@ -22,6 +22,7 @@ internal static class ReservationsEndpoints
         StockReservations reservations,
         IItemCatalog items,
         ITrackingDirectory tracking,
+        ILegalEntityDirectory legalEntities,
         IConfiguration configuration,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -42,6 +43,14 @@ internal static class ReservationsEndpoints
         {
             return Results.Ok(await reservations.ViewAsync(existing.Id, cancellationToken));
         }
+
+        Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        Format.EnsureIdentifier(body.ItemId, "itemId");
+        Format.EnsureIdentifier(body.WarehouseId, "warehouseId");
+        Format.EnsureIdentifier(body.StorageLocationId, "storageLocationId");
+
+        var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
+        InventoryFormat.EnsureActive(entity);
 
         var snapshot = await items.Get(body.ItemId, cancellationToken);
         var resolved = await InventoryTracking.ResolveAsync(
@@ -244,7 +253,6 @@ internal static class ReservationsEndpoints
         var idempotencyKey = http.Request.IdempotencyKey();
         var tenantId = session.RequiredTenantId;
         var reservation = await reservations.LoadAsync(tenantId, reservationId, cancellationToken);
-        var version = http.Request.RequireVersion(reservation.Version);
 
         var posted = await InventoryPostingKeys.FindAsync(
             database,
@@ -255,11 +263,27 @@ internal static class ReservationsEndpoints
 
         if (posted is not null)
         {
-            http.SetVersionHeader(version);
+            if (posted.PostingId != reservationId)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_IDEMPOTENCY_KEY_REUSED,
+                    "The idempotency key is already bound to another reservation release.",
+                    new Dictionary<string, string> { ["idempotencyKey"] = idempotencyKey });
+            }
+
+            http.SetVersionHeader(reservation.Version);
             return Results.Ok(await reservations.ViewAsync(reservationId, cancellationToken));
         }
 
+        http.Request.RequireVersion(reservation.Version);
         var remaining = StockReservations.OpenQuantity(reservation);
+
+        if (remaining <= 0)
+        {
+            http.SetVersionHeader(reservation.Version);
+            return Results.Ok(await reservations.ViewAsync(reservationId, cancellationToken));
+        }
+
         var requested = body.Quantity is null
             ? remaining
             : InventoryFormat.ParseQuantity(body.Quantity, "quantity").Value;

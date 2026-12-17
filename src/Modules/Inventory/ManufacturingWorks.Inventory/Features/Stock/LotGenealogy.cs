@@ -162,11 +162,13 @@ internal static class LotGenealogyEndpoint
 
     private static Guid? DeliveryId(LotGenealogy? link)
     {
-        if (link is null)
+        if (link is null
+            || !string.Equals(link.SourceModule, "Sales", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(link.SourceType, "delivery", StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        return link.SourceModule is "Sales" or "Quality" ? link.SourceId : null;
+        return link.SourceId;
     }
 }

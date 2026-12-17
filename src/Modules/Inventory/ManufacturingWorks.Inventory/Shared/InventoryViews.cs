@@ -84,7 +84,10 @@ internal sealed record CycleCountLinePayload(
     string? StockStatus,
     QuantityPayload? CountedQuantity,
     Guid? LotId,
-    Guid? SerialId);
+    Guid? SerialId,
+    string? LotCode = null,
+    DateTimeOffset? LotExpiresAt = null,
+    string? SerialCode = null);
 
 internal sealed record StockBalanceView(
     Guid LegalEntityId,

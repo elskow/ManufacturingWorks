@@ -159,3 +159,26 @@ public sealed record CycleCountLine(
     string Uom,
     Guid? AdjustmentId);
 
+public sealed record LotGenealogyNode(
+    Guid LotId,
+    Guid ItemId,
+    Guid LegalEntityId,
+    QuantityValue Quantity,
+    Guid? ProductionOrderId,
+    Guid? DeliveryId,
+    DateTimeOffset OccurredAt);
+
+public sealed record LotGenealogyEdge(
+    Guid FromLotId,
+    Guid ToLotId,
+    QuantityValue Quantity,
+    Guid? ProductionOrderId,
+    Guid? DeliveryId,
+    DateTimeOffset OccurredAt);
+
+public sealed record LotGenealogyGraph(
+    DateTimeOffset AsOf,
+    IReadOnlyList<LotGenealogyNode> Nodes,
+    IReadOnlyList<LotGenealogyEdge> Edges,
+    int BoundaryRows);
+

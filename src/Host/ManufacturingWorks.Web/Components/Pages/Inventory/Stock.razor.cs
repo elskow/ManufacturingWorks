@@ -28,6 +28,8 @@ public partial class Stock : IDisposable
 
     [SupplyParameterFromQuery(Name = "quantity")] public string? QuantityPreselect { get; set; }
 
+    [SupplyParameterFromQuery(Name = "reversalOf")] public Guid? ReversalOfPreselect { get; set; }
+
     [Inject] private ApiClient Api { get; set; } = default!;
 
     [Inject] private SessionStore Session { get; set; } = default!;
@@ -93,6 +95,8 @@ public partial class Stock : IDisposable
     private List<StorageLocation> _locations = [];
     private List<StorageLocation> _toLocations = [];
     private readonly Dictionary<Guid, string> _entityLocationCodes = [];
+    private readonly Dictionary<Guid, string> _lotCodes = [];
+    private readonly Dictionary<Guid, string> _serialCodes = [];
 
     private Guid? _entityId;
     private Guid? _warehouseId;
@@ -127,6 +131,8 @@ public partial class Stock : IDisposable
     private List<Reservation> _reservations = [];
     private List<StockTransfer> _transfers = [];
     private List<CycleCount> _cycleCounts = [];
+    private List<StockAdjustment> _adjustments = [];
+    private bool _transfersOverdueOnly;
 
     private CreatePanel? _adjustPanel;
     private Guid? _adjustItemId;
@@ -140,6 +146,8 @@ public partial class Stock : IDisposable
     private List<SerialView> _adjustSerials = [];
     private string? _adjustKey;
     private bool _adjustReview;
+    private Guid? _adjustReversalOf;
+    private string _adjustApprovalInstance = "";
 
     private CreatePanel? _countPanel;
     private List<CountLineDraft> _countLines = [new()];
@@ -170,6 +178,19 @@ public partial class Stock : IDisposable
     private ApiProblem? _demandProblem;
     private CancellationTokenSource? _demandSearchCts;
     private string? _reservationKey;
+
+    private CreatePanel? _genealogyPanel;
+    private string _genealogyCode = "";
+    private string _genealogySearchError = "";
+    private List<LotView> _genealogyLots = [];
+    private Guid? _genealogyLotId;
+    private string _genealogyDirection = "backward";
+    private LotGenealogyGraph? _genealogyGraph;
+    private ApiProblem? _genealogyProblem;
+    private bool _genealogySearching;
+    private bool _genealogyLoading;
+    private bool _genealogySearched;
+    private readonly Dictionary<Guid, string> _genealogyLotCodes = [];
 
     private bool CanAdjust => Session.HasPermission("inventory.adjust.manage");
 
@@ -343,6 +364,16 @@ public partial class Stock : IDisposable
                 .OrderByDescending(reservation => reservation.CreatedAt)
                 .ToList();
 
+    private IReadOnlyList<StockAdjustment> DisplayedAdjustments =>
+        !ScopeReady
+            ? []
+            : _adjustments
+                .Where(adjustment => adjustment.WarehouseId == _warehouseId
+                    && adjustment.StorageLocationId == _locationId
+                    && (_itemFilterId is null || adjustment.ItemId == _itemFilterId))
+                .OrderByDescending(adjustment => adjustment.PostedAt)
+                .ToList();
+
     private IReadOnlyList<CycleCount> DisplayedCycleCounts =>
         !ScopeReady
             ? []
@@ -401,7 +432,7 @@ public partial class Stock : IDisposable
     }
 
     private string PreselectSignature =>
-        $"{EntityPreselect}|{WarehousePreselect}|{LocationPreselect}|{ItemPreselect}|{LotPreselect}|{SerialPreselect}|{StatusPreselect}|{QuantityPreselect}";
+        $"{EntityPreselect}|{WarehousePreselect}|{LocationPreselect}|{ItemPreselect}|{LotPreselect}|{SerialPreselect}|{StatusPreselect}|{QuantityPreselect}|{ReversalOfPreselect}";
 
     protected override async Task OnInitializedAsync()
     {
@@ -669,6 +700,7 @@ public partial class Stock : IDisposable
         await LoadReservationsAsync();
         await LoadTransfersAsync();
         await LoadCycleCountsAsync();
+        await LoadAdjustmentsAsync();
     }
 
     private async Task LoadAvailabilityAsync()
@@ -869,11 +901,21 @@ public partial class Stock : IDisposable
         await LedgerFilterChangedAsync();
     }
 
-    private static string LedgerSourceNumber(StockLedgerEntry entry) =>
-        !string.IsNullOrWhiteSpace(entry.Source.DocumentNumber)
-        && !Guid.TryParse(entry.Source.DocumentNumber, out _)
-            ? entry.Source.DocumentNumber
-            : "Unnumbered";
+    private static string LedgerSourceNumber(StockLedgerEntry entry)
+    {
+        if (!string.IsNullOrWhiteSpace(entry.Source.DocumentNumber)
+            && !Guid.TryParse(entry.Source.DocumentNumber, out _))
+        {
+            return entry.Source.DocumentNumber;
+        }
+
+        return entry.Source.DocumentType switch
+        {
+            "inspection" => "Inspection record",
+            "nonconformance" => "Nonconformance record",
+            _ => "Unnumbered",
+        };
+    }
 
     private static string LedgerActorLabel(StockLedgerEntry entry) =>
         string.IsNullOrWhiteSpace(entry.ActorEmail) ? "Unknown user" : entry.ActorEmail;
@@ -899,7 +941,7 @@ public partial class Stock : IDisposable
 
             if (string.Equals(type, "delivery", StringComparison.OrdinalIgnoreCase))
             {
-                return $"/sales/deliveries?entity={entry.LegalEntityId}";
+                return $"/sales/deliveries?entity={entry.LegalEntityId}&delivery={id}";
             }
 
             if (string.Equals(type, "sales_return", StringComparison.OrdinalIgnoreCase))
@@ -918,7 +960,7 @@ public partial class Stock : IDisposable
         {
             if (string.Equals(type, "goods_receipt", StringComparison.OrdinalIgnoreCase))
             {
-                return $"/procurement/receipts?entity={entry.LegalEntityId}";
+                return $"/procurement/receipts?entity={entry.LegalEntityId}&receipt={id}";
             }
 
             if (string.Equals(type, "purchase_return", StringComparison.OrdinalIgnoreCase))
@@ -938,15 +980,50 @@ public partial class Stock : IDisposable
             {
                 return $"/stock/transfers?entity={entry.LegalEntityId}";
             }
+
+            if (string.Equals(type, "stock_disposition", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"/stock/moves?entity={entry.LegalEntityId}";
+            }
         }
 
-        if (string.Equals(module, "Quality", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(type, "inspection", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(module, "Quality", StringComparison.OrdinalIgnoreCase))
         {
-            return $"/quality/inspections?entity={entry.LegalEntityId}";
+            if (string.Equals(type, "inspection", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"/quality/inspections?entity={entry.LegalEntityId}&inspection={id}";
+            }
+
+            if (string.Equals(type, "nonconformance", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"/quality/nonconformances?entity={entry.LegalEntityId}&nonconformance={id}";
+            }
         }
 
         return "";
+    }
+
+    private string? LedgerReverseHref(StockLedgerEntry entry)
+    {
+        if (entry.ReversalOf is not null || !CanAdjust || entry.StockStatus is not ("available" or "quality_hold" or "blocked" or "scrap"))
+        {
+            return null;
+        }
+
+        var quantity = (-entry.Quantity.Amount).ToString("0.000000", CultureInfo.InvariantCulture);
+        var query = $"entity={entry.LegalEntityId}&warehouse={entry.WarehouseId}&location={entry.StorageLocationId}&item={entry.ItemId}&status={entry.StockStatus}&quantity={Uri.EscapeDataString(quantity)}&reversalOf={entry.Id}";
+
+        if (entry.LotId is { } lotId)
+        {
+            query += $"&lot={lotId}";
+        }
+
+        if (entry.SerialId is { } serialId)
+        {
+            query += $"&serial={serialId}";
+        }
+
+        return $"/stock/adjustments?{query}";
     }
 
     private void SortAvailabilityBy(string field)
@@ -1085,7 +1162,14 @@ public partial class Stock : IDisposable
             return;
         }
 
-        var result = await Api.GetAllAsync<StockTransfer>($"stock-transfers?legalEntityId={entityId}");
+        var path = $"stock-transfers?legalEntityId={entityId}";
+
+        if (_transfersOverdueOnly)
+        {
+            path += "&overdue=true";
+        }
+
+        var result = await Api.GetAllAsync<StockTransfer>(path);
 
         if (!result.Ok || result.Value is null)
         {
@@ -1114,6 +1198,69 @@ public partial class Stock : IDisposable
         }
 
         _cycleCounts = result.Value.OrderByDescending(x => x.CountedAt).ToList();
+    }
+
+    private async Task LoadAdjustmentsAsync()
+    {
+        _adjustments = [];
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        var result = await Api.GetAllAsync<StockAdjustment>($"stock-adjustments?legalEntityId={entityId}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return;
+        }
+
+        _adjustments = result.Value.OrderByDescending(x => x.PostedAt).ToList();
+        await LoadAdjustmentTrackingCodesAsync(_adjustments);
+    }
+
+    private async Task LoadAdjustmentTrackingCodesAsync(IReadOnlyList<StockAdjustment> adjustments)
+    {
+        var itemIds = adjustments
+            .Where(adjustment => adjustment.LotId is not null || adjustment.SerialId is not null)
+            .Select(adjustment => adjustment.ItemId)
+            .Distinct()
+            .ToArray();
+
+        foreach (var itemId in itemIds)
+        {
+            foreach (var lot in await Api.GetLotsAsync(itemId))
+            {
+                _lotCodes[lot.Id] = lot.Code;
+            }
+
+            foreach (var serial in await Api.GetSerialsAsync(itemId))
+            {
+                _serialCodes[serial.Id] = serial.Code;
+            }
+        }
+    }
+
+    private async Task TransfersOverdueChangedAsync()
+    {
+        if (_scopeBusy)
+        {
+            return;
+        }
+
+        _scopeBusy = true;
+        _actionProblem = null;
+
+        try
+        {
+            await LoadTransfersAsync();
+        }
+        finally
+        {
+            _scopeBusy = false;
+        }
     }
 
     private async Task LoadDemandOptionsAsync()
@@ -1418,6 +1565,8 @@ public partial class Stock : IDisposable
         _adjustStatus = status;
         _adjustReview = false;
         _adjustKey = null;
+        _adjustApprovalInstance = "";
+        _adjustReversalOf = ReversalOfPreselect;
         await AdjustmentItemChangedAsync();
 
         if (!string.IsNullOrWhiteSpace(QuantityPreselect))
@@ -1591,6 +1740,13 @@ public partial class Stock : IDisposable
             return;
         }
 
+        if (!string.IsNullOrWhiteSpace(_adjustApprovalInstance)
+            && !Guid.TryParse(_adjustApprovalInstance.Trim(), out _))
+        {
+            await ShowFieldErrorAsync("adjust-approval", "Enter the approval instance identifier as a GUID, or leave it blank.");
+            return;
+        }
+
         if (AdjustCurrentQuantity + delta < 0m)
         {
             await ShowFieldErrorAsync("adjust-quantity", "The resulting on-hand quantity cannot be negative.");
@@ -1637,6 +1793,8 @@ public partial class Stock : IDisposable
             reasonCode = AdjustReasonResolved,
             lotId = _adjustLotId,
             serialId = _adjustSerialId,
+            approvalInstanceId = Guid.TryParse((_adjustApprovalInstance ?? "").Trim(), out var approvalInstanceId) ? approvalInstanceId : (Guid?)null,
+            reversalOf = _adjustReversalOf,
         }, idempotencyKey: _adjustKey);
 
         _busy = false;
@@ -1663,6 +1821,8 @@ public partial class Stock : IDisposable
         _adjustSerialId = null;
         _adjustKey = null;
         _adjustReview = false;
+        _adjustReversalOf = null;
+        _adjustApprovalInstance = "";
     }
 
     private async Task PrepareCountReviewAsync()
@@ -2018,6 +2178,175 @@ public partial class Stock : IDisposable
         _demandSearch = "";
     }
 
+    private async Task SearchGenealogyLotsAsync()
+    {
+        _genealogyProblem = null;
+        _genealogySearchError = "";
+        _genealogyGraph = null;
+
+        var code = _genealogyCode.Trim();
+
+        if (code.Length == 0)
+        {
+            _genealogySearchError = "Enter part of a lot code to find lots.";
+            _genealogySearched = false;
+            ClearGenealogyLots();
+            return;
+        }
+
+        if (_genealogySearching)
+        {
+            return;
+        }
+
+        _genealogySearching = true;
+        _genealogySearched = false;
+        var result = await Api.GetAllAsync<LotView>($"lots?code={Uri.EscapeDataString(code)}");
+        _genealogySearching = false;
+        _genealogySearched = true;
+
+        if (!result.Ok || result.Value is null)
+        {
+            ClearGenealogyLots();
+            _genealogyProblem = result.Problem;
+            return;
+        }
+
+        _genealogyLots = result.Value
+            .OrderBy(lot => lot.Code, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        _genealogyLotCodes.Clear();
+
+        foreach (var lot in _genealogyLots)
+        {
+            _genealogyLotCodes[lot.Id] = lot.Code;
+        }
+
+        _genealogyLotId = _genealogyLotId is { } selected && _genealogyLots.Any(lot => lot.Id == selected)
+            ? selected
+            : _genealogyLots.Count == 1
+                ? _genealogyLots[0].Id
+                : null;
+    }
+
+    private async Task OpenGenealogyForRowAsync(StockAvailabilityRow row)
+    {
+        if (row.LotId is not { } lotId || _genealogyLoading)
+        {
+            return;
+        }
+
+        _genealogyProblem = null;
+        _genealogySearchError = "";
+        _genealogyGraph = null;
+        _genealogySearched = true;
+        _genealogyCode = row.LotCode ?? "";
+        _genealogyLots = await Api.GetLotsAsync(row.ItemId);
+        _genealogyLotCodes.Clear();
+
+        foreach (var lot in _genealogyLots)
+        {
+            _genealogyLotCodes[lot.Id] = lot.Code;
+        }
+
+        _genealogyLotId = _genealogyLots.Any(lot => lot.Id == lotId) ? lotId : null;
+
+        if (_genealogyLotId is null)
+        {
+            _genealogySearchError = "The lot is no longer listed for this item.";
+        }
+
+        _pendingPanelId = "lot-genealogy";
+        StateHasChanged();
+    }
+
+    private async Task TraceGenealogyAsync()
+    {
+        _genealogyProblem = null;
+        _genealogySearchError = "";
+
+        if (_genealogyLotId is not { } lotId)
+        {
+            _genealogySearchError = _genealogyLots.Count == 0
+                ? "Find a lot first."
+                : "Choose a lot to trace.";
+            _genealogyGraph = null;
+            return;
+        }
+
+        if (_genealogyLoading)
+        {
+            return;
+        }
+
+        _genealogyLoading = true;
+        var result = await Api.GetAsync<LotGenealogyGraph>(
+            $"lot-genealogy?lotId={lotId}&direction={_genealogyDirection}");
+        _genealogyLoading = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _genealogyProblem = result.Problem;
+            _genealogyGraph = null;
+            return;
+        }
+
+        _genealogyGraph = result.Value;
+
+        foreach (var lot in _genealogyLots)
+        {
+            _genealogyLotCodes[lot.Id] = lot.Code;
+        }
+
+        var itemIds = result.Value.Nodes
+            .Select(node => node.ItemId)
+            .Where(itemId => itemId != Guid.Empty)
+            .Distinct();
+
+        foreach (var itemId in itemIds)
+        {
+            if (result.Value.Nodes
+                .Where(node => node.ItemId == itemId)
+                .All(node => _genealogyLotCodes.ContainsKey(node.LotId)))
+            {
+                continue;
+            }
+
+            foreach (var lot in await Api.GetLotsAsync(itemId))
+            {
+                _genealogyLotCodes[lot.Id] = lot.Code;
+            }
+        }
+    }
+
+    private void ClearGenealogyLots()
+    {
+        _genealogyLots = [];
+        _genealogyLotId = null;
+    }
+
+    private string GenealogyLotLabel(Guid lotId) =>
+        _genealogyLotCodes.TryGetValue(lotId, out var code) ? code : "Lot not resolved";
+
+    private string GenealogyLotOptionLabel(LotView lot)
+    {
+        var item = _items.FirstOrDefault(candidate => candidate.Id == lot.ItemId);
+        var itemLabel = item is null ? "Unknown item" : $"{item.Code} · {item.Name}";
+        var expiry = lot.ExpiresAt is { } expiresAt ? $" · expires {expiresAt:yyyy-MM-dd}" : "";
+        return $"{lot.Code} · {itemLabel}{expiry}";
+    }
+
+    private string? GenealogyProductionHref(Guid? productionOrderId) =>
+        productionOrderId is { } orderId && _entityId is { } entityId
+            ? $"/manufacturing/orders?entity={entityId}&order={orderId}"
+            : null;
+
+    private string? GenealogyDeliveryHref(Guid? deliveryId) =>
+        deliveryId is { } delivery && _entityId is { } entityId
+            ? $"/sales/deliveries?entity={entityId}&delivery={delivery}"
+            : null;
+
     private async Task ReleaseReservationAsync(Reservation reservation)
     {
         _actionProblem = null;
@@ -2056,6 +2385,8 @@ public partial class Stock : IDisposable
         _adjustReasonOther = "";
         _adjustReview = false;
         _adjustKey = null;
+        _adjustReversalOf = null;
+        _adjustApprovalInstance = "";
         _countLines = [new()];
         _countReview = false;
         _countKey = null;
@@ -2078,6 +2409,14 @@ public partial class Stock : IDisposable
         _demandOptions = [];
         _demandSearch = "";
         _toLocationId = null;
+        _genealogyCode = "";
+        _genealogySearchError = "";
+        _genealogyLots = [];
+        _genealogyLotId = null;
+        _genealogyGraph = null;
+        _genealogyProblem = null;
+        _genealogySearched = false;
+        _genealogyLotCodes.Clear();
     }
 
     private decimal StockKeyQuantity(Guid? itemId, string status, Guid? lotId, Guid? serialId)
@@ -2133,6 +2472,12 @@ public partial class Stock : IDisposable
 
     private string SerialCode(Guid? serialId, string? code) =>
         !string.IsNullOrWhiteSpace(code) ? code : serialId is null ? "—" : "—";
+
+    private string LotCodeById(Guid? lotId) =>
+        lotId is { } id && _lotCodes.TryGetValue(id, out var code) ? code : "—";
+
+    private string SerialCodeById(Guid? serialId) =>
+        serialId is { } id && _serialCodes.TryGetValue(id, out var code) ? code : "—";
 
     private string DemandTypeLabel(string documentType) => documentType switch
     {
@@ -2192,9 +2537,6 @@ public partial class Stock : IDisposable
 
     private static string TimestampZone(DateTimeOffset? value, string timeZone) =>
         Display.TimestampInZoneWithOffset(value, timeZone);
-
-    private static string ShortId(Guid? id) =>
-        id is null ? "None" : id.Value.ToString()[..8];
 
     private static string NewKey(string kind) =>
         $"web:{kind}:{Guid.NewGuid():N}:1";

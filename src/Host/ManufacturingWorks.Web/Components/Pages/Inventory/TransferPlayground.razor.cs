@@ -6,6 +6,8 @@ namespace ManufacturingWorks.Web.Components.Pages.Inventory;
 
 public partial class TransferPlayground : IDisposable
 {
+    [SupplyParameterFromQuery(Name = "entity")] public Guid? EntityPreselect { get; set; }
+
     [Inject] private ApiClient Api { get; set; } = default!;
 
     [Inject] private SessionStore Session { get; set; } = default!;
@@ -140,7 +142,9 @@ public partial class TransferPlayground : IDisposable
 
         await LoadReferenceAsync();
 
-        _entityId = Scope.Resolve(_entities);
+        _entityId = EntityPreselect is { } preselect && _entities.Any(entity => entity.Id == preselect)
+            ? preselect
+            : Scope.Resolve(_entities);
         Scope.Remember(_entityId);
         await LoadEntityAsync();
         _loading = false;

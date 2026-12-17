@@ -718,7 +718,8 @@ public sealed class StockReservations(
                 reservation,
                 remaining,
                 $"expiry:{reservation.Id:N}:{reservation.Version}",
-                cancellationToken);
+                cancellationToken,
+                "expired");
             released++;
         }
 
@@ -803,7 +804,8 @@ public sealed class StockReservations(
         ReservationEntity reservation,
         decimal quantity,
         string idempotencyKey,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string releaseReason = "requested")
     {
         var session = httpContextAccessor.HttpContext is null ? null : InventoryRequestContext.Session(httpContextAccessor);
         var actorUserId = session?.UserId ?? Guid.Empty;
@@ -859,6 +861,12 @@ public sealed class StockReservations(
         }
 
         var remainingNow = current.Quantity - current.ReleasedQuantity - current.ConsumedQuantity;
+
+        if (remainingNow <= 0)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return;
+        }
 
         if (quantity > remainingNow)
         {
@@ -919,7 +927,7 @@ public sealed class StockReservations(
                     reservationId = current.Id,
                     current.ItemId,
                     quantity,
-                    releaseReason = "requested",
+                    releaseReason,
                     occurredAt = now,
                 },
                 now,

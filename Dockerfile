@@ -1,7 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 WORKDIR /src
 
-COPY Directory.Build.props ManufacturingWorks.sln ./
+COPY Directory.Build.props Directory.Packages.props global.json ManufacturingWorks.slnx ./
 COPY src/Contracts/ManufacturingWorks.Contracts/ManufacturingWorks.Contracts.csproj src/Contracts/ManufacturingWorks.Contracts/
 COPY src/BuildingBlocks/ManufacturingWorks.SharedKernel/ManufacturingWorks.SharedKernel.csproj src/BuildingBlocks/ManufacturingWorks.SharedKernel/
 COPY src/Modules/Platform/ManufacturingWorks.Platform/ManufacturingWorks.Platform.csproj src/Modules/Platform/ManufacturingWorks.Platform/

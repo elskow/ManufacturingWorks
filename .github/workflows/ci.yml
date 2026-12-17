@@ -4,8 +4,12 @@ on:
   push:
   pull_request:
 
+env:
+  ConnectionStrings__Platform: Host=localhost;Port=5432;Database=manufacturingworks;Username=mw;Password=ci
+  Auth__SigningKey: ci-signing-key-that-is-long-enough-for-hmac-sha256
+
 jobs:
-  build:
+  contract:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -13,7 +17,80 @@ jobs:
         with:
           node-version: "22"
       - run: npx --yes @redocly/cli@2.88.0 lint api/openapi.yaml
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "9.0.x"
-      - run: dotnet build ManufacturingWorks.sln --configuration Release
+      - run: dotnet build ManufacturingWorks.slnx --configuration Release
+      - run: dotnet tool install --global Slopwatch.Cmd --version 0.4.2
+      - run: slopwatch analyze -d . --fail-on warning
+
+  migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: manufacturingworks
+          POSTGRES_USER: mw
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mw -d manufacturingworks"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+      - run: dotnet tool install --global dotnet-ef --version 9.0.4
+      - run: dotnet build ManufacturingWorks.slnx --configuration Release
+      - name: Migrations match the model
+        run: |
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          for entry in \
+            Platform:PlatformDbContext \
+            MasterData:MasterDataDbContext \
+            Inventory:InventoryDbContext \
+            Procurement:ProcurementDbContext \
+            Manufacturing:ManufacturingDbContext \
+            Accounting:AccountingDbContext \
+            Sales:SalesDbContext \
+            Quality:QualityDbContext
+          do
+            IFS=: read -r module context <<< "$entry"
+            dotnet ef migrations has-pending-model-changes \
+              --no-build \
+              --configuration Release \
+              --project "src/Modules/$module/ManufacturingWorks.$module/ManufacturingWorks.$module.csproj" \
+              --startup-project src/Host/ManufacturingWorks.Api \
+              --context "$context"
+          done
+      - name: Migrations apply
+        run: |
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          for entry in \
+            Platform:PlatformDbContext \
+            MasterData:MasterDataDbContext \
+            Inventory:InventoryDbContext \
+            Procurement:ProcurementDbContext \
+            Manufacturing:ManufacturingDbContext \
+            Accounting:AccountingDbContext \
+            Sales:SalesDbContext \
+            Quality:QualityDbContext
+          do
+            IFS=: read -r module context <<< "$entry"
+            dotnet ef database update \
+              --no-build \
+              --configuration Release \
+              --project "src/Modules/$module/ManufacturingWorks.$module/ManufacturingWorks.$module.csproj" \
+              --startup-project src/Host/ManufacturingWorks.Api \
+              --context "$context"
+          done

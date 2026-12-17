@@ -1,0 +1,44 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/ManufacturingWorks.SharedKernel/ManufacturingWorks.SharedKernel.csproj" />
+  </Folder>
+  <Folder Name="/src/Contracts/">
+    <Project Path="src/Contracts/ManufacturingWorks.Contracts/ManufacturingWorks.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/src/Host/">
+    <Project Path="src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj" />
+    <Project Path="src/Host/ManufacturingWorks.Web/ManufacturingWorks.Web.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Accounting/">
+    <Project Path="src/Modules/Accounting/ManufacturingWorks.Accounting/ManufacturingWorks.Accounting.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Inventory/">
+    <Project Path="src/Modules/Inventory/ManufacturingWorks.Inventory/ManufacturingWorks.Inventory.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Manufacturing/">
+    <Project Path="src/Modules/Manufacturing/ManufacturingWorks.Manufacturing/ManufacturingWorks.Manufacturing.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/MasterData/">
+    <Project Path="src/Modules/MasterData/ManufacturingWorks.MasterData/ManufacturingWorks.MasterData.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Platform/">
+    <Project Path="src/Modules/Platform/ManufacturingWorks.Platform/ManufacturingWorks.Platform.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Procurement/">
+    <Project Path="src/Modules/Procurement/ManufacturingWorks.Procurement/ManufacturingWorks.Procurement.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Quality/">
+    <Project Path="src/Modules/Quality/ManufacturingWorks.Quality/ManufacturingWorks.Quality.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Reporting/">
+    <Project Path="src/Modules/Reporting/ManufacturingWorks.Reporting/ManufacturingWorks.Reporting.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Sales/">
+    <Project Path="src/Modules/Sales/ManufacturingWorks.Sales/ManufacturingWorks.Sales.csproj" />
+  </Folder>
+</Solution>

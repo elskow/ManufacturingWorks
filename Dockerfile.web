@@ -1,7 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 WORKDIR /src
 
-COPY Directory.Build.props ManufacturingWorks.sln ./
+COPY Directory.Build.props Directory.Packages.props global.json ManufacturingWorks.slnx ./
 COPY src/Host/ManufacturingWorks.Web/ManufacturingWorks.Web.csproj src/Host/ManufacturingWorks.Web/
 
 RUN dotnet restore src/Host/ManufacturingWorks.Web/ManufacturingWorks.Web.csproj

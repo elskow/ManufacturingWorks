@@ -1,0 +1,417 @@
+@page "/units"
+@page "/units/{Section}"
+@inject ApiClient Api
+@inject SessionStore Session
+
+<PageTitle>@(IsConversions ? "Units · Conversions" : "Units") · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="@(IsConversions ? "Units · Conversions" : "Units")"
+               Subtitle="@(IsConversions ? "Conversions are stored against one item and its base unit." : "Units of measure are tenant-wide. Create a unit, then define item-specific conversions.")">
+    <Tabs><ProcessFlow AppKey="masterdata" /></Tabs>
+</AppPageHeader>
+
+@if (_loading)
+{
+    <LoadingState Label="Loading units…" />
+}
+else
+{
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    @if (!IsConversions)
+    {
+        var visibleUoms = FilteredUoms.ToArray();
+
+        <div class="grid grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)] items-start gap-4 max-[900px]:grid-cols-[minmax(0,1fr)]">
+            
+            <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+                <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+                    <div class="flex items-center gap-2">
+                        <h2>Units of measure</h2>
+                        <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">
+                            @(HasUomFilters ? $"{visibleUoms.Length} of {_uoms.Count}" : $"{_uoms.Count}")
+                        </span>
+                    </div>
+
+                    <a class="inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover no-underline transition-colors hover:bg-surface-2 hover:no-underline pointer-coarse:min-h-11"
+                       href="/units/conversions">
+                        <Blazicon Svg="@(Lucide.ArrowLeftRight.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                        <span>Conversions</span>
+                    </a>
+                </div>
+
+                @if (_uoms.Count > 0)
+                {
+                    <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-2.5" style="flex: 1 1 auto;">
+                            <div class="relative min-w-0" style="flex: 1 1 14rem; max-width: 20rem;">
+                                <span class="pointer-events-none absolute inline-flex items-center text-muted"
+                                      style="top: 0; bottom: 0; left: 0.625rem;">
+                                    <Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                </span>
+                                <input id="uom-filter-search"
+                                       aria-label="Search units by code or name"
+                                       @bind="_uomSearch"
+                                       @bind:event="oninput"
+                                       placeholder="Search code or name…"
+                                       style="padding-left: 2rem; padding-right: 2rem;" />
+                                @if (!string.IsNullOrEmpty(_uomSearch))
+                                {
+                                    <button type="button"
+                                            class="absolute inline-flex cursor-pointer items-center border-0 bg-transparent px-1.5 text-muted hover:text-ink"
+                                            style="top: 0; bottom: 0; right: 0.25rem;"
+                                            aria-label="Clear search"
+                                            @onclick='() => _uomSearch = ""'>
+                                        <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                    </button>
+                                }
+                            </div>
+
+                            <div class="inline-flex items-center rounded-control border border-line bg-page p-0.5"
+                                 role="group"
+                                 aria-label="Filter units by status">
+                                @foreach (var state in new[] { ("all", "All"), ("active", "Active"), ("inactive", "Inactive") })
+                                {
+                                    var isSelected = _uomStatusFilter == state.Item1;
+                                    <button type="button"
+                                            class="min-h-7 cursor-pointer rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(isSelected ? "bg-surface text-ink shadow-xs" : "bg-transparent text-muted hover:text-ink")"
+                                            aria-pressed="@(isSelected ? "true" : "false")"
+                                            @onclick="() => _uomStatusFilter = state.Item1">
+                                        @state.Item2
+                                    </button>
+                                }
+                            </div>
+                        </div>
+
+                        @if (HasUomFilters)
+                        {
+                            <button type="button"
+                                    class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                                    @onclick="ResetUomFilters">
+                                <Blazicon Svg="@(Lucide.X.WithSize("12px"))" aria-hidden="true" focusable="false" />
+                                <span>Reset</span>
+                            </button>
+                        }
+                    </div>
+                }
+
+                @if (_uoms.Count == 0)
+                {
+                    <div class="grid justify-items-center gap-2 rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
+                        <p class="m-0 text-sm font-semibold text-ink">No units of measure yet</p>
+                        <p class="m-0 max-w-[38ch] text-xs text-muted">Create your first unit on the right before adding items or conversions.</p>
+                    </div>
+                }
+                else if (visibleUoms.Length == 0)
+                {
+                    <div class="grid justify-items-center gap-2 rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
+                        <p class="m-0 text-sm font-semibold text-ink">No units match your filters</p>
+                        <button type="button"
+                                class="mt-1 inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover transition-colors hover:bg-surface-2"
+                                @onclick="ResetUomFilters">
+                            Reset filters
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_th:first-child]:min-w-28 [&_td:first-child]:min-w-28 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                            <caption class="sr-only">Units of measure</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Code</th>
+                                    <th scope="col">Name</th>
+                                    <th scope="col">Items</th>
+                                    <th scope="col" class="text-right">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var uom in visibleUoms)
+                                {
+                                    var itemCount = ItemCountForUom(uom.Code);
+                                    <tr @key="uom.Id">
+                                        <td>
+                                            <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 font-mono text-[0.75rem] font-semibold text-ink">
+                                                @uom.Code
+                                            </span>
+                                        </td>
+                                        <td class="font-semibold text-ink">@uom.Name</td>
+                                        <td class="text-muted">
+                                            @if (itemCount > 0)
+                                            {
+                                                <span>@itemCount @(itemCount == 1 ? "item" : "items")</span>
+                                            }
+                                            else
+                                            {
+                                                <span>—</span>
+                                            }
+                                        </td>
+                                        <td class="text-right">
+                                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(uom.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">
+                                                @(uom.IsActive ? "Active" : "Inactive")
+                                            </span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+
+            
+            <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+                <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+                    <div class="m-0 mb-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+                        <h2>Create a unit</h2>
+                        <p class="m-0 mt-0.5 text-[0.75rem] text-muted">Define a standard unit code used across items.</p>
+                    </div>
+
+                    <form class="grid gap-3" @onsubmit="CreateUomAsync" @onsubmit:preventDefault>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="uom-code">Code</label>
+                            <input id="uom-code"
+                                   @bind="_newUomCode"
+                                   maxlength="16"
+                                   pattern="[A-Za-z0-9._-]+"
+                                   placeholder="e.g. KG, PCS, BOX"
+                                   required />
+                            <p class="m-0 mt-1 text-[0.6875rem] text-muted">Up to 16 characters; letters, numbers, dots, or hyphens.</p>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="uom-name">Name</label>
+                            <input id="uom-name"
+                                   @bind="_newUomName"
+                                   maxlength="80"
+                                   placeholder="e.g. Kilogram"
+                                   required />
+                        </div>
+                        <div class="pt-1">
+                            <button class="inline-flex w-full min-h-control cursor-pointer items-center justify-center gap-1.5 rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] text-accent-ink no-underline transition-colors hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11"
+                                    type="submit"
+                                    disabled="@_busy">
+                                <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                <span>@(_busy ? "Creating…" : "Create unit")</span>
+                            </button>
+                        </div>
+                    </form>
+                </section>
+
+                @if (_items.Count > 0)
+                {
+                    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+                        <RankedBars Caption="Items per base unit" Items="ItemsPerBaseUnit" Unit="item" />
+                    </section>
+                }
+            </div>
+        </div>
+    }
+
+    @if (IsConversions)
+    {
+        var visibleConversions = FilteredConversions.ToArray();
+        var activeUoms = _uoms.Where(x => x.IsActive).OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToArray();
+
+        <div class="grid grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)] items-start gap-4 max-[900px]:grid-cols-[minmax(0,1fr)]">
+            
+            <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+                <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+                    <div class="flex items-center gap-2">
+                        <h2>Conversions</h2>
+                        @if (!string.IsNullOrEmpty(_selectedBaseUom))
+                        {
+                            <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">
+                                @visibleConversions.Length
+                            </span>
+                        }
+                    </div>
+
+                    <a class="inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover no-underline transition-colors hover:bg-surface-2 hover:no-underline pointer-coarse:min-h-11"
+                       href="/units">
+                        <Blazicon Svg="@(Lucide.ArrowLeft.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                        <span>Units</span>
+                    </a>
+                </div>
+
+                @if (activeUoms.Length > 0)
+                {
+                    <div class="mb-3.5 grid gap-2.5 rounded-control border border-line bg-page px-3.5 py-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Base unit</span>
+                            @if (!string.IsNullOrEmpty(_selectedBaseUom))
+                            {
+                                <span class="text-xs text-muted">
+                                    @(activeUoms.FirstOrDefault(u => string.Equals(u.Code, _selectedBaseUom, StringComparison.OrdinalIgnoreCase))?.Name)
+                                </span>
+                            }
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Select base unit">
+                            @foreach (var uom in activeUoms)
+                            {
+                                var selected = string.Equals(_selectedBaseUom, uom.Code, StringComparison.OrdinalIgnoreCase);
+                                var count = ItemCountForUom(uom.Code);
+                                <button type="button"
+                                        class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(selected ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
+                                        aria-pressed="@(selected ? "true" : "false")"
+                                        @onclick="() => SelectBaseUomAsync(uom.Code)">
+                                    <span class="font-mono">@uom.Code</span>
+                                    <span class="font-mono text-[0.6875rem] tabular-nums">@count</span>
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (string.IsNullOrEmpty(_selectedBaseUom))
+                {
+                    <div class="grid justify-items-center gap-2 rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
+                        <p class="m-0 text-sm font-semibold text-ink">No active units available</p>
+                        <p class="m-0 max-w-[38ch] text-xs text-muted">Create at least two units of measure before defining conversions.</p>
+                    </div>
+                }
+                else if (visibleConversions.Length == 0)
+                {
+                    <div class="grid justify-items-center gap-2 rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
+                        <p class="m-0 text-sm font-semibold text-ink">
+                            @(_selectedItemId is not null ? "No conversions for this item" : $"No conversions from {_selectedBaseUom}")
+                        </p>
+                        <p class="m-0 max-w-[40ch] text-xs text-muted">
+                            Use the form on the right to define how 1 @_selectedBaseUom converts into an alternate unit for a specific item.
+                        </p>
+                    </div>
+                }
+                else
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                            <caption class="sr-only">Conversions</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Conversion</th>
+                                    <th scope="col">Item</th>
+                                    <th scope="col" class="text-right">Factor</th>
+                                    <th scope="col" class="text-right">Version</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var conversion in visibleConversions)
+                                {
+                                    var itemName = ItemName(conversion.ItemId);
+                                    <tr @key="conversion.Id">
+                                        <td>
+                                            <span class="inline-flex items-center gap-1.5 font-mono text-[0.75rem] font-semibold text-ink">
+                                                <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5">@conversion.FromUom</span>
+                                                <span class="text-muted">→</span>
+                                                <span class="rounded border border-accent bg-accent-soft px-1.5 py-0.5 text-accent">@conversion.ToUom</span>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <div class="font-mono text-[0.75rem] font-semibold text-ink">@ItemCode(conversion.ItemId)</div>
+                                            @if (!string.IsNullOrWhiteSpace(itemName))
+                                            {
+                                                <div class="text-[0.75rem] text-muted">@itemName</div>
+                                            }
+                                        </td>
+                                        <td class="text-right font-mono font-semibold text-ink">@conversion.Factor</td>
+                                        <td class="text-right font-mono text-[0.75rem] text-muted">v@conversion.Version</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+
+            
+            <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+                <div class="m-0 mb-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+                    <h2>Create a conversion</h2>
+                    <p class="m-0 mt-0.5 text-[0.75rem] text-muted">Define an item-specific unit ratio.</p>
+                </div>
+
+                <form class="grid gap-3" @onsubmit="CreateConversionAsync" @onsubmit:preventDefault>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="conversion-base">Base unit</label>
+                        <select id="conversion-base" @bind="_selectedBaseUom" @bind:after="BaseUomChangedAsync">
+                            <option value="">Choose a unit</option>
+                            @foreach (var uom in activeUoms)
+                            {
+                                <option value="@uom.Code">@uom.Code · @uom.Name</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="conversion-item">Item</label>
+                        <select id="conversion-item"
+                                @bind="_selectedItemId"
+                                disabled="@(string.IsNullOrEmpty(_selectedBaseUom) || ItemsForBase.Count == 0)">
+                            <option value="">@(ItemsForBase.Count == 0 && !string.IsNullOrEmpty(_selectedBaseUom) ? $"No items use {_selectedBaseUom}" : "Choose an item")</option>
+                            @foreach (var item in ItemsForBase)
+                            {
+                                <option value="@item.Id">@item.Code · @item.Name</option>
+                            }
+                        </select>
+                        @if (ItemsForBase.Count == 0 && !string.IsNullOrEmpty(_selectedBaseUom))
+                        {
+                            <p class="m-0 mt-1 text-[0.6875rem] text-muted">Only items whose base unit is @_selectedBaseUom appear here.</p>
+                        }
+                    </div>
+
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="conversion-alternate">Alternate unit</label>
+                        <select id="conversion-alternate"
+                                @bind="_newAlternateUom"
+                                disabled="@string.IsNullOrEmpty(_selectedBaseUom)"
+                                required>
+                            <option value="">Choose an alternate unit</option>
+                            @foreach (var uom in activeUoms.Where(x => !string.Equals(x.Code, _selectedBaseUom, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                <option value="@uom.Code">@uom.Code · @uom.Name</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="conversion-factor">Factor</label>
+                        <input id="conversion-factor"
+                               @bind="_newFactor"
+                               @bind:event="oninput"
+                               inputmode="decimal"
+                               placeholder="e.g. 12"
+                               disabled="@string.IsNullOrEmpty(_selectedBaseUom)"
+                               required />
+                        <p class="m-0 mt-1 text-[0.6875rem] text-muted">
+                            1 @(_selectedBaseUom.Length > 0 ? _selectedBaseUom : "base unit") equals this many @(_newAlternateUom.Length > 0 ? _newAlternateUom : "alternate units").
+                        </p>
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(_selectedBaseUom) && !string.IsNullOrEmpty(_newAlternateUom) && !string.IsNullOrWhiteSpace(_newFactor))
+                    {
+                        <div class="rounded-control border border-line bg-accent-soft px-3 py-2 text-center font-mono text-xs font-semibold text-accent">
+                            1 @_selectedBaseUom = @_newFactor.Trim() @_newAlternateUom
+                        </div>
+                    }
+
+                    <div class="pt-1">
+                        <button class="inline-flex w-full min-h-control cursor-pointer items-center justify-center gap-1.5 rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] text-accent-ink no-underline transition-colors hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11"
+                                type="submit"
+                                disabled="@(_busy || string.IsNullOrEmpty(_selectedBaseUom) || _selectedItemId is null || string.IsNullOrEmpty(_newAlternateUom) || string.IsNullOrWhiteSpace(_newFactor))">
+                            <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                            <span>@(_busy ? "Creating…" : "Create conversion")</span>
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    }
+}

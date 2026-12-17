@@ -1,0 +1,355 @@
+@page "/items"
+@page "/items/new"
+@implements IDisposable
+@inject ApiClient Api
+@inject SessionStore Session
+@inject NavigationManager Nav
+
+<PageTitle>@(_createMode ? "Create item" : "Items") · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="@(_createMode ? "Create item" : "Items")"
+               Subtitle="@(_createMode ? "Define the tenant-wide identity, unit, category, and tracking policy for a new item." : "Item identities are tenant-wide; company settings are stored per legal entity.")">
+    <Tabs>
+        <ProcessFlow AppKey="masterdata"/>
+    </Tabs>
+</AppPageHeader>
+
+@if (_loading)
+{
+    <LoadingState Label="Loading items…"/>
+}
+else
+{
+    <div
+        class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem"/>
+        <ProblemAlert Problem="@_actionProblem"/>
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div
+                class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]"
+                role="status">@_success</div>
+        }
+    </div>
+
+    @if (!_createMode)
+    {
+        var visibleItems = FilteredItems.ToArray();
+
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+
+            <div
+                class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+                <div class="flex items-center gap-2">
+                    <h2>Catalog</h2>
+                    <span
+                        class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">
+                        @(HasActiveFilters ? $"{visibleItems.Length} of {_items.Count}" : $"{_items.Count} {(_items.Count == 1 ? "item" : "items")}")
+                    </span>
+                </div>
+
+                <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-3 text-xs"
+                   href="/items/new">
+                    <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false"/>
+                    <span>Create item</span>
+                </a>
+            </div>
+
+            @if (_items.Count > 0)
+            {
+                <div class="mb-3.5 grid gap-2 rounded-control border border-line bg-page px-3.5 py-2.5">
+                    <DistributionBar Segments="ItemsByType" ShowLegend="false" AriaLabel="Items by type"/>
+
+                    <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by item type">
+                        <button type="button"
+                                class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(_typeFilter == "all" ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
+                                aria-pressed="@(_typeFilter == "all" ? "true" : "false")"
+                                @onclick='() => _typeFilter = "all"'>
+                            <span>All types</span>
+                            <span class="font-mono text-[0.6875rem] tabular-nums">@_items.Count</span>
+                        </button>
+
+                        @foreach (var entry in ItemTypeCounts)
+                        {
+                            var selected = string.Equals(_typeFilter, entry.Type, StringComparison.Ordinal);
+                            <button type="button"
+                                    class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(selected ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
+                                    aria-pressed="@(selected ? "true" : "false")"
+                                    @onclick="() => ToggleTypeFilter(entry.Type)">
+                                <span>@entry.Label</span>
+                                <span class="font-mono text-[0.6875rem] tabular-nums">@entry.Count</span>
+                            </button>
+                        }
+                    </div>
+                </div>
+
+
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2.5" style="flex: 1 1 auto;">
+                        <div class="relative min-w-0" style="flex: 1 1 15rem; max-width: 22rem;">
+                            <span class="pointer-events-none absolute inline-flex items-center text-muted"
+                                  style="top: 0; bottom: 0; left: 0.625rem;">
+                                <Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                            </span>
+                            <input id="item-filter-code"
+                                   aria-label="Filter by code or name"
+                                   @bind="_codeFilter"
+                                   @bind:event="oninput"
+                                   placeholder="Search code or name…"
+                                   style="padding-left: 2rem; padding-right: 2rem;" />
+                            @if (!string.IsNullOrEmpty(_codeFilter))
+                            {
+                                <button type="button"
+                                        class="absolute inline-flex cursor-pointer items-center border-0 bg-transparent px-1.5 text-muted hover:text-ink"
+                                        style="top: 0; bottom: 0; right: 0.25rem;"
+                                        aria-label="Clear search"
+                                        @onclick='() => _codeFilter = ""'>
+                                    <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                </button>
+                            }
+                        </div>
+
+                        <div class="inline-flex items-center rounded-control border border-line bg-page p-0.5"
+                             role="group"
+                             aria-label="Filter by active state">
+                            @foreach (var state in new[] { ("all", "All"), ("active", "Active"), ("inactive", "Inactive") })
+                            {
+                                var isSelected = _activeFilter == state.Item1;
+                                <button type="button"
+                                        class="min-h-7 cursor-pointer rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(isSelected ? "bg-surface text-ink shadow-xs" : "bg-transparent text-muted hover:text-ink")"
+                                        aria-pressed="@(isSelected ? "true" : "false")"
+                                        @onclick="() => _activeFilter = state.Item1">
+                                    @state.Item2
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    @if (HasActiveFilters)
+                    {
+                        <button type="button"
+                                class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                                @onclick="ResetFilters">
+                            <Blazicon Svg="@(Lucide.X.WithSize("12px"))" aria-hidden="true" focusable="false"/>
+                            <span>Reset filters</span>
+                        </button>
+                    }
+                </div>
+            }
+
+            @if (visibleItems.Length > 0)
+            {
+                <div class="w-full overflow-auto rounded-control border border-line">
+                    <table
+                        class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                        <caption class="sr-only">Item list</caption>
+                        <thead>
+                        <tr>
+                            <th scope="col">Code</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Type</th>
+                            <th scope="col">Base unit</th>
+                            <th scope="col">Tracking</th>
+                            <th scope="col">Status</th>
+                            <th scope="col" class="text-right">Actions</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var item in visibleItems)
+                        {
+                            <tr @key="item.Id"
+                                data-row-click
+                                @onclick="() => OpenItem(item.Id)">
+                                <td>
+                                    <a class="font-mono text-[0.82em] font-semibold text-accent no-underline hover:underline"
+                                       href="/items/@item.Id"
+                                       @onclick:stopPropagation="true">
+                                        @item.Code
+                                    </a>
+                                </td>
+                                <td class="font-semibold text-ink">@item.Name</td>
+                                <td class="text-muted">@Display.Label(item.ItemType)</td>
+                                <td>
+                                        <span
+                                            class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 font-mono text-[0.75rem] text-ink">
+                                            @item.BaseUom
+                                        </span>
+                                </td>
+                                <td class="text-muted">@Display.Label(item.TrackingPolicy)@(item.ExpiryRequired ? " · expiry" : "")</td>
+                                <td>
+                                        <span
+                                            class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(item.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">
+                                            @(item.IsActive ? "Active" : "Inactive")
+                                        </span>
+                                </td>
+                                <td class="text-right" @onclick:stopPropagation="true">
+                                    @if (item.IsActive)
+                                    {
+                                        <ConfirmAction Label="Deactivate" Prompt="Deactivate this item?"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => DeactivateAsync(item))"/>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-xs text-muted">—</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else if (_items.Count == 0)
+            {
+                <EmptyState Icon="Lucide.Package" Title="No items yet"
+                            Description="Create the first item for this tenant to start managing stock and orders."
+                            Href="/items/new"
+                            LinkLabel="Create item"/>
+            }
+            else
+            {
+                <div
+                    class="grid justify-items-center gap-2 rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
+                    <p class="m-0 text-sm font-semibold text-ink">No items match your filters</p>
+                    <p class="m-0 max-w-[40ch] text-xs text-muted">Try clearing your search term or switching back to
+                        all item types and statuses.</p>
+                    <button type="button"
+                            class="mt-1 inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover transition-colors hover:bg-surface-2"
+                            @onclick="ResetFilters">
+                        Reset filters
+                    </button>
+                </div>
+            }
+        </section>
+    }
+
+    @if (_createMode)
+    {
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+            <div
+                class="m-0 mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+                <h2>New item</h2>
+                <a class="inline-flex items-center gap-1.5 text-xs font-semibold text-muted no-underline hover:text-ink hover:no-underline"
+                   href="/items">
+                    <Blazicon Svg="@(Lucide.ArrowLeft.WithSize("13px"))" aria-hidden="true" focusable="false"/>
+                    <span>Back to items</span>
+                </a>
+            </div>
+
+            @if (_uoms.Count == 0)
+            {
+                <div class="mb-4 rounded-control border border-line-strong bg-page px-3.5 py-2.5 text-xs text-muted">
+                    A unit of measure is required before creating an item. <a class="font-semibold text-accent"
+                                                                              href="/units">Create a unit</a>.
+                </div>
+            }
+
+            <form class="grid gap-4" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+
+                <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
+                    <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Identity</p>
+
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-code">Code</label>
+                            <input id="item-code" autofocus @bind="_newCode" maxlength="48" pattern="[A-Za-z0-9._-]+"
+                                   placeholder="e.g. RM-STL-0800"
+                                   required/>
+                            <p class="m-0 mt-1 text-[0.6875rem] text-muted">Letters, numbers, dots, underscores, or
+                                hyphens.</p>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-name">Name</label>
+                            <input id="item-name" @bind="_newName" maxlength="200"
+                                   placeholder="e.g. Stainless Steel Coil 0.8 mm"
+                                   required/>
+                        </div>
+                        <div class="min-w-0 col-span-full">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-description">
+                                Description <span class="font-normal text-muted">(optional)</span>
+                            </label>
+                            <input id="item-description" @bind="_newDescription" maxlength="500"
+                                   placeholder="Specification notes, grade, or packaging details"/>
+                        </div>
+                    </div>
+                </div>
+
+
+                <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
+                    <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Classification
+                        &amp; tracking</p>
+
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-type">Item type</label>
+                            <select id="item-type" @bind="_newItemType">
+                                @foreach (var type in ItemTypes)
+                                {
+                                    <option value="@type">@Display.Label(type)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-uom">Base unit</label>
+                            <select id="item-uom" @bind="_newBaseUom" required>
+                                <option value="">Choose a unit</option>
+                                @foreach (var uom in _uoms.Where(x => x.IsActive))
+                                {
+                                    <option value="@uom.Code">@uom.Code · @uom.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-category">
+                                Category <span class="font-normal text-muted">(optional)</span>
+                            </label>
+                            <select id="item-category" @bind="_newCategoryId">
+                                <option value="">No category</option>
+                                @foreach (var category in _categories)
+                                {
+                                    <option value="@category.Id">@category.Code · @category.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-tracking">Tracking
+                                policy</label>
+                            <select id="item-tracking" @bind="_newTracking">
+                                <option value="none">None</option>
+                                <option value="lot">Lot</option>
+                                <option value="serial">Serial</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <label
+                        class="flex items-center gap-2.5 rounded-control border border-line bg-surface px-3 py-2 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent @(_newTracking != "lot" ? "opacity-50" : "")"
+                        for="item-expiry">
+                        <input id="item-expiry" type="checkbox" @bind="_newExpiryRequired"
+                               disabled="@(_newTracking != "lot")"/>
+                        <span>
+                            <span class="font-semibold text-ink">Expiry date required</span>
+                            <span class="text-xs text-muted"> — available when tracking policy is set to Lot</span>
+                        </span>
+                    </label>
+                </div>
+
+
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
+                    <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-ink hover:bg-surface-2 hover:no-underline"
+                       href="/items">
+                        Cancel
+                    </a>
+                    <button
+                        class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                        type="submit"
+                        disabled="@(_busy || _uoms.Count == 0)">
+                        <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false"/>
+                        <span>@(_busy ? "Creating…" : "Create item")</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+    }
+}

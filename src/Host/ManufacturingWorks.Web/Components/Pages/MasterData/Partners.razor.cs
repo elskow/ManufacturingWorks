@@ -1,0 +1,855 @@
+using System.Globalization;
+using System.Net.Http;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.Virtualization;
+using Microsoft.JSInterop;
+using ManufacturingWorks.Web;
+using ManufacturingWorks.Web.Components;
+using ManufacturingWorks.Web.Components.Layout;
+using ManufacturingWorks.Web.Components.Shared;
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.MasterData;
+
+public partial class Partners
+{
+    private bool _loading = true;
+    private bool _loadingDetail;
+    private bool _createMode;
+    private bool _busy;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private ApiProblem? _termsProblem;
+    private string? _success;
+
+    private string _workspaceTab = "partners";
+    private string _inspectorTab = "identity";
+
+    private List<LegalEntity> _entities = [];
+    private List<BusinessPartner> _partners = [];
+
+    private IReadOnlyList<DistributionBar.Segment> PartnersByProfile =>
+    [
+        new("Customer", _partners.Count(partner => partner.IsCustomer && !partner.IsSupplier), "accent"),
+        new("Supplier", _partners.Count(partner => partner.IsSupplier && !partner.IsCustomer), "ok"),
+        new("Customer and supplier", _partners.Count(partner => partner.IsCustomer && partner.IsSupplier), "muted")
+    ];
+
+    private List<PaymentTerms> _terms = [];
+
+    private string _roleFilter = "all";
+    private string _search = "";
+    private string _activeFilter = "all";
+
+    private Guid? _selectedPartnerId;
+    private BusinessPartner? _selected;
+    private List<PartnerAddress> _addresses = [];
+    private List<PartnerContact> _contacts = [];
+    private List<TaxRegistration> _taxes = [];
+    private CustomerProfile? _customerProfile;
+    private SupplierProfile? _supplierProfile;
+
+    private string _editName = "";
+    private string _editCountry = "";
+    private bool _editIsCustomer;
+    private bool _editIsSupplier;
+    private bool _editIsActive;
+
+    private string _newCode = "";
+    private string _newName = "";
+    private string _newCountry = "";
+    private bool _newIsCustomer = true;
+    private bool _newIsSupplier = true;
+    private string _newAddressRole = "billing";
+    private Guid? _newAddressEntityId;
+    private string _newAddressLine1 = "";
+    private string _newAddressCity = "";
+    private string _newAddressPostal = "";
+    private string _newAddressCountry = "";
+    private bool _newAddressBilling;
+    private bool _newAddressShipping;
+    private string _newContactName = "";
+    private string _newContactEmail = "";
+    private string _newContactPhone = "";
+
+    private string _addressRole = "billing";
+    private Guid? _addressEntityId;
+    private string _addressLine1 = "";
+    private string _addressLine2 = "";
+    private string _addressCity = "";
+    private string _addressPostal = "";
+    private string _addressCountry = "";
+    private bool _addressBilling;
+    private bool _addressShipping;
+
+    private string _contactName = "";
+    private string _contactEmail = "";
+    private string _contactPhone = "";
+    private string _contactRole = "";
+
+    private string _taxCountry = "";
+    private string _taxType = "VAT";
+    private string _taxNumber = "";
+
+    private Guid? _customerEntityId;
+    private string _customerCreditLimit = "";
+    private string _customerTermCode = "";
+    private string _customerTaxCode = "";
+    private bool _customerActive = true;
+
+    private Guid? _supplierEntityId;
+    private string _supplierTermCode = "";
+    private bool _supplierActive = true;
+
+    private string _newTermCode = "";
+    private string _newTermName = "";
+    private int _newTermNetDays = 30;
+    private string _newTermRule = "invoice_date";
+    private string _newTermDiscountDays = "";
+    private string _newTermDiscountPercent = "";
+
+    private bool _canManage => Session.HasPermission("masterdata.partner.manage");
+
+    private bool _canManageTerms => Session.HasPermission("masterdata.payment-term.manage");
+
+    private bool HasPartnerFilters =>
+        _roleFilter != "all"
+        || _activeFilter != "all"
+        || !string.IsNullOrWhiteSpace(_search);
+
+    private IEnumerable<BusinessPartner> FilteredPartners =>
+        _partners
+            .Where(x => _activeFilter switch
+            {
+                "active" => x.IsActive,
+                "inactive" => !x.IsActive,
+                _ => true,
+            })
+            .Where(x => _roleFilter switch
+            {
+                "customer" => x.IsCustomer,
+                "supplier" => x.IsSupplier,
+                "both" => x.IsCustomer && x.IsSupplier,
+                "none" => !x.IsCustomer && !x.IsSupplier,
+                _ => true,
+            })
+            .Where(x => string.IsNullOrWhiteSpace(_search)
+                || x.Code.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)
+                || x.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase))
+            .OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private void ToggleRoleFilter(string role)
+    {
+        _roleFilter = string.Equals(_roleFilter, role, StringComparison.Ordinal) ? "all" : role;
+    }
+
+    private void ResetPartnerFilters()
+    {
+        _roleFilter = "all";
+        _activeFilter = "all";
+        _search = "";
+    }
+
+    private void CloseModal()
+    {
+        _selected = null;
+        _selectedPartnerId = null;
+        _actionProblem = null;
+    }
+
+    private async Task HandleRowKeyDownAsync(KeyboardEventArgs e, BusinessPartner partner)
+    {
+        if (e.Key is "Enter" or " ")
+        {
+            await SelectPartnerAsync(partner);
+        }
+    }
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        _createMode = IsCreatePath();
+        Nav.LocationChanged += HandleLocationChanged;
+
+        if (!Session.IsAuthenticated)
+        {
+            return;
+        }
+
+        await LoadReferenceAsync();
+        await LoadPartnersAsync();
+        _loading = false;
+    }
+
+    private bool IsCreatePath() =>
+        string.Equals(new Uri(Nav.Uri).AbsolutePath.TrimEnd('/'), "/partners/new", StringComparison.OrdinalIgnoreCase);
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        _createMode = IsCreatePath();
+
+        if (_createMode)
+        {
+            CloseModal();
+        }
+
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= HandleLocationChanged;
+    }
+
+    private async Task LoadReferenceAsync()
+    {
+        var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
+
+        if (!entities.Ok || entities.Value is null)
+        {
+            _pageProblem = entities.Problem;
+            return;
+        }
+
+        _entities = entities.Value;
+
+        if (!_canManageTerms)
+        {
+            return;
+        }
+
+        var terms = await Api.GetAllAsync<PaymentTerms>("payment-terms");
+
+        if (terms.Ok && terms.Value is not null)
+        {
+            _terms = terms.Value.OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+        }
+        else
+        {
+            _termsProblem = terms.Problem;
+        }
+    }
+
+    private async Task LoadPartnersAsync()
+    {
+        _pageProblem = null;
+        var result = await Api.GetAllAsync<BusinessPartner>("business-partners");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return;
+        }
+
+        _partners = result.Value;
+    }
+
+    private async Task SelectPartnerAsync(BusinessPartner partner, bool resetTab = true)
+    {
+        _actionProblem = null;
+        _success = null;
+        _selectedPartnerId = partner.Id;
+        _selected = partner;
+        _editName = partner.Name;
+        _editCountry = partner.CountryCode;
+        _editIsCustomer = partner.IsCustomer;
+        _editIsSupplier = partner.IsSupplier;
+        _editIsActive = partner.IsActive;
+
+        if (resetTab)
+        {
+            _inspectorTab = "identity";
+        }
+
+        _loadingDetail = true;
+        StateHasChanged();
+
+        await LoadPartnerDetailAsync(partner.Id);
+        _loadingDetail = false;
+    }
+
+    private async Task LoadPartnerDetailAsync(Guid partnerId)
+    {
+        _addresses = [];
+        _contacts = [];
+        _taxes = [];
+        _customerProfile = null;
+        _supplierProfile = null;
+
+        var addresses = await Api.GetAllAsync<PartnerAddress>($"business-partners/{partnerId}/addresses");
+        var contacts = await Api.GetAllAsync<PartnerContact>($"business-partners/{partnerId}/contacts");
+        var taxes = await Api.GetAllAsync<TaxRegistration>($"business-partners/{partnerId}/tax-registrations");
+        var defaultEntity = _entities.FirstOrDefault(x => x.Status == "active");
+
+        if (!addresses.Ok || !contacts.Ok || !taxes.Ok)
+        {
+            _actionProblem = addresses.Problem ?? contacts.Problem ?? taxes.Problem;
+        }
+        else
+        {
+            _addresses = addresses.Value ?? [];
+            _contacts = contacts.Value ?? [];
+            _taxes = taxes.Value ?? [];
+        }
+
+        _customerEntityId = defaultEntity?.Id;
+        _supplierEntityId = defaultEntity?.Id;
+        await LoadCustomerProfileAsync();
+        await LoadSupplierProfileAsync();
+    }
+
+    private async Task LoadCustomerProfileAsync()
+    {
+        _customerProfile = null;
+        ResetCustomerForm();
+
+        if (_selected is not { } selected || _customerEntityId is not { } entityId)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<CustomerProfile>(
+            $"business-partners/{selected.Id}/customer-profile?legalEntityId={entityId}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            if (result.Status is not (404 or 0)
+                && result.Problem is { } problem
+                && problem.Code is not ("PLATFORM_RESOURCE_NOT_FOUND" or "MASTERDATA_SETTINGS_SCOPE_INVALID"))
+            {
+                _actionProblem = problem;
+            }
+
+            return;
+        }
+
+        _customerProfile = result.Value;
+        _customerEntityId = result.Value.LegalEntityId;
+        _customerCreditLimit = result.Value.CreditLimit?.ToString("0.0000", CultureInfo.InvariantCulture) ?? "";
+        _customerTermCode = result.Value.PaymentTermCode ?? "";
+        _customerTaxCode = result.Value.TaxCode ?? "";
+        _customerActive = result.Value.IsActive;
+    }
+
+    private async Task LoadSupplierProfileAsync()
+    {
+        _supplierProfile = null;
+        ResetSupplierForm();
+
+        if (_selected is not { } selected || _supplierEntityId is not { } entityId)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<SupplierProfile>(
+            $"business-partners/{selected.Id}/supplier-profile?legalEntityId={entityId}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            if (result.Status is not (404 or 0)
+                && result.Problem is { } problem
+                && problem.Code is not ("PLATFORM_RESOURCE_NOT_FOUND" or "MASTERDATA_SETTINGS_SCOPE_INVALID"))
+            {
+                _actionProblem = problem;
+            }
+
+            return;
+        }
+
+        _supplierProfile = result.Value;
+        _supplierEntityId = result.Value.LegalEntityId;
+        _supplierTermCode = result.Value.PaymentTermCode ?? "";
+        _supplierActive = result.Value.IsActive;
+    }
+
+    private void ResetCustomerForm()
+    {
+        _customerCreditLimit = "";
+        _customerTermCode = "";
+        _customerTaxCode = "";
+        _customerActive = true;
+    }
+
+    private void ResetSupplierForm()
+    {
+        _supplierTermCode = "";
+        _supplierActive = true;
+    }
+
+    private async Task CreatePartnerAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_newAddressEntityId is not null || !string.IsNullOrWhiteSpace(_newAddressLine1))
+        {
+            if (_newAddressEntityId is null
+                || string.IsNullOrWhiteSpace(_newAddressLine1)
+                || string.IsNullOrWhiteSpace(_newAddressCity)
+                || _newAddressCountry.Trim().Length != 2)
+            {
+                _actionProblem = Missing("addresses", "An address needs a legal entity, line 1, city, and a two-letter country code.");
+                return;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(_newContactName)
+            && string.IsNullOrWhiteSpace(_newContactEmail)
+            && string.IsNullOrWhiteSpace(_newContactPhone))
+        {
+            _actionProblem = Missing("contacts", "A contact needs an email or a phone.");
+            return;
+        }
+
+        _busy = true;
+
+        var addresses = new List<object>();
+
+        if (_newAddressEntityId is { } addressEntity)
+        {
+            addresses.Add(new
+            {
+                role = _newAddressRole,
+                legalEntityId = addressEntity,
+                line1 = _newAddressLine1.Trim(),
+                city = _newAddressCity.Trim(),
+                postalCode = NullIfEmpty(_newAddressPostal),
+                countryCode = _newAddressCountry.Trim().ToUpperInvariant(),
+                isDefault = _newAddressBilling || _newAddressShipping,
+                isDefaultBilling = _newAddressBilling,
+                isDefaultShipping = _newAddressShipping,
+            });
+        }
+
+        var contacts = new List<object>();
+
+        if (!string.IsNullOrWhiteSpace(_newContactName))
+        {
+            contacts.Add(new
+            {
+                name = _newContactName.Trim(),
+                email = NullIfEmpty(_newContactEmail),
+                phone = NullIfEmpty(_newContactPhone),
+            });
+        }
+
+        var body = new Dictionary<string, object?>
+        {
+            ["code"] = _newCode.Trim().ToUpperInvariant(),
+            ["name"] = _newName.Trim(),
+            ["countryCode"] = _newCountry.Trim().ToUpperInvariant(),
+            ["isCustomer"] = _newIsCustomer,
+            ["isSupplier"] = _newIsSupplier,
+        };
+
+        if (addresses.Count > 0)
+        {
+            body["addresses"] = addresses;
+        }
+
+        if (contacts.Count > 0)
+        {
+            body["contacts"] = contacts;
+        }
+
+        var result = await Api.PostAsync<BusinessPartner>("business-partners", body, idempotencyKey: NewKey("partner_create"));
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        var created = result.Value;
+        _newCode = "";
+        _newName = "";
+        _newCountry = "";
+        _newAddressLine1 = "";
+        _newAddressCity = "";
+        _newAddressPostal = "";
+        _newAddressCountry = "";
+        _newAddressBilling = false;
+        _newAddressShipping = false;
+        _newContactName = "";
+        _newContactEmail = "";
+        _newContactPhone = "";
+        _workspaceTab = "partners";
+
+        await LoadPartnersAsync();
+        Nav.NavigateTo("/partners");
+        await SelectPartnerAsync(created);
+        _success = $"Partner {created.Code} created.";
+    }
+
+    private async Task UpdatePartnerAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PatchAsync<BusinessPartner>(
+            $"business-partners/{selected.Id}",
+            new
+            {
+                name = _editName.Trim(),
+                countryCode = _editCountry.Trim().ToUpperInvariant(),
+                isCustomer = _editIsCustomer,
+                isSupplier = _editIsSupplier,
+                isActive = _editIsActive,
+            },
+            selected.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        await LoadPartnersAsync();
+        await SelectPartnerAsync(result.Value, resetTab: false);
+        _success = $"Partner {result.Value.Code} updated.";
+    }
+
+    private async Task CustomerEntityChangedAsync() => await LoadCustomerProfileAsync();
+
+    private async Task SupplierEntityChangedAsync() => await LoadSupplierProfileAsync();
+
+    private async Task AddAddressAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected || _addressEntityId is null)
+        {
+            _actionProblem = Missing("legalEntityId", "Choose a legal entity for the address.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<PartnerAddress>(
+            $"business-partners/{selected.Id}/addresses",
+            new
+            {
+                role = _addressRole,
+                legalEntityId = _addressEntityId,
+                line1 = _addressLine1.Trim(),
+                line2 = NullIfEmpty(_addressLine2),
+                city = _addressCity.Trim(),
+                postalCode = NullIfEmpty(_addressPostal),
+                countryCode = _addressCountry.Trim().ToUpperInvariant(),
+                isDefault = _addressBilling || _addressShipping,
+                isDefaultBilling = _addressBilling,
+                isDefaultShipping = _addressShipping,
+            },
+            idempotencyKey: NewKey("partner_address"));
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Address stored.";
+        _addressLine1 = "";
+        _addressLine2 = "";
+        _addressCity = "";
+        _addressPostal = "";
+        _addressCountry = "";
+        _addressBilling = false;
+        _addressShipping = false;
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private async Task AddContactAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<PartnerContact>(
+            $"business-partners/{selected.Id}/contacts",
+            new
+            {
+                name = _contactName.Trim(),
+                email = NullIfEmpty(_contactEmail),
+                phone = NullIfEmpty(_contactPhone),
+                role = NullIfEmpty(_contactRole),
+            },
+            idempotencyKey: NewKey("partner_contact"));
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Contact stored.";
+        _contactName = "";
+        _contactEmail = "";
+        _contactPhone = "";
+        _contactRole = "";
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private async Task AddTaxRegistrationAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<TaxRegistration>(
+            $"business-partners/{selected.Id}/tax-registrations",
+            new
+            {
+                countryCode = _taxCountry.Trim().ToUpperInvariant(),
+                taxType = _taxType,
+                number = _taxNumber.Trim().ToUpperInvariant(),
+            },
+            idempotencyKey: NewKey("partner_tax"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Tax registration stored.";
+        _taxCountry = "";
+        _taxNumber = "";
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private async Task SaveCustomerProfileAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        if (_customerEntityId is not { } entityId)
+        {
+            _actionProblem = Missing("legalEntityId", "Choose a legal entity.");
+            return;
+        }
+
+        decimal? creditLimit = null;
+
+        if (!string.IsNullOrWhiteSpace(_customerCreditLimit))
+        {
+            if (!TryMoney(_customerCreditLimit, out var parsed))
+            {
+                _actionProblem = Missing("creditLimit", "Enter a credit limit of zero or more.");
+                return;
+            }
+
+            creditLimit = parsed;
+        }
+
+        _busy = true;
+
+        var result = await Api.PutAsync<CustomerProfile>(
+            $"business-partners/{selected.Id}/customer-profile",
+            new
+            {
+                legalEntityId = entityId,
+                creditLimit,
+                paymentTermCode = NullIfEmpty(_customerTermCode),
+                taxCode = NullIfEmpty(_customerTaxCode),
+                isActive = _customerActive,
+            });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Customer profile saved.";
+        _customerProfile = result.Value;
+        await LoadPartnersAsync();
+        _selected = _partners.FirstOrDefault(x => x.Id == selected.Id) ?? _selected;
+    }
+
+    private async Task SaveSupplierProfileAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        if (_supplierEntityId is not { } entityId)
+        {
+            _actionProblem = Missing("legalEntityId", "Choose a legal entity.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PutAsync<SupplierProfile>(
+            $"business-partners/{selected.Id}/supplier-profile",
+            new
+            {
+                legalEntityId = entityId,
+                paymentTermCode = NullIfEmpty(_supplierTermCode),
+                isActive = _supplierActive,
+            });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Supplier profile saved.";
+        _supplierProfile = result.Value;
+        await LoadPartnersAsync();
+        _selected = _partners.FirstOrDefault(x => x.Id == selected.Id) ?? _selected;
+    }
+
+    private async Task CreatePaymentTermsAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_newTermNetDays is < 1 or > 365)
+        {
+            _actionProblem = Missing("netDays", "Net days must be between 1 and 365.");
+            return;
+        }
+
+        int? discountDays = null;
+        decimal? discountPercent = null;
+        var hasDays = !string.IsNullOrWhiteSpace(_newTermDiscountDays);
+        var hasPercent = !string.IsNullOrWhiteSpace(_newTermDiscountPercent);
+
+        if (hasDays != hasPercent)
+        {
+            _actionProblem = Missing("discount", "Set both discount days and discount percent, or neither.");
+            return;
+        }
+
+        if (hasDays)
+        {
+            if (!int.TryParse(_newTermDiscountDays, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days)
+                || days < 1 || days >= _newTermNetDays)
+            {
+                _actionProblem = Missing("discountDays", "Discount days must be at least one and shorter than net days.");
+                return;
+            }
+
+            if (!decimal.TryParse(_newTermDiscountPercent, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent)
+                || percent <= 0 || percent >= 100)
+            {
+                _actionProblem = Missing("discountPercent", "Discount percent must be between zero and 100.");
+                return;
+            }
+
+            discountDays = days;
+            discountPercent = percent;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<PaymentTerms>(
+            "payment-terms",
+            new
+            {
+                code = _newTermCode.Trim().ToUpperInvariant(),
+                name = _newTermName.Trim(),
+                netDays = _newTermNetDays,
+                dueDateRule = _newTermRule,
+                discountDays,
+                discountPercent,
+            },
+            idempotencyKey: NewKey("payment_terms"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Payment terms {result.Value.Code} created.";
+        _newTermCode = "";
+        _newTermName = "";
+        _newTermNetDays = 30;
+        _newTermDiscountDays = "";
+        _newTermDiscountPercent = "";
+
+        var terms = await Api.GetAllAsync<PaymentTerms>("payment-terms");
+
+        if (terms.Ok && terms.Value is not null)
+        {
+            _terms = terms.Value.OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+            _termsProblem = null;
+        }
+    }
+
+    private string EntityCode(Guid entityId) =>
+        _entities.FirstOrDefault(x => x.Id == entityId)?.Code ?? entityId.ToString()[..8];
+
+    private static string AddressDefaults(PartnerAddress address) =>
+        address.IsDefaultBilling && address.IsDefaultShipping ? "Billing · Shipping"
+        : address.IsDefaultBilling ? "Billing"
+        : address.IsDefaultShipping ? "Shipping"
+        : address.IsDefault ? "Default"
+        : "—";
+
+    private static string? NullIfEmpty(string value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string NewKey(string kind) =>
+        $"web:{kind}:{Guid.NewGuid():N}:1";
+
+    private static bool TryMoney(string raw, out decimal value) =>
+        decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value) && value >= 0;
+
+    private static ApiProblem Missing(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+}

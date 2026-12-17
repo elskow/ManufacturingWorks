@@ -1,0 +1,122 @@
+@page "/items/{ItemId:guid}"
+@inject ApiClient Api
+@inject SessionStore Session
+
+<PageTitle>Item detail · ManufacturingWorks</PageTitle>
+
+@if (_loading)
+{
+    <LoadingState Label="Loading item…" />
+}
+else if (_problem is { Status: 404 })
+{
+    <MessagePage Icon="@Lucide.Package"
+                 Tone="neutral"
+                 Title="We couldn't find this item"
+                 Text="It may have been removed, or it belongs to a different workspace. Your item list is one click away.">
+        <Actions>
+            <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" href="/items">Back to items</a>
+        </Actions>
+    </MessagePage>
+}
+else
+{
+    <AppPageHeader Eyebrow="Items" EyebrowHref="/items" Title="@(_item is null ? "Item" : _item.Code)" Subtitle="@(_item?.Name ?? "The item could not be loaded.")">
+        <Actions>
+            <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" href="/items">Back to items</a>
+            @if (_item is { IsActive: true })
+            {
+                <ConfirmAction Label="Deactivate"
+                               Prompt="Deactivate this item?"
+                               Disabled="@_busy"
+                               OnConfirm="@DeactivateAsync" />
+            }
+        </Actions>
+    </AppPageHeader>
+
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_problem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    @if (_item is not null)
+    {
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+            <h2>Identity</h2>
+            <dl class="grid grid-cols-[repeat(auto-fit,minmax(11.875rem,1fr))] gap-y-3 gap-x-4 m-0 [&_dt]:mb-0.5 [&_dt]:text-[0.6875rem] [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:break-words">
+                <div><dt>Code</dt><dd class="font-mono text-[0.82em]">@_item.Code</dd></div>
+                <div><dt>Name</dt><dd>@_item.Name</dd></div>
+                <div><dt>Type</dt><dd>@Display.Label(_item.ItemType)</dd></div>
+                <div><dt>Base unit</dt><dd class="font-mono text-[0.82em]">@_item.BaseUom</dd></div>
+                <div><dt>Tracking policy</dt><dd>@Display.Label(_item.TrackingPolicy)</dd></div>
+                <div><dt>Expiry required</dt><dd>@(_item.ExpiryRequired ? "Yes" : "No")</dd></div>
+                <div><dt>Description</dt><dd>@Display.Text(_item.Description)</dd></div>
+                <div><dt>Status</dt><dd><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(_item.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">@(_item.IsActive ? "active" : "inactive")</span></dd></div>
+                <div><dt>Version</dt><dd>@_item.Version</dd></div>
+                <div><dt>Created</dt><dd>@Display.Timestamp(_item.CreatedAt)</dd></div>
+            </dl>
+        </section>
+
+        @if (StockByWarehouse.Count > 0)
+        {
+            <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+                <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                    <div>
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Inventory</p>
+                        <h2>Stock by warehouse</h2>
+                    </div>
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@QuantityText(StockByWarehouse.Sum(row => row.Total))</span>
+                </div>
+                <div class="mb-3 flex flex-wrap gap-x-[0.875rem] gap-y-1.5 text-[0.75rem] text-muted">
+                    @foreach (var status in StockStatuses)
+                    {
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="flex-[0_0_0.5rem] size-2 rounded-full @DistributionBar.DotClass(StatusTone(status))"></span>@Display.Label(status)
+                        </span>
+                    }
+                </div>
+                <div class="grid gap-2.5">
+                    @foreach (var row in StockByWarehouse)
+                    {
+                        <div class="grid gap-1">
+                            <div class="flex items-baseline justify-between gap-3 text-[0.8125rem]">
+                                <span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-ink">@row.Label</span>
+                                <span class="shrink-0 text-[0.75rem] font-semibold tabular-nums text-muted">@QuantityText(row.Total)</span>
+                            </div>
+                            <DistributionBar Segments="row.Segments" ShowLegend="false" AriaLabel="@($"{row.Label} stock")" />
+                            <p class="m-0 text-[0.75rem] text-muted">@StatusDetail(row)</p>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+
+        <section class="flex flex-col gap-3">
+            <h2>Company settings</h2>
+            <p class="text-muted">One row per legal entity. A row is required before the item can transact in that legal entity.</p>
+
+            @if (_rows.Count == 0)
+            {
+                <p class="text-muted">No legal entity exists in this tenant.</p>
+            }
+
+            @foreach (var row in _rows)
+            {
+                <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" @key="row.Entity.Id">
+                    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                        <div>
+                            <h3>@row.Entity.Code · @row.Entity.Name</h3>
+                            <p class="text-muted text-xs">@row.Entity.BaseCurrency · @row.Entity.TimeZone</p>
+                        </div>
+                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(row.Settings is null ? "border-warn-line bg-warn-bg text-warn" : "border-success-line bg-success-bg text-success")">@(row.Settings is null ? "not configured" : $"version {row.Settings.Version}")</span>
+                    </div>
+                    <CompanySettingsEditor Item="@_item" Entity="@row.Entity" Settings="@row.Settings" OnSaved="@ReloadSettingsAsync" />
+                </section>
+            }
+        </section>
+    }
+}
+

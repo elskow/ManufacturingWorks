@@ -1,0 +1,1116 @@
+@page "/partners"
+@page "/partners/new"
+@implements IDisposable
+@using System.Globalization
+@inject ApiClient Api
+@inject SessionStore Session
+@inject NavigationManager Nav
+
+<PageTitle>@(_createMode ? "Create partner" : "Partners") · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="@(_createMode ? "Create partner" : "Partners")"
+               Subtitle="@(_createMode ? "Register the tenant-wide identity first; addresses, contacts, and commercial profiles follow." : "Business partner identities are tenant-wide; customer and supplier profiles carry legal-entity defaults.")">
+    <Tabs><ProcessFlow AppKey="masterdata" /></Tabs>
+</AppPageHeader>
+
+@if (_loading)
+{
+    <LoadingState Label="Loading partners…" />
+}
+else
+{
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-50 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    @if (!_createMode)
+    {
+        
+        <div class="mb-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="inline-flex items-center rounded-control border border-line bg-surface p-0.5"
+                 role="tablist"
+                 aria-label="Business partner sections">
+                <button type="button"
+                        role="tab"
+                        aria-selected="@(_workspaceTab == "partners" ? "true" : "false")"
+                        class="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-[0.375rem] border-0 px-3 text-xs font-semibold transition-colors @(_workspaceTab == "partners" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
+                        @onclick='() => _workspaceTab = "partners"'>
+                    <Blazicon Svg="@(Lucide.Users.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <span>Directory</span>
+                    <span class="font-mono text-[0.6875rem] tabular-nums">@_partners.Count</span>
+                </button>
+
+                <button type="button"
+                        role="tab"
+                        aria-selected="@(_workspaceTab == "terms" ? "true" : "false")"
+                        class="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-[0.375rem] border-0 px-3 text-xs font-semibold transition-colors @(_workspaceTab == "terms" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
+                        @onclick='() => _workspaceTab = "terms"'>
+                    <Blazicon Svg="@(Lucide.Receipt.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <span>Payment terms</span>
+                    <span class="font-mono text-[0.6875rem] tabular-nums">@_terms.Count</span>
+                </button>
+            </div>
+
+            @if (_workspaceTab == "partners" && _canManage)
+            {
+                <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-3 text-xs"
+                   href="/partners/new">
+                    <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                    <span>Create partner</span>
+                </a>
+            }
+        </div>
+
+        @if (_workspaceTab == "partners")
+        {
+            var visiblePartners = FilteredPartners.ToArray();
+            var customerCount = _partners.Count(p => p.IsCustomer);
+            var supplierCount = _partners.Count(p => p.IsSupplier);
+            var bothCount = _partners.Count(p => p.IsCustomer && p.IsSupplier);
+            var noRoleCount = _partners.Count(p => !p.IsCustomer && !p.IsSupplier);
+
+            <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+                <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+                    <div class="flex items-center gap-2">
+                        <h2>Partner directory</h2>
+                        <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">
+                            @(HasPartnerFilters ? $"{visiblePartners.Length} of {_partners.Count}" : $"{_partners.Count}")
+                        </span>
+                    </div>
+                    <span class="text-xs text-muted">Click any partner row to view or edit details</span>
+                </div>
+
+                @if (_partners.Count > 0)
+                {
+                    
+                    <div class="mb-3.5 grid gap-2 rounded-control border border-line bg-page px-3.5 py-2.5">
+                        <DistributionBar Segments="PartnersByProfile" ShowLegend="false" AriaLabel="Partners by profile" />
+
+                        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by partner role">
+                            <button type="button"
+                                    class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(_roleFilter == "all" ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
+                                    aria-pressed="@(_roleFilter == "all" ? "true" : "false")"
+                                    @onclick='() => _roleFilter = "all"'>
+                                <span>All</span>
+                                <span class="font-mono text-[0.6875rem] tabular-nums">@_partners.Count</span>
+                            </button>
+
+                            <button type="button"
+                                    class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(_roleFilter == "customer" ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
+                                    aria-pressed="@(_roleFilter == "customer" ? "true" : "false")"
+                                    @onclick='() => ToggleRoleFilter("customer")'>
+                                <span>Customers</span>
+                                <span class="font-mono text-[0.6875rem] tabular-nums">@customerCount</span>
+                            </button>
+
+                            <button type="button"
+                                    class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(_roleFilter == "supplier" ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
+                                    aria-pressed="@(_roleFilter == "supplier" ? "true" : "false")"
+                                    @onclick='() => ToggleRoleFilter("supplier")'>
+                                <span>Suppliers</span>
+                                <span class="font-mono text-[0.6875rem] tabular-nums">@supplierCount</span>
+                            </button>
+
+                            @if (bothCount > 0)
+                            {
+                                <button type="button"
+                                        class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(_roleFilter == "both" ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
+                                        aria-pressed="@(_roleFilter == "both" ? "true" : "false")"
+                                        @onclick='() => ToggleRoleFilter("both")'>
+                                    <span>Both</span>
+                                    <span class="font-mono text-[0.6875rem] tabular-nums">@bothCount</span>
+                                </button>
+                            }
+
+                            @if (noRoleCount > 0)
+                            {
+                                <button type="button"
+                                        class="inline-flex min-h-6 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors @(_roleFilter == "none" ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
+                                        aria-pressed="@(_roleFilter == "none" ? "true" : "false")"
+                                        @onclick='() => ToggleRoleFilter("none")'>
+                                    <span>No role</span>
+                                    <span class="font-mono text-[0.6875rem] tabular-nums">@noRoleCount</span>
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    
+                    <div class="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+                        <div class="flex flex-wrap items-center gap-2.5" style="flex: 1 1 auto;">
+                            <div class="relative min-w-0" style="flex: 1 1 14rem; max-width: 22rem;">
+                                <span class="pointer-events-none absolute inline-flex items-center text-muted"
+                                      style="top: 0; bottom: 0; left: 0.625rem;">
+                                    <Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                </span>
+                                <input id="partner-filter-search"
+                                       aria-label="Filter partners by code or name"
+                                       @bind="_search"
+                                       @bind:event="oninput"
+                                       placeholder="Search code or name…"
+                                       style="padding-left: 2rem; padding-right: 2rem;" />
+                                @if (!string.IsNullOrEmpty(_search))
+                                {
+                                    <button type="button"
+                                            class="absolute inline-flex cursor-pointer items-center border-0 bg-transparent px-1.5 text-muted hover:text-ink"
+                                            style="top: 0; bottom: 0; right: 0.25rem;"
+                                            aria-label="Clear search"
+                                            @onclick='() => _search = ""'>
+                                        <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                    </button>
+                                }
+                            </div>
+
+                            <div class="inline-flex items-center rounded-control border border-line bg-page p-0.5"
+                                 role="group"
+                                 aria-label="Filter by active state">
+                                @foreach (var state in new[] { ("all", "All"), ("active", "Active"), ("inactive", "Inactive") })
+                                {
+                                    var isSelected = _activeFilter == state.Item1;
+                                    <button type="button"
+                                            class="min-h-7 cursor-pointer rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(isSelected ? "bg-surface text-ink shadow-xs" : "bg-transparent text-muted hover:text-ink")"
+                                            aria-pressed="@(isSelected ? "true" : "false")"
+                                            @onclick="() => _activeFilter = state.Item1">
+                                        @state.Item2
+                                    </button>
+                                }
+                            </div>
+                        </div>
+
+                        @if (HasPartnerFilters)
+                        {
+                            <button type="button"
+                                    class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                                    @onclick="ResetPartnerFilters">
+                                <Blazicon Svg="@(Lucide.X.WithSize("12px"))" aria-hidden="true" focusable="false" />
+                                <span>Reset</span>
+                            </button>
+                        }
+                    </div>
+                }
+
+                @if (visiblePartners.Length > 0)
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-32 [&_td:first-child]:min-w-32 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                            <caption class="sr-only">Partner list</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Code</th>
+                                    <th scope="col">Name</th>
+                                    <th scope="col">Country</th>
+                                    <th scope="col">Roles</th>
+                                    <th scope="col" class="text-right">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var partner in visiblePartners)
+                                {
+                                    var isRowSelected = _selectedPartnerId == partner.Id;
+                                    <tr @key="partner.Id"
+                                        data-row-click
+                                        tabindex="0"
+                                        class="group @(isRowSelected ? "bg-selected" : "")"
+                                        @onclick="() => SelectPartnerAsync(partner)"
+                                        @onkeydown="e => HandleRowKeyDownAsync(e, partner)">
+                                        <td>
+                                            <span class="font-mono text-[0.82em] font-semibold @(isRowSelected ? "text-accent" : "text-ink")">
+                                                @partner.Code
+                                            </span>
+                                        </td>
+                                        <td class="font-semibold text-ink">@partner.Name</td>
+                                        <td>
+                                            <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 font-mono text-[0.75rem] text-muted">
+                                                @partner.CountryCode
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <div class="flex flex-wrap items-center gap-1">
+                                                @if (partner.IsCustomer)
+                                                {
+                                                    <span class="inline-flex min-h-5 items-center rounded border border-accent bg-accent-soft px-1.5 text-[0.6875rem] font-semibold text-accent">
+                                                        Customer
+                                                    </span>
+                                                }
+                                                @if (partner.IsSupplier)
+                                                {
+                                                    <span class="inline-flex min-h-5 items-center rounded border border-success-line bg-success-bg px-1.5 text-[0.6875rem] font-semibold text-success">
+                                                        Supplier
+                                                    </span>
+                                                }
+                                                @if (!partner.IsCustomer && !partner.IsSupplier)
+                                                {
+                                                    <span class="text-xs text-muted">No role</span>
+                                                }
+                                            </div>
+                                        </td>
+                                        <td class="text-right">
+                                            <div class="inline-flex items-center justify-end gap-2">
+                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(partner.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">
+                                                    @(partner.IsActive ? "Active" : "Inactive")
+                                                </span>
+                                                <span class="inline-flex items-center text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink" aria-hidden="true">
+                                                    <Blazicon Svg="@(Lucide.ChevronRight.WithSize("14px"))" focusable="false" />
+                                                </span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else if (_partners.Count == 0)
+                {
+                    <EmptyState Icon="Lucide.Users"
+                                Title="No business partners yet"
+                                Description="Create your first customer or supplier to start managing commercial profiles."
+                                Href="@(_canManage ? "/partners/new" : null)"
+                                LinkLabel="@(_canManage ? "Create partner" : null)" />
+                }
+                else
+                {
+                    <div class="grid justify-items-center gap-2 rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
+                        <p class="m-0 text-sm font-semibold text-ink">No partners match your filters</p>
+                        <p class="m-0 max-w-[38ch] text-xs text-muted">Try clearing your search or switching back to all partner roles.</p>
+                        <button type="button"
+                                class="mt-1 inline-flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover transition-colors hover:bg-surface-2"
+                                @onclick="ResetPartnerFilters">
+                            Reset filters
+                        </button>
+                    </div>
+                }
+            </section>
+
+            
+            @if (_selected is { } selected)
+            {
+                <div id="partner-dialog"
+                     class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px] max-sm:items-end max-sm:p-0"
+                     role="dialog"
+                     aria-modal="true"
+                     aria-labelledby="partner-modal-title"
+                     tabindex="-1"
+                     @onclick="CloseModal">
+                    <div class="flex max-h-[min(46rem,calc(100dvh-2rem))] w-full max-w-3xl flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-popover max-sm:max-h-[92dvh] max-sm:rounded-b-none"
+                         @onclick:stopPropagation="true">
+
+                        
+                        <div class="flex shrink-0 items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4 max-sm:px-4">
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-mono text-xs font-semibold text-accent">@selected.Code</span>
+                                    <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 font-mono text-[0.6875rem] font-semibold text-muted">v@(selected.Version)</span>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(selected.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">
+                                        @(selected.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                </div>
+                                <h2 id="partner-modal-title" class="m-0 mt-1 truncate text-base font-semibold leading-[1.3] text-ink">@selected.Name</h2>
+                            </div>
+
+                            <button type="button"
+                                    class="inline-grid size-8 shrink-0 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                                    title="Close (Esc)"
+                                    aria-label="Close partner details"
+                                    data-modal-dismiss
+                                    @onclick="CloseModal">
+                                <Blazicon Svg="@(Lucide.X.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                            </button>
+                        </div>
+
+                        
+                        <div class="shrink-0 border-b border-line bg-page px-5 py-2 max-sm:px-4">
+                            <div class="inline-flex flex-wrap items-center gap-1 rounded-control border border-line bg-surface p-0.5"
+                                 role="tablist"
+                                 aria-label="Partner detail sections">
+                                <button type="button"
+                                        role="tab"
+                                        aria-selected="@(_inspectorTab == "identity" ? "true" : "false")"
+                                        class="min-h-7 cursor-pointer rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(_inspectorTab == "identity" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
+                                        @onclick='() => _inspectorTab = "identity"'>
+                                    Identity
+                                </button>
+
+                                <button type="button"
+                                        role="tab"
+                                        aria-selected="@(_inspectorTab == "profiles" ? "true" : "false")"
+                                        class="min-h-7 cursor-pointer rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(_inspectorTab == "profiles" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
+                                        @onclick='() => _inspectorTab = "profiles"'>
+                                    Profiles
+                                </button>
+
+                                <button type="button"
+                                        role="tab"
+                                        aria-selected="@(_inspectorTab == "addresses" ? "true" : "false")"
+                                        class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(_inspectorTab == "addresses" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
+                                        @onclick='() => _inspectorTab = "addresses"'>
+                                    <span>Addresses</span>
+                                    <span class="font-mono text-[0.6875rem] text-muted">@_addresses.Count</span>
+                                </button>
+
+                                <button type="button"
+                                        role="tab"
+                                        aria-selected="@(_inspectorTab == "contacts" ? "true" : "false")"
+                                        class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(_inspectorTab == "contacts" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
+                                        @onclick='() => _inspectorTab = "contacts"'>
+                                    <span>Contacts</span>
+                                    <span class="font-mono text-[0.6875rem] text-muted">@_contacts.Count</span>
+                                </button>
+
+                                <button type="button"
+                                        role="tab"
+                                        aria-selected="@(_inspectorTab == "tax" ? "true" : "false")"
+                                        class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(_inspectorTab == "tax" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
+                                        @onclick='() => _inspectorTab = "tax"'>
+                                    <span>Tax</span>
+                                    <span class="font-mono text-[0.6875rem] text-muted">@_taxes.Count</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        
+                        <div class="flex-1 overflow-y-auto px-5 py-4 max-sm:px-4">
+                            @if (_loadingDetail && _inspectorTab != "identity")
+                            {
+                                <LoadingState Label="Loading partner details…" />
+                            }
+                            else if (_inspectorTab == "identity")
+                            {
+                                @if (_canManage)
+                                {
+                                    <form class="grid gap-3.5" @onsubmit="UpdatePartnerAsync" @onsubmit:preventDefault>
+                                        <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
+                                            <div class="min-w-0">
+                                                <label class="block mb-1 text-xs font-semibold text-ink" for="partner-edit-name">Legal name</label>
+                                                <input id="partner-edit-name" @bind="_editName" maxlength="200" required />
+                                            </div>
+                                            <div class="min-w-0">
+                                                <label class="block mb-1 text-xs font-semibold text-ink" for="partner-edit-country">Country code</label>
+                                                <input id="partner-edit-country" @bind="_editCountry" maxlength="2" required />
+                                            </div>
+                                        </div>
+
+                                        <div class="grid gap-2 rounded-control border border-line bg-page p-3">
+                                            <span class="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Roles &amp; status</span>
+                                            <div class="flex flex-wrap gap-x-5 gap-y-1.5">
+                                                <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-edit-customer">
+                                                    <input id="partner-edit-customer" type="checkbox" @bind="_editIsCustomer" />
+                                                    <span>Customer role</span>
+                                                </label>
+                                                <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-edit-supplier">
+                                                    <input id="partner-edit-supplier" type="checkbox" @bind="_editIsSupplier" />
+                                                    <span>Supplier role</span>
+                                                </label>
+                                                <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-edit-active">
+                                                    <input id="partner-edit-active" type="checkbox" @bind="_editIsActive" />
+                                                    <span>Active</span>
+                                                </label>
+                                            </div>
+                                        </div>
+
+                                        <div class="flex justify-end gap-2 border-t border-line pt-3">
+                                            <button type="button"
+                                                    class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] transition-colors cursor-pointer bg-surface border-line-strong text-ink hover:bg-surface-2"
+                                                    @onclick="CloseModal">
+                                                Close
+                                            </button>
+                                            <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                                                    type="submit"
+                                                    disabled="@_busy">
+                                                @(_busy ? "Saving…" : "Save identity")
+                                            </button>
+                                        </div>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <dl class="grid gap-2 m-0 [&>div]:grid [&>div]:grid-cols-[12rem_minmax(0,1fr)] [&>div]:gap-3 [&>div]:pb-2 [&>div]:border-b [&>div]:border-line [&>div:last-child]:pb-0 [&>div:last-child]:border-b-0 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem] max-sm:[&>div]:grid-cols-1">
+                                        <div><dt>Code</dt><dd class="font-mono text-[0.82em]">@selected.Code</dd></div>
+                                        <div><dt>Name</dt><dd>@selected.Name</dd></div>
+                                        <div><dt>Country</dt><dd>@selected.CountryCode</dd></div>
+                                        <div><dt>Customer role</dt><dd>@(selected.IsCustomer ? "Yes" : "No")</dd></div>
+                                        <div><dt>Supplier role</dt><dd>@(selected.IsSupplier ? "Yes" : "No")</dd></div>
+                                    </dl>
+                                }
+                            }
+                            else if (_inspectorTab == "profiles")
+                            {
+                                <div class="grid gap-4">
+                                    
+                                    <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div>
+                                                <p class="m-0 text-xs font-semibold text-ink">Customer profile</p>
+                                                <p class="m-0 text-[0.75rem] text-muted">Credit limit, payment terms, and tax defaults per legal entity.</p>
+                                            </div>
+                                            @if (selected.IsCustomer)
+                                            {
+                                                <span class="inline-flex min-h-5 items-center rounded border border-accent bg-accent-soft px-1.5 text-[0.6875rem] font-semibold text-accent">Enabled</span>
+                                            }
+                                        </div>
+
+                                        @if (!selected.IsCustomer)
+                                        {
+                                            <p class="m-0 rounded-control border border-dashed border-line bg-surface px-3 py-2.5 text-xs text-muted">
+                                                Enable the <strong class="text-ink">Customer role</strong> on the Identity tab first.
+                                            </p>
+                                        }
+                                        else if (_canManage)
+                                        {
+                                            <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3" @onsubmit="SaveCustomerProfileAsync" @onsubmit:preventDefault>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-entity">Legal entity</label>
+                                                    <select id="customer-entity" @bind="_customerEntityId" @bind:after="CustomerEntityChangedAsync" required>
+                                                        <option value="">Choose an entity</option>
+                                                        @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                                                        {
+                                                            <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-credit-limit">Credit limit</label>
+                                                    <input id="customer-credit-limit" @bind="_customerCreditLimit" inputmode="decimal" placeholder="0.0000" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-terms">Payment terms</label>
+                                                    <select id="customer-terms" @bind="_customerTermCode">
+                                                        <option value="">No payment terms</option>
+                                                        @foreach (var term in _terms)
+                                                        {
+                                                            <option value="@term.Code">@term.Code · @term.Name</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="customer-tax">Tax code</label>
+                                                    <input id="customer-tax" @bind="_customerTaxCode" maxlength="32" />
+                                                </div>
+                                                <div class="col-span-full flex flex-wrap items-center justify-between gap-2 pt-1">
+                                                    <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="customer-active">
+                                                        <input id="customer-active" type="checkbox" @bind="_customerActive" />
+                                                        <span>Active for this entity</span>
+                                                    </label>
+                                                    <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                                                            type="submit"
+                                                            disabled="@_busy">
+                                                        @(_busy ? "Saving…" : "Save customer profile")
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        }
+                                        else if (_customerProfile is not null)
+                                        {
+                                            <dl class="grid gap-2 m-0 [&>div]:grid [&>div]:grid-cols-[12rem_minmax(0,1fr)] [&>div]:gap-3 [&>div]:pb-2 [&>div]:border-b [&>div]:border-line [&>div:last-child]:pb-0 [&>div:last-child]:border-b-0 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem]">
+                                                <div><dt>Legal entity</dt><dd class="font-mono text-[0.82em]">@EntityCode(_customerProfile.LegalEntityId)</dd></div>
+                                                <div><dt>Credit limit</dt><dd>@(_customerProfile.CreditLimit is { } limit ? limit.ToString("0.0000", CultureInfo.InvariantCulture) : "None")</dd></div>
+                                                <div><dt>Payment terms</dt><dd>@Display.Text(_customerProfile.PaymentTermCode)</dd></div>
+                                                <div><dt>Tax code</dt><dd>@Display.Text(_customerProfile.TaxCode)</dd></div>
+                                                <div><dt>Due date preview</dt><dd>@(_customerProfile.DueDatePreview is { } due ? due.ToString("yyyy-MM-dd") : "None")</dd></div>
+                                            </dl>
+                                        }
+                                        else
+                                        {
+                                            <p class="m-0 text-xs text-muted">No customer profile is stored for this legal entity.</p>
+                                        }
+                                    </div>
+
+                                    
+                                    <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div>
+                                                <p class="m-0 text-xs font-semibold text-ink">Supplier profile</p>
+                                                <p class="m-0 text-[0.75rem] text-muted">Purchasing payment terms per legal entity.</p>
+                                            </div>
+                                            @if (selected.IsSupplier)
+                                            {
+                                                <span class="inline-flex min-h-5 items-center rounded border border-success-line bg-success-bg px-1.5 text-[0.6875rem] font-semibold text-success">Enabled</span>
+                                            }
+                                        </div>
+
+                                        @if (!selected.IsSupplier)
+                                        {
+                                            <p class="m-0 rounded-control border border-dashed border-line bg-surface px-3 py-2.5 text-xs text-muted">
+                                                Enable the <strong class="text-ink">Supplier role</strong> on the Identity tab first.
+                                            </p>
+                                        }
+                                        else if (_canManage)
+                                        {
+                                            <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3" @onsubmit="SaveSupplierProfileAsync" @onsubmit:preventDefault>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-entity">Legal entity</label>
+                                                    <select id="supplier-entity" @bind="_supplierEntityId" @bind:after="SupplierEntityChangedAsync" required>
+                                                        <option value="">Choose an entity</option>
+                                                        @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                                                        {
+                                                            <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-terms">Payment terms</label>
+                                                    <select id="supplier-terms" @bind="_supplierTermCode">
+                                                        <option value="">No payment terms</option>
+                                                        @foreach (var term in _terms)
+                                                        {
+                                                            <option value="@term.Code">@term.Code · @term.Name</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                <div class="col-span-full flex flex-wrap items-center justify-between gap-2 pt-1">
+                                                    <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="supplier-active">
+                                                        <input id="supplier-active" type="checkbox" @bind="_supplierActive" />
+                                                        <span>Active for this entity</span>
+                                                    </label>
+                                                    <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                                                            type="submit"
+                                                            disabled="@_busy">
+                                                        @(_busy ? "Saving…" : "Save supplier profile")
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        }
+                                        else if (_supplierProfile is not null)
+                                        {
+                                            <dl class="grid gap-2 m-0 [&>div]:grid [&>div]:grid-cols-[12rem_minmax(0,1fr)] [&>div]:gap-3 [&>div]:pb-2 [&>div]:border-b [&>div]:border-line [&>div:last-child]:pb-0 [&>div:last-child]:border-b-0 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem]">
+                                                <div><dt>Legal entity</dt><dd class="font-mono text-[0.82em]">@EntityCode(_supplierProfile.LegalEntityId)</dd></div>
+                                                <div><dt>Payment terms</dt><dd>@Display.Text(_supplierProfile.PaymentTermCode)</dd></div>
+                                                <div><dt>Active</dt><dd>@(_supplierProfile.IsActive ? "Yes" : "No")</dd></div>
+                                            </dl>
+                                        }
+                                        else
+                                        {
+                                            <p class="m-0 text-xs text-muted">No supplier profile is stored for this legal entity.</p>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            else if (_inspectorTab == "addresses")
+                            {
+                                <div class="grid gap-4">
+                                    @if (_addresses.Count == 0)
+                                    {
+                                        <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
+                                            <p class="m-0 text-xs text-muted">No addresses stored for this partner yet.</p>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="w-full overflow-auto rounded-control border border-line">
+                                            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                                                <caption class="sr-only">Addresses</caption>
+                                                <thead>
+                                                    <tr>
+                                                        <th scope="col">Role</th>
+                                                        <th scope="col">Entity</th>
+                                                        <th scope="col">Address</th>
+                                                        <th scope="col">Defaults</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var address in _addresses)
+                                                    {
+                                                        <tr @key="address.Id">
+                                                            <td class="font-semibold text-ink">@Display.Label(address.Role)</td>
+                                                            <td class="font-mono text-[0.82em] text-muted">@EntityCode(address.LegalEntityId)</td>
+                                                            <td>
+                                                                <div>@address.Line1@(string.IsNullOrWhiteSpace(address.Line2) ? "" : $" · {address.Line2}")</div>
+                                                                <div class="text-xs text-muted">@address.City, @address.CountryCode</div>
+                                                            </td>
+                                                            <td class="text-xs text-muted">@AddressDefaults(address)</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    }
+
+                                    @if (_canManage)
+                                    {
+                                        <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="AddAddressAsync" @onsubmit:preventDefault>
+                                            <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Add address</p>
+                                            <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3">
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-role">Role</label>
+                                                    <select id="address-role" @bind="_addressRole">
+                                                        <option value="billing">Billing</option>
+                                                        <option value="shipping">Shipping</option>
+                                                        <option value="registered">Registered</option>
+                                                    </select>
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-entity">Legal entity</label>
+                                                    <select id="address-entity" @bind="_addressEntityId" required>
+                                                        <option value="">Choose an entity</option>
+                                                        @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                                                        {
+                                                            <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                <div class="min-w-0 col-span-full">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-line1">Line 1</label>
+                                                    <input id="address-line1" @bind="_addressLine1" maxlength="200" required />
+                                                </div>
+                                                <div class="min-w-0 col-span-full">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-line2">Line 2 <span class="font-normal text-muted">(optional)</span></label>
+                                                    <input id="address-line2" @bind="_addressLine2" maxlength="200" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-city">City</label>
+                                                    <input id="address-city" @bind="_addressCity" maxlength="120" required />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-postal">Postal code</label>
+                                                    <input id="address-postal" @bind="_addressPostal" maxlength="20" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="address-country">Country code</label>
+                                                    <input id="address-country" @bind="_addressCountry" maxlength="2" placeholder="ID" required />
+                                                </div>
+                                            </div>
+
+                                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                                <div class="flex flex-wrap gap-x-4 gap-y-1">
+                                                    <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="address-billing">
+                                                        <input id="address-billing" type="checkbox" @bind="_addressBilling" />
+                                                        <span>Default billing</span>
+                                                    </label>
+                                                    <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="address-shipping">
+                                                        <input id="address-shipping" type="checkbox" @bind="_addressShipping" />
+                                                        <span>Default shipping</span>
+                                                    </label>
+                                                </div>
+                                                <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                                                        type="submit"
+                                                        disabled="@_busy">
+                                                    <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                    <span>Add address</span>
+                                                </button>
+                                            </div>
+                                        </form>
+                                    }
+                                </div>
+                            }
+                            else if (_inspectorTab == "contacts")
+                            {
+                                <div class="grid gap-4">
+                                    @if (_contacts.Count == 0)
+                                    {
+                                        <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
+                                            <p class="m-0 text-xs text-muted">No contacts stored for this partner yet.</p>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="w-full overflow-auto rounded-control border border-line">
+                                            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                                                <caption class="sr-only">Contacts</caption>
+                                                <thead>
+                                                    <tr>
+                                                        <th scope="col">Name</th>
+                                                        <th scope="col">Email</th>
+                                                        <th scope="col">Phone</th>
+                                                        <th scope="col">Role</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var contact in _contacts)
+                                                    {
+                                                        <tr @key="contact.Id">
+                                                            <td class="font-semibold text-ink">@contact.Name</td>
+                                                            <td class="font-mono text-[0.82em]">@Display.Text(contact.Email)</td>
+                                                            <td class="font-mono text-[0.82em]">@Display.Text(contact.Phone)</td>
+                                                            <td class="text-muted">@Display.Text(contact.Role)</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    }
+
+                                    @if (_canManage)
+                                    {
+                                        <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="AddContactAsync" @onsubmit:preventDefault>
+                                            <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Add contact</p>
+                                            <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3">
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="contact-name">Name</label>
+                                                    <input id="contact-name" @bind="_contactName" maxlength="120" required />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="contact-role">Role <span class="font-normal text-muted">(optional)</span></label>
+                                                    <input id="contact-role" @bind="_contactRole" maxlength="48" placeholder="e.g. Purchasing" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="contact-email">Email</label>
+                                                    <input id="contact-email" type="email" @bind="_contactEmail" maxlength="254" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="contact-phone">Phone</label>
+                                                    <input id="contact-phone" @bind="_contactPhone" maxlength="32" />
+                                                </div>
+                                            </div>
+                                            <div class="flex justify-end pt-1">
+                                                <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                                                        type="submit"
+                                                        disabled="@_busy">
+                                                    <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                    <span>Add contact</span>
+                                                </button>
+                                            </div>
+                                        </form>
+                                    }
+                                </div>
+                            }
+                            else if (_inspectorTab == "tax")
+                            {
+                                <div class="grid gap-4">
+                                    @if (_taxes.Count == 0)
+                                    {
+                                        <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
+                                            <p class="m-0 text-xs text-muted">No tax registrations stored for this partner yet.</p>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="w-full overflow-auto rounded-control border border-line">
+                                            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                                                <caption class="sr-only">Tax registrations</caption>
+                                                <thead>
+                                                    <tr>
+                                                        <th scope="col">Country</th>
+                                                        <th scope="col">Type</th>
+                                                        <th scope="col">Number</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var tax in _taxes)
+                                                    {
+                                                        <tr @key="tax.Id">
+                                                            <td>@tax.CountryCode</td>
+                                                            <td class="font-semibold text-ink">@tax.TaxType</td>
+                                                            <td class="font-mono text-[0.82em]">@tax.Number</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    }
+
+                                    @if (_canManage)
+                                    {
+                                        <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="AddTaxRegistrationAsync" @onsubmit:preventDefault>
+                                            <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Add tax registration</p>
+                                            <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-country">Country code</label>
+                                                    <input id="tax-country" @bind="_taxCountry" maxlength="2" placeholder="ID" required />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-type">Tax type</label>
+                                                    <select id="tax-type" @bind="_taxType">
+                                                        <option value="VAT">VAT</option>
+                                                        <option value="EXCISE">Excise</option>
+                                                        <option value="OTHER">Other</option>
+                                                    </select>
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-number">Number</label>
+                                                    <input id="tax-number" @bind="_taxNumber" maxlength="32" required />
+                                                </div>
+                                            </div>
+                                            <div class="flex justify-end pt-1">
+                                                <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                                                        type="submit"
+                                                        disabled="@_busy">
+                                                    <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                    <span>Add registration</span>
+                                                </button>
+                                            </div>
+                                        </form>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+
+        
+        else
+        {
+            <div class="grid grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)] items-start gap-4 max-[900px]:grid-cols-[minmax(0,1fr)]">
+                <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+                    <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+                        <div class="flex items-center gap-2">
+                            <h2>Payment terms</h2>
+                            <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 text-xs font-semibold whitespace-nowrap text-muted">@_terms.Count</span>
+                        </div>
+                    </div>
+
+                    @if (!_canManageTerms)
+                    {
+                        <p class="m-0 text-xs text-muted">Payment terms are visible with <code>masterdata.payment-term.manage</code>.</p>
+                    }
+                    else if (_termsProblem is not null)
+                    {
+                        <ProblemAlert Problem="@_termsProblem" />
+                    }
+                    else if (_terms.Count == 0)
+                    {
+                        <div class="rounded-control border border-dashed border-line bg-page px-4 py-8 text-center">
+                            <p class="m-0 text-sm font-semibold text-ink">No payment terms yet</p>
+                            <p class="m-0 mt-1 text-xs text-muted">Create standard net terms on the right to assign them to customer and supplier profiles.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="w-full overflow-auto rounded-control border border-line">
+                            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                                <caption class="sr-only">Payment terms</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Code</th>
+                                        <th scope="col">Name</th>
+                                        <th scope="col" class="text-right">Net days</th>
+                                        <th scope="col">Due date rule</th>
+                                        <th scope="col">Early discount</th>
+                                        <th scope="col" class="text-right">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var term in _terms)
+                                    {
+                                        <tr @key="term.Id">
+                                            <td>
+                                                <span class="inline-flex min-h-5 items-center rounded border border-line bg-surface-2 px-1.5 font-mono text-[0.75rem] font-semibold text-ink">
+                                                    @term.Code
+                                                </span>
+                                            </td>
+                                            <td class="font-semibold text-ink">@term.Name</td>
+                                            <td class="text-right font-mono font-semibold text-ink">@term.NetDays d</td>
+                                            <td class="text-muted">@Display.Label(term.DueDateRule)</td>
+                                            <td class="text-muted">
+                                                @(term.DiscountPercent is { } percent ? $"{percent.ToString("0.####", CultureInfo.InvariantCulture)}% in {term.DiscountDays}d" : "—")
+                                            </td>
+                                            <td class="text-right">
+                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(term.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">
+                                                    @(term.IsActive ? "Active" : "Inactive")
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </section>
+
+                @if (_canManageTerms)
+                {
+                    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+                        <div class="m-0 mb-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+                            <h2>Create payment terms</h2>
+                            <p class="m-0 mt-0.5 text-[0.75rem] text-muted">Define net days and optional early-payment discounts.</p>
+                        </div>
+
+                        <form class="grid gap-3" @onsubmit="CreatePaymentTermsAsync" @onsubmit:preventDefault>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-code">Code</label>
+                                    <input id="terms-code" @bind="_newTermCode" maxlength="48" pattern="[A-Za-z0-9._-]+" placeholder="NET45" required />
+                                </div>
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-net-days">Net days</label>
+                                    <input id="terms-net-days" type="number" min="1" max="365" @bind="_newTermNetDays" required />
+                                </div>
+                            </div>
+
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="terms-name">Name</label>
+                                <input id="terms-name" @bind="_newTermName" maxlength="200" placeholder="Net 45 days" required />
+                            </div>
+
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="terms-rule">Due date rule</label>
+                                <select id="terms-rule" @bind="_newTermRule">
+                                    <option value="invoice_date">Invoice date</option>
+                                    <option value="end_of_month">End of month</option>
+                                </select>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-discount-days">Discount days <span class="font-normal text-muted">(opt.)</span></label>
+                                    <input id="terms-discount-days" type="number" min="1" max="364" @bind="_newTermDiscountDays" placeholder="10" />
+                                </div>
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="terms-discount">Discount % <span class="font-normal text-muted">(opt.)</span></label>
+                                    <input id="terms-discount" @bind="_newTermDiscountPercent" placeholder="2.0000" />
+                                </div>
+                            </div>
+
+                            <div class="pt-1">
+                                <button class="inline-flex w-full min-h-control cursor-pointer items-center justify-center gap-1.5 rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] text-accent-ink no-underline transition-colors hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11"
+                                        type="submit"
+                                        disabled="@_busy">
+                                    <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                                    <span>@(_busy ? "Creating…" : "Create terms")</span>
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+                }
+            </div>
+        }
+    }
+
+    
+    @if (_createMode && _canManage)
+    {
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+            <div class="m-0 mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+                <h2>New business partner</h2>
+                <a class="inline-flex items-center gap-1.5 text-xs font-semibold text-muted no-underline hover:text-ink hover:no-underline"
+                   href="/partners">
+                    <Blazicon Svg="@(Lucide.ArrowLeft.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                    <span>Back to partners</span>
+                </a>
+            </div>
+
+            <form class="grid gap-4" @onsubmit="CreatePartnerAsync" @onsubmit:preventDefault>
+                <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
+                    <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Identity &amp; roles</p>
+
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-code">Code</label>
+                            <input id="partner-code" autofocus @bind="_newCode" maxlength="48" pattern="[A-Za-z0-9._-]+" placeholder="e.g. CUST-ACME" required />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-name">Legal name</label>
+                            <input id="partner-name" @bind="_newName" maxlength="200" placeholder="e.g. PT Nusantara Presisi" required />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-country">Country code</label>
+                            <input id="partner-country" @bind="_newCountry" maxlength="2" placeholder="ID" required />
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-2.5">
+                        <span class="text-xs font-semibold text-muted">Roles:</span>
+                        <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-is-customer">
+                            <input id="partner-is-customer" type="checkbox" @bind="_newIsCustomer" />
+                            <span>Customer</span>
+                        </label>
+                        <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-is-supplier">
+                            <input id="partner-is-supplier" type="checkbox" @bind="_newIsSupplier" />
+                            <span>Supplier</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
+                    <div>
+                        <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">
+                            First address <span class="font-normal tracking-normal normal-case">(optional)</span>
+                        </p>
+                        <p class="m-0 mt-0.5 text-xs text-muted">A billing, shipping, or registered address scoped to a legal entity.</p>
+                    </div>
+
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-role">Address role</label>
+                            <select id="partner-address-role" @bind="_newAddressRole">
+                                <option value="billing">Billing</option>
+                                <option value="shipping">Shipping</option>
+                                <option value="registered">Registered</option>
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-entity">Legal entity</label>
+                            <select id="partner-address-entity" @bind="_newAddressEntityId">
+                                <option value="">No address</option>
+                                @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                                {
+                                    <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0 col-span-full">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-line1">Address line 1</label>
+                            <input id="partner-address-line1" @bind="_newAddressLine1" maxlength="200" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-city">City</label>
+                            <input id="partner-address-city" @bind="_newAddressCity" maxlength="120" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-postal">Postal code</label>
+                            <input id="partner-address-postal" @bind="_newAddressPostal" maxlength="20" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-address-country">Address country code</label>
+                            <input id="partner-address-country" @bind="_newAddressCountry" maxlength="2" placeholder="ID" />
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-2.5">
+                        <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-address-billing">
+                            <input id="partner-address-billing" type="checkbox" @bind="_newAddressBilling" />
+                            <span class="whitespace-nowrap">Default billing address</span>
+                        </label>
+                        <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="partner-address-shipping">
+                            <input id="partner-address-shipping" type="checkbox" @bind="_newAddressShipping" />
+                            <span class="whitespace-nowrap">Default shipping address</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
+                    <div>
+                        <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">
+                            First contact <span class="font-normal tracking-normal normal-case">(optional)</span>
+                        </p>
+                        <p class="m-0 mt-0.5 text-xs text-muted">A primary person who can be reached for this partner.</p>
+                    </div>
+
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-contact-name">Contact name</label>
+                            <input id="partner-contact-name" @bind="_newContactName" maxlength="120" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-contact-email">Contact email</label>
+                            <input id="partner-contact-email" type="email" @bind="_newContactEmail" maxlength="254" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-contact-phone">Contact phone</label>
+                            <input id="partner-contact-phone" @bind="_newContactPhone" maxlength="32" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
+                    <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-ink hover:bg-surface-2 hover:no-underline"
+                       href="/partners">
+                        Cancel
+                    </a>
+                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                            type="submit"
+                            disabled="@_busy">
+                        <Blazicon Svg="@(Lucide.Plus.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        <span>@(_busy ? "Creating…" : "Create partner")</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+    }
+}

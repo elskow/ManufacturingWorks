@@ -1,0 +1,1306 @@
+@page "/stock"
+@page "/stock/{Section}"
+@using System.Globalization
+
+<PageTitle>@(AppCatalog.TitleFor("inventory", Section)) · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="@AppCatalog.HeadingFor("inventory", Section)" Subtitle="Availability, balances, the immutable ledger, and operational stock movements for one legal entity.">
+    <Tabs><ProcessFlow AppKey="inventory" /></Tabs>
+</AppPageHeader>
+
+@if (_loading)
+{
+    <LoadingState Label="Loading stock…" />
+}
+else
+{
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    @if (CurrentSection is null)
+    {
+        <ModuleOverview AppKey="inventory" />
+    }
+
+    @if (CurrentSection is not null)
+    {
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold [&>h2:first-child]:tracking-normal [&>h2:first-child]:normal-case [&>h2:first-child]:text-ink">
+        <h2>Stock scope</h2>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="scope-entity">Legal entity</label>
+                <select id="scope-entity" @ref="_entitySelect" @bind="_entityId" @bind:after="EntityScopeChangedAsync" disabled="@_scopeBusy"
+                        aria-invalid="@FieldAriaInvalid("scope-entity")" aria-describedby="@(ScopeError is null ? null : "scope-error")">
+                    <option value="">Choose a legal entity</option>
+                    @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                    {
+                        <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="scope-warehouse">Warehouse</label>
+                <select id="scope-warehouse" @bind="_warehouseId" @bind:after="WarehouseScopeChangedAsync" disabled="@(_scopeBusy || _entityId is null)"
+                        aria-invalid="@FieldAriaInvalid("scope-warehouse")" aria-describedby="@(ScopeError is null ? null : "scope-error")">
+                    <option value="">Choose a warehouse</option>
+                    @foreach (var warehouse in WarehousesForEntity)
+                    {
+                        <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="scope-location">Storage location</label>
+                <select id="scope-location" @bind="_locationId" @bind:after="LocationScopeChangedAsync" disabled="@(_scopeBusy || _warehouseId is null)"
+                        aria-invalid="@FieldAriaInvalid("scope-location")" aria-describedby="@(ScopeError is null ? null : "scope-error")">
+                    <option value="">Choose a storage location</option>
+                    @foreach (var location in _locations)
+                    {
+                        <option value="@location.Id">@location.Code · @location.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="scope-item">Item filter</label>
+                <select id="scope-item" @bind="_itemFilterId" @bind:after="ItemFilterChangedAsync" disabled="@_scopeBusy">
+                    <option value="">All items</option>
+                    @foreach (var item in ActiveItems)
+                    {
+                        <option value="@item.Id">@item.Code · @item.Name</option>
+                    }
+                </select>
+            </div>
+        </div>
+        @if (ScopeError is { } scopeError)
+        {
+            <p id="scope-error" class="m-0 mb-2 text-xs text-danger" role="alert">@scopeError</p>
+        }
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="m-0 text-muted text-xs">Availability and every list below follow this scope. New movements post to the selected warehouse and storage location.</p>
+            @if (_scopeBusy)
+            {
+                <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-accent-hover" role="status" aria-live="polite">Updating scope…</span>
+            }
+        </div>
+        <details class="mt-3 rounded-control border border-line bg-surface-2 px-3 py-2">
+            <summary class="cursor-pointer text-xs font-semibold text-accent-hover">Stock terms and help</summary>
+            <dl class="m-0 mt-2 grid gap-1 text-xs [&_dt]:font-semibold [&_dt]:text-ink [&_dd]:m-0 [&_dd]:text-muted">
+                <div><dt>Stock key</dt><dd>One item at one warehouse and storage location, with its lot, serial, and stock status. Every balance and ledger row belongs to one stock key.</dd></div>
+                <div><dt>Quantity delta</dt><dd>The signed on-hand change for an adjustment: positive adds stock, negative removes it. The form shows the resulting quantity before posting.</dd></div>
+                <div><dt>Status buckets</dt><dd>Available can be moved or reserved; quality hold waits for a decision; blocked is held from use; in transit is moving between locations; scrap is written off.</dd></div>
+                <div><dt>Adjustment approval</dt><dd>An adjustment whose absolute value is above @ApprovalThresholdLabel needs a second approver before it posts.</dd></div>
+                <div><dt>Reason codes</dt><dd>Pick the reason that explains the correction; Other takes a short code of at most 48 characters and is kept on the ledger.</dd></div>
+            </dl>
+            <p class="m-0 mt-2 text-xs text-muted">Moving stock between locations? Open <a href="/stock/moves">Stock moves</a>. Need a physical recount? Use <a href="/stock/cycle-counts">Cycle counts</a>.</p>
+        </details>
+
+        @if (_entityId is null)
+        {
+            <p class="text-muted mt-3 mb-0">Choose a legal entity to load stock.</p>
+        }
+        else if (_warehouseId is null)
+        {
+            <p class="text-muted mt-3 mb-0">@EntityLabel has no active warehouse. Create one under <a href="/structure/warehouses">Warehouses</a>.</p>
+        }
+        else if (_locationId is null)
+        {
+            <p class="text-muted mt-3 mb-0">@WarehouseCode(_warehouseId) has no active storage location. Add one under <a href="/structure/locations">Storage locations</a>.</p>
+        }
+    </section>
+    }
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("availability"))">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="availability">Availability list</h2>
+            <div class="flex flex-wrap items-center gap-2">
+                <label class="sr-only" for="availability-search">Search availability</label>
+                <input id="availability-search" type="search" placeholder="Search item, lot, serial" autocomplete="off"
+                       class="w-56 max-sm:w-full" @bind="_availabilitySearch" @bind:event="oninput" />
+                @if (_scopeBusy)
+                {
+                    <span class="text-xs font-semibold text-accent-hover" role="status" aria-live="polite">Updating…</span>
+                }
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@DisplayedAvailability.Count rows</span>
+            </div>
+        </div>
+
+        @if (_locationId is null)
+        {
+            <p class="text-muted">Availability needs a legal entity and a storage location.</p>
+        }
+        else if (DisplayedAvailability.Count == 0)
+        {
+            <EmptyState Icon="@(string.IsNullOrWhiteSpace(_availabilitySearch) ? Lucide.Gauge : Lucide.Search)"
+                        Title="@(string.IsNullOrWhiteSpace(_availabilitySearch) ? "No stock in this scope" : "No stock matches this search")"
+                        Description="@(string.IsNullOrWhiteSpace(_availabilitySearch)
+                            ? "No item and lot combination has a balance for " + EntityLabel + " at " + LocationCode(_locationId.Value) + "."
+                            : $"No item, lot, or serial in {EntityLabel} at {LocationCode(_locationId.Value)} matches \"{_availabilitySearch.Trim()}\".")">
+                <Actions>
+                    @if (!string.IsNullOrWhiteSpace(_availabilitySearch))
+                    {
+                        <button type="button" class="inline-flex items-center justify-center min-h-11 sm:min-h-7 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="ClearAvailabilitySearch">Clear search</button>
+                    }
+                    <button type="button" class="inline-flex items-center justify-center min-h-11 sm:min-h-7 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="FocusEntityScopeAsync">Switch legal entity</button>
+                </Actions>
+            </EmptyState>
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                <table class="@TableClass">
+                    <caption class="sr-only">Availability list</caption>
+                    <thead>
+                        <tr>
+                            <SortableHeader Label="Item" Field="item" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-left" />
+                            <SortableHeader Label="Location" Field="location" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-left" />
+                            <SortableHeader Label="Lot" Field="lot" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-left" />
+                            <SortableHeader Label="Serial" Field="serial" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-left" />
+                            <SortableHeader Label="On hand" Field="onhand" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="Reserved" Field="reserved" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="Quality hold" Field="quality" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="Blocked" Field="blocked" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="In transit" Field="intransit" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="Available" Field="available" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
+                            <th scope="col" class="text-left">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in DisplayedAvailability)
+                        {
+                            <tr @key="@($"{row.ItemId}:{row.WarehouseId}:{row.StorageLocationId}:{row.LotId}:{row.SerialId}")">
+                                <td>@ItemLabel(row.ItemId)</td>
+                                <td class="font-mono text-[0.82em]" title="@row.StorageLocationId">@LocationCode(row.StorageLocationId)</td>
+                                <td class="font-mono text-[0.82em]">@LotCode(row.LotId, row.LotCode)</td>
+                                <td class="font-mono text-[0.82em]">@SerialCode(row.SerialId, row.SerialCode)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.OnHand)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.Reserved)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.QualityHeld)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.Blocked)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.InTransit)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap font-semibold">@Display.Quantity(row.Available)</td>
+                                <td>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors min-h-7 pointer-coarse:min-h-11 px-2.5 text-xs bg-surface border-line-strong text-accent-hover hover:bg-surface-2" href="@AvailabilityAdjustHref(row)">Adjust</a>
+                                        <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors min-h-7 pointer-coarse:min-h-11 px-2.5 text-xs bg-surface border-line-strong text-accent-hover hover:bg-surface-2" href="@AvailabilityCountHref(row)">Count</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                @foreach (var row in DisplayedAvailability)
+                {
+                    <li class="rounded-control border border-line bg-surface p-3" @key="@($"m:{row.ItemId}:{row.WarehouseId}:{row.StorageLocationId}:{row.LotId}:{row.SerialId}")">
+                        <div class="flex items-start justify-between gap-2">
+                            <p class="m-0 text-sm font-semibold text-ink">@ItemLabel(row.ItemId)</p>
+                            <p class="m-0 text-right text-sm font-semibold tabular-nums text-ink">@Display.Quantity(row.Available)</p>
+                        </div>
+                        <p class="m-0 mt-1 text-xs text-muted">
+                            @LocationCode(row.StorageLocationId) · lot @LotCode(row.LotId, row.LotCode) · serial @SerialCode(row.SerialId, row.SerialCode)
+                        </p>
+                        <details class="mt-2">
+                            <summary class="inline-flex min-h-11 cursor-pointer items-center text-xs font-semibold text-accent-hover">More balances</summary>
+                            <dl class="m-0 mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs tabular-nums">
+                                <dt class="text-muted">On hand</dt><dd class="m-0 text-right text-ink">@Display.Quantity(row.OnHand)</dd>
+                                <dt class="text-muted">Reserved</dt><dd class="m-0 text-right text-ink">@Display.Quantity(row.Reserved)</dd>
+                                <dt class="text-muted">Quality hold</dt><dd class="m-0 text-right text-ink">@Display.Quantity(row.QualityHeld)</dd>
+                                <dt class="text-muted">Blocked</dt><dd class="m-0 text-right text-ink">@Display.Quantity(row.Blocked)</dd>
+                                <dt class="text-muted">In transit</dt><dd class="m-0 text-right text-ink">@Display.Quantity(row.InTransit)</dd>
+                            </dl>
+                        </details>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            <a class="inline-flex min-h-11 flex-1 items-center justify-center rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold no-underline text-accent-hover hover:bg-surface-2" href="@AvailabilityAdjustHref(row)">Adjust</a>
+                            <a class="inline-flex min-h-11 flex-1 items-center justify-center rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold no-underline text-accent-hover hover:bg-surface-2" href="@AvailabilityCountHref(row)">Count</a>
+                        </div>
+                    </li>
+                }
+            </ul>
+            @if (_availabilityTruncated)
+            {
+                <p class="text-muted text-xs">Showing the first 200 rows.</p>
+            }
+        }
+    </section>
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("balances"))">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="balances">Balance list</h2>
+            <div class="flex flex-wrap items-center gap-2">
+                <label class="sr-only" for="balance-search">Search balances</label>
+                <input id="balance-search" type="search" placeholder="Search item, lot, serial" autocomplete="off"
+                       class="w-56 max-sm:w-full" @bind="_balanceSearch" @bind:event="oninput" />
+                <label class="inline-flex min-h-11 sm:min-h-7 items-center gap-1.5 text-xs font-medium text-ink whitespace-nowrap">
+                    <input type="checkbox" class="m-0" @bind="_showZeroBalances" />
+                    <span>Show zero balances</span>
+                </label>
+                @if (_scopeBusy)
+                {
+                    <span class="text-xs font-semibold text-accent-hover" role="status" aria-live="polite">Updating…</span>
+                }
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@DisplayedBalances.Count rows</span>
+            </div>
+        </div>
+
+        @if (DisplayedBalances.Count == 0)
+        {
+            <EmptyState Icon="@(string.IsNullOrWhiteSpace(_balanceSearch) ? Lucide.Scale : Lucide.Search)"
+                        Title="@(string.IsNullOrWhiteSpace(_balanceSearch) ? "No stock balances in this scope" : "No balances match this search")"
+                        Description="@(string.IsNullOrWhiteSpace(_balanceSearch)
+                            ? "No non-zero stock key exists for " + EntityLabel + " in " + WarehouseCode(_warehouseId) + " · " + (_locationId is { } loc ? LocationCode(loc) : "—") + ". Turn on Show zero balances to include empty keys."
+                            : $"No stock key in {EntityLabel} at {WarehouseCode(_warehouseId)} · {(_locationId is { } searchLocation ? LocationCode(searchLocation) : "—")} matches \"{_balanceSearch.Trim()}\".")">
+                <Actions>
+                    @if (!string.IsNullOrWhiteSpace(_balanceSearch))
+                    {
+                        <button type="button" class="inline-flex items-center justify-center min-h-11 sm:min-h-7 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="ClearBalanceSearch">Clear search</button>
+                    }
+                    <button type="button" class="inline-flex items-center justify-center min-h-11 sm:min-h-7 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="FocusEntityScopeAsync">Switch legal entity</button>
+                </Actions>
+            </EmptyState>
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                <table class="@TableClass">
+                    <caption class="sr-only">Balance list</caption>
+                    <thead>
+                        <tr>
+                            <SortableHeader Label="Item" Field="item" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-left" />
+                            <SortableHeader Label="Warehouse" Field="warehouse" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-left" />
+                            <SortableHeader Label="Location" Field="location" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-left" />
+                            <SortableHeader Label="Lot" Field="lot" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-left" />
+                            <SortableHeader Label="Serial" Field="serial" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-left" />
+                            <SortableHeader Label="Status" Field="status" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-left" />
+                            <SortableHeader Label="Quantity" Field="quantity" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="Unit cost" Field="unitcost" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="Value" Field="value" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-right tabular-nums" />
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var balance in DisplayedBalances)
+                        {
+                            <tr @key="@($"{balance.ItemId}:{balance.WarehouseId}:{balance.StorageLocationId}:{balance.StockStatus}:{balance.LotId}:{balance.SerialId}")">
+                                <td>@ItemLabel(balance.ItemId)</td>
+                                <td class="font-mono text-[0.82em]">@WarehouseCode(balance.WarehouseId)</td>
+                                <td class="font-mono text-[0.82em]" title="@balance.StorageLocationId">@LocationCode(balance.StorageLocationId)</td>
+                                <td class="font-mono text-[0.82em]">@LotCode(balance.LotId, balance.LotCode)</td>
+                                <td class="font-mono text-[0.82em]">@SerialCode(balance.SerialId, balance.SerialCode)</td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(balance.StockStatus)">@Display.Label(balance.StockStatus)</span></td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(balance.Quantity)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(balance.UnitCost)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(balance.Value)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                @foreach (var balance in DisplayedBalances)
+                {
+                    <li class="rounded-control border border-line bg-surface p-3" @key="@($"m:{balance.ItemId}:{balance.WarehouseId}:{balance.StorageLocationId}:{balance.StockStatus}:{balance.LotId}:{balance.SerialId}")">
+                        <div class="flex items-start justify-between gap-2">
+                            <p class="m-0 text-sm font-semibold text-ink">@ItemLabel(balance.ItemId)</p>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(balance.StockStatus)">@Display.Label(balance.StockStatus)</span>
+                        </div>
+                        <p class="m-0 mt-1 text-xs text-muted">@WarehouseCode(balance.WarehouseId) · @LocationCode(balance.StorageLocationId) · lot @LotCode(balance.LotId, balance.LotCode) · serial @SerialCode(balance.SerialId, balance.SerialCode)</p>
+                        <div class="mt-2 flex items-baseline justify-between gap-2 text-sm tabular-nums text-ink">
+                            <span>@Display.Quantity(balance.Quantity)</span>
+                            <span class="font-semibold">@Display.Money(balance.Value)</span>
+                        </div>
+                        <p class="m-0 mt-1 text-xs text-muted">Unit cost @Display.Money(balance.UnitCost)</p>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("ledger"))">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 id="ledger">Ledger entries</h2>
+                @if (_ledgerLoading || _scopeBusy)
+                {
+                    <span class="text-xs font-semibold text-accent-hover" role="status" aria-live="polite">@(_ledgerLoading ? "Loading ledger…" : "Updating…")</span>
+                }
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_ledger.Count rows</span>
+                @if (_ledger.Count > 0)
+                {
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportLedgerAsync" disabled="@(_exporting || _ledgerLoading)">
+                        <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                        <span>@(_exporting ? "Exporting…" : "Export CSV")</span>
+                    </button>
+                }
+                @if (!string.IsNullOrWhiteSpace(_exportNote))
+                {
+                    <p class="text-muted text-xs m-0">@_exportNote</p>
+                }
+            </div>
+        </div>
+
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] items-end gap-3 mb-3" aria-label="Ledger filters">
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="ledger-from">From date (local)</label>
+                <input id="ledger-from" type="date" @bind="_ledgerFromDate" @bind:after="LedgerFilterChangedAsync" disabled="@_ledgerLoading" />
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="ledger-to">To date (local)</label>
+                <input id="ledger-to" type="date" @bind="_ledgerToDate" @bind:after="LedgerFilterChangedAsync" disabled="@_ledgerLoading" />
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="ledger-status">Stock status</label>
+                <select id="ledger-status" @bind="_ledgerStatus" @bind:after="LedgerFilterChangedAsync" disabled="@_ledgerLoading">
+                    <option value="">All statuses</option>
+                    @foreach (var status in StockStatuses)
+                    {
+                        <option value="@status">@Display.Label(status)</option>
+                    }
+                </select>
+            </div>
+            <div class="flex items-end">
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="ClearLedgerFiltersAsync" disabled="@(_ledgerLoading || (_ledgerFromDate is null && _ledgerToDate is null && string.IsNullOrWhiteSpace(_ledgerStatus)))">
+                    Clear filters
+                </button>
+            </div>
+        </div>
+
+        @if (_ledger.Count == 0)
+        {
+            <EmptyState Icon="Lucide.Book"
+                        Title="No ledger entries in this scope"
+                        Description="@("No stock movement matches " + EntityLabel + " at the selected warehouse and location and ledger filters.")">
+                <Actions>
+                    <button type="button" class="inline-flex items-center justify-center min-h-11 sm:min-h-7 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="FocusEntityScopeAsync">Switch legal entity</button>
+                </Actions>
+            </EmptyState>
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                <table class="@TableClass">
+                    <caption class="sr-only">Ledger entries</caption>
+                    <thead>
+                        <tr>
+                            <SortableHeader Label="Occurred" Field="occurred" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-left" />
+                            <SortableHeader Label="Item" Field="item" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-left" />
+                            <SortableHeader Label="Location" Field="location" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-left" />
+                            <SortableHeader Label="Status" Field="status" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-left" />
+                            <SortableHeader Label="Quantity" Field="quantity" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="Value" Field="value" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="Source" Field="source" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-left" />
+                            <SortableHeader Label="Actor" Field="actor" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-left" />
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in DisplayedLedger)
+                        {
+                            var sourceHref = LedgerSourceHref(entry);
+                            <tr @key="entry.Id">
+                                <td class="whitespace-nowrap"><time datetime="@entry.OccurredAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(entry.OccurredAt)">@TimestampZone(entry.OccurredAt, EntityTimeZone)</time></td>
+                                <td>@ItemLabel(entry.ItemId)</td>
+                                <td class="font-mono text-[0.82em]" title="@entry.StorageLocationId">@LocationCode(entry.StorageLocationId)</td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.StockStatus)">@Display.Label(entry.StockStatus)</span></td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(entry.Quantity)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(entry.Value)</td>
+                                <td class="max-w-60">
+                                    <span class="block truncate text-xs font-medium text-ink" title="@entry.Source.DocumentId">
+                                        @if (!string.IsNullOrWhiteSpace(sourceHref))
+                                        {
+                                            <a href="@sourceHref">@LedgerSourceNumber(entry)</a>
+                                        }
+                                        else
+                                        {
+                                            @LedgerSourceNumber(entry)
+                                        }
+                                    </span>
+                                    <span class="block text-muted text-xs">@DemandTypeLabel(entry.Source.DocumentType)</span>
+                                </td>
+                                <td class="max-w-44"><span class="block truncate text-xs" title="@entry.ActorUserId">@LedgerActorLabel(entry)</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                @foreach (var entry in DisplayedLedger)
+                {
+                    var sourceHref = LedgerSourceHref(entry);
+                    <li class="rounded-control border border-line bg-surface p-3" @key="@($"m:{entry.Id}")">
+                        <div class="flex items-start justify-between gap-2">
+                            <p class="m-0 text-sm font-semibold text-ink">@ItemLabel(entry.ItemId)</p>
+                            <p class="m-0 text-right text-sm font-semibold tabular-nums whitespace-nowrap text-ink">@Display.Quantity(entry.Quantity)</p>
+                        </div>
+                        <p class="m-0 mt-1 text-xs text-muted">@LocationCode(entry.StorageLocationId) · <time datetime="@entry.OccurredAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(entry.OccurredAt)">@TimestampZone(entry.OccurredAt, EntityTimeZone)</time></p>
+                        <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.StockStatus)">@Display.Label(entry.StockStatus)</span>
+                            <span class="tabular-nums text-ink">@Display.Money(entry.Value)</span>
+                        </div>
+                        <p class="m-0 mt-2 text-xs text-muted">
+                            Source:
+                            @if (!string.IsNullOrWhiteSpace(sourceHref))
+                            {
+                                <a href="@sourceHref">@LedgerSourceNumber(entry)</a>
+                            }
+                            else
+                            {
+                                <span>@LedgerSourceNumber(entry)</span>
+                            }
+                            · @DemandTypeLabel(entry.Source.DocumentType) · Actor @LedgerActorLabel(entry)
+                        </p>
+                    </li>
+                }
+            </ul>
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <p class="text-muted text-xs m-0">Showing @_ledger.Count rows.</p>
+                <div class="flex flex-wrap items-center gap-2">
+                    <label class="flex items-center gap-1 text-xs text-muted">
+                        <span>Rows per page</span>
+                        <select class="h-11 sm:h-8 w-auto py-0 text-xs" @bind="_ledgerPageSize" @bind:after="LoadLedgerAsync" disabled="@(_ledgerLoading || _ledgerLoadingMore)">
+                            <option value="20">20</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                    </label>
+                    @if (_ledgerTruncated)
+                    {
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="LoadMoreLedgerAsync" disabled="@(_ledgerLoading || _ledgerLoadingMore)">
+                            <Blazicon Svg="@(Lucide.ChevronDown.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <span>@(_ledgerLoadingMore ? "Loading…" : "Load more")</span>
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+    </section>
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("adjustments"))">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="adjustments">Adjustments</h2>
+            @if (CanAdjust)
+            {
+                <CreatePanelLink PanelId="create-inventory-adjustment" Label="New adjustment" Icon="Lucide.SlidersHorizontal" />
+            }
+        </div>
+        <p class="text-muted">An adjustment corrects stock for the selected scope and posts a valued movement. The form reviews the current and resulting quantity before posting.</p>
+        <p class="text-muted text-xs">An adjustment whose absolute value is above @ApprovalThresholdLabel needs a second approver; otherwise the posting is refused.</p>
+
+        @if (CanAdjust)
+        {
+            <CreatePanel @ref="_adjustPanel" Compact Id="create-inventory-adjustment" Label="Post an adjustment" Description="Choose the stock key, enter the quantity delta, and review before posting." Icon="Lucide.SlidersHorizontal">
+                @if (_actionProblem is not null)
+                {
+                    <ProblemAlert Problem="@_actionProblem" />
+                }
+                <p class="text-xs text-muted">Posting to <strong class="text-ink">@EntityLabel</strong> · @WarehouseCode(_warehouseId) · @(_locationId is { } locationId ? LocationCode(locationId) : "—").</p>
+
+                @if (!_adjustReview)
+                {
+                    <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="PrepareAdjustmentReviewAsync" @onsubmit:preventDefault novalidate>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-item">Item</label>
+                            <select id="adjust-item" @bind="_adjustItemId" @bind:after="AdjustmentItemChangedAsync" required
+                                    aria-invalid="@FieldAriaInvalid("adjust-item")" aria-describedby="@FieldAriaDescribedBy("adjust-item")">
+                                <option value="">Choose an item</option>
+                                @foreach (var item in ActiveItems)
+                                {
+                                    <option value="@item.Id">@item.Code · @item.Name (@item.BaseUom)</option>
+                                }
+                            </select>
+                            @if (FieldError("adjust-item") is { } itemError)
+                            {
+                                <p id="adjust-item-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@itemError</p>
+                            }
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-status">Stock status</label>
+                            <select id="adjust-status" @bind="_adjustStatus">
+                                <option value="available">Available</option>
+                                <option value="quality_hold">Quality hold</option>
+                                <option value="blocked">Blocked</option>
+                                <option value="scrap">Scrap</option>
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-quantity">Quantity delta <span class="font-normal text-muted">@AdjustUom</span></label>
+                            <input id="adjust-quantity" @bind="_adjustQuantity" @bind:event="oninput" inputmode="decimal" placeholder="10.000000" required
+                                   aria-invalid="@FieldAriaInvalid("adjust-quantity")" aria-describedby="@FieldAriaDescribedBy("adjust-quantity")" />
+                            @if (FieldError("adjust-quantity") is { } quantityError)
+                            {
+                                <p id="adjust-quantity-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@quantityError</p>
+                            }
+                            <p class="mt-1 mb-0 text-xs text-muted">Use a negative value to remove stock.</p>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-reason">Reason code</label>
+                            <select id="adjust-reason" @bind="_adjustReason" required
+                                    aria-invalid="@FieldAriaInvalid("adjust-reason")" aria-describedby="@FieldAriaDescribedBy("adjust-reason")">
+                                <option value="">Choose a reason</option>
+                                @foreach (var option in ReasonOptions)
+                                {
+                                    <option value="@option.Code">@option.Label</option>
+                                }
+                            </select>
+                            @if (FieldError("adjust-reason") is { } reasonError)
+                            {
+                                <p id="adjust-reason-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@reasonError</p>
+                            }
+                            @if (_adjustReason.Length > 0 && _adjustReason != "other")
+                            {
+                                <p class="mt-1 mb-0 text-xs text-muted">@(ReasonOptions.FirstOrDefault(option => option.Code == _adjustReason)?.Description ?? "")</p>
+                            }
+                        </div>
+                        @if (_adjustReason == "other")
+                        {
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-reason-other">Other reason code</label>
+                                <input id="adjust-reason-other" @bind="_adjustReasonOther" maxlength="48" placeholder="Short reason code" required
+                                       aria-invalid="@FieldAriaInvalid("adjust-reason-other")" aria-describedby="@FieldAriaDescribedBy("adjust-reason-other")" />
+                                @if (FieldError("adjust-reason-other") is { } otherReasonError)
+                                {
+                                    <p id="adjust-reason-other-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@otherReasonError</p>
+                                }
+                                <p class="mt-1 mb-0 text-xs text-muted">The short code kept on the ledger entry.</p>
+                            </div>
+                        }
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-lot">Lot / batch <span class="font-normal text-muted">existing lots for the item</span></label>
+                            <select id="adjust-lot" @bind="_adjustLotId" disabled="@(_adjustLots.Count == 0)">
+                                <option value="">No lot</option>
+                                @foreach (var lot in _adjustLots)
+                                {
+                                    <option value="@lot.Id">@lot.Code@(lot.ExpiresAt is null ? "" : $" · expires {lot.ExpiresAt:yyyy-MM-dd}")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-serial">Serial <span class="font-normal text-muted">existing serials for the item</span></label>
+                            <select id="adjust-serial" @bind="_adjustSerialId" disabled="@(_adjustSerials.Count == 0)">
+                                <option value="">No serial</option>
+                                @foreach (var serial in _adjustSerials)
+                                {
+                                    <option value="@serial.Id">@serial.Code</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0 rounded-control border border-line bg-surface-2 p-3">
+                            <p class="m-0 text-xs text-muted">Current quantity</p>
+                            <p class="m-0 mt-1 text-sm font-semibold tabular-nums text-ink">@QuantityWithUom(AdjustCurrentQuantity, AdjustUom)</p>
+                            <p class="m-0 mt-2 text-xs text-muted">Resulting quantity</p>
+                            <p class="m-0 mt-1 text-sm font-semibold tabular-nums @(AdjustResultingQuantity is < 0 ? "text-danger" : "text-ink")">
+                                @(AdjustResultingQuantity is { } resulting ? QuantityWithUom(resulting, AdjustUom) : "Enter a delta")
+                            </p>
+                        </div>
+                        <div class="col-span-full flex flex-wrap items-end gap-2">
+                            <button class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                                Review adjustment
+                            </button>
+                        </div>
+                    </form>
+                }
+                else
+                {
+                    <div class="grid gap-3">
+                        <dl class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-x-4 gap-y-2 m-0 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem]">
+                            <div><dt>Item</dt><dd>@ItemLabel(_adjustItemId ?? Guid.Empty)</dd></div>
+                            <div><dt>Stock status</dt><dd>@Display.Label(_adjustStatus)</dd></div>
+                            <div><dt>Current quantity</dt><dd class="tabular-nums">@QuantityWithUom(AdjustCurrentQuantity, AdjustUom)</dd></div>
+                            <div><dt>Quantity delta</dt><dd class="tabular-nums">@((AdjustDelta ?? 0m).ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture)) @AdjustUom</dd></div>
+                            <div><dt>Resulting quantity</dt><dd class="tabular-nums font-semibold">@QuantityWithUom(AdjustResultingQuantity ?? AdjustCurrentQuantity, AdjustUom)</dd></div>
+                            <div><dt>Reason</dt><dd>@ReasonLabel(_adjustReason)@(_adjustReason == "other" ? $" · {_adjustReasonOther.Trim()}" : "")</dd></div>
+                            <div><dt>Lot / serial</dt><dd>@(_adjustLotId is { } lotId ? _adjustLots.FirstOrDefault(lot => lot.Id == lotId)?.Code ?? "—" : "No lot") · @(_adjustSerialId is { } serialId ? _adjustSerials.FirstOrDefault(serial => serial.Id == serialId)?.Code ?? "—" : "No serial")</dd></div>
+                        </dl>
+                        <div class="flex flex-wrap justify-end gap-2">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelAdjustmentReview" disabled="@_busy">Back</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="ConfirmAdjustmentAsync" disabled="@_busy">
+                                @(_busy ? "Posting…" : "Post adjustment")
+                            </button>
+                        </div>
+                    </div>
+                }
+            </CreatePanel>
+        }
+    </section>
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("cycle-counts"))">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="cycle-counts">Cycle counts</h2>
+            <div class="flex items-center gap-2">
+                @if (_scopeBusy)
+                {
+                    <span class="text-xs font-semibold text-accent-hover" role="status" aria-live="polite">Updating…</span>
+                }
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@DisplayedCycleCounts.Count rows</span>
+                @if (CanAdjust)
+                {
+                    <CreatePanelLink PanelId="create-cycle-count" Label="Count stock" Icon="Lucide.ClipboardCheck" />
+                }
+            </div>
+        </div>
+        <p class="text-muted">Count one or more stock keys in the selected location, review the differences, then post the count. Posting freezes the counted quantities and posts the differences as adjustments.</p>
+
+        @if (DisplayedCycleCounts.Count == 0)
+        {
+            <EmptyState Icon="Lucide.ClipboardCheck"
+                        Title="No cycle counts in this scope"
+                        Description="@("No cycle count has been recorded for " + EntityLabel + " at " + WarehouseCode(_warehouseId) + " · " + (_locationId is { } countLocation ? LocationCode(countLocation) : "—") + ".")">
+                <Actions>
+                    <button type="button" class="inline-flex items-center justify-center min-h-11 sm:min-h-7 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="FocusEntityScopeAsync">Switch legal entity</button>
+                </Actions>
+            </EmptyState>
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                <table class="@TableClass">
+                    <caption class="sr-only">Cycle count list</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" class="text-left">Number</th>
+                            <th scope="col" class="text-left">Counted at</th>
+                            <th scope="col" class="text-left">Item</th>
+                            <th scope="col" class="text-right tabular-nums">Projected</th>
+                            <th scope="col" class="text-right tabular-nums">Counted</th>
+                            <th scope="col" class="text-right tabular-nums">Difference</th>
+                            <th scope="col" class="text-left">Status</th>
+                            <th scope="col" class="text-left">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var count in DisplayedCycleCounts)
+                        {
+                            var line = CycleCountPrimaryLine(count);
+                            <tr @key="count.Id">
+                                <td class="font-mono text-[0.82em]">@count.Number</td>
+                                <td class="whitespace-nowrap"><time datetime="@count.CountedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(count.CountedAt)">@TimestampZone(count.CountedAt, EntityTimeZone)</time></td>
+                                <td>@(line is null ? "—" : ItemLabel(line.ItemId))@(count.Lines.Count > 1 ? $" +{count.Lines.Count - 1} more" : "")</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@(line is null ? "—" : Display.Quantity(line.ProjectedQuantity))</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@(line is null ? "—" : Display.Quantity(line.CountedQuantity))</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@(line is null ? "—" : Display.Quantity(line.DifferenceQuantity))</td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(count.Status)">@Display.Label(count.Status)</span></td>
+                                <td>
+                                    @if (count.Status == "counted" && CanAdjust)
+                                    {
+                                        <ConfirmAction Label="Post" Variant="primary"
+                                                       Prompt="Post this cycle count and its difference?"
+                                                       ConfirmLabel="Post count"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => PostCycleCountAsync(count))" />
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                @foreach (var count in DisplayedCycleCounts)
+                {
+                    var line = CycleCountPrimaryLine(count);
+                    <li class="rounded-control border border-line bg-surface p-3" @key="@($"m:{count.Id}")">
+                        <div class="flex items-start justify-between gap-2">
+                            <p class="m-0 font-mono text-xs font-semibold text-ink">@count.Number</p>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(count.Status)">@Display.Label(count.Status)</span>
+                        </div>
+                        <p class="m-0 mt-1 text-sm font-semibold text-ink">@(line is null ? "—" : ItemLabel(line.ItemId))@(count.Lines.Count > 1 ? $" +{count.Lines.Count - 1} more" : "")</p>
+                        <p class="m-0 mt-1 text-xs text-muted"><time datetime="@count.CountedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(count.CountedAt)">@TimestampZone(count.CountedAt, EntityTimeZone)</time></p>
+                        @if (line is not null)
+                        {
+                            <dl class="m-0 mt-2 grid grid-cols-3 gap-2 text-xs tabular-nums">
+                                <div><dt class="text-muted">Projected</dt><dd class="m-0 text-ink">@Display.Quantity(line.ProjectedQuantity)</dd></div>
+                                <div><dt class="text-muted">Counted</dt><dd class="m-0 text-ink">@Display.Quantity(line.CountedQuantity)</dd></div>
+                                <div><dt class="text-muted">Difference</dt><dd class="m-0 text-ink">@Display.Quantity(line.DifferenceQuantity)</dd></div>
+                            </dl>
+                        }
+                        @if (count.Status == "counted" && CanAdjust)
+                        {
+                            <div class="mt-2">
+                                <ConfirmAction Label="Post" Variant="primary"
+                                               Prompt="Post this cycle count and its difference?"
+                                               ConfirmLabel="Post count"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => PostCycleCountAsync(count))" />
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (CanAdjust)
+        {
+            <CreatePanel @ref="_countPanel" Compact Id="create-cycle-count" Label="Count stock" Description="Record counted quantities for one or more stock keys in the selected location." Icon="Lucide.ClipboardCheck">
+                @if (_actionProblem is not null)
+                {
+                    <ProblemAlert Problem="@_actionProblem" />
+                }
+                <p class="text-xs text-muted">Counting at <strong class="text-ink">@EntityLabel</strong> · @WarehouseCode(_warehouseId) · @(_locationId is { } countLocation ? LocationCode(countLocation) : "—").</p>
+
+                @if (!_countReview)
+                {
+                    <form @onsubmit="PrepareCountReviewAsync" @onsubmit:preventDefault novalidate>
+                        <p class="text-muted text-sm">This is the location count sheet. Add a line for each stock key you counted; lot and serial selectors identify the exact key.</p>
+                        @for (var index = 0; index < _countLines.Count; index++)
+                        {
+                            var line = _countLines[index];
+                            <div class="rounded-control border border-line bg-surface-2 p-3 mb-3" @key="line">
+                                <div class="mb-2 flex items-center justify-between gap-2">
+                                    <strong class="text-sm text-ink">Line @(index + 1)</strong>
+                                    <button type="button" class="inline-flex min-h-11 sm:min-h-7 items-center justify-center rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-danger-text hover:bg-danger-bg cursor-pointer disabled:opacity-50" @onclick="() => RemoveCountLine(line)" disabled="@(_countLines.Count == 1)">Remove</button>
+                                </div>
+                                <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-3">
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-item-{index}")">Item</label>
+                                        <select id="@($"count-item-{index}")" @bind="line.ItemId" @bind:after="() => CountLineItemChangedAsync(line)" required
+                                                aria-invalid="@FieldAriaInvalid($"count-item-{index}")" aria-describedby="@FieldAriaDescribedBy($"count-item-{index}")">
+                                            <option value="">Choose an item</option>
+                                            @foreach (var item in ActiveItems)
+                                            {
+                                                <option value="@item.Id">@item.Code · @item.Name (@item.BaseUom)</option>
+                                            }
+                                        </select>
+                                        @if (FieldError($"count-item-{index}") is { } countItemError)
+                                        {
+                                            <p id="@($"count-item-{index}-error")" class="mt-1 mb-0 text-xs text-danger" role="alert">@countItemError</p>
+                                        }
+                                    </div>
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-status-{index}")">Stock status</label>
+                                        <select id="@($"count-status-{index}")" @bind="line.StockStatus">
+                                            <option value="available">Available</option>
+                                            <option value="quality_hold">Quality hold</option>
+                                            <option value="blocked">Blocked</option>
+                                            <option value="scrap">Scrap</option>
+                                        </select>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-lot-{index}")">Lot / batch</label>
+                                        <select id="@($"count-lot-{index}")" @bind="line.LotId" disabled="@(line.Lots.Count == 0)">
+                                            <option value="">No lot</option>
+                                            @foreach (var lot in line.Lots)
+                                            {
+                                                <option value="@lot.Id">@lot.Code</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-serial-{index}")">Serial</label>
+                                        <select id="@($"count-serial-{index}")" @bind="line.SerialId" disabled="@(line.Serials.Count == 0)">
+                                            <option value="">No serial</option>
+                                            @foreach (var serial in line.Serials)
+                                            {
+                                                <option value="@serial.Id">@serial.Code</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="min-w-0 rounded-control border border-line bg-surface p-2.5">
+                                        <p class="m-0 text-xs text-muted">Projected now</p>
+                                        <p class="m-0 mt-1 text-sm font-semibold tabular-nums text-ink">@QuantityWithUom(CountLineProjected(line), CountLineUom(line))</p>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-quantity-{index}")">Counted quantity <span class="font-normal text-muted">@CountLineUom(line)</span></label>
+                                        <input id="@($"count-quantity-{index}")" @bind="line.CountedQuantity" @bind:event="oninput" inputmode="decimal" placeholder="0.000000" required
+                                               aria-invalid="@FieldAriaInvalid($"count-quantity-{index}")" aria-describedby="@FieldAriaDescribedBy($"count-quantity-{index}")" />
+                                        @if (FieldError($"count-quantity-{index}") is { } countQuantityError)
+                                        {
+                                            <p id="@($"count-quantity-{index}-error")" class="mt-1 mb-0 text-xs text-danger" role="alert">@countQuantityError</p>
+                                        }
+                                        <p class="mt-1 mb-0 text-xs text-muted">Enter the quantity you physically counted for this exact key.</p>
+                                    </div>
+                                    <div class="min-w-0 rounded-control border border-line bg-surface p-2.5">
+                                        <p class="m-0 text-xs text-muted">Difference</p>
+                                        <p class="m-0 mt-1 text-sm font-semibold tabular-nums @(CountLineDifference(line) < 0 ? "text-danger" : "text-ink")">
+                                            @(CountLineDifference(line) is { } difference
+                                                ? difference.ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture) + " " + CountLineUom(line)
+                                                : "—")
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddCountLine">
+                                <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                <span>Add line</span>
+                            </button>
+                            <button class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                                Review count
+                            </button>
+                        </div>
+                    </form>
+                }
+                else
+                {
+                    <div class="grid gap-3">
+                        <ul class="m-0 grid list-none gap-2 p-0">
+                            @foreach (var line in _countLines)
+                            {
+                                <li class="rounded-control border border-line bg-surface-2 p-3">
+                                    <p class="m-0 text-sm font-semibold text-ink">@(line.ItemId is { } itemId ? ItemLabel(itemId) : "No item") <span class="font-normal text-muted">· @Display.Label(line.StockStatus)</span></p>
+                                    <p class="m-0 mt-1 text-xs text-muted">Lot @(line.LotId is { } lotId ? line.Lots.FirstOrDefault(lot => lot.Id == lotId)?.Code ?? "—" : "No lot") · serial @(line.SerialId is { } serialId ? line.Serials.FirstOrDefault(serial => serial.Id == serialId)?.Code ?? "—" : "No serial")</p>
+                                    <dl class="m-0 mt-2 grid grid-cols-3 gap-2 text-xs tabular-nums">
+                                        <div><dt class="text-muted">Projected</dt><dd class="m-0 text-ink">@QuantityWithUom(CountLineProjected(line), CountLineUom(line))</dd></div>
+                                        <div><dt class="text-muted">Counted</dt><dd class="m-0 text-ink">@QuantityWithUom(CountLineCounted(line) ?? 0m, CountLineUom(line))</dd></div>
+                                        <div><dt class="text-muted">Difference</dt><dd class="m-0 text-ink">@(CountLineDifference(line) is { } difference ? difference.ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture) : "—")</dd></div>
+                                    </dl>
+                                </li>
+                            }
+                        </ul>
+                        <div class="flex flex-wrap justify-end gap-2">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelCountReview" disabled="@_busy">Back</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="ConfirmCycleCountAsync" disabled="@_busy">
+                                @(_busy ? "Recording…" : "Record count")
+                            </button>
+                        </div>
+                    </div>
+                }
+            </CreatePanel>
+        }
+    </section>
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("transfers"))">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="transfers">Transfers</h2>
+            <div class="flex items-center gap-2">
+                @if (_scopeBusy)
+                {
+                    <span class="text-xs font-semibold text-accent-hover" role="status" aria-live="polite">Updating…</span>
+                }
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@DisplayedTransfers.Count rows</span>
+                @if (CanTransfer)
+                {
+                    <CreatePanelLink PanelId="create-transfer" Label="New transfer" Icon="Lucide.ArrowRightLeft" />
+                }
+            </div>
+        </div>
+        <p class="text-muted">A transfer issues from the selected scope and moves stock in transit until the destination receives it.</p>
+
+        @if (DisplayedTransfers.Count == 0)
+        {
+            <EmptyState Icon="Lucide.ArrowRightLeft"
+                        Title="No transfers in this scope"
+                        Description="@("No transfer touches " + EntityLabel + " at " + WarehouseCode(_warehouseId) + " · " + (_locationId is { } transferLocation ? LocationCode(transferLocation) : "—") + ".")">
+                <Actions>
+                    <button type="button" class="inline-flex items-center justify-center min-h-11 sm:min-h-7 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="FocusEntityScopeAsync">Switch legal entity</button>
+                </Actions>
+            </EmptyState>
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                <table class="@TableClass">
+                    <caption class="sr-only">Transfer list</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" class="text-left">Reference</th>
+                            <th scope="col" class="text-left">Item</th>
+                            <th scope="col" class="text-right tabular-nums">Quantity</th>
+                            <th scope="col" class="text-left">From</th>
+                            <th scope="col" class="text-left">To</th>
+                            <th scope="col" class="text-left">Issued</th>
+                            <th scope="col" class="text-left">Received</th>
+                            <th scope="col" class="text-left">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var transfer in DisplayedTransfers)
+                        {
+                            <tr @key="transfer.Id">
+                                <td class="font-mono text-[0.82em]">@transfer.Reference</td>
+                                <td>@ItemLabel(transfer.ItemId)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(transfer.Quantity)</td>
+                                <td class="font-mono text-[0.82em]">@WarehouseCode(transfer.FromWarehouseId) / @LocationCode(transfer.FromStorageLocationId)</td>
+                                <td class="font-mono text-[0.82em]">@WarehouseCode(transfer.ToWarehouseId) / @LocationCode(transfer.ToStorageLocationId)</td>
+                                <td class="whitespace-nowrap"><time datetime="@transfer.IssuedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(transfer.IssuedAt)">@TimestampZone(transfer.IssuedAt, EntityTimeZone)</time></td>
+                                <td class="whitespace-nowrap">@if (transfer.ReceivedAt is { } transferReceivedAt)
+                                {
+                                    <time datetime="@transferReceivedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(transferReceivedAt)">@TimestampZone(transferReceivedAt, EntityTimeZone)</time>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Not received</span>
+                                }</td>
+                                <td>
+                                    @if (transfer.ReceivedAt is null)
+                                    {
+                                        <ConfirmAction Label="Receive" Variant="secondary"
+                                                       Prompt="Receive this transfer into the destination?"
+                                                       ConfirmLabel="Receive"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => ReceiveTransferAsync(transfer))" />
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted text-xs">Received</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                @foreach (var transfer in DisplayedTransfers)
+                {
+                    <li class="rounded-control border border-line bg-surface p-3" @key="@($"m:{transfer.Id}")">
+                        <div class="flex items-start justify-between gap-2">
+                            <p class="m-0 font-mono text-xs font-semibold text-ink">@transfer.Reference</p>
+                            <p class="m-0 text-right text-sm font-semibold tabular-nums text-ink">@Display.Quantity(transfer.Quantity)</p>
+                        </div>
+                        <p class="m-0 mt-1 text-sm font-semibold text-ink">@ItemLabel(transfer.ItemId)</p>
+                        <p class="m-0 mt-1 text-xs text-muted">@WarehouseCode(transfer.FromWarehouseId) / @LocationCode(transfer.FromStorageLocationId) → @WarehouseCode(transfer.ToWarehouseId) / @LocationCode(transfer.ToStorageLocationId)</p>
+                        <p class="m-0 mt-1 text-xs text-muted">Issued <time datetime="@transfer.IssuedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(transfer.IssuedAt)">@TimestampZone(transfer.IssuedAt, EntityTimeZone)</time> · received @(transfer.ReceivedAt is { } transferReceivedAt ? TimestampZone(transferReceivedAt, EntityTimeZone) : "Not received")</p>
+                        <div class="mt-2">
+                            @if (transfer.ReceivedAt is null)
+                            {
+                                <ConfirmAction Label="Receive" Variant="secondary"
+                                               Prompt="Receive this transfer into the destination?"
+                                               ConfirmLabel="Receive"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => ReceiveTransferAsync(transfer))" />
+                            }
+                            else
+                            {
+                                <span class="text-muted text-xs">Received</span>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (CanTransfer)
+        {
+            <CreatePanel @ref="_transferPanel" Compact Id="create-transfer" Label="Create a transfer" Description="Move stock from the selected source scope to another location in the same legal entity." Icon="Lucide.ArrowRightLeft">
+                @if (_actionProblem is not null)
+                {
+                    <ProblemAlert Problem="@_actionProblem" />
+                }
+                <p class="text-xs text-muted">From <strong class="text-ink">@EntityLabel</strong> · @WarehouseCode(_warehouseId) · @(_locationId is { } transferLocation ? LocationCode(transferLocation) : "—").</p>
+                <form @onsubmit="CreateTransferAsync" @onsubmit:preventDefault novalidate>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-item">Item</label>
+                            <select id="transfer-item" @bind="_transferItemId" @bind:after="TransferItemChangedAsync" required
+                                    aria-invalid="@FieldAriaInvalid("transfer-item")" aria-describedby="@FieldAriaDescribedBy("transfer-item")">
+                                <option value="">Choose an item</option>
+                                @foreach (var item in ActiveItems)
+                                {
+                                    <option value="@item.Id">@item.Code · @item.Name (@item.BaseUom)</option>
+                                }
+                            </select>
+                            @if (FieldError("transfer-item") is { } transferItemError)
+                            {
+                                <p id="transfer-item-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@transferItemError</p>
+                            }
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-quantity">Quantity <span class="font-normal text-muted">@TransferUom</span></label>
+                            <input id="transfer-quantity" @bind="_transferQuantity" @bind:event="oninput" inputmode="decimal" placeholder="5.000000" required
+                                   aria-invalid="@FieldAriaInvalid("transfer-quantity")" aria-describedby="@FieldAriaDescribedBy("transfer-quantity")" />
+                            @if (FieldError("transfer-quantity") is { } transferQuantityError)
+                            {
+                                <p id="transfer-quantity-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@transferQuantityError</p>
+                            }
+                            <p class="mt-1 mb-0 text-xs text-muted">@QuantityWithUom(TransferAvailable, TransferUom) available in source scope.</p>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-lot">Lot / batch</label>
+                            <select id="transfer-lot" @bind="_transferLotId" disabled="@(_transferLots.Count == 0)">
+                                <option value="">No lot</option>
+                                @foreach (var lot in _transferLots)
+                                {
+                                    <option value="@lot.Id">@lot.Code@(lot.ExpiresAt is null ? "" : $" · expires {lot.ExpiresAt:yyyy-MM-dd}")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-serial">Serial</label>
+                            <select id="transfer-serial" @bind="_transferSerialId" disabled="@(_transferSerials.Count == 0)">
+                                <option value="">No serial</option>
+                                @foreach (var serial in _transferSerials)
+                                {
+                                    <option value="@serial.Id">@serial.Code</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-to-warehouse">Destination warehouse</label>
+                            <select id="transfer-to-warehouse" @bind="_toWarehouseId" @bind:after="ToWarehouseChangedAsync"
+                                    aria-invalid="@FieldAriaInvalid("transfer-to-warehouse")" aria-describedby="@FieldAriaDescribedBy("transfer-to-warehouse")">
+                                <option value="">Choose a warehouse</option>
+                                @foreach (var warehouse in WarehousesForEntity)
+                                {
+                                    <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
+                                }
+                            </select>
+                            @if (FieldError("transfer-to-warehouse") is { } transferWarehouseError)
+                            {
+                                <p id="transfer-to-warehouse-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@transferWarehouseError</p>
+                            }
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-to-location">Destination location</label>
+                            <select id="transfer-to-location" @bind="_toLocationId" disabled="@(_toWarehouseId is null)"
+                                    aria-invalid="@FieldAriaInvalid("transfer-to-location")" aria-describedby="@FieldAriaDescribedBy("transfer-to-location")">
+                                <option value="">Choose a location</option>
+                                @foreach (var location in _toLocations)
+                                {
+                                    <option value="@location.Id">@location.Code · @location.Name</option>
+                                }
+                            </select>
+                            @if (FieldError("transfer-to-location") is { } transferLocationError)
+                            {
+                                <p id="transfer-to-location-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@transferLocationError</p>
+                            }
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-end gap-2">
+                        <button class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Create transfer")
+                        </button>
+                    </div>
+                </form>
+            </CreatePanel>
+        }
+    </section>
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("reservations"))">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="reservations">Reservations</h2>
+            <div class="flex items-center gap-2">
+                @if (_scopeBusy)
+                {
+                    <span class="text-xs font-semibold text-accent-hover" role="status" aria-live="polite">Updating…</span>
+                }
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@DisplayedReservations.Count rows</span>
+                @if (CanReserve)
+                {
+                    <CreatePanelLink PanelId="create-reservation" Label="New reservation" Icon="Lucide.Bookmark" />
+                }
+            </div>
+        </div>
+        <p class="text-muted">A reservation holds available stock in the selected scope for a real demand document.</p>
+
+        @if (DisplayedReservations.Count == 0)
+        {
+            <EmptyState Icon="Lucide.Bookmark"
+                        Title="No reservations in this scope"
+                        Description="@("No reservation exists for " + EntityLabel + " at " + WarehouseCode(_warehouseId) + " · " + (_locationId is { } reservationLocation ? LocationCode(reservationLocation) : "—") + ".")">
+                <Actions>
+                    <button type="button" class="inline-flex items-center justify-center min-h-11 sm:min-h-7 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="FocusEntityScopeAsync">Switch legal entity</button>
+                </Actions>
+            </EmptyState>
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                <table class="@TableClass">
+                    <caption class="sr-only">Reservation list</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" class="text-left">Created</th>
+                            <th scope="col" class="text-left">Item</th>
+                            <th scope="col" class="text-right tabular-nums">Quantity</th>
+                            <th scope="col" class="text-right tabular-nums">Open</th>
+                            <th scope="col" class="text-left">Status</th>
+                            <th scope="col" class="text-left">Expires</th>
+                            <th scope="col" class="text-left">Demand</th>
+                            <th scope="col" class="text-left">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var reservation in DisplayedReservations)
+                        {
+                            var demandHref = DemandHref(reservation);
+                            <tr @key="reservation.Id">
+                                <td class="whitespace-nowrap"><time datetime="@reservation.CreatedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(reservation.CreatedAt)">@TimestampZone(reservation.CreatedAt, EntityTimeZone)</time></td>
+                                <td>@ItemLabel(reservation.ItemId)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(reservation.Quantity)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(reservation.OpenQuantity)</td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(reservation.Status)">@Display.Label(reservation.Status)</span></td>
+                                <td class="whitespace-nowrap">@if (reservation.ExpiresAt is { } expiresAt)
+                                {
+                                    <time datetime="@expiresAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(expiresAt)">@TimestampZone(expiresAt, EntityTimeZone)</time>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">None</span>
+                                }</td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(demandHref))
+                                    {
+                                        <a href="@demandHref">@DemandLabel(reservation)</a>
+                                    }
+                                    else
+                                    {
+                                        <span>@DemandLabel(reservation)</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (reservation.Status == "active")
+                                    {
+                                        <ConfirmAction Label="Release" Variant="secondary"
+                                                       Prompt="Release this reservation and restore available stock?"
+                                                       ConfirmLabel="Release"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => ReleaseReservationAsync(reservation))" />
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted text-xs">@Display.Label(reservation.Status)</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                @foreach (var reservation in DisplayedReservations)
+                {
+                    var demandHref = DemandHref(reservation);
+                    <li class="rounded-control border border-line bg-surface p-3" @key="@($"m:{reservation.Id}")">
+                        <div class="flex items-start justify-between gap-2">
+                            <p class="m-0 text-sm font-semibold text-ink">@ItemLabel(reservation.ItemId)</p>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(reservation.Status)">@Display.Label(reservation.Status)</span>
+                        </div>
+                        <p class="m-0 mt-1 text-xs text-muted">Created <time datetime="@reservation.CreatedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(reservation.CreatedAt)">@TimestampZone(reservation.CreatedAt, EntityTimeZone)</time> · expires @(reservation.ExpiresAt is { } expiresAt ? TimestampZone(expiresAt, EntityTimeZone) : "None")</p>
+                        <dl class="m-0 mt-2 grid grid-cols-2 gap-2 text-xs tabular-nums">
+                            <div><dt class="text-muted">Quantity</dt><dd class="m-0 text-ink">@Display.Quantity(reservation.Quantity)</dd></div>
+                            <div><dt class="text-muted">Open</dt><dd class="m-0 text-ink">@Display.Quantity(reservation.OpenQuantity)</dd></div>
+                        </dl>
+                        <p class="m-0 mt-2 text-xs text-muted">Demand:
+                            @if (!string.IsNullOrWhiteSpace(demandHref))
+                            {
+                                <a href="@demandHref">@DemandLabel(reservation)</a>
+                            }
+                            else
+                            {
+                                <span>@DemandLabel(reservation)</span>
+                            }
+                        </p>
+                        @if (reservation.Status == "active")
+                        {
+                            <div class="mt-2">
+                                <ConfirmAction Label="Release" Variant="secondary"
+                                               Prompt="Release this reservation and restore available stock?"
+                                               ConfirmLabel="Release"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => ReleaseReservationAsync(reservation))" />
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (CanReserve)
+        {
+            <CreatePanel @ref="_reservationPanel" Compact Id="create-reservation" Label="Create a reservation" Description="Choose available stock and the demand document it holds for." Icon="Lucide.Bookmark">
+                @if (_actionProblem is not null)
+                {
+                    <ProblemAlert Problem="@_actionProblem" />
+                }
+                <p class="text-xs text-muted">Reserving from <strong class="text-ink">@EntityLabel</strong> · @WarehouseCode(_warehouseId) · @(_locationId is { } reservationLocation ? LocationCode(reservationLocation) : "—").</p>
+                <form @onsubmit="CreateReservationAsync" @onsubmit:preventDefault novalidate>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="reservation-item">Item</label>
+                            <select id="reservation-item" @bind="_reservationItemId" @bind:after="ReservationItemChangedAsync" required
+                                    aria-invalid="@FieldAriaInvalid("reservation-item")" aria-describedby="@FieldAriaDescribedBy("reservation-item")">
+                                <option value="">Choose an item</option>
+                                @foreach (var item in ActiveItems)
+                                {
+                                    <option value="@item.Id">@item.Code · @item.Name (@item.BaseUom)</option>
+                                }
+                            </select>
+                            @if (FieldError("reservation-item") is { } reservationItemError)
+                            {
+                                <p id="reservation-item-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@reservationItemError</p>
+                            }
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="reservation-quantity">Quantity <span class="font-normal text-muted">@ReservationUom</span></label>
+                            <input id="reservation-quantity" @bind="_reservationQuantity" @bind:event="oninput" inputmode="decimal" placeholder="1.000000" required
+                                   aria-invalid="@FieldAriaInvalid("reservation-quantity")" aria-describedby="@FieldAriaDescribedBy("reservation-quantity")" />
+                            @if (FieldError("reservation-quantity") is { } reservationQuantityError)
+                            {
+                                <p id="reservation-quantity-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@reservationQuantityError</p>
+                            }
+                            <p class="mt-1 mb-0 text-xs text-muted">@QuantityWithUom(ReservationAvailable, ReservationUom) available in scope.</p>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="reservation-lot">Lot / batch</label>
+                            <select id="reservation-lot" @bind="_reservationLotId" disabled="@(_reservationLots.Count == 0)">
+                                <option value="">No lot</option>
+                                @foreach (var lot in _reservationLots)
+                                {
+                                    <option value="@lot.Id">@lot.Code@(lot.ExpiresAt is null ? "" : $" · expires {lot.ExpiresAt:yyyy-MM-dd}")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="reservation-serial">Serial</label>
+                            <select id="reservation-serial" @bind="_reservationSerialId" disabled="@(_reservationSerials.Count == 0)">
+                                <option value="">No serial</option>
+                                @foreach (var serial in _reservationSerials)
+                                {
+                                    <option value="@serial.Id">@serial.Code</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="reservation-demand-search">Find demand document</label>
+                            <input id="reservation-demand-search" type="search" placeholder="Order number" autocomplete="off" @bind="_demandSearch" @bind:event="oninput" @bind:after="DemandSearchChangedAsync" />
+                        </div>
+                        <div class="min-w-0 col-span-full">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="reservation-demand">Demand document</label>
+                            <select id="reservation-demand" @bind="_demandKey" @bind:after="DemandSelected" disabled="@(_demandLoading || DemandOptionsForDisplay.Count == 0)"
+                                    aria-invalid="@FieldAriaInvalid("reservation-demand")" aria-describedby="@FieldAriaDescribedBy("reservation-demand")">
+                                <option value="">
+                                    @(_demandLoading
+                                        ? "Searching demand documents…"
+                                        : DemandOptionsForDisplay.Count == 0
+                                            ? "No matching demand documents"
+                                            : "Choose a demand document")
+                                </option>
+                                @foreach (var demand in DemandOptionsForDisplay)
+                                {
+                                    <option value="@DemandKey(demand)">@DemandOptionLabel(demand)</option>
+                                }
+                            </select>
+                            @if (FieldError("reservation-demand") is { } reservationDemandError)
+                            {
+                                <p id="reservation-demand-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@reservationDemandError</p>
+                            }
+                            @if (_demandProblem is not null)
+                            {
+                                <p class="mt-1 mb-0 text-xs text-danger" role="alert">@_demandProblem.Message</p>
+                            }
+                            <p class="mt-1 mb-0 text-xs text-muted">Searches open sales orders (confirmed, partially reserved, reserved) and active production orders (released, in progress, on hold) for this legal entity.</p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-end gap-2">
+                        <button class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Create reservation")
+                        </button>
+                    </div>
+                </form>
+            </CreatePanel>
+        }
+    </section>
+}

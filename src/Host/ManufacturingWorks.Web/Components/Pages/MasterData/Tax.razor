@@ -1,0 +1,263 @@
+@page "/tax"
+@using System.Globalization
+@inject ApiClient Api
+@inject SessionStore Session
+@inject WorkspaceScope Scope
+
+<PageTitle>Tax · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="Tax" Subtitle="Tax codes and the tax report for one legal entity.">
+    <Tabs><ProcessFlow AppKey="accounting" /></Tabs>
+</AppPageHeader>
+
+@if (_loading)
+{
+    <LoadingState Label="Loading tax…" />
+}
+else
+{
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        <ProblemAlert Problem="@_reportProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold [&>h2:first-child]:tracking-normal [&>h2:first-child]:normal-case [&>h2:first-child]:text-ink">
+        <h2>Scope</h2>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="tax-entity">Legal entity</label>
+                <select id="tax-entity" @bind="_entityId" @bind:after="EntityChangedAsync">
+                    <option value="">Choose a legal entity</option>
+                    @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                    {
+                        <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                    }
+                </select>
+            </div>
+        </div>
+
+        @if (_entityId is null)
+        {
+            <p class="text-muted">Choose a legal entity to load tax data.</p>
+        }
+    </section>
+
+    @if (_entityId is not null)
+    {
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                <h2>Tax codes</h2>
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_taxCodes.Count</span>
+            </div>
+
+            @if (TaxCodeMix.Count > 0)
+            {
+                <div class="mb-3">
+                    <p class="m-0 mb-2 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">Tax codes by direction and rate</p>
+                    <div class="mb-3 flex flex-wrap gap-x-[0.875rem] gap-y-1.5 text-[0.75rem] text-muted">
+                        @for (var index = 0; index < TaxCodeRates.Count; index++)
+                        {
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="flex-[0_0_0.5rem] size-2 rounded-full @DistributionBar.DotClass(RateTone(index))"></span>@FormatPercent(TaxCodeRates[index])
+                            </span>
+                        }
+                    </div>
+                    <div class="grid gap-2.5">
+                        @foreach (var row in TaxCodeMix)
+                        {
+                            <div class="grid gap-1">
+                                <div class="flex items-baseline justify-between gap-3 text-[0.8125rem]">
+                                    <span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-ink">@row.Label</span>
+                                    <span class="shrink-0 text-[0.75rem] font-semibold tabular-nums text-muted">@row.Total @(row.Total == 1 ? "code" : "codes")</span>
+                                </div>
+                                <DistributionBar Segments="row.Segments" ShowLegend="false" AriaLabel="@($"{row.Label} tax codes by rate")" />
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (_taxCodes.Count == 0)
+            {
+                <p class="text-muted">No tax code exists for this legal entity.</p>
+            }
+            else
+            {
+                <div class="w-full overflow-auto rounded-control border border-line">
+                    <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                        <caption class="sr-only">Tax codes</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Code</th>
+                                <th scope="col">Rate</th>
+                                <th scope="col">Kind</th>
+                                <th scope="col">Recoverable</th>
+                                <th scope="col">Account</th>
+                                <th scope="col">Active</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var taxCode in _taxCodes)
+                            {
+                                <tr @key="taxCode.Id">
+                                    <td class="font-mono text-[0.82em]">@taxCode.Code</td>
+                                    <td>@FormatPercent(taxCode.Rate)</td>
+                                    <td>@Display.Label(taxCode.Kind)</td>
+                                    <td>@(taxCode.Recoverable ? "Yes" : "No")</td>
+                                    <td class="font-mono text-[0.82em]">@AccountCode(taxCode.AccountId)</td>
+                                    <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(taxCode.Active ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">@(taxCode.Active ? "active" : "inactive")</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (_canManage)
+            {
+                <h3>Create a tax code</h3>
+                <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateTaxCodeAsync" @onsubmit:preventDefault>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-code">Code</label>
+                        <input id="tax-code" class="font-mono text-[0.82em]" @bind="_newCode" @bind:after="UppercaseCode" maxlength="32" required />
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-rate">Rate (%)</label>
+                        <input id="tax-rate" type="number" step="0.0001" min="0" max="100" @bind="_newRate" required />
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-kind">Kind</label>
+                        <select id="tax-kind" @bind="_newKind" @bind:after="KindChanged">
+                            <option value="input">Input</option>
+                            <option value="output">Output</option>
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-account">Account</label>
+                        <select id="tax-account" @bind="_newAccountId" required>
+                            <option value="">Choose an account</option>
+                            @foreach (var account in SelectableAccounts)
+                            {
+                                <option value="@account.Id">@account.Code · @account.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-recoverable">
+                            <input id="tax-recoverable" type="checkbox" @bind="_newRecoverable" />
+                            Recoverable
+                        </label>
+                    </div>
+                    <div class="min-w-0 flex flex-wrap items-end gap-2">
+                        <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                            @(_busy ? "Working…" : "Create tax code")
+                        </button>
+                    </div>
+                </form>
+            }
+        </section>
+
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                <h2>Tax report</h2>
+            </div>
+
+            <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="RunReportAsync" @onsubmit:preventDefault>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-period-from">Period from</label>
+                    <input id="tax-period-from" type="date" @bind="_reportFrom" required />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-period-to">Period to</label>
+                    <input id="tax-period-to" type="date" @bind="_reportTo" required />
+                </div>
+                <div class="min-w-0 flex flex-wrap items-end gap-2">
+                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_reportBusy">
+                        @(_reportBusy ? "Running…" : "Run report")
+                    </button>
+                </div>
+            </form>
+
+            @if (_report is { } report)
+            {
+                <p class="text-muted">
+                    Period @report.PeriodFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                    to @report.PeriodTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                    · @report.Scope.Currency · @Display.Text(report.Scope.Source)
+                </p>
+
+                <div class="w-full overflow-auto rounded-control border border-line">
+                    <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                        <caption class="sr-only">Tax report totals</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col" class="text-right tabular-nums">Total</th>
+                                <th scope="col" class="text-right tabular-nums">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Net</td>
+                                <td class="font-mono text-[0.82em]">@Display.Money(report.TotalNet)</td>
+                            </tr>
+                            <tr>
+                                <td>Tax</td>
+                                <td class="font-mono text-[0.82em]">@Display.Money(report.TotalTax)</td>
+                            </tr>
+                            <tr>
+                                <td>Gross</td>
+                                <td class="font-mono text-[0.82em]">@Display.Money(report.TotalGross)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                @if (report.Lines.Count == 0)
+                {
+                    <p class="text-muted">No tax line falls in this period.</p>
+                }
+                else
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_tbody_tr[data-row-click]]:cursor-pointer [&_tbody_tr[data-row-click]:focus-visible]:outline-2 [&_tbody_tr[data-row-click]:focus-visible]:outline-focus [&_tbody_tr[data-row-click]:focus-visible]:-outline-offset-2 [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_td>button]:border-transparent [&_td>button]:bg-transparent [&_td>button:hover]:bg-surface-2 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-[1] max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-[2] max-sm:[&_th:first-child]:bg-surface">
+                            <caption class="sr-only">Tax report lines</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Tax code</th>
+                                    <th scope="col">Rate</th>
+                                    <th scope="col">Direction</th>
+                                    <th scope="col" class="text-right tabular-nums">Net</th>
+                                    <th scope="col" class="text-right tabular-nums">Tax</th>
+                                    <th scope="col" class="text-right tabular-nums">Gross</th>
+                                    <th scope="col">Recoverable</th>
+                                    <th scope="col">Lines</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in report.Lines)
+                                {
+                                    <tr @key="@($"{line.Direction}:{line.TaxCode}:{line.Rate}")">
+                                        <td class="font-mono text-[0.82em]">@line.TaxCode</td>
+                                        <td>@FormatPercent(line.Rate)</td>
+                                        <td>@Display.Label(line.Direction)</td>
+                                        <td class="font-mono text-[0.82em]">@Display.Money(line.NetAmount)</td>
+                                        <td class="font-mono text-[0.82em]">@Display.Money(line.TaxAmount)</td>
+                                        <td class="font-mono text-[0.82em]">@Display.Money(line.GrossAmount)</td>
+                                        <td>@(line.Recoverable ? "Yes" : "No")</td>
+                                        <td>@line.LineCount</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+        </section>
+    }
+}
+

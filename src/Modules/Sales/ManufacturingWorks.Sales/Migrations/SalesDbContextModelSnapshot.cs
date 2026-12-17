@@ -925,6 +925,50 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.ToTable("sales_order_lines", "sales");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Sales.SalesOrderLineReservation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("ReservationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reservation_id");
+
+                    b.Property<Guid>("SalesOrderLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sales_order_line_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sales_order_line_reservations");
+
+                    b.HasIndex("SalesOrderLineId")
+                        .HasDatabaseName("ix_sales_order_line_reservations_sales_order_line_id");
+
+                    b.HasIndex("TenantId", "ReservationId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sales_order_line_reservations_tenant_id_reservation_id");
+
+                    b.HasIndex("TenantId", "SalesOrderLineId")
+                        .HasDatabaseName("ix_sales_order_line_reservations_tenant_id_sales_order_line_id");
+
+                    b.ToTable("sales_order_line_reservations", "sales");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Sales.SalesReturn", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1185,6 +1229,16 @@ namespace ManufacturingWorks.Sales.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_sales_order_lines_sales_orders_sales_order_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.SalesOrderLineReservation", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Sales.SalesOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("SalesOrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sales_order_line_reservations_sales_order_lines_sales_order~");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Sales.SalesReturn", b =>

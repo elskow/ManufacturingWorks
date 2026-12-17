@@ -26,13 +26,13 @@
                                Disabled="@(_busy || CompletionBlockers.Count > 0)"
                                OnConfirm="CompleteOrderAsync" />
             }
-            @if (_canOrderApprove && Order.Status is "draft" or "planned")
+            @if (_canOrderApprove && (Order.Status is "draft" or "planned" or "released" or "in_progress" or "on_hold"))
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="BeginCancel" disabled="@_busy">Cancel order</button>
             }
-            @if (_canOrderApprove && Order.Status == "completed" && Order.OutputLotId is not null)
+            @if (_canOrderManage && Order.OutputLotId is not null && (Order.Status is "in_progress" or "completed"))
             {
-                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginRework" disabled="@_busy">Create rework order</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginReworkAsync" disabled="@_busy">Create rework order</button>
             }
             @if (_canOrderApprove && Order.Status == "completed")
             {
@@ -104,8 +104,24 @@
         @if (_reworking)
         {
             <form class="mb-3 grid gap-2 rounded-control border border-line-strong bg-surface-2 p-3" @onsubmit="CreateReworkAsync" @onsubmit:preventDefault>
-                <p class="m-0 text-xs text-muted">The rework order draws on the parent lot and carries its own revision.</p>
+                <p class="m-0 text-xs text-muted">
+                    Create a child rework order for @ItemLabel(Order.OutputItemId) that draws on the selected parent output lot and receives a new output lot when reported.
+                </p>
                 <div class="flex flex-wrap items-end gap-3">
+                    <label class="grid min-w-56 gap-1 text-xs font-semibold text-ink" for="rework-lot">
+                        Parent output lot
+                        <select id="rework-lot" required @bind="_reworkLotId">
+                            <option value="">Choose the parent output lot</option>
+                            @if (_reworkLotId is { } chosenLot && _reworkLots.All(x => x.Id != chosenLot))
+                            {
+                                <option value="@chosenLot">Current output lot</option>
+                            }
+                            @foreach (var lot in _reworkLots)
+                            {
+                                <option value="@lot.Id">@lot.Code</option>
+                            }
+                        </select>
+                    </label>
                     <label class="grid min-w-40 gap-1 text-xs font-semibold text-ink" for="rework-quantity">
                         Quantity to rework
                         <input id="rework-quantity" class="tabular-nums" inputmode="decimal" required @bind="_reworkQuantity" />
@@ -225,6 +241,7 @@
                             <th scope="col">Item</th>
                             <th scope="col">Quantity to issue</th>
                             <th scope="col">Lot / serial code</th>
+                            <th scope="col">Override reason <span class="font-normal text-muted">· over-consumption</span></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -250,6 +267,9 @@
                                             <option value="@serial.Id">@serial.Code</option>
                                         }
                                     </select>
+                                </td>
+                                <td>
+                                    <input @bind="line.OverrideReason" maxlength="200" aria-label="@($"Override reason for {ItemLabel(line.ItemId)}")" placeholder="Required above planned quantity" />
                                 </td>
                             </tr>
                         }

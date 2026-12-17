@@ -179,7 +179,7 @@ public partial class DefinitionCreate
         if (!definitionResult.Ok || definitionResult.Value is null)
         {
             _busy = false;
-            _problem = definitionResult.Problem;
+            _problem = ManufacturingProblems.Humanize(definitionResult.Problem);
             return;
         }
 
@@ -198,7 +198,7 @@ public partial class DefinitionCreate
         if (!revisionResult.Ok || revisionResult.Value is null)
         {
             _busy = false;
-            _problem = revisionResult.Problem;
+            _problem = ManufacturingProblems.Humanize(revisionResult.Problem);
             await OnCreated.InvokeAsync(definition);
             return;
         }
@@ -211,7 +211,7 @@ public partial class DefinitionCreate
 
         if (!activation.Ok || activation.Value is null)
         {
-            _problem = activation.Problem;
+            _problem = ManufacturingProblems.Humanize(activation.Problem);
             await OnCreated.InvokeAsync(definition);
             return;
         }

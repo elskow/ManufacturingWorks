@@ -19,12 +19,20 @@ public partial class DefinitionDetail
 
     [Inject] private ApiClient Api { get; set; } = default!;
 
+    [Inject] private SessionStore Session { get; set; } = default!;
+
     private ApiProblem? _problem;
     private string? _notice;
     private bool _busy;
     private Guid? _revisionId;
     private ProductionDefinition? _detailed;
     private ProductionDefinition? _source;
+    private bool _editingNew;
+    private bool _editingRevision;
+    private ProductionDefinitionRevision? _editorRevision;
+    private string _editorKey = Guid.NewGuid().ToString("N");
+
+    private bool _canDefinitionManage => Session.HasPermission("manufacturing.definition.manage");
 
     private ProductionDefinition Shown => _detailed ?? Definition;
 
@@ -47,6 +55,9 @@ public partial class DefinitionDetail
         _detailed = Definition;
         _problem = null;
         _notice = null;
+        _editingNew = false;
+        _editingRevision = false;
+        _editorRevision = null;
 
         if (Definition.Revisions is not { Count: > 0 })
         {
@@ -54,15 +65,18 @@ public partial class DefinitionDetail
 
             if (!loaded.Ok || loaded.Value is null)
             {
-                _problem = loaded.Problem;
+                _problem = ManufacturingProblems.Humanize(loaded.Problem);
                 return;
             }
 
             _detailed = loaded.Value;
         }
 
-        _revisionId = Shown.ActiveRevisionId
-            ?? Revisions.OrderByDescending(revision => revision.EffectiveFrom).FirstOrDefault()?.Id;
+        var previous = _revisionId;
+        _revisionId = previous is { } kept && Revisions.Any(revision => revision.Id == kept)
+            ? kept
+            : Shown.ActiveRevisionId
+                ?? Revisions.OrderByDescending(revision => revision.EffectiveFrom).FirstOrDefault()?.Id;
     }
 
     private Task CloseAsync() => OnClose.InvokeAsync();
@@ -86,12 +100,65 @@ public partial class DefinitionDetail
 
         if (!result.Ok || result.Value is null)
         {
-            _problem = result.Problem;
+            _problem = ManufacturingProblems.Humanize(result.Problem);
             return;
         }
 
         _notice = $"Revision {revision.RevisionCode} is now active.";
         await OnChanged.InvokeAsync(result.Value);
+    }
+
+    private void BeginNewRevision()
+    {
+        _editorRevision = SelectedRevision
+            ?? Revisions.OrderByDescending(revision => revision.Status == "active").ThenByDescending(revision => revision.EffectiveFrom).FirstOrDefault();
+        _editingNew = true;
+        _editingRevision = false;
+        _editorKey = Guid.NewGuid().ToString("N");
+        _problem = null;
+        _notice = null;
+    }
+
+    private void BeginEditRevision()
+    {
+        if (SelectedRevision is not { Status: "draft" } draft)
+        {
+            return;
+        }
+
+        _editorRevision = draft;
+        _editingRevision = true;
+        _editingNew = false;
+        _editorKey = Guid.NewGuid().ToString("N");
+        _problem = null;
+        _notice = null;
+    }
+
+    private void CancelEditor()
+    {
+        _editingNew = false;
+        _editingRevision = false;
+        _editorRevision = null;
+    }
+
+    private async Task RevisionSavedAsync(Guid revisionId)
+    {
+        _editingNew = false;
+        _editingRevision = false;
+        _editorRevision = null;
+
+        var loaded = await Api.GetAsync<ProductionDefinition>($"production-definitions/{Shown.Id}");
+
+        if (!loaded.Ok || loaded.Value is null)
+        {
+            _problem = ManufacturingProblems.Humanize(loaded.Problem);
+            return;
+        }
+
+        _detailed = loaded.Value;
+        _revisionId = revisionId;
+        _notice = "Revision saved as draft. Activate it when it is ready.";
+        await OnChanged.InvokeAsync(loaded.Value);
     }
 
     private string ItemLabel(Guid itemId)

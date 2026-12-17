@@ -1,0 +1,260 @@
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.Manufacturing;
+
+internal static class ManufacturingProblems
+{
+    internal static ApiProblem? Humanize(ApiProblem? problem)
+    {
+        if (problem is null)
+        {
+            return null;
+        }
+
+        var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var field in problem.Fields)
+        {
+            fields[LabelFor(field.Key)] = Readable(field.Value);
+        }
+
+        return new ApiProblem(problem.Code, Detail(problem), problem.Status, fields);
+    }
+
+    private static string Detail(ApiProblem problem)
+    {
+        var detail = problem.Detail;
+
+        if (string.IsNullOrWhiteSpace(detail))
+        {
+            return detail;
+        }
+
+        var containsPath = detail.Contains("materials.", StringComparison.Ordinal)
+            || detail.Contains("operations.", StringComparison.Ordinal)
+            || detail.Contains("lines.", StringComparison.Ordinal)
+            || detail.Contains("outputs.", StringComparison.Ordinal)
+            || detail.Contains("demand.", StringComparison.Ordinal)
+            || detail.Contains("supply.", StringComparison.Ordinal);
+
+        if (!containsPath)
+        {
+            return detail;
+        }
+
+        return problem.Code switch
+        {
+            "MANUFACTURING_RELEASE_VALIDATION_FAILED" => "Some release checks did not pass. Review the items below.",
+            "MANUFACTURING_ORDER_INCOMPLETE" => "The order still has unfinished items.",
+            _ => "Check the listed items.",
+        };
+    }
+
+    private static string Readable(string value)
+    {
+        var trimmed = value.Trim();
+
+        if (trimmed.Length == 0)
+        {
+            return "Check this value.";
+        }
+
+        if (trimmed.Equals("Required.", StringComparison.OrdinalIgnoreCase))
+        {
+            return "This field is required.";
+        }
+
+        if (trimmed.Equals("Duplicate.", StringComparison.OrdinalIgnoreCase))
+        {
+            return "This value appears twice.";
+        }
+
+        if (trimmed.Equals("Not negative.", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Must not be negative.";
+        }
+
+        return trimmed.Any(char.IsWhiteSpace) ? trimmed : $"Check this value ({trimmed}).";
+    }
+
+    private static string LabelFor(string key)
+    {
+        if (key.StartsWith("operations.", StringComparison.Ordinal))
+        {
+            return IndexedLabel("Operation", key["operations.".Length..], sequence: true);
+        }
+
+        if (key.StartsWith("lines.", StringComparison.Ordinal))
+        {
+            var rest = key["lines.".Length..];
+
+            if (rest.Equals("total", StringComparison.Ordinal))
+            {
+                return "Total planned yield";
+            }
+
+            return IndexedLabel("Line", rest, sequence: false);
+        }
+
+        if (key.StartsWith("materials.", StringComparison.Ordinal))
+        {
+            return IndexedLabel("Material line", key["materials.".Length..], sequence: false);
+        }
+
+        if (key.StartsWith("demand.", StringComparison.Ordinal))
+        {
+            return IndexedLabel("Demand line", key["demand.".Length..], sequence: false);
+        }
+
+        if (key.StartsWith("supply.", StringComparison.Ordinal))
+        {
+            return IndexedLabel("Supply line", key["supply.".Length..], sequence: false);
+        }
+
+        if (key.StartsWith("outputs.", StringComparison.Ordinal))
+        {
+            return IndexedLabel("Output line", key["outputs.".Length..], sequence: false);
+        }
+
+        if (key.StartsWith("scrap.", StringComparison.Ordinal))
+        {
+            return IndexedLabel("Scrap line", key["scrap.".Length..], sequence: false);
+        }
+
+        if (key.StartsWith("loss.", StringComparison.Ordinal))
+        {
+            return IndexedLabel("Loss line", key["loss.".Length..], sequence: false);
+        }
+
+        if (key.Equals("output", StringComparison.Ordinal))
+        {
+            return "Output";
+        }
+
+        if (key.StartsWith("output.", StringComparison.Ordinal))
+        {
+            return $"Output {FieldLabel(key["output.".Length..])}";
+        }
+
+        if (key.Equals("lines", StringComparison.Ordinal))
+        {
+            return "Revision lines";
+        }
+
+        if (key.Equals("facility", StringComparison.Ordinal))
+        {
+            return "Facility";
+        }
+
+        if (key.Equals("dates", StringComparison.Ordinal))
+        {
+            return "Planned dates";
+        }
+
+        return FieldLabel(key);
+    }
+
+    private static string IndexedLabel(string prefix, string rest, bool sequence)
+    {
+        var parts = rest.Split('.', 2, StringSplitOptions.RemoveEmptyEntries);
+
+        if (parts.Length == 0)
+        {
+            return prefix;
+        }
+
+        var position = int.TryParse(parts[0], out var number)
+            ? sequence ? number.ToString() : (number + 1).ToString()
+            : parts[0];
+
+        var head = $"{prefix} {position}";
+
+        return parts.Length == 1 || parts[1].Length == 0
+            ? head
+            : $"{head} · {FieldLabel(parts[1])}";
+    }
+
+    private static string FieldLabel(string field) => field switch
+    {
+        "itemId" => "Item",
+        "item" => "Item",
+        "quantity" => "Quantity",
+        "uom" => "Unit",
+        "scrapFactor" => "Scrap factor",
+        "issuePolicy" => "Issue policy",
+        "lineType" => "Line type",
+        "plannedYieldPercentage" => "Planned yield %",
+        "outputType" => "Output type",
+        "sequence" => "Sequence",
+        "workCenterId" => "Work center",
+        "setupMinutes" => "Setup minutes",
+        "runTimeMinutesPerUnit" => "Minutes per unit",
+        "instructions" => "Instructions",
+        "settings" => "Company settings",
+        "stockManaged" => "Stock managed",
+        "reasonCode" => "Reason code",
+        "note" => "Note",
+        "startedQuantity" => "Started quantity",
+        "completedQuantity" => "Completed quantity",
+        "rejectedQuantity" => "Rejected quantity",
+        "operationSequence" => "Operation",
+        "reason" => "Reason",
+        "status" => "Status",
+        "revisionId" => "Revision",
+        "revisionCode" => "Revision code",
+        "effectiveFrom" => "Effective from",
+        "effectiveTo" => "Effective to",
+        "plannedStart" => "Planned start",
+        "plannedFinish" => "Planned finish",
+        "plannedQuantity" => "Planned quantity",
+        "definitionRevisionId" => "Definition revision",
+        "facilityId" => "Facility",
+        "legalEntityId" => "Legal entity",
+        "departmentId" => "Department",
+        "requiredDate" => "Required date",
+        "needDate" => "Need date",
+        "dueDate" => "Due date",
+        "runKey" => "Run key",
+        "horizonStart" => "Horizon start",
+        "horizonEnd" => "Horizon end",
+        "parentLotId" => "Parent output lot",
+        "outputLotId" => "New output lot",
+        "reworkQuantity" => "Rework quantity",
+        "warehouseId" => "Warehouse",
+        "storageLocationId" => "Storage location",
+        "lotId" => "Lot",
+        "lotCode" => "Lot code",
+        "serialCode" => "Serial code",
+        "overrideReason" => "Override reason",
+        "version" => "Version",
+        "Idempotency-Key" => "Idempotency key",
+        "materialLineId" => "Material line",
+        "plannedOutputPercentage" => "Planned output %",
+        "parentLotIds" => "Parent lots",
+        "serialId" => "Serial",
+        "date" => "Date",
+        "facility" => "Facility",
+        "dates" => "Planned dates",
+        "definition" => "Definition",
+        "revision" => "Revision",
+        "model" => "Production model",
+        "legalEntity" => "Legal entity",
+        "authorization" => "Authorization",
+        _ => SplitWords(field),
+    };
+
+    private static string SplitWords(string field)
+    {
+        if (string.IsNullOrWhiteSpace(field))
+        {
+            return "Field";
+        }
+
+        var spaced = string.Concat(field.Select((character, index) =>
+            index > 0 && char.IsUpper(character) && !char.IsUpper(field[index - 1])
+                ? $" {character}"
+                : character.ToString()));
+
+        return char.ToUpperInvariant(spaced[0]) + spaced[1..];
+    }
+}

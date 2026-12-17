@@ -17,6 +17,7 @@ internal static partial class ProductionDefinitionsEndpoints
         ManufacturingDbContext database,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
+        IFacilityDirectory facilities,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpContext context,
@@ -42,6 +43,21 @@ internal static partial class ProductionDefinitionsEndpoints
         {
             var entity = await legalEntities.Get(legalEntityId, cancellationToken);
             ManufacturingFormat.EnsureActive(entity);
+        }
+
+        if (body.FacilityId is { } facilityId)
+        {
+            var facility = await facilities.Find(facilityId, cancellationToken);
+
+            if (facility is null
+                || !facility.IsActive
+                || (body.LegalEntityId is { } scopedEntity && facility.LegalEntityId != scopedEntity))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "The facility must be active and belong to the definition's legal entity.",
+                    new Dictionary<string, string> { ["facilityId"] = "An active facility of the legal entity." });
+            }
         }
 
         var code = Format.Text(body.Code, "code", 32, true).ToUpperInvariant();

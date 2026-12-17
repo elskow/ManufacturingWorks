@@ -36,6 +36,10 @@ public partial class ProductionReportDialog
     private string _lotExpiresAt = "";
     private string _serialChoice = "";
     private string _newSerialCode = "";
+    private string _scrapKind = "scrap";
+    private string _scrapQuantity = "";
+    private string _scrapReasonCode = "";
+    private string _scrapNote = "";
     private List<LotView> _lots = [];
     private List<SerialView> _serials = [];
 
@@ -61,6 +65,10 @@ public partial class ProductionReportDialog
         _lotExpiresAt = "";
         _serialChoice = "";
         _newSerialCode = "";
+        _scrapKind = "scrap";
+        _scrapQuantity = "";
+        _scrapReasonCode = "";
+        _scrapNote = "";
 
         _outputQuantity = "";
         _sequence = Order.Operations.OrderBy(x => x.Sequence).FirstOrDefault()?.Sequence ?? 1;
@@ -117,7 +125,7 @@ public partial class ProductionReportDialog
 
         if (!result.Ok || result.Value is null)
         {
-            _problem = result.Problem;
+            _problem = ManufacturingProblems.Humanize(result.Problem);
             return;
         }
 
@@ -211,6 +219,42 @@ public partial class ProductionReportDialog
             ];
         }
 
+        List<object>? scrap = null;
+        List<object>? loss = null;
+
+        if (!string.IsNullOrWhiteSpace(_scrapQuantity))
+        {
+            if (!TryQuantity(_scrapQuantity, out var scrapQuantity))
+            {
+                _problem = Missing("scrap.quantity", "Enter a positive scrap or loss quantity, or leave it blank.");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(_scrapReasonCode))
+            {
+                _problem = Missing("scrap.reasonCode", "Enter a reason code for the scrap or loss.");
+                return;
+            }
+
+            var record = new
+            {
+                operationSequence = _sequence,
+                itemId = Order.OutputItemId,
+                quantity = new { value = scrapQuantity, uom = Order.PlannedQuantity.Uom },
+                reasonCode = _scrapReasonCode.Trim(),
+                note = string.IsNullOrWhiteSpace(_scrapNote) ? null : _scrapNote.Trim(),
+            };
+
+            if (string.Equals(_scrapKind, "loss", StringComparison.Ordinal))
+            {
+                loss = [record];
+            }
+            else
+            {
+                scrap = [record];
+            }
+        }
+
         _busy = true;
 
         var result = await Api.PostAsync<ProductionReport>(
@@ -222,6 +266,8 @@ public partial class ProductionReportDialog
                 completedQuantity = new { value = completed, uom = Order.PlannedQuantity.Uom },
                 rejectedQuantity = new { value = rejected, uom = Order.PlannedQuantity.Uom },
                 outputs,
+                scrap,
+                loss,
             },
             idempotencyKey: NewKey("production_report"),
             ifMatch: Order.Version);
@@ -230,8 +276,9 @@ public partial class ProductionReportDialog
 
         if (!result.Ok || result.Value is null)
         {
-            _problem = result.Problem;
-            await OnProblem.InvokeAsync(result.Problem);
+            var mapped = ManufacturingProblems.Humanize(result.Problem);
+            _problem = mapped;
+            await OnProblem.InvokeAsync(mapped);
             return;
         }
 

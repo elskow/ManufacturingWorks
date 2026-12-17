@@ -60,6 +60,7 @@ public static class ManufacturingModule
         group.MapPost("/production-orders/{productionOrderId:guid}/cancel", ProductionOrderLifecycle.Cancel);
         group.MapPost("/production-orders/{productionOrderId:guid}/rework", ProductionOrderLifecycle.Rework);
 
+        group.MapGet("/material-plans", MaterialPlanningEndpoints.List);
         group.MapPost("/material-plans", MaterialPlanningEndpoints.Create);
         group.MapGet("/material-plans/{materialPlanId:guid}", MaterialPlanningEndpoints.Get);
 

@@ -79,7 +79,7 @@ public partial class WorkCenterCreate
         if (!created.Ok || created.Value is null)
         {
             _busy = false;
-            _problem = created.Problem;
+            _problem = ManufacturingProblems.Humanize(created.Problem);
             return;
         }
 
@@ -98,7 +98,7 @@ public partial class WorkCenterCreate
 
         if (!rated.Ok || rated.Value is null)
         {
-            _problem = rated.Problem;
+            _problem = ManufacturingProblems.Humanize(rated.Problem);
             await OnCreated.InvokeAsync(created.Value);
             return;
         }

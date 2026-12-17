@@ -30,12 +30,14 @@
             {
             @if (CostComposition.Any(segment => segment.Count > 0))
             {
-                <div class="mb-3">
-                    <p class="m-0 mb-2 text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">Production cost by element</p>
-                    <DistributionBar Segments="CostComposition"
-                                     AriaLabel="Production cost by element"
-                                     ValueFormat="@(value => Display.Money(value, CostCurrency))" />
-                </div>
+                <details class="mb-3 rounded-control border border-line bg-surface-2 px-3 py-2">
+                    <summary class="cursor-pointer text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-muted">Production cost by element</summary>
+                    <div class="mt-2">
+                        <DistributionBar Segments="CostComposition"
+                                         AriaLabel="Production cost by element"
+                                         ValueFormat="@(value => Display.Money(value, CostCurrency))" />
+                    </div>
+                </details>
             }
 
             @if (_orders.Count == 0)

@@ -17,6 +17,7 @@ internal static class ProductionOrdersEndpoints
         ManufacturingDbContext database,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
+        IFacilityDirectory facilities,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -52,6 +53,16 @@ internal static class ProductionOrdersEndpoints
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         ManufacturingFormat.EnsureActive(entity);
+
+        var facility = await facilities.Find(body.FacilityId, cancellationToken);
+
+        if (facility is null || facility.LegalEntityId != body.LegalEntityId || !facility.IsActive)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "The facility must be active and belong to the legal entity.",
+                new Dictionary<string, string> { ["facilityId"] = "An active facility of the legal entity." });
+        }
 
         var item = await ManufacturingItems.EnsureItemAsync(items, body.OutputItemId, cancellationToken);
         var productionModel = ProductionDefinitionsEndpoints.NormalizeProductionModel(body.ProductionModel);

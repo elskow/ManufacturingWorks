@@ -22,6 +22,21 @@
             }
             else
             {
+            @if (_plans.Count > 0)
+            {
+                <div class="mb-3 rounded-panel border border-line bg-surface-2 p-3">
+                    <div class="min-w-64">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="plan-history">Planning runs</label>
+                        <select id="plan-history" @bind="_selectedPlanId" @bind:after="LoadSelectedPlanAsync">
+                            @foreach (var run in _plans)
+                            {
+                                <option value="@run.Id">@run.RunKey · @run.HorizonStart.ToString("yyyy-MM-dd") → @run.HorizonEnd.ToString("yyyy-MM-dd") · @run.CompletedAt.ToString("yyyy-MM-dd HH:mm") · @run.PlannedOrderCount planned · @run.PurchaseSuggestionCount purchase</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+            }
+
             @if (_canOrderManage)
             {
                 <form @onsubmit="RunPlanningAsync" @onsubmit:preventDefault>
@@ -124,15 +139,55 @@
             @if (_lastPlan is { } lastPlan)
             {
                 <p class="text-muted">
-                    Last run @lastPlan.Status.ToLowerInvariant() with
+                    Run <span class="font-mono text-xs">@lastPlan.RunKey</span> @lastPlan.Status.ToLowerInvariant() at @Display.Timestamp(lastPlan.CompletedAt) with
                     <span class="tabular-nums">@lastPlan.PlannedOrderCount</span> planned @(lastPlan.PlannedOrderCount == 1 ? "order" : "orders") and
                     <span class="tabular-nums">@lastPlan.PurchaseSuggestionCount</span> purchase @(lastPlan.PurchaseSuggestionCount == 1 ? "suggestion" : "suggestions") ·
                     horizon @lastPlan.HorizonStart.ToString("yyyy-MM-dd") to @lastPlan.HorizonEnd.ToString("yyyy-MM-dd").
+                </p>
+                <p class="m-0 mb-3 text-xs text-muted">
+                    Demand is the open requirement in each weekly bucket; supply is stock on hand plus open supply. Net requirement is the shortfall after netting.
+                    Planned production creates a draft production order for each make-item shortfall, and purchase suggestions can be raised as purchase requisitions.
                 </p>
 
                 @if (lastPlan.WarningCodes.Count > 0)
                 {
                     <p class="text-muted text-xs">Planning warnings: @string.Join(" · ", lastPlan.WarningCodes.Select(Display.Label))</p>
+                }
+
+                @if (_requisitionLine is { } requisitionLine)
+                {
+                    <form class="mb-4 grid gap-2 rounded-panel border border-line-strong bg-surface-2 p-3" @onsubmit="CreateRequisitionAsync" @onsubmit:preventDefault>
+                        <ProblemAlert Problem="@_requisitionProblem" />
+                        <p class="m-0 text-sm">
+                            Raise a purchase requisition for <strong>@ItemLabel(requisitionLine.ItemId)</strong> · @Display.Quantity(requisitionLine.NetRequirement) · need @requisitionLine.NeedDate.ToString("yyyy-MM-dd")@(string.IsNullOrWhiteSpace(requisitionLine.SourceReference) ? "" : $" · pegged to {requisitionLine.SourceReference}").
+                        </p>
+                        <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] items-end gap-3">
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="requisition-department">Requesting department</label>
+                                <select id="requisition-department" @bind="_requisitionDepartmentId">
+                                    <option value="">Choose a department</option>
+                                    @foreach (var department in DepartmentsForEntity)
+                                    {
+                                        <option value="@department.Id">@department.Code · @department.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="requisition-required-date">Required date</label>
+                                <input id="requisition-required-date" type="date" value="@_requisitionRequiredDate" @onchange="e => _requisitionRequiredDate = e.Value?.ToString() ?? string.Empty" required />
+                            </div>
+                        </div>
+                        @if (!DepartmentsForEntity.Any())
+                        {
+                            <p class="m-0 text-xs text-danger-text">No active department is available for this legal entity.</p>
+                        }
+                        <div class="flex flex-wrap gap-2">
+                            <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@(_requisitionBusy || _requisitionDepartmentId is null)">
+                                <span>@(_requisitionBusy ? "Saving…" : "Create requisition")</span>
+                            </button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelRequisition" disabled="@_requisitionBusy">Cancel</button>
+                        </div>
+                    </form>
                 }
 
                 <h3>Planned production</h3>
@@ -212,16 +267,32 @@
                                     <th scope="col">Net requirement</th>
                                     <th scope="col">Need date</th>
                                     <th scope="col">Demand source</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach (var line in PlanLines("purchase"))
                                 {
+                                    var existing = RequisitionFor(lastPlan, line);
                                     <tr @key="line.Id">
                                         <td>@ItemLabel(line.ItemId)</td>
                                         <td class="text-right tabular-nums">@Display.Quantity(line.NetRequirement)</td>
                                         <td>@line.NeedDate.ToString("yyyy-MM-dd")</td>
                                         <td class="font-mono text-[0.82em] text-xs">@Display.Text(line.SourceReference)</td>
+                                        <td>
+                                            @if (existing is not null)
+                                            {
+                                                <a class="text-xs font-semibold text-accent-hover underline" href="@($"/procurement/requisitions?entity={EntityId}&requisition={existing.Id}")">@existing.DocumentNumber</a>
+                                            }
+                                            else if (_canRequisitionManage)
+                                            {
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginRequisition(line)" disabled="@_requisitionBusy">Create requisition</button>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">—</span>
+                                            }
+                                        </td>
                                     </tr>
                                 }
                             </tbody>
@@ -231,12 +302,23 @@
                     <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
                         @foreach (var line in PlanLines("purchase"))
                         {
+                            var existing = RequisitionFor(lastPlan, line);
                             <li @key="line.Id" class="grid gap-1 rounded-panel border border-line bg-surface p-3">
                                 <div class="flex items-start justify-between gap-2">
                                     <span class="text-sm font-semibold">@ItemLabel(line.ItemId)</span>
                                     <span class="tabular-nums text-sm">@Display.Quantity(line.NetRequirement)</span>
                                 </div>
                                 <div class="text-xs text-muted">Need @line.NeedDate.ToString("yyyy-MM-dd") · @Display.Text(line.SourceReference)</div>
+                                @if (existing is not null)
+                                {
+                                    <a class="text-xs font-semibold text-accent-hover underline" href="@($"/procurement/requisitions?entity={EntityId}&requisition={existing.Id}")">Requisition @existing.DocumentNumber</a>
+                                }
+                                else if (_canRequisitionManage)
+                                {
+                                    <div>
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginRequisition(line)" disabled="@_requisitionBusy">Create requisition</button>
+                                    </div>
+                                }
                             </li>
                         }
                     </ul>

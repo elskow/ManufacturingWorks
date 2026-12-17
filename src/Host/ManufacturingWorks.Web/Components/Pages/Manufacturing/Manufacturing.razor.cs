@@ -94,12 +94,44 @@ public partial class Manufacturing
 
         await LoadEntitiesAsync();
 
-        _entityId = EntityPreselect is { } preselected && _entities.Any(x => x.Id == preselected && x.Status == "active")
-            ? preselected
-            : Scope.Resolve(_entities);
+        if (EntityPreselect is { } preselected && _entities.Any(x => x.Id == preselected && x.Status == "active"))
+        {
+            _entityId = preselected;
+        }
+        else if (Scope.LegalEntityId is { } remembered && _entities.Any(x => x.Id == remembered && x.Status == "active"))
+        {
+            _entityId = remembered;
+        }
+        else
+        {
+            _entityId = await PreferredEntityAsync() ?? Scope.Resolve(_entities);
+        }
+
         Scope.Remember(_entityId);
 
         _loading = false;
+    }
+
+    private async Task<Guid?> PreferredEntityAsync()
+    {
+        foreach (var entity in _entities.Where(x => x.Status == "active").OrderBy(x => x.Code))
+        {
+            var orders = await Api.GetAsync<Page<ProductionOrder>>($"production-orders?legalEntityId={entity.Id}&limit=1");
+
+            if (orders.Ok && orders.Value is { Items.Count: > 0 })
+            {
+                return entity.Id;
+            }
+
+            var definitions = await Api.GetAsync<Page<ProductionDefinition>>($"production-definitions?legalEntityId={entity.Id}&limit=1");
+
+            if (definitions.Ok && definitions.Value is { Items.Count: > 0 })
+            {
+                return entity.Id;
+            }
+        }
+
+        return null;
     }
 
     protected override void OnParametersSet()
@@ -123,7 +155,7 @@ public partial class Manufacturing
 
         if (!entities.Ok || entities.Value is null)
         {
-            _pageProblem = entities.Problem;
+            _pageProblem = ManufacturingProblems.Humanize(entities.Problem);
             return;
         }
 

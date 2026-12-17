@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
 
-internal static class MaterialPlanningEndpoints
+internal static partial class MaterialPlanningEndpoints
 {
     private sealed record DemandEntry(Guid ItemId, decimal Quantity, DateOnly NeedDate, string Source);
 

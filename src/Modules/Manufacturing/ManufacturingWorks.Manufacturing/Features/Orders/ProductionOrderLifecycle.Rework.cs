@@ -91,14 +91,6 @@ internal static partial class ProductionOrderLifecycle
         var reworkItemId = parentOutput.ItemId;
         var item = await ManufacturingItems.EnsureItemAsync(items, reworkItemId, cancellationToken);
 
-        if (item.Tracking.LotTracked && body.OutputLotId is null)
-        {
-            throw new Rejection(
-                RejectionCodes.MANUFACTURING_REWORK_LOT_INVALID,
-                "A rework order for a lot-tracked item requires a new output lot.",
-                new Dictionary<string, string> { ["outputLotId"] = "Required for a lot-tracked item." });
-        }
-
         var requestedQuantity = ManufacturingFormat.ParseQuantity(body.ReworkQuantity, "reworkQuantity");
         var reworkQuantity = await ManufacturingItems.BaseQuantityAsync(
             uomConverter,

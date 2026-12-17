@@ -1,0 +1,163 @@
+        <div class="mb-4 rounded-panel border border-line-strong bg-surface-2 p-3 max-sm:p-2.5">
+            <div class="mb-2 flex flex-wrap items-start justify-between gap-2">
+                <div>
+                    <h4 class="m-0">@(Editing ? $"Edit draft revision {_revisionCode}" : $"New revision for {Definition.Code}")</h4>
+                    <p class="m-0 mt-0.5 text-xs text-muted">
+                        @Definition.Name · @Display.Label(Definition.ProductionModel) · output @ItemLabel(Definition.ItemId)
+                    </p>
+                </div>
+            </div>
+
+            <ProblemAlert Problem="@_problem" />
+
+            <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] items-end gap-3 mb-3">
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="@RevisionCodeId">Revision code</label>
+                        <input id="@RevisionCodeId" @bind="_revisionCode" maxlength="32" placeholder="B" required />
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="@EffectiveFromId">Effective from</label>
+                        <input id="@EffectiveFromId" type="date" value="@_effectiveFrom" @onchange="e => _effectiveFrom = e.Value?.ToString() ?? string.Empty" required />
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="@EffectiveToId">Effective to <span class="font-normal text-muted">· optional</span></label>
+                        <input id="@EffectiveToId" type="date" value="@_effectiveTo" @onchange="e => _effectiveTo = e.Value?.ToString() ?? string.Empty" />
+                    </div>
+                </div>
+
+                <h4>Bill of material</h4>
+                <p class="m-0 mb-2 text-xs text-muted">
+                    @(IsProcess
+                        ? "Process definitions need at least one input and output lines whose planned yields total 100%."
+                        : "Discrete definitions need at least one component line.")
+                </p>
+
+                @for (var index = 0; index < _lines.Count; index++)
+                {
+                    var line = _lines[index];
+                    <div @key="line" class="mb-2 grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] items-end gap-2 rounded-control border border-line bg-surface p-2.5">
+                        @if (IsProcess)
+                        {
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="@($"line-type-{index}")">Type</label>
+                                <select id="@($"line-type-{index}")" @bind="line.LineType">
+                                    <option value="input">Component</option>
+                                    <option value="output">Output</option>
+                                </select>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="min-w-0">
+                                <span class="block mb-1 text-xs font-semibold text-muted">Line @(index + 1) · Component</span>
+                            </div>
+                        }
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"line-item-{index}")">Item</label>
+                            <select id="@($"line-item-{index}")" @bind="line.ItemId">
+                                <option value="">Choose an item</option>
+                                @foreach (var item in Items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                {
+                                    <option value="@item.Id">@item.Code · @item.Name</option>
+                                }
+                            </select>
+                        </div>
+
+                        @if (line.LineType == "output")
+                        {
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="@($"line-output-type-{index}")">Output type</label>
+                                <select id="@($"line-output-type-{index}")" @bind="line.OutputType">
+                                    <option value="main">Main output</option>
+                                    <option value="co_product">Co-product</option>
+                                    <option value="by_product">By-product</option>
+                                </select>
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="@($"line-yield-{index}")">Planned yield %</label>
+                                <input id="@($"line-yield-{index}")" class="tabular-nums" @bind="line.YieldPercentage" inputmode="decimal" placeholder="100.0000" />
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="@($"line-quantity-{index}")">Quantity per unit</label>
+                                <input id="@($"line-quantity-{index}")" class="tabular-nums" @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" />
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="@($"line-scrap-{index}")">Scrap factor %</label>
+                                <input id="@($"line-scrap-{index}")" class="tabular-nums" @bind="line.ScrapFactor" inputmode="decimal" placeholder="0" />
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="@($"line-policy-{index}")">Issue policy</label>
+                                <select id="@($"line-policy-{index}")" @bind="line.IssuePolicy">
+                                    <option value="manual">Manual issue</option>
+                                    <option value="backflush">Backflush</option>
+                                </select>
+                            </div>
+                        }
+
+                        <div class="min-w-0">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveLine(line)" disabled="@(_lines.Count == 1)">Remove</button>
+                        </div>
+                    </div>
+                }
+
+                <div class="mt-1 mb-4 flex flex-wrap gap-2">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddInputLine">Add component</button>
+                    @if (IsProcess)
+                    {
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddOutputLine">Add output line</button>
+                    }
+                </div>
+
+                <h4>Routing</h4>
+                @for (var index = 0; index < _operations.Count; index++)
+                {
+                    var operation = _operations[index];
+                    <div @key="operation" class="mb-2 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] items-end gap-2 rounded-control border border-line bg-surface p-2.5">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"op-sequence-{index}")">Sequence</label>
+                            <input id="@($"op-sequence-{index}")" class="tabular-nums" @bind="operation.Sequence" inputmode="numeric" placeholder="10" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"op-center-{index}")">Work center</label>
+                            <select id="@($"op-center-{index}")" @bind="operation.WorkCenterId">
+                                <option value="">Choose a work center</option>
+                                @foreach (var center in WorkCenters.Where(x => x.Status == "active").OrderBy(x => x.Code))
+                                {
+                                    <option value="@center.Id">@center.Code · @center.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"op-setup-{index}")">Setup minutes</label>
+                            <input id="@($"op-setup-{index}")" class="tabular-nums" @bind="operation.SetupMinutes" inputmode="numeric" placeholder="0" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"op-run-{index}")">Minutes per unit</label>
+                            <input id="@($"op-run-{index}")" class="tabular-nums" @bind="operation.RunMinutes" inputmode="decimal" placeholder="1.0000" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"op-notes-{index}")">Instructions <span class="font-normal text-muted">· optional</span></label>
+                            <input id="@($"op-notes-{index}")" @bind="operation.Instructions" maxlength="2000" />
+                        </div>
+                        <div class="min-w-0">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveOperation(operation)" disabled="@(_operations.Count == 1)">Remove</button>
+                        </div>
+                    </div>
+                }
+
+                <div class="mt-1 mb-4">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddOperation">Add operation</button>
+                </div>
+
+                <div class="flex flex-wrap items-end gap-2">
+                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                        <span>@(_busy ? "Saving…" : Editing ? "Save draft revision" : "Create draft revision")</span>
+                    </button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelAsync" disabled="@_busy">Close editor</button>
+                </div>
+            </form>
+        </div>

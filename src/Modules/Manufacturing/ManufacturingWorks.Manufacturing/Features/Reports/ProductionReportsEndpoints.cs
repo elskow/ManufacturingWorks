@@ -447,6 +447,7 @@ internal static class ProductionReportsEndpoints
         ManufacturingDbContext database,
         IItemCatalog items,
         IStockMovementPostings stockMovements,
+        ITrackingDirectory tracking,
         IAccountingPosting accounting,
         ILegalEntityDirectory legalEntities,
         IInspectionGate inspectionGate,
@@ -918,17 +919,47 @@ internal static class ProductionReportsEndpoints
             }
         }
 
-        var outputRecords = outputs
-            .Select((x, index) => new ProductionReportOutput
+        var outputRecords = new List<ProductionReportOutput>(outputs.Count);
+
+        foreach (var pair in outputs.Select((output, index) => (output, index)))
+        {
+            var x = pair.output;
+            var lotId = x.LotId;
+
+            if (lotId is null && x.LotCode is not null)
+            {
+                var resolvedLot = await tracking.ResolveLot(
+                    x.ItemId,
+                    x.LotCode,
+                    x.LotExpiresAt,
+                    false,
+                    cancellationToken);
+                lotId = resolvedLot.Id;
+            }
+
+            var serialId = x.SerialId;
+
+            if (serialId is null && x.SerialCode is not null)
+            {
+                var resolvedSerial = await tracking.ResolveSerial(
+                    x.ItemId,
+                    x.SerialCode,
+                    lotId,
+                    false,
+                    cancellationToken);
+                serialId = resolvedSerial.Id;
+            }
+
+            outputRecords.Add(new ProductionReportOutput
             {
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
                 ReportId = reportId,
                 ProductionOrderId = order.Id,
-                LineNumber = index + 1,
+                LineNumber = pair.index + 1,
                 ItemId = x.ItemId,
-                LotId = x.LotId,
-                SerialId = x.SerialId,
+                LotId = lotId,
+                SerialId = serialId,
                 Quantity = x.Quantity,
                 Uom = x.Uom,
                 PlannedOutputPercentage = x.PlannedOutputPercentage,
@@ -936,8 +967,8 @@ internal static class ProductionReportsEndpoints
                 QualityStatus = x.QualityStatus,
                 MovementReference = movement?.DocumentNumber ?? "",
                 CreatedAt = now,
-            })
-            .ToList();
+            });
+        }
 
         var outputQuantity = Amounts.RoundQuantity(
             outputs
@@ -966,6 +997,8 @@ internal static class ProductionReportsEndpoints
             OutputQuantity = updatedOutputQuantity,
             ScrapQuantity = Amounts.RoundQuantity(order.ScrapQuantity + scrapQuantity),
             LossQuantity = Amounts.RoundQuantity(order.LossQuantity + lossQuantity),
+            OutputLotId = order.OutputLotId
+                ?? outputRecords.FirstOrDefault(x => x.ItemId == order.OutputItemId && x.LotId is not null)?.LotId,
             Yield = outputQuantity > 0
                 ? Math.Round(updatedOutputQuantity / order.PlannedQuantity, 4, MidpointRounding.AwayFromZero)
                 : order.Yield,

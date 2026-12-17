@@ -160,7 +160,7 @@ public partial class OrdersPanel
 
             if (!items.Ok || items.Value is null)
             {
-                _pageProblem = items.Problem;
+                _pageProblem = ManufacturingProblems.Humanize(items.Problem);
                 _loading = false;
                 return;
             }
@@ -174,7 +174,7 @@ public partial class OrdersPanel
 
             if (!facilities.Ok || facilities.Value is null)
             {
-                _pageProblem = facilities.Problem;
+                _pageProblem = ManufacturingProblems.Humanize(facilities.Problem);
                 _loading = false;
                 return;
             }
@@ -193,7 +193,7 @@ public partial class OrdersPanel
 
         if (!definitions.Ok || definitions.Value is null)
         {
-            _pageProblem = definitions.Problem;
+            _pageProblem = ManufacturingProblems.Humanize(definitions.Problem);
             _loading = false;
             return;
         }
@@ -207,7 +207,7 @@ public partial class OrdersPanel
 
         if (!centers.Ok || centers.Value is null)
         {
-            _pageProblem = centers.Problem;
+            _pageProblem = ManufacturingProblems.Humanize(centers.Problem);
             _loading = false;
             return;
         }
@@ -221,7 +221,7 @@ public partial class OrdersPanel
 
         if (!orders.Ok || orders.Value is null)
         {
-            _pageProblem = orders.Problem;
+            _pageProblem = ManufacturingProblems.Humanize(orders.Problem);
             _loading = false;
             return;
         }
@@ -235,7 +235,7 @@ public partial class OrdersPanel
 
         if (!warehouses.Ok || warehouses.Value is null)
         {
-            _pageProblem = warehouses.Problem;
+            _pageProblem = ManufacturingProblems.Humanize(warehouses.Problem);
             _loading = false;
             return;
         }
@@ -304,7 +304,7 @@ public partial class OrdersPanel
 
         if (!result.Ok || result.Value is null)
         {
-            _actionProblem = result.Problem;
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
             return;
         }
 
@@ -323,7 +323,7 @@ public partial class OrdersPanel
 
     private void ShowProblem(ApiProblem? problem)
     {
-        _actionProblem = problem;
+        _actionProblem = ManufacturingProblems.Humanize(problem);
         _success = null;
     }
 

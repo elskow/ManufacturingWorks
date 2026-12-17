@@ -67,6 +67,8 @@ public partial class ProductionOrderDetail
     private string _cancelReason = "";
     private bool _reworking;
     private string _reworkQuantity = "";
+    private Guid? _reworkLotId;
+    private List<LotView> _reworkLots = [];
 
     private List<string> CompletionBlockers
     {
@@ -74,15 +76,14 @@ public partial class ProductionOrderDetail
         {
             var blockers = new List<string>();
 
-            if (Order.Operations.Count > 0)
-            {
-                var open = Order.Operations
-                    .Count(operation => operation.CompletedQuantity.Amount < operation.PlannedQuantity.Amount);
+            var unreported = Order.Operations
+                .Where(operation => operation.CompletedQuantity.Amount + operation.RejectedQuantity.Amount <= 0)
+                .Select(operation => operation.Sequence)
+                .ToList();
 
-                if (open > 0)
-                {
-                    blockers.Add($"{open} of {Order.Operations.Count} operations still need a reported quantity.");
-                }
+            if (unreported.Count > 0)
+            {
+                blockers.Add($"Operation {string.Join(", ", unreported)} still needs a reported quantity.");
             }
 
             if (Order.OutputQuantity.Amount <= 0)
@@ -90,12 +91,14 @@ public partial class ProductionOrderDetail
                 blockers.Add("No output has been recorded into stock.");
             }
 
-            var unissued = Order.MaterialRequirements
-                .Count(requirement => requirement.IssuedQuantity.Amount < requirement.RequiredQuantity.Amount);
+            var unconsumed = Order.MaterialRequirements
+                .Where(requirement => requirement.ConsumedQuantity.Amount <= 0)
+                .Select(requirement => requirement.LineNumber)
+                .ToList();
 
-            if (unissued > 0)
+            if (unconsumed.Count > 0)
             {
-                blockers.Add($"{unissued} material lines are not fully issued.");
+                blockers.Add($"Material line {string.Join(", ", unconsumed)} has no consumption recorded.");
             }
 
             return blockers;
@@ -110,9 +113,10 @@ public partial class ProductionOrderDetail
 
     private async Task ShowProblemAsync(ApiProblem? problem)
     {
-        _problem = problem;
+        var mapped = ManufacturingProblems.Humanize(problem);
+        _problem = mapped;
         _notice = null;
-        await OnProblem.InvokeAsync(problem);
+        await OnProblem.InvokeAsync(mapped);
     }
 
     private async Task NotifyAsync(string notice)
@@ -229,7 +233,7 @@ public partial class ProductionOrderDetail
                 storageLocationId = locationId,
                 lotId = line.LotId,
                 serialId = line.SerialId,
-                overrideReason = (string?)null,
+                overrideReason = string.IsNullOrWhiteSpace(line.OverrideReason) ? null : line.OverrideReason.Trim(),
             });
         }
 
@@ -258,31 +262,38 @@ public partial class ProductionOrderDetail
         await NotifyAsync($"Material issue {result.Value.ReportNumber} recorded.");
     }
 
-    private void BeginRework()
+    private async Task BeginReworkAsync()
     {
         _reworking = true;
         _reworkQuantity = Order.OutputQuantity.Amount.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
         _problem = null;
         _notice = null;
+        _reworkLots = await Api.GetLotsAsync(Order.OutputItemId);
+        _reworkLotId = Order.OutputLotId ?? _reworkLots.FirstOrDefault()?.Id;
     }
 
     private void AbortRework()
     {
         _reworking = false;
         _reworkQuantity = "";
+        _reworkLotId = null;
+        _reworkLots = [];
     }
 
     private async Task CreateReworkAsync()
     {
-        if (Order.OutputLotId is not { } parentLotId)
+        var parentLotId = _reworkLotId ?? Order.OutputLotId;
+
+        if (parentLotId is not { } lotId)
         {
+            await ShowProblemAsync(new ApiProblem("WEB_FIELD_REQUIRED", "Choose the parent output lot to rework.", 400, new Dictionary<string, string> { ["parentLotId"] = "Required." }));
             return;
         }
 
         if (!decimal.TryParse(_reworkQuantity.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var quantity)
             || quantity <= 0)
         {
-            _problem = new ApiProblem("WEB_FIELD_REQUIRED", "Enter the quantity to rework.", 400, new Dictionary<string, string> { ["reworkQuantity"] = "A positive quantity." });
+            await ShowProblemAsync(new ApiProblem("WEB_FIELD_REQUIRED", "Enter the quantity to rework.", 400, new Dictionary<string, string> { ["reworkQuantity"] = "A positive quantity." }));
             return;
         }
 
@@ -293,9 +304,10 @@ public partial class ProductionOrderDetail
             $"production-orders/{Order.Id}/rework",
             new
             {
-                parentLotId,
+                parentLotId = lotId,
                 reworkQuantity = new { value = quantity.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture), uom = Order.OutputQuantity.Uom },
                 definitionRevisionId = (Guid?)null,
+                outputLotId = (Guid?)null,
             },
             idempotencyKey: NewKey("production_rework"),
             ifMatch: Order.Version);
@@ -310,6 +322,8 @@ public partial class ProductionOrderDetail
 
         _reworking = false;
         _reworkQuantity = "";
+        _reworkLotId = null;
+        _reworkLots = [];
         await NotifyAsync($"Rework order {result.Value.OrderNumber} created from {Order.OrderNumber}.");
     }
 
@@ -433,7 +447,7 @@ public partial class ProductionOrderDetail
                     $"/manufacturing/orders?entity={order.LegalEntityId}&order={parentId}"));
         }
 
-        steps.Add(new("Production order", order.OrderNumber, Lucide.Factory, order.Status, Current: true));
+        steps.Add(new("Production order", order.OrderNumber, Lucide.Factory, Current: true));
 
         var issued = order.MaterialRequirements.Sum(requirement => requirement.IssuedQuantity.Amount);
         steps.Add(issued > 0
@@ -496,5 +510,7 @@ public partial class ProductionOrderDetail
         public Guid? LotId { get; set; }
 
         public Guid? SerialId { get; set; }
+
+        public string OverrideReason { get; set; } = "";
     }
 }

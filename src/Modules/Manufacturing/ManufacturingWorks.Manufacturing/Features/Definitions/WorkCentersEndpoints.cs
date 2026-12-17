@@ -14,6 +14,7 @@ internal static class WorkCentersEndpoints
         CreateWorkCenterRequest body,
         ManufacturingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IFacilityDirectory facilities,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpContext context,
@@ -38,6 +39,16 @@ internal static class WorkCentersEndpoints
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         ManufacturingFormat.EnsureActive(entity);
+
+        var facility = await facilities.Find(body.FacilityId, cancellationToken);
+
+        if (facility is null || facility.LegalEntityId != body.LegalEntityId || !facility.IsActive)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "The facility must be active and belong to the legal entity.",
+                new Dictionary<string, string> { ["facilityId"] = "An active facility of the legal entity." });
+        }
 
         var code = Format.Text(body.Code, "code", 32, true).ToUpperInvariant();
         var name = Format.Text(body.Name, "name", 128, true);

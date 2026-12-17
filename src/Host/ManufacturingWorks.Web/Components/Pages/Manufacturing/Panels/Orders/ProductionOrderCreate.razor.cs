@@ -126,7 +126,7 @@ public partial class ProductionOrderCreate
 
         if (!result.Ok || result.Value is null)
         {
-            _problem = result.Problem;
+            _problem = ManufacturingProblems.Humanize(result.Problem);
             return;
         }
 

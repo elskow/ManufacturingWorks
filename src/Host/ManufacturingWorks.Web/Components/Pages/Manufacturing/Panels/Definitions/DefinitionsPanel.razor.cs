@@ -24,6 +24,9 @@ public partial class DefinitionsPanel
 
     private bool _canDefinitionManage => Session.HasPermission("manufacturing.definition.manage");
 
+    private IReadOnlyList<Facility> FacilitiesForEntity =>
+        _facilities.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code).ToList();
+
     protected override async Task OnParametersSetAsync()
     {
         if (EntityId == _loadedEntityId)
@@ -60,7 +63,7 @@ public partial class DefinitionsPanel
 
         if (!definitions.Ok || definitions.Value is null)
         {
-            _pageProblem = definitions.Problem;
+            _pageProblem = ManufacturingProblems.Humanize(definitions.Problem);
             _loading = false;
             return;
         }
@@ -74,7 +77,7 @@ public partial class DefinitionsPanel
 
         if (!items.Ok || items.Value is null)
         {
-            _pageProblem = items.Problem;
+            _pageProblem = ManufacturingProblems.Humanize(items.Problem);
             _loading = false;
             return;
         }
@@ -88,7 +91,7 @@ public partial class DefinitionsPanel
 
         if (!facilities.Ok || facilities.Value is null)
         {
-            _pageProblem = facilities.Problem;
+            _pageProblem = ManufacturingProblems.Humanize(facilities.Problem);
             _loading = false;
             return;
         }
@@ -102,7 +105,7 @@ public partial class DefinitionsPanel
 
         if (!centers.Ok || centers.Value is null)
         {
-            _pageProblem = centers.Problem;
+            _pageProblem = ManufacturingProblems.Humanize(centers.Problem);
             _loading = false;
             return;
         }

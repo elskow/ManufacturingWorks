@@ -21,16 +21,30 @@ public partial class MaterialPlanningPanel
     private string? _success;
     private List<Item> _items = [];
     private List<ProductionOrder> _orders = [];
+    private List<MaterialPlan> _plans = [];
+    private List<Department> _departments = [];
+    private List<PurchaseRequisition> _requisitions = [];
     private MaterialPlan? _lastPlan;
+    private Guid? _selectedPlanId;
     private Guid? _loadedEntityId;
+    private MaterialPlanLine? _requisitionLine;
+    private Guid? _requisitionDepartmentId;
+    private string _requisitionRequiredDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private ApiProblem? _requisitionProblem;
+    private bool _requisitionBusy;
 
-    private string _planningRunKey = $"web-{DateTime.UtcNow:yyyyMMddHHmmss}";
+    private string _planningRunKey = NewRunKey();
     private string _planningStart = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
     private string _planningEnd = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(90)).ToString("yyyy-MM-dd");
     private List<DemandLineDraft> _demandLines = [new()];
     private string? _planningKey;
 
     private bool _canOrderManage => Session.HasPermission("manufacturing.order.manage");
+    private bool _canRequisitionManage => Session.HasPermission("procurement.requisition.manage");
+    private bool _canRequisitionRead => Session.HasPermission("procurement.read");
+
+    private IEnumerable<Department> DepartmentsForEntity =>
+        _departments.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -43,6 +57,12 @@ public partial class MaterialPlanningPanel
         _actionProblem = null;
         _success = null;
         _lastPlan = null;
+        _selectedPlanId = null;
+        _plans = [];
+        _requisitions = [];
+        _departments = [];
+        _requisitionLine = null;
+        _requisitionProblem = null;
         await LoadAsync();
     }
 
@@ -52,6 +72,9 @@ public partial class MaterialPlanningPanel
         _pageProblem = null;
         _items = [];
         _orders = [];
+        _plans = [];
+        _departments = [];
+        _requisitions = [];
 
         if (EntityId is not { } entityId)
         {
@@ -68,7 +91,7 @@ public partial class MaterialPlanningPanel
 
         if (!items.Ok || items.Value is null)
         {
-            _pageProblem = items.Problem;
+            _pageProblem = ManufacturingProblems.Humanize(items.Problem);
             _loading = false;
             return;
         }
@@ -82,14 +105,107 @@ public partial class MaterialPlanningPanel
 
         if (!orders.Ok || orders.Value is null)
         {
-            _pageProblem = orders.Problem;
+            _pageProblem = ManufacturingProblems.Humanize(orders.Problem);
+            _loading = false;
+            return;
+        }
+
+        var plans = await Api.GetAllAsync<MaterialPlan>($"material-plans?legalEntityId={entityId}");
+
+        if (EntityId != entityId)
+        {
+            return;
+        }
+
+        if (!plans.Ok || plans.Value is null)
+        {
+            _pageProblem = ManufacturingProblems.Humanize(plans.Problem);
             _loading = false;
             return;
         }
 
         _items = items.Value;
         _orders = orders.Value;
+        _plans = plans.Value.OrderByDescending(plan => plan.StartedAt).ToList();
+
+        await LoadPlanningReferencesAsync(entityId);
+
         _loading = false;
+
+        if (_plans.Count > 0)
+        {
+            await OpenPlanAsync(_plans[0].Id);
+        }
+    }
+
+    private async Task LoadPlanningReferencesAsync(Guid entityId)
+    {
+        var departments = await Api.GetAllAsync<Department>("departments");
+
+        if (EntityId == entityId && departments.Ok && departments.Value is not null)
+        {
+            _departments = departments.Value;
+        }
+
+        if (!_canRequisitionRead)
+        {
+            return;
+        }
+
+        var requisitions = await Api.GetAllAsync<PurchaseRequisition>($"purchase-requisitions?legalEntityId={entityId}");
+
+        if (EntityId == entityId && requisitions.Ok && requisitions.Value is not null)
+        {
+            _requisitions = requisitions.Value;
+        }
+    }
+
+    private async Task RefreshOrdersAsync()
+    {
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        var orders = await Api.GetAllAsync<ProductionOrder>($"production-orders?legalEntityId={entityId}");
+
+        if (EntityId == entityId && orders.Ok && orders.Value is not null)
+        {
+            _orders = orders.Value;
+        }
+    }
+
+    private async Task LoadSelectedPlanAsync()
+    {
+        if (_selectedPlanId is { } planId)
+        {
+            await OpenPlanAsync(planId);
+        }
+    }
+
+    private async Task OpenPlanAsync(Guid planId)
+    {
+        _actionProblem = null;
+        _lastPlan = null;
+        _requisitionLine = null;
+        _requisitionProblem = null;
+        _success = null;
+        _selectedPlanId = planId;
+
+        var result = await Api.GetAsync<MaterialPlan>($"material-plans/{planId}");
+
+        if (_selectedPlanId != planId)
+        {
+            return;
+        }
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _lastPlan = result.Value;
     }
 
     private void AddDemandLine() => _demandLines.Add(new DemandLineDraft());
@@ -179,18 +295,120 @@ public partial class MaterialPlanningPanel
 
         if (!result.Ok || result.Value is null)
         {
-            _actionProblem = result.Problem;
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
             return;
         }
 
         _success = $"Material plan completed with {result.Value.PurchaseSuggestionCount} purchase suggestions.";
         _lastPlan = result.Value;
+        _selectedPlanId = result.Value.Id;
+        _plans = _plans
+            .Where(plan => plan.Id != result.Value.Id)
+            .Prepend(result.Value)
+            .OrderByDescending(plan => plan.StartedAt)
+            .ToList();
         _planningKey = null;
-        _planningRunKey = $"web-{DateTime.UtcNow:yyyyMMddHHmmss}";
+        _planningRunKey = NewRunKey();
+        _requisitionLine = null;
+        _requisitionProblem = null;
+        await RefreshOrdersAsync();
+        await LoadPlanningReferencesAsync(entityId);
     }
 
     private List<MaterialPlanLine> PlanLines(string action) =>
         _lastPlan?.Lines.Where(x => x.Action == action).ToList() ?? [];
+
+    private void BeginRequisition(MaterialPlanLine line)
+    {
+        _requisitionLine = line;
+        _requisitionDepartmentId = DepartmentsForEntity.FirstOrDefault()?.Id;
+        _requisitionRequiredDate = line.NeedDate.ToString("yyyy-MM-dd");
+        _requisitionProblem = null;
+        _success = null;
+    }
+
+    private void CancelRequisition()
+    {
+        _requisitionLine = null;
+        _requisitionProblem = null;
+    }
+
+    private async Task CreateRequisitionAsync()
+    {
+        if (EntityId is not { } entityId || _lastPlan is not { } plan || _requisitionLine is not { } line)
+        {
+            return;
+        }
+
+        _requisitionProblem = null;
+
+        if (_requisitionDepartmentId is not { } departmentId)
+        {
+            _requisitionProblem = Missing("departmentId", "Choose the requesting department.");
+            return;
+        }
+
+        if (!DateOnly.TryParse(_requisitionRequiredDate, CultureInfo.InvariantCulture, out _))
+        {
+            _requisitionProblem = Missing("requiredDate", "Enter a required date as yyyy-MM-dd.");
+            return;
+        }
+
+        var peg = PegKey(plan, line);
+
+        _requisitionBusy = true;
+
+        var result = await Api.PostAsync<PurchaseRequisition>(
+            "purchase-requisitions",
+            new
+            {
+                legalEntityId = entityId,
+                departmentId,
+                requiredDate = _requisitionRequiredDate,
+                peggedDemandRef = peg,
+                lines = new[]
+                {
+                    new
+                    {
+                        itemId = line.ItemId,
+                        quantity = new
+                        {
+                            value = line.NetRequirement.Amount.ToString("0.######", CultureInfo.InvariantCulture),
+                            uom = line.NetRequirement.Uom,
+                        },
+                        needDate = line.NeedDate.ToString("yyyy-MM-dd"),
+                        peggedDemandRef = peg,
+                    },
+                },
+            },
+            idempotencyKey: NewKey("purchase_requisition"));
+
+        _requisitionBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _requisitionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _requisitions = _requisitions
+            .Where(requisition => requisition.Id != result.Value.Id)
+            .Prepend(result.Value)
+            .ToList();
+        _requisitionLine = null;
+        _success = $"Requisition {result.Value.DocumentNumber} created for {ItemLabel(line.ItemId)}.";
+    }
+
+    private PurchaseRequisition? RequisitionFor(MaterialPlan plan, MaterialPlanLine line)
+    {
+        var peg = PegKey(plan, line);
+        return _requisitions.FirstOrDefault(requisition =>
+            string.Equals(requisition.PeggedDemandRef, peg, StringComparison.Ordinal)
+            || requisition.Lines.Any(requisitionLine => string.Equals(requisitionLine.PeggedDemandRef, peg, StringComparison.Ordinal)));
+    }
+
+    private static string PegKey(MaterialPlan plan, MaterialPlanLine line) =>
+        $"MRP:{plan.RunKey}:{line.ItemId:N}:{line.BucketStart:yyyyMMdd}";
 
     private string ItemLabel(Guid itemId)
     {
@@ -206,6 +424,9 @@ public partial class MaterialPlanningPanel
 
     private static string? NullIfEmpty(string value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string NewRunKey() =>
+        $"web-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6]}";
 
     private static string NewKey(string kind) =>
         $"web:{kind}:{Guid.NewGuid():N}:1";

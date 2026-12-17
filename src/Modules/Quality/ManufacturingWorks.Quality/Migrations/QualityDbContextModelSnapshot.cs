@@ -176,7 +176,7 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("idempotency_key");
 
-                    b.Property<Guid>("InspectionId")
+                    b.Property<Guid?>("InspectionId")
                         .HasColumnType("uuid")
                         .HasColumnName("inspection_id");
 

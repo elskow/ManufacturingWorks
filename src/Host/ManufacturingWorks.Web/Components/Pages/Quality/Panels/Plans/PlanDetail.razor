@@ -38,7 +38,7 @@
                                 <span class="font-mono">@characteristic.Code</span>
                                 @if (characteristic.CharacteristicType == "attribute")
                                 {
-                                    <span>· Visual / attribute · observation required</span>
+                                    <span>· Visual / attribute@(string.IsNullOrWhiteSpace(characteristic.Uom) ? "" : $" · {characteristic.Uom}") · observation required</span>
                                 }
                                 else
                                 {

@@ -162,16 +162,17 @@
 
         foreach (var row in _rows.Where(row => !row.Posted))
         {
+            var quantity = decimal.Parse(row.Quantity, System.Globalization.CultureInfo.InvariantCulture);
             var result = await Api.PostAsync<Disposition>(
                 $"nonconformances/{row.Id}/dispositions",
                 new
                 {
                     decision = row.Decision,
-                    quantity = new { value = SheetInputs.Quantity(decimal.Parse(row.Quantity, System.Globalization.CultureInfo.InvariantCulture)), uom = row.Uom },
+                    quantity = new { value = SheetInputs.Quantity(quantity), uom = row.Uom },
                     appliesToStockStatus = TargetFor(row.Decision),
                     inspectionId = Inspection.Id
                 },
-                idempotencyKey: $"playground:disposition:{Guid.NewGuid():N}",
+                idempotencyKey: $"playground:disposition:{Inspection.Id}:{row.Id}:{row.Version}:{row.Decision}:{SheetInputs.Quantity(quantity)}",
                 ifMatch: row.Version);
 
             if (!result.Ok || result.Value is null)

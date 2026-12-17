@@ -472,7 +472,10 @@ public partial class QualityPlayground : IDisposable
     private sealed record QualityLane(string Key, string Label, string Tone, string EmptyHint);
 
     private string ReleasePrompt(Inspection inspection) =>
-        $"Release {(inspection.Quantity is { } quantity ? Display.Quantity(quantity) : "the inspected quantity")} from {inspection.InspectionNumber} to available stock? Reversing is possible only while that stock remains available.";
+        $"Release {(inspection.Quantity is { } quantity ? Display.Quantity(quantity) : "the inspected quantity")} of {QualitySupport.ItemLabel(_items, inspection.ItemId)} from {inspection.InspectionNumber} to available stock? Reversing is possible only while that stock remains available.";
+
+    private string ReverseReleasePrompt(Inspection inspection) =>
+        $"Return the released quantity of {QualitySupport.ItemLabel(_items, inspection.ItemId)} from {inspection.InspectionNumber} to quality hold? Only stock that is still available can be reversed.";
 
     private sealed record QualityCard(
         Inspection Inspection,

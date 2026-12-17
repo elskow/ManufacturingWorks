@@ -43,10 +43,11 @@ internal static partial class InspectionEndpoints
         var sourceDocumentId = body.SourceDocumentId;
         var lotId = body.LotId;
         var quantity = body.Quantity;
+        var selectedEventId = Guid.TryParse(sourceEventId, out var parsedEventId) ? parsedEventId : (Guid?)null;
 
-        if (body.SourceDocumentId is not null)
+        if (selectedEventId is not null || sourceDocumentId is not null)
         {
-            if (!Guid.TryParse(body.SourceEventId, out var selectedEventId))
+            if (selectedEventId is not { } resolvedEventId)
             {
                 throw new Rejection(
                     RejectionCodes.QUALITY_SOURCE_INVALID,
@@ -58,22 +59,22 @@ internal static partial class InspectionEndpoints
                 body.LegalEntityId,
                 body.ItemId,
                 QualitySourceTypes.ToContract(sourceType),
-                selectedEventId,
+                resolvedEventId,
                 cancellationToken)
                 ?? throw new Rejection(
                     RejectionCodes.QUALITY_SOURCE_INVALID,
                     "The selected source event is not a quality-held receipt, production output, or sales return for this item and legal entity.",
-                    new Dictionary<string, string> { ["sourceEventId"] = body.SourceEventId });
+                    new Dictionary<string, string> { ["sourceEventId"] = sourceEventId });
 
-            if (sourceEvent.SourceDocumentId != body.SourceDocumentId)
+            if (sourceDocumentId is { } providedDocument && sourceEvent.SourceDocumentId != providedDocument)
             {
                 throw new Rejection(
                     RejectionCodes.QUALITY_SOURCE_INVALID,
                     "The selected source event belongs to another source document.",
-                    new Dictionary<string, string> { ["sourceDocumentId"] = body.SourceDocumentId.Value.ToString() });
+                    new Dictionary<string, string> { ["sourceDocumentId"] = providedDocument.ToString() });
             }
 
-            if (body.LotId is { } providedLot && sourceEvent.LotId != providedLot)
+            if (lotId is { } providedLot && sourceEvent.LotId != providedLot)
             {
                 throw new Rejection(
                     RejectionCodes.QUALITY_SOURCE_INVALID,
@@ -81,10 +82,34 @@ internal static partial class InspectionEndpoints
                     new Dictionary<string, string> { ["lotId"] = sourceEvent.LotId?.ToString() ?? "none" });
             }
 
-            sourceEventId = selectedEventId.ToString();
+            if (quantity is not null)
+            {
+                var (requestedQuantity, requestedUom) = QualityFormat.ParsePositiveQuantity(quantity, "quantity");
+
+                if (requestedQuantity != Math.Round(sourceEvent.Quantity, 6, MidpointRounding.AwayFromZero)
+                    || !string.Equals(requestedUom, sourceEvent.Uom, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new Rejection(
+                        RejectionCodes.QUALITY_SOURCE_INVALID,
+                        "The selected source event supplies the inspected quantity and unit.",
+                        new Dictionary<string, string>
+                        {
+                            ["quantity"] = $"{QualityFormat.Plain(sourceEvent.Quantity)} {sourceEvent.Uom}",
+                        });
+                }
+            }
+
+            sourceEventId = resolvedEventId.ToString();
             sourceDocumentId = sourceEvent.SourceDocumentId;
             lotId = sourceEvent.LotId;
-            quantity ??= new QuantityPayload(QualityFormat.Plain(sourceEvent.Quantity), sourceEvent.Uom);
+            quantity = new QuantityPayload(QualityFormat.Plain(sourceEvent.Quantity), sourceEvent.Uom);
+        }
+        else if (quantity is null)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_QUANTITY_INVALID,
+                "A legacy source reference requires the received quantity and its unit.",
+                new Dictionary<string, string> { ["quantity"] = "Required." });
         }
 
         var duplicate = await database.Inspections

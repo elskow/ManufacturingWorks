@@ -58,11 +58,15 @@
         </div>
         <div class="min-w-0">
             <label class="block mb-1 text-xs font-semibold text-ink" for="inspection-quantity">Quantity</label>
-            <input id="inspection-quantity" type="number" min="0" step="any" @bind="_inspectionQuantity" inputmode="decimal" placeholder="1.000000" required />
+            <input id="inspection-quantity" type="number" min="0" step="any" @bind="_inspectionQuantity" inputmode="decimal" placeholder="1.000000" readonly="@(!_manualSource && _selectedSourceEventId is not null)" required />
+            @if (!_manualSource && _selectedSourceEventId is not null)
+            {
+                <span class="text-muted text-xs">Supplied by the selected source event.</span>
+            }
         </div>
         <div class="min-w-0">
             <label class="block mb-1 text-xs font-semibold text-ink" for="inspection-uom">Unit of measure</label>
-            <input id="inspection-uom" @bind="_inspectionUom" maxlength="16" required />
+            <input id="inspection-uom" @bind="_inspectionUom" maxlength="16" readonly="@(!_manualSource && _selectedSourceEventId is not null)" required />
         </div>
     </div>
     <div class="flex flex-wrap items-end gap-2">

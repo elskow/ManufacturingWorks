@@ -72,6 +72,10 @@
                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectPlan(plan)" disabled="@_busy">Revisions</button>
                                 @if (_canPlanManage)
                                 {
+                                    if (current is not null && !plan.CurrentRevisionPinned)
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartEditRevision(plan)" disabled="@_busy">Edit revision</button>
+                                    }
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartRevision(plan)" disabled="@_busy">Add revision</button>
                                 }
                             </td>
@@ -101,6 +105,10 @@
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectPlan(plan)" disabled="@_busy">Revisions</button>
                         @if (_canPlanManage)
                         {
+                            if (current is not null && !plan.CurrentRevisionPinned)
+                            {
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => StartEditRevision(plan)" disabled="@_busy">Edit revision</button>
+                            }
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-9 px-3 text-xs" @onclick="() => StartRevision(plan)" disabled="@_busy">Add revision</button>
                         }
                     </div>
@@ -117,7 +125,7 @@
 
     @if (_revisionPlan is { } revisionPlan && _canPlanManage)
     {
-        <DetailPanel Eyebrow="Inspection plan" Title="@($"Add revision · {revisionPlan.PlanNumber}")" OnClose="CancelRevision" Problem="@_actionProblem">
+        <DetailPanel Eyebrow="Inspection plan" Title="@RevisionPanelTitle" OnClose="CancelRevision" Problem="@_actionProblem">
             <form @onsubmit="CreateRevisionAsync" @onsubmit:preventDefault>
                 <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
                     <div class="min-w-0">
@@ -161,7 +169,7 @@
                                     </td>
                                     @if (characteristic.IsAttribute)
                                     {
-                                        <td class="text-xs text-muted">—</td>
+                                        <td><input @bind="characteristic.Uom" maxlength="16" placeholder="Optional" aria-label="@($"Revision characteristic {index + 1} unit")" /></td>
                                         <td class="text-xs text-muted">Observation</td>
                                         <td class="text-xs text-muted">—</td>
                                         <td class="text-xs text-muted">—</td>
@@ -185,7 +193,7 @@
                 <div class="flex flex-wrap items-end gap-2 mt-3">
                     <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddRevisionCharacteristic">Add characteristic</button>
                     <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
-                        @(_busy ? "Working…" : "Activate revision")
+                        @(_busy ? "Working…" : _editingRevisionId is null ? "Activate revision" : "Save revision")
                     </button>
                     <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelRevision" disabled="@_busy">Cancel</button>
                 </div>

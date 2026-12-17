@@ -61,7 +61,7 @@
                         </td>
                         @if (characteristic.IsAttribute)
                         {
-                            <td class="text-xs text-muted">—</td>
+                            <td><input @bind="characteristic.Uom" maxlength="16" placeholder="Optional" aria-label="@($"Plan characteristic {index + 1} unit")" /></td>
                             <td class="text-xs text-muted">Observation</td>
                             <td class="text-xs text-muted">—</td>
                             <td class="text-xs text-muted">—</td>

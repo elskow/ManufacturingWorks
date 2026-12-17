@@ -175,7 +175,7 @@ public partial class NonconformancesPanel
         var idempotencyKey = $"web-disposition:{nonconformance.Id}:{nonconformance.Version}:{_dispositionDecision}:{_dispositionQuantity}";
 
         _busy = true;
-        var result = await Api.PostAsync<Nonconformance>(
+        var result = await Api.PostAsync<Disposition>(
             $"nonconformances/{nonconformance.Id}/dispositions",
             new
             {

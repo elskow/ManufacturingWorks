@@ -201,7 +201,9 @@ public partial class InspectionCreate
             return;
         }
 
-        var quantity = new { value = _inspectionQuantity.Trim(), uom = _inspectionUom.Trim() };
+        var quantity = selectedSourceEvent is null
+            ? new { value = _inspectionQuantity.Trim(), uom = _inspectionUom.Trim() }
+            : new { value = selectedSourceEvent.Quantity.Value, uom = selectedSourceEvent.Quantity.Uom };
         object payload = selectedSourceEvent is null
             ? new
             {

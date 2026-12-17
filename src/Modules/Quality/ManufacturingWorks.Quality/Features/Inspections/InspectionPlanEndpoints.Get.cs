@@ -33,8 +33,10 @@ internal static partial class InspectionPlanEndpoints
             revisions.Select(x => x.Id).ToList(),
             cancellationToken);
 
+        var pinned = await QualityPlans.IsRevisionPinnedAsync(database, tenantId, plan.CurrentRevisionId, cancellationToken);
+
         context.SetVersionHeader(plan.Version);
-        return Results.Ok(QualityPlans.View(plan, revisions, characteristics));
+        return Results.Ok(QualityPlans.View(plan, revisions, characteristics, pinned));
     }
 
 }

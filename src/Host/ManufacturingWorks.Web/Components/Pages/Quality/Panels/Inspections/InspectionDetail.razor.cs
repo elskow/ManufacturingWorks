@@ -36,10 +36,10 @@ public partial class InspectionDetail
     private bool _canInspect => Session.HasPermission("quality.inspect");
 
     private string ReleasePrompt =>
-        $"Release {(Inspection.Quantity is { } quantity ? Display.Quantity(quantity) : "the inspected quantity")} from {Inspection.InspectionNumber} to available stock? Reversing is possible only while that stock remains available.";
+        $"Release {(Inspection.Quantity is { } quantity ? Display.Quantity(quantity) : "the inspected quantity")} of {QualitySupport.ItemLabel(Items, Inspection.ItemId)} from {Inspection.InspectionNumber} to available stock? Reversing is possible only while that stock remains available.";
 
     private string ReverseReleasePrompt =>
-        $"Return {(Inspection.Quantity is { } quantity ? Display.Quantity(quantity) : "the released quantity")} from {Inspection.InspectionNumber} to quality hold? This reverses the release and blocks the stock until it is dispositioned again.";
+        $"Return {(Inspection.Quantity is { } quantity ? Display.Quantity(quantity) : "the released quantity")} of {QualitySupport.ItemLabel(Items, Inspection.ItemId)} from {Inspection.InspectionNumber} to quality hold? This reverses the release and blocks the stock until it is dispositioned again.";
 
     private string ReleaseStateLabel =>
         Inspection.ReleasedAt is { } releasedAt

@@ -51,12 +51,20 @@ internal static class InspectionOpener
 
         var quantityPayload = command.Quantity;
 
-        if (quantityPayload is { Value: not null } && string.IsNullOrWhiteSpace(quantityPayload.Uom))
+        if (quantityPayload is null)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_QUANTITY_INVALID,
+                "An inspection requires the received quantity and its unit.",
+                new Dictionary<string, string> { ["quantity"] = "Required." });
+        }
+
+        if (quantityPayload.Value is not null && string.IsNullOrWhiteSpace(quantityPayload.Uom))
         {
             quantityPayload = quantityPayload with { Uom = item.BaseUom };
         }
 
-        var (quantity, uom) = QualityFormat.ParseOptionalQuantity(quantityPayload, item.BaseUom, "quantity");
+        var (quantity, uom) = QualityFormat.ParsePositiveQuantity(quantityPayload, "quantity");
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 

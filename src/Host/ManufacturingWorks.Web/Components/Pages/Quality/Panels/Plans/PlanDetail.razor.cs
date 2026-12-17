@@ -18,7 +18,11 @@ public partial class PlanDetail
         get
         {
             var current = Plan.Revisions.FirstOrDefault(x => x.Id == Plan.CurrentRevisionId);
-            return current is null ? "—" : $"Revision {current.RevisionNumber}";
+            return current is null
+                ? "—"
+                : Plan.CurrentRevisionPinned
+                    ? $"Revision {current.RevisionNumber} · pinned"
+                    : $"Revision {current.RevisionNumber}";
         }
     }
 }

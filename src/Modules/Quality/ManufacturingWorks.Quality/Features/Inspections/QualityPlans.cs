@@ -116,7 +116,8 @@ internal static class QualityPlans
     internal static InspectionPlanView View(
         InspectionPlan plan,
         IReadOnlyList<InspectionPlanRevision> revisions,
-        IReadOnlyList<InspectionCharacteristic> characteristics) => new(
+        IReadOnlyList<InspectionCharacteristic> characteristics,
+        bool currentRevisionPinned) => new(
         plan.Id,
         plan.PlanNumber,
         plan.ItemId,
@@ -131,6 +132,7 @@ internal static class QualityPlans
                 revision,
                 characteristics.Where(x => x.RevisionId == revision.Id).OrderBy(x => x.LineNumber).ToList()))
             .ToList(),
+        currentRevisionPinned,
         plan.Version);
 
     internal static InspectionPlanRevisionView RevisionView(

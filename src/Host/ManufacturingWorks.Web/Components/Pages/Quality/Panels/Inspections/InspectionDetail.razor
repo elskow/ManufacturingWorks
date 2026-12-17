@@ -51,9 +51,9 @@
             <span class="text-xs text-muted">Inventory movement</span>
             @foreach (var movement in Inspection.ReleaseMovements)
             {
-                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted" title="@movement.DocumentType">
+                <a class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted no-underline hover:border-line-strong" href="@($"/stock/ledger?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}&lot={Inspection.LotId}")" title="@($"{Display.Label(movement.DocumentType)} · {movement.DocumentId}")">
                     <span class="font-mono">@QualitySupport.ShortId(movement.DocumentId)</span>
-                </span>
+                </a>
             }
             <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/availability?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}&lot={Inspection.LotId}")">View stock</a>
             <a class="text-xs font-semibold text-accent-hover" href="@($"/stock/ledger?entity={Inspection.LegalEntityId}&item={Inspection.ItemId}")">View ledger</a>

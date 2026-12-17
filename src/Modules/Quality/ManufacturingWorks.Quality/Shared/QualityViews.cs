@@ -27,6 +27,7 @@ internal sealed record InspectionPlanView(
     string Status,
     Guid CurrentRevisionId,
     IReadOnlyList<InspectionPlanRevisionView> Revisions,
+    bool CurrentRevisionPinned,
     int Version);
 
 internal sealed record CreateInspectionCharacteristic(

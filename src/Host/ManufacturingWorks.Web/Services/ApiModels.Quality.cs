@@ -29,6 +29,7 @@ public sealed record InspectionPlan(
     string Status,
     Guid CurrentRevisionId,
     IReadOnlyList<InspectionPlanRevision> Revisions,
+    bool CurrentRevisionPinned,
     int Version);
 
 public sealed record InspectionResult(

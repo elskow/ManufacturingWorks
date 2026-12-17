@@ -125,6 +125,7 @@ else
                                     "failed" => "Record disposition",
                                     _ => null
                                 };
+                                var statusLabel = card.Stage is "released" or "disposed" ? card.Stage : card.Inspection.Status;
                                 <article @key="card.Inspection.Id"
                                          class="relative flex flex-col gap-1.5 rounded-lg border border-line border-l-[3px] bg-surface px-3 pb-2 pt-2.5 shadow-[0_1px_2px_rgba(19,30,41,0.05)] [transition:box-shadow_120ms_ease,transform_120ms_ease,opacity_120ms_ease] @CardTone(card) @(CanDrag(card) ? "cursor-grab hover:border-line-strong hover:shadow-[0_4px_12px_rgba(19,30,41,0.12)] hover:-translate-y-px" : "") @(_dragCard?.Inspection.Id == card.Inspection.Id ? "border-dashed opacity-40" : "") @(_busyKey?.Contains(card.Inspection.Id.ToString()) == true ? "pointer-events-none opacity-[0.65]" : "")"
                                          draggable="@(CanDrag(card) ? "true" : "false")"
@@ -132,7 +133,7 @@ else
                                          @ondragend="EndDrag">
                                     <div class="flex items-center justify-between gap-2">
                                         <span class="truncate text-xs font-bold uppercase tracking-[0.08em] text-muted">Inspection</span>
-                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap flex-none @Display.BadgeClass(card.Inspection.Status)">@Display.Label(card.Inspection.Status)</span>
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap flex-none @Display.BadgeClass(statusLabel)">@Display.Label(statusLabel)</span>
                                     </div>
                                     <p class="m-0 text-sm font-bold tabular-nums text-ink">@card.Inspection.InspectionNumber</p>
                                     <p class="m-0 truncate text-xs text-muted" title="@card.Item">@card.Item</p>
@@ -153,7 +154,7 @@ else
                                         @if (card.Stage == "released" && CanInspect)
                                         {
                                             <ConfirmAction Label="Reverse release" Variant="danger"
-                                                           Prompt="Return this released quantity to quality hold? Only stock that is still available can be reversed."
+                                                           Prompt="@ReverseReleasePrompt(card.Inspection)"
                                                            ConfirmLabel="Reverse release"
                                                            Disabled="@(_busyKey is not null)"
                                                            OnConfirm="() => ReverseReleaseAsync(card.Inspection)" />

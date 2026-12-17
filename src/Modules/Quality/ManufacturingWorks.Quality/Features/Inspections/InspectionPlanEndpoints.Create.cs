@@ -161,7 +161,7 @@ internal static partial class InspectionPlanEndpoints
         context.SetVersionHeader(plan.Version);
         return Results.Created(
             $"/api/v1/inspection-plans/{plan.Id}",
-            QualityPlans.View(plan, [revision], characteristics));
+            QualityPlans.View(plan, [revision], characteristics, false));
     }
 
 }

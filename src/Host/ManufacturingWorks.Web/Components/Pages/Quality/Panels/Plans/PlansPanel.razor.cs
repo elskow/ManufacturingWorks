@@ -25,8 +25,12 @@ public partial class PlansPanel
     private string? _planStatusFilter;
     private InspectionPlan? _selectedPlan;
     private InspectionPlan? _revisionPlan;
+    private Guid? _editingRevisionId;
     private PlanCreate? _planCreate;
     private string _revisionSamplingRule = "100%";
+
+    private string RevisionPanelTitle =>
+        $"{(_editingRevisionId is null ? "Add revision" : "Edit revision")} · {_revisionPlan?.PlanNumber}";
     private List<CharacteristicDraft> _revisionCharacteristics = [new()];
     private Guid? _loadedEntityId;
 
@@ -137,6 +141,18 @@ public partial class PlansPanel
 
     private void StartRevision(InspectionPlan plan)
     {
+        _editingRevisionId = null;
+        BeginRevision(plan);
+    }
+
+    private void StartEditRevision(InspectionPlan plan)
+    {
+        _editingRevisionId = plan.CurrentRevisionId;
+        BeginRevision(plan);
+    }
+
+    private void BeginRevision(InspectionPlan plan)
+    {
         _actionProblem = null;
         _selectedPlan = null;
         _revisionPlan = plan;
@@ -165,6 +181,7 @@ public partial class PlansPanel
 
     private void CancelRevision()
     {
+        _editingRevisionId = null;
         _revisionPlan = null;
         _revisionCharacteristics = [new()];
     }
@@ -186,10 +203,16 @@ public partial class PlansPanel
         }
 
         _busy = true;
-        var result = await Api.PostAsync<InspectionPlanRevision>(
-            $"inspection-plans/{plan.Id}/revisions",
-            new { samplingRule = _revisionSamplingRule, characteristics },
-            ifMatch: plan.Version);
+        var body = new { samplingRule = _revisionSamplingRule, characteristics };
+        var result = _editingRevisionId is { } revisionId
+            ? await Api.PutAsync<InspectionPlanRevision>(
+                $"inspection-plans/{plan.Id}/revisions/{revisionId}",
+                body,
+                ifMatch: plan.Version)
+            : await Api.PostAsync<InspectionPlanRevision>(
+                $"inspection-plans/{plan.Id}/revisions",
+                body,
+                ifMatch: plan.Version);
         _busy = false;
 
         if (!result.Ok || result.Value is null)
@@ -198,9 +221,12 @@ public partial class PlansPanel
             return;
         }
 
-        _success = $"Revision {result.Value.RevisionNumber} of {plan.PlanNumber} activated.";
+        _success = _editingRevisionId is null
+            ? $"Revision {result.Value.RevisionNumber} of {plan.PlanNumber} activated."
+            : $"Revision {result.Value.RevisionNumber} of {plan.PlanNumber} updated.";
         await LoadAsync();
         _selectedPlan = _plans.FirstOrDefault(x => x.Id == plan.Id);
+        _editingRevisionId = null;
         _revisionPlan = null;
         _revisionCharacteristics = [new()];
     }

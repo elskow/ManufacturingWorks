@@ -65,20 +65,22 @@ internal static class InspectionViews
         var rows = await database.Dispositions
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
-                && inspectionIds.Contains(x.InspectionId)
+                && x.InspectionId != null
+                && inspectionIds.Contains(x.InspectionId.Value)
                 && x.NonconformanceId == Guid.Empty
-                && x.Decision == QualityDecisions.Accept
-                && x.TargetStatus == QualityStockTransitions.Available)
+                && ((x.Decision == QualityDecisions.Accept && x.TargetStatus == QualityStockTransitions.Available)
+                    || x.Decision == QualityDecisions.ReverseRelease))
             .OrderBy(x => x.DecidedAt)
             .ThenBy(x => x.Id)
             .ToListAsync(cancellationToken);
 
         var releases = new Dictionary<Guid, InspectionReleaseState>();
 
-        foreach (var group in rows.GroupBy(x => x.InspectionId))
+        foreach (var group in rows.GroupBy(x => x.InspectionId!.Value))
         {
             var ordered = group.OrderBy(x => x.DecidedAt).ThenBy(x => x.Id).ToList();
-            var active = ordered.LastOrDefault(x => x.ReversedAt is null);
+            var accepts = ordered.Where(x => x.Decision == QualityDecisions.Accept).ToList();
+            var active = accepts.LastOrDefault(x => x.ReversedAt is null);
 
             if (active is not null)
             {
@@ -87,15 +89,21 @@ internal static class InspectionViews
                     active.Id,
                     null,
                     QualityDispositions.MovementReferences(active));
+                continue;
             }
-            else
+
+            if (accepts.Count == 0)
             {
-                releases[group.Key] = new InspectionReleaseState(
-                    null,
-                    null,
-                    ordered.Where(x => x.ReversedAt is not null).Max(x => x.ReversedAt),
-                    []);
+                continue;
             }
+
+            var reversal = ordered.LastOrDefault(x => x.Decision == QualityDecisions.ReverseRelease);
+
+            releases[group.Key] = new InspectionReleaseState(
+                null,
+                null,
+                accepts.Where(x => x.ReversedAt is not null).Max(x => x.ReversedAt),
+                reversal is null ? [] : QualityDispositions.MovementReferences(reversal));
         }
 
         return releases;

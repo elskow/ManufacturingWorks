@@ -64,13 +64,23 @@ internal static partial class InspectionPlanEndpoints
             tenantId,
             revisions.Select(x => x.Id).ToList(),
             cancellationToken);
+        var currentRevisionIds = rows.Select(x => x.CurrentRevisionId).Distinct().ToList();
+        var pinnedRevisionIds = currentRevisionIds.Count == 0
+            ? []
+            : await database.Inspections
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && currentRevisionIds.Contains(x.PlanRevisionId))
+                .Select(x => x.PlanRevisionId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+        var pinned = pinnedRevisionIds.ToHashSet();
 
         var page = new PageMetaView(
             hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
             hasMore);
 
         return Results.Ok(new PageView<InspectionPlanView>(
-            rows.Select(x => QualityPlans.View(x, revisions, characteristics)).ToList(),
+            rows.Select(x => QualityPlans.View(x, revisions, characteristics, pinned.Contains(x.CurrentRevisionId))).ToList(),
             page));
     }
 

@@ -195,16 +195,6 @@ internal static class QualityFormat
         return (rounded, uom);
     }
 
-    internal static (decimal? Value, string Uom) ParseOptionalQuantity(QuantityPayload? payload, string baseUom, string field)
-    {
-        if (payload is null || string.IsNullOrWhiteSpace(payload.Value))
-        {
-            return (null, baseUom);
-        }
-
-        return ParsePositiveQuantity(payload, field);
-    }
-
     internal static void EnsureActive(LegalEntitySnapshot entity)
     {
         if (!entity.IsActive)

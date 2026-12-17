@@ -110,7 +110,7 @@ public sealed record Disposition
     public Guid TenantId { get; init; }
     public Guid LegalEntityId { get; init; }
     public Guid NonconformanceId { get; init; }
-    public Guid InspectionId { get; init; }
+    public Guid? InspectionId { get; init; }
     public string Decision { get; init; } = "";
     public string TargetStatus { get; init; } = "";
     public decimal Quantity { get; init; }

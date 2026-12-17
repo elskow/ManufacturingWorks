@@ -88,15 +88,7 @@ internal static class DispositionEndpoints
 
         var inspectionId = body.InspectionId ?? nonconformance.InspectionId;
 
-        if (inspectionId is not { } resolvedInspectionId)
-        {
-            throw new Rejection(
-                RejectionCodes.QUALITY_DISPOSITION_REFERENCE_REQUIRED,
-                "A disposition requires an inspection reference.",
-                new Dictionary<string, string> { ["inspectionId"] = "Required." });
-        }
-
-        if (nonconformance.InspectionId is { } pinnedInspection && pinnedInspection != resolvedInspectionId)
+        if (nonconformance.InspectionId is { } pinnedInspection && inspectionId is { } resolvedInspectionId && pinnedInspection != resolvedInspectionId)
         {
             throw new Rejection(
                 RejectionCodes.QUALITY_DISPOSITION_REJECTED,
@@ -104,16 +96,19 @@ internal static class DispositionEndpoints
                 new Dictionary<string, string> { ["inspectionId"] = pinnedInspection.ToString() });
         }
 
-        var inspection = await InspectionViews.FindAsync(database, tenantId, resolvedInspectionId, cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection matches the identifier.");
-
-        if (inspection.ItemId != nonconformance.ItemId
-            || inspection.LegalEntityId != nonconformance.LegalEntityId)
+        if (inspectionId is { } presentInspectionId)
         {
-            throw new Rejection(
-                RejectionCodes.QUALITY_DISPOSITION_REJECTED,
-                "The inspection belongs to another item or legal entity.",
-                new Dictionary<string, string> { ["inspectionId"] = inspection.Id.ToString() });
+            var inspection = await InspectionViews.FindAsync(database, tenantId, presentInspectionId, cancellationToken)
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection matches the identifier.");
+
+            if (inspection.ItemId != nonconformance.ItemId
+                || inspection.LegalEntityId != nonconformance.LegalEntityId)
+            {
+                throw new Rejection(
+                    RejectionCodes.QUALITY_DISPOSITION_REJECTED,
+                    "The inspection belongs to another item or legal entity.",
+                    new Dictionary<string, string> { ["inspectionId"] = inspection.Id.ToString() });
+            }
         }
 
         var item = await items.Get(nonconformance.ItemId, cancellationToken);
@@ -155,7 +150,7 @@ internal static class DispositionEndpoints
             new DispositionRequest(
                 deterministicKey,
                 nonconformance.LegalEntityId,
-                inspection.Id,
+                inspectionId,
                 lines,
                 nonconformance.Id),
             cancellationToken);
@@ -172,7 +167,7 @@ internal static class DispositionEndpoints
             TenantId = tenantId,
             LegalEntityId = nonconformance.LegalEntityId,
             NonconformanceId = nonconformance.Id,
-            InspectionId = inspection.Id,
+            InspectionId = inspectionId,
             Decision = decision,
             TargetStatus = targetStatus,
             Quantity = deduction,
@@ -191,7 +186,7 @@ internal static class DispositionEndpoints
 
         var updated = nonconformance with
         {
-            InspectionId = nonconformance.InspectionId ?? inspection.Id,
+            InspectionId = nonconformance.InspectionId ?? inspectionId,
             RemainingQuantity = remaining,
             Status = closed ? QualityStatuses.NonconformanceClosed : QualityStatuses.NonconformanceOpen,
             ClosedAt = closed ? now : nonconformance.ClosedAt,
@@ -216,7 +211,7 @@ internal static class DispositionEndpoints
                     occurredAt = now,
                     dispositionId = disposition.Id,
                     disposition.NonconformanceId,
-                    disposition.InspectionId,
+                    inspectionId = disposition.InspectionId,
                     disposition.Decision,
                     disposition.TargetStatus,
                     disposition.Quantity,

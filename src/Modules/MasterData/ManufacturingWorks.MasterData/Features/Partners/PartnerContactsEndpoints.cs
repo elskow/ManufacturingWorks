@@ -92,6 +92,18 @@ internal static class PartnerContactWrite
         var phone = Phone(request.Phone);
         var role = Role(request.Role);
 
+        if (email is null && phone is null)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "A contact needs an email address or a telephone number.",
+                new Dictionary<string, string>
+                {
+                    ["email"] = "Provide an email address or a telephone number.",
+                    ["phone"] = "Provide an email address or a telephone number.",
+                });
+        }
+
         return new PartnerContact
         {
             Id = Guid.NewGuid(),

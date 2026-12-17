@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ManufacturingWorks.Contracts.Inventory;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -478,5 +480,76 @@ internal static class MasterDataSupport
                 new Dictionary<string, string> { ["categoryId"] = categoryId.ToString() });
         }
     }
+
+    internal static async Task RequireLegalEntity(
+        ILegalEntityDirectory legalEntities,
+        Guid tenantId,
+        Guid legalEntityId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await legalEntities.GetForTenant(tenantId, legalEntityId, cancellationToken);
+        }
+        catch (Rejection)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
+                "The legal entity does not belong to this tenant.",
+                new Dictionary<string, string> { ["legalEntityId"] = legalEntityId.ToString() });
+        }
+    }
+
+    internal static async Task<bool> HasStockAsync(
+        MasterDataDbContext database,
+        IStockAvailabilityReader stockAvailability,
+        Guid tenantId,
+        Guid itemId,
+        CancellationToken cancellationToken)
+    {
+        foreach (var legalEntityId in await StockEntityIds(database, tenantId, itemId, cancellationToken))
+        {
+            var rows = await stockAvailability.GetMany(legalEntityId, new[] { itemId }, cancellationToken);
+
+            if (rows.Count > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static async Task<bool> HasStockOnHandAsync(
+        MasterDataDbContext database,
+        IStockAvailabilityReader stockAvailability,
+        Guid tenantId,
+        Guid itemId,
+        CancellationToken cancellationToken)
+    {
+        foreach (var legalEntityId in await StockEntityIds(database, tenantId, itemId, cancellationToken))
+        {
+            var rows = await stockAvailability.GetMany(legalEntityId, new[] { itemId }, cancellationToken);
+
+            if (rows.Any(row => row.OnHand != 0 || row.InTransit != 0))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static Task<List<Guid>> StockEntityIds(
+        MasterDataDbContext database,
+        Guid tenantId,
+        Guid itemId,
+        CancellationToken cancellationToken) =>
+        database.ItemCompanySettings
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ItemId == itemId)
+            .Select(x => x.LegalEntityId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
 
 }

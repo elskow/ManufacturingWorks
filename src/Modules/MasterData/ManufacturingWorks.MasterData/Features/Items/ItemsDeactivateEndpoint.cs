@@ -1,3 +1,4 @@
+using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -11,6 +12,7 @@ internal static class ItemsDeactivateEndpoint
         MasterDataDbContext database,
         HttpContext httpContext,
         IAuditTrail auditTrail,
+        IStockAvailabilityReader stockAvailability,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
@@ -22,6 +24,14 @@ internal static class ItemsDeactivateEndpoint
         {
             httpContext.SetVersionHeader(item.Version);
             return Results.Ok(MasterDataSupport.View(item));
+        }
+
+        if (await MasterDataSupport.HasStockOnHandAsync(database, stockAvailability, tenantId, itemId, cancellationToken))
+        {
+            throw new Rejection(
+                MasterDataRejections.ItemInUse,
+                "The item holds stock and cannot be deactivated.",
+                new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
         }
 
         var now = DateTimeOffset.UtcNow;

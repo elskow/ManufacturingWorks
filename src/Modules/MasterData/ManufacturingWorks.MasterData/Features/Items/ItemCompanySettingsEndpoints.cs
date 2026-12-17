@@ -77,6 +77,7 @@ internal static class ItemCompanySettingsPutEndpoint
         MasterDataDbContext database,
         HttpContext httpContext,
         IAuditTrail auditTrail,
+        ILegalEntityDirectory legalEntities,
         CancellationToken cancellationToken)
     {
         return await ItemCompanySettingsWrite.Execute(
@@ -86,6 +87,7 @@ internal static class ItemCompanySettingsPutEndpoint
             database,
             httpContext,
             auditTrail,
+            legalEntities,
             cancellationToken);
     }
 }
@@ -99,8 +101,9 @@ internal static class ItemCompanySettingsPutByLegalEntityEndpoint
         MasterDataDbContext database,
         HttpContext httpContext,
         IAuditTrail auditTrail,
+        ILegalEntityDirectory legalEntities,
         CancellationToken cancellationToken) =>
-        ItemCompanySettingsWrite.Execute(itemId, legalEntityId, request, database, httpContext, auditTrail, cancellationToken);
+        ItemCompanySettingsWrite.Execute(itemId, legalEntityId, request, database, httpContext, auditTrail, legalEntities, cancellationToken);
 }
 
 internal static class ItemCompanySettingsWrite
@@ -112,6 +115,7 @@ internal static class ItemCompanySettingsWrite
         MasterDataDbContext database,
         HttpContext httpContext,
         IAuditTrail auditTrail,
+        ILegalEntityDirectory legalEntities,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
@@ -124,6 +128,7 @@ internal static class ItemCompanySettingsWrite
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
         }
 
+        await MasterDataSupport.RequireLegalEntity(legalEntities, tenantId, legalEntityId, cancellationToken);
         await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
 
         var defaultTaxCode = MasterDataSupport.TaxCode(request.DefaultTaxCode);

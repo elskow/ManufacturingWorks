@@ -94,7 +94,7 @@ internal static class TaxRegistrationsCreateEndpoint
 
         httpContext.SetVersionHeader(registration.Version);
         return Results.Created(
-            $"/api/v1/business-partners/{partnerId}/tax-registrations/{registration.Id}",
+            $"/api/v1/business-partners/{partnerId}/tax-registrations",
             MasterDataSupport.TaxRegistrationView(registration));
     }
 }
@@ -157,7 +157,8 @@ internal static class TaxRegistrationWrite
                 return digits;
             }
         }
-        else if (number.Length is >= 6 and <= 32 && number.All(char.IsAsciiLetterOrDigit))
+        else if (number.Length is >= 4 and <= 32
+            && number.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '.'))
         {
             return number;
         }

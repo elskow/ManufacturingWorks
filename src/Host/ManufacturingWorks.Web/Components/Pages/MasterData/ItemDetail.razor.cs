@@ -19,6 +19,12 @@ namespace ManufacturingWorks.Web.Components.Pages.MasterData;
 
 public partial class ItemDetail
 {
+    private static readonly string[] ItemTypes =
+    [
+        "raw_material", "packaging", "component", "semi_finished",
+        "finished_good", "consumable", "service", "non_stock",
+    ];
+
     private sealed record SettingsRow(LegalEntity Entity, ItemCompanySettings? Settings);
 
     private bool _loading = true;
@@ -29,6 +35,19 @@ public partial class ItemDetail
     private List<SettingsRow> _rows = [];
     private List<StockBalanceRow> _balances = [];
     private List<Warehouse> _warehouses = [];
+    private List<Uom> _uoms = [];
+    private List<ItemCategory> _categories = [];
+
+    private bool _editingIdentity;
+    private string _editName = "";
+    private string _editDescription = "";
+    private string _editItemType = "";
+    private string _editBaseUom = "";
+    private Guid? _editCategoryId;
+
+    private bool _editingTracking;
+    private string _editTrackingPolicy = "none";
+    private bool _editTrackingExpiry;
 
     private sealed record StockRow(string Label, IReadOnlyList<DistributionBar.Segment> Segments)
     {
@@ -110,6 +129,20 @@ public partial class ItemDetail
             return;
         }
 
+        var categories = await Api.GetAllAsync<ItemCategory>("item-categories");
+
+        if (categories.Ok && categories.Value is not null)
+        {
+            _categories = categories.Value;
+        }
+
+        var uoms = await Api.GetAllAsync<Uom>("uoms");
+
+        if (uoms.Ok && uoms.Value is not null)
+        {
+            _uoms = uoms.Value;
+        }
+
         var rows = new List<SettingsRow>();
 
         foreach (var entity in entities.Value)
@@ -159,6 +192,125 @@ public partial class ItemDetail
         _success = "Company settings saved.";
         await LoadAsync();
     }
+
+    private void StartEditIdentity()
+    {
+        if (_item is null)
+        {
+            return;
+        }
+
+        _editingTracking = false;
+        _editingIdentity = true;
+        _editName = _item.Name;
+        _editDescription = _item.Description ?? "";
+        _editItemType = _item.ItemType;
+        _editBaseUom = _item.BaseUom;
+        _editCategoryId = _item.CategoryId;
+        _problem = null;
+        _success = null;
+    }
+
+    private void CancelEditIdentity()
+    {
+        _editingIdentity = false;
+    }
+
+    private async Task SaveIdentityAsync()
+    {
+        if (_item is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _problem = null;
+        _success = null;
+
+        var result = await Api.PatchAsync<Item>(
+            $"items/{_item.Id}",
+            new
+            {
+                name = _editName.Trim(),
+                description = _editDescription.Trim(),
+                itemType = _editItemType,
+                baseUom = _editBaseUom.Trim(),
+                categoryId = _editCategoryId ?? _item.CategoryId,
+            },
+            _item.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _editingIdentity = false;
+        _success = $"Item {result.Value.Code} updated.";
+        await LoadAsync();
+    }
+
+    private void StartEditTracking()
+    {
+        if (_item is null)
+        {
+            return;
+        }
+
+        _editingIdentity = false;
+        _editingTracking = true;
+        _editTrackingPolicy = _item.TrackingPolicy;
+        _editTrackingExpiry = _item.ExpiryRequired;
+        _problem = null;
+        _success = null;
+    }
+
+    private void CancelEditTracking()
+    {
+        _editingTracking = false;
+    }
+
+    private async Task SaveTrackingAsync()
+    {
+        if (_item is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _problem = null;
+        _success = null;
+
+        var result = await Api.PostAsync<Item>(
+            $"items/{_item.Id}/tracking-policy",
+            new
+            {
+                trackingPolicy = _editTrackingPolicy,
+                expiryRequired = _editTrackingPolicy == "lot" && _editTrackingExpiry,
+            },
+            ifMatch: _item.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _editingTracking = false;
+        _success = $"Tracking policy for {result.Value.Code} updated.";
+        await LoadAsync();
+    }
+
+    private string CategoryLabel(Guid? categoryId) =>
+        categoryId is { } id
+            ? _categories.FirstOrDefault(category => category.Id == id) is { } category
+                ? $"{category.Code} · {category.Name}"
+                : id.ToString()[..8]
+            : "None";
 
     private async Task DeactivateAsync()
     {

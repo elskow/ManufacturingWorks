@@ -66,3 +66,10 @@ internal static class DueDateRules
     internal const string EndOfMonth = "end_of_month";
 }
 
+internal static class MasterDataRejections
+{
+    internal const string ItemInUse = "MASTERDATA_ITEM_IN_USE";
+    internal const string TrackingPolicyLocked = "MASTERDATA_TRACKING_POLICY_LOCKED";
+    internal const string ConversionRoundtripMismatch = "MASTERDATA_CONVERSION_ROUNDTRIP_MISMATCH";
+}
+

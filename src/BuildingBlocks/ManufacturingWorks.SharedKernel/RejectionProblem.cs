@@ -44,7 +44,8 @@ public static class RejectionProblem
         RejectionCodes.PLATFORM_SESSION_EXPIRED or RejectionCodes.PLATFORM_SESSION_REVOKED or RejectionCodes.PLATFORM_CREDENTIALS_INVALID
             or RejectionCodes.PLATFORM_ACCOUNT_LOCKED => StatusCodes.Status401Unauthorized,
         RejectionCodes.PLATFORM_PERMISSION_DENIED or RejectionCodes.PLATFORM_SCOPE_FORBIDDEN or RejectionCodes.PLATFORM_ACCESS_DENIED
-            or RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN or RejectionCodes.MANUFACTURING_OVERRIDE_FORBIDDEN => StatusCodes.Status403Forbidden,
+            or RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN or RejectionCodes.MANUFACTURING_OVERRIDE_FORBIDDEN
+            or RejectionCodes.PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN or RejectionCodes.REPORTING_SCOPE_FORBIDDEN => StatusCodes.Status403Forbidden,
         RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT or RejectionCodes.PLATFORM_MEMBERSHIP_SELECTION_REQUIRED
             or RejectionCodes.PLATFORM_CODE_CONFLICT or RejectionCodes.PLATFORM_SCOPE_IN_USE or RejectionCodes.PLATFORM_DOCUMENT_SERIES_IN_USE
             or RejectionCodes.PLATFORM_PROVISIONING_KEY_REUSED
@@ -72,7 +73,7 @@ public static class RejectionProblem
             or RejectionCodes.QUALITY_INSPECTION_ALREADY_RELEASED
             or RejectionCodes.QUALITY_CAPA_ALREADY_CLOSED
             or RejectionCodes.INVENTORY_ACCOUNTING_PENDING
-            or RejectionCodes.SALES_ORDER_TRANSITION_INVALID or RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID
+            or RejectionCodes.SALES_ORDER_TRANSITION_INVALID or RejectionCodes.SALES_ORDER_HAS_DELIVERIES or RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID
             or RejectionCodes.SALES_DELIVERY_TRANSITION_INVALID or RejectionCodes.SALES_RETURN_TRANSITION_INVALID
             or RejectionCodes.SALES_DELIVERY_NOT_CONFIRMED or RejectionCodes.SALES_QUOTATION_NOT_ACCEPTED
             or RejectionCodes.SALES_DELIVERY_EXCEEDS_RESERVATION or RejectionCodes.SALES_CREDIT_BLOCKED

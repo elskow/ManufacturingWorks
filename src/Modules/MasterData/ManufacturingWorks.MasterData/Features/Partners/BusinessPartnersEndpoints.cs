@@ -127,6 +127,7 @@ internal static class BusinessPartnersCreateEndpoint
         MasterDataDbContext database,
         HttpContext httpContext,
         IAuditTrail auditTrail,
+        ILegalEntityDirectory legalEntities,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
@@ -160,6 +161,7 @@ internal static class BusinessPartnersCreateEndpoint
         foreach (var addressRequest in request.Addresses ?? [])
         {
             var address = PartnerAddressWrite.Build(tenantId, partner.Id, addressRequest);
+            await MasterDataSupport.RequireLegalEntity(legalEntities, tenantId, address.LegalEntityId, cancellationToken);
 
             if (address.IsDefault && !defaults.Add((address.LegalEntityId, address.Role)))
             {

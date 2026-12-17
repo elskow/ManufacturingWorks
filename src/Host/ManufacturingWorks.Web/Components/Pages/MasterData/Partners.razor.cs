@@ -540,6 +540,14 @@ public partial class Partners
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(_addressLine1)
+            || string.IsNullOrWhiteSpace(_addressCity)
+            || _addressCountry.Trim().Length != 2)
+        {
+            _actionProblem = Missing("addresses", "An address needs line 1, city, and a two-letter country code.");
+            return;
+        }
+
         _busy = true;
 
         var result = await Api.PostAsync<PartnerAddress>(
@@ -588,6 +596,18 @@ public partial class Partners
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(_contactName))
+        {
+            _actionProblem = Missing("name", "Enter a contact name.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_contactEmail) && string.IsNullOrWhiteSpace(_contactPhone))
+        {
+            _actionProblem = Missing("contacts", "A contact needs an email or a phone.");
+            return;
+        }
+
         _busy = true;
 
         var result = await Api.PostAsync<PartnerContact>(
@@ -624,6 +644,14 @@ public partial class Partners
 
         if (_selected is not { } selected)
         {
+            return;
+        }
+
+        if (_taxCountry.Trim().Length != 2
+            || string.IsNullOrWhiteSpace(_taxType)
+            || string.IsNullOrWhiteSpace(_taxNumber))
+        {
+            _actionProblem = Missing("tax", "A tax registration needs a two-letter country code, tax type, and number.");
             return;
         }
 

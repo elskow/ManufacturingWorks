@@ -24,10 +24,15 @@ else
     <AppPageHeader Eyebrow="Items" EyebrowHref="/items" Title="@(_item is null ? "Item" : _item.Code)" Subtitle="@(_item?.Name ?? "The item could not be loaded.")">
         <Actions>
             <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" href="/items">Back to items</a>
+            @if (_item is not null)
+            {
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="StartEditIdentity" disabled="@_busy">Edit item</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border bg-surface border-line-strong px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11 disabled:opacity-50 disabled:cursor-not-allowed" @onclick="StartEditTracking" disabled="@_busy">Tracking policy</button>
+            }
             @if (_item is { IsActive: true })
             {
                 <ConfirmAction Label="Deactivate"
-                               Prompt="Deactivate this item?"
+                               Prompt="@($"Deactivate item {_item.Code} · {_item.Name}? It must hold no stock and no open documents.")"
                                Disabled="@_busy"
                                OnConfirm="@DeactivateAsync" />
             }
@@ -51,6 +56,7 @@ else
                 <div><dt>Name</dt><dd>@_item.Name</dd></div>
                 <div><dt>Type</dt><dd>@Display.Label(_item.ItemType)</dd></div>
                 <div><dt>Base unit</dt><dd class="font-mono text-[0.82em]">@_item.BaseUom</dd></div>
+                <div><dt>Category</dt><dd>@CategoryLabel(_item.CategoryId)</dd></div>
                 <div><dt>Tracking policy</dt><dd>@Display.Label(_item.TrackingPolicy)</dd></div>
                 <div><dt>Expiry required</dt><dd>@(_item.ExpiryRequired ? "Yes" : "No")</dd></div>
                 <div><dt>Description</dt><dd>@Display.Text(_item.Description)</dd></div>
@@ -59,6 +65,91 @@ else
                 <div><dt>Created</dt><dd>@Display.Timestamp(_item.CreatedAt)</dd></div>
             </dl>
         </section>
+
+        @if (_editingIdentity && _item is not null)
+        {
+            <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+                <h2>Edit item</h2>
+                <form class="grid gap-4" @onsubmit="SaveIdentityAsync" @onsubmit:preventDefault>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-item-name">Name</label>
+                            <input id="edit-item-name" @bind="_editName" maxlength="200" required />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-item-type">Item type</label>
+                            <select id="edit-item-type" @bind="_editItemType">
+                                @foreach (var type in ItemTypes)
+                                {
+                                    <option value="@type">@Display.Label(type)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-item-uom">Base unit</label>
+                            <select id="edit-item-uom" @bind="_editBaseUom" required>
+                                @foreach (var uom in _uoms.Where(x => x.IsActive || string.Equals(x.Code, _editBaseUom, StringComparison.OrdinalIgnoreCase)))
+                                {
+                                    <option value="@uom.Code">@uom.Code · @uom.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-item-category">Category</label>
+                            <select id="edit-item-category" @bind="_editCategoryId">
+                                @if (_item.CategoryId is null)
+                                {
+                                    <option value="">No category</option>
+                                }
+                                @foreach (var category in _categories.Where(x => x.IsActive || x.Id == _item.CategoryId))
+                                {
+                                    <option value="@category.Id">@category.Code · @category.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0 col-span-full">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-item-description">Description</label>
+                            <input id="edit-item-description" @bind="_editDescription" maxlength="2000" />
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border bg-surface border-line-strong px-4 text-sm font-semibold leading-[1.2] text-ink transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11" @onclick="CancelEditIdentity">Cancel</button>
+                        <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] text-accent-ink transition-colors cursor-pointer hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" disabled="@_busy">@(_busy ? "Saving…" : "Save item")</button>
+                    </div>
+                </form>
+            </section>
+        }
+
+        @if (_editingTracking && _item is not null)
+        {
+            <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+                <h2>Change tracking policy</h2>
+                <form class="grid gap-4" @onsubmit="SaveTrackingAsync" @onsubmit:preventDefault>
+                    <p class="m-0 text-xs text-muted">Tracking policy is locked once the item has stock movements.</p>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-tracking-policy">Tracking policy</label>
+                            <select id="edit-tracking-policy" @bind="_editTrackingPolicy">
+                                <option value="none">None</option>
+                                <option value="lot">Lot</option>
+                                <option value="serial">Serial</option>
+                            </select>
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-2.5 rounded-control border border-line bg-surface px-3 py-2 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent @(_editTrackingPolicy != "lot" ? "opacity-50" : "")" for="edit-tracking-expiry">
+                        <input id="edit-tracking-expiry" type="checkbox" @bind="_editTrackingExpiry" disabled="@(_editTrackingPolicy != "lot")" />
+                        <span>
+                            <span class="font-semibold text-ink">Expiry date required</span>
+                            <span class="text-xs text-muted"> — available when tracking policy is set to Lot</span>
+                        </span>
+                    </label>
+                    <div class="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border bg-surface border-line-strong px-4 text-sm font-semibold leading-[1.2] text-ink transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11" @onclick="CancelEditTracking">Cancel</button>
+                        <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] text-accent-ink transition-colors cursor-pointer hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" disabled="@_busy">@(_busy ? "Saving…" : "Save tracking policy")</button>
+                    </div>
+                </form>
+            </section>
+        }
 
         @if (StockByWarehouse.Count > 0)
         {

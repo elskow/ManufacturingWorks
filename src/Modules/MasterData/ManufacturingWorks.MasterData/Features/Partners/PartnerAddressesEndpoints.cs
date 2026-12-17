@@ -60,17 +60,34 @@ internal static class PartnerAddressesCreateEndpoint
         MasterDataDbContext database,
         HttpContext httpContext,
         IAuditTrail auditTrail,
+        ILegalEntityDirectory legalEntities,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
 
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var address = PartnerAddressWrite.Build(tenantId, partnerId, request);
+        await MasterDataSupport.RequireLegalEntity(legalEntities, tenantId, address.LegalEntityId, cancellationToken);
         var now = DateTimeOffset.UtcNow;
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        var replaced = await PartnerAddressWrite.ClearDefaultAsync(database, tenantId, partnerId, address, cancellationToken);
+        if (address.IsDefault
+            && await database.PartnerAddresses
+                .AsNoTracking()
+                .AnyAsync(
+                    x => x.TenantId == tenantId
+                        && x.PartnerId == partnerId
+                        && x.LegalEntityId == address.LegalEntityId
+                        && x.Role == address.Role
+                        && x.IsDefault,
+                    cancellationToken))
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_ADDRESS_DEFAULT_CONFLICT,
+                "A default address for this partner, legal entity, and role already exists.",
+                new Dictionary<string, string> { ["role"] = address.Role });
+        }
 
         database.PartnerAddresses.Add(address);
 
@@ -87,19 +104,6 @@ internal static class PartnerAddressesCreateEndpoint
                 RejectionCodes.MASTERDATA_ADDRESS_DEFAULT_CONFLICT,
                 "A default address for this partner, legal entity, and role already exists.",
                 new Dictionary<string, string> { ["role"] = address.Role });
-        }
-
-        if (replaced is not null)
-        {
-            await auditTrail.Append(
-                new AuditEntry(
-                    "business-partner.address.default-cleared",
-                    "partner_address",
-                    replaced.Id,
-                    replaced.LegalEntityId,
-                    MasterDataSupport.AddressView(replaced),
-                    MasterDataSupport.AddressView(replaced with { IsDefault = false, Version = replaced.Version + 1 })),
-                cancellationToken);
         }
 
         await auditTrail.Append(
@@ -168,52 +172,6 @@ internal static class PartnerAddressWrite
             CountryCode = MasterDataSupport.CountryCode(request.CountryCode),
             IsDefault = isDefault,
         };
-    }
-
-    internal static async Task<PartnerAddress?> ClearDefaultAsync(
-        MasterDataDbContext database,
-        Guid tenantId,
-        Guid partnerId,
-        PartnerAddress address,
-        CancellationToken cancellationToken)
-    {
-        if (!address.IsDefault)
-        {
-            return null;
-        }
-
-        var existing = await database.PartnerAddresses
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId
-                && x.PartnerId == partnerId
-                && x.LegalEntityId == address.LegalEntityId
-                && x.Role == address.Role
-                && x.IsDefault)
-            .OrderBy(x => x.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (existing is null)
-        {
-            return null;
-        }
-
-        var updated = await database.PartnerAddresses
-            .Where(x => x.Id == existing.Id && x.TenantId == tenantId && x.Version == existing.Version)
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(x => x.IsDefault, false)
-                    .SetProperty(x => x.Version, existing.Version + 1),
-                cancellationToken);
-
-        if (updated == 0)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
-                $"The record is at version {existing.Version}.",
-                new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
-        }
-
-        return existing;
     }
 
     private static string Role(string? value)

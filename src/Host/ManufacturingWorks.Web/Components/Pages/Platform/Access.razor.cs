@@ -31,6 +31,14 @@ public partial class Access
         "reporting",
     ];
 
+    private static readonly string[] AssignableScopeTypes =
+    [
+        "organization",
+        "legal_entity",
+        "facility",
+        "warehouse",
+    ];
+
     private static readonly IReadOnlyDictionary<string, string> PermissionLabels =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -59,6 +67,7 @@ public partial class Access
             ["inventory.transfer.manage"] = "Manage stock transfers",
             ["procurement.order.approve"] = "Approve purchase orders",
             ["procurement.order.manage"] = "Manage purchase orders",
+            ["procurement.match.override"] = "Override purchase match exceptions",
             ["procurement.read"] = "View purchasing",
             ["procurement.receipt.post"] = "Post goods receipts",
             ["procurement.requisition.manage"] = "Manage purchase requisitions",
@@ -79,7 +88,9 @@ public partial class Access
             ["quality.inspect"] = "Perform quality inspections",
             ["quality.plan.manage"] = "Manage quality plans",
             ["quality.read"] = "View quality",
+            ["sales.credit.override"] = "Override sales credit blocks",
             ["sales.delivery.manage"] = "Manage deliveries",
+            ["sales.discount.override"] = "Override sales discounts",
             ["sales.order.approve"] = "Approve sales orders",
             ["sales.order.manage"] = "Manage sales orders",
             ["sales.read"] = "View sales",
@@ -107,7 +118,52 @@ public partial class Access
     private string _roleCode = "viewer";
     private string _memberSearch = "";
 
+    private List<Organization> _organizations = [];
+    private List<LegalEntity> _legalEntities = [];
+    private List<Facility> _facilities = [];
+    private List<Warehouse> _warehouses = [];
+    private List<RoleAssignment> _assignments = [];
+    private Guid? _selectedMembershipId;
+    private bool _assignmentsLoading;
+    private ApiProblem? _assignmentProblem;
+    private string _assignmentRoleCode = "";
+    private string _assignmentScopeType = "organization";
+    private Guid? _assignmentScopeId;
+
     private bool _canManage => Session.HasPermission("platform.user.manage");
+
+    private bool _canAssignRoles => Session.HasPermission("platform.role.assign");
+
+    private Membership? SelectedMembership =>
+        _selectedMembershipId is { } membershipId
+            ? _memberships.FirstOrDefault(membership => membership.Id == membershipId)
+            : null;
+
+    private IReadOnlyList<(Guid Id, string Label)> AssignmentScopeOptions =>
+        _assignmentScopeType switch
+        {
+            "organization" => _organizations
+                .Where(x => x.Status == "active")
+                .OrderBy(x => x.Code, StringComparer.Ordinal)
+                .Select(x => (x.Id, $"{x.Code} · {x.Name}"))
+                .ToList(),
+            "legal_entity" => _legalEntities
+                .Where(x => x.Status == "active")
+                .OrderBy(x => x.Code, StringComparer.Ordinal)
+                .Select(x => (x.Id, $"{x.Code} · {x.Name}"))
+                .ToList(),
+            "facility" => _facilities
+                .Where(x => x.Status == "active")
+                .OrderBy(x => x.Code, StringComparer.Ordinal)
+                .Select(x => (x.Id, $"{x.Code} · {x.Name}"))
+                .ToList(),
+            "warehouse" => _warehouses
+                .Where(x => x.Status == "active")
+                .OrderBy(x => x.Code, StringComparer.Ordinal)
+                .Select(x => (x.Id, $"{x.Code} · {x.Name}"))
+                .ToList(),
+            _ => []
+        };
 
     private IEnumerable<Role> TenantRoles =>
         _roles
@@ -238,8 +294,198 @@ public partial class Access
             _roleCode = DefaultRoleCode;
         }
 
+        if (_canAssignRoles)
+        {
+            await LoadAssignmentReferencesAsync();
+        }
+
         _loading = false;
     }
+
+    private async Task LoadAssignmentReferencesAsync()
+    {
+        var organizations = await Api.GetAllAsync<Organization>("organizations");
+        var legalEntities = await Api.GetAllAsync<LegalEntity>("legal-entities");
+        var facilities = await Api.GetAllAsync<Facility>("facilities");
+        var warehouses = await Api.GetAllAsync<Warehouse>("warehouses");
+
+        if (organizations.Ok && organizations.Value is not null)
+        {
+            _organizations = organizations.Value;
+        }
+
+        if (legalEntities.Ok && legalEntities.Value is not null)
+        {
+            _legalEntities = legalEntities.Value;
+        }
+
+        if (facilities.Ok && facilities.Value is not null)
+        {
+            _facilities = facilities.Value;
+        }
+
+        if (warehouses.Ok && warehouses.Value is not null)
+        {
+            _warehouses = warehouses.Value;
+        }
+    }
+
+    private async Task OpenAssignmentsAsync(Membership membership)
+    {
+        _selectedMembershipId = membership.Id;
+        _assignments = [];
+        _assignmentProblem = null;
+        _assignmentRoleCode = TenantRoles
+            .OrderBy(role => role.Permissions.Count)
+            .ThenBy(role => role.Name, StringComparer.Ordinal)
+            .FirstOrDefault()?.Code ?? "";
+        _assignmentScopeType = "organization";
+        _assignmentScopeId = null;
+        await LoadAssignmentsAsync();
+    }
+
+    private void CloseAssignments()
+    {
+        _selectedMembershipId = null;
+        _assignments = [];
+        _assignmentProblem = null;
+    }
+
+    private async Task LoadAssignmentsAsync()
+    {
+        if (_selectedMembershipId is not { } membershipId)
+        {
+            _assignments = [];
+            return;
+        }
+
+        _assignmentsLoading = true;
+        _assignmentProblem = null;
+        _assignments = [];
+        var result = await Api.GetAllAsync<RoleAssignment>($"role-assignments?membershipId={membershipId}");
+        _assignmentsLoading = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _assignmentProblem = result.Problem;
+            return;
+        }
+
+        _assignments = result.Value
+            .OrderBy(x => x.RoleCode, StringComparer.Ordinal)
+            .ThenBy(x => x.ScopeType, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private void AssignmentScopeTypeChanged()
+    {
+        _assignmentScopeId = null;
+        _assignmentProblem = null;
+    }
+
+    private async Task CreateAssignmentAsync()
+    {
+        _assignmentProblem = null;
+
+        if (SelectedMembership is not { } membership)
+        {
+            return;
+        }
+
+        if (!TenantRoles.Any(role => string.Equals(role.Code, _assignmentRoleCode, StringComparison.OrdinalIgnoreCase)))
+        {
+            _assignmentProblem = Missing("roleCode", "Choose a role for the assignment.");
+            return;
+        }
+
+        if (!AssignableScopeTypes.Contains(_assignmentScopeType, StringComparer.Ordinal))
+        {
+            _assignmentProblem = Missing("scopeType", "Choose a scope type.");
+            return;
+        }
+
+        if (_assignmentScopeId is null)
+        {
+            _assignmentProblem = Missing("scopeId", "Choose a scope for the assignment.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<RoleAssignment>(
+            "role-assignments",
+            new
+            {
+                userId = membership.UserId,
+                membershipId = membership.Id,
+                roleCode = _assignmentRoleCode,
+                scopeType = _assignmentScopeType,
+                scopeId = _assignmentScopeId,
+            });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _assignmentProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Role {RoleName(result.Value.RoleCode)} assigned at {AssignmentScopeLabel(result.Value)}.";
+        _assignmentScopeId = null;
+        await ReloadAsync();
+        await LoadAssignmentsAsync();
+    }
+
+    private async Task DeleteAssignmentAsync(RoleAssignment assignment)
+    {
+        _assignmentProblem = null;
+        _busy = true;
+
+        var result = await Api.DeleteAsync($"role-assignments/{assignment.Id}");
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _assignmentProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Role {RoleName(assignment.RoleCode)} at {AssignmentScopeLabel(assignment)} removed.";
+        await ReloadAsync();
+        await LoadAssignmentsAsync();
+    }
+
+    private string AssignmentScopeLabel(RoleAssignment assignment) => assignment.ScopeType switch
+    {
+        "organization" => _organizations.FirstOrDefault(x => x.Id == assignment.ScopeId) is { } organization
+            ? $"{organization.Code} · {organization.Name}"
+            : ShortScope(assignment.ScopeId),
+        "legal_entity" => _legalEntities.FirstOrDefault(x => x.Id == assignment.ScopeId) is { } entity
+            ? $"{entity.Code} · {entity.Name}"
+            : ShortScope(assignment.ScopeId),
+        "facility" => _facilities.FirstOrDefault(x => x.Id == assignment.ScopeId) is { } facility
+            ? $"{facility.Code} · {facility.Name}"
+            : ShortScope(assignment.ScopeId),
+        "warehouse" => _warehouses.FirstOrDefault(x => x.Id == assignment.ScopeId) is { } warehouse
+            ? $"{warehouse.Code} · {warehouse.Name}"
+            : ShortScope(assignment.ScopeId),
+        "tenant" => "Tenant",
+        _ => Display.Label(assignment.ScopeType)
+    };
+
+    private static string ShortScope(Guid? scopeId) =>
+        scopeId is { } id ? id.ToString()[..8] : "Tenant";
+
+    private static string ScopeTypeLabel(string scopeType) => scopeType switch
+    {
+        "organization" => "Organization",
+        "legal_entity" => "Legal entity",
+        "facility" => "Facility",
+        "warehouse" => "Warehouse",
+        _ => Display.Label(scopeType)
+    };
 
     private async Task InviteAsync()
     {

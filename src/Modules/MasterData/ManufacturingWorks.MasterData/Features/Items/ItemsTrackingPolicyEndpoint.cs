@@ -1,3 +1,4 @@
+using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -14,6 +15,7 @@ internal static class ItemsTrackingPolicyEndpoint
         MasterDataDbContext database,
         HttpContext httpContext,
         IAuditTrail auditTrail,
+        IStockAvailabilityReader stockAvailability,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
@@ -41,6 +43,14 @@ internal static class ItemsTrackingPolicyEndpoint
         {
             httpContext.SetVersionHeader(item.Version);
             return Results.Ok(MasterDataSupport.View(item));
+        }
+
+        if (await MasterDataSupport.HasStockAsync(database, stockAvailability, tenantId, itemId, cancellationToken))
+        {
+            throw new Rejection(
+                MasterDataRejections.TrackingPolicyLocked,
+                "The tracking policy cannot change once the item has stock movements.",
+                new Dictionary<string, string> { ["trackingPolicy"] = "The item has stock ledger entries." });
         }
 
         var now = DateTimeOffset.UtcNow;

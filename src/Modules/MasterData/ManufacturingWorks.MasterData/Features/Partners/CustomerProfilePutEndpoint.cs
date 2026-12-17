@@ -22,6 +22,7 @@ internal static class CustomerProfilePutEndpoint
         MasterDataDbContext database,
         HttpContext httpContext,
         IAuditTrail auditTrail,
+        ILegalEntityDirectory legalEntities,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
@@ -37,6 +38,7 @@ internal static class CustomerProfilePutEndpoint
         }
 
         var entityId = PartnerProfileWrite.ResolveLegalEntity(legalEntityId, request.LegalEntityId);
+        await MasterDataSupport.RequireLegalEntity(legalEntities, tenantId, entityId, cancellationToken);
         var paymentTerm = await PartnerProfileWrite.ResolvePaymentTerm(
             database,
             tenantId,

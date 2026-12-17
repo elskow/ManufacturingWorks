@@ -78,6 +78,17 @@ internal static class UomConversionWrite
                 "A conversion needs one alternate unit.");
         }
 
+        var baseUnits = Math.Round(10m / storedFactor, 8, MidpointRounding.AwayFromZero);
+        var roundTrip = Math.Round(baseUnits * storedFactor, 8, MidpointRounding.AwayFromZero);
+
+        if (Math.Abs(roundTrip - 10m) > 0.000001m)
+        {
+            throw new Rejection(
+                MasterDataRejections.ConversionRoundtripMismatch,
+                "The conversion factor does not round-trip within 0.000001.",
+                new Dictionary<string, string> { ["factor"] = "Choose a factor that converts 10 alternate units back to within 0.000001." });
+        }
+
         await MasterDataSupport.RequireUom(database, tenantId, alternateUom, cancellationToken);
 
         return new Resolved(item, baseUom, alternateUom, storedFactor);

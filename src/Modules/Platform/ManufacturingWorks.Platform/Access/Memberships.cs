@@ -197,6 +197,11 @@ internal static class Memberships
                 .FirstOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No membership matches the identifier.");
 
+            if (membership.UserId == session.UserId)
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_MEMBERSHIP_PROTECTED, "A user cannot suspend their own membership.");
+            }
+
             var platformRole = await database.RoleAssignments
                 .AsNoTracking()
                 .AnyAsync(

@@ -42,6 +42,8 @@ public partial class Units
     private List<UomConversion> _conversions = [];
     private string _newAlternateUom = "";
     private string _newFactor = "";
+    private Guid? _editingConversionId;
+    private string _editConversionFactor = "";
 
     private bool HasUomFilters =>
         !string.IsNullOrWhiteSpace(_uomSearch) || _uomStatusFilter != "all";
@@ -168,6 +170,7 @@ public partial class Units
     {
         _selectedItemId = null;
         _newAlternateUom = "";
+        _editingConversionId = null;
         _conversions = [];
         _actionProblem = null;
 
@@ -250,6 +253,96 @@ public partial class Units
         _newFactor = "";
         await BaseUomChangedAsync();
         _selectedItemId = createdItemId;
+    }
+
+    private void StartEditConversion(UomConversion conversion)
+    {
+        _editingConversionId = conversion.Id;
+        _editConversionFactor = conversion.Factor;
+        _actionProblem = null;
+        _success = null;
+    }
+
+    private void CancelEditConversion()
+    {
+        _editingConversionId = null;
+        _editConversionFactor = "";
+    }
+
+    private async Task SaveConversionAsync(UomConversion conversion)
+    {
+        _busy = true;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.PutAsync<UomConversion>(
+            $"uoms/{Uri.EscapeDataString(_selectedBaseUom)}/conversions",
+            new
+            {
+                fromUom = conversion.FromUom,
+                toUom = conversion.ToUom,
+                factor = _editConversionFactor.Trim(),
+                itemId = conversion.ItemId,
+            });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _editingConversionId = null;
+        _editConversionFactor = "";
+        _success = $"Conversion {result.Value.FromUom} → {result.Value.ToUom} updated.";
+        await ReloadConversionsAsync();
+    }
+
+    private async Task DeleteConversionAsync(UomConversion conversion)
+    {
+        _busy = true;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.DeleteAsync(
+            $"uoms/{Uri.EscapeDataString(_selectedBaseUom)}/conversions?itemId={conversion.ItemId}&toUom={Uri.EscapeDataString(conversion.ToUom)}");
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        if (_editingConversionId == conversion.Id)
+        {
+            _editingConversionId = null;
+            _editConversionFactor = "";
+        }
+
+        _success = $"Conversion {conversion.FromUom} → {conversion.ToUom} removed.";
+        await ReloadConversionsAsync();
+    }
+
+    private async Task ReloadConversionsAsync()
+    {
+        if (string.IsNullOrEmpty(_selectedBaseUom))
+        {
+            return;
+        }
+
+        var result = await Api.GetAllAsync<UomConversion>($"uoms/{Uri.EscapeDataString(_selectedBaseUom)}/conversions");
+
+        if (result.Ok && result.Value is not null)
+        {
+            _conversions = result.Value;
+        }
+        else if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+        }
     }
 
     private string ItemCode(Guid id) =>

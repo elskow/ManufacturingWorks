@@ -1,0 +1,2045 @@
+using System.Globalization;
+using System.Text.Json;
+using ManufacturingWorks.Web.Components.Shared;
+using ManufacturingWorks.Web.Services;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
+
+namespace ManufacturingWorks.Web.Components.Pages.Reporting;
+
+public partial class Reports
+{
+    private enum ReportFilter
+    {
+        None,
+        AsOf,
+        Period,
+        Lot,
+    }
+
+    private sealed record ReportDefinition(
+        string Key,
+        string Title,
+        string Description,
+        ReportFilter Filter,
+        bool SingleEntity,
+        bool Statement = false);
+
+    private sealed record ReportColumn(string Header, string Path);
+
+    private sealed record LotOption(Guid Id, string Label);
+
+    private static readonly ReportDefinition[] ReportDefinitions =
+    [
+        new("inventory-balances", "Inventory balances", "On-hand quantity, unit cost, and value per stock key for one legal entity.", ReportFilter.AsOf, true),
+        new("inventory-movements", "Inventory movements", "Posted stock movements and running balance over a date range for one legal entity.", ReportFilter.Period, true),
+        new("stock-aging", "Stock aging and valuation", "Stock buckets by days since last receipt with valuation reconciliation.", ReportFilter.AsOf, true),
+        new("procurement-spend", "Procurement spend", "Ordered and received value per supplier over a date range.", ReportFilter.Period, false),
+        new("supplier-performance", "Supplier performance", "Receipt timeliness per supplier over a date range.", ReportFilter.Period, false),
+        new("sales-fulfillment", "Sales fulfillment", "Ordered, reserved, delivered, and invoiced quantity per sales order line.", ReportFilter.Period, false),
+        new("outstanding-invoices", "Outstanding invoices", "Open customer invoice amount and days overdue as of a date.", ReportFilter.AsOf, false),
+        new("production-output", "Production output", "Planned, received, and scrapped quantity per production order.", ReportFilter.Period, false),
+        new("production-variance", "Production variance", "Planned versus consumed material and reported output per production order.", ReportFilter.Period, false),
+        new("group-summary", "Group summary", "Inventory value and open document counts per legal entity.", ReportFilter.None, false),
+        new("lot-genealogy", "Lot genealogy", "Parent and child lots traced through production and goods flows.", ReportFilter.Lot, true),
+        new("financial-statements", "Financial statements", "Trial balance, income statement, or balance sheet derived from posted entries.", ReportFilter.Period, true, true),
+    ];
+
+    private static readonly ReportColumn[] LotColumns =
+    [
+        new("Depth", "depth"),
+        new("Lot", "lotCode"),
+        new("Item", "itemCode"),
+        new("Quantity", "quantity"),
+        new("Source", "sourceType"),
+        new("Created", "createdAt"),
+    ];
+
+    private const int PageSize = 25;
+
+    private bool _loading = true;
+    private bool _busy;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _resultProblem;
+    private readonly Dictionary<string, string> _fieldErrors = [];
+
+    private List<LegalEntity> _entities = [];
+    private string _reportKey = "inventory-balances";
+    private string _renderedReportKey = "inventory-balances";
+    private string _entitySelection = "";
+    private string _from = YearStart();
+    private string _to = Today();
+    private string _asOf = Today();
+    private string _lotId = "";
+    private string _statement = "trial-balance";
+
+    private List<LotOption> _lotOptions = [];
+    private bool _lotsLoading;
+
+    private ReportEnvelope? _envelope;
+    private List<JsonElement> _rows = [];
+    private List<ReportColumn> _columns = [];
+    private LotGenealogyResult? _genealogy;
+
+    private JsonElement? _totalsByStatus;
+    private JsonElement? _totalValue;
+    private JsonElement? _buckets;
+    private JsonElement? _reconciliation;
+    private JsonElement? _sections;
+    private JsonElement? _totalDebit;
+    private JsonElement? _totalCredit;
+    private JsonElement? _netAmount;
+
+    private string _resultHeading = "";
+    private string _resultStatement = "";
+    private string _runScope = "";
+    private DateTimeOffset? _runAt;
+
+    private IReadOnlyList<ReportMetric> _metrics = [];
+    private ReportColumnChartData? _columnChart;
+    private ReportPairedChartData? _pairedChart;
+    private ReportSegmentChartData? _segmentChart;
+    private IReadOnlyList<RankedBars.Item> _rankedItems = [];
+    private string? _rankedCaption;
+    private Func<decimal, string>? _rankedFormat;
+    private bool _rankedToneBySign;
+
+    private string _sortColumn = "";
+    private bool _sortDescending;
+    private int _page = 1;
+    private string? _expandedVarianceOrder;
+
+    private ReportDefinition SelectedReport =>
+        ReportDefinitions.First(x => x.Key == _reportKey);
+
+    private Guid? SelectedEntityId =>
+        Guid.TryParse(_entitySelection, out var id) ? id : null;
+
+    private bool AllEntitiesSelected => _entitySelection == "all";
+
+    private string? CurrentTimezone =>
+        SelectedEntityId is { } id ? _entities.FirstOrDefault(entity => entity.Id == id)?.TimeZone : null;
+
+    private string? CurrentCurrency =>
+        SelectedEntityId is { } id ? _entities.FirstOrDefault(entity => entity.Id == id)?.BaseCurrency : null;
+
+    private bool IsGroupReport => SelectedReport.Key == "group-summary";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            return;
+        }
+
+        var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
+
+        if (!entities.Ok || entities.Value is null)
+        {
+            _pageProblem = entities.Problem;
+            _loading = false;
+            return;
+        }
+
+        _entities = entities.Value;
+        var resolved = Scope.Resolve(_entities);
+        _entitySelection = resolved?.ToString() ?? "";
+
+        if (resolved is { } entityId)
+        {
+            Scope.Remember(entityId);
+        }
+
+        if (!string.IsNullOrEmpty(_entitySelection))
+        {
+            await RunReportAsync();
+        }
+
+        _loading = false;
+    }
+
+    private async Task OnReportChangedAsync()
+    {
+        _fieldErrors.Clear();
+        _resultProblem = null;
+
+        if (IsGroupReport && _renderedReportKey != "group-summary" && !AllEntitiesSelected)
+        {
+            _entitySelection = "all";
+        }
+        else if (!IsGroupReport && AllEntitiesSelected)
+        {
+            var first = (Scope.LegalEntityId is { } remembered ? _entities.FirstOrDefault(entity => entity.Id == remembered) : null)
+                ?? _entities.FirstOrDefault(entity => entity.Status == "active")
+                ?? _entities.FirstOrDefault();
+            _entitySelection = first?.Id.ToString() ?? "";
+            if (first is not null)
+            {
+                Scope.Remember(first.Id);
+            }
+        }
+
+        _renderedReportKey = _reportKey;
+
+        if (SelectedReport.Filter == ReportFilter.Lot)
+        {
+            ResetResult();
+            await LoadLotsAsync();
+            return;
+        }
+
+        if (string.IsNullOrEmpty(_entitySelection))
+        {
+            ResetResult();
+            return;
+        }
+
+        await RunReportAsync();
+    }
+
+    private async Task OnEntityChangedAsync()
+    {
+        _fieldErrors.Clear();
+        _resultProblem = null;
+
+        if (SelectedEntityId is { } entityId)
+        {
+            Scope.Remember(entityId);
+        }
+
+        if (SelectedReport.Filter == ReportFilter.Lot)
+        {
+            _lotId = "";
+            ResetResult();
+            await LoadLotsAsync();
+            return;
+        }
+
+        await RunReportAsync();
+    }
+
+    private async Task OnStatementChangedAsync()
+    {
+        _fieldErrors.Clear();
+        _resultProblem = null;
+        await RunReportAsync();
+    }
+
+    private async Task OnFromChangedAsync(ChangeEventArgs args)
+    {
+        _from = args.Value?.ToString() ?? string.Empty;
+        await RunFilterChangedAsync();
+    }
+
+    private async Task OnToChangedAsync(ChangeEventArgs args)
+    {
+        _to = args.Value?.ToString() ?? string.Empty;
+        await RunFilterChangedAsync();
+    }
+
+    private async Task OnAsOfChangedAsync(ChangeEventArgs args)
+    {
+        _asOf = args.Value?.ToString() ?? string.Empty;
+        await RunFilterChangedAsync();
+    }
+
+    private async Task OnLotChangedAsync()
+    {
+        await RunFilterChangedAsync();
+    }
+
+    private async Task RunFilterChangedAsync()
+    {
+        _fieldErrors.Clear();
+        _resultProblem = null;
+        await RunReportAsync();
+    }
+
+    private async Task LoadLotsAsync()
+    {
+        _lotOptions = [];
+
+        if (SelectedEntityId is not { } entityId)
+        {
+            return;
+        }
+
+        _lotsLoading = true;
+        var balances = await Api.GetAllAsync<StockBalanceRow>($"stock-balances?legalEntityId={entityId}");
+        var lots = await Api.GetAllAsync<LotView>("lots");
+        var items = await Api.GetAllAsync<Item>($"items?legalEntityId={entityId}");
+        _lotsLoading = false;
+
+        if (!balances.Ok || balances.Value is null || !lots.Ok || lots.Value is null || !items.Ok || items.Value is null)
+        {
+            return;
+        }
+
+        var lotById = lots.Value.ToDictionary(lot => lot.Id);
+        var itemById = items.Value.ToDictionary(item => item.Id);
+        var itemByLot = balances.Value
+            .Where(balance => balance.LotId is not null)
+            .GroupBy(balance => balance.LotId!.Value)
+            .ToDictionary(group => group.Key, group => group.First().ItemId);
+
+        _lotOptions = itemByLot
+            .Select(pair =>
+            {
+                var lot = lotById.GetValueOrDefault(pair.Key);
+                var item = itemById.GetValueOrDefault(lot?.ItemId ?? pair.Value);
+                var code = lot?.Code ?? pair.Key.ToString()[..8];
+                var itemLabel = item is null ? "" : $" · {item.Code} {item.Name}";
+                return new LotOption(pair.Key, $"{code}{itemLabel}");
+            })
+            .OrderBy(option => option.Label, StringComparer.Ordinal)
+            .ToList();
+
+        if (_lotId.Length > 0 && !_lotOptions.Any(option => option.Id.ToString() == _lotId))
+        {
+            _lotId = "";
+        }
+    }
+
+    private async Task RunReportAsync()
+    {
+        _fieldErrors.Clear();
+        _resultProblem = null;
+
+        var report = SelectedReport;
+        var query = new List<string>();
+        var effectiveFrom = _from.Trim();
+        var effectiveTo = _to.Trim();
+        var effectiveAsOf = _asOf.Trim();
+
+        if (report.Key == "group-summary" && AllEntitiesSelected)
+        {
+            var activeIds = _entities
+                .Where(entity => entity.Status == "active")
+                .Select(entity => entity.Id)
+                .ToList();
+
+            if (activeIds.Count == 0)
+            {
+                AddFieldError("legalEntityId", "Choose a legal entity.");
+                ResetResult();
+                return;
+            }
+
+            query.Add($"legalEntityIds={string.Join(",", activeIds)}");
+        }
+        else
+        {
+            if (SelectedEntityId is not { } entityId)
+            {
+                AddFieldError("legalEntityId", "Choose a legal entity.");
+                ResetResult();
+                return;
+            }
+
+            query.Add(report.SingleEntity
+                ? $"legalEntityId={entityId}"
+                : $"legalEntityIds={entityId}");
+        }
+
+        switch (report.Filter)
+        {
+            case ReportFilter.Period:
+                if (!TryDate(effectiveFrom, out var fromDate) || !TryDate(effectiveTo, out var toDate))
+                {
+                    AddFieldError("from", "Enter a start date.");
+                    AddFieldError("to", "Enter an end date.");
+                    ResetResult();
+                    return;
+                }
+
+                if (fromDate > toDate)
+                {
+                    AddFieldError("from", "The start date must be on or before the end date.");
+                    ResetResult();
+                    return;
+                }
+
+                effectiveFrom = fromDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                effectiveTo = toDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                query.Add($"from={effectiveFrom}");
+                query.Add($"to={effectiveTo}");
+                break;
+            case ReportFilter.AsOf:
+                if (!TryDate(effectiveAsOf, out var asOfDate))
+                {
+                    AddFieldError("asOf", "Enter an as-of date.");
+                    ResetResult();
+                    return;
+                }
+
+                effectiveAsOf = asOfDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                query.Add($"asOf={effectiveAsOf}");
+                break;
+            case ReportFilter.Lot:
+                if (!Guid.TryParse(_lotId, out var lotId) || lotId == Guid.Empty)
+                {
+                    AddFieldError("lotId", _lotsLoading ? "Lots are still loading." : _lotOptions.Count == 0 ? "No lot-tracked stock exists for this legal entity." : "Choose a lot.");
+                    ResetResult();
+                    return;
+                }
+
+                query.Add($"lotId={lotId}");
+                break;
+        }
+
+        var path = report.Statement
+            ? $"reports/financial-statements/{_statement}?{string.Join("&", query)}"
+            : $"reports/{report.Key}?{string.Join("&", query)}";
+
+        _busy = true;
+
+        if (report.Key == "lot-genealogy")
+        {
+            var result = await Api.GetAsync<LotGenealogyResult>(path);
+            _busy = false;
+
+            if (!result.Ok || result.Value is null)
+            {
+                ResetResult();
+                _resultProblem = result.Problem;
+                return;
+            }
+
+            _genealogy = result.Value;
+            _envelope = result.Value.Envelope;
+            _rows = [];
+            _columns = [];
+            _resultHeading = "Lot genealogy";
+            _resultStatement = "";
+            _runScope = $"Lot {result.Value.Lot.Code}";
+            _runAt = DateTimeOffset.UtcNow;
+            _sortColumn = "";
+            _page = 1;
+            _expandedVarianceOrder = null;
+            BuildGenealogyVisuals(result.Value);
+            return;
+        }
+
+        var response = await Api.GetAsync<ReportResult>(path);
+        _busy = false;
+
+        if (!response.Ok || response.Value is null)
+        {
+            ResetResult();
+            _resultProblem = response.Problem;
+            return;
+        }
+
+        _genealogy = null;
+        _envelope = response.Value.Envelope;
+        _totalsByStatus = response.Value.TotalsByStatus;
+        _totalValue = response.Value.TotalValue;
+        _buckets = response.Value.Buckets;
+        _reconciliation = response.Value.Reconciliation;
+        _sections = response.Value.Sections;
+        _totalDebit = response.Value.TotalDebit;
+        _totalCredit = response.Value.TotalCredit;
+        _netAmount = response.Value.NetAmount;
+        _resultStatement = report.Statement ? _statement : "";
+        _resultHeading = report.Statement
+            ? $"{report.Title} · {StatementLabel(_statement)}"
+            : report.Title;
+        _runScope = report.Filter switch
+        {
+            ReportFilter.Period => $"Period {effectiveFrom} → {effectiveTo}",
+            ReportFilter.AsOf => $"As of {effectiveAsOf}",
+            _ => $"As of {response.Value.Envelope.AsOf:yyyy-MM-dd}",
+        };
+        _runAt = DateTimeOffset.UtcNow;
+
+        var element = report.Statement ? response.Value.Lines : response.Value.Rows;
+
+        _rows = element is { } rows && rows.ValueKind == JsonValueKind.Array
+            ? rows.EnumerateArray().ToList()
+            : [];
+        _columns = ColumnsFor(report.Key);
+        _sortColumn = "";
+        _sortDescending = false;
+        _page = 1;
+        _expandedVarianceOrder = null;
+
+        BuildVisuals();
+    }
+
+    private void ResetResult()
+    {
+        _envelope = null;
+        _rows = [];
+        _columns = [];
+        _genealogy = null;
+        _totalsByStatus = null;
+        _totalValue = null;
+        _buckets = null;
+        _reconciliation = null;
+        _sections = null;
+        _totalDebit = null;
+        _totalCredit = null;
+        _netAmount = null;
+        _resultHeading = "";
+        _resultStatement = "";
+        _runScope = "";
+        _runAt = null;
+        _sortColumn = "";
+        _sortDescending = false;
+        _page = 1;
+        _expandedVarianceOrder = null;
+        ResetVisuals();
+    }
+
+    private int ChartCount =>
+        (_columnChart is null ? 0 : 1)
+        + (_pairedChart is null ? 0 : 1)
+        + (_segmentChart is null ? 0 : 1)
+        + (_rankedItems.Count > 0 ? 1 : 0);
+
+    private void ResetVisuals()
+    {
+        _metrics = [];
+        _columnChart = null;
+        _pairedChart = null;
+        _segmentChart = null;
+        _rankedItems = [];
+        _rankedCaption = null;
+        _rankedFormat = null;
+        _rankedToneBySign = false;
+    }
+
+    private static List<ReportColumn> ColumnsFor(string key) => key switch
+    {
+        "inventory-balances" =>
+        [
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Warehouse", "warehouseCode"),
+            new("Location", "storageLocationCode"),
+            new("Lot", "lotCode"),
+            new("Status", "stockStatus"),
+            new("On hand", "onHand"),
+            new("Unit cost", "unitCost"),
+            new("Value", "value"),
+        ],
+        "inventory-movements" =>
+        [
+            new("Posted", "postedAt"),
+            new("Movement", "movementType"),
+            new("Item", "itemCode"),
+            new("Warehouse", "warehouseCode"),
+            new("Location", "storageLocationCode"),
+            new("Lot", "lotCode"),
+            new("Quantity", "quantity"),
+            new("Running balance", "runningBalance"),
+            new("Document", "documentNumber"),
+        ],
+        "stock-aging" =>
+        [
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Warehouse", "warehouseCode"),
+            new("Status", "stockStatus"),
+            new("Quantity", "quantity"),
+            new("Value", "value"),
+            new("Last receipt", "lastReceiptDate"),
+            new("Days", "daysSinceReceipt"),
+            new("Bucket", "bucket"),
+        ],
+        "procurement-spend" =>
+        [
+            new("Supplier", "supplierCode"),
+            new("Name", "supplierName"),
+            new("Ordered", "orderedValue"),
+            new("Received", "receivedValue"),
+        ],
+        "supplier-performance" =>
+        [
+            new("Supplier", "supplierCode"),
+            new("Name", "supplierName"),
+            new("Receipts", "receiptCount"),
+            new("On time", "onTimeCount"),
+            new("On-time %", "onTimePercentage"),
+            new("Avg days late", "averageDaysLate"),
+            new("Reason", "reason"),
+        ],
+        "sales-fulfillment" =>
+        [
+            new("Order", "salesOrderNumber"),
+            new("Line", "lineNumber"),
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Status", "status"),
+            new("Ordered", "ordered"),
+            new("Reserved", "reserved"),
+            new("Delivered", "delivered"),
+            new("Invoiced", "invoiced"),
+            new("Lead time", "leadTimeDays"),
+        ],
+        "outstanding-invoices" =>
+        [
+            new("Invoice", "documentNumber"),
+            new("Customer", "customerCode"),
+            new("Name", "customerName"),
+            new("Invoice date", "invoiceDate"),
+            new("Due date", "dueDate"),
+            new("Days overdue", "daysOverdue"),
+            new("Gross", "grossAmount"),
+            new("Open", "openAmount"),
+        ],
+        "production-output" =>
+        [
+            new("Order", "orderNumber"),
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Status", "status"),
+            new("Planned", "plannedQuantity"),
+            new("Output", "outputQuantity"),
+            new("Scrap", "scrapQuantity"),
+            new("Yield %", "yieldPercentage"),
+            new("Planned finish", "plannedFinish"),
+        ],
+        "production-variance" =>
+        [
+            new("Order", "orderNumber"),
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Status", "status"),
+            new("Planned material", "plannedMaterialQuantity"),
+            new("Consumed", "consumedMaterialQuantity"),
+            new("Material variance", "materialVariance"),
+            new("Planned output", "plannedOutputQuantity"),
+            new("Reported output", "reportedOutputQuantity"),
+            new("Output variance", "outputVariance"),
+            new("Scrap", "scrapQuantity"),
+        ],
+        "group-summary" =>
+        [
+            new("Legal entity", "legalEntityCode"),
+            new("Name", "legalEntityName"),
+            new("Active items", "activeItemCount"),
+            new("Open PO", "openPurchaseOrderCount"),
+            new("Open SO", "openSalesOrderCount"),
+            new("Production in progress", "productionOrdersInProgress"),
+            new("Inventory value", "inventoryValue"),
+        ],
+        "financial-statements" =>
+        [
+            new("Account", "accountCode"),
+            new("Name", "accountName"),
+            new("Type", "accountType"),
+            new("Normal balance", "normalBalance"),
+            new("Debit", "debit"),
+            new("Credit", "credit"),
+            new("Amount", "amount"),
+            new("Excluded", "excluded"),
+            new("Exclusion reason", "exclusionReason"),
+        ],
+        _ =>
+        [
+            new("Value", ""),
+        ],
+    };
+
+    private void BuildGenealogyVisuals(LotGenealogyResult genealogy)
+    {
+        ResetVisuals();
+        _metrics =
+        [
+            new("Parent lots", genealogy.Parents.Count.ToString(CultureInfo.InvariantCulture), genealogy.Parents.Count == 1 ? "1 lot" : $"{genealogy.Parents.Count} lots"),
+            new("Child lots", genealogy.Children.Count.ToString(CultureInfo.InvariantCulture), genealogy.Children.Count == 1 ? "1 lot" : $"{genealogy.Children.Count} lots"),
+            new("Max depth", genealogy.MaxDepthReached.ToString(CultureInfo.InvariantCulture), "Trace depth reached"),
+            new("Trace", genealogy.Truncated ? "Truncated" : "Complete", genealogy.Truncated ? "Depth limit reached" : "Every branch resolved", genealogy.Truncated ? "warn" : "success"),
+        ];
+    }
+
+    private void BuildVisuals()
+    {
+        ResetVisuals();
+
+        switch (SelectedReport.Key)
+        {
+            case "inventory-balances":
+                BuildInventoryBalancesVisuals();
+                break;
+            case "inventory-movements":
+                BuildInventoryMovementsVisuals();
+                break;
+            case "stock-aging":
+                BuildStockAgingVisuals();
+                break;
+            case "procurement-spend":
+                BuildProcurementSpendVisuals();
+                break;
+            case "supplier-performance":
+                BuildSupplierPerformanceVisuals();
+                break;
+            case "sales-fulfillment":
+                BuildSalesFulfillmentVisuals();
+                break;
+            case "outstanding-invoices":
+                BuildOutstandingInvoicesVisuals();
+                break;
+            case "production-output":
+                BuildProductionOutputVisuals();
+                break;
+            case "production-variance":
+                BuildProductionVarianceVisuals();
+                break;
+            case "group-summary":
+                BuildGroupSummaryVisuals();
+                break;
+            case "financial-statements":
+                BuildFinancialStatementVisuals();
+                break;
+        }
+    }
+
+    private void BuildInventoryBalancesVisuals()
+    {
+        var totalCurrency = _envelope?.Currency;
+        var totalValue = 0m;
+
+        if (_totalValue is { } element && TryMoney(element, out var totalAmount, out var totalMoneyCurrency))
+        {
+            totalValue = totalAmount;
+            if (!string.IsNullOrWhiteSpace(totalMoneyCurrency))
+            {
+                totalCurrency = totalMoneyCurrency;
+            }
+        }
+        else
+        {
+            totalValue = _rows.Sum(row => TryGet(row, "value", out var value) && TryMoney(value, out var amount, out _) ? amount : 0m);
+        }
+
+        var statusGroups = ArrayOf(_totalsByStatus)
+            .Select(status =>
+            {
+                var name = TextValue(status, "status");
+                var count = TryGet(status, "rowCount", out var countElement) && TryNumber(countElement, out var countValue) ? (int)countValue : 0;
+                var value = TryGet(status, "value", out var valueElement) && TryMoney(valueElement, out var amount, out _) ? amount : 0m;
+                return (Name: name, Count: count, Value: value);
+            })
+            .ToList();
+
+        if (statusGroups.Count == 0)
+        {
+            statusGroups = _rows
+                .Select(row => new
+                {
+                    Name = TextValue(row, "stockStatus"),
+                    Value = TryGet(row, "value", out var value) && TryMoney(value, out var amount, out _) ? amount : 0m,
+                })
+                .GroupBy(row => row.Name)
+                .Select(group => (Name: group.Key, Count: group.Count(), Value: group.Sum(row => row.Value)))
+                .ToList();
+        }
+
+        var available = statusGroups.FirstOrDefault(group => group.Name == "available");
+        var nonAvailable = statusGroups.Where(group => group.Name != "available").ToList();
+        var nonAvailableValue = nonAvailable.Sum(group => group.Value);
+        var nonAvailableNames = string.Join(", ", nonAvailable.Select(group => Display.Label(group.Name)));
+        var itemCount = _rows.Select(row => TextValue(row, "itemCode")).Where(code => code.Length > 0).Distinct().Count();
+
+        _metrics =
+        [
+            new("Inventory value", FormatMoney(totalValue, totalCurrency), $"{_rows.Count} stock keys"),
+            new("Available", FormatMoney(available.Value, totalCurrency), $"{available.Count} rows"),
+            new("Non-available", FormatMoney(nonAvailableValue, totalCurrency), nonAvailableNames.Length > 0 ? nonAvailableNames : "None", nonAvailableValue > 0 ? "warn" : null),
+            new("Tracked items", itemCount.ToString(CultureInfo.InvariantCulture), "Items with balance"),
+        ];
+
+        var availableRows = _rows
+            .Where(row => TextValue(row, "stockStatus") == "available")
+            .Select(row => new
+            {
+                Code = TextValue(row, "itemCode"),
+                Name = TextValue(row, "itemName"),
+                Value = TryGet(row, "value", out var value) && TryMoney(value, out var amount, out _) ? amount : 0m,
+            })
+            .Where(row => row.Code.Length > 0)
+            .GroupBy(row => row.Code)
+            .Select(group => new
+            {
+                group.First().Code,
+                Name = group.First().Name,
+                Value = group.Sum(row => row.Value),
+            })
+            .Where(group => group.Value != 0)
+            .OrderByDescending(group => group.Value)
+            .ToList();
+
+        var top = availableRows.Take(8).ToList();
+
+        if (top.Count > 0)
+        {
+            _rankedItems = top.Select(group => new RankedBars.Item($"{group.Code} · {group.Name}", group.Value)).ToList();
+            _rankedCaption = availableRows.Count > 8
+                ? $"Available stock value · top 8 of {availableRows.Count} items"
+                : $"Available stock value · {availableRows.Count} {(availableRows.Count == 1 ? "item" : "items")}";
+            _rankedFormat = value => FormatMoney(value, totalCurrency);
+        }
+    }
+
+    private void BuildInventoryMovementsVisuals()
+    {
+        var valueTotal = _rows.Sum(row => TryGet(row, "value", out var value) && TryMoney(value, out var amount, out _) ? Math.Abs(amount) : 0m);
+        var documents = _rows.Select(row => TextValue(row, "documentNumber")).Where(number => number.Length > 0).Distinct().Count();
+        var items = _rows.Select(row => TextValue(row, "itemCode")).Where(code => code.Length > 0).Distinct().Count();
+
+        _metrics =
+        [
+            new("Movements", _rows.Count.ToString(CultureInfo.InvariantCulture), "Posted stock movements"),
+            new("Value moved", FormatMoney(valueTotal, _envelope?.Currency), "Absolute posting value"),
+            new("Documents", documents.ToString(CultureInfo.InvariantCulture), "Source documents"),
+            new("Items", items.ToString(CultureInfo.InvariantCulture), "Items moved"),
+        ];
+
+        var zone = ResolveZone(CurrentTimezone);
+        var dates = new List<DateTime>();
+        foreach (var row in _rows)
+        {
+            if (TryGet(row, "postedAt", out var posted)
+                && posted.ValueKind == JsonValueKind.String
+                && DateTimeOffset.TryParse(posted.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp))
+            {
+                dates.Add(TimeZoneInfo.ConvertTime(timestamp, zone).DateTime);
+            }
+        }
+
+        if (dates.Count == 0)
+        {
+            return;
+        }
+
+        var first = DateOnly.FromDateTime(dates.Min());
+        var last = DateOnly.FromDateTime(dates.Max());
+        var span = last.DayNumber - first.DayNumber;
+
+        List<ReportColumnPoint> points;
+        string bucketLabel;
+
+        if (span <= 31)
+        {
+            bucketLabel = "day";
+            points = dates
+                .GroupBy(date => DateOnly.FromDateTime(date))
+                .OrderBy(group => group.Key)
+                .Select(group => new ReportColumnPoint(
+                    group.Key.ToString("MM-dd", CultureInfo.InvariantCulture),
+                    group.Count(),
+                    group.Count().ToString(CultureInfo.InvariantCulture)))
+                .ToList();
+        }
+        else if (span <= 180)
+        {
+            bucketLabel = "week";
+            points = dates
+                .GroupBy(date =>
+                {
+                    var day = DateOnly.FromDateTime(date);
+                    var offset = ((int)day.DayOfWeek + 6) % 7;
+                    return day.AddDays(-offset);
+                })
+                .OrderBy(group => group.Key)
+                .Select(group => new ReportColumnPoint(
+                    group.Key.ToString("MM-dd", CultureInfo.InvariantCulture),
+                    group.Count(),
+                    group.Count().ToString(CultureInfo.InvariantCulture)))
+                .ToList();
+        }
+        else
+        {
+            bucketLabel = "month";
+            points = dates
+                .GroupBy(date => new DateOnly(date.Year, date.Month, 1))
+                .OrderBy(group => group.Key)
+                .Select(group => new ReportColumnPoint(
+                    group.Key.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+                    group.Count(),
+                    group.Count().ToString(CultureInfo.InvariantCulture)))
+                .ToList();
+        }
+
+        _columnChart = new ReportColumnChartData(
+            "Movements over time",
+            $"Posted movements by {bucketLabel} · {_rows.Count} total",
+            points);
+    }
+
+    private void BuildStockAgingVisuals()
+    {
+        var currency = _envelope?.Currency;
+        var valuation = 0m;
+        var control = 0m;
+        var difference = 0m;
+        var reconciled = false;
+        var hasReconciliation = false;
+        string? reconciliationDetail = null;
+
+        if (_reconciliation is { } reconciliationElement && reconciliationElement.ValueKind == JsonValueKind.Object)
+        {
+            hasReconciliation = true;
+            if (TryGet(reconciliationElement, "valuationTotal", out var valuationElement) && TryMoney(valuationElement, out var valuationAmount, out var valuationCurrency))
+            {
+                valuation = valuationAmount;
+                currency = string.IsNullOrWhiteSpace(valuationCurrency) ? currency : valuationCurrency;
+            }
+
+            if (TryGet(reconciliationElement, "controlBalance", out var controlElement) && TryMoney(controlElement, out var controlAmount, out _))
+            {
+                control = controlAmount;
+            }
+
+            if (TryGet(reconciliationElement, "difference", out var differenceElement) && TryMoney(differenceElement, out var differenceAmount, out _))
+            {
+                difference = differenceAmount;
+            }
+
+            reconciled = TryGet(reconciliationElement, "reconciled", out var reconciledElement)
+                && reconciledElement.ValueKind == JsonValueKind.True;
+            reconciliationDetail = reconciled ? "Valuation matches control" : "Valuation does not match control";
+        }
+
+        var buckets = ArrayOf(_buckets)
+            .Select(bucket => new
+            {
+                Key = TextValue(bucket, "bucket"),
+                Value = TryGet(bucket, "value", out var value) && TryMoney(value, out var amount, out _) ? amount : 0m,
+                Keys = TryGet(bucket, "stockKeyCount", out var keyCount) && TryNumber(keyCount, out var keyValue) ? (int)keyValue : 0,
+            })
+            .ToList();
+
+        if (buckets.Count == 0)
+        {
+            buckets = _rows
+                .Select(row => new
+                {
+                    Key = TextValue(row, "bucket"),
+                    Value = TryGet(row, "value", out var value) && TryMoney(value, out var amount, out _) ? amount : 0m,
+                    Keys = 1,
+                })
+                .GroupBy(row => row.Key)
+                .Select(group => new { Key = group.Key, Value = group.Sum(row => row.Value), Keys = group.Sum(row => row.Keys) })
+                .ToList();
+        }
+
+        if (hasReconciliation)
+        {
+            _metrics =
+            [
+                new("Valuation total", FormatMoney(valuation, currency), "Stock ledger valuation"),
+                new("Control balance", FormatMoney(control, currency), "Accounting control account"),
+                new("Difference", reconciled ? "Reconciled" : FormatMoney(difference, currency), reconciliationDetail ?? (reconciled ? "Valuation matches control" : "Valuation does not match control"), reconciled ? "success" : "danger"),
+                new("Stock keys", buckets.Sum(bucket => bucket.Keys).ToString(CultureInfo.InvariantCulture), "Across aging buckets"),
+            ];
+        }
+        else
+        {
+            _metrics =
+            [
+                new("Stock keys", _rows.Count.ToString(CultureInfo.InvariantCulture), "Aged stock keys"),
+                new("Valuation total", FormatMoney(buckets.Sum(bucket => bucket.Value), currency), "Across aging buckets"),
+            ];
+        }
+
+        if (buckets.Count > 0)
+        {
+            _rankedItems = buckets
+                .Select(bucket => new RankedBars.Item(BucketLabel(bucket.Key), bucket.Value))
+                .ToList();
+            _rankedCaption = $"Value by aging bucket · {buckets.Count} buckets";
+            _rankedFormat = value => FormatMoney(value, currency);
+        }
+    }
+
+    private void BuildProcurementSpendVisuals()
+    {
+        var rows = _rows
+            .Select(row =>
+            {
+                var code = TextValue(row, "supplierCode");
+                var name = TextValue(row, "supplierName");
+                var ordered = TryGet(row, "orderedValue", out var orderedElement) && TryMoney(orderedElement, out var orderedAmount, out var orderedCurrency)
+                    ? (Amount: orderedAmount, Currency: orderedCurrency)
+                    : (Amount: 0m, Currency: TextValue(row, "currency"));
+                var received = TryGet(row, "receivedValue", out var receivedElement) && TryMoney(receivedElement, out var receivedAmount, out var receivedCurrency)
+                    ? (Amount: receivedAmount, Currency: receivedCurrency)
+                    : (Amount: 0m, Currency: TextValue(row, "currency"));
+                return new
+                {
+                    Code = code,
+                    Name = name,
+                    Ordered = ordered.Amount,
+                    Received = received.Amount,
+                    Currency = !string.IsNullOrWhiteSpace(ordered.Currency) ? ordered.Currency : received.Currency,
+                };
+            })
+            .Where(row => row.Code.Length > 0 || row.Name.Length > 0)
+            .ToList();
+
+        var currencies = rows.Select(row => row.Currency).Where(currency => !string.IsNullOrWhiteSpace(currency)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var currency = currencies.Count == 1 ? currencies[0] : currencies.Count == 0 ? _envelope?.Currency : null;
+
+        if (currency is null)
+        {
+            _metrics =
+            [
+                new("Suppliers", rows.Count.ToString(CultureInfo.InvariantCulture), "Suppliers with spend"),
+                new("Ordered", "Multiple currencies", "Select one legal entity"),
+                new("Received", "Multiple currencies", "Select one legal entity"),
+            ];
+            return;
+        }
+
+        var orderedTotal = rows.Sum(row => row.Ordered);
+        var receivedTotal = rows.Sum(row => row.Received);
+        var openCommitment = orderedTotal - receivedTotal;
+
+        _metrics =
+        [
+            new("Ordered", FormatMoney(orderedTotal, currency), $"{rows.Count} {(rows.Count == 1 ? "supplier" : "suppliers")}"),
+            new("Received", FormatMoney(receivedTotal, currency), orderedTotal == 0 ? "No orders" : $"{FormatPercent(receivedTotal / orderedTotal * 100)} of ordered"),
+            new("Open commitment", FormatMoney(openCommitment, currency), openCommitment > 0 ? "Ordered minus received" : "Fully received"),
+        ];
+
+        var top = rows
+            .OrderByDescending(row => row.Ordered)
+            .ThenByDescending(row => row.Received)
+            .Take(8)
+            .ToList();
+
+        if (top.Count > 0)
+        {
+            _pairedChart = new ReportPairedChartData(
+                "Ordered vs received value",
+                rows.Count > 8 ? $"Top 8 of {rows.Count} suppliers" : $"{rows.Count} {(rows.Count == 1 ? "supplier" : "suppliers")}",
+                "Ordered",
+                "Received",
+                top.Select(row =>
+                {
+                    var label = row.Name.Length > 0 ? $"{row.Code} · {row.Name}" : row.Code;
+                    return new ReportPairedPoint(label, FormatMoney(row.Ordered, currency), row.Ordered, FormatMoney(row.Received, currency), row.Received);
+                }).ToList());
+        }
+    }
+
+    private void BuildSupplierPerformanceVisuals()
+    {
+        var rows = _rows
+            .Select(row => new
+            {
+                Code = TextValue(row, "supplierCode"),
+                Name = TextValue(row, "supplierName"),
+                Receipts = IntValue(row, "receiptCount"),
+                OnTime = IntValue(row, "onTimeCount"),
+                OnTimePercentage = TryGet(row, "onTimePercentage", out var percent) && TryNumber(percent, out var percentValue) ? percentValue : (decimal?)null,
+                AverageDaysLate = TryGet(row, "averageDaysLate", out var late) && TryNumber(late, out var lateValue) ? lateValue : (decimal?)null,
+            })
+            .Where(row => row.Code.Length > 0 || row.Name.Length > 0)
+            .ToList();
+
+        var receiptTotal = rows.Sum(row => row.Receipts);
+        var onTimeTotal = rows.Sum(row => row.OnTime);
+        var onTimePercent = receiptTotal > 0 ? 100m * onTimeTotal / receiptTotal : (decimal?)null;
+        var lateRows = rows.Where(row => row.AverageDaysLate is not null).ToList();
+        var lateWeight = lateRows.Sum(row => row.Receipts);
+        var averageLate = lateWeight > 0
+            ? lateRows.Sum(row => row.AverageDaysLate!.Value * row.Receipts) / lateWeight
+            : (decimal?)null;
+
+        _metrics =
+        [
+            new("Suppliers", rows.Count.ToString(CultureInfo.InvariantCulture), "Suppliers in scope"),
+            new("Receipts", receiptTotal.ToString(CultureInfo.InvariantCulture), "Posted goods receipts"),
+            new("On-time", onTimePercent is null ? "—" : FormatPercent(onTimePercent.Value), onTimePercent is null ? "No receipts in period" : $"{onTimeTotal} of {receiptTotal} receipts"),
+            new("Avg days late", averageLate is null ? "—" : averageLate.Value.ToString("0.#", CultureInfo.InvariantCulture), "Weighted by receipts"),
+        ];
+
+        var top = rows
+            .Where(row => row.Receipts > 0)
+            .OrderByDescending(row => row.Receipts)
+            .Take(8)
+            .ToList();
+
+        if (top.Count > 0)
+        {
+            _pairedChart = new ReportPairedChartData(
+                "Receipt timeliness by supplier",
+                top.Count < rows.Count(row => row.Receipts > 0)
+                    ? $"Top 8 of {rows.Count(row => row.Receipts > 0)} suppliers"
+                    : $"{top.Count} {(top.Count == 1 ? "supplier" : "suppliers")}",
+                "On time",
+                "Late",
+                top.Select(row =>
+                {
+                    var label = row.Name.Length > 0 ? $"{row.Code} · {row.Name}" : row.Code;
+                    var late = Math.Max(0, row.Receipts - row.OnTime);
+                    return new ReportPairedPoint(
+                        label,
+                        $"{row.OnTime}",
+                        row.OnTime,
+                        $"{late}",
+                        late);
+                }).ToList(),
+                "success",
+                "warn");
+        }
+    }
+
+    private void BuildSalesFulfillmentVisuals()
+    {
+        var ordered = AggregateQuantity("ordered");
+        var delivered = AggregateQuantity("delivered");
+        var invoiced = AggregateQuantity("invoiced");
+        var leadTimes = _rows
+            .Select(row => TryGet(row, "leadTimeDays", out var lead) && TryNumber(lead, out var leadValue) ? leadValue : (decimal?)null)
+            .Where(value => value is not null)
+            .Select(value => value!.Value)
+            .ToList();
+
+        _metrics =
+        [
+            new("Ordered", QuantityAggregateText(ordered), $"{_rows.Count} order {( _rows.Count == 1 ? "line" : "lines")}"),
+            new("Delivered", QuantityAggregateText(delivered), ordered.Value > 0 && delivered.Value is not null ? $"{FormatPercent((delivered.Value!.Value / ordered.Value.Value) * 100)} of ordered" : "Quantity delivered"),
+            new("Invoiced", QuantityAggregateText(invoiced), "Quantity invoiced"),
+            new("Avg lead time", leadTimes.Count == 0 ? "—" : $"{leadTimes.Average().ToString("0.#", CultureInfo.InvariantCulture)} days", $"{leadTimes.Count} {(leadTimes.Count == 1 ? "line" : "lines")} measured"),
+        ];
+
+        var segments = _rows
+            .Select(row => TextValue(row, "status"))
+            .Where(status => status.Length > 0)
+            .GroupBy(status => status)
+            .OrderByDescending(group => group.Count())
+            .Select(group => new ReportSegment(
+                Display.Label(group.Key),
+                group.Count(),
+                $"{group.Count()} {(group.Count() == 1 ? "line" : "lines")}",
+                StatusTone(group.Key)))
+            .ToList();
+
+        if (segments.Count > 0)
+        {
+            _segmentChart = new ReportSegmentChartData("Order lines by status", $"{_rows.Count} order lines", segments);
+        }
+    }
+
+    private void BuildOutstandingInvoicesVisuals()
+    {
+        var currency = _envelope?.Currency;
+        var rows = _rows
+            .Select(row => new
+            {
+                CustomerCode = TextValue(row, "customerCode"),
+                CustomerName = TextValue(row, "customerName"),
+                Open = TryGet(row, "openAmount", out var open) && TryMoney(open, out var openAmount, out _) ? openAmount : 0m,
+                DaysOverdue = IntValue(row, "daysOverdue"),
+            })
+            .ToList();
+
+        if (rows.Count > 0 && currency is null)
+        {
+            var firstCurrency = _rows.Select(row => TryGet(row, "openAmount", out var open) && TryMoney(open, out _, out var openCurrency) ? openCurrency : "").FirstOrDefault(value => value.Length > 0);
+            currency = firstCurrency;
+        }
+
+        var openTotal = rows.Sum(row => row.Open);
+        var overdueRows = rows.Where(row => row.DaysOverdue > 0).ToList();
+        var overdueAmount = overdueRows.Sum(row => row.Open);
+        var maxOverdue = rows.Count == 0 ? 0 : rows.Max(row => row.DaysOverdue);
+
+        _metrics =
+        [
+            new("Open amount", FormatMoney(openTotal, currency), $"{rows.Count} {(rows.Count == 1 ? "invoice" : "invoices")}"),
+            new("Overdue", FormatMoney(overdueAmount, currency), $"{overdueRows.Count} {(overdueRows.Count == 1 ? "invoice" : "invoices")} past due", overdueRows.Count > 0 ? "danger" : null),
+            new("Oldest overdue", maxOverdue > 0 ? $"{maxOverdue} days" : "None", maxOverdue > 0 ? "Past due date" : "Nothing past due", maxOverdue > 0 ? "warn" : null),
+        ];
+
+        var top = rows
+            .Where(row => row.Open != 0)
+            .GroupBy(row => row.CustomerCode)
+            .Select(group => new
+            {
+                Code = group.Key,
+                Name = group.First().CustomerName,
+                Open = group.Sum(row => row.Open),
+            })
+            .OrderByDescending(group => group.Open)
+            .ToList();
+
+        var shown = top.Take(8).ToList();
+
+        if (shown.Count > 0)
+        {
+            _rankedItems = shown.Select(group => new RankedBars.Item($"{group.Code} · {group.Name}", group.Open)).ToList();
+            _rankedCaption = top.Count > 8
+                ? $"Open amount · top 8 of {top.Count} customers"
+                : $"Open amount · {top.Count} {(top.Count == 1 ? "customer" : "customers")}";
+            _rankedFormat = value => FormatMoney(value, currency);
+        }
+    }
+
+    private void BuildProductionOutputVisuals()
+    {
+        var planned = AggregateQuantity("plannedQuantity");
+        var output = AggregateQuantity("outputQuantity");
+        var scrap = AggregateQuantity("scrapQuantity");
+        var yields = _rows
+            .Select(row => TryGet(row, "yieldPercentage", out var yield) && TryNumber(yield, out var yieldValue) ? yieldValue : (decimal?)null)
+            .Where(value => value is not null)
+            .Select(value => value!.Value)
+            .ToList();
+        var averageYield = planned.Value is > 0 && output.Value is not null && !planned.Mixed && !output.Mixed
+            ? output.Value!.Value / planned.Value.Value * 100
+            : yields.Count > 0 ? yields.Average() : (decimal?)null;
+
+        _metrics =
+        [
+            new("Orders", _rows.Count.ToString(CultureInfo.InvariantCulture), "Production orders"),
+            new("Planned", QuantityAggregateText(planned), "Planned output"),
+            new("Reported output", QuantityAggregateText(output), "Good output reported"),
+            new("Scrap", QuantityAggregateText(scrap), "Scrapped quantity", scrap.Value is > 0 ? "warn" : null),
+            new("Avg yield", averageYield is null ? "—" : FormatPercent(averageYield.Value), "Reported output ÷ planned"),
+        ];
+
+        var (rows, uom, mixed) = CommonUnitRows("plannedQuantity", "outputQuantity");
+        var top = rows
+            .OrderByDescending(row => row.Planned)
+            .Take(8)
+            .ToList();
+
+        if (top.Count > 0)
+        {
+            _pairedChart = new ReportPairedChartData(
+                "Planned vs reported output",
+                (mixed ? $"{uom} orders · " : "") + (rows.Count > 8 ? $"top 8 of {rows.Count} orders" : $"{rows.Count} {(rows.Count == 1 ? "order" : "orders")}"),
+                "Planned",
+                "Output",
+                top.Select(row => new ReportPairedPoint(
+                    $"{row.OrderNumber} · {row.ItemCode}",
+                    FormatQuantity(row.Planned, uom),
+                    row.Planned,
+                    FormatQuantity(row.Output, uom),
+                    row.Output)).ToList());
+        }
+    }
+
+    private void BuildProductionVarianceVisuals()
+    {
+        var planned = AggregateQuantity("plannedOutputQuantity");
+        var reported = AggregateQuantity("reportedOutputQuantity");
+        var variance = planned.Value is not null && reported.Value is not null && !planned.Mixed && !reported.Mixed && planned.Uom == reported.Uom
+            ? reported.Value.Value - planned.Value.Value
+            : (decimal?)null;
+        var varianceUom = variance is null ? "" : planned.Uom;
+        var ordersWithVariance = _rows.Count(row =>
+        {
+            var material = TryGet(row, "materialVariance", out var materialElement) && TryQuantity(materialElement, out var materialValue, out _) ? materialValue : 0m;
+            var output = TryGet(row, "outputVariance", out var outputElement) && TryQuantity(outputElement, out var outputValue, out _) ? outputValue : 0m;
+            return material != 0 || output != 0;
+        });
+
+        _metrics =
+        [
+            new("Orders", _rows.Count.ToString(CultureInfo.InvariantCulture), "Production orders"),
+            new("Planned output", QuantityAggregateText(planned), "Planned quantity"),
+            new("Reported output", QuantityAggregateText(reported), "Reported quantity"),
+            new("Output variance", variance is null ? "Multiple units" : SignedQuantity(variance.Value, varianceUom), "Reported minus planned", variance is null || variance == 0 ? null : variance > 0 ? "success" : "danger"),
+            new("Orders with variance", ordersWithVariance.ToString(CultureInfo.InvariantCulture), "Material or output variance"),
+        ];
+
+        var (rows, uom, mixed) = CommonUnitRows("plannedOutputQuantity", "reportedOutputQuantity");
+        var varying = rows
+            .Where(row => row.OutputVariance != 0)
+            .OrderByDescending(row => Math.Abs(row.OutputVariance))
+            .ToList();
+        var points = varying.Take(8).ToList();
+
+        if (points.Count > 0 && uom.Length > 0)
+        {
+            _rankedItems = points
+                .Select(row => new RankedBars.Item(row.OrderNumber, row.OutputVariance))
+                .ToList();
+            _rankedCaption = "Output variance by order · reported minus planned"
+                + (mixed ? $" · {uom} orders" : "")
+                + (varying.Count > 8 ? $" · top 8 of {varying.Count} orders" : $" · {varying.Count} {(varying.Count == 1 ? "order" : "orders")}");
+            _rankedFormat = value => SignedQuantity(value, uom);
+            _rankedToneBySign = true;
+        }
+    }
+
+    private void BuildGroupSummaryVisuals()
+    {
+        var rows = _rows
+            .Select(row => new
+            {
+                Code = TextValue(row, "legalEntityCode"),
+                Name = TextValue(row, "legalEntityName"),
+                ActiveItems = IntValue(row, "activeItemCount"),
+                OpenPo = IntValue(row, "openPurchaseOrderCount"),
+                OpenSo = IntValue(row, "openSalesOrderCount"),
+                Production = IntValue(row, "productionOrdersInProgress"),
+            })
+            .ToList();
+
+        _metrics =
+        [
+            new("Legal entities", rows.Count.ToString(CultureInfo.InvariantCulture), "In scope"),
+            new("Active items", rows.Sum(row => row.ActiveItems).ToString(CultureInfo.InvariantCulture), "Across entities"),
+            new("Open sales orders", rows.Sum(row => row.OpenSo).ToString(CultureInfo.InvariantCulture), "Awaiting fulfillment"),
+            new("Open purchase orders", rows.Sum(row => row.OpenPo).ToString(CultureInfo.InvariantCulture), "Awaiting receipt"),
+            new("In production", rows.Sum(row => row.Production).ToString(CultureInfo.InvariantCulture), "Production orders in progress"),
+        ];
+
+        if (rows.Count > 0)
+        {
+            _pairedChart = new ReportPairedChartData(
+                "Open documents by legal entity",
+                $"{rows.Count} {(rows.Count == 1 ? "entity" : "entities")}",
+                "Open sales orders",
+                "Open purchase orders",
+                rows.Select(row => new ReportPairedPoint(
+                    $"{row.Code} · {row.Name}",
+                    row.OpenSo.ToString(CultureInfo.InvariantCulture),
+                    row.OpenSo,
+                    row.OpenPo.ToString(CultureInfo.InvariantCulture),
+                    row.OpenPo)).ToList());
+        }
+    }
+
+    private void BuildFinancialStatementVisuals()
+    {
+        var currency = _envelope?.Currency;
+        var sections = ArrayOf(_sections)
+            .Select(section => new
+            {
+                Key = TextValue(section, "section"),
+                Amount = TryGet(section, "amount", out var amountElement) && TryMoney(amountElement, out var amount, out var amountCurrency)
+                    ? (Amount: amount, Currency: amountCurrency)
+                    : (Amount: 0m, Currency: ""),
+            })
+            .Where(section => section.Key.Length > 0)
+            .ToList();
+
+        if (_resultStatement == "trial-balance")
+        {
+            var debit = _totalDebit is { } debitElement && TryMoney(debitElement, out var debitAmount, out var debitCurrency) ? debitAmount : 0m;
+            var credit = _totalCredit is { } creditElement && TryMoney(creditElement, out var creditAmount, out _) ? creditAmount : 0m;
+            var difference = debit - credit;
+            var activeAccounts = _rows.Count(row => !(TryGet(row, "excluded", out var excluded) && excluded.ValueKind == JsonValueKind.True));
+
+            if (_totalDebit is { } totalDebitElement && TryMoney(totalDebitElement, out _, out var totalCurrency) && !string.IsNullOrWhiteSpace(totalCurrency))
+            {
+                currency = totalCurrency;
+            }
+
+            _metrics =
+            [
+                new("Total debit", FormatMoney(debit, currency), "Posted entries in period"),
+                new("Total credit", FormatMoney(credit, currency), "Posted entries in period"),
+                new("Difference", difference == 0 ? "Balanced" : FormatMoney(difference, currency), difference == 0 ? "Debits equal credits" : "Debits do not equal credits", difference == 0 ? "success" : "danger"),
+                new("Accounts", activeAccounts.ToString(CultureInfo.InvariantCulture), "Accounts with postings"),
+            ];
+
+            var activity = _rows
+                .Select(row =>
+                {
+                    var type = TextValue(row, "accountType");
+                    var debitValue = TryGet(row, "debit", out var debitElement) && TryMoney(debitElement, out var debitAmount, out _) ? debitAmount : 0m;
+                    var creditValue = TryGet(row, "credit", out var creditElement) && TryMoney(creditElement, out var creditAmount, out _) ? creditAmount : 0m;
+                    return new { Type = type, Activity = debitValue + creditValue };
+                })
+                .Where(row => row.Type.Length > 0)
+                .GroupBy(row => row.Type)
+                .Select(group => new
+                {
+                    Type = group.Key,
+                    Activity = group.Sum(row => row.Activity),
+                })
+                .Where(group => group.Activity != 0)
+                .OrderByDescending(group => group.Activity)
+                .ToList();
+
+            if (activity.Count > 0)
+            {
+                _rankedItems = activity.Select(group => new RankedBars.Item(Display.Label(group.Type), group.Activity)).ToList();
+                _rankedCaption = "Debit and credit activity by account type";
+                _rankedFormat = value => FormatMoney(value, currency);
+            }
+
+            return;
+        }
+
+        decimal SectionAmount(string key)
+        {
+            var section = sections.FirstOrDefault(section => section.Key == key);
+            return section is null ? 0m : section.Amount.Amount;
+        }
+
+        if (_resultStatement == "income-statement")
+        {
+            var revenue = SectionAmount("revenue");
+            var expense = SectionAmount("expense");
+            var netIncome = _netAmount is { } netElement && TryMoney(netElement, out var netAmount, out _) ? netAmount : SectionAmount("net_income");
+
+            _metrics =
+            [
+                new("Revenue", FormatMoney(revenue, currency), "Statement revenue"),
+                new("Expenses", FormatMoney(expense, currency), "Statement expenses"),
+                new("Net income", FormatMoney(netIncome, currency), netIncome >= 0 ? "Profit for the period" : "Loss for the period", netIncome >= 0 ? "success" : "danger"),
+            ];
+
+            var chartSections = sections
+                .Where(section => section.Key is "revenue" or "expense" or "net_income")
+                .ToList();
+
+            if (chartSections.Count > 0)
+            {
+                _rankedItems = chartSections.Select(section => new RankedBars.Item(SectionLabel(section.Key), section.Amount.Amount)).ToList();
+                _rankedCaption = "Statement sections";
+                _rankedFormat = value => FormatMoney(value, currency);
+                _rankedToneBySign = true;
+            }
+
+            return;
+        }
+
+        var assets = SectionAmount("assets");
+        var liabilities = SectionAmount("liabilities");
+        var equity = SectionAmount("equity");
+        var check = assets - (liabilities + equity);
+
+        _metrics =
+        [
+            new("Assets", FormatMoney(assets, currency), "As of period end"),
+            new("Liabilities", FormatMoney(liabilities, currency), "As of period end"),
+            new("Equity", FormatMoney(equity, currency), "As of period end"),
+            new("Balance check", check == 0 ? "Balanced" : FormatMoney(check, currency), check == 0 ? "Assets equal liabilities and equity" : "Assets do not equal liabilities and equity", check == 0 ? "success" : "danger"),
+        ];
+
+        var balanceSections = sections
+            .Where(section => section.Key is "assets" or "liabilities" or "equity")
+            .ToList();
+
+        if (balanceSections.Count > 0)
+        {
+            _rankedItems = balanceSections.Select(section => new RankedBars.Item(SectionLabel(section.Key), section.Amount.Amount)).ToList();
+            _rankedCaption = "Balance sheet sections";
+            _rankedFormat = value => FormatMoney(value, currency);
+        }
+    }
+
+    private (decimal? Value, string Uom, bool Mixed) AggregateQuantity(string path)
+    {
+        var values = new List<(decimal Value, string Uom)>();
+
+        foreach (var row in _rows)
+        {
+            if (TryGet(row, path, out var quantity) && TryQuantity(quantity, out var value, out var uom))
+            {
+                values.Add((value, uom));
+            }
+        }
+
+        if (values.Count == 0)
+        {
+            return (null, "", false);
+        }
+
+        var units = values.Select(value => value.Uom).Where(uom => !string.IsNullOrWhiteSpace(uom)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        if (units.Count > 1)
+        {
+            return (null, "multiple units", true);
+        }
+
+        return (values.Sum(value => value.Value), units.FirstOrDefault() ?? "", false);
+    }
+
+    private string QuantityAggregateText((decimal? Value, string Uom, bool Mixed) aggregate)
+    {
+        if (aggregate.Mixed)
+        {
+            return "Multiple units";
+        }
+
+        if (aggregate.Value is null)
+        {
+            return "—";
+        }
+
+        return aggregate.Uom.Length == 0
+            ? Display.Number(aggregate.Value.Value)
+            : FormatQuantity(aggregate.Value.Value, aggregate.Uom);
+    }
+
+    private (List<(string OrderNumber, string ItemCode, decimal Planned, decimal Output, decimal OutputVariance)> Rows, string Uom, bool Mixed) CommonUnitRows(string plannedPath, string outputPath)
+    {
+        var rows = new List<(string OrderNumber, string ItemCode, decimal Planned, decimal Output, decimal OutputVariance, string Uom)>();
+
+        foreach (var row in _rows)
+        {
+            if (TryGet(row, plannedPath, out var plannedElement)
+                && TryGet(row, outputPath, out var outputElement)
+                && TryQuantity(plannedElement, out var planned, out var plannedUom)
+                && TryQuantity(outputElement, out var output, out _)
+                && !string.IsNullOrWhiteSpace(plannedUom)
+                && plannedUom != "mixed")
+            {
+                var variance = output - planned;
+                rows.Add((TextValue(row, "orderNumber"), TextValue(row, "itemCode"), planned, output, variance, plannedUom));
+            }
+        }
+
+        var uom = rows
+            .GroupBy(row => row.Uom, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(group => group.Count())
+            .Select(group => group.Key)
+            .FirstOrDefault() ?? "";
+
+        var mixed = rows.Select(row => row.Uom).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1;
+
+        if (uom.Length == 0)
+        {
+            return ([], "", false);
+        }
+
+        var filtered = rows
+            .Where(row => string.Equals(row.Uom, uom, StringComparison.OrdinalIgnoreCase))
+            .Select(row => (row.OrderNumber, row.ItemCode, row.Planned, row.Output, row.OutputVariance))
+            .ToList();
+
+        return (filtered, uom, mixed);
+    }
+
+    private List<JsonElement> OrderedRows()
+    {
+        var rows = _rows.AsEnumerable();
+
+        if (_sortColumn.Length > 0 && _columns.Any(column => column.Path == _sortColumn))
+        {
+            var path = _sortColumn;
+            var comparer = Comparer<JsonElement>.Create((left, right) => CompareCells(left, right, path));
+            rows = _sortDescending
+                ? rows.OrderByDescending(row => row, comparer)
+                : rows.OrderBy(row => row, comparer);
+        }
+
+        return rows.ToList();
+    }
+
+    private List<JsonElement> PageRows(List<JsonElement> ordered)
+    {
+        var pageCount = PageCount(ordered);
+        if (_page > pageCount)
+        {
+            _page = pageCount;
+        }
+
+        var start = (_page - 1) * PageSize;
+        return ordered.Skip(start).Take(PageSize).ToList();
+    }
+
+    private int PageCount(List<JsonElement> ordered) => Math.Max(1, (int)Math.Ceiling(ordered.Count / (double)PageSize));
+
+    private void SortBy(string field)
+    {
+        if (_sortColumn == field)
+        {
+            _sortDescending = !_sortDescending;
+        }
+        else
+        {
+            _sortColumn = field;
+            _sortDescending = false;
+        }
+
+        _page = 1;
+    }
+
+    private void PreviousPage()
+    {
+        if (_page > 1)
+        {
+            _page--;
+        }
+    }
+
+    private void NextPage()
+    {
+        if (_page < PageCount(OrderedRows()))
+        {
+            _page++;
+        }
+    }
+
+    private static int CompareCells(JsonElement left, JsonElement right, string path)
+    {
+        var hasLeft = TryGet(left, path, out var leftValue);
+        var hasRight = TryGet(right, path, out var rightValue);
+
+        if (!hasLeft && !hasRight)
+        {
+            return 0;
+        }
+
+        if (!hasLeft)
+        {
+            return -1;
+        }
+
+        if (!hasRight)
+        {
+            return 1;
+        }
+
+        if (TryNumericValue(leftValue, out var leftNumber) && TryNumericValue(rightValue, out var rightNumber))
+        {
+            return leftNumber.CompareTo(rightNumber);
+        }
+
+        return string.Compare(Raw(leftValue), Raw(rightValue), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string Cell(JsonElement row, ReportColumn column) =>
+        TryGet(row, column.Path, out var value) ? FormatValue(value, column) : "";
+
+    private string FormatValue(JsonElement value, ReportColumn column)
+    {
+        if (value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        {
+            return "";
+        }
+
+        if (value.ValueKind == JsonValueKind.Object)
+        {
+            if (TryMoney(value, out var amount, out var currency))
+            {
+                return FormatMoney(amount, string.IsNullOrWhiteSpace(currency) ? _envelope?.Currency : currency);
+            }
+
+            if (TryQuantity(value, out var quantity, out var uom))
+            {
+                return FormatQuantity(quantity, uom);
+            }
+
+            return Raw(value);
+        }
+
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            var text = value.GetString() ?? "";
+
+            if (column.Path is "postedAt" or "createdAt" or "completedAt"
+                && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp))
+            {
+                return Display.TimestampInZone(timestamp, CurrentTimezone);
+            }
+
+            if (column.Path is "movementType" or "sourceType" or "sourceModule" or "exclusionReason" or "accountType" or "normalBalance")
+            {
+                return Display.Label(text);
+            }
+
+            if (column.Path == "bucket")
+            {
+                return BucketLabel(text);
+            }
+
+            if (column.Path == "lastReceiptDate" && text.Length == 0)
+            {
+                return "No receipt on record";
+            }
+
+            if (column.Header.EndsWith("%", StringComparison.Ordinal) && TryNumber(value, out var percent))
+            {
+                return FormatPercent(percent);
+            }
+
+            if (column.Path == "documentNumber" && Guid.TryParse(text, out _))
+            {
+                return text[..8];
+            }
+
+            return text;
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number))
+        {
+            if (column.Header.EndsWith("%", StringComparison.Ordinal))
+            {
+                return FormatPercent(number);
+            }
+
+            return Display.Number(number);
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => "Yes",
+            JsonValueKind.False => "No",
+            _ => Raw(value),
+        };
+    }
+
+    private string FormatMoney(decimal amount, string? currency)
+    {
+        if (string.IsNullOrWhiteSpace(currency))
+        {
+            return Display.Number(amount);
+        }
+
+        return Display.Money(amount, currency);
+    }
+
+    private static string FormatQuantity(decimal value, string uom) =>
+        uom == "mixed"
+            ? "Multiple units"
+            : Display.Quantity(new QuantityValue(value.ToString("0.######", CultureInfo.InvariantCulture), uom));
+
+    private static string SignedQuantity(decimal value, string uom)
+    {
+        var prefix = value > 0 ? "+" : "";
+        return $"{prefix}{FormatQuantity(value, uom)}";
+    }
+
+    private static string FormatPercent(decimal value) =>
+        $"{value.ToString("0.##", CultureInfo.InvariantCulture)}%";
+
+    private static string BucketLabel(string bucket) => bucket switch
+    {
+        "0_30" => "0–30 days",
+        "31_60" => "31–60 days",
+        "61_90" => "61–90 days",
+        "91_180" => "91–180 days",
+        "over_180" => "Over 180 days",
+        _ => Display.Label(bucket),
+    };
+
+    private static string SectionLabel(string section) => section.ToLowerInvariant() switch
+    {
+        "expense" => "Expenses",
+        "net_income" => "Net income",
+        "liabilities_and_equity" => "Liabilities and equity",
+        _ => Display.Label(section),
+    };
+
+    private static string StatementLabel(string statement) => statement switch
+    {
+        "income-statement" => "Income statement",
+        "balance-sheet" => "Balance sheet",
+        _ => "Trial balance",
+    };
+
+    private static string StatusTone(string status) => status switch
+    {
+        "cancelled" or "rejected" => "danger",
+        "partially_reserved" or "reserved" or "partially_delivered" => "warn",
+        "delivered" or "partially_invoiced" or "invoiced" or "closed" => "success",
+        "draft" => "muted",
+        _ => "accent",
+    };
+
+    private static string Raw(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString() ?? "",
+        JsonValueKind.Number => value.GetRawText(),
+        JsonValueKind.True => "Yes",
+        JsonValueKind.False => "No",
+        JsonValueKind.Null => "",
+        JsonValueKind.Object => Nested(value),
+        JsonValueKind.Array => string.Join(", ", value.EnumerateArray().Select(Raw)),
+        _ => value.GetRawText(),
+    };
+
+    private static string Nested(JsonElement value)
+    {
+        if (value.TryGetProperty("value", out var quantity) && value.TryGetProperty("uom", out var uom))
+        {
+            return $"{Raw(quantity)} {uom.GetString()}";
+        }
+
+        if (value.TryGetProperty("amount", out var amount) && value.TryGetProperty("currency", out var currency))
+        {
+            return $"{Raw(amount)} {currency.GetString()}";
+        }
+
+        return string.Join(" · ", value.EnumerateObject().Select(property => $"{property.Name}: {Raw(property.Value)}"));
+    }
+
+    private static bool TryGet(JsonElement row, string path, out JsonElement value)
+    {
+        value = row;
+
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return true;
+        }
+
+        foreach (var part in path.Split('.'))
+        {
+            if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(part, out value))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool TryNumber(JsonElement value, out decimal number)
+    {
+        number = 0;
+        return value.ValueKind switch
+        {
+            JsonValueKind.Number => value.TryGetDecimal(out number),
+            JsonValueKind.String => decimal.TryParse(value.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out number),
+            JsonValueKind.Object when value.TryGetProperty("amount", out var amount) => TryNumber(amount, out number),
+            JsonValueKind.Object when value.TryGetProperty("value", out var quantity) => TryNumber(quantity, out number),
+            _ => false,
+        };
+    }
+
+    private static bool TryNumericValue(JsonElement value, out decimal number)
+    {
+        if (TryMoney(value, out number, out _))
+        {
+            return true;
+        }
+
+        if (TryQuantity(value, out number, out _))
+        {
+            return true;
+        }
+
+        return TryNumber(value, out number);
+    }
+
+    private static bool TryMoney(JsonElement value, out decimal amount, out string currency)
+    {
+        amount = 0;
+        currency = "";
+
+        if (value.ValueKind != JsonValueKind.Object
+            || !value.TryGetProperty("amount", out var amountElement)
+            || !TryNumber(amountElement, out amount))
+        {
+            return false;
+        }
+
+        if (value.TryGetProperty("currency", out var currencyElement) && currencyElement.ValueKind == JsonValueKind.String)
+        {
+            currency = currencyElement.GetString() ?? "";
+        }
+
+        return true;
+    }
+
+    private static bool TryQuantity(JsonElement value, out decimal quantity, out string uom)
+    {
+        quantity = 0;
+        uom = "";
+
+        if (value.ValueKind != JsonValueKind.Object
+            || !value.TryGetProperty("value", out var valueElement)
+            || !TryNumber(valueElement, out quantity))
+        {
+            return false;
+        }
+
+        if (value.TryGetProperty("uom", out var uomElement) && uomElement.ValueKind == JsonValueKind.String)
+        {
+            uom = uomElement.GetString() ?? "";
+        }
+
+        return true;
+    }
+
+    private static IEnumerable<JsonElement> ArrayOf(JsonElement? element) =>
+        element is { } value && value.ValueKind == JsonValueKind.Array
+            ? value.EnumerateArray()
+            : [];
+
+    private static string TextValue(JsonElement element, string path) =>
+        TryGet(element, path, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? ""
+            : value.ValueKind == JsonValueKind.Number
+                ? value.GetRawText()
+                : "";
+
+    private static int IntValue(JsonElement element, string path) =>
+        TryGet(element, path, out var value) && TryNumber(value, out var number) ? (int)number : 0;
+
+    private static bool IsStatusColumn(ReportColumn column) =>
+        string.Equals(column.Header, "Status", StringComparison.OrdinalIgnoreCase);
+
+    private bool IsNumericColumn(ReportColumn column) =>
+        _rows.Count > 0 && TryGet(_rows[0], column.Path, out var value) && TryNumericValue(value, out _);
+
+    private static bool IsIdentifierColumn(ReportColumn column) => column.Header is
+        "Item" or "Lot" or "Order" or "Invoice" or "Document" or "Account" or "Supplier" or "Customer" or "Warehouse" or "Location";
+
+    private static bool IsNumericValue(JsonElement value) => TryNumericValue(value, out _);
+
+    private static TimeZoneInfo ResolveZone(string? timeZone) =>
+        !string.IsNullOrWhiteSpace(timeZone) && TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var zone)
+            ? zone
+            : TimeZoneInfo.Utc;
+
+    private async Task ExportCsvAsync()
+    {
+        if (_envelope is null)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var entityPart = _envelope.LegalEntityIds.Count == 1
+            ? _entities.FirstOrDefault(entity => entity.Id == _envelope.LegalEntityIds[0])?.Code ?? "entity"
+            : "group";
+        var statementPart = _resultStatement.Length > 0 ? $"-{_resultStatement}" : "";
+        var fileName = $"{SelectedReport.Key}{statementPart}-{Slug(entityPart)}-{now:yyyyMMdd-HHmmss}.csv";
+
+        var metadata = new List<IReadOnlyList<string>>
+        {
+            new[] { "Report", _resultHeading },
+            new[] { "Legal entities", EntityCodes(_envelope.LegalEntityIds) },
+            new[] { "Currency", CurrencyText(_envelope) },
+            new[] { "Scope", _runScope },
+            new[] { "Source", _envelope.Source },
+            new[] { "Freshness", Display.Label(_envelope.Freshness) },
+            new[] { "Generated", Display.Timestamp(_runAt ?? now) },
+        };
+
+        foreach (var metric in _metrics)
+        {
+            metadata.Add([metric.Label, metric.Detail is { Length: > 0 } ? $"{metric.Value} ({metric.Detail})" : metric.Value]);
+        }
+
+        var content = CsvExport.Build(["Field", "Value"], metadata);
+
+        if (_genealogy is { } genealogy)
+        {
+            var headers = new List<string> { "Relation", "Depth", "Lot", "Item", "Quantity", "Source", "Production order", "Created" };
+            var rows = genealogy.Parents.Select(link => GenealogyCsvRow("Parent", link))
+                .Concat(genealogy.Children.Select(link => GenealogyCsvRow("Child", link)))
+                .ToList();
+            content += Environment.NewLine + CsvExport.Build(headers, rows).TrimStart('\uFEFF');
+        }
+        else if (_columns.Count > 0 && _rows.Count > 0)
+        {
+            var headers = _columns.Select(column => column.Header).ToList();
+            var rows = OrderedRows()
+                .Select(row => (IReadOnlyList<string>)_columns.Select(column => Cell(row, column)).ToList())
+                .ToList();
+            content += Environment.NewLine + CsvExport.Build(headers, rows).TrimStart('\uFEFF');
+        }
+
+        await JS.InvokeVoidAsync("mwShell.downloadText", fileName, content, "text/csv;charset=utf-8");
+    }
+
+    private IReadOnlyList<string> GenealogyCsvRow(string relation, LotGenealogyLink link) =>
+    [
+        relation,
+        link.Depth.ToString(CultureInfo.InvariantCulture),
+        link.LotCode,
+        $"{link.ItemCode} · {link.ItemName}",
+        FormatQuantity(link.Quantity.Amount, link.Quantity.Uom),
+        Display.Label(link.SourceType),
+        ShortId(link.ProductionOrderId),
+        Display.TimestampInZone(link.CreatedAt, CurrentTimezone),
+    ];
+
+    private static string Slug(string value) =>
+        new(value.ToLowerInvariant().Where(character => char.IsLetterOrDigit(character) || character == '-').ToArray());
+
+    private string EntityCodes(IReadOnlyList<Guid> legalEntityIds) =>
+        string.Join(", ", legalEntityIds.Select(id =>
+            _entities.FirstOrDefault(x => x.Id == id) is { } entity ? entity.Code : id.ToString()[..8]));
+
+    private static string CurrencyText(ReportEnvelope envelope) =>
+        !string.IsNullOrWhiteSpace(envelope.Currency)
+            ? envelope.Currency!
+            : envelope.LegalEntityIds.Count > 1 ? "Multiple currencies" : "None";
+
+    private static string ShortId(Guid? id) =>
+        id is null ? "None" : id.Value.ToString()[..8];
+
+    private string EmptyScopeMessage()
+    {
+        var entity = SelectedEntityId is { } id
+            ? _entities.FirstOrDefault(item => item.Id == id)?.Code ?? "this entity"
+            : "this scope";
+
+        return SelectedReport.Filter switch
+        {
+            ReportFilter.Period => $"No rows for {entity} between {_from.Trim()} and {_to.Trim()}.",
+            ReportFilter.AsOf => $"No rows for {entity} as of {_asOf.Trim()}.",
+            _ => "The report returned no row for this scope.",
+        };
+    }
+
+    private async Task TryEntityAsync(Guid entityId)
+    {
+        _entitySelection = entityId.ToString();
+        Scope.Remember(entityId);
+        await RunReportAsync();
+    }
+
+    private async Task ResetRangeAsync()
+    {
+        if (SelectedReport.Filter == ReportFilter.AsOf)
+        {
+            _asOf = Today();
+        }
+        else
+        {
+            _from = YearStart();
+            _to = Today();
+        }
+
+        await RunReportAsync();
+    }
+
+    private string ResetRangeLabel => SelectedReport.Filter == ReportFilter.AsOf
+        ? "Reset to today"
+        : "Reset to year to date";
+
+    private void ToggleVariance(string orderNumber) =>
+        _expandedVarianceOrder = _expandedVarianceOrder == orderNumber ? null : orderNumber;
+
+    private string QuantityCell(JsonElement element, string path) =>
+        TryGet(element, path, out var value) && TryQuantity(value, out var quantity, out var uom)
+            ? FormatQuantity(quantity, uom)
+            : "";
+
+    private bool CanResetRange => SelectedReport.Filter switch
+    {
+        ReportFilter.Period => _from.Trim() != YearStart() || _to.Trim() != Today(),
+        ReportFilter.AsOf => _asOf.Trim() != Today(),
+        _ => false,
+    };
+
+    private IEnumerable<LegalEntity> OtherActiveEntities =>
+        _entities.Where(entity => entity.Status == "active" && entity.Id != SelectedEntityId).Take(3);
+
+    private void AddFieldError(string field, string message) => _fieldErrors[field] = message;
+
+    private string? FieldError(string field) => _fieldErrors.GetValueOrDefault(field);
+
+    private string? FieldAriaInvalid(string field) => _fieldErrors.ContainsKey(field) ? "true" : null;
+
+    private string? FieldAriaDescribedBy(string field) => _fieldErrors.ContainsKey(field) ? $"report-{field}-error" : null;
+
+    private static string Today() =>
+        DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string YearStart() =>
+        new DateOnly(DateTime.UtcNow.Year, 1, 1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static bool TryDate(string raw, out DateOnly value) =>
+        DateOnly.TryParse(raw.Trim(), CultureInfo.InvariantCulture, out value);
+}

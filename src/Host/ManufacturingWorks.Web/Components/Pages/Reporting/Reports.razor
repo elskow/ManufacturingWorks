@@ -1,0 +1,488 @@
+@page "/reports"
+@using System.Globalization
+@using System.Text.Json
+@inject ApiClient Api
+@inject SessionStore Session
+@inject WorkspaceScope Scope
+@inject IJSRuntime JS
+
+<PageTitle>Reports · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="Reports" Subtitle="Operational and financial reports for the tenant. Every report states its scope and freshness." />
+
+@if (_loading)
+{
+    <LoadingState Label="Loading reports…" />
+}
+else
+{
+    <div class="sr-only" aria-live="polite">@(_busy ? "Running report…" : _envelope is null ? "" : "Report updated.")</div>
+
+    @if (_pageProblem is not null || _resultProblem is not null)
+    {
+        <div class="fixed top-[calc(var(--spacing-shell)+0.5rem)] right-4 z-30 flex max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 overflow-y-auto pointer-events-none max-sm:left-3 max-sm:right-3 max-sm:w-auto [&>*]:pointer-events-auto [&>*]:shadow-popover">
+            <ProblemAlert Problem="@_pageProblem" />
+            <ProblemAlert Problem="@_resultProblem" />
+        </div>
+    }
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+        <h2>Report scope</h2>
+        <form @onsubmit="RunReportAsync" @onsubmit:preventDefault>
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(12.75rem,1fr))] items-start gap-4 mb-3">
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="report-picker">Report</label>
+                    <select id="report-picker" @bind="_reportKey" @bind:after="OnReportChangedAsync">
+                        @foreach (var report in ReportDefinitions)
+                        {
+                            <option value="@report.Key">@report.Title</option>
+                        }
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="report-entity">Legal entity</label>
+                    <select id="report-entity"
+                            @bind="_entitySelection"
+                            @bind:after="OnEntityChangedAsync"
+                            aria-invalid="@FieldAriaInvalid("legalEntityId")"
+                            aria-describedby="@FieldAriaDescribedBy("legalEntityId")">
+                        <option value="">Choose a legal entity</option>
+                        @if (IsGroupReport)
+                        {
+                            <option value="all">All legal entities</option>
+                        }
+                        @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                        {
+                            <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                        }
+                    </select>
+                    @if (FieldError("legalEntityId") is { } entityError)
+                    {
+                        <p id="report-legalEntityId-error" class="mt-1 mb-0 text-xs font-medium text-danger-text" role="alert">@entityError</p>
+                    }
+                </div>
+
+                @if (SelectedReport.Filter == ReportFilter.Period)
+                {
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="report-from">From</label>
+                        <input id="report-from"
+                               type="date"
+                               value="@_from"
+                               title="yyyy-MM-dd"
+                               @onchange="OnFromChangedAsync"
+                               aria-invalid="@FieldAriaInvalid("from")"
+                               aria-describedby="@FieldAriaDescribedBy("from")" />
+                        @if (FieldError("from") is { } fromError)
+                        {
+                            <p id="report-from-error" class="mt-1 mb-0 text-xs font-medium text-danger-text" role="alert">@fromError</p>
+                        }
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="report-to">To</label>
+                        <input id="report-to"
+                               type="date"
+                               value="@_to"
+                               title="yyyy-MM-dd"
+                               @onchange="OnToChangedAsync"
+                               aria-invalid="@FieldAriaInvalid("to")"
+                               aria-describedby="@FieldAriaDescribedBy("to")" />
+                        @if (FieldError("to") is { } toError)
+                        {
+                            <p id="report-to-error" class="mt-1 mb-0 text-xs font-medium text-danger-text" role="alert">@toError</p>
+                        }
+                    </div>
+                }
+                else if (SelectedReport.Filter == ReportFilter.AsOf)
+                {
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="report-asof">As of</label>
+                        <input id="report-asof"
+                               type="date"
+                               value="@_asOf"
+                               title="yyyy-MM-dd"
+                               @onchange="OnAsOfChangedAsync"
+                               aria-invalid="@FieldAriaInvalid("asOf")"
+                               aria-describedby="@FieldAriaDescribedBy("asOf")" />
+                        @if (FieldError("asOf") is { } asOfError)
+                        {
+                            <p id="report-asOf-error" class="mt-1 mb-0 text-xs font-medium text-danger-text" role="alert">@asOfError</p>
+                        }
+                    </div>
+                }
+                else if (SelectedReport.Filter == ReportFilter.Lot)
+                {
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="report-lot">Lot</label>
+                        <select id="report-lot"
+                                @bind="_lotId"
+                                @bind:after="OnLotChangedAsync"
+                                disabled="@(_lotsLoading || _lotOptions.Count == 0)"
+                                aria-invalid="@FieldAriaInvalid("lotId")"
+                                aria-describedby="@FieldAriaDescribedBy("lotId")">
+                            <option value="">@(_lotsLoading ? "Loading lots…" : _lotOptions.Count == 0 ? "No lot-tracked stock" : "Choose a lot")</option>
+                            @foreach (var lot in _lotOptions)
+                            {
+                                <option value="@lot.Id">@lot.Label</option>
+                            }
+                        </select>
+                        @if (FieldError("lotId") is { } lotError)
+                        {
+                            <p id="report-lotId-error" class="mt-1 mb-0 text-xs font-medium text-danger-text" role="alert">@lotError</p>
+                        }
+                    </div>
+                }
+
+                @if (SelectedReport.Statement)
+                {
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="report-statement">Statement</label>
+                        <select id="report-statement" @bind="_statement" @bind:after="OnStatementChangedAsync">
+                            <option value="trial-balance">Trial balance</option>
+                            <option value="income-statement">Income statement</option>
+                            <option value="balance-sheet">Balance sheet</option>
+                        </select>
+                    </div>
+                }
+
+                <div class="min-w-0 flex flex-wrap items-end gap-2">
+                    <button type="submit"
+                            class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11"
+                            disabled="@_busy">
+                        @(_busy ? "Running…" : "Run report")
+                    </button>
+                </div>
+            </div>
+        </form>
+
+        <p class="m-0 text-muted text-xs">@SelectedReport.Description</p>
+    </section>
+
+    @if (_envelope is { } envelope)
+    {
+        <section class="mt-4 rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 @(_busy ? "opacity-60" : "")"
+                 aria-busy="@(_busy ? "true" : null)">
+            <div class="flex flex-wrap items-start justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
+                <div class="min-w-0">
+                    <h2>@_resultHeading</h2>
+                    @if (_runScope.Length > 0)
+                    {
+                        <p class="m-0 mt-0.5 text-xs text-muted">@_runScope</p>
+                    }
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@envelope.RowCount @(envelope.RowCount == 1 ? "row" : "rows")</span>
+                    @if (_genealogy is not null || _rows.Count > 0)
+                    {
+                        <button type="button"
+                                class="inline-flex items-center justify-center gap-1.5 min-h-9 rounded-control border bg-surface border-line-strong px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11"
+                                disabled="@_busy"
+                                @onclick="ExportCsvAsync">
+                            <Blazicon Svg="@(Lucide.Download.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <span>Export CSV</span>
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-x-4 gap-y-3 text-[0.8125rem] [&_dt]:mb-0.5 [&_dt]:text-[0.6875rem] [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:break-words">
+                <div>
+                    <dt>Legal entities</dt>
+                    <dd>@EntityCodes(envelope.LegalEntityIds)</dd>
+                </div>
+                <div>
+                    <dt>Currency</dt>
+                    <dd>@CurrencyText(envelope)</dd>
+                </div>
+                <div>
+                    <dt>Source</dt>
+                    <dd>@envelope.Source</dd>
+                </div>
+                <div>
+                    <dt>Freshness</dt>
+                    <dd>
+                        @Display.Label(envelope.Freshness)@(_runAt is { } runAt ? $" · generated {runAt.ToUniversalTime().ToString("HH:mm", CultureInfo.InvariantCulture)} UTC" : "")
+                    </dd>
+                </div>
+            </dl>
+
+            @if (_genealogy is not null || _rows.Count > 0)
+            {
+                @if (_metrics.Count > 0)
+                {
+                    <div class="mt-4">
+                        <ReportMetrics Items="_metrics" />
+                    </div>
+                }
+
+                @if (ChartCount > 0)
+                {
+                <div class="mt-4 grid grid-cols-1 gap-5 border-t border-line pt-4 @(ChartCount > 1 ? "xl:grid-cols-2" : "")">
+                    @if (_columnChart is { } columnChart)
+                    {
+                        <ReportColumnChart Title="@columnChart.Title" Caption="@columnChart.Caption" Points="@columnChart.Points" />
+                    }
+                    @if (_pairedChart is { } pairedChart)
+                    {
+                        <ReportPairedBars Title="@pairedChart.Title"
+                                          Caption="@pairedChart.Caption"
+                                          FirstLabel="@pairedChart.FirstLabel"
+                                          SecondLabel="@pairedChart.SecondLabel"
+                                          Points="@pairedChart.Points"
+                                          FirstTone="@pairedChart.FirstTone"
+                                          SecondTone="@pairedChart.SecondTone" />
+                    }
+                    @if (_segmentChart is { } segmentChart)
+                    {
+                        <ReportSegmentBar Title="@segmentChart.Title" Caption="@segmentChart.Caption" Segments="@segmentChart.Segments" />
+                    }
+                    @if (_rankedItems.Count > 0)
+                    {
+                        <div class="min-w-0">
+                            <RankedBars Caption="@_rankedCaption"
+                                        Items="@_rankedItems"
+                                        ValueFormat="@_rankedFormat"
+                                        ToneBySign="@_rankedToneBySign" />
+                        </div>
+                    }
+                </div>
+                }
+            }
+
+            @if (_genealogy is { } genealogy)
+            {
+                <div class="mt-4 border-t border-line pt-4">
+                    <h3 class="m-0 text-sm font-semibold text-ink">@genealogy.Lot.Code · @genealogy.Lot.ItemCode @genealogy.Lot.ItemName</h3>
+                    <p class="m-0 mt-1 text-xs text-muted">
+                        Lot created @Display.TimestampInZone(genealogy.Lot.CreatedAt, CurrentTimezone) ·
+                        expires @(genealogy.Lot.ExpiresAt is null ? "never" : Display.TimestampInZone(genealogy.Lot.ExpiresAt, CurrentTimezone)) ·
+                        max depth @genealogy.MaxDepthReached
+                        @if (genealogy.Truncated)
+                        {
+                            <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1">Truncated</span>
+                        }
+                    </p>
+
+                    <h4 class="mt-4 mb-2 text-xs font-semibold text-ink">Parent lots</h4>
+                    @if (genealogy.Parents.Count == 0)
+                    {
+                        <p class="m-0 text-sm text-muted">No parent lot is recorded.</p>
+                    }
+                    else
+                    {
+                        <div class="w-full overflow-auto rounded-control border border-line focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" tabindex="0" role="region" aria-label="Parent lots">
+                            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                                <caption class="sr-only">Parent lots in genealogy</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Depth</th>
+                                        <th scope="col">Lot</th>
+                                        <th scope="col">Item</th>
+                                        <th scope="col" class="text-right tabular-nums">Quantity</th>
+                                        <th scope="col">Source</th>
+                                        <th scope="col">Production order</th>
+                                        <th scope="col">Created</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var link in genealogy.Parents)
+                                    {
+                                        <tr @key="link.LotId">
+                                            <td>@link.Depth</td>
+                                            <td class="font-mono text-[0.82em]">@link.LotCode</td>
+                                            <td>@link.ItemCode · @link.ItemName</td>
+                                            <td class="text-right tabular-nums">@Display.Quantity(link.Quantity)</td>
+                                            <td>@Display.Label(link.SourceType)</td>
+                                            <td class="font-mono text-[0.82em]">@ShortId(link.ProductionOrderId)</td>
+                                            <td>@Display.TimestampInZone(link.CreatedAt, CurrentTimezone)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+
+                    <h4 class="mt-4 mb-2 text-xs font-semibold text-ink">Child lots</h4>
+                    @if (genealogy.Children.Count == 0)
+                    {
+                        <p class="m-0 text-sm text-muted">No child lot is recorded.</p>
+                    }
+                    else
+                    {
+                        <div class="w-full overflow-auto rounded-control border border-line focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" tabindex="0" role="region" aria-label="Child lots">
+                            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                                <caption class="sr-only">Child lots in genealogy</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Depth</th>
+                                        <th scope="col">Lot</th>
+                                        <th scope="col">Item</th>
+                                        <th scope="col" class="text-right tabular-nums">Quantity</th>
+                                        <th scope="col">Source</th>
+                                        <th scope="col">Production order</th>
+                                        <th scope="col">Created</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var link in genealogy.Children)
+                                    {
+                                        <tr @key="link.LotId">
+                                            <td>@link.Depth</td>
+                                            <td class="font-mono text-[0.82em]">@link.LotCode</td>
+                                            <td>@link.ItemCode · @link.ItemName</td>
+                                            <td class="text-right tabular-nums">@Display.Quantity(link.Quantity)</td>
+                                            <td>@Display.Label(link.SourceType)</td>
+                                            <td class="font-mono text-[0.82em]">@ShortId(link.ProductionOrderId)</td>
+                                            <td>@Display.TimestampInZone(link.CreatedAt, CurrentTimezone)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            }
+            else if (_rows.Count == 0)
+            {
+                <div class="mt-4 rounded-control border border-dashed border-line px-4 py-6 text-center">
+                    <p class="m-0 text-sm font-semibold text-ink">@EmptyScopeMessage()</p>
+                    <p class="m-0 mt-1 text-xs text-muted">Widen the scope or try another legal entity.</p>
+                    <div class="mt-3 flex flex-wrap justify-center gap-2">
+                        @if (CanResetRange)
+                        {
+                            <button type="button"
+                                    class="inline-flex items-center justify-center min-h-9 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11"
+                                    @onclick="ResetRangeAsync">
+                                @ResetRangeLabel
+                            </button>
+                        }
+                        @foreach (var entity in OtherActiveEntities)
+                        {
+                            <button type="button"
+                                    class="inline-flex items-center justify-center min-h-9 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 pointer-coarse:min-h-11"
+                                    @onclick="() => TryEntityAsync(entity.Id)">
+                                Try @entity.Code · @entity.Name
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+            else
+            {
+                var orderedRows = OrderedRows();
+                var pageRows = PageRows(orderedRows);
+                var pageCount = PageCount(orderedRows);
+                var firstRow = orderedRows.Count == 0 ? 0 : (_page - 1) * PageSize + 1;
+                var lastRow = Math.Min(orderedRows.Count, _page * PageSize);
+
+                <p class="mt-4 mb-1.5 text-[0.6875rem] text-muted sm:hidden">Swipe or scroll sideways to see every column.</p>
+                <div class="w-full overflow-auto rounded-control border border-line focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" tabindex="0" role="region" aria-label="@(_resultHeading) results">
+                    <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 [&_th:first-child]:sticky [&_th:first-child]:left-0 [&_th:first-child]:z-2 [&_th:first-child]:bg-surface [&_td:first-child]:sticky [&_td:first-child]:left-0 [&_td:first-child]:z-1 [&_td:first-child]:bg-surface max-sm:[&_th:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)]">
+                        <caption class="sr-only">@(_resultHeading) results</caption>
+                        <thead>
+                            <tr>
+                                @foreach (var column in _columns)
+                                {
+                                    <SortableHeader Label="@column.Header"
+                                                    Field="@column.Path"
+                                                    Sort="@_sortColumn"
+                                                    Descending="@_sortDescending"
+                                                    OnSort="SortBy"
+                                                    Class="@(IsNumericColumn(column) ? "text-right tabular-nums" : null)" />
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in pageRows)
+                            {
+                                var varianceOrder = SelectedReport.Key == "production-variance" && _columns.Count > 0 ? Cell(row, _columns[0]) : "";
+                                <tr>
+                                    @for (var columnIndex = 0; columnIndex < _columns.Count; columnIndex++)
+                                    {
+                                        var column = _columns[columnIndex];
+                                        if (IsStatusColumn(column))
+                                        {
+                                            var status = Cell(row, column);
+                                            <td>
+                                                @if (!string.IsNullOrWhiteSpace(status))
+                                                {
+                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(status)">@Display.Label(status)</span>
+                                                }
+                                            </td>
+                                        }
+                                        else if (columnIndex == 0 && SelectedReport.Key == "production-variance")
+                                        {
+                                            var expanded = _expandedVarianceOrder == varianceOrder;
+                                            <td>
+                                                <button type="button"
+                                                        class="inline-flex items-center gap-1.5 min-h-7 rounded-control border-0 bg-transparent px-1 whitespace-nowrap text-accent-hover cursor-pointer hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2 pointer-coarse:min-h-11"
+                                                        aria-expanded="@(expanded ? "true" : "false")"
+                                                        @onclick="() => ToggleVariance(varianceOrder)">
+                                                    <Blazicon Svg="@((expanded ? Lucide.ChevronDown : Lucide.ChevronRight).WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                    <span class="font-mono text-[0.82em]">@varianceOrder</span>
+                                                </button>
+                                            </td>
+                                        }
+                                        else
+                                        {
+                                            <td class="@(IsNumericColumn(column) ? "text-right tabular-nums whitespace-nowrap" : IsIdentifierColumn(column) ? "whitespace-nowrap" : null)">@Cell(row, column)</td>
+                                        }
+                                    }
+                                </tr>
+                                @if (SelectedReport.Key == "production-variance" && _expandedVarianceOrder == varianceOrder && TryGet(row, "materials", out var materials) && materials.ValueKind == JsonValueKind.Array)
+                                {
+                                    <tr class="bg-surface-2">
+                                        <td colspan="@_columns.Count" class="!static !min-w-0 !bg-surface-2 !shadow-none px-3 py-3">
+                                            <div class="overflow-auto rounded-control border border-line bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" tabindex="0" role="region" aria-label="@($"{varianceOrder} material variance")">
+                                                <table class="w-full border-collapse text-xs tabular-nums [&_thead_th]:h-8 [&_thead_th]:px-2.5 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-[0.6875rem] [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-8 [&_td]:px-2.5 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
+                                                    <caption class="sr-only">@varianceOrder material variance</caption>
+                                                    <thead>
+                                                        <tr>
+                                                            <th scope="col">Material</th>
+                                                            <th scope="col" class="text-right tabular-nums">Planned</th>
+                                                            <th scope="col" class="text-right tabular-nums">Consumed</th>
+                                                            <th scope="col" class="text-right tabular-nums">Variance</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach (var material in materials.EnumerateArray())
+                                                        {
+                                                            <tr>
+                                                                <td>@TextValue(material, "itemCode") · @TextValue(material, "itemName") <span class="text-muted">(@TextValue(material, "uom"))</span></td>
+                                                                <td class="text-right tabular-nums">@QuantityCell(material, "plannedQuantity")</td>
+                                                                <td class="text-right tabular-nums">@QuantityCell(material, "consumedQuantity")</td>
+                                                                <td class="text-right tabular-nums">@QuantityCell(material, "variance")</td>
+                                                            </tr>
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                @if (orderedRows.Count > PageSize)
+                {
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs tabular-nums text-muted">Rows @firstRow–@lastRow of @orderedRows.Count</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button"
+                                    class="inline-flex items-center justify-center min-h-8 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11"
+                                    disabled="@(_page <= 1)"
+                                    @onclick="PreviousPage">Previous</button>
+                            <span class="text-xs tabular-nums text-muted">Page @_page of @pageCount</span>
+                            <button type="button"
+                                    class="inline-flex items-center justify-center min-h-8 rounded-control border border-line-strong bg-surface px-3 text-xs font-semibold text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11"
+                                    disabled="@(_page >= pageCount)"
+                                    @onclick="NextPage">Next</button>
+                        </div>
+                    </div>
+                }
+            }
+        </section>
+    }
+}

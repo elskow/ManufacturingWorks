@@ -22,7 +22,10 @@ public sealed record ReportResult(
     System.Text.Json.JsonElement? Sections = null,
     System.Text.Json.JsonElement? TotalDebit = null,
     System.Text.Json.JsonElement? TotalCredit = null,
-    System.Text.Json.JsonElement? NetAmount = null);
+    System.Text.Json.JsonElement? NetAmount = null,
+    System.Text.Json.JsonElement? Total = null,
+    bool? Consolidation = null,
+    string? Eliminations = null);
 
 public sealed record GroupSummaryRow(
     Guid LegalEntityId,

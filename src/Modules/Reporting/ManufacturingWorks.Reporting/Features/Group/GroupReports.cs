@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace ManufacturingWorks.Reporting;
 
-internal static class GroupReports
+internal static partial class GroupReports
 {
     internal static async Task<IResult> GroupSummary(
         ReportingDbContext database,

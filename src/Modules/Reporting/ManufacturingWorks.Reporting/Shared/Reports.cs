@@ -174,6 +174,35 @@ internal sealed record SupplierPerformanceReport(
     DateOnly To,
     IReadOnlyList<SupplierPerformanceRow> Rows);
 
+internal sealed record OpenPurchaseOrderRow(
+    Guid LegalEntityId,
+    Guid PurchaseOrderId,
+    string DocumentNumber,
+    string Status,
+    Guid SupplierId,
+    string SupplierCode,
+    string SupplierName,
+    Guid PurchaseOrderLineId,
+    int LineNumber,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    QuantityValue OrderedQuantity,
+    QuantityValue ReceivedQuantity,
+    QuantityValue InvoicedQuantity,
+    QuantityValue OpenQuantity,
+    MoneyValue UnitPrice,
+    MoneyValue OpenValue,
+    DateOnly PromisedDate,
+    int DaysOverdue,
+    string DeliveryState);
+
+internal sealed record OpenPurchaseOrderReport(
+    ReportEnvelope Envelope,
+    DateOnly AsOf,
+    IReadOnlyList<OpenPurchaseOrderRow> Rows);
+
 internal sealed record SalesFulfillmentRow(
     Guid LegalEntityId,
     Guid SalesOrderId,
@@ -195,6 +224,32 @@ internal sealed record SalesFulfillmentReport(
     DateOnly From,
     DateOnly To,
     IReadOnlyList<SalesFulfillmentRow> Rows);
+
+internal sealed record SalesMarginRow(
+    Guid LegalEntityId,
+    Guid SalesOrderId,
+    string OrderNumber,
+    Guid DeliveryRequestId,
+    string DeliveryNumber,
+    Guid CustomerId,
+    string CustomerCode,
+    string CustomerName,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    DateOnly DeliveryDate,
+    QuantityValue Quantity,
+    MoneyValue Revenue,
+    MoneyValue Cost,
+    MoneyValue Margin,
+    decimal? MarginPercentage);
+
+internal sealed record SalesMarginReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<SalesMarginRow> Rows);
 
 internal sealed record OutstandingInvoiceRow(
     Guid LegalEntityId,
@@ -263,13 +318,94 @@ internal sealed record ProductionVarianceRow(
     QuantityValue ReportedOutputQuantity,
     QuantityValue OutputVariance,
     QuantityValue ScrapQuantity,
+    MoneyValue MaterialCost,
+    MoneyValue LaborCost,
+    MoneyValue MachineCost,
+    MoneyValue OverheadCost,
+    MoneyValue WipValue,
+    MoneyValue OutputValue,
+    MoneyValue? VarianceValue,
     IReadOnlyList<ProductionVarianceMaterialRow> Materials);
 
 internal sealed record ProductionVarianceReport(
     ReportEnvelope Envelope,
     DateOnly From,
     DateOnly To,
+    string ResidualWipTreatment,
     IReadOnlyList<ProductionVarianceRow> Rows);
+
+internal sealed record ProductionScrapRow(
+    Guid LegalEntityId,
+    Guid ProductionOrderId,
+    string OrderNumber,
+    int OperationSequence,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    string Kind,
+    string ReasonCode,
+    int RecordCount,
+    QuantityValue Quantity,
+    DateTimeOffset LastRecordedAt);
+
+internal sealed record ProductionScrapReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<ProductionScrapRow> Rows);
+
+internal sealed record QualityMetricRow(
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    int InspectionCount,
+    int PassedInspectionCount,
+    int FailedInspectionCount,
+    int OpenInspectionCount,
+    decimal? PassRatePercentage,
+    int NonconformanceCount,
+    int OpenNonconformanceCount,
+    QuantityValue AffectedQuantity,
+    QuantityValue RemainingQuantity,
+    int CorrectiveActionCount,
+    int OpenCorrectiveActionCount,
+    int OverdueCorrectiveActionCount);
+
+internal sealed record QualityMetricsReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<QualityMetricRow> Rows);
+
+internal sealed record GroupFinancialRow(
+    Guid LegalEntityId,
+    string LegalEntityCode,
+    string LegalEntityName,
+    string Currency,
+    MoneyValue InventoryValue,
+    MoneyValue WorkInProgress,
+    MoneyValue AccountsReceivable,
+    MoneyValue AccountsPayable,
+    MoneyValue Revenue);
+
+internal sealed record GroupFinancialTotal(
+    string Currency,
+    MoneyValue InventoryValue,
+    MoneyValue WorkInProgress,
+    MoneyValue AccountsReceivable,
+    MoneyValue AccountsPayable,
+    MoneyValue Revenue);
+
+internal sealed record GroupFinancialReport(
+    ReportEnvelope Envelope,
+    DateOnly AsOf,
+    DateOnly PeriodStart,
+    IReadOnlyList<GroupFinancialRow> Rows,
+    GroupFinancialTotal Total,
+    bool Consolidation,
+    string Eliminations);
 
 internal sealed record GroupSummaryRow(
     Guid LegalEntityId,

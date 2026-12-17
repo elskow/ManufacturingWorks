@@ -433,30 +433,67 @@ else
                                 {
                                     <tr class="bg-surface-2">
                                         <td colspan="@_columns.Count" class="!static !min-w-0 !bg-surface-2 !shadow-none px-3 py-3">
-                                            <div class="overflow-auto rounded-control border border-line bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" tabindex="0" role="region" aria-label="@($"{varianceOrder} material variance")">
-                                                <table class="w-full border-collapse text-xs tabular-nums [&_thead_th]:h-8 [&_thead_th]:px-2.5 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-[0.6875rem] [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-8 [&_td]:px-2.5 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
-                                                    <caption class="sr-only">@varianceOrder material variance</caption>
-                                                    <thead>
-                                                        <tr>
-                                                            <th scope="col">Material</th>
-                                                            <th scope="col" class="text-right tabular-nums">Planned</th>
-                                                            <th scope="col" class="text-right tabular-nums">Consumed</th>
-                                                            <th scope="col" class="text-right tabular-nums">Variance</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        @foreach (var material in materials.EnumerateArray())
-                                                        {
+                                            <dl class="m-0 mb-3 grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-x-4 gap-y-2 text-xs [&_dt]:mb-0.5 [&_dt]:text-[0.6875rem] [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:tabular-nums">
+                                                <div>
+                                                    <dt>Material cost</dt>
+                                                    <dd>@MoneyCell(row, "materialCost")</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Labor cost</dt>
+                                                    <dd>@MoneyCell(row, "laborCost")</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Machine cost</dt>
+                                                    <dd>@MoneyCell(row, "machineCost")</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Overhead cost</dt>
+                                                    <dd>@MoneyCell(row, "overheadCost")</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>WIP value</dt>
+                                                    <dd>@MoneyCell(row, "wipValue")</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Output value</dt>
+                                                    <dd>@MoneyCell(row, "outputValue")</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Variance value</dt>
+                                                    <dd>@MoneyCell(row, "varianceValue")</dd>
+                                                </div>
+                                            </dl>
+                                            @if (materials.GetArrayLength() == 0)
+                                            {
+                                                <p class="m-0 text-xs text-muted">No material lines recorded for this order.</p>
+                                            }
+                                            else
+                                            {
+                                                <div class="overflow-auto rounded-control border border-line bg-surface focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2" tabindex="0" role="region" aria-label="@($"{varianceOrder} material variance")">
+                                                    <table class="w-full border-collapse text-xs tabular-nums [&_thead_th]:h-8 [&_thead_th]:px-2.5 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-[0.6875rem] [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-8 [&_td]:px-2.5 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
+                                                        <caption class="sr-only">@varianceOrder material variance</caption>
+                                                        <thead>
                                                             <tr>
-                                                                <td>@TextValue(material, "itemCode") · @TextValue(material, "itemName") <span class="text-muted">(@TextValue(material, "uom"))</span></td>
-                                                                <td class="text-right tabular-nums">@QuantityCell(material, "plannedQuantity")</td>
-                                                                <td class="text-right tabular-nums">@QuantityCell(material, "consumedQuantity")</td>
-                                                                <td class="text-right tabular-nums">@QuantityCell(material, "variance")</td>
+                                                                <th scope="col">Material</th>
+                                                                <th scope="col" class="text-right tabular-nums">Planned</th>
+                                                                <th scope="col" class="text-right tabular-nums">Consumed</th>
+                                                                <th scope="col" class="text-right tabular-nums">Variance</th>
                                                             </tr>
-                                                        }
-                                                    </tbody>
-                                                </table>
-                                            </div>
+                                                        </thead>
+                                                        <tbody>
+                                                            @foreach (var material in materials.EnumerateArray())
+                                                            {
+                                                                <tr>
+                                                                    <td>@TextValue(material, "itemCode") · @TextValue(material, "itemName") <span class="text-muted">(@TextValue(material, "uom"))</span></td>
+                                                                    <td class="text-right tabular-nums">@QuantityCell(material, "plannedQuantity")</td>
+                                                                    <td class="text-right tabular-nums">@QuantityCell(material, "consumedQuantity")</td>
+                                                                    <td class="text-right tabular-nums">@QuantityCell(material, "variance")</td>
+                                                                </tr>
+                                                            }
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            }
                                         </td>
                                     </tr>
                                 }

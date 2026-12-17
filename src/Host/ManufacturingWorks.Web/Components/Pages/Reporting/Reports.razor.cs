@@ -37,11 +37,16 @@ public partial class Reports
         new("stock-aging", "Stock aging and valuation", "Stock buckets by days since last receipt with valuation reconciliation.", ReportFilter.AsOf, true),
         new("procurement-spend", "Procurement spend", "Ordered and received value per supplier over a date range.", ReportFilter.Period, false),
         new("supplier-performance", "Supplier performance", "Receipt timeliness per supplier over a date range.", ReportFilter.Period, false),
+        new("open-purchase-orders", "Open purchase orders", "Open purchase order lines with received and invoiced quantities, promised dates, and overdue days as of a date.", ReportFilter.AsOf, false),
         new("sales-fulfillment", "Sales fulfillment", "Ordered, reserved, delivered, and invoiced quantity per sales order line.", ReportFilter.Period, false),
+        new("sales-margin", "Sales margin", "Delivered revenue, cost of goods issued, and gross margin per delivery item over a date range.", ReportFilter.Period, false),
         new("outstanding-invoices", "Outstanding invoices", "Open customer invoice amount and days overdue as of a date.", ReportFilter.AsOf, false),
-        new("production-output", "Production output", "Planned, received, and scrapped quantity per production order.", ReportFilter.Period, false),
-        new("production-variance", "Production variance", "Planned versus consumed material and reported output per production order.", ReportFilter.Period, false),
+        new("production-output", "Production output", "Planned, reported, and scrapped quantity per production order.", ReportFilter.Period, false),
+        new("production-variance", "Production variance", "Planned versus consumed material, reported output, accumulated WIP, output value, and closed-order variance per production order.", ReportFilter.Period, false),
+        new("production-scrap", "Production scrap", "Scrap and loss quantity by production order, operation, item, and reason over a date range.", ReportFilter.Period, false),
+        new("quality-metrics", "Quality metrics", "Inspection pass rate, nonconformances, and corrective actions per item over a date range.", ReportFilter.Period, false),
         new("group-summary", "Group summary", "Inventory value and open document counts per legal entity.", ReportFilter.None, false),
+        new("group-financials", "Group financial summary", "Inventory value, WIP, receivables, payables, and revenue per legal entity with arithmetic group total; no elimination or translation.", ReportFilter.AsOf, false),
         new("lot-genealogy", "Lot genealogy", "Parent and child lots traced through production and goods flows.", ReportFilter.Lot, true),
         new("financial-statements", "Financial statements", "Trial balance, income statement, or balance sheet derived from posted entries.", ReportFilter.Period, true, true),
     ];
@@ -90,6 +95,9 @@ public partial class Reports
     private JsonElement? _totalDebit;
     private JsonElement? _totalCredit;
     private JsonElement? _netAmount;
+    private JsonElement? _groupTotal;
+    private bool? _consolidation;
+    private string? _eliminations;
 
     private string _resultHeading = "";
     private string _resultStatement = "";
@@ -124,7 +132,9 @@ public partial class Reports
     private string? CurrentCurrency =>
         SelectedEntityId is { } id ? _entities.FirstOrDefault(entity => entity.Id == id)?.BaseCurrency : null;
 
-    private bool IsGroupReport => SelectedReport.Key == "group-summary";
+    private bool IsGroupReport => SelectedReport.Key is "group-summary" or "group-financials";
+
+    private static bool IsGroupKey(string key) => key is "group-summary" or "group-financials";
 
     protected override async Task OnInitializedAsync()
     {
@@ -164,11 +174,11 @@ public partial class Reports
         _fieldErrors.Clear();
         _resultProblem = null;
 
-        if (IsGroupReport && _renderedReportKey != "group-summary" && !AllEntitiesSelected)
+        if (IsGroupReport && !IsGroupKey(_renderedReportKey) && !AllEntitiesSelected)
         {
             _entitySelection = "all";
         }
-        else if (!IsGroupReport && AllEntitiesSelected)
+        else if (!IsGroupReport && IsGroupKey(_renderedReportKey) && AllEntitiesSelected)
         {
             var first = (Scope.LegalEntityId is { } remembered ? _entities.FirstOrDefault(entity => entity.Id == remembered) : null)
                 ?? _entities.FirstOrDefault(entity => entity.Status == "active")
@@ -312,7 +322,7 @@ public partial class Reports
         var effectiveTo = _to.Trim();
         var effectiveAsOf = _asOf.Trim();
 
-        if (report.Key == "group-summary" && AllEntitiesSelected)
+        if (IsGroupReport && AllEntitiesSelected)
         {
             var activeIds = _entities
                 .Where(entity => entity.Status == "active")
@@ -441,6 +451,9 @@ public partial class Reports
         _totalDebit = response.Value.TotalDebit;
         _totalCredit = response.Value.TotalCredit;
         _netAmount = response.Value.NetAmount;
+        _groupTotal = response.Value.Total;
+        _consolidation = response.Value.Consolidation;
+        _eliminations = response.Value.Eliminations;
         _resultStatement = report.Statement ? _statement : "";
         _resultHeading = report.Statement
             ? $"{report.Title} · {StatementLabel(_statement)}"
@@ -451,6 +464,19 @@ public partial class Reports
             ReportFilter.AsOf => $"As of {effectiveAsOf}",
             _ => $"As of {response.Value.Envelope.AsOf:yyyy-MM-dd}",
         };
+
+        if (_consolidation == false && !string.IsNullOrWhiteSpace(_eliminations))
+        {
+            _runScope += _eliminations == "none"
+                ? " · Not consolidated · no eliminations"
+                : $" · Not consolidated · eliminations {_eliminations}";
+        }
+
+        if (report.Key == "production-variance")
+        {
+            _runScope += " · Residual WIP posts to the variance account on close";
+        }
+
         _runAt = DateTimeOffset.UtcNow;
 
         var element = report.Statement ? response.Value.Lines : response.Value.Rows;
@@ -481,6 +507,9 @@ public partial class Reports
         _totalDebit = null;
         _totalCredit = null;
         _netAmount = null;
+        _groupTotal = null;
+        _consolidation = null;
+        _eliminations = null;
         _resultHeading = "";
         _resultStatement = "";
         _runScope = "";
@@ -565,6 +594,23 @@ public partial class Reports
             new("Avg days late", "averageDaysLate"),
             new("Reason", "reason"),
         ],
+        "open-purchase-orders" =>
+        [
+            new("Order", "documentNumber"),
+            new("Supplier", "supplierCode"),
+            new("Supplier name", "supplierName"),
+            new("Item", "itemCode"),
+            new("Item name", "itemName"),
+            new("Ordered", "orderedQuantity"),
+            new("Received", "receivedQuantity"),
+            new("Invoiced", "invoicedQuantity"),
+            new("Open", "openQuantity"),
+            new("Unit price", "unitPrice"),
+            new("Open value", "openValue"),
+            new("Promised", "promisedDate"),
+            new("Days overdue", "daysOverdue"),
+            new("Status", "deliveryState"),
+        ],
         "sales-fulfillment" =>
         [
             new("Order", "salesOrderNumber"),
@@ -577,6 +623,21 @@ public partial class Reports
             new("Delivered", "delivered"),
             new("Invoiced", "invoiced"),
             new("Lead time", "leadTimeDays"),
+        ],
+        "sales-margin" =>
+        [
+            new("Order", "orderNumber"),
+            new("Delivery", "deliveryNumber"),
+            new("Customer", "customerCode"),
+            new("Customer name", "customerName"),
+            new("Item", "itemCode"),
+            new("Item name", "itemName"),
+            new("Delivered", "deliveryDate"),
+            new("Quantity", "quantity"),
+            new("Revenue", "revenue"),
+            new("Cost", "cost"),
+            new("Margin", "margin"),
+            new("Margin %", "marginPercentage"),
         ],
         "outstanding-invoices" =>
         [
@@ -614,6 +675,38 @@ public partial class Reports
             new("Reported output", "reportedOutputQuantity"),
             new("Output variance", "outputVariance"),
             new("Scrap", "scrapQuantity"),
+            new("WIP value", "wipValue"),
+            new("Output value", "outputValue"),
+            new("Variance value", "varianceValue"),
+        ],
+        "production-scrap" =>
+        [
+            new("Order", "orderNumber"),
+            new("Operation", "operationSequence"),
+            new("Item", "itemCode"),
+            new("Item name", "itemName"),
+            new("Kind", "kind"),
+            new("Reason", "reasonCode"),
+            new("Quantity", "quantity"),
+            new("Records", "recordCount"),
+            new("Last recorded", "lastRecordedAt"),
+        ],
+        "quality-metrics" =>
+        [
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Inspections", "inspectionCount"),
+            new("Passed", "passedInspectionCount"),
+            new("Failed", "failedInspectionCount"),
+            new("Open inspections", "openInspectionCount"),
+            new("Pass rate %", "passRatePercentage"),
+            new("NCRs", "nonconformanceCount"),
+            new("Open NCRs", "openNonconformanceCount"),
+            new("Affected qty", "affectedQuantity"),
+            new("Remaining qty", "remainingQuantity"),
+            new("CAPAs", "correctiveActionCount"),
+            new("Open CAPAs", "openCorrectiveActionCount"),
+            new("Overdue CAPAs", "overdueCorrectiveActionCount"),
         ],
         "group-summary" =>
         [
@@ -624,6 +717,16 @@ public partial class Reports
             new("Open SO", "openSalesOrderCount"),
             new("Production in progress", "productionOrdersInProgress"),
             new("Inventory value", "inventoryValue"),
+        ],
+        "group-financials" =>
+        [
+            new("Legal entity", "legalEntityCode"),
+            new("Name", "legalEntityName"),
+            new("Inventory value", "inventoryValue"),
+            new("Work in progress", "workInProgress"),
+            new("Accounts receivable", "accountsReceivable"),
+            new("Accounts payable", "accountsPayable"),
+            new("Revenue", "revenue"),
         ],
         "financial-statements" =>
         [
@@ -676,8 +779,14 @@ public partial class Reports
             case "supplier-performance":
                 BuildSupplierPerformanceVisuals();
                 break;
+            case "open-purchase-orders":
+                BuildOpenPurchaseOrdersVisuals();
+                break;
             case "sales-fulfillment":
                 BuildSalesFulfillmentVisuals();
+                break;
+            case "sales-margin":
+                BuildSalesMarginVisuals();
                 break;
             case "outstanding-invoices":
                 BuildOutstandingInvoicesVisuals();
@@ -688,8 +797,17 @@ public partial class Reports
             case "production-variance":
                 BuildProductionVarianceVisuals();
                 break;
+            case "production-scrap":
+                BuildProductionScrapVisuals();
+                break;
+            case "quality-metrics":
+                BuildQualityMetricsVisuals();
+                break;
             case "group-summary":
                 BuildGroupSummaryVisuals();
+                break;
+            case "group-financials":
+                BuildGroupFinancialVisuals();
                 break;
             case "financial-statements":
                 BuildFinancialStatementVisuals();
@@ -1241,12 +1359,20 @@ public partial class Reports
             var output = TryGet(row, "outputVariance", out var outputElement) && TryQuantity(outputElement, out var outputValue, out _) ? outputValue : 0m;
             return material != 0 || output != 0;
         });
+        var wip = SumMoney("wipValue");
+        var outputValue = SumMoney("outputValue");
+        var varianceValue = SumMoney("varianceValue");
+        var hasVarianceValue = _rows.Any(row =>
+            TryGet(row, "varianceValue", out var valueElement)
+            && valueElement.ValueKind != JsonValueKind.Null
+            && TryMoney(valueElement, out _, out _));
 
         _metrics =
         [
             new("Orders", _rows.Count.ToString(CultureInfo.InvariantCulture), "Production orders"),
-            new("Planned output", QuantityAggregateText(planned), "Planned quantity"),
-            new("Reported output", QuantityAggregateText(reported), "Reported quantity"),
+            new("WIP value", MoneyTotalText(wip), "Accumulated actual WIP"),
+            new("Output value", MoneyTotalText(outputValue), "Output valued at cost"),
+            new("Variance value", hasVarianceValue ? MoneyTotalText(varianceValue) : "—", hasVarianceValue ? "WIP minus output at close" : "No closed orders in period", !hasVarianceValue || varianceValue.Currency is null ? null : varianceValue.Amount > 0 ? "danger" : varianceValue.Amount < 0 ? "success" : null),
             new("Output variance", variance is null ? "Multiple units" : SignedQuantity(variance.Value, varianceUom), "Reported minus planned", variance is null || variance == 0 ? null : variance > 0 ? "success" : "danger"),
             new("Orders with variance", ordersWithVariance.ToString(CultureInfo.InvariantCulture), "Material or output variance"),
         ];
@@ -1268,6 +1394,333 @@ public partial class Reports
                 + (varying.Count > 8 ? $" · top 8 of {varying.Count} orders" : $" · {varying.Count} {(varying.Count == 1 ? "order" : "orders")}");
             _rankedFormat = value => SignedQuantity(value, uom);
             _rankedToneBySign = true;
+        }
+    }
+
+    private void BuildOpenPurchaseOrdersVisuals()
+    {
+        var rows = _rows
+            .Select(row => new
+            {
+                SupplierCode = TextValue(row, "supplierCode"),
+                SupplierName = TextValue(row, "supplierName"),
+                State = TextValue(row, "deliveryState"),
+                OpenValue = TryGet(row, "openValue", out var openElement) && TryMoney(openElement, out var openAmount, out var openCurrency)
+                    ? (Amount: openAmount, Currency: openCurrency)
+                    : (Amount: 0m, Currency: ""),
+            })
+            .ToList();
+        var currencies = rows
+            .Select(row => row.OpenValue.Currency)
+            .Where(currency => currency.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var currency = currencies.Count == 1 ? currencies[0] : currencies.Count == 0 ? _envelope?.Currency : null;
+        var overdue = rows.Where(row => row.State == "overdue").ToList();
+
+        if (currency is null)
+        {
+            _metrics =
+            [
+                new("Open lines", rows.Count.ToString(CultureInfo.InvariantCulture), "Open purchase order lines"),
+                new("Overdue lines", overdue.Count.ToString(CultureInfo.InvariantCulture), "Past promised date", overdue.Count > 0 ? "danger" : null),
+                new("Open value", "Multiple currencies", "Select one legal entity"),
+            ];
+        }
+        else
+        {
+            _metrics =
+            [
+                new("Open lines", rows.Count.ToString(CultureInfo.InvariantCulture), "Open purchase order lines"),
+                new("Overdue lines", overdue.Count.ToString(CultureInfo.InvariantCulture), "Past promised date", overdue.Count > 0 ? "danger" : null),
+                new("Open value", FormatMoney(rows.Sum(row => row.OpenValue.Amount), currency), "Remaining ordered value"),
+                new("Overdue value", FormatMoney(overdue.Sum(row => row.OpenValue.Amount), currency), "Past promised date", overdue.Count > 0 ? "warn" : null),
+            ];
+        }
+
+        var states = rows
+            .Where(row => row.State.Length > 0)
+            .GroupBy(row => row.State)
+            .OrderByDescending(group => group.Count())
+            .Select(group => new ReportSegment(
+                Display.Label(group.Key),
+                group.Count(),
+                $"{group.Count()} {(group.Count() == 1 ? "line" : "lines")}",
+                group.Key switch
+                {
+                    "overdue" => "danger",
+                    "due_today" => "warn",
+                    _ => "accent",
+                }))
+            .ToList();
+
+        if (states.Count > 0)
+        {
+            _segmentChart = new ReportSegmentChartData("Open lines by delivery state", $"{rows.Count} open lines", states);
+        }
+
+        if (currency is null)
+        {
+            return;
+        }
+
+        var suppliers = rows
+            .GroupBy(row => row.SupplierCode)
+            .Select(group => new
+            {
+                Code = group.Key,
+                Name = group.First().SupplierName,
+                Value = group.Sum(row => row.OpenValue.Amount),
+            })
+            .Where(item => item.Value != 0)
+            .OrderByDescending(item => item.Value)
+            .ToList();
+
+        if (suppliers.Count > 0)
+        {
+            _rankedItems = suppliers
+                .Take(8)
+                .Select(item => new RankedBars.Item(item.Name.Length > 0 ? $"{item.Code} · {item.Name}" : item.Code, item.Value))
+                .ToList();
+            _rankedCaption = suppliers.Count > 8
+                ? $"Open PO value by supplier · top 8 of {suppliers.Count}"
+                : $"Open PO value by supplier · {suppliers.Count} {(suppliers.Count == 1 ? "supplier" : "suppliers")}";
+            _rankedFormat = value => FormatMoney(value, currency);
+        }
+    }
+
+    private void BuildSalesMarginVisuals()
+    {
+        var rows = _rows
+            .Select(row => new
+            {
+                CustomerCode = TextValue(row, "customerCode"),
+                CustomerName = TextValue(row, "customerName"),
+                Revenue = TryGet(row, "revenue", out var revenueElement) && TryMoney(revenueElement, out var revenueAmount, out var revenueCurrency)
+                    ? (Amount: revenueAmount, Currency: revenueCurrency)
+                    : (Amount: 0m, Currency: ""),
+                Cost = TryGet(row, "cost", out var costElement) && TryMoney(costElement, out var costAmount, out _) ? costAmount : 0m,
+                Margin = TryGet(row, "margin", out var marginElement) && TryMoney(marginElement, out var marginAmount, out _) ? marginAmount : 0m,
+            })
+            .ToList();
+        var currencies = rows
+            .Select(row => row.Revenue.Currency)
+            .Where(currency => currency.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var currency = currencies.Count == 1 ? currencies[0] : currencies.Count == 0 ? _envelope?.Currency : null;
+
+        if (currency is null)
+        {
+            var deliveries = _rows
+                .Select(row => TextValue(row, "deliveryNumber"))
+                .Where(number => number.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .Count();
+
+            _metrics =
+            [
+                new("Lines", _rows.Count.ToString(CultureInfo.InvariantCulture), "Delivered lines"),
+                new("Deliveries", deliveries.ToString(CultureInfo.InvariantCulture), "Confirmed deliveries"),
+                new("Revenue", "Multiple currencies", "Select one legal entity"),
+            ];
+            return;
+        }
+
+        var revenue = rows.Sum(row => row.Revenue.Amount);
+        var cost = rows.Sum(row => row.Cost);
+        var margin = revenue - cost;
+        var marginPercent = revenue > 0 ? margin / revenue * 100 : (decimal?)null;
+
+        _metrics =
+        [
+            new("Revenue", FormatMoney(revenue, currency), $"{rows.Count} delivered {(rows.Count == 1 ? "line" : "lines")}"),
+            new("Cost", FormatMoney(cost, currency), "Goods issued at cost"),
+            new("Gross margin", FormatMoney(margin, currency), marginPercent is null ? "No revenue" : FormatPercent(marginPercent.Value), margin > 0 ? "success" : margin < 0 ? "danger" : null),
+            new("Margin %", marginPercent is null ? "—" : FormatPercent(marginPercent.Value), "Gross margin ÷ revenue"),
+        ];
+
+        var ranked = rows
+            .Where(row => row.Margin != 0)
+            .GroupBy(row => row.CustomerCode)
+            .Select(group => new
+            {
+                Code = group.Key,
+                Name = group.First().CustomerName,
+                Margin = group.Sum(row => row.Margin),
+            })
+            .OrderByDescending(item => item.Margin)
+            .ToList();
+
+        if (ranked.Count > 0)
+        {
+            _rankedItems = ranked
+                .Take(8)
+                .Select(item => new RankedBars.Item(item.Name.Length > 0 ? $"{item.Code} · {item.Name}" : item.Code, item.Margin))
+                .ToList();
+            _rankedCaption = ranked.Count > 8
+                ? $"Gross margin by customer · top 8 of {ranked.Count}"
+                : $"Gross margin by customer · {ranked.Count} {(ranked.Count == 1 ? "customer" : "customers")}";
+            _rankedFormat = value => FormatMoney(value, currency);
+            _rankedToneBySign = true;
+        }
+    }
+
+    private void BuildProductionScrapVisuals()
+    {
+        var records = _rows.Sum(row => IntValue(row, "recordCount"));
+        var orders = _rows
+            .Select(row => TextValue(row, "orderNumber"))
+            .Where(number => number.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .Count();
+        var reasons = _rows
+            .Select(row => TextValue(row, "reasonCode"))
+            .Where(reason => reason.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .Count();
+        var quantity = AggregateQuantity("quantity");
+
+        _metrics =
+        [
+            new("Records", records.ToString(CultureInfo.InvariantCulture), "Scrap and loss records"),
+            new("Quantity", QuantityAggregateText(quantity), "Total scrapped or lost"),
+            new("Orders", orders.ToString(CultureInfo.InvariantCulture), "Production orders affected"),
+            new("Reasons", reasons.ToString(CultureInfo.InvariantCulture), "Distinct reason codes"),
+        ];
+
+        var kinds = _rows
+            .Where(row => TextValue(row, "kind").Length > 0)
+            .GroupBy(row => TextValue(row, "kind"))
+            .OrderByDescending(group => group.Sum(row => IntValue(row, "recordCount")))
+            .Select(group =>
+            {
+                var count = group.Sum(row => IntValue(row, "recordCount"));
+                return new ReportSegment(
+                    Display.Label(group.Key),
+                    count,
+                    $"{count} {(count == 1 ? "record" : "records")}",
+                    group.Key == "loss" ? "danger" : "warn");
+            })
+            .ToList();
+
+        if (kinds.Count > 0)
+        {
+            _segmentChart = new ReportSegmentChartData("Scrap and loss records by kind", $"{records} records", kinds);
+        }
+
+        var byReasonCount = _rows
+            .Where(row => TextValue(row, "reasonCode").Length > 0)
+            .GroupBy(row => TextValue(row, "reasonCode"))
+            .Select(group => new
+            {
+                Reason = group.Key,
+                Records = group.Sum(row => IntValue(row, "recordCount")),
+                Quantity = group
+                    .Select(row => TryGet(row, "quantity", out var element) && TryQuantity(element, out var value, out _) ? value : 0m)
+                    .Sum(),
+            })
+            .ToList();
+
+        if (byReasonCount.Count == 0)
+        {
+            return;
+        }
+
+        if (quantity.Value is not null && !quantity.Mixed && quantity.Uom.Length > 0)
+        {
+            var ranked = byReasonCount
+                .OrderByDescending(item => item.Quantity)
+                .Take(8)
+                .Select(item => new RankedBars.Item(item.Reason, item.Quantity))
+                .ToList();
+            _rankedItems = ranked;
+            _rankedCaption = "Quantity by scrap reason · top 8";
+            _rankedFormat = value => FormatQuantity(value, quantity.Uom);
+        }
+        else
+        {
+            var ranked = byReasonCount
+                .OrderByDescending(item => item.Records)
+                .Take(8)
+                .Select(item => new RankedBars.Item(item.Reason, item.Records))
+                .ToList();
+            _rankedItems = ranked;
+            _rankedCaption = "Records by scrap reason · top 8";
+            _rankedFormat = value => Display.Number(value);
+        }
+    }
+
+    private void BuildQualityMetricsVisuals()
+    {
+        var rows = _rows
+            .Select(row => new
+            {
+                Code = TextValue(row, "itemCode"),
+                Name = TextValue(row, "itemName"),
+                Inspections = IntValue(row, "inspectionCount"),
+                Passed = IntValue(row, "passedInspectionCount"),
+                Failed = IntValue(row, "failedInspectionCount"),
+                OpenInspections = IntValue(row, "openInspectionCount"),
+                OpenNcrs = IntValue(row, "openNonconformanceCount"),
+                OverdueCapas = IntValue(row, "overdueCorrectiveActionCount"),
+            })
+            .ToList();
+        var passed = rows.Sum(row => row.Passed);
+        var failed = rows.Sum(row => row.Failed);
+        var openInspections = rows.Sum(row => row.OpenInspections);
+        var totalInspections = rows.Sum(row => row.Inspections);
+        var completed = passed + failed;
+        var passRate = completed > 0 ? 100m * passed / completed : (decimal?)null;
+        var openNcrs = rows.Sum(row => row.OpenNcrs);
+        var overdueCapas = rows.Sum(row => row.OverdueCapas);
+
+        _metrics =
+        [
+            new("Inspections", totalInspections.ToString(CultureInfo.InvariantCulture), $"{rows.Count} {(rows.Count == 1 ? "item" : "items")}"),
+            new("Pass rate", passRate is null ? "—" : FormatPercent(passRate.Value), passRate is null ? "No completed inspections" : $"{passed} passed · {failed} failed", passRate is null ? null : passRate >= 95m ? "success" : "warn"),
+            new("Open inspections", openInspections.ToString(CultureInfo.InvariantCulture), "Pending or in progress"),
+            new("Open NCRs", openNcrs.ToString(CultureInfo.InvariantCulture), "Nonconformances awaiting disposition", openNcrs > 0 ? "warn" : null),
+            new("Overdue CAPAs", overdueCapas.ToString(CultureInfo.InvariantCulture), "Open corrective actions past due", overdueCapas > 0 ? "danger" : null),
+        ];
+
+        var segments = new List<ReportSegment>();
+        if (passed > 0)
+        {
+            segments.Add(new ReportSegment("Passed", passed, $"{passed} {(passed == 1 ? "inspection" : "inspections")}", "success"));
+        }
+
+        if (failed > 0)
+        {
+            segments.Add(new ReportSegment("Failed", failed, $"{failed} {(failed == 1 ? "inspection" : "inspections")}", "danger"));
+        }
+
+        if (openInspections > 0)
+        {
+            segments.Add(new ReportSegment("Open", openInspections, $"{openInspections} {(openInspections == 1 ? "inspection" : "inspections")}", "warn"));
+        }
+
+        if (segments.Count > 0)
+        {
+            _segmentChart = new ReportSegmentChartData("Inspections by outcome", $"{totalInspections} inspections", segments);
+        }
+
+        var openNcrItems = rows
+            .Where(row => row.OpenNcrs > 0)
+            .OrderByDescending(row => row.OpenNcrs)
+            .ThenBy(row => row.Code, StringComparer.Ordinal)
+            .ToList();
+
+        if (openNcrItems.Count > 0)
+        {
+            _rankedItems = openNcrItems
+                .Take(8)
+                .Select(item => new RankedBars.Item(item.Name.Length > 0 ? $"{item.Code} · {item.Name}" : item.Code, item.OpenNcrs))
+                .ToList();
+            _rankedCaption = openNcrItems.Count > 8
+                ? $"Open NCRs by item · top 8 of {openNcrItems.Count}"
+                : $"Open NCRs by item · {openNcrItems.Count} {(openNcrItems.Count == 1 ? "item" : "items")}";
+            _rankedFormat = value => value.ToString("0", CultureInfo.InvariantCulture);
         }
     }
 
@@ -1307,6 +1760,86 @@ public partial class Reports
                     row.OpenSo,
                     row.OpenPo.ToString(CultureInfo.InvariantCulture),
                     row.OpenPo)).ToList());
+        }
+    }
+
+    private void BuildGroupFinancialVisuals()
+    {
+        var currency = _envelope?.Currency;
+        var inventory = 0m;
+        var wip = 0m;
+        var receivable = 0m;
+        var payable = 0m;
+        var revenue = 0m;
+        var hasTotal = false;
+
+        if (_groupTotal is { } total && total.ValueKind == JsonValueKind.Object
+            && TryGet(total, "inventoryValue", out var inventoryElement)
+            && TryMoney(inventoryElement, out inventory, out var inventoryCurrency))
+        {
+            hasTotal = true;
+            if (!string.IsNullOrWhiteSpace(inventoryCurrency))
+            {
+                currency = inventoryCurrency;
+            }
+
+            if (TryGet(total, "workInProgress", out var wipElement) && TryMoney(wipElement, out var wipAmount, out _))
+            {
+                wip = wipAmount;
+            }
+
+            if (TryGet(total, "accountsReceivable", out var receivableElement) && TryMoney(receivableElement, out var receivableAmount, out _))
+            {
+                receivable = receivableAmount;
+            }
+
+            if (TryGet(total, "accountsPayable", out var payableElement) && TryMoney(payableElement, out var payableAmount, out _))
+            {
+                payable = payableAmount;
+            }
+
+            if (TryGet(total, "revenue", out var revenueElement) && TryMoney(revenueElement, out var revenueAmount, out _))
+            {
+                revenue = revenueAmount;
+            }
+        }
+
+        if (!hasTotal)
+        {
+            inventory = _rows.Sum(row => TryGet(row, "inventoryValue", out var element) && TryMoney(element, out var amount, out _) ? amount : 0m);
+            wip = _rows.Sum(row => TryGet(row, "workInProgress", out var element) && TryMoney(element, out var amount, out _) ? amount : 0m);
+            receivable = _rows.Sum(row => TryGet(row, "accountsReceivable", out var element) && TryMoney(element, out var amount, out _) ? amount : 0m);
+            payable = _rows.Sum(row => TryGet(row, "accountsPayable", out var element) && TryMoney(element, out var amount, out _) ? amount : 0m);
+            revenue = _rows.Sum(row => TryGet(row, "revenue", out var element) && TryMoney(element, out var amount, out _) ? amount : 0m);
+        }
+
+        _metrics =
+        [
+            new("Legal entities", _rows.Count.ToString(CultureInfo.InvariantCulture), _consolidation == false ? "Not consolidated" : "In scope"),
+            new("Inventory value", FormatMoney(inventory, currency), "Inventory control balance"),
+            new("Work in progress", FormatMoney(wip, currency), "WIP control balance"),
+            new("Accounts receivable", FormatMoney(receivable, currency), "AR control balance"),
+            new("Accounts payable", FormatMoney(payable, currency), "AP control balance"),
+            new("Revenue", FormatMoney(revenue, currency), "Month to date"),
+        ];
+
+        var lineSets = new (string Label, decimal Value)[]
+        {
+            ("Inventory", inventory),
+            ("WIP", wip),
+            ("Receivable", receivable),
+            ("Payable", payable),
+            ("Revenue", revenue),
+        };
+
+        if (currency is not null && lineSets.Any(item => item.Value != 0))
+        {
+            _rankedItems = lineSets.Select(item => new RankedBars.Item(item.Label, item.Value)).ToList();
+            _rankedCaption = _eliminations == "none"
+                ? "Group totals by line set · arithmetic sum, no eliminations"
+                : "Group totals by line set";
+            _rankedFormat = value => FormatMoney(value, currency);
+            _rankedToneBySign = true;
         }
     }
 
@@ -1633,13 +2166,13 @@ public partial class Reports
         {
             var text = value.GetString() ?? "";
 
-            if (column.Path is "postedAt" or "createdAt" or "completedAt"
+            if (column.Path is "postedAt" or "createdAt" or "completedAt" or "lastRecordedAt"
                 && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp))
             {
                 return Display.TimestampInZone(timestamp, CurrentTimezone);
             }
 
-            if (column.Path is "movementType" or "sourceType" or "sourceModule" or "exclusionReason" or "accountType" or "normalBalance")
+            if (column.Path is "movementType" or "sourceType" or "sourceModule" or "exclusionReason" or "accountType" or "normalBalance" or "kind")
             {
                 return Display.Label(text);
             }
@@ -1694,6 +2227,35 @@ public partial class Reports
 
         return Display.Money(amount, currency);
     }
+
+    private (decimal Amount, string? Currency) SumMoney(string path)
+    {
+        var total = 0m;
+        var currencies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var row in _rows)
+        {
+            if (TryGet(row, path, out var element) && TryMoney(element, out var amount, out var currency))
+            {
+                total += amount;
+
+                if (!string.IsNullOrWhiteSpace(currency))
+                {
+                    currencies.Add(currency);
+                }
+            }
+        }
+
+        if (currencies.Count == 1)
+        {
+            return (total, currencies.First());
+        }
+
+        return currencies.Count == 0 ? (total, _envelope?.Currency) : (total, null);
+    }
+
+    private string MoneyTotalText((decimal Amount, string? Currency) total) =>
+        total.Currency is null ? "Multiple currencies" : FormatMoney(total.Amount, total.Currency);
 
     private static string FormatQuantity(decimal value, string uom) =>
         uom == "mixed"
@@ -1876,11 +2438,21 @@ public partial class Reports
     private static bool IsStatusColumn(ReportColumn column) =>
         string.Equals(column.Header, "Status", StringComparison.OrdinalIgnoreCase);
 
-    private bool IsNumericColumn(ReportColumn column) =>
-        _rows.Count > 0 && TryGet(_rows[0], column.Path, out var value) && TryNumericValue(value, out _);
+    private bool IsNumericColumn(ReportColumn column)
+    {
+        foreach (var row in _rows)
+        {
+            if (TryGet(row, column.Path, out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
+            {
+                return TryNumericValue(value, out _);
+            }
+        }
+
+        return false;
+    }
 
     private static bool IsIdentifierColumn(ReportColumn column) => column.Header is
-        "Item" or "Lot" or "Order" or "Invoice" or "Document" or "Account" or "Supplier" or "Customer" or "Warehouse" or "Location";
+        "Item" or "Lot" or "Order" or "Delivery" or "Invoice" or "Document" or "Account" or "Supplier" or "Customer" or "Warehouse" or "Location";
 
     private static bool IsNumericValue(JsonElement value) => TryNumericValue(value, out _);
 
@@ -2015,6 +2587,11 @@ public partial class Reports
         TryGet(element, path, out var value) && TryQuantity(value, out var quantity, out var uom)
             ? FormatQuantity(quantity, uom)
             : "";
+
+    private string MoneyCell(JsonElement element, string path) =>
+        TryGet(element, path, out var value) && TryMoney(value, out var amount, out var currency)
+            ? FormatMoney(amount, string.IsNullOrWhiteSpace(currency) ? _envelope?.Currency : currency)
+            : "—";
 
     private bool CanResetRange => SelectedReport.Filter switch
     {

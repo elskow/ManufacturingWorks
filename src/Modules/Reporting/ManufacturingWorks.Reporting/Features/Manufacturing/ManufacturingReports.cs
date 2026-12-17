@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace ManufacturingWorks.Reporting;
 
-internal static class ManufacturingReports
+internal static partial class ManufacturingReports
 {
     internal static async Task<IResult> ProductionOutput(
         ReportingDbContext database,
@@ -83,6 +83,7 @@ internal static class ManufacturingReports
         var (fromDate, toDate) = ReportScope.Period(from, to);
         var tenantId = session.RequiredTenantId;
         var orders = new List<VarianceOrderEntry>();
+        var entityCurrencies = entities.ToDictionary(entity => entity.LegalEntityId, entity => entity.BaseCurrency);
 
         foreach (var entity in entities)
         {
@@ -101,12 +102,25 @@ internal static class ManufacturingReports
             tenantId,
             orders.Select(order => order.ProductionOrderId).ToList(),
             cancellationToken);
+        var reports = await ProductionReportsAsync(
+            database,
+            tenantId,
+            orders
+                .Where(order => !string.Equals(order.Status, "closed", StringComparison.Ordinal) || order.VarianceValue is null)
+                .Select(order => order.ProductionOrderId)
+                .ToList(),
+            cancellationToken);
+        var materialsByOrder = materials
+            .GroupBy(material => material.ProductionOrderId)
+            .ToDictionary(group => group.Key, group => group.ToList());
+        var reportsByOrder = reports
+            .GroupBy(report => report.ProductionOrderId)
+            .ToDictionary(group => group.Key, group => group.ToList());
         var rows = orders
             .OrderBy(order => order.OrderNumber, StringComparer.Ordinal)
             .Select(order =>
             {
-                var orderMaterials = materials
-                    .Where(material => material.ProductionOrderId == order.ProductionOrderId)
+                var orderMaterials = materialsByOrder.GetValueOrDefault(order.ProductionOrderId, [])
                     .OrderBy(material => material.ItemCode, StringComparer.Ordinal)
                     .ThenBy(material => material.Uom, StringComparer.Ordinal)
                     .ToList();
@@ -124,6 +138,55 @@ internal static class ManufacturingReports
                 var consumedMaterial = orderMaterials.Sum(material => material.ConsumedQuantity);
                 var outputVariance = Amounts.RoundQuantity(order.OutputQuantity - order.PlannedQuantity);
                 var materialVariance = Amounts.RoundQuantity(consumedMaterial - plannedMaterial);
+                var closed = string.Equals(order.Status, "closed", StringComparison.Ordinal) && order.VarianceValue is not null;
+                var orderReports = reportsByOrder.GetValueOrDefault(order.ProductionOrderId, []);
+                var materialCost = closed
+                    ? order.MaterialValue
+                    : Amounts.RoundMoney(orderReports
+                        .Where(report => string.Equals(report.ReportType, "material_issue", StringComparison.Ordinal))
+                        .Sum(report => report.MovementValue ?? 0m));
+                var laborCost = 0m;
+                var machineCost = 0m;
+                var overheadCost = 0m;
+                var outputValue = closed
+                    ? Amounts.RoundMoney(order.WipValue - order.VarianceValue!.Value)
+                    : 0m;
+
+                if (closed)
+                {
+                    laborCost = order.LaborValue;
+                    machineCost = order.MachineValue;
+                    overheadCost = order.OverheadValue;
+                }
+                else
+                {
+                    foreach (var report in orderReports.Where(report =>
+                                 string.Equals(report.ReportType, "production", StringComparison.Ordinal)))
+                    {
+                        var labor = (report.LaborMinutes ?? 0m) / 60m * (report.LaborRatePerHour ?? 0m);
+                        var machine = (report.MachineMinutes ?? 0m) / 60m * (report.MachineRatePerHour ?? 0m);
+                        var overhead = (report.OverheadPercentage ?? 0m) / 100m * (labor + machine);
+                        laborCost += labor;
+                        machineCost += machine;
+                        overheadCost += overhead;
+                        outputValue += report.MovementValue ?? 0m;
+                    }
+
+                    laborCost = Amounts.RoundMoney(laborCost);
+                    machineCost = Amounts.RoundMoney(machineCost);
+                    overheadCost = Amounts.RoundMoney(overheadCost);
+                    outputValue = Amounts.RoundMoney(outputValue);
+                }
+
+                var wipValue = closed
+                    ? order.WipValue
+                    : Amounts.RoundMoney(materialCost + laborCost + machineCost + overheadCost);
+                var varianceValue = closed
+                    ? Amounts.RoundMoney(order.VarianceValue!.Value)
+                    : (decimal?)null;
+                var currency = string.IsNullOrWhiteSpace(order.Currency)
+                    ? entityCurrencies.GetValueOrDefault(order.LegalEntityId, "")
+                    : order.Currency;
 
                 return new ProductionVarianceRow(
                     order.LegalEntityId,
@@ -141,6 +204,13 @@ internal static class ManufacturingReports
                     ReportFormat.Quantity(order.OutputQuantity, order.Uom),
                     ReportFormat.Quantity(outputVariance, order.Uom),
                     ReportFormat.Quantity(order.ScrapQuantity, order.Uom),
+                    ReportFormat.Money(materialCost, currency),
+                    ReportFormat.Money(laborCost, currency),
+                    ReportFormat.Money(machineCost, currency),
+                    ReportFormat.Money(overheadCost, currency),
+                    ReportFormat.Money(wipValue, currency),
+                    ReportFormat.Money(outputValue, currency),
+                    varianceValue is { } variance ? ReportFormat.Money(variance, currency) : null,
                     orderMaterials
                         .Select(material => new ProductionVarianceMaterialRow(
                             material.ItemId,
@@ -160,6 +230,7 @@ internal static class ManufacturingReports
             ReportScope.Envelope(tenantId, entities, "Manufacturing", toDate, rows.Count),
             fromDate,
             toDate,
+            "Residual WIP posts to the variance account on order close.",
             rows));
     }
 
@@ -238,7 +309,9 @@ internal static class ManufacturingReports
             SELECT po.legal_entity_id, po.id, po.order_number, po.output_item_id,
                    COALESCE(i.code, ''), COALESCE(i.name, ''),
                    COALESCE(NULLIF(po.uom, ''), i.base_uom_code, ''), po.status,
-                   po.planned_quantity, po.output_quantity, po.scrap_quantity
+                   po.planned_quantity, po.output_quantity, po.scrap_quantity,
+                   po.material_value, po.labor_value, po.machine_value, po.overhead_value,
+                   po.wip_value, po.variance_value, COALESCE(po.currency, '')
             FROM manufacturing.production_orders po
             LEFT JOIN masterdata.items i
                 ON i.id = po.output_item_id AND i.tenant_id = po.tenant_id
@@ -278,7 +351,14 @@ internal static class ManufacturingReports
                 reader.Text(7),
                 reader.Number(8),
                 reader.Number(9),
-                reader.Number(10)),
+                reader.Number(10),
+                reader.Number(11),
+                reader.Number(12),
+                reader.Number(13),
+                reader.Number(14),
+                reader.Number(15),
+                reader.OptionalNumber(16),
+                reader.Text(17)),
             cancellationToken);
     }
 
@@ -340,6 +420,56 @@ internal static class ManufacturingReports
         DateOnly PlannedFinish,
         DateTimeOffset? CompletedAt);
 
+    private static async Task<List<ProductionReportEntry>> ProductionReportsAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        IReadOnlyCollection<Guid> orderIds,
+        CancellationToken cancellationToken)
+    {
+        if (orderIds.Count == 0)
+        {
+            return [];
+        }
+
+        const string sql =
+            """
+            SELECT pr.production_order_id, pr.report_type, pr.movement_value,
+                   pr.labor_minutes, pr.labor_rate_per_hour, pr.machine_minutes,
+                   pr.machine_rate_per_hour, pr.overhead_percentage
+            FROM manufacturing.production_reports pr
+            WHERE pr.tenant_id = @tenantId
+              AND pr.production_order_id = ANY(@orderIds)
+            """;
+
+        return await ReportingQuery.ReadAsync(
+            database,
+            sql,
+            [
+                new ReportParameter("@tenantId", tenantId),
+                new ReportParameter("@orderIds", orderIds.ToArray()),
+            ],
+            reader => new ProductionReportEntry(
+                reader.Identifier(0),
+                reader.Text(1),
+                reader.OptionalNumber(2),
+                reader.OptionalNumber(3),
+                reader.OptionalNumber(4),
+                reader.OptionalNumber(5),
+                reader.OptionalNumber(6),
+                reader.OptionalNumber(7)),
+            cancellationToken);
+    }
+
+    private sealed record ProductionReportEntry(
+        Guid ProductionOrderId,
+        string ReportType,
+        decimal? MovementValue,
+        decimal? LaborMinutes,
+        decimal? LaborRatePerHour,
+        decimal? MachineMinutes,
+        decimal? MachineRatePerHour,
+        decimal? OverheadPercentage);
+
     private sealed record VarianceOrderEntry(
         Guid LegalEntityId,
         Guid ProductionOrderId,
@@ -351,7 +481,14 @@ internal static class ManufacturingReports
         string Status,
         decimal PlannedQuantity,
         decimal OutputQuantity,
-        decimal ScrapQuantity);
+        decimal ScrapQuantity,
+        decimal MaterialValue,
+        decimal LaborValue,
+        decimal MachineValue,
+        decimal OverheadValue,
+        decimal WipValue,
+        decimal? VarianceValue,
+        string Currency);
 
     private sealed record VarianceMaterialEntry(
         Guid ProductionOrderId,

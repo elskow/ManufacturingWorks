@@ -1,0 +1,368 @@
+using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+
+namespace ManufacturingWorks.Reporting;
+
+internal static class QualityReports
+{
+    internal static async Task<IResult> QualityMetrics(
+        ReportingDbContext database,
+        ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        DateOnly? from,
+        DateOnly? to,
+        CancellationToken cancellationToken)
+    {
+        var session = ReportScope.Demand(principal);
+        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var (fromDate, toDate) = ReportScope.Period(from, to);
+        var tenantId = session.RequiredTenantId;
+        var entries = new Dictionary<Guid, QualityEntry>();
+
+        foreach (var entity in entities)
+        {
+            var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
+
+            foreach (var row in await InspectionsAsync(
+                         database,
+                         tenantId,
+                         entity.LegalEntityId,
+                         fromInstant,
+                         toInstant,
+                         cancellationToken))
+            {
+                var entry = GetOrCreate(entries, row.ItemId, row.ItemCode, row.ItemName, row.Uom);
+                entries[row.ItemId] = entry with
+                {
+                    InspectionCount = entry.InspectionCount + row.InspectionCount,
+                    PassedInspectionCount = entry.PassedInspectionCount + row.PassedInspectionCount,
+                    FailedInspectionCount = entry.FailedInspectionCount + row.FailedInspectionCount,
+                    OpenInspectionCount = entry.OpenInspectionCount + row.OpenInspectionCount,
+                };
+            }
+
+            foreach (var row in await NonconformancesAsync(
+                         database,
+                         tenantId,
+                         entity.LegalEntityId,
+                         fromInstant,
+                         toInstant,
+                         cancellationToken))
+            {
+                var entry = GetOrCreate(entries, row.ItemId, row.ItemCode, row.ItemName, row.Uom);
+                entries[row.ItemId] = entry with
+                {
+                    NonconformanceCount = entry.NonconformanceCount + row.NonconformanceCount,
+                    OpenNonconformanceCount = entry.OpenNonconformanceCount + row.OpenNonconformanceCount,
+                    AffectedQuantity = Amounts.RoundQuantity(entry.AffectedQuantity + row.AffectedQuantity),
+                    RemainingQuantity = Amounts.RoundQuantity(entry.RemainingQuantity + row.RemainingQuantity),
+                    Uom = MergeUom(entry.Uom, row.Uom),
+                };
+            }
+
+            foreach (var row in await CorrectiveActionsAsync(
+                         database,
+                         tenantId,
+                         entity.LegalEntityId,
+                         fromInstant,
+                         toInstant,
+                         toDate,
+                         cancellationToken))
+            {
+                if (row.CorrectiveActionCount == 0
+                    && row.OpenCorrectiveActionCount == 0
+                    && row.OverdueCorrectiveActionCount == 0)
+                {
+                    continue;
+                }
+
+                var entry = GetOrCreate(entries, row.ItemId, row.ItemCode, row.ItemName, row.Uom);
+                entries[row.ItemId] = entry with
+                {
+                    CorrectiveActionCount = entry.CorrectiveActionCount + row.CorrectiveActionCount,
+                    OpenCorrectiveActionCount = entry.OpenCorrectiveActionCount + row.OpenCorrectiveActionCount,
+                    OverdueCorrectiveActionCount = entry.OverdueCorrectiveActionCount + row.OverdueCorrectiveActionCount,
+                };
+            }
+        }
+
+        var rows = entries.Values
+            .OrderBy(entry => entry.ItemCode, StringComparer.Ordinal)
+            .ThenBy(entry => entry.ItemId)
+            .Select(entry =>
+            {
+                var completed = entry.PassedInspectionCount + entry.FailedInspectionCount;
+                var passRate = completed == 0
+                    ? (decimal?)null
+                    : ReportFormat.RoundPercent(entry.PassedInspectionCount * 100m / completed);
+                var uom = entry.Uom.Length == 0 ? "" : entry.Uom;
+
+                return new QualityMetricRow(
+                    entry.ItemId,
+                    entry.ItemCode,
+                    entry.ItemName,
+                    uom,
+                    entry.InspectionCount,
+                    entry.PassedInspectionCount,
+                    entry.FailedInspectionCount,
+                    entry.OpenInspectionCount,
+                    passRate,
+                    entry.NonconformanceCount,
+                    entry.OpenNonconformanceCount,
+                    ReportFormat.Quantity(entry.AffectedQuantity, uom),
+                    ReportFormat.Quantity(entry.RemainingQuantity, uom),
+                    entry.CorrectiveActionCount,
+                    entry.OpenCorrectiveActionCount,
+                    entry.OverdueCorrectiveActionCount);
+            })
+            .ToList();
+
+        return Results.Ok(new QualityMetricsReport(
+            ReportScope.Envelope(tenantId, entities, "Quality", toDate, rows.Count),
+            fromDate,
+            toDate,
+            rows));
+    }
+
+    private static async Task<List<InspectionEntry>> InspectionsAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        DateTimeOffset fromInstant,
+        DateTimeOffset toInstant,
+        CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT i.item_id, COALESCE(mi.code, ''), COALESCE(mi.name, ''), COALESCE(mi.base_uom_code, ''),
+                   COUNT(*)::int,
+                   COUNT(*) FILTER (WHERE i.status = 'passed')::int,
+                   COUNT(*) FILTER (WHERE i.status = 'failed')::int,
+                   COUNT(*) FILTER (WHERE i.status IN ('pending', 'in_progress'))::int
+            FROM quality.inspections i
+            LEFT JOIN masterdata.items mi ON mi.id = i.item_id AND mi.tenant_id = i.tenant_id
+            WHERE i.tenant_id = @tenantId
+              AND i.legal_entity_id = @legalEntityId
+              AND i.opened_at >= @fromInstant
+              AND i.opened_at < @toInstant
+            GROUP BY i.item_id, mi.code, mi.name, mi.base_uom_code
+            """;
+
+        return await ReportingQuery.ReadAsync(
+            database,
+            sql,
+            [
+                new ReportParameter("@tenantId", tenantId),
+                new ReportParameter("@legalEntityId", legalEntityId),
+                new ReportParameter("@fromInstant", fromInstant),
+                new ReportParameter("@toInstant", toInstant),
+            ],
+            reader => new InspectionEntry(
+                reader.Identifier(0),
+                reader.Text(1),
+                reader.Text(2),
+                reader.Text(3),
+                reader.Integer(4),
+                reader.Integer(5),
+                reader.Integer(6),
+                reader.Integer(7)),
+            cancellationToken);
+    }
+
+    private static async Task<List<NonconformanceEntry>> NonconformancesAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        DateTimeOffset fromInstant,
+        DateTimeOffset toInstant,
+        CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT nc.item_id, COALESCE(mi.code, ''), COALESCE(mi.name, ''),
+                   COALESCE(NULLIF(nc.uom, ''), mi.base_uom_code, ''),
+                   COUNT(*)::int,
+                   COUNT(*) FILTER (WHERE nc.status = 'open')::int,
+                   COALESCE(SUM(nc.quantity_affected), 0),
+                   COALESCE(SUM(nc.remaining_quantity), 0)
+            FROM quality.nonconformances nc
+            LEFT JOIN masterdata.items mi ON mi.id = nc.item_id AND mi.tenant_id = nc.tenant_id
+            WHERE nc.tenant_id = @tenantId
+              AND nc.legal_entity_id = @legalEntityId
+              AND nc.detected_at >= @fromInstant
+              AND nc.detected_at < @toInstant
+            GROUP BY nc.item_id, mi.code, mi.name, COALESCE(NULLIF(nc.uom, ''), mi.base_uom_code, '')
+            """;
+
+        return await ReportingQuery.ReadAsync(
+            database,
+            sql,
+            [
+                new ReportParameter("@tenantId", tenantId),
+                new ReportParameter("@legalEntityId", legalEntityId),
+                new ReportParameter("@fromInstant", fromInstant),
+                new ReportParameter("@toInstant", toInstant),
+            ],
+            reader => new NonconformanceEntry(
+                reader.Identifier(0),
+                reader.Text(1),
+                reader.Text(2),
+                NormalizeUom(reader.Text(3)),
+                reader.Integer(4),
+                reader.Integer(5),
+                reader.Number(6),
+                reader.Number(7)),
+            cancellationToken);
+    }
+
+    private static async Task<List<CorrectiveActionEntry>> CorrectiveActionsAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        DateTimeOffset fromInstant,
+        DateTimeOffset toInstant,
+        DateOnly asOf,
+        CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT nc.item_id, COALESCE(mi.code, ''), COALESCE(mi.name, ''), COALESCE(mi.base_uom_code, ''),
+                   COUNT(DISTINCT ca.id) FILTER (
+                       WHERE ca.created_at >= @fromInstant AND ca.created_at < @toInstant)::int,
+                   COUNT(DISTINCT ca.id) FILTER (WHERE ca.status = 'open')::int,
+                   COUNT(DISTINCT ca.id) FILTER (WHERE ca.status = 'open' AND ca.due_date < @asOf)::int
+            FROM quality.corrective_actions ca
+            JOIN quality.corrective_action_nonconformances link
+                ON link.corrective_action_id = ca.id AND link.tenant_id = ca.tenant_id
+            JOIN quality.nonconformances nc
+                ON nc.id = link.nonconformance_id AND nc.tenant_id = ca.tenant_id
+            LEFT JOIN masterdata.items mi ON mi.id = nc.item_id AND mi.tenant_id = nc.tenant_id
+            WHERE ca.tenant_id = @tenantId
+              AND ca.legal_entity_id = @legalEntityId
+              AND nc.legal_entity_id = @legalEntityId
+            GROUP BY nc.item_id, mi.code, mi.name, mi.base_uom_code
+            """;
+
+        return await ReportingQuery.ReadAsync(
+            database,
+            sql,
+            [
+                new ReportParameter("@tenantId", tenantId),
+                new ReportParameter("@legalEntityId", legalEntityId),
+                new ReportParameter("@fromInstant", fromInstant),
+                new ReportParameter("@toInstant", toInstant),
+                new ReportParameter("@asOf", asOf),
+            ],
+            reader => new CorrectiveActionEntry(
+                reader.Identifier(0),
+                reader.Text(1),
+                reader.Text(2),
+                reader.Text(3),
+                reader.Integer(4),
+                reader.Integer(5),
+                reader.Integer(6)),
+            cancellationToken);
+    }
+
+    private static QualityEntry GetOrCreate(
+        Dictionary<Guid, QualityEntry> entries,
+        Guid itemId,
+        string itemCode,
+        string itemName,
+        string uom)
+    {
+        if (entries.TryGetValue(itemId, out var existing))
+        {
+            return existing with
+            {
+                ItemCode = existing.ItemCode.Length == 0 ? itemCode : existing.ItemCode,
+                ItemName = existing.ItemName.Length == 0 ? itemName : existing.ItemName,
+                Uom = existing.Uom.Length == 0 ? NormalizeUom(uom) : existing.Uom,
+            };
+        }
+
+        return new QualityEntry(
+            itemId,
+            itemCode,
+            itemName,
+            NormalizeUom(uom),
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0m,
+            0m,
+            0,
+            0,
+            0);
+    }
+
+    private static string NormalizeUom(string value) =>
+        value.Contains(',') ? "mixed" : value.Trim();
+
+    private static string MergeUom(string current, string incoming)
+    {
+        if (current.Length == 0)
+        {
+            return incoming;
+        }
+
+        if (incoming.Length == 0 || string.Equals(current, incoming, StringComparison.OrdinalIgnoreCase))
+        {
+            return current;
+        }
+
+        return "mixed";
+    }
+
+    private sealed record InspectionEntry(
+        Guid ItemId,
+        string ItemCode,
+        string ItemName,
+        string Uom,
+        int InspectionCount,
+        int PassedInspectionCount,
+        int FailedInspectionCount,
+        int OpenInspectionCount);
+
+    private sealed record NonconformanceEntry(
+        Guid ItemId,
+        string ItemCode,
+        string ItemName,
+        string Uom,
+        int NonconformanceCount,
+        int OpenNonconformanceCount,
+        decimal AffectedQuantity,
+        decimal RemainingQuantity);
+
+    private sealed record CorrectiveActionEntry(
+        Guid ItemId,
+        string ItemCode,
+        string ItemName,
+        string Uom,
+        int CorrectiveActionCount,
+        int OpenCorrectiveActionCount,
+        int OverdueCorrectiveActionCount);
+
+    private sealed record QualityEntry(
+        Guid ItemId,
+        string ItemCode,
+        string ItemName,
+        string Uom,
+        int InspectionCount,
+        int PassedInspectionCount,
+        int FailedInspectionCount,
+        int OpenInspectionCount,
+        int NonconformanceCount,
+        int OpenNonconformanceCount,
+        decimal AffectedQuantity,
+        decimal RemainingQuantity,
+        int CorrectiveActionCount,
+        int OpenCorrectiveActionCount,
+        int OverdueCorrectiveActionCount);
+}

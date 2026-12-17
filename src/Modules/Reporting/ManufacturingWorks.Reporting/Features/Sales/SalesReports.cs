@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace ManufacturingWorks.Reporting;
 
-internal static class SalesReports
+internal static partial class SalesReports
 {
     internal static async Task<IResult> SalesFulfillment(
         ReportingDbContext database,

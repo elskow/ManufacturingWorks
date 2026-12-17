@@ -1,0 +1,134 @@
+using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+
+namespace ManufacturingWorks.Reporting;
+
+internal static partial class ManufacturingReports
+{
+    internal static async Task<IResult> ProductionScrap(
+        ReportingDbContext database,
+        ILegalEntityDirectory legalEntities,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        DateOnly? from,
+        DateOnly? to,
+        CancellationToken cancellationToken)
+    {
+        var session = ReportScope.Demand(principal);
+        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var (fromDate, toDate) = ReportScope.Period(from, to);
+        var tenantId = session.RequiredTenantId;
+        var entries = new List<ScrapEntry>();
+
+        foreach (var entity in entities)
+        {
+            var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
+            entries.AddRange(await ScrapAsync(
+                database,
+                tenantId,
+                entity.LegalEntityId,
+                fromInstant,
+                toInstant,
+                cancellationToken));
+        }
+
+        var rows = entries
+            .OrderBy(entry => entry.OrderNumber, StringComparer.Ordinal)
+            .ThenBy(entry => entry.OperationSequence)
+            .ThenBy(entry => entry.ReasonCode, StringComparer.Ordinal)
+            .ThenBy(entry => entry.ItemCode, StringComparer.Ordinal)
+            .Select(entry => new ProductionScrapRow(
+                entry.LegalEntityId,
+                entry.ProductionOrderId,
+                entry.OrderNumber,
+                entry.OperationSequence,
+                entry.ItemId,
+                entry.ItemCode,
+                entry.ItemName,
+                entry.Uom,
+                entry.Kind,
+                entry.ReasonCode,
+                entry.RecordCount,
+                ReportFormat.Quantity(entry.Quantity, entry.Uom),
+                entry.LastRecordedAt))
+            .ToList();
+
+        return Results.Ok(new ProductionScrapReport(
+            ReportScope.Envelope(tenantId, entities, "Manufacturing", toDate, rows.Count),
+            fromDate,
+            toDate,
+            rows));
+    }
+
+    private static async Task<List<ScrapEntry>> ScrapAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        DateTimeOffset fromInstant,
+        DateTimeOffset toInstant,
+        CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT po.legal_entity_id, po.id, po.order_number, sr.operation_sequence,
+                   sr.item_id, COALESCE(i.code, ''), COALESCE(i.name, ''),
+                   COALESCE(NULLIF(sr.uom, ''), i.base_uom_code, ''),
+                   sr.kind, sr.reason_code, COUNT(*)::int, SUM(sr.quantity), MAX(sr.created_at)
+            FROM manufacturing.scrap_records sr
+            JOIN manufacturing.production_orders po
+                ON po.id = sr.production_order_id AND po.tenant_id = sr.tenant_id
+            LEFT JOIN masterdata.items i
+                ON i.id = sr.item_id AND i.tenant_id = sr.tenant_id
+            WHERE sr.tenant_id = @tenantId
+              AND po.legal_entity_id = @legalEntityId
+              AND sr.created_at >= @fromInstant
+              AND sr.created_at < @toInstant
+            GROUP BY po.legal_entity_id, po.id, po.order_number, sr.operation_sequence,
+                     sr.item_id, i.code, i.name, COALESCE(NULLIF(sr.uom, ''), i.base_uom_code, ''),
+                     sr.kind, sr.reason_code
+            ORDER BY po.order_number, sr.operation_sequence, sr.reason_code, i.code
+            """;
+
+        return await ReportingQuery.ReadAsync(
+            database,
+            sql,
+            [
+                new ReportParameter("@tenantId", tenantId),
+                new ReportParameter("@legalEntityId", legalEntityId),
+                new ReportParameter("@fromInstant", fromInstant),
+                new ReportParameter("@toInstant", toInstant),
+            ],
+            reader => new ScrapEntry(
+                reader.Identifier(0),
+                reader.Identifier(1),
+                reader.Text(2),
+                reader.Integer(3),
+                reader.Identifier(4),
+                reader.Text(5),
+                reader.Text(6),
+                reader.Text(7),
+                reader.Text(8),
+                reader.Text(9),
+                reader.Integer(10),
+                Amounts.RoundQuantity(reader.Number(11)),
+                reader.Timestamp(12)),
+            cancellationToken);
+    }
+
+    private sealed record ScrapEntry(
+        Guid LegalEntityId,
+        Guid ProductionOrderId,
+        string OrderNumber,
+        int OperationSequence,
+        Guid ItemId,
+        string ItemCode,
+        string ItemName,
+        string Uom,
+        string Kind,
+        string ReasonCode,
+        int RecordCount,
+        decimal Quantity,
+        DateTimeOffset LastRecordedAt);
+}

@@ -1,0 +1,447 @@
+@page "/flow"
+@page "/flow/{Board}"
+<PageTitle>@(AppCatalog.TitleFor("flow", Board)) · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="@BoardTitle" Subtitle="@BoardSubtitle">
+    <Tabs>
+        <ProcessFlow AppKey="flow" />
+    </Tabs>
+</AppPageHeader>
+
+@if (_loading)
+{
+    <LoadingState Label="Loading the flow board…" />
+}
+else
+{
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-50 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (_failedCard is { } failed && _actionProblem is not null)
+        {
+            <p class="m-0 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-muted">
+                <strong class="text-ink">@failed.Number</strong> stayed where it was. <a class="font-semibold" href="@failed.OpenHref">Open the document</a> to fix the cause, then drag it again.
+            </p>
+        }
+    </div>
+
+    @if (_accessDenied)
+    {
+        <EmptyState Icon="Lucide.Shield" Title="This process is not available to you"
+                    Description="Your account does not carry read access for this process. Ask a tenant administrator for the matching role." />
+    }
+    else if (_pageProblem is null)
+    {
+        
+        @if (_openMenuKey is not null)
+        {
+            <div class="fixed inset-0 z-30" @onclick="CloseCardMenu"></div>
+        }
+
+        <section class="rounded-panel border border-line bg-surface px-4 py-3" aria-label="Board filters">
+            <div class="flex flex-wrap items-end gap-x-4 gap-y-3">
+                <div class="min-w-52 max-w-xs flex-none">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="flow-entity">Legal entity</label>
+                    <select id="flow-entity" @bind="_entityId" @bind:after="EntityChangedAsync">
+                        @foreach (var entity in _entities)
+                        {
+                            <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="min-w-48 grow basis-64 max-w-sm">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="flow-search">Find a document</label>
+                    <div class="relative">
+                        <span class="pointer-events-none absolute inline-flex items-center text-muted"
+                              style="top: 0; bottom: 0; left: 0.625rem;">
+                            <Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        </span>
+                        <input id="flow-search"
+                               type="text"
+                               inputmode="search"
+                               placeholder="Number or partner…"
+                               autocomplete="off"
+                               style="padding-left: 2rem; padding-right: 2rem;"
+                               @bind="_search"
+                               @bind:event="oninput" />
+                        @if (!string.IsNullOrWhiteSpace(_search))
+                        {
+                            <button type="button"
+                                    class="absolute inline-flex cursor-pointer items-center border-0 bg-transparent px-1.5 text-muted hover:text-ink"
+                                    style="top: 0; bottom: 0; right: 0.25rem;"
+                                    aria-label="Clear search"
+                                    @onclick="ClearSearch">
+                                <Blazicon Svg="@(Lucide.X.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <div class="ml-auto flex flex-wrap items-center gap-2">
+                    @if (OverdueCount > 0 || _overdueOnly)
+                    {
+                        <button type="button"
+                                class="inline-flex items-center gap-1.5 min-h-control rounded-control border px-3 text-xs font-semibold transition-colors cursor-pointer pointer-coarse:min-h-11 @(_overdueOnly ? "border-danger-line bg-danger-bg text-danger-text" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
+                                aria-pressed="@(_overdueOnly ? "true" : "false")"
+                                @onclick="() => _overdueOnly = !_overdueOnly">
+                            <span class="size-1.5 rounded-full bg-danger" aria-hidden="true"></span>
+                            <span>Overdue</span>
+                            <span class="font-mono text-[0.6875rem] tabular-nums">@OverdueCount</span>
+                        </button>
+                    }
+
+                    <button type="button"
+                            class="inline-flex items-center gap-1.5 min-h-control rounded-control border px-3 text-xs font-semibold transition-colors cursor-pointer pointer-coarse:min-h-11 @(_showEnded ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink")"
+                            aria-pressed="@(_showEnded ? "true" : "false")"
+                            @onclick="() => _showEnded = !_showEnded">
+                        <span>Cancelled</span>
+                        <span class="font-mono text-[0.6875rem] tabular-nums">@EndedCount</span>
+                    </button>
+
+                    <button type="button"
+                            class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-ink hover:bg-surface-2"
+                            title="Refresh board"
+                            @onclick="RefreshAsync">
+                        <Blazicon Svg="@(Lucide.RefreshCw.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        <span>Refresh</span>
+                    </button>
+
+                    <a class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-3.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                       href="@ModuleHref">
+                        <Blazicon Svg="@(Lucide.ArrowUpRight.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        <span>@ModuleLabel</span>
+                    </a>
+                </div>
+            </div>
+
+            @if (_dragCard is not null || HasActiveFilters)
+            {
+                <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-line pt-2 text-xs" aria-live="polite">
+                    @if (_dragCard is { } activeDrag)
+                    {
+                        <span class="inline-flex items-center gap-1.5 font-medium text-accent">
+                            <Blazicon Svg="@(Lucide.GripVertical.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <span>Dragging <strong class="tabular-nums text-ink">@activeDrag.Number</strong>. Drop it on a highlighted lane.</span>
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="text-muted">
+                            Showing <strong class="tabular-nums text-ink">@Cards.Count</strong> of <strong class="tabular-nums text-ink">@AllCards.Count</strong> documents
+                        </span>
+                        <button type="button"
+                                class="border-0 bg-transparent p-0 text-xs font-semibold text-accent cursor-pointer hover:underline"
+                                @onclick="ClearFilters">
+                            Reset filters
+                        </button>
+                    }
+                </div>
+            }
+        </section>
+
+        @if (Cards.Count == 0)
+        {
+            <EmptyState Icon="Lucide.Kanban"
+                        Title="Nothing is moving yet"
+                        Description="@(!HasActiveFilters ? "This board fills as documents are created. Open the module to start the first one." : "No documents match your filter. Clear the filters or switch legal entities.")"
+                        Href="@ModuleHref"
+                        LinkLabel="@($"Open {ModuleLabel}")" />
+        }
+        else
+        {
+            <div class="grid grid-flow-col auto-cols-[minmax(17.5rem,1fr)] items-stretch gap-3.5 overflow-x-auto pb-2 [scrollbar-width:thin] [scrollbar-color:var(--color-line-strong)_transparent] [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong max-[720px]:grid-flow-row max-[720px]:auto-cols-auto max-[720px]:grid-cols-1"
+                 aria-label="@($"{BoardTitle} board")">
+                @foreach (var column in VisibleColumns)
+                {
+                    var columnCards = CardsFor(column);
+                    var dropHint = DropHint(column);
+
+                    <section @key="column.Key"
+                             class="flow-column flex min-h-80 flex-col rounded-panel border [transition:border-color_120ms_ease,background_120ms_ease,box-shadow_120ms_ease] @ColumnClass(column)"
+                             aria-label="@($"{column.Label}: {columnCards.Count} documents")"
+                             @ondragenter="() => EnterColumn(column)"
+                             @ondragleave="() => LeaveColumn(column)"
+                             @ondrop:preventDefault
+                             @ondrop="() => DropOnColumnAsync(column)">
+
+                        <header class="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
+                            <div class="flex min-w-0 items-center gap-2">
+                                <span class="size-2 flex-none rounded-full @DotTone(column.Tone)" aria-hidden="true"></span>
+                                <h3 class="m-0 truncate text-[0.8125rem] font-bold tracking-[0.01em] text-ink">@column.Label</h3>
+                            </div>
+                            <span class="inline-grid h-[1.375rem] min-w-6 place-items-center rounded-full border border-line bg-surface px-1.5 text-xs font-bold tabular-nums text-muted">
+                                @columnCards.Count
+                            </span>
+                        </header>
+
+                        @if (dropHint is not null)
+                        {
+                            <p class="mx-2.5 mt-2 mb-0 rounded-md border border-dashed border-accent bg-surface px-2.5 py-1.5 text-center text-[0.6875rem] font-bold uppercase tracking-[0.06em] text-accent">
+                                @dropHint
+                            </p>
+                        }
+
+                        <div class="flex min-h-44 flex-auto flex-col gap-2.5 overflow-y-auto p-2.5 max-h-[calc(100vh-20.5rem)] [scrollbar-width:thin] [scrollbar-color:var(--color-line-strong)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong max-[720px]:max-h-none">
+                            @if (columnCards.Count == 0)
+                            {
+                                <p class="m-0 flex flex-auto items-center justify-center rounded-lg border border-dashed border-line px-3 py-6 text-center text-xs leading-[1.4] text-muted">
+                                    @column.EmptyHint
+                                </p>
+                            }
+
+                            @foreach (var card in columnCards)
+                            {
+                                var primary = card.Moves.FirstOrDefault(move => move.Action != FlowAction.Cancel);
+                                var overdue = IsOverdue(card);
+                                var showStatus = ShouldShowStatusTag(column, card);
+                                var isMenuOpen = string.Equals(_openMenuKey, card.Key, StringComparison.Ordinal);
+
+                                <article @key="card.Key"
+                                         tabindex="0"
+                                         role="link"
+                                         aria-label="@($"{card.Number} · {card.Party}. Click to open document.")"
+                                         class="group relative flex cursor-pointer flex-col gap-2 rounded-lg border border-line border-l-[3px] bg-surface p-3 [transition:border-color_120ms_ease,box-shadow_120ms_ease,transform_120ms_ease,opacity_120ms_ease] hover:border-line-strong hover:shadow-sm hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2 active:cursor-grabbing @CardTone(card.Tone) @(isMenuOpen ? "z-40 border-line-strong" : "") @(_dragCard?.Key == card.Key ? "border-dashed opacity-40" : "") @(_busyKey == card.Key ? "pointer-events-none opacity-60" : "")"
+                                         draggable="@(card.Moves.Count > 0 ? "true" : "false")"
+                                         @onclick="() => OpenCard(card)"
+                                         @onkeydown="e => HandleCardKeyDown(e, card)"
+                                         @ondragstart="() => StartDrag(card)"
+                                         @ondragend="EndDrag">
+
+                                    
+                                    <div class="flex items-start justify-between gap-2">
+                                        <a href="@card.OpenHref"
+                                           @onclick:stopPropagation="true"
+                                           class="min-w-0 truncate font-mono text-[0.8125rem] font-bold tabular-nums text-ink no-underline transition-colors group-hover:text-accent hover:underline"
+                                           title="@($"Open {card.Number}")">
+                                            @card.Number
+                                        </a>
+
+                                        <div class="flex flex-none items-center gap-1.5">
+                                            @if (showStatus)
+                                            {
+                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted @Display.BadgeClass(card.Status)">
+                                                    @Display.Label(card.Status)
+                                                </span>
+                                            }
+                                            <span class="inline-flex items-center text-muted opacity-40 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent group-hover:opacity-100"
+                                                  aria-hidden="true">
+                                                <Blazicon Svg="@(Lucide.ArrowUpRight.WithSize("14px"))" focusable="false" />
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    
+                                    <p class="m-0 -mt-1 truncate text-[0.8125rem] text-muted" title="@card.Party">
+                                        @card.Party
+                                    </p>
+
+                                    
+                                    <div class="flex items-baseline justify-between gap-2 border-t border-line pt-2 text-xs tabular-nums">
+                                        <span class="font-semibold text-ink">@card.Amount</span>
+                                        <span class="@(overdue ? "font-semibold text-danger" : "text-muted")"
+                                              title="@(overdue ? "Past requested date" : null)">
+                                            @(overdue ? $"Overdue · {card.DateLabel}" : card.DateLabel)
+                                        </span>
+                                    </div>
+
+                                    
+                                    @if (card.ProgressLabel.Length > 0)
+                                    {
+                                        if (card.Tone is "done" or "ended")
+                                        {
+                                            <div class="flex items-center justify-between text-[0.6875rem] tabular-nums text-muted">
+                                                <span>@card.ProgressLabel</span>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            var pct = (int)Math.Round(card.Progress * 100, MidpointRounding.AwayFromZero);
+                                            <div class="grid gap-1">
+                                                <div class="h-1 overflow-hidden rounded-full bg-surface-2" role="presentation">
+                                                    <span class="block h-full rounded-full bg-accent [transition:width_240ms_ease] motion-reduce:transition-none"
+                                                          style="@($"width: {pct}%")"></span>
+                                                </div>
+                                                <div class="flex items-center justify-between text-[0.6875rem] tabular-nums text-muted">
+                                                    <span>@card.ProgressLabel</span>
+                                                    <span>@pct%</span>
+                                                </div>
+                                            </div>
+                                        }
+                                    }
+
+                                    @if (card.NextHint is not null)
+                                    {
+                                        <p class="m-0 rounded border border-line bg-surface-2 px-2 py-1 text-[0.6875rem] leading-[1.35] text-muted">
+                                            @card.NextHint
+                                        </p>
+                                    }
+
+                                    
+                                    @if (primary is not null || card.ChainLabel is not null || card.Moves.Count > 0)
+                                    {
+                                        <div class="mt-0.5 flex items-center justify-between gap-1.5" @onclick:stopPropagation="true">
+                                            @if (primary is not null)
+                                            {
+                                                <button type="button"
+                                                        class="inline-flex items-center justify-center gap-1.5 min-h-7 flex-auto rounded-control border border-transparent bg-accent px-2.5 text-xs font-semibold leading-none text-accent-ink transition-colors cursor-pointer hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11"
+                                                        disabled="@(_busyKey is not null || _chainBusy)"
+                                                        @onclick="() => ExecuteMoveAsync(card, primary)">
+                                                    @primary.Label
+                                                </button>
+                                            }
+                                            else if (card.ChainLabel is not null)
+                                            {
+                                                <button type="button"
+                                                        class="inline-flex items-center justify-center gap-1.5 min-h-7 flex-auto rounded-control border border-transparent bg-accent px-2.5 text-xs font-semibold leading-none text-accent-ink transition-colors cursor-pointer hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11"
+                                                        disabled="@(_busyKey is not null || _chainBusy)"
+                                                        @onclick="() => OpenChainAsync(card)">
+                                                    @card.ChainLabel
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <span class="flex-auto"></span>
+                                            }
+
+                                            @if (card.Moves.Count > 0 || (primary is not null && card.ChainLabel is not null))
+                                            {
+                                                var regularMoves = card.Moves.Where(move => move.Action != FlowAction.Cancel).ToArray();
+                                                var cancelMove = card.Moves.FirstOrDefault(move => move.Action == FlowAction.Cancel);
+
+                                                <div class="relative flex-none">
+                                                    <button type="button"
+                                                            class="inline-grid size-7 cursor-pointer place-items-center rounded-control border border-line bg-surface text-muted transition-colors hover:border-line-strong hover:bg-surface-2 hover:text-ink pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                                                            aria-label="@($"All actions for {card.Number}")"
+                                                            aria-expanded="@(isMenuOpen ? "true" : "false")"
+                                                            @onclick="() => ToggleCardMenu(card.Key)">
+                                                        <Blazicon Svg="@(Lucide.Ellipsis.WithSize("15px"))" aria-hidden="true" focusable="false" />
+                                                    </button>
+
+                                                    @if (isMenuOpen)
+                                                    {
+                                                        <div class="absolute right-0 bottom-[calc(100%+0.25rem)] z-40 grid min-w-44 gap-0.5 rounded-lg border border-line bg-surface p-1 shadow-popover">
+                                                            <a href="@card.OpenHref"
+                                                               class="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-ink no-underline hover:bg-row-hover hover:no-underline">
+                                                                <span>Open document</span>
+                                                                <Blazicon Svg="@(Lucide.ArrowUpRight.WithSize("12px"))" aria-hidden="true" focusable="false" />
+                                                            </a>
+
+                                                            @if (card.ChainLabel is not null)
+                                                            {
+                                                                <button type="button"
+                                                                        class="flex items-center justify-between gap-2 cursor-pointer rounded-md border-0 bg-accent-soft px-2.5 py-1.5 text-left text-xs font-semibold text-accent hover:bg-selected disabled:opacity-50"
+                                                                        disabled="@(_busyKey is not null || _chainBusy)"
+                                                                        @onclick="() => OpenChainAsync(card)">
+                                                                    <span>@card.ChainLabel</span>
+                                                                    <span class="text-[0.625rem] uppercase tracking-wider opacity-80">Auto</span>
+                                                                </button>
+                                                            }
+
+                                                            @foreach (var move in regularMoves)
+                                                            {
+                                                                <button type="button"
+                                                                        class="cursor-pointer rounded-md border-0 bg-transparent px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-row-hover disabled:opacity-50"
+                                                                        disabled="@(_busyKey is not null || _chainBusy)"
+                                                                        @onclick="() => ExecuteMoveAsync(card, move)">
+                                                                    @move.Label
+                                                                </button>
+                                                            }
+
+                                                            @if (cancelMove is not null)
+                                                            {
+                                                                <div class="my-0.5 border-t border-line"></div>
+                                                                <button type="button"
+                                                                        class="cursor-pointer rounded-md border-0 bg-transparent px-2.5 py-1.5 text-left text-xs font-semibold text-danger-text hover:bg-danger-bg disabled:opacity-50"
+                                                                        disabled="@(_busyKey is not null || _chainBusy)"
+                                                                        @onclick="() => ExecuteMoveAsync(card, cancelMove)">
+                                                                    @cancelMove.Label
+                                                                </button>
+                                                            }
+                                                        </div>
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                </article>
+                            }
+                        </div>
+                    </section>
+                }
+            </div>
+        }
+    }
+
+    @if (_shipOrder is { } shipOrder)
+    {
+        <ShipSheet Order="shipOrder" Items="_items" Today="Today" OnCompleted="CompleteShipAsync" OnCancel="CloseShipSheet" />
+    }
+
+    @if (_receiveOrder is { } receiveOrder)
+    {
+        <ReceiveSheet Order="receiveOrder" Items="_items" Today="Today" OnCompleted="CompleteReceiveAsync" OnCancel="CloseReceiveSheet" />
+    }
+
+    @if (_runOrder is { } runOrder)
+    {
+        <ProductionRunSheet Order="runOrder" Items="_items" Today="Today" OnCompleted="CompleteRunAsync" OnCancel="CloseRunSheet" />
+    }
+
+    @if (_chainPlan is { } chainPlan)
+    {
+        <FlowChainDialog Plan="chainPlan" Progress="_chainProgress" Problem="@_chainResult?.Problem" Busy="_chainBusy"
+                         ProblemHref="@ChainProblemHref" OnConfirm="ConfirmChainAsync" OnClose="CloseChain" />
+    }
+
+    @if (_toast is not null)
+    {
+        <div class="fixed right-5 bottom-5 z-[150] flex max-w-[min(26rem,calc(100vw-2.5rem))] items-center gap-3 rounded-lg border border-success-line border-l-[3px] border-l-success bg-surface px-3.5 py-3 shadow-popover [transition:opacity_180ms_ease-out,translate_180ms_ease-out] starting:opacity-0 starting:translate-y-2 motion-reduce:transition-none"
+             role="status" aria-live="polite">
+            <Blazicon Svg="@(Lucide.CircleCheck.WithSize("16px"))" aria-hidden="true" focusable="false" />
+            <p class="m-0 text-[0.8125rem] text-ink">@_toast</p>
+            @if (_toastHref is not null)
+            {
+                <a class="flex-none text-xs font-bold" href="@_toastHref">Open</a>
+            }
+            <button type="button"
+                    class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    aria-label="Dismiss message"
+                    @onclick="DismissToast">
+                <Blazicon Svg="@(Lucide.X.WithSize("14px"))" aria-hidden="true" focusable="false" />
+            </button>
+        </div>
+    }
+
+    @if (_dialog is { } dialog)
+    {
+        <div class="fixed inset-0 z-[150] grid place-items-center bg-black/50 p-4" @onclick="CloseDialog">
+            <section class="grid w-[min(26rem,100%)] gap-3 rounded-panel border border-line bg-surface p-5 shadow-dialog"
+                     role="dialog" aria-modal="true" aria-labelledby="flow-dialog-title" @onclick:stopPropagation>
+                <h2 id="flow-dialog-title" class="m-0 text-base text-ink">@dialog.Title</h2>
+                <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">@dialog.Prompt</p>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="flow-dialog-reason">
+                        @(dialog.ReasonRequired ? "Reason (required)" : "Reason (optional)")
+                    </label>
+                    <textarea id="flow-dialog-reason" rows="3" autofocus @bind="_dialogReason" @bind:event="oninput"></textarea>
+                    @if (_dialogError is not null)
+                    {
+                        <p class="mt-1 text-xs text-danger" role="alert">@_dialogError</p>
+                    }
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button"
+                            class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2"
+                            @onclick="CloseDialog">Keep it</button>
+                    <button type="button"
+                            class="@(dialog.CreditOverride ? "inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" : "inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg")"
+                            disabled="@(_busyKey is not null)"
+                            @onclick="ConfirmDialogAsync">
+                        @dialog.ConfirmLabel
+                    </button>
+                </div>
+            </section>
+        </div>
+    }
+}

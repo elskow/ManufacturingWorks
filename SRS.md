@@ -567,6 +567,8 @@ stateDiagram-v2
 
 Order confirmation, stock reservation, delivery, and invoicing are separate events. Partial delivery and partial invoicing are supported, and an order whose reservation is short of the ordered quantity stays in a backorder condition that is reported on the order rather than stored as a lifecycle state.
 
+Sales order lines carry no discount of their own. When an order is created from an accepted quotation, each line takes the quotation's effective unit price — the line amount divided by the quoted quantity — so the order total matches the quote even when the quotation carried a line discount. A line with zero quantity falls back to the quotation's catalogue unit price.
+
 ### 9.3 Credit control
 
 Customer credit limits and credit holds should be configured per legal entity. Sales may request a credit check, but the applicable credit policy and receivable balance should be sourced from Accounting.
@@ -628,6 +630,8 @@ Accounting is the system of record for financial books and subledgers. Operation
 | Fixed Assets (later release) | Asset Register, Depreciation Schedule, Disposal |
 | Financial Reporting | Balance Sheet, Profit & Loss, Cash Flow, Trial Balance |
 
+The chart of accounts is tenant-scoped: one account code exists once per tenant and records the legal entity that created it. Posting rules and fiscal periods are per legal entity, because the ledger is kept per legal entity. Creating a legal entity provisions its accounting foundation in the same request: the shared chart, the default posting rules for inventory and manufacturing events, and an open fiscal period for the current month in that entity's time zone. It also provisions the default document series for the entity's current year, so a second legal entity can raise documents without a separate administration step. A legal entity that bypassed provisioning cannot post, so provisioning is part of entity creation rather than a separate administration step.
+
 ### 11.2 Journal entry model
 
 A Journal Entry contains one or more debit/credit lines, is associated with a legal entity and fiscal period, and references its source transaction where applicable.
@@ -662,7 +666,15 @@ An originating module supplies a business event or posting request with:
 
 Accounting validates the request, determines accounts using configured posting rules, creates subledger/GL records, and returns a posting result.
 
-The MVP posting contract is synchronous and in-process, inside the source module's database transaction (DEC-15). When Accounting rejects the request the source posting fails and the source document is not posted; there is no `Pending Financial Posting` state in the MVP. The outbox carries facts to Reporting only. The idempotency key is `<module>:<docType>:<docId>:<version>`, and a repeated key returns the original result without creating a second entry. Retry and reconciliation stay mandatory for the outbox-driven reporting path, and every rejected posting is retained with its typed error code.
+The MVP posting contract is synchronous and in-process (DEC-15), but the transaction boundary differs per module according to what the caller can afford to lose.
+
+- Sales, Procurement, Manufacturing, Quality, and Platform call Accounting inside their own database transaction. When Accounting rejects the request the source operation fails and no source document is posted.
+- A goods receipt acquires the fiscal period lock before the purchase order row lock, and supplier invoice posting acquires the same two locks in that same order, so the two paths cannot deadlock each other.
+- Inventory posts the stock effect first. The stock posting, its ledger entries, and its outbox message commit together with `accounting_status = pending`; Accounting is then called in a follow-up transaction with the posting's stored idempotency key. A successful call flips the status to `posted` and records the journal entry reference. A failure leaves the posting `pending` and the caller receives `409 INVENTORY_ACCOUNTING_PENDING` carrying the accounting code, because the stock movement is already durable.
+- A background sweeper (`Inventory:AccountingRetryMinutes`, default 2) retries every `pending` or `failed` posting in posting order using the stored event type, document reference, amount, and idempotency key, so a repeated attempt can never create a second journal entry. Failures are logged and retried on the next sweep.
+- The idempotency key is derived from the source document and stored on the posting; a repeated key returns the original result without creating a second entry.
+
+Retry and reconciliation stay mandatory for the outbox-driven reporting path, and every rejected posting is retained with its typed error code.
 
 ### 11.5 Intercompany accounting
 
@@ -690,6 +702,7 @@ Reporting consumes published data from operational and financial modules and pro
 - Operational dashboards may use read models and can have a documented refresh delay.
 - Group reporting must distinguish between simple aggregation and formal consolidation with intercompany eliminations.
 - Reporting must not become an alternate write path for operational transactions.
+- Reporting owns the `reporting` schema. Every projection in it is populated by the owning module from its own tables; Reporting reads only that schema and never another module's tables. A projection that has not been built yet answers `503 REPORTING_DATA_UNAVAILABLE` with the read model and scope named in the problem fields.
 
 ---
 
@@ -697,7 +710,7 @@ Reporting consumes published data from operational and financial modules and pro
 
 ### 13.1 Dependency interpretation
 
-In the diagram below, `A --> B` means **A consumes a public contract or published data from B**. It does not mean A can access B's internal classes or tables.
+In the diagram below, solid arrows show dependency: `A --> B` means **A consumes a public contract or published data from B**. Dashed arrows show published facts: the tail publishes and the head consumes. Neither means A can access B's internal classes or tables.
 
 ```mermaid
 flowchart TD
@@ -729,21 +742,21 @@ flowchart TD
     Accounting --> Platform
     Accounting --> Master
 
-    Accounting -. posting events .-> Procurement
-    Accounting -. posting events .-> Manufacturing
-    Accounting -. posting events .-> Sales
-    Accounting -. posting events .-> Inventory
+    Procurement -. posting events .-> Accounting
+    Manufacturing -. posting events .-> Accounting
+    Sales -. posting events .-> Accounting
+    Inventory -. posting events .-> Accounting
 
-    Reporting -. consumes published events and read models .-> Inventory
-    Reporting -. consumes published events and read models .-> Procurement
-    Reporting -. consumes published events and read models .-> Manufacturing
-    Reporting -. consumes published events and read models .-> Sales
-    Reporting -. consumes published events and read models .-> Quality
-    Reporting -. consumes published events and read models .-> Accounting
+    Inventory -. published events and read models .-> Reporting
+    Procurement -. published events and read models .-> Reporting
+    Manufacturing -. published events and read models .-> Reporting
+    Sales -. published events and read models .-> Reporting
+    Quality -. published events and read models .-> Reporting
+    Accounting -. published events and read models .-> Reporting
 
-    Procurement -. inspection facts .-> Quality
-    Manufacturing -. inspection facts .-> Quality
-    Procurement -. requisition suggestions .-> Manufacturing
+    Quality -. inspection facts .-> Procurement
+    Quality -. inspection facts .-> Manufacturing
+    Manufacturing -. requisition suggestions .-> Procurement
 ```
 
 The diagram shows logical usage, not necessarily compile-time references. Some interactions should be event-driven to avoid tight coupling.
@@ -808,7 +821,7 @@ For important integration events:
 4. Consumers handle retries safely.
 5. Failures are observable and can be replayed or reconciled under controlled operations.
 
-The outbox pattern is particularly relevant for accounting postings and reporting projections.
+The outbox pattern carries published facts to Reporting; Accounting posting is the synchronous in-process contract of §11.4 and DEC-15.
 
 ### 14.4 Idempotency
 
@@ -834,10 +847,10 @@ A recommended starting policy:
 - Keep each module's aggregate update atomic within its own persistence boundary.
 - Use synchronous contracts for decisions that must be known before a local operation completes.
 - Use an outbox for reliable downstream notification.
-- Represent pending downstream work explicitly, such as `Pending Quality Inspection` or `Pending Financial Posting`.
+- Represent pending downstream work explicitly, such as `Pending Quality Inspection` or a reporting projection awaiting refresh.
 - Provide reconciliation jobs and operational dashboards for stuck or failed integrations.
 
-For financial transactions that must be immediately confirmed, the team may choose a synchronous Accounting posting contract inside the modular monolith. This decision must be made deliberately and tested under failure conditions.
+The Accounting posting contract is synchronous and in-process inside the source transaction (DEC-15). A rejection fails the source posting, and the outbox carries facts to Reporting only; it never substitutes for the Accounting result.
 
 ---
 
@@ -873,7 +886,7 @@ Ownership summary:
 
 ```mermaid
 flowchart TD
-    A[Demand or Replenishment Need] --> B[Material Planning]
+    A[Demand or Replenishment Need] --> B["Material Planning (Manufacturing)"]
     B --> C[Planned Production Order]
     C --> D[Validate Definition Revision and Material Availability]
     D --> E[Release Production Order]
@@ -1185,7 +1198,7 @@ The following decisions should be recorded as Architecture Decision Records (ADR
 | ADR-020 | Tax model | Per-entity tax codes with rate, inclusivity, accounts, and recoverability; one jurisdiction for the MVP | Decided (DEC-22) |
 | ADR-021 | Material planning ownership | Manufacturing owns MRP and publishes requisition suggestions for Procurement | Decided (DEC-19) |
 | ADR-022 | Landed cost | Excluded from MVP valuation; revisit before valuation schema freeze | Proposed (OI-003) |
-| ADR-023 | User interface | Blazor Web App with interactive server rendering plus Tailwind CSS, consuming the REST API; screens specified in a dedicated Part II clause | Decided (DEC-31) |
+| ADR-023 | User interface | Blazor Web App with interactive server rendering plus Tailwind CSS, consuming the REST API; the client renders a SAP Fiori (Horizon) shell and component vocabulary from design tokens in a layered stylesheet, with Ant Design CSS scoped to its own cascade layer beneath the app layer, and ships light and dark themes plus a compact density; sales, purchasing, and production lifecycles run on a Fiori kanban flow board operated by drag-and-drop, where every drop executes a lifecycle transition the REST contract defines and every drag has an equivalent keyboard-operable card action; stock balances move between storage locations by drag on a location board, sales orders are composed from an item shelf, production orders are run and completed from prefilled sheets, and inspections are worked on a quality-gate board, with the legal-entity scope remembered for the session; the client realizes the Part II requirements and adds no business rule of its own | Decided (DEC-31, DEC-34, DEC-35, DEC-36, DEC-37) |
 
 ### 20.1 Questions for the product owners
 
@@ -1356,8 +1369,17 @@ The decisions below are normative for the whole product. Every requirement confo
 | DEC-28 | Posted and financial records are never deleted. Master data is deactivated, not deleted. Ledger tables carry no soft-delete column. |
 | DEC-29 | Concurrency: aggregates carry a `version` column with optimistic concurrency. Stock availability is checked and applied under row lock inside the posting transaction; a conflicting reservation is retried once, then fails with `INVENTORY_CONCURRENCY_CONFLICT`. |
 | DEC-30 | Observability: structured JSON logs with correlation ID and tenant ID and no PII; outbox lag alert threshold 60 s; every integration event is replayable by event ID. |
+| DEC-31 | User interface: a Blazor Web App with interactive server rendering and Tailwind CSS in a declared cascade layer order (`theme, base, antd, app, components, utilities`), rendering a SAP Fiori (Horizon) shell, overview page, list report, and object page vocabulary from design tokens in `Styles/theme.css`; every component style is a Tailwind utility class written on the markup, and only three stylesheets remain besides the token sheet — `Styles/base.css` (element defaults, focus, scrollbars, reduced motion), `Styles/components/antd.css` (Ant Design overrides in the component layer), and `Styles/app.css` (layer order and imports) — with no component-specific stylesheet; Ant Design styles are admitted only inside the `antd` layer so app and utility layers always win; light and dark themes plus a compact row density are user-selectable and persisted in browser storage; the sales-order, purchase-order, and production-order lifecycles run on a Fiori kanban flow board whose drops execute only lifecycle transitions that the REST contract defines, and every drop has an equivalent keyboard-operable card action; in its own project, consuming the REST contract of DEC-26. The client realizes the functional requirements of §26–§34 and adds no business rule of its own; its keyboard and accessibility conformance is verified against `NFR-USAB-001`, `NFR-USAB-002`, and `NFR-USAB-004`, and its direct-manipulation and workspace-scope conformance against `REQ-SYS-015` to `REQ-SYS-020`, in the release that accepts the client. |
 | DEC-32 | Platform scope and sign-in selection: a platform operator holds a role assignment whose scope is the platform, needs no membership, and answers `platform.*` permissions against the platform itself; every other identity signs in against exactly one membership. Sign-in binds the tenant when the identity holds one active membership, accepts an explicit tenant code when it holds several, and otherwise rejects with `PLATFORM_MEMBERSHIP_SELECTION_REQUIRED`. |
-| DEC-31 | User interface: a Blazor Web App with interactive server rendering and Tailwind CSS, in its own project, consuming the REST contract of DEC-26. Its screens are specified in a User Interface clause added to Part II before implementation, and the client is built after the platform, inventory, and procurement slices run. Until the client ships, the six end-to-end slices of §19.3 are driven through the API, and `NFR-USAB-001` and `NFR-USAB-002` are deferred to the release that ships it. |
+| DEC-33 | Outbound integration hub: tenant-scoped webhook subscriptions are fed by published events that each business module pushes from its transactional outbox to the Platform delivery queue; the hub never reads a module outbox table. A subscription carries a name, an HTTPS endpoint with no userinfo or fragment (HTTP loopback and private addresses are accepted for development testing), a non-empty set of event types from the published catalog or exactly `*`, a signing secret, an active flag, and a version; a tenant holds at most 20. Deliveries are signed HMAC-SHA256 over the exact body bytes, retried up to eight attempts at 1m, 5m, 15m, 1h, 6h, 12h, and 24h, and recorded in a delivery log with status, attempt count, response status, and last error; a failed delivery is manually retryable. The permission is `platform.integration.manage`. |
+| DEC-34 | Direct manipulation: the console's Flow board groups sales orders, purchase orders, and production orders into lifecycle lanes and lets an operator drag a document to a lane that represents a legal next status. A drop issues exactly the lifecycle request that the owning module's REST contract defines, with the current `version` in `If-Match`; the card takes the status and version the API returns. The client never derives, predicts, caches, or persists a business status itself; a drop to a lane that is not a legal next status sends no request, and a rejected transition leaves the card in its lane with the problem detail shown and the board reloaded on a version conflict. Every drop is mirrored by a keyboard-operable action on the same card. A drop whose transition needs data the card does not carry — a delivery's warehouse and ship date, or a receipt's warehouse, storage location, and tracking codes — opens a prefilled action sheet, and nothing is sent until the operator posts that sheet. The Flow board is a view over existing module contracts, not a new write path, and the launchpad order and pinned apps are browser-local presentation preferences only. |
+| DEC-35 | Direct stock movement: the console's stock moves board groups stock by storage location and moves balances by direct manipulation. A drop between locations issues exactly one `POST /stock-transfers`; the stock stays `in_transit` until the destination receives it through the Transfers surface, whose receipt action is the only second leg, so no second transfer is ever created. A drop of a stock card onto another status permitted by DEC-12 issues one `POST /stock-dispositions` with the source status, target status, and a reference; `in_transit` and `scrap` are terminal for this board, and every other offered status move is a permitted transition the endpoint accepts. The client never edits a stock balance, and every drag is mirrored by a keyboard-operable command. |
+| DEC-36 | Drag-to-compose: the console composes a sales order on a canvas where the operator drags customer and item cards from a shelf into an order tray. The tray exists only in client memory; no request is sent until the operator presses Create order, which posts the same `POST /sales-orders` payload as the list-report form with an explicit quantity and unit price per line and the warehouse's default storage location. Dropping an item already in the tray raises that line's quantity instead of adding a second line. A rejected create leaves the tray intact and shows the problem. Every drag is mirrored by a click action on the same card. |
+| DEC-37 | Workspace scope: the console remembers the legal entity selected in any module for the life of the interactive session and uses it as the default scope when another module opens without an explicit entity argument. An explicit query argument still wins. The remembered scope is presentation state only: it is never sent as a tenant, legal-entity, or permission field, the API continues to resolve tenant and access from the session, and a remembered entity that is inactive or invisible falls back to the first active legal entity. A new session starts from the first active legal entity. |
+| DEC-38 | Production execution: dropping a released production order on the in-progress lane opens a run sheet that books the remaining material issue, reports every open operation to its planned quantity, and reports the remaining output in the order's base UoM; nothing posts until the operator presses Post run. Dropping an in-progress order on the completed lane calls the completion rule with `If-Match`. The client never invents consumption or output quantities, a rejected step leaves the sheet open, and a retry reuses the run's idempotency keys and skips the steps already posted. Completion remains a separate explicit step so held output can be inspected first. |
+| DEC-39 | Quality gates: inspections are grouped in pending, in-progress, passed, failed, released, and disposed lanes. Dropping a pending or in-progress inspection on the passed or failed lane opens a result sheet that records the remaining characteristics against the pinned plan revision; the resulting status is the one the API computes from the measured values, not the lane the operator aimed at. Dropping a passed inspection on the released lane posts the release disposition; dropping a failed inspection on the disposed lane records dispositions for its open nonconformances. The released lane is derived from the inspection read model's active release state returned by the API, the disposed lane is derived from the inspection's closed nonconformances, and a released inspection offers an explicit reverse-release action that returns the quantity to quality hold; the stock and the inspection status remain owned by the API. |
+| DEC-40 | Lifecycle chains: each Flow board card offers the one action that settles its document, runs the remaining transitions in documented order behind a single confirmation that lists them, reports each step as done, skipped, failed, or waiting, stops at the first API rejection while keeping what already posted, names the rejection and the page that resolves it, and never passes a quality hold. Approval stays with someone other than the raiser. |
+| DEC-41 | Demonstration workspace: in Development, with the `Demo:Enabled` switch on, the API seeds one tenant with two legal entities in different base currencies, an operator and a second approver, master data, and documents spread across every lifecycle stage; the seed converges, so a rerun issues reads only, and no other environment seeds. |
 
 #### 24.3 Identifier scheme
 
@@ -1535,10 +1557,9 @@ These requirements bind every module. Module clauses cite them instead of restat
 **Verification.** Test
 **Acceptance.**
 - A stored password row contains an Argon2id hash with its parameters and no reversible representation of the password.
-- With the tenant policy `mfa_required = true`, a correct password without a TOTP code returns `PLATFORM_MFA_REQUIRED` and issues no access token.
+- With the tenant policy `mfa_required = true`, a correct password without a TOTP code returns `PLATFORM_MFA_REQUIRED` and issues no access token; a TOTP code reused within its own 30-second window is rejected.
 - Five consecutive failures for one email address within 15 minutes lock further attempts for 15 minutes with `PLATFORM_ACCOUNT_LOCKED`.
 - A wrong password for an unlocked account returns `PLATFORM_CREDENTIALS_INVALID` without disclosing whether the email address exists.
-- After a successful enrolment, a TOTP code is rejected when it is reused within its own 30-second window.
 **Source.** §4.3; §16.1; DEC-25
 
 #### REQ-SYS-005 — Session lifetimes and revocation
@@ -1605,8 +1626,7 @@ These requirements bind every module. Module clauses cite them instead of restat
 - The first purchase order of legal entity A in 2026 receives `PO-2026-000001`, and the next receives `PO-2026-000002`.
 - A posting transaction that rolls back after number allocation leaves the financial series unchanged, and the next successful post takes that number.
 - Two concurrent posts of the same financial document type in one legal entity receive consecutive distinct numbers with no gap.
-- A document type without a configured series in the legal entity is rejected with `PLATFORM_DOCUMENT_SERIES_MISSING`.
-- Exhausting the six-digit sequence returns `PLATFORM_DOCUMENT_SERIES_EXHAUSTED` instead of wrapping.
+- A document type without a configured series in the legal entity is rejected with `PLATFORM_DOCUMENT_SERIES_MISSING`, and exhausting the six-digit sequence returns `PLATFORM_DOCUMENT_SERIES_EXHAUSTED` instead of wrapping.
 **Source.** §4.1; DEC-16
 
 #### 25.5 Approval
@@ -1681,13 +1701,106 @@ These requirements bind every module. Module clauses cite them instead of restat
 - An update carrying `version` 3 against a stored version 4 returns 409 `PLATFORM_CONCURRENCY_CONFLICT` with the current version in the problem detail.
 - Ledger tables carry no soft-delete column, as shown by schema inspection.
 **Source.** §2.2 rule 6; §16.4; DEC-28, DEC-29
+
+#### 25.9 Client interaction
+
+#### REQ-SYS-015 — Lifecycle work advances by direct manipulation with an equivalent command path
+
+**Requirement.** The system shall present the sales-order, purchase-order, and production-order lifecycles as boards in which a document moves to the lane of an allowed next status by direct manipulation, and shall issue exactly the lifecycle transition request that the owning module's REST contract defines for that move, so that no client-side transition, cached status, or business rule exists.
+
+**Priority.** Later
+**Verification.** Demonstration
+**Acceptance.**
+- Dropping a draft sales order on the confirmed lane sends `POST sales-orders/{id}/confirm` with the document's current version in `If-Match`, and the card displays the status and version the API returns.
+- A drop on a lane that is not a legal next status sends no request and the card does not move.
+- A rejected transition leaves the card in its original lane and shows the problem code and detail; a version conflict additionally reloads the board.
+- Every drag action is available from a keyboard-operable action on the same card, and the drag target state is announced.
+- Dropping a reserved sales order on the delivered lane, or an issued purchase order on the received lane, opens a prefilled action sheet; no delivery, goods receipt, or stock effect exists until the sheet is posted, and cancelling the sheet leaves the document unchanged.
+- A sheet that posts creates exactly one document through its module's create endpoint and then its posting endpoint under stable idempotency keys; an interrupted posting reuses the created document rather than creating a second one.
+- Refreshing the board reproduces the API state, proving no business status is written by the client.
+
+**Source.** §16.5; §19.3; DEC-31, DEC-34
+
+#### REQ-SYS-016 — Stock moves between storage locations by direct manipulation with an equivalent command path
+
+**Requirement.** The system shall present stock as a moves board grouped by storage location, move available quantities between locations, and change stock status when the operator drops a card on another location or on a status gate, issuing exactly one stock transfer that waits for destination receipt or one stock disposition so that the client never alters a balance row.
+
+**Priority.** Later
+**Verification.** Demonstration
+**Acceptance.**
+- Dropping an available card on another storage location issues one `POST /stock-transfers`; the quantity is `in_transit` until the destination receives it from the Transfers surface, after which source available falls and destination available rises by the same amount, and the transfer reference is the single source of the movement.
+- A drop on the same location sends no request, and `in_transit` and `scrap` stock are not offered a status move.
+- An issued transfer remains `in_transit` until a separate Receive action on the Transfers surface receives it; that receipt does not create a second transfer.
+- Dropping a card on a status gate permitted by DEC-12 posts one `POST /stock-dispositions` with the source status, target status, and a reference; after reload the source status quantity falls and the target status quantity rises.
+- Every drag is available from a keyboard-operable action menu on the same card, and the menu offers the same permitted status moves as the gates.
+- A refresh that reproduces the API state shows no balance written by the client.
+
+**Source.** §6.4; §16.2; DEC-34, DEC-35
+
+#### REQ-SYS-017 — A sales order can be composed by direct manipulation with an equivalent click path
+
+**Requirement.** The system shall let an operator compose a sales order by dragging a customer card and item cards from a shelf into an order tray, hold the composition in client memory only, and post it as one `POST /sales-orders` when the operator creates the order.
+
+**Priority.** Later
+**Verification.** Demonstration
+**Acceptance.**
+- Dragging an item into the tray adds one line in the item's base UoM; dropping the same item again raises that line's quantity by one instead of adding a second line.
+- Dragging or clicking a customer sets the order customer, and the customer pad shows the selected code and name.
+- While composing, no request reaches the API, as shown by an unchanged document list until Create order is pressed.
+- Create order sends one `POST /sales-orders` with one line per tray line carrying an explicit unit price and the warehouse's default storage location; the response is shown with a link to the created order.
+- A rejected create shows the problem and preserves the tray, and every drag is available by clicking the same card.
+
+**Source.** §9.1; §16.5; DEC-31, DEC-36
+
+#### REQ-SYS-018 — Legal-entity scope is shared across console modules within a session
+
+**Requirement.** The system shall remember the legal entity selected in a module for the life of the interactive session and use it as the default scope when another module opens without an explicit entity argument, while continuing to derive tenant and access from the session only.
+
+**Priority.** Later
+**Verification.** Demonstration
+**Acceptance.**
+- Changing the legal entity in one module and opening another module in the same session shows that entity selected and loads its data.
+- A module opened with an explicit entity query argument uses that entity and updates the remembered scope.
+- The remembered scope is never part of an authorization decision: a request for an entity the session cannot access still answers with the documented 403 or 404, and the client sends no tenant or legal-entity claim derived from the remembered value.
+- A remembered entity that is inactive or invisible falls back to the first active legal entity, and a new session starts from the first active legal entity.
+
+**Source.** §4.2, §4.3; §16.1; DEC-37
+
+#### REQ-SYS-019 — A production order is run by direct manipulation with an equivalent command path
+
+**Requirement.** The system shall let an operator run a released production order from a prefilled sheet that books the remaining material issue, reports each open operation to its planned quantity, and reports the remaining output, and shall let the operator complete an in-progress order as a separate explicit step.
+
+**Priority.** Later
+**Verification.** Demonstration
+**Acceptance.**
+- Dropping a released order on the in-progress lane opens a sheet prefilled with the remaining material quantities, each open operation to its planned quantity, and the remaining output quantity; no stock or production report exists until Post run is pressed.
+- Post run issues the remaining material, reports every open operation, and reports the output exactly once per sheet run, using idempotency keys derived from the run; a retry after a failed step does not repeat a posted step.
+- Dropping an in-progress order on the completed lane calls the completion rule with the document's current version in `If-Match`, and a rejection (for example held output) leaves the card in its lane and shows the problem.
+- Every drag action is available from a keyboard-operable action on the same card.
+
+**Source.** §8.4, §8.5; §16.3; DEC-31, DEC-38
+
+#### REQ-SYS-020 — Inspection outcomes and dispositions are worked by direct manipulation with an equivalent command path
+
+**Requirement.** The system shall present inspections as quality gates and let the operator record the remaining characteristics, release passed stock, and dispose failed stock through the owning module's contract, without the client deriving an inspection status or moving stock itself.
+
+**Priority.** Later
+**Verification.** Demonstration
+**Acceptance.**
+- Dropping a pending or in-progress inspection on the passed or failed lane opens a result sheet for the remaining characteristics of the pinned plan revision; the inspection takes the status the API computes from the recorded values, regardless of which lane the operator aimed at.
+- Recording a value outside the characteristic limits leaves the inspection failed and opens the nonconformance the API created for it.
+- Dropping a passed inspection on the released lane posts the release disposition and the held quantity becomes available; dropping a failed inspection on the disposed lane records a disposition for each open nonconformance of that inspection.
+- No inspection status or stock quantity is written by the client, and every drag is available from a keyboard-operable action on the same card.
+
+**Source.** §10.1, §10.2; §16.3; DEC-31, DEC-39
+
 ## 26. Platform & Administration
 
 Platform and Administration owns the tenant boundary and everything above the business modules: provisioning, the organizational hierarchy, identities and memberships, role assignments and their scopes, document series, approval configuration, attachments, and the audit log. Every other module relies on it for tenant resolution, the single permission decision, and document numbers, and it relies on no business module in return. Its data is administrative: who acts, where they act, and under which rules, never a commercial document or a stock quantity.
 
 #### 26.1 Purpose and scope
 
-This clause covers tenant provisioning and default setup, the six-level organizational hierarchy, user invitation and membership, role assignment under scope inheritance, session and authentication policy, document series configuration, approval configuration, attachment metadata, tenant settings, and audit review. It excludes business document lifecycles, stock, and accounting postings, which belong to their owning clauses.
+This clause covers tenant provisioning and default setup, the six-level organizational hierarchy, user invitation and membership, role assignment under scope inheritance, session and authentication policy, document series configuration, approval configuration, attachment metadata, tenant settings, audit review, and the outbound integration hub that delivers signed module events to tenant subscriptions. It excludes business document lifecycles, stock, and accounting postings, which belong to their owning clauses.
 
 Out of MVP scope: self-service signup, user-defined permission strings, multi-step and matrix approval, SSO and OIDC federation, and cross-tenant reporting. The audit log is append-only and read is the only operation the platform exposes on it.
 
@@ -1696,7 +1809,7 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 | Actor | Description |
 | --- | --- |
 | Platform operator | Employee of the SaaS provider who executes tenant provisioning requests under a signed order; holds permissions outside every tenant membership. |
-| Tenant administrator | User holding `platform.structure.manage`, `platform.user.manage`, `platform.role.assign`, `platform.series.manage`, `platform.approval.configure`, and `platform.settings.manage` at a scope inside one tenant. |
+| Tenant administrator | User holding `platform.structure.manage`, `platform.user.manage`, `platform.role.assign`, `platform.series.manage`, `platform.approval.configure`, `platform.settings.manage`, and `platform.integration.manage` at a scope inside one tenant. |
 | Security auditor | User holding `platform.audit.read`, read-only, at organization or legal-entity scope. |
 | End user | Any authenticated user; carries one tenant claim and one membership per session. |
 | Authentication service | System actor that verifies credentials, issues and revokes sessions, and enforces tenant MFA policy. |
@@ -1731,7 +1844,7 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 - The tenant has one organization, one legal entity, one default warehouse with one default storage location, one chart-of-accounts template, twelve fiscal periods, and default document series.
 - Replaying the request key returns the same identifiers.
 
-**Requirements.** REQ-PLT-001, REQ-PLT-002, REQ-PLT-014
+**Requirements.** REQ-SYS-008, REQ-PLT-001, REQ-PLT-002, REQ-PLT-014
 
 #### UC-PLT-02 — Set up the organizational structure
 
@@ -1906,7 +2019,7 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 
 **Postconditions.**
 - Neither the query nor the export changes or removes a record.
-- The export carries the filter set, the row count, and a checksum.
+- The export streams the filtered rows newest first and ends with a `row_count` line and a `sha256` line; the checksum covers the CSV body before the trailer. The ceiling is 100,000 rows by default, configurable per deployment through `Platform:AuditExportMaxRows`.
 
 **Requirements.** REQ-PLT-007, REQ-PLT-009
 
@@ -1934,6 +2047,38 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 - Two audit records exist with before and after values and the actor identifier.
 
 **Requirements.** REQ-PLT-009, REQ-PLT-010
+
+#### UC-PLT-10 — Manage outbound integrations
+
+**Primary actor.** Tenant administrator
+**Trigger.** A customer system must react to module events without polling the API.
+**Preconditions.**
+- The administrator holds `platform.integration.manage` at the organization scope.
+- The tenant holds fewer than 20 webhook subscriptions.
+
+**Main flow.**
+1. The administrator lists the event catalog and sees each module with its published event types.
+2. The administrator creates a subscription named `ERP bridge`, with an HTTPS endpoint, the event types `GoodsReceiptPosted` and `SalesOrderConfirmed`, and the active flag on.
+3. The system validates the name, the URL, and every event type against the catalog, stores the subscription at version 1, and returns the subscription with its signing secret once.
+4. The administrator sends a test delivery; the system signs a probe body and records the attempt with its response status.
+5. The administrator rotates the signing secret and receives the new secret once; later deliveries are signed with it.
+6. The administrator opens the delivery log, filters it by `failed`, and retries one delivery manually.
+7. The administrator clears the active flag; the subscription stops producing deliveries and the view reports `active` false.
+
+**Alternate flows.**
+- 2a. Outside development, the endpoint is not HTTPS or carries userinfo or a fragment: the create is rejected with `PLATFORM_WEBHOOK_URL_INVALID`.
+- 2b. A named type is outside the catalog, or `*` is combined with another type: the create is rejected with `PLATFORM_WEBHOOK_EVENT_INVALID`.
+- 2c. The name is blank or longer than 80 characters: the create is rejected with `PLATFORM_WEBHOOK_NAME_INVALID`.
+- 3a. The tenant already holds 20 subscriptions: the create is rejected with `PLATFORM_WEBHOOK_LIMIT_REACHED`.
+- 4a. The endpoint answers non-2xx or times out: the test result reports `success` false with the response status or the transport error, and the subscription is unchanged.
+- 6a. The delivery belongs to another tenant or does not exist: the retry is rejected with `PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND`.
+
+**Postconditions.**
+- The subscription exists at its current version with its name, URL, event types, and active flag.
+- The delivery log holds one row per event and subscription with status, attempt count, response status, and last error.
+- The signing secret was returned only by create and rotation, and no read view carries it.
+
+**Requirements.** REQ-PLT-018, REQ-PLT-019
 
 #### 26.4 Functional requirements
 
@@ -2171,6 +2316,34 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 
 **Source.** §4.3; §25.2; DEC-03, DEC-32; IV-ORG-04
 
+#### REQ-PLT-018 — Outbound webhook subscriptions
+
+**Requirement.** The system shall store webhook subscriptions per tenant, each carrying a name, an HTTPS endpoint with no userinfo or fragment (HTTP is accepted only for loopback and private addresses in development), a non-empty set of event types drawn from the published catalog or exactly `*`, an active flag, and a version, and reject a tenant's twenty-first subscription.
+
+**Priority.** MVP
+**Verification.** Test
+**Acceptance.**
+- A subscription for `GoodsReceiptPosted` is created at version 1, appears in its tenant's list with its pending and failed delivery counts, and appears in no other tenant's list.
+- A blank name or a name longer than 80 characters is rejected with `PLATFORM_WEBHOOK_NAME_INVALID`; outside development, an endpoint that is not HTTPS or carries userinfo is rejected with `PLATFORM_WEBHOOK_URL_INVALID`.
+- A type outside the catalog, or `*` combined with any other type, is rejected with `PLATFORM_WEBHOOK_EVENT_INVALID`.
+- A create while the tenant already holds 20 subscriptions is rejected with `PLATFORM_WEBHOOK_LIMIT_REACHED`; the 20 existing subscriptions are unchanged.
+
+**Source.** §26.8; DEC-33
+
+#### REQ-PLT-019 — Signed delivery, retry, and delivery log
+
+**Requirement.** The system shall sign every delivery with HMAC-SHA256 over the exact request body bytes under the subscription secret, retry a failed delivery on the fixed backoff ladder up to eight attempts, and retain one delivery record per event and subscription with its status, attempt count, response status, and last error.
+
+**Priority.** MVP
+**Verification.** Test
+**Acceptance.**
+- A delivery carries `X-ManufacturingWorks-Signature: sha256=<hex>`, which verifies against the subscription secret and the received body bytes, plus `X-ManufacturingWorks-Event`, `X-ManufacturingWorks-Event-Id`, `X-ManufacturingWorks-Delivery`, and `X-ManufacturingWorks-Timestamp`.
+- The body is `{ id, type, module, occurredAt, correlationId, data }`, where `type` and `module` are those of the source event and `data` is the payload published by the owning module.
+- A non-2xx response, a transport failure, or a timeout schedules the next attempt at 1 minute, 5 minutes, 15 minutes, 1 hour, 6 hours, 12 hours, and 24 hours, and the eighth failed attempt settles the delivery as `failed` with its response status or last error retained.
+- A manual retry of a failed delivery records a new attempt and returns the delivery view; a delivery of another tenant answers `PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND`, and no read view returns the signing secret.
+
+**Source.** §26.8; DEC-33
+
 #### 26.5 Module invariants
 
 - Every business transaction belongs to exactly one tenant and, inside that tenant, exactly one legal entity.
@@ -2200,9 +2373,37 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 
 | Contract | Counterpart | Purpose |
 | --- | --- | --- |
-| None consumed | No business module | Platform invokes no business-module contract and subscribes to no business-module event; it is the root of the dependency graph in §13.2. |
+| `WebhookDeliveryEnqueued` (in-process) | Procurement, Inventory, Manufacturing, Sales, Quality, Accounting | Each module's outbox dispatcher pushes a published event to the Platform delivery queue. Platform reads no module outbox and subscribes to no module event, so the dependency direction stays module → Platform. |
 | `AuthorizationCheck` (`POST /api/v1/platform/authorization/check`) | Every module | Published by Platform for the single permission decision of REQ-PLT-006, over HTTP outside a transaction and in-process inside one. |
 | The eight events of 26.6 | Every module | Published by Platform so consumers keep local projections of tenant, scope, series, and approval configuration; each event is replayable by event ID. |
+
+#### 26.8 Outbound integration hub
+
+Platform publishes the outbound integration hub: authenticated management of tenant-scoped webhook subscriptions over published events that each business module pushes from its transactional outbox to the Platform delivery queue. The hub reads no module outbox table. A subscription carries a name, an endpoint that is an absolute HTTPS URL with no userinfo or fragment (HTTP is accepted only for loopback and private addresses in development), a non-empty set of event types from the published catalog or exactly `*`, a signing secret, an active flag, and a version. A tenant holds at most 20 subscriptions. The catalog groups the events of §26.6 and of the module clauses by module and returns each event type by its published name, for example `GoodsReceiptPosted`; a type outside the catalog, or `*` combined with any other type, answers `PLATFORM_WEBHOOK_EVENT_INVALID`. Saving a subscription validates its name, URL, and event types: the name answers `PLATFORM_WEBHOOK_NAME_INVALID`, the URL answers `PLATFORM_WEBHOOK_URL_INVALID`, and the twenty-first subscription in a tenant answers `PLATFORM_WEBHOOK_LIMIT_REACHED`.
+
+A delivery posts JSON `{ id, type, module, occurredAt, correlationId, data }`, where `id` is the event identifier, `type` the catalog type, `module` the owning module, `occurredAt` the source timestamp, `correlationId` the correlation ID of the source transaction, and `data` the event payload. `X-ManufacturingWorks-Signature` carries `sha256=<hex HMAC-SHA256 of the exact body bytes>` under the subscription secret; `X-ManufacturingWorks-Event`, `X-ManufacturingWorks-Event-Id`, `X-ManufacturingWorks-Delivery`, and `X-ManufacturingWorks-Timestamp` carry the event type, event ID, delivery ID, and delivery attempt timestamp. A receiver verifies the signature before parsing the body.
+
+Delivery is asynchronous and at-least-once; the receiver deduplicates on the event ID. A 2xx response settles the delivery as `succeeded`. Any other response, a transport failure, or a timeout schedules the next attempt at 1 minute, 5 minutes, 15 minutes, 1 hour, 6 hours, 12 hours, and 24 hours, and the eighth failed attempt settles it as `failed`. One delivery record exists per event and subscription and retains the module, event ID, event type, status, attempt count, next attempt time, last attempt time, response status, last error, creation time, and completion time. A failed delivery is manually retryable, and a retry records a new attempt against the same record.
+
+URL safety: outside development the endpoint must be an absolute HTTPS URL with no userinfo, fragment, or embedded credentials, and its host must resolve to a public address. Development accepts HTTP loopback and private addresses for testing; outside development a delivery whose host resolves to a non-public address is blocked and recorded with the resolution error. A disabled subscription produces no new delivery and no delivery is attempted after the subscription is disabled.
+
+Secret handling: the signing secret is generated on create, returned once in that response, and replaced only by rotation, which also returns it once; no list, read, or patch response carries it, and rotation applies to deliveries attempted after it commits.
+
+The hub exposes these endpoints, tagged Platform in `api/openapi.yaml`:
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/v1/webhooks` | List the tenant's subscriptions with pending and failed delivery counts. |
+| `GET /api/v1/webhooks/events` | List the event catalog grouped by module. |
+| `POST /api/v1/webhooks` | Create a subscription and return it with the signing secret. |
+| `PATCH /api/v1/webhooks/{id}` | Change the name, URL, event types, or active flag under `If-Match`. |
+| `POST /api/v1/webhooks/{id}/rotate-secret` | Replace the signing secret and return it once. |
+| `POST /api/v1/webhooks/{id}/test` | Send a signed probe and report the outcome. |
+| `GET /api/v1/webhooks/{id}/deliveries` | List deliveries newest first, filtered by status. |
+| `POST /api/v1/webhook-deliveries/{id}/retry` | Retry a failed delivery. |
+
+Rejections are `application/problem+json`: 400 `PLATFORM_WEBHOOK_NAME_INVALID`, `PLATFORM_WEBHOOK_URL_INVALID`, `PLATFORM_WEBHOOK_EVENT_INVALID`, `PLATFORM_WEBHOOK_STATUS_INVALID`; 404 `PLATFORM_WEBHOOK_NOT_FOUND`, `PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND`; 409 `PLATFORM_WEBHOOK_LIMIT_REACHED` and the shared concurrency conflict on a stale `If-Match`; 401 and 403 use the shared platform session and access codes.
+
 ## 27. Master Data
 
 Master Data owns the definitions every transactional module references: items, item categories, units of measure and conversions, business partners with customer and supplier profiles, addresses, contacts, payment terms, tax registrations, and the currency reference catalog. Identity rows are tenant-scoped and settings rows are per legal entity, so a code is defined once and purchased, sold, stored, and taxed per entity. The module owns no balances, no quantities, and no postings; it queries Inventory only to decide whether a definition is still editable.
@@ -2748,10 +2949,10 @@ The module does not own purchase orders, sales orders, production orders, inspec
 **Primary actor.** Order processor
 **Trigger.** A confirmed sales order or a released production order requires reserved stock.
 **Preconditions.**
-- The demand document exists in `Confirmed` or `Released` and the operator is authorized for the legal entity.
+- The demand document exists in an eligible status and the operator is authorized for the legal entity: a sales order in `confirmed`, `partially_reserved`, or `reserved`, or a production order in `released`, `in_progress`, or `on_hold`.
 - The stock key exists with a balance row.
 **Main flow.**
-1. The operator selects the demand document and its requirement lines.
+1. The system lists eligible demand documents for the legal entity with their status and owning-module document number; the operator searches by document number and selects the demand document and its requirement lines.
 2. The system computes the available quantity per stock key with the single server-side formula.
 3. The system locks the balance row and records the reservation with its expiry.
 4. The system returns the reservation references and the available quantity after the reservation.
@@ -2994,7 +3195,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 
 #### REQ-INV-010 — Tracking policy enforced at posting
 
-**Requirement.** The system shall enforce the item tracking policy at posting, requiring a lot for a lot-tracked item, a serial for a serial-tracked item, a quantity of exactly 1.000000 per serial line, and a non-expired lot for an item with the expiry flag.
+**Requirement.** The system shall enforce the item tracking policy at posting, requiring a lot for a lot-tracked item, a serial for a serial-tracked item, a quantity of exactly 1.000000 per serial line, and a non-expired lot for an item with the expiry flag. A receipt may name a lot or serial by code; Inventory creates the record on first use, reuses it on later receipts, and fills a missing expiry from the receipt. A non-receipt movement may only reference an existing record. Adjustments, transfers, and reservations accept a lot or serial code and resolve it to an existing record; they never create one.
 
 **Priority.** MVP
 **Verification.** Test
@@ -3003,6 +3204,9 @@ The module does not own purchase orders, sales orders, production orders, inspec
 - A serial-tracked item posted without a serial is rejected with `INVENTORY_SERIAL_REQUIRED`.
 - A serial line with quantity 2.000000 is rejected with `INVENTORY_SERIAL_QUANTITY_INVALID` and leaves on-hand unchanged.
 - A lot with expiry `2026-11-30` received on `2026-12-08` is rejected with `INVENTORY_LOT_EXPIRED` and 0 rows are written.
+- A receipt naming lot code `LOT-2026-001` creates the lot and posts 10.000000; a second receipt with the same code reuses that lot.
+- An issue naming an unknown lot code is rejected with `INVENTORY_LOT_NOT_FOUND` and writes 0 ledger entries.
+- An adjustment naming an existing lot code posts against that lot; an unknown code is rejected with `INVENTORY_LOT_NOT_FOUND` and writes 0 ledger entries.
 **Source.** §6.2; §6.4 rule 7; DEC-11; IV-INV-05
 
 #### REQ-INV-011 — Lot genealogy written at receipt
@@ -3171,7 +3375,8 @@ The module does not own purchase orders, sales orders, production orders, inspec
 **Acceptance.**
 - A query for `ITEM-0042` at `WH-01` returns 1 row per stock key with on-hand 120.000000, reserved 30.000000, quality-held 10.000000, blocked 5.000000, in-transit 20.000000, and available 75.000000.
 - A request omitting the legal entity and the storage location is rejected with `INVENTORY_STOCK_KEY_INCOMPLETE` and returns 0 rows.
-- A query for an item held in 4 lots returns 4 rows, each with its lot identifier and all 6 quantity columns.
+- A query for an item held in 4 lots returns 4 rows, each with its lot identifier, lot code, and all 6 quantity columns.
+- A balance row and a ledger entry for a lot- or serial-tracked stock key carry the lot or serial identifier and its code when the tracking record exists.
 **Source.** §6.3; DEC-11; DEC-14
 
 #### 28.5 Module invariants
@@ -3401,14 +3606,18 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 **Main flow.**
 1. The buyer selects the purchase order line and the return quantity.
 2. The system validates the quantity against received quantity minus returned quantity.
-3. The buyer records the return reason and the source storage location.
+3. The buyer records the return reason, the source warehouse and storage location, and the lot or serial when the item is tracked.
 4. The system creates the purchase return document and sends `RequestIssue` to Inventory.
-5. The system stores the Inventory movement reference on the return document and publishes `PurchaseReturnCreated`.
+5. The system stores the Inventory movement reference on the return document and publishes `PurchaseReturnPosted`.
+6. Accounting posts a supplier credit for the returned value against the matching posted supplier invoice, or clears GR/IR when no invoice exists, and the return stores the journal reference.
+
 **Alternate flows.**
 - 2a. The return quantity exceeds received quantity minus returned quantity: the save is rejected with `PROCUREMENT_RETURN_EXCEEDS_RECEIVED`.
-- 5a. Inventory rejects the issue: the return document stays `Draft` with the Inventory error code and 0 movement references.
+- 5a. Inventory rejects the issue: the request is rejected with the Inventory error code and no return document is written.
+- 6a. No posted invoice exists: the return posts a GR/IR reversal and no supplier balance changes.
+
 **Postconditions.**
-- One return document exists in `Completed` with the Inventory movement references and Procurement stores no stock quantity for it.
+- One return document exists in `Completed` with the Inventory movement references and the supplier credit journal reference, and Procurement stores no stock quantity for it.
 **Requirements.** REQ-PRC-008
 
 #### UC-PRC-09 — Close a purchase order with waived outstanding quantity
@@ -4443,20 +4652,22 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 - The manager is authorized for the order's legal entity.
 
 **Main flow.**
-1. The manager selects the original delivery and the lines to return with the return quantity and reason.
+1. The manager selects the original delivery and the lines to return with the return quantity and reason. Only confirmed deliveries with quantity still returnable are offered, and each line shows its delivered, already returned (including draft returns), and returnable quantity.
 2. The system validates each return quantity against the delivered quantity minus already returned quantity.
 3. The system creates a sales return authorization referencing the original delivery and its returned quantities.
 4. The system publishes `SalesReturnAuthorized` and calls Inventory `RequestReturnReceipt` for the authorized quantities.
-5. Inventory posts the return receipt, recording `quality_hold` when Quality requires inspection for the item and source and `available` otherwise.
-6. The manager submits the return authorization for credit handling, which Accounting processes against the original invoice.
+5. Inventory posts the return receipt, recording `quality_hold` when Quality requires inspection for the item and source and `available` otherwise. A held receipt opens its inspection automatically.
+6. When a posted customer invoice exists for the delivery, Accounting posts a customer credit note for the returned quantity against that invoice, reduces the invoice open amount, and links the credit note to the return. When no posted invoice exists, the return completes without a credit note.
 
 **Alternate flows.**
 - 2a. A return quantity exceeds delivered quantity minus already returned quantity: the return is rejected with `SALES_RETURN_EXCEEDS_DELIVERED`.
 - 2b. The return references no delivery: the return is rejected with `SALES_RETURN_DELIVERY_REQUIRED`.
 - 5a. Quality disposition rejects the returned quantity: the stock moves to `blocked` or `scrap` per DEC-12 and the return authorization records the disposition.
+- 6a. The credit note would exceed the invoice gross amount less the amount already credited: the return still completes and no credit note is posted.
 
 **Postconditions.**
 - A return authorization exists with a reference to the original delivery, Inventory holds the returned quantity in `quality_hold` when inspection is required and in `available` otherwise, and no Sales path writes stock directly.
+- When a posted invoice exists, the return carries the credit note identifier and number, and the invoice open amount reflects the credited quantity.
 
 **Requirements.** REQ-SLS-011, REQ-SLS-012, REQ-SLS-016
 
@@ -4616,6 +4827,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 - For a delivery line of 100.000000 with 30.000000 already returned, a return of 70.000001 is rejected with `SALES_RETURN_EXCEEDS_DELIVERED`.
 - A return of exactly 70.000000 is accepted and the return authorization stores quantity 70.000000 and the original delivery identifier.
 - A return for a delivery line whose returned quantity already equals its delivered quantity is rejected with `SALES_RETURN_EXCEEDS_DELIVERED` even when the requested quantity is 0.000001.
+- Draft return lines reserve their quantity: a new return is rejected with `SALES_RETURN_EXCEEDS_DELIVERED` when the requested quantity exceeds delivered minus authorized returns minus draft return lines for the sales order line.
 - A return authorization with no delivery reference is rejected with `SALES_RETURN_DELIVERY_REQUIRED` and no authorization row is written.
 **Source.** §9.4; §6.4; IV-INV-01
 
@@ -4717,11 +4929,11 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 | `GetItem` | Master Data | Read item identity, base price, unit of measure, and tracking policy for order lines. |
 ## 32. Quality Management
 
-Quality Management owns inspection planning, inspection execution, nonconformance recording, disposition decisions, and corrective actions. It answers the inspection gate that Inventory calls during goods receipt, production-output, and sales-return posting, and it requests stock-status changes through `ApplyDisposition`. An inspection is opened on demand for a held source event; source type and source reference identify it, and the plan revision active at opening is pinned. The module ends at that request: Inventory owns the stock status value and applies the transition, while quantity, valuation, and ledger effects belong to Inventory and Accounting.
+Quality Management owns inspection planning, inspection execution, nonconformance recording, disposition decisions, and corrective actions. It answers the inspection gate that Inventory calls during goods receipt, production-output, and sales-return posting, and it requests stock-status changes through `ApplyDisposition`. An inspection is opened on demand for a held source event; the source-event picker lists quality-held receipts, production outputs, and sales returns, while a legacy source reference remains accepted for offline sources, and the plan revision active at opening is pinned. A passed inspection is released to available stock through Inventory, and an active release can be reversed to quality hold while the released quantity remains available. The module ends at that request: Inventory owns the stock status value and applies the transition, while quantity, valuation, and ledger effects belong to Inventory and Accounting.
 
 #### 32.1 Purpose and scope
 
-This clause specifies the inspection plan, the inspection requirement, the inspection and its results, the nonconformance, the disposition, and the corrective action as the six owned aggregates. It covers the three inspection source types (goods receipt, production output, sales return), the synchronous `RequiresInspection` gate, the on-demand opening of inspections, and the outgoing `ApplyDisposition` request. It excludes stock quantity, stock status ownership, valuation, supplier scoring, cost posting, and customer claim settlement; those belong to §28, §33, §29, and §31 respectively. Inspection data is retained for the 7-year period of DEC-25 and is queryable for the traceability question in §15.5.
+This clause specifies the inspection plan, the inspection requirement, the inspection and its results, the nonconformance, the disposition, and the corrective action as the six owned aggregates. It covers the three inspection source types (goods receipt, production output, sales return), the synchronous `RequiresInspection` gate, the automatic opening of inspections for held receipts and the on-demand opening for other sources, and the outgoing `ApplyDisposition` request. It excludes stock quantity, stock status ownership, valuation, supplier scoring, cost posting, and customer claim settlement; those belong to §28, §33, §29, and §31 respectively. Inspection data is retained for the 7-year period of DEC-25 and is queryable for the traceability question in §15.5.
 
 #### 32.2 Actors
 
@@ -4746,11 +4958,11 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - The item exists as master data for the legal entity and the engineer holds `quality.plan.manage` at that scope.
 **Main flow.**
 1. The engineer selects the item, the legal entity, and one source type: goods receipt, production output, or sales return.
-2. The engineer adds characteristics with a unit, a lower limit, an upper limit, and a precision in decimal places.
+2. The engineer adds characteristics, each either numeric with a unit, lower limit, upper limit, and precision in decimal places, or visual/attribute with an optional unit and an observation requirement and no numeric limits.
 3. The engineer sets the sampling rule, for example a sample size of 5 units from each receipt lot.
 4. The engineer activates the plan and the system stores it as revision 1 with an activation timestamp.
 **Alternate flows.**
-- 2a. A characteristic is saved without a unit or without a lower and upper limit: creation is rejected with `QUALITY_PLAN_CHARACTERISTIC_REQUIRED`.
+- 2a. A numeric characteristic is saved without a unit or without numeric lower and upper limits, or a visual/attribute characteristic carries numeric limits: creation is rejected with `QUALITY_PLAN_CHARACTERISTIC_REQUIRED`.
 - 3a. No sampling rule is set: activation is rejected with `QUALITY_PLAN_SAMPLING_REQUIRED`.
 - 4a. Another active plan already covers the same item, source type, and legal entity: activation is rejected with `QUALITY_PLAN_CONFLICT`.
 **Postconditions.**
@@ -4764,15 +4976,16 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 **Preconditions.**
 - The receipt is posted, the item carries an active inspection plan for source type goods receipt, and the inspector holds `quality.inspect` for the legal entity.
 **Main flow.**
-1. The inspector selects the item, source type goods receipt, a source reference that identifies the receipt, and the received quantity with its unit.
+1. The inspector selects the item, source type goods receipt, and either a quality-held source event from the list of held receipts for that item or, for an offline or legacy receipt, a source reference and the received quantity with its unit.
 2. The system resolves the active plan for the item, source type, and legal entity and pins its current revision.
-3. The system creates one inspection in status Pending linked to the source reference and quantity.
+3. The system creates one inspection in status Pending linked to the selected source event reference, source document, lot, and quantity.
 4. The system publishes `InspectionOpened` and returns the inspection number.
 5. The inspection appears in the console worklist with the source reference and the pinned revision.
 **Alternate flows.**
 - 1a. The source reference is already used for the same source type: creation is rejected with `QUALITY_DUPLICATE_INSPECTION` and the existing inspection stays the only one.
 - 2a. No active plan covers the item, source type, and legal entity: creation is rejected with `QUALITY_PLAN_NOT_ACTIVE` and no inspection is written.
 - 1b. The item lacks company settings in the legal entity: creation is rejected with `MASTERDATA_ITEM_SETTINGS_MISSING`.
+- 1c. The selected source event is not a held receipt for the item, source type, and legal entity, or its event identifier is not a valid identifier: creation is rejected with `QUALITY_SOURCE_INVALID`.
 **Postconditions.**
 - Exactly one inspection references the goods receipt source reference and the pinned plan revision, in status Pending.
 **Requirements.** REQ-QLT-002, REQ-QLT-003, REQ-QLT-004, REQ-QLT-005
@@ -4784,7 +4997,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 **Preconditions.**
 - The production order is `InProgress` or `Completed`, the output quantity is greater than 0, and the item carries an active plan for source type production output.
 **Main flow.**
-1. The inspector selects the item, source type production output, the production order or output lot as the source reference, and the output quantity with its unit.
+1. The inspector selects the item, source type production output, and a quality-held production output event or a legacy source reference, and the output quantity with its unit.
 2. The system resolves the active plan and pins its current revision.
 3. The system creates one inspection in status Pending linked to the source reference and quantity.
 4. The system publishes `InspectionOpened` and returns the inspection number.
@@ -4804,13 +5017,13 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - The inspector holds `quality.inspection.record` for the legal entity and the pinned plan revision is readable.
 **Main flow.**
 1. The inspector opens the requirement and the system lists every required characteristic of the pinned revision.
-2. The inspector enters a measured value with its unit and an optional observation for each characteristic.
-3. The system validates each value against the characteristic limits and precision.
+2. For a numeric characteristic the inspector enters a measured value with its unit and an optional observation; for a visual/attribute characteristic the inspector enters an observation only and no measured value.
+3. The system validates each numeric value against the characteristic limits and precision and requires an explicit observation for each visual/attribute characteristic.
 4. The system marks the inspection Passed when all characteristics pass and publishes `InspectionCompleted`.
 5. The system stores the inspector, the UTC completion timestamp, and the plan revision identifier on the inspection.
 **Alternate flows.**
 - 2a. A value carries more decimals than the characteristic precision, for example 12.345 against 2 places: the value is rejected with `QUALITY_MEASUREMENT_INVALID`.
-- 2b. A characteristic carries neither a value nor an explicit pass or fail observation: recording is rejected with `QUALITY_RESULT_VALUE_REQUIRED`.
+- 2b. A numeric characteristic carries neither a value nor an explicit pass or fail observation, or a visual/attribute characteristic carries no observation: recording is rejected with `QUALITY_RESULT_VALUE_REQUIRED`.
 - 3a. A value falls outside the lower and upper limits: the characteristic is marked failed, a nonconformance is created, and recording returns `QUALITY_CHARACTERISTIC_FAILED`.
 - 4a. One of four required characteristics still lacks a result: the inspection stays Open and does not close.
 **Postconditions.**
@@ -4894,11 +5107,31 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - The result set is read-only and no inspection, nonconformance, or disposition record changes.
 **Requirements.** REQ-QLT-012
 
+#### UC-QLT-09 — Reverse an inspection release
+
+**Primary actor.** Quality inspector
+**Trigger.** A released inspection must return its stock to quality hold because the release was recorded incorrectly or the stock must be dispositioned again.
+**Preconditions.**
+- The inspection is Passed, an active release disposition exists for it, and the inspector holds `quality.inspect` for the legal entity.
+**Main flow.**
+1. The inspector selects reverse release on the inspection detail or the gates board.
+2. The system validates that an active release disposition exists and that the released quantity is still available for the item and lot.
+3. The system calls Inventory `ApplyDisposition` from available to quality hold for the released quantity and marks the original release disposition reversed.
+4. The system records the reversal disposition and returns the applied reversal with the movement references.
+**Alternate flows.**
+- 2a. No active release exists: the request is rejected with `QUALITY_INSPECTION_NOT_RELEASED`.
+- 1a. The inspection is not Passed: the request is rejected with `QUALITY_INSPECTION_NOT_PASSED`.
+- 2b. Less than the released quantity remains available: the request is rejected with `QUALITY_DISPOSITION_REJECTED` and no disposition is written.
+- 3a. A release is already active when release is requested again: the request is rejected with `QUALITY_INSPECTION_ALREADY_RELEASED`.
+**Postconditions.**
+- The release disposition is marked reversed, the released quantity is back in `quality_hold`, and the inspection read model no longer reports an active release.
+**Requirements.** REQ-QLT-010
+
 #### 32.4 Functional requirements
 
 #### REQ-QLT-001 — An inspection plan names item, source type, characteristics, and sampling rule
 
-**Requirement.** The system shall persist an inspection plan that names one item, one source type from goods receipt, production output, and sales return, one legal entity, at least one characteristic with a unit, a lower limit, an upper limit, and a precision, and one sampling rule.
+**Requirement.** The system shall persist an inspection plan that names one item, one source type from goods receipt, production output, and sales return, one legal entity, at least one characteristic, and one sampling rule; a numeric characteristic carries a unit, a lower limit, an upper limit, and a precision, while a visual/attribute characteristic carries no numeric limits and records only an observation.
 
 **Priority.** MVP
 **Verification.** Test
@@ -4907,6 +5140,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - Activating a plan with no sampling rule is rejected with `QUALITY_PLAN_SAMPLING_REQUIRED`.
 - Editing an active plan stores revision 2 while revision 1 remains readable and unchanged.
 - A source type outside the three permitted values is rejected with `QUALITY_PLAN_SOURCE_INVALID`.
+- A visual/attribute characteristic with numeric lower or upper limits is rejected with `QUALITY_PLAN_CHARACTERISTIC_REQUIRED`, and a numeric characteristic with a missing unit or limit is rejected with the same code.
 **Source.** §10.2; DEC-13; UC-QLT-01
 
 #### REQ-QLT-002 — An inspection pins the plan revision active at trigger time
@@ -4944,6 +5178,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - Opening a second inspection for the same source type and source reference is rejected with `QUALITY_DUPLICATE_INSPECTION` and leaves exactly 1 inspection.
 - Opening an inspection for an item with no active plan for that source type is rejected with `QUALITY_PLAN_NOT_ACTIVE` and creates 0 inspections.
 - Opening an inspection for a production output stores the pinned plan revision identifier and the introduced quantity with its unit.
+- Opening an inspection with a source event identifier that is not a quality-held receipt, output, or return for the item and legal entity is rejected with `QUALITY_SOURCE_INVALID` and creates no inspection.
 **Source.** §13.2 rule 12; DEC-30; UC-QLT-02
 
 #### REQ-QLT-005 — The source reference is unique per source type
@@ -4972,7 +5207,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 
 #### REQ-QLT-007 — Result values must respect characteristic precision and carry a value or observation
 
-**Requirement.** The system shall reject a measured value with more decimal places than the characteristic precision and a result that carries neither a value nor an explicit pass or fail observation.
+**Requirement.** The system shall reject a measured value with more decimal places than the characteristic precision, a measured value supplied for a visual/attribute characteristic, and a result that carries neither a value nor an explicit pass or fail observation.
 
 **Priority.** MVP
 **Verification.** Test
@@ -4981,6 +5216,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - A value of 12.34 against precision 2 is stored unchanged.
 - A result with an empty value and no observation is rejected with `QUALITY_RESULT_VALUE_REQUIRED`.
 - A result with an observation of `pass` and no value against a characteristic of precision 2 is accepted and stored with a null value.
+- A visual/attribute characteristic with an observation and no measured value is accepted, and the same characteristic with a measured value is rejected with `QUALITY_MEASUREMENT_INVALID`.
 **Source.** DEC-06; §10.2; UC-QLT-04
 
 #### REQ-QLT-008 — A nonconformance references a source and records the affected quantity
@@ -5018,6 +5254,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - An accept of 100.000000 on stock in `quality_hold` moves 100.000000 to `available` and returns the movement reference.
 - A transition from `scrap` to `available` fails with `QUALITY_DISPOSITION_TRANSITION_INVALID` and leaves the status at `scrap`.
 - An `ApplyDisposition` request without a nonconformance or inspection reference is rejected with `QUALITY_DISPOSITION_REFERENCE_REQUIRED`.
+- Reversing an active inspection release moves the released quantity from available back to `quality_hold` and returns `QUALITY_DISPOSITION_REJECTED` when that quantity is no longer available.
 **Source.** §10.2; DEC-12; DEC-13; IV-WF-01
 
 #### REQ-QLT-011 — A corrective action needs an owner, a due date, and a verification note before closure
@@ -5405,7 +5642,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 
 #### REQ-ACC-004 — Posting rules are versioned per event type and legal entity
 
-**Requirement.** The system shall resolve the debit and credit accounts of an automated posting from the active posting rule for the source event type and legal entity and store the applied rule version on the resulting entry.
+**Requirement.** The system shall resolve the debit and credit accounts of an automated posting from the active posting rule for the source event type and legal entity and store the applied rule version on the resulting entry. Only event types in the registered source-event catalogue can be configured as posting rules.
 
 **Priority.** MVP
 **Verification.** Test
@@ -5438,12 +5675,13 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 
 #### REQ-ACC-007 — Accounts carry a type and a normal balance
 
-**Requirement.** The system shall assign exactly one of asset, liability, equity, revenue, or expense and a normal balance to every chart-of-accounts account and reject a posting that moves a control account against its normal balance.
+**Requirement.** The system shall assign exactly one of asset, liability, equity, revenue, or expense and a normal balance to every chart-of-accounts account and reject a posting that moves a control account against its normal balance. The normal balance follows the account type: asset and expense accounts are debit, while liability, equity, and revenue accounts are credit; a mismatched normal balance is rejected with `ACCOUNTING_NORMAL_BALANCE_INVALID`.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - Account `5100` stores `type` = `expense` and `normal_balance` = `debit` after creation.
+- Creating an expense account with `normal_balance` = `credit` is rejected with `ACCOUNTING_NORMAL_BALANCE_INVALID` and writes 0 accounts.
 - A posting that credits control account `1200` with a debit normal balance from 0.0000 is rejected with `ACCOUNTING_ENTRY_DIRECTION_INVALID` and writes 0 entries.
 **Source.** §11.1; DEC-06; IV-ACC-01
 
@@ -6274,6 +6512,34 @@ Non-functional requirements apply to the whole product. Each states a measurable
 - A reversal of a posted journal entry requires a reason and shows the original entry number in the confirmation.
 **Source.** §16.5; DEC-26
 
+#### NFR-USAB-004 — Direct-manipulation actions have an equivalent keyboard path
+
+**Requirement.** The system shall expose every action available by drag-and-drop on the Flow board through a keyboard-operable card action, and shall not make any lifecycle transition reachable by pointer alone.
+
+**Priority.** Later
+**Verification.** Inspection
+**Acceptance.**
+- Every card shown as draggable exposes each of its drop actions in a focusable, labelled action menu on the card.
+- A keyboard-only run advances one document through each lifecycle lane of the flow board without pointer input.
+- A screen reader announces the dragged document, the lanes that accept it, and the result of the transition.
+- Suppressing pointer input leaves every Flow board, stock-moves board, compose-order, production-run, and quality-gate action reachable.
+
+**Source.** §19.3; DEC-31, DEC-34
+
+#### NFR-USAB-005 — A card can run the rest of its lifecycle in one confirmation
+
+**Requirement.** The system shall offer, on each Flow board card, the lifecycle action that moves the document to its settled state, and shall run the transitions that action implies in their documented order behind a single confirmation that lists them before anything posts.
+
+**Priority.** MVP
+**Verification.** Demonstration
+**Acceptance.**
+- The card offers the chain action only when a transition remains, and names it after the work it does: `Issue & receive` for a purchase order that still needs issuing, `Receive all` once issued, `Fulfil order` for a sales order, `Run order` for a production order.
+- The confirmation lists every pending step in order, and the dialog reports each step as Done, Skipped when an earlier run already posted it, Failed, or Waiting.
+- The chain stops at the first step the API rejects, keeps the steps that already posted, names the rejection and the page that resolves it, and never passes a quality hold on the user's behalf.
+- A purchase order raised by the signed-in user offers no chain action while it awaits approval; another member of the tenant can approve and issue it.
+
+**Source.** §19.3; DEC-40
+
 #### 35.6 Operations
 
 #### NFR-OPER-001 — Logs are structured and carry correlation and tenant identifiers
@@ -6311,6 +6577,19 @@ Non-functional requirements apply to the whole product. Each states a measurable
 - A rolling deployment under the reference read load completes with zero 5xx responses and no dropped request.
 - Every release names the rollback point as the last applied version per module, and the documented procedure restores it in a rehearsal.
 **Source.** §18.1; DEC-01
+
+#### NFR-OPER-004 — A seeded demo workspace exists in Development only
+
+**Requirement.** The system shall seed one demonstration tenant at startup when the API runs in the Development environment and the seeding is enabled, and shall never create demonstration data in any other environment.
+
+**Priority.** Should
+**Verification.** Demonstration
+**Acceptance.**
+- A fresh database seeded at startup reaches a state where the Flow boards carry a document in each lifecycle stage, and the same seed run twice leaves the row counts unchanged.
+- Signing in with the demonstration operator reaches a tenant whose legal entities post in their own base currency, one of them outside the tenant's reporting style.
+- The sign-in form carries no demonstration credential, hint, or prefilled field. A Development-only console sits on the bottom edge of every page, sign-in included: collapsed by default, opened by its dock or `Ctrl+Shift+D`, and organised in accounts, workspace, and health tabs. It signs in a seeded account, names the tenant and legal entities with copyable identifiers, and reports the live and ready probes of the API. It renders nothing in any build that does not run in Development.
+- Removing the seeding switch, or running outside Development, leaves the database without a demonstration tenant, and a seeding failure logs and leaves the API serving.
+**Source.** §18.1; DEC-41
 
 #### 35.7 Compatibility and localization
 
@@ -6395,7 +6674,7 @@ The first commercial release ships only when every condition below holds on the 
 
 1. Every requirement of §25–§34 with priority `MVP` is implemented and its evidence of §36.1 exists.
 2. Every requirement whose method is `Test` has a green tagged test, and the traceability extract has no gap.
-3. The six end-to-end slices of §19.3 pass, driven through the public API while no client exists, and through the client from the release that ships it (DEC-31).
+3. The six end-to-end slices of §19.3 pass through the public API and through the delivered client (DEC-31).
 4. Part II contains no unresolved placeholder and no requirement without a matrix row in §38.
 5. Every decision of §24.2 is reflected in the product, each with a test, an inspection record, or a configuration entry named in the release record.
 6. The document checks of §36.5 report zero findings.
@@ -6409,7 +6688,7 @@ The document itself is checked in the build, so that a requirement cannot be add
 |---|---|---|
 | Definition uniqueness | Each requirement, use-case, non-functional, invariant, decision, and open-issue identifier is defined once | A second definition of an identifier |
 | Block completeness | Every requirement block carries the priority field, the verification field, the acceptance field, and at least one acceptance bullet | An identifier with a missing field |
-| Count targets | The number of blocks per module matches the clause statement | A count that differs from §36.4 item 1 |
+| Count targets | The number of blocks per module matches the clause statement | A count that differs from the summary in §38.13 |
 | Wording scan | Requirement text carries no hedging, permissive modal verb, open-ended enumeration, or unresolved placeholder | The offending line |
 | Cross-reference resolution | Every `§` citation resolves to a heading that exists | A citation without a heading |
 | Matrix coverage | Every requirement, use case, and invariant appears in the §38 matrix, and every functional requirement of §26–§34 is listed by at least one use case of its clause | An uncovered identifier |
@@ -6468,13 +6747,19 @@ Every identifier in this matrix is defined in a clause: requirement blocks in §
 | `REQ-SYS-005` | — | §4.1, §4.3 | — | Test |
 | `REQ-SYS-006` | — | §4.3, §16.1 | — | Test |
 | `REQ-SYS-007` | — | §16.5 | — | Test |
-| `REQ-SYS-008` | — | §4.1, §21 | — | Test |
+| `REQ-SYS-008` | UC-PLT-01 | §4.1, §21 | — | Test |
 | `REQ-SYS-009` | — | §4.1 | — | Test |
 | `REQ-SYS-010` | — | §16.5, §21 | — | Test |
 | `REQ-SYS-011` | — | §2.2, §16.5 | — | Test |
 | `REQ-SYS-012` | — | §11.2 | — | Test |
 | `REQ-SYS-013` | — | §11.2 | — | Test |
 | `REQ-SYS-014` | — | §2.2, §16.4 | — | Test |
+| `REQ-SYS-015` | — | §16.5, §19.3 | IV-WF-01 | Demonstration |
+| `REQ-SYS-016` | — | §6.4, §16.2 | IV-INV-01, IV-INV-02 | Demonstration |
+| `REQ-SYS-017` | — | §9.1, §16.5 | — | Demonstration |
+| `REQ-SYS-018` | — | §4.2, §4.3 | IV-ORG-01, IV-ORG-03 | Demonstration |
+| `REQ-SYS-019` | — | §8.4, §8.5 | IV-MFG-03, IV-MFG-05 | Demonstration |
+| `REQ-SYS-020` | — | §10.1, §10.2 | IV-MFG-03 | Demonstration |
 
 #### 38.2 Platform & Administration
 
@@ -6497,6 +6782,8 @@ Every identifier in this matrix is defined in a clause: requirement blocks in §
 | `REQ-PLT-015` | UC-PLT-06 | §7.3 | — | Test |
 | `REQ-PLT-016` | UC-PLT-07 | §19.2 | IV-WF-02, IV-WF-03 | Test |
 | `REQ-PLT-017` | UC-PLT-05 | §4.3 | IV-ORG-04 | Test |
+| `REQ-PLT-018` | UC-PLT-10 | §26.8 | — | Test |
+| `REQ-PLT-019` | UC-PLT-10 | §26.8 | — | Test |
 
 #### 38.3 Master Data
 
@@ -6630,7 +6917,7 @@ Every identifier in this matrix is defined in a clause: requirement blocks in §
 | `REQ-QLT-007` | UC-QLT-04 | §10.2 | — | Test |
 | `REQ-QLT-008` | UC-QLT-05 | §10.2 | — | Test |
 | `REQ-QLT-009` | UC-QLT-06 | §10.2 | — | Test |
-| `REQ-QLT-010` | UC-QLT-06 | §10.2 | IV-WF-01 | Test |
+| `REQ-QLT-010` | UC-QLT-06, UC-QLT-09 | §10.2 | IV-WF-01 | Test |
 | `REQ-QLT-011` | UC-QLT-07 | §10.2 | — | Test |
 | `REQ-QLT-012` | UC-QLT-08 | §10.2, §15.5 | — | Demonstration |
 
@@ -6708,6 +6995,7 @@ Every identifier in this matrix is defined in a clause: requirement blocks in §
 | `NFR-USAB-001` | — | §19.3 | — | Demonstration |
 | `NFR-USAB-002` | — | §19.3 | — | Inspection |
 | `NFR-USAB-003` | — | §16.5 | — | Test |
+| `NFR-USAB-004` | — | §19.3 | — | Inspection |
 
 #### 38.12 Use-case coverage
 
@@ -6759,7 +7047,7 @@ Every use case below is exercised by the requirements it names, and those requir
 | `UC-SLS-06` | Request a customer invoice | `REQ-SLS-008`, `REQ-SLS-009` |
 | `UC-SLS-07` | Authorize and receive a sales return | `REQ-SLS-011`, `REQ-SLS-012`, `REQ-SLS-016` |
 | `UC-SLS-08` | Cancel a sales order | `REQ-SLS-010`, `REQ-SLS-001`, `REQ-SLS-016` |
-| `UC-PLT-01` | Provision a tenant | `REQ-PLT-001`, `REQ-PLT-002`, `REQ-PLT-014` |
+| `UC-PLT-01` | Provision a tenant | `REQ-SYS-008`, `REQ-PLT-001`, `REQ-PLT-002`, `REQ-PLT-014` |
 | `UC-QLT-01` | Define an inspection plan | `REQ-QLT-001` |
 | `UC-PLT-02` | Set up the organizational structure | `REQ-PLT-001`, `REQ-PLT-002`, `REQ-PLT-003`, `REQ-PLT-011` |
 | `UC-QLT-02` | Trigger an incoming inspection from a goods receipt | `REQ-QLT-002`, `REQ-QLT-003`, `REQ-QLT-004`, `REQ-QLT-005` |
@@ -6775,7 +7063,9 @@ Every use case below is exercised by the requirements it names, and those requir
 | `UC-QLT-07` | Open and close a corrective action | `REQ-QLT-011` |
 | `UC-PLT-08` | Review the audit log | `REQ-PLT-007`, `REQ-PLT-009` |
 | `UC-QLT-08` | Query inspection history for an item or lot | `REQ-QLT-012` |
+| `UC-QLT-09` | Reverse an inspection release | `REQ-QLT-010` |
 | `UC-PLT-09` | Change tenant settings | `REQ-PLT-009`, `REQ-PLT-010` |
+| `UC-PLT-10` | Manage outbound integrations | `REQ-PLT-018`, `REQ-PLT-019` |
 | `UC-INV-10` | Record a cycle count and post its differences | `REQ-INV-007`, `REQ-INV-014`, `REQ-INV-020`, `REQ-INV-021`, `REQ-INV-022` |
 | `UC-INV-01` | Post a goods receipt against a purchase order | `REQ-INV-001`, `REQ-INV-002`, `REQ-INV-010`, `REQ-INV-012`, `REQ-INV-017`, `REQ-INV-018`, `REQ-INV-022`, `REQ-INV-023` |
 | `UC-INV-11` | Query lot genealogy forward and backward | `REQ-INV-001`, `REQ-INV-011` |
@@ -6809,8 +7099,8 @@ Every use case below is exercised by the requirements it names, and those requir
 
 | Clause | Identifier family | Requirements | MVP | Later | Unclassified |
 |---|---|---|---|---|---|
-| System-wide | `REQ-SYS` | 14 | 14 | 0 | 0 |
-| Platform & Administration | `REQ-PLT` | 17 | 17 | 0 | 0 |
+| System-wide | `REQ-SYS` | 20 | 14 | 6 | 0 |
+| Platform & Administration | `REQ-PLT` | 19 | 19 | 0 | 0 |
 | Master Data | `REQ-MDM` | 14 | 14 | 0 | 0 |
 | Inventory & Warehouse | `REQ-INV` | 24 | 24 | 0 | 0 |
 | Procurement | `REQ-PRC` | 18 | 15 | 3 | 0 |
@@ -6819,7 +7109,7 @@ Every use case below is exercised by the requirements it names, and those requir
 | Quality Management | `REQ-QLT` | 12 | 12 | 0 | 0 |
 | Accounting | `REQ-ACC` | 26 | 26 | 0 | 0 |
 | Reporting & Analytics | `REQ-RPT` | 10 | 10 | 0 | 0 |
-| Non-functional | `NFR-*` | 24 | 22 | 2 | 0 |
-| **Total** | | **197** | **192** | **5** | **0** |
+| Non-functional | `NFR-*` | 25 | 22 | 3 | 0 |
+| **Total** | | **206** | **194** | **11** | **0** |
 
-The matrix carries 197 requirement blocks, 89 use cases, and 27 business invariants. Every invariant of §16 is cited by at least one requirement row.
+The matrix carries 206 requirement blocks, 90 use cases, and 27 business invariants. Every invariant of §16 is cited by at least one requirement row.

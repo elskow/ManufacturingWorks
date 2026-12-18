@@ -35,13 +35,12 @@ public static class CreateSession
 
         if (user.LockedUntil is { } lockedUntil && lockedUntil > now)
         {
-            throw new Rejection(RejectionCodes.PLATFORM_ACCOUNT_LOCKED, "The account is locked after repeated failed sign-ins.");
+            throw new Rejection(RejectionCodes.PLATFORM_AUTHENTICATION_LOCKED, "The account is locked after repeated failed sign-ins.");
         }
 
         if (!hashing.Verify(request.Password, user.PasswordHash))
         {
-            await RecordFailedAttempt(database, user, now, cancellationToken);
-            throw new Rejection(RejectionCodes.PLATFORM_CREDENTIALS_INVALID, "The email address or password is incorrect.");
+            throw await FailedAsync(database, user, now, RejectionCodes.PLATFORM_CREDENTIALS_INVALID, "The email address or password is incorrect.", cancellationToken);
         }
 
         var platformRoleCodes = await SessionPermissions.PlatformRoleCodes(database, user.Id, cancellationToken);
@@ -78,6 +77,19 @@ public static class CreateSession
             membership = memberships[0];
         }
 
+        if (membership is null && platformRoleCodes.Count == 0)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_CREDENTIALS_INVALID, "The email address or password is incorrect.");
+        }
+
+        var settings = membership is null
+            ? null
+            : await database.TenantSettings
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.TenantId == membership.TenantId, cancellationToken);
+
+        var matchedStep = await EnforceMfaAsync(database, user, settings, request.TotpCode, now, cancellationToken);
+
         string scope;
         Guid? tenant = null;
         Guid? membershipId = null;
@@ -92,19 +104,26 @@ public static class CreateSession
             membershipId = membership.Id;
             permissions = RoleCatalog.PermissionsFor(roleCodes);
         }
-        else if (platformRoleCodes.Count > 0)
+        else
         {
             scope = SessionClaims.PlatformScope;
             permissions = RoleCatalog.PermissionsFor(platformRoleCodes);
         }
-        else
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_CREDENTIALS_INVALID, "The email address or password is incorrect.");
-        }
 
+        var accessMinutes = settings?.AccessTokenMinutes ?? options.AccessTokenMinutes;
+        var refreshHours = settings?.RefreshTokenHours ?? options.RefreshTokenHours;
+        var idleMinutes = settings?.IdleTimeoutMinutes ?? options.IdleMinutes;
         var sessionId = Guid.NewGuid();
         var refreshToken = TokenIssuer.CreateRefreshToken();
-        var accessToken = tokenIssuer.IssueAccessToken(sessionId, user.Id, tenant, membershipId, scope, permissions, now);
+        var accessToken = tokenIssuer.IssueAccessToken(
+            sessionId,
+            user.Id,
+            tenant,
+            membershipId,
+            scope,
+            permissions,
+            now,
+            TimeSpan.FromMinutes(accessMinutes));
 
         var session = new UserSession
         {
@@ -115,16 +134,41 @@ public static class CreateSession
             Scope = scope,
             RefreshTokenHash = TokenIssuer.HashRefreshToken(refreshToken),
             IssuedAt = now,
+            AccessIssuedAt = now,
             AccessExpiresAt = accessToken.ExpiresAt,
-            RefreshExpiresAt = now + options.RefreshLifetime,
-            IdleExpiresAt = now + options.IdleWindow,
+            RefreshExpiresAt = now + TimeSpan.FromHours(refreshHours),
+            IdleExpiresAt = now + TimeSpan.FromMinutes(idleMinutes),
+            LastActivityAt = now,
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        if (user.FailedAttempts != 0 || user.LockedUntil is not null)
+        if (matchedStep is { } step)
         {
-            database.Entry(user).CurrentValues.SetValues(user with { FailedAttempts = 0, LockedUntil = null });
+            var accepted = await database.Users
+                .Where(x => x.Id == user.Id && (x.LastTotpStep == null || x.LastTotpStep < step))
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(x => x.LastTotpStep, step)
+                        .SetProperty(x => x.FailedAttempts, 0)
+                        .SetProperty(x => x.LockedUntil, (DateTimeOffset?)null)
+                        .SetProperty(x => x.LastFailedAttemptAt, (DateTimeOffset?)null),
+                    cancellationToken);
+
+            if (accepted == 0)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                throw await FailedAsync(database, user, now, RejectionCodes.PLATFORM_MFA_INVALID, "The authenticator code is invalid.", cancellationToken);
+            }
+        }
+        else if (user.FailedAttempts != 0 || user.LockedUntil is not null || user.LastFailedAttemptAt is not null)
+        {
+            database.Entry(user).CurrentValues.SetValues(user with
+            {
+                FailedAttempts = 0,
+                LockedUntil = null,
+                LastFailedAttemptAt = null,
+            });
         }
 
         database.Sessions.Add(session);
@@ -148,7 +192,54 @@ public static class CreateSession
                 session.RefreshExpiresAt)));
     }
 
-    private static async Task RecordFailedAttempt(
+    private static async Task<long?> EnforceMfaAsync(
+        PlatformDbContext database,
+        AppUser user,
+        TenantSettings? settings,
+        string? code,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var required = string.Equals(settings?.MfaPolicy, "required", StringComparison.OrdinalIgnoreCase);
+        var confirmed = user.TotpConfirmed && !string.IsNullOrWhiteSpace(user.TotpSecret);
+        var supplied = !string.IsNullOrWhiteSpace(code);
+
+        if (required && (!supplied || !confirmed))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_MFA_REQUIRED,
+                "This tenant requires a confirmed authenticator code.");
+        }
+
+        if (!supplied)
+        {
+            return null;
+        }
+
+        if (!confirmed || !Totp.TryVerify(user.TotpSecret!, code, now, user.LastTotpStep, out var step))
+        {
+            throw await FailedAsync(database, user, now, RejectionCodes.PLATFORM_MFA_INVALID, "The authenticator code is invalid.", cancellationToken);
+        }
+
+        return step;
+    }
+
+    private static async Task<Rejection> FailedAsync(
+        PlatformDbContext database,
+        AppUser user,
+        DateTimeOffset now,
+        string rejectionCode,
+        string message,
+        CancellationToken cancellationToken)
+    {
+        var locked = await RecordFailedAttempt(database, user, now, cancellationToken);
+
+        return locked
+            ? new Rejection(RejectionCodes.PLATFORM_AUTHENTICATION_LOCKED, "The account is locked after repeated failed sign-ins.")
+            : new Rejection(rejectionCode, message);
+    }
+
+    private static async Task<bool> RecordFailedAttempt(
         PlatformDbContext database,
         AppUser user,
         DateTimeOffset now,
@@ -156,17 +247,21 @@ public static class CreateSession
     {
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        var failures = user.FailedAttempts + 1;
+        var windowExpired = user.LastFailedAttemptAt is null || now - user.LastFailedAttemptAt.Value >= LockoutWindow;
+        var failures = windowExpired ? 1 : user.FailedAttempts + 1;
         var locked = failures >= MaximumFailedAttempts;
 
         database.Entry(user).CurrentValues.SetValues(user with
         {
-            FailedAttempts = locked ? 0 : failures,
+            FailedAttempts = failures,
+            LastFailedAttemptAt = now,
             LockedUntil = locked ? now + LockoutWindow : null,
         });
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
+        return locked;
     }
 
     private static Task<List<Membership>> ActiveMemberships(

@@ -30,9 +30,10 @@ public sealed class TokenIssuer
         Guid? membershipId,
         string scope,
         IEnumerable<string> permissions,
-        DateTimeOffset issuedAt)
+        DateTimeOffset issuedAt,
+        TimeSpan? accessLifetime = null)
     {
-        var expiresAt = issuedAt + _options.AccessLifetime;
+        var expiresAt = issuedAt + (accessLifetime ?? _options.AccessLifetime);
         var claims = new List<Claim>
         {
             new(SessionClaims.UserId, userId.ToString()),

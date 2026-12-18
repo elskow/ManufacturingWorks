@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Platform.Identity;
 using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -93,6 +94,7 @@ internal static class Users
                 Email = email ?? user.Email,
                 FailedAttempts = request.Unlock == true ? 0 : user.FailedAttempts,
                 LockedUntil = request.Unlock == true ? null : user.LockedUntil,
+                LastFailedAttemptAt = request.Unlock == true ? null : user.LastFailedAttemptAt,
             };
 
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -192,6 +194,193 @@ internal static class Users
             }
 
             return Results.Ok(ViewOf(user));
+        }
+    }
+
+    internal sealed record TotpEnrollmentView(string Secret, string OtpauthUri);
+
+    internal sealed record TotpConfirmationView(bool Confirmed);
+
+    internal sealed record TotpConfirmRequest(string? Code);
+
+    internal static class EnrollTotp
+    {
+        internal static async Task<IResult> Handle(
+            PlatformDbContext database,
+            ClaimsPrincipal principal,
+            HttpContext http,
+            CancellationToken cancellationToken)
+        {
+            var session = principal.Session();
+            var user = await database.Users
+                .FirstOrDefaultAsync(x => x.Id == session.UserId, cancellationToken);
+
+            if (user is null || !user.IsActive)
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_SESSION_REVOKED, "The session was revoked.");
+            }
+
+            if (user.TotpConfirmed)
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_MFA_ALREADY_ENROLLED, "An authenticator is already confirmed for this account.");
+            }
+
+            var secret = Totp.GenerateSecret();
+            var updated = user with
+            {
+                TotpSecret = secret,
+                TotpConfirmed = false,
+                LastTotpStep = null,
+            };
+
+            await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+            database.Entry(user).CurrentValues.SetValues(updated);
+
+            if (session.TenantId is { } tenantId)
+            {
+                await TenancySupport.AuditAsync(
+                    database,
+                    http,
+                    tenantId,
+                    null,
+                    session.UserId,
+                    AccessSupport.TenantScope,
+                    tenantId,
+                    "user.totp_enrolled",
+                    "AppUser",
+                    user.Id,
+                    new { totpConfirmed = user.TotpConfirmed, hasTotpSecret = user.TotpSecret is not null },
+                    new { totpConfirmed = false, hasTotpSecret = true },
+                    cancellationToken);
+            }
+
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            return Results.Ok(new TotpEnrollmentView(secret, Totp.OtpauthUri(user.Email, secret)));
+        }
+    }
+
+    internal static class ConfirmTotp
+    {
+        internal static async Task<IResult> Handle(
+            TotpConfirmRequest? request,
+            PlatformDbContext database,
+            ClaimsPrincipal principal,
+            HttpContext http,
+            CancellationToken cancellationToken)
+        {
+            var session = principal.Session();
+            var user = await database.Users
+                .FirstOrDefaultAsync(x => x.Id == session.UserId, cancellationToken);
+
+            if (user is null || !user.IsActive)
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_SESSION_REVOKED, "The session was revoked.");
+            }
+
+            if (string.IsNullOrWhiteSpace(user.TotpSecret))
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_MFA_NOT_ENROLLED, "Start authenticator enrollment before confirming a code.");
+            }
+
+            if (user.TotpConfirmed)
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_MFA_ALREADY_ENROLLED, "An authenticator is already confirmed for this account.");
+            }
+
+            var now = DateTimeOffset.UtcNow;
+
+            if (!Totp.TryVerify(user.TotpSecret, request?.Code, now, user.LastTotpStep, out var step))
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_MFA_INVALID, "The authenticator code is invalid.");
+            }
+
+            var updated = user with
+            {
+                TotpConfirmed = true,
+                LastTotpStep = step,
+            };
+
+            await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+            database.Entry(user).CurrentValues.SetValues(updated);
+
+            if (session.TenantId is { } tenantId)
+            {
+                await TenancySupport.AuditAsync(
+                    database,
+                    http,
+                    tenantId,
+                    null,
+                    session.UserId,
+                    AccessSupport.TenantScope,
+                    tenantId,
+                    "user.totp_confirmed",
+                    "AppUser",
+                    user.Id,
+                    new { totpConfirmed = user.TotpConfirmed, lastTotpStep = user.LastTotpStep },
+                    new { totpConfirmed = true, lastTotpStep = step },
+                    cancellationToken);
+            }
+
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            return Results.Ok(new TotpConfirmationView(true));
+        }
+    }
+
+    internal static class ResetTotp
+    {
+        internal static async Task<IResult> Handle(
+            Guid userId,
+            PlatformDbContext database,
+            ClaimsPrincipal principal,
+            HttpContext http,
+            CancellationToken cancellationToken)
+        {
+            var session = principal.Session();
+            session.Demand(AccessSupport.UserManage);
+            var tenantId = session.RequiredTenantId;
+
+            await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
+
+            var user = await database.Users
+                .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
+                ?? throw new Rejection(RejectionCodes.PLATFORM_USER_NOT_FOUND, "No user matches the identifier.");
+
+            var now = DateTimeOffset.UtcNow;
+            var updated = user with
+            {
+                TotpSecret = null,
+                TotpConfirmed = false,
+                LastTotpStep = null,
+            };
+
+            await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+            database.Entry(user).CurrentValues.SetValues(updated);
+            await AccessSupport.RevokeUserSessions(database, user.Id, now, cancellationToken);
+            await TenancySupport.AuditAsync(
+                database,
+                http,
+                tenantId,
+                null,
+                session.UserId,
+                AccessSupport.TenantScope,
+                tenantId,
+                "user.totp_reset",
+                "AppUser",
+                user.Id,
+                new { totpConfirmed = user.TotpConfirmed, hasTotpSecret = user.TotpSecret is not null },
+                new { totpConfirmed = false, hasTotpSecret = false },
+                cancellationToken);
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            return Results.NoContent();
         }
     }
 

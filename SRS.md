@@ -1565,28 +1565,34 @@ These requirements bind every module. Module clauses cite them instead of restat
 
 #### REQ-SYS-004 — Password authentication with tenant-enforced second factor
 
-**Requirement.** The system shall authenticate a user by email address and password, store passwords only as Argon2id hashes, and require a TOTP second factor whenever the tenant's authentication policy enables it.
+**Requirement.** The system shall authenticate a user by email address and password, store passwords only as Argon2id hashes, and require an RFC 6238 TOTP second factor whenever the tenant's `mfa_policy` is `required`, verifying a supplied code under the `optional` policy as well.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - A stored password row contains an Argon2id hash with its parameters and no reversible representation of the password.
-- With the tenant policy `mfa_required = true`, a correct password without a TOTP code returns `PLATFORM_MFA_REQUIRED` and issues no access token; a TOTP code reused within its own 30-second window is rejected.
-- Five consecutive failures for one email address within 15 minutes lock further attempts for 15 minutes with `PLATFORM_ACCOUNT_LOCKED`.
+- With the tenant policy `mfa_policy = required`, a correct password without a TOTP code or with an unconfirmed TOTP enrollment returns 401 `PLATFORM_MFA_REQUIRED`, issues no token, and does not count as a failed attempt.
+- With the tenant policy `required`, an invalid TOTP code or a code from an already-used 30-second time step returns 401 `PLATFORM_MFA_INVALID`, counts as a failure, and issues no token; TOTP verification accepts the current step and one step either side.
+- With the tenant policy `optional`, a sign-in without a TOTP code succeeds; a supplied code is verified and an invalid or replayed code returns 401 `PLATFORM_MFA_INVALID`.
+- A user enrolls TOTP with `POST /api/v1/users/current/totp/enroll`, which returns `secret` and `otpauthUri` without confirming the factor, and confirms it with `POST /api/v1/users/current/totp/confirm` carrying the 6-digit code. Enrolling when already confirmed is rejected with `PLATFORM_MFA_ALREADY_ENROLLED`; confirming without an enrollment is rejected with `PLATFORM_MFA_NOT_ENROLLED`.
+- A tenant administrator holding `platform.user.manage` resets a user's TOTP with `POST /api/v1/users/{userId}/totp/reset`, which clears the secret, confirmation, and last-used step, revokes the user's active sessions, and records an audit entry.
+- Five consecutive password or invalid/replayed MFA failures for one email address within 15 minutes lock further attempts for 15 minutes with 401 `PLATFORM_AUTHENTICATION_LOCKED`; a successful sign-in clears the failure counter.
 - A wrong password for an unlocked account returns `PLATFORM_CREDENTIALS_INVALID` without disclosing whether the email address exists.
 **Source.** §4.3; §16.1; DEC-25
 
 #### REQ-SYS-005 — Session lifetimes and revocation
 
-**Requirement.** The system shall issue an access token valid for 15 minutes and a refresh token valid for 8 hours, expire a session after 30 minutes of inactivity, and terminate every session of a membership when that membership is suspended or the user is deactivated.
+**Requirement.** The system shall issue access tokens, refresh tokens, and idle expiry using the tenant's `access_token_minutes`, `refresh_token_hours`, and `idle_timeout_minutes` settings (15 minutes, 8 hours, and 30 minutes for the platform scope or when no tenant policy applies), enforce the shorter of each stored expiry and the tenant's current policy on every authenticated request, refresh the idle expiry on authenticated activity, and terminate every session of a membership when that membership is suspended or the user is deactivated.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- A request at 15 minutes and 1 second after access-token issue returns `PLATFORM_SESSION_EXPIRED` with the 401 status.
-- A refresh attempt at 8 hours and 1 second after refresh-token issue returns `PLATFORM_SESSION_EXPIRED`.
-- Suspending a membership invalidates an access token issued one minute earlier on the next request, returning `PLATFORM_SESSION_REVOKED`.
-- A session idle for 31 minutes is rejected on the next request even when the access token has not yet expired.
+- A request after the access token lifetime (15 minutes by default, or the tenant's `access_token_minutes`) returns 401 `PLATFORM_SESSION_EXPIRED`.
+- A refresh attempt after the refresh lifetime (8 hours by default, or the tenant's `refresh_token_hours`) or after the idle timeout returns 401 `PLATFORM_SESSION_EXPIRED`.
+- Shortening a tenant's access, refresh, or idle limit expires an existing session on its next request once the new limit has elapsed, returning 401 `PLATFORM_SESSION_EXPIRED`, even when the stored expiry is later.
+- Suspending a membership, deactivating the user, or revoking the session invalidates the access token and refresh token on the next request, returning 401 `PLATFORM_SESSION_REVOKED`.
+- A session idle for longer than the tenant's `idle_timeout_minutes` (30 minutes by default) is rejected on the next request even when the access token has not yet expired; each authenticated request advances `last_activity_at` and sets `idle_expires_at` to now plus the current idle limit.
+- Platform-scope sessions use the global authentication defaults because no tenant policy applies.
 **Source.** §4.1; §4.3; DEC-03
 
 #### REQ-SYS-006 — Every protected operation evaluates permission and scope
@@ -1945,25 +1951,30 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 **Primary actor.** End user
 **Trigger.** The user opens the application.
 **Preconditions.**
-- The user holds an active membership in at least one tenant.
+- The user holds an active membership in at least one tenant, or a platform role for a platform session.
 
 **Main flow.**
-1. The user submits email, password, and a 6-digit TOTP code when the tenant policy requires MFA.
-2. The system verifies the password hash and the TOTP window, then issues an access token valid for 15 minutes and a refresh token valid for 8 hours.
-3. The system attaches tenant, membership, and scope claims to the session.
-4. The user calls a protected endpoint; the owning module asks the authorization contract and receives permitted or denied with the deciding scope.
-5. The user signs out and the system revokes the session.
+1. The user starts TOTP enrollment with `POST /api/v1/users/current/totp/enroll`, receives the secret and `otpauth://` provisioning URI, adds them to an authenticator app, and confirms a 6-digit code with `POST /api/v1/users/current/totp/confirm`.
+2. The user submits email, password, optional tenant identifier or platform scope, and a 6-digit TOTP code when the tenant policy requires MFA or an authenticator is configured.
+3. The system verifies the password hash, resolves the selected membership and tenant settings, verifies the TOTP code within the current step and one step either side when required or supplied, and rejects a code from an already-used step.
+4. The system issues an access token, refresh token, and idle expiry using the tenant's session settings (15 minutes, 8 hours, and 30 minutes for the platform scope or when no tenant policy applies) and attaches tenant, membership, and scope claims to the session.
+5. The user calls a protected endpoint; the owning module asks the authorization contract and receives permitted or denied with the deciding scope. The session validator re-checks the shorter of each stored expiry and the tenant's current policy and advances the idle expiry on activity.
+6. The user signs out and the system revokes the session.
 
 **Alternate flows.**
-- 1a. Five failed password attempts within 15 minutes lock the account for 15 minutes with `PLATFORM_AUTHENTICATION_LOCKED`.
-- 2a. The tenant requires MFA and the code is missing: the sign-in is rejected with `PLATFORM_MFA_REQUIRED`.
-- 4a. The user was deactivated after sign-in: the call returns 401 `PLATFORM_SESSION_REVOKED`.
-- 4b. The session sat idle for 30 minutes: the next call returns 401 `PLATFORM_SESSION_EXPIRED`.
-- 4c. The user attempts to suspend the membership bound to the current session: the request is rejected with `PLATFORM_MEMBERSHIP_PROTECTED` and the membership stays active.
+- 1a. Enrollment is requested after TOTP is already confirmed: the request is rejected with `PLATFORM_MFA_ALREADY_ENROLLED`.
+- 1b. Confirmation is requested before enrollment: the request is rejected with `PLATFORM_MFA_NOT_ENROLLED`.
+- 1c. An administrator holding `platform.user.manage` resets a user's TOTP with `POST /api/v1/users/{userId}/totp/reset`: the secret, confirmation, and last-used step are cleared and the user's sessions are revoked.
+- 2a. Five consecutive password or invalid/replayed MFA failures within 15 minutes lock the account for 15 minutes with `PLATFORM_AUTHENTICATION_LOCKED`.
+- 3a. The tenant requires MFA and the code is missing or TOTP is unconfirmed: the sign-in is rejected with 401 `PLATFORM_MFA_REQUIRED` and issues no session; the attempt is not counted as a failure.
+- 3b. A supplied code is invalid or replayed: the sign-in is rejected with 401 `PLATFORM_MFA_INVALID` and counts as a failure.
+- 5a. The user was deactivated, the membership was suspended, or the session was revoked after sign-in: the call returns 401 `PLATFORM_SESSION_REVOKED`.
+- 5b. The session exceeds the tenant's idle timeout or a shortened session policy: the next call returns 401 `PLATFORM_SESSION_EXPIRED`.
+- 5c. The user attempts to suspend the membership bound to the current session: the request is rejected with `PLATFORM_MEMBERSHIP_PROTECTED` and the membership stays active.
 
 **Postconditions.**
-- A session record exists with tenant identifier, issue time, and expiry; sign-out stores a revocation timestamp.
-- No session outlives the deactivation of its user.
+- An active session record exists with tenant identifier, issue time, access issue time, last activity time, and expiry values derived from the tenant settings; sign-out stores a revocation timestamp.
+- No session outlives the deactivation of its user, the suspension of its membership, or the tenant's current session policy.
 
 **Requirements.** REQ-PLT-006, REQ-PLT-008, REQ-PLT-017
 
@@ -2050,19 +2061,20 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 
 **Main flow.**
 1. The administrator opens tenant settings: MFA policy, default timezone, session limits, and attachment MIME allowlist.
-2. The administrator sets MFA to required, the default timezone to `Asia/Jakarta`, and adds `application/pdf` to the allowlist.
-3. The system validates the timezone against the IANA database and stores the new values with one audit record and one `TenantSettingsChanged` event per changed key.
+2. The administrator sets MFA to required, the default timezone to `Asia/Jakarta`, shortens the session limits, and adds `application/pdf` to the allowlist.
+3. The system validates the timezone against the IANA database and stores the new values with one audit record and one `TenantSettingsChanged` event per changed key; existing sessions are capped by the new limits on their next authenticated request.
 4. The administrator opens the legal entity and changes the base currency from USD to EUR while the entity has zero posted journal entries.
 5. The system applies the new currency to the next posting request and reports the entity currency as EUR.
 
 **Alternate flows.**
 - 3a. The setting key is unknown: the save is rejected with `PLATFORM_SETTING_UNKNOWN`.
 - 3b. The timezone is absent from the IANA database: the save is rejected with `PLATFORM_SETTING_VALUE_INVALID`.
+- 3c. An existing session exceeds a shortened access, refresh, or idle limit: its next authenticated request returns 401 `PLATFORM_SESSION_EXPIRED`.
 - 4a. One journal entry is already posted in the entity: the currency change is rejected with `PLATFORM_BASE_CURRENCY_LOCKED`.
 
 **Postconditions.**
-- The settings version increments once, and the next authenticated request observes the new values.
-- Two audit records exist with before and after values and the actor identifier; the base-currency change also records before and after values.
+- The settings version increments once, and the next authenticated request observes the new values, including shorter session limits returning `PLATFORM_SESSION_EXPIRED` once elapsed.
+- Each changed setting key has one audit record with before and after values and the actor identifier; the base-currency change also records before and after values.
 - Each changed setting key has one `TenantSettingsChanged` event in the same transaction, carrying the previous value, new value, actor identifier, and timestamp.
 
 **Requirements.** REQ-PLT-009, REQ-PLT-010
@@ -2214,13 +2226,14 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 
 #### REQ-PLT-009 — Settings changes audited and effective next request
 
-**Requirement.** The system shall audit every tenant settings change and apply the stored values to the next authenticated request.
+**Requirement.** The system shall audit every tenant settings change and apply the stored values to the next authenticated request, including the tenant's MFA policy and session limits.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - Changing the MFA policy from optional to required writes 1 audit record carrying the before value, the after value, and the actor identifier.
 - The sign-in immediately before the change succeeds with a password alone; the first sign-in after it returns 401 `PLATFORM_MFA_REQUIRED` without a TOTP code.
+- Shortening the idle timeout or access-token lifetime causes an existing session to return 401 `PLATFORM_SESSION_EXPIRED` on its next request once the new limit has elapsed; lengthening a limit does not extend a stored expiry beyond its stored value.
 - An unknown setting key is rejected with `PLATFORM_SETTING_UNKNOWN`.
 - A timezone value outside the IANA database is rejected with `PLATFORM_SETTING_VALUE_INVALID`.
 

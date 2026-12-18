@@ -47,6 +47,14 @@ namespace ManufacturingWorks.Platform.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
 
+                    b.Property<DateTimeOffset?>("LastFailedAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_failed_attempt_at");
+
+                    b.Property<long?>("LastTotpStep")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_totp_step");
+
                     b.Property<DateTimeOffset?>("LockedUntil")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("locked_until");
@@ -55,6 +63,14 @@ namespace ManufacturingWorks.Platform.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("password_hash");
+
+                    b.Property<bool>("TotpConfirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("totp_confirmed");
+
+                    b.Property<string>("TotpSecret")
+                        .HasColumnType("text")
+                        .HasColumnName("totp_secret");
 
                     b.HasKey("Id")
                         .HasName("pk_users");
@@ -1220,6 +1236,10 @@ namespace ManufacturingWorks.Platform.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("access_expires_at");
 
+                    b.Property<DateTimeOffset>("AccessIssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("access_issued_at");
+
                     b.Property<DateTimeOffset>("IdleExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("idle_expires_at");
@@ -1227,6 +1247,10 @@ namespace ManufacturingWorks.Platform.Migrations
                     b.Property<DateTimeOffset>("IssuedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("issued_at");
+
+                    b.Property<DateTimeOffset>("LastActivityAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_activity_at");
 
                     b.Property<Guid?>("MembershipId")
                         .HasColumnType("uuid")

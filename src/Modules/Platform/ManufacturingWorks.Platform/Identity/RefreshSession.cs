@@ -31,20 +31,54 @@ public static class RefreshSession
             throw new Rejection(RejectionCodes.PLATFORM_SESSION_REVOKED, "The session was revoked.");
         }
 
-        if (now >= session.RefreshExpiresAt || now >= session.IdleExpiresAt)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_SESSION_EXPIRED, "The session expired.");
-        }
-
         if (!await database.Users.AnyAsync(x => x.Id == session.UserId && x.IsActive, cancellationToken))
         {
             throw new Rejection(RejectionCodes.PLATFORM_SESSION_REVOKED, "The session was revoked.");
         }
 
-        if (session.MembershipId is { } membershipId
-            && !await database.Memberships.AnyAsync(x => x.Id == membershipId && x.Status == PlatformStatuses.Active, cancellationToken))
+        if (session.TenantId is { } tenantId)
+        {
+            if (!await database.Tenants.AnyAsync(x => x.Id == tenantId && x.Status == PlatformStatuses.Active, cancellationToken))
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_SESSION_REVOKED, "The session was revoked.");
+            }
+
+            if (session.MembershipId is { } membershipId
+                && !await database.Memberships.AnyAsync(
+                    x => x.Id == membershipId
+                        && x.TenantId == tenantId
+                        && x.Status == PlatformStatuses.Active,
+                    cancellationToken))
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_SESSION_REVOKED, "The session was revoked.");
+            }
+        }
+        else if (session.MembershipId is not null)
         {
             throw new Rejection(RejectionCodes.PLATFORM_SESSION_REVOKED, "The session was revoked.");
+        }
+
+        var settings = session.TenantId is { } settingsTenantId
+            ? await database.TenantSettings
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.TenantId == settingsTenantId, cancellationToken)
+            : null;
+
+        var accessMinutes = settings?.AccessTokenMinutes ?? options.AccessTokenMinutes;
+        var refreshHours = settings?.RefreshTokenHours ?? options.RefreshTokenHours;
+        var idleMinutes = settings?.IdleTimeoutMinutes ?? options.IdleMinutes;
+        var refreshPolicyExpiresAt = session.IssuedAt + TimeSpan.FromHours(refreshHours);
+        var idlePolicyExpiresAt = session.LastActivityAt + TimeSpan.FromMinutes(idleMinutes);
+        var refreshExpiresAt = session.RefreshExpiresAt < refreshPolicyExpiresAt
+            ? session.RefreshExpiresAt
+            : refreshPolicyExpiresAt;
+
+        if (now >= session.RefreshExpiresAt
+            || now >= refreshPolicyExpiresAt
+            || now >= session.IdleExpiresAt
+            || now >= idlePolicyExpiresAt)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_SESSION_EXPIRED, "The session expired.");
         }
 
         var roleCodes = await SessionPermissions.RoleCodes(database, session, cancellationToken);
@@ -55,18 +89,20 @@ public static class RefreshSession
             session.MembershipId,
             session.Scope,
             RoleCatalog.PermissionsFor(roleCodes),
-            now);
+            now,
+            TimeSpan.FromMinutes(accessMinutes));
         var refreshToken = TokenIssuer.CreateRefreshToken();
-        var refreshExpiresAt = session.RefreshExpiresAt;
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         database.Entry(session).CurrentValues.SetValues(session with
         {
             RefreshTokenHash = TokenIssuer.HashRefreshToken(refreshToken),
+            AccessIssuedAt = now,
             AccessExpiresAt = accessToken.ExpiresAt,
             RefreshExpiresAt = refreshExpiresAt,
-            IdleExpiresAt = now + options.IdleWindow,
+            IdleExpiresAt = now + TimeSpan.FromMinutes(idleMinutes),
+            LastActivityAt = now,
         });
 
         await database.SaveChangesAsync(cancellationToken);

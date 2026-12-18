@@ -1170,6 +1170,70 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND, PLATFORM_USER_NOT_FOUND]
+  /users/current/totp/enroll:
+    post:
+      tags: [Platform]
+      summary: Start TOTP enrollment for the current user
+      operationId: platform.enrollTotp
+      x-requirement: [REQ-SYS-004]
+      responses:
+        '200':
+          description: The new shared secret and provisioning URI. The factor is not active until a code is confirmed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TotpEnrollment'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          x-error-codes: [PLATFORM_SESSION_EXPIRED, PLATFORM_SESSION_REVOKED]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_MFA_ALREADY_ENROLLED]
+  /users/current/totp/confirm:
+    post:
+      tags: [Platform]
+      summary: Confirm TOTP enrollment with a 6-digit code
+      operationId: platform.confirmTotp
+      x-requirement: [REQ-SYS-004]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TotpConfirm'}
+      responses:
+        '200':
+          description: The authenticator is confirmed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TotpConfirmation'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          x-error-codes: [PLATFORM_SESSION_EXPIRED, PLATFORM_SESSION_REVOKED, PLATFORM_MFA_INVALID]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_MFA_NOT_ENROLLED, PLATFORM_MFA_ALREADY_ENROLLED]
+  /users/{userId}/totp/reset:
+    post:
+      tags: [Platform]
+      summary: Reset a user's TOTP enrollment and revoke their sessions
+      operationId: platform.resetUserTotp
+      x-requirement: [REQ-SYS-004, REQ-PLT-008]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '204':
+          description: The authenticator secret, confirmation, and last-used step are cleared and the user's sessions are revoked.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          x-error-codes: [PLATFORM_SESSION_EXPIRED, PLATFORM_SESSION_REVOKED]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_ACCESS_DENIED, PLATFORM_PERMISSION_DENIED]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND, PLATFORM_USER_NOT_FOUND]
   /roles:
     get:
       tags: [Platform]
@@ -1230,7 +1294,7 @@ paths:
       tags: [Platform]
       summary: Sign in and open a session
       operationId: platform.createSession
-      x-requirement: [REQ-PLT-006, REQ-PLT-008]
+      x-requirement: [REQ-SYS-004, REQ-SYS-005, REQ-PLT-006, REQ-PLT-008]
       security: []
       requestBody:
         required: true
@@ -1239,25 +1303,28 @@ paths:
             schema: {$ref: '#/components/schemas/SessionCreate'}
       responses:
         '200':
-          description: The open session with its token pair.
+          description: The open session with its token pair. Lifetimes and idle expiry come from the selected tenant's settings; platform-scope sessions use the deployment defaults.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Session'}
         '401':
           $ref: '#/components/responses/Unauthorized'
-          x-error-codes: [PLATFORM_AUTHENTICATION_LOCKED, PLATFORM_MFA_REQUIRED]
+          x-error-codes: [PLATFORM_AUTHENTICATION_LOCKED, PLATFORM_CREDENTIALS_INVALID, PLATFORM_MFA_REQUIRED, PLATFORM_MFA_INVALID]
         '409':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_MEMBERSHIP_SELECTION_REQUIRED]
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
   /sessions/refresh:
     post:
       tags: [Platform]
       summary: Exchange a refresh token for a new token pair
       operationId: platform.refreshSession
-      x-requirement: [REQ-PLT-008]
+      x-requirement: [REQ-SYS-005, REQ-PLT-008]
       security: []
       requestBody:
         required: true
@@ -1266,7 +1333,7 @@ paths:
             schema: {$ref: '#/components/schemas/SessionRefresh'}
       responses:
         '200':
-          description: The rotated token pair.
+          description: The rotated token pair. Access and idle lifetimes follow the tenant's current settings; the stored session expiry is shortened by the current refresh policy.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SessionTokens'}
@@ -9707,9 +9774,31 @@ components:
       properties:
         email: {type: string, format: email}
         password: {type: string, minLength: 1, maxLength: 256}
-        totpCode: {type: string, pattern: '^[0-9]{6}$'}
+        totpCode:
+          type: string
+          pattern: '^[0-9]{6}$'
+          description: Required when the selected tenant's `mfaPolicy` is `required` and the account has a confirmed authenticator; verified when supplied under the `optional` policy.
         tenantId: {type: string, format: uuid}
         scope: {type: string, enum: [tenant, platform]}
+    TotpEnrollment:
+      type: object
+      additionalProperties: false
+      required: [secret, otpauthUri]
+      properties:
+        secret: {type: string, pattern: '^[A-Z2-7]+=*$', minLength: 16, maxLength: 64}
+        otpauthUri: {type: string, format: uri, pattern: '^otpauth://totp/'}
+    TotpConfirm:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: {type: string, pattern: '^[0-9]{6}$'}
+    TotpConfirmation:
+      type: object
+      additionalProperties: false
+      required: [confirmed]
+      properties:
+        confirmed: {type: boolean}
     SessionRefresh:
       type: object
       additionalProperties: false

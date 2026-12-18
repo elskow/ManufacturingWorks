@@ -25,6 +25,7 @@ internal static class AuthEndpoints
             var form = await http.Request.ReadFormAsync();
             var email = form["email"].ToString().Trim();
             var password = form["password"].ToString();
+            var totpCode = form["totpCode"].ToString().Trim();
             var tenantText = form["tenant"].ToString().Trim();
             var scopeText = form["scope"].ToString().Trim();
             var platformScope = string.Equals(scopeText, "platform", StringComparison.OrdinalIgnoreCase)
@@ -61,7 +62,14 @@ internal static class AuthEndpoints
             using var client = clients.CreateClient("auth");
             using var response = await client.PostAsJsonAsync(
                 "sessions",
-                new { email, password, tenantId, scope = platformScope ? "platform" : null },
+                new
+                {
+                    email,
+                    password,
+                    totpCode = totpCode.Length > 0 ? totpCode : null,
+                    tenantId,
+                    scope = platformScope ? "platform" : null,
+                },
                 ApiJson.Options);
 
             if (!response.IsSuccessStatusCode)

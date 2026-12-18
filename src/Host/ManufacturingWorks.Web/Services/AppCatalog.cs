@@ -236,7 +236,9 @@ public static class AppCatalog
                     new("Document series", "/platform/document-series", "platform.series.manage"),
                     new("Access", "/access", "platform.user.manage"),
                     new("Audit", "/audit", "platform.audit.read"),
-                    new("Integrations", "/integrations", "platform.integration.manage")
+                    new("Integrations", "/integrations", "platform.integration.manage"),
+                    new("Security", "/platform/security"),
+                    new("Tenant settings", "/platform/settings", "platform.settings.manage")
                 ])
             ])
     ];
@@ -465,6 +467,8 @@ public static class AppCatalog
         "/structure/departments" => Lucide.Users,
         "/platform/approvals" => Lucide.Shield,
         "/platform/document-series" => Lucide.FileText,
+        "/platform/security" => Lucide.KeyRound,
+        "/platform/settings" => Lucide.Settings,
         "/access" => Lucide.Users,
         "/audit" => Lucide.Shield,
         "/integrations" => Lucide.Webhook,

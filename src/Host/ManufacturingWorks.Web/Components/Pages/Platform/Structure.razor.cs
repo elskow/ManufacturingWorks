@@ -217,6 +217,13 @@ public partial class Structure
                 links.Add(new AppLink("Integrations", "/integrations"));
             }
 
+            if (Session.HasPermission("platform.settings.manage") && Session.TenantId is not null)
+            {
+                links.Add(new AppLink("Tenant settings", "/platform/settings"));
+            }
+
+            links.Add(new AppLink("Security", "/platform/security"));
+
             return links;
         }
     }

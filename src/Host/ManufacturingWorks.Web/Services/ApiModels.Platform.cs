@@ -6,6 +6,20 @@ public sealed record Tenant(Guid Id, int Version, string LegalName, string Count
 
 public sealed record ProvisionedTenant(Guid TenantId, Guid OrganizationId, Guid LegalEntityId, Guid FacilityId, Guid WarehouseId, Guid StorageLocationId);
 
+public sealed record TenantSettingsView(
+    Guid TenantId,
+    int Version,
+    string MfaPolicy,
+    string DefaultTimeZone,
+    int AccessTokenMinutes,
+    int RefreshTokenHours,
+    int IdleTimeoutMinutes,
+    string[] AttachmentMimeAllowlist);
+
+public sealed record TotpEnrollment(string Secret, string OtpauthUri);
+
+public sealed record TotpConfirmation(bool Confirmed);
+
 public sealed record Attachment(
     Guid Id,
     Guid TenantId,

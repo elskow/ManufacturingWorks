@@ -102,17 +102,23 @@ file static class ProgramSetup
                     ValidateLifetime = true,
                     ClockSkew = TimeSpan.FromSeconds(30)
                 };
-                options.Events = new JwtBearerEvents
+                var events = options.Events ?? new JwtBearerEvents();
+
+                events.OnChallenge = context =>
                 {
-                    OnChallenge = context =>
-                    {
-                        context.HandleResponse();
-                        return context.HttpContext.RejectAsync(
-                            new(RejectionCodes.PLATFORM_SESSION_EXPIRED, "The session is missing or expired."));
-                    },
-                    OnForbidden = context => context.HttpContext.RejectAsync(
-                        new(RejectionCodes.PLATFORM_PERMISSION_DENIED, "The session lacks the required permission."))
+                    context.HandleResponse();
+                    var code = context.HttpContext.Items[SessionValidation.RejectionItemKey] as string
+                        ?? RejectionCodes.PLATFORM_SESSION_EXPIRED;
+                    var message = code == RejectionCodes.PLATFORM_SESSION_REVOKED
+                        ? "The session was revoked."
+                        : "The session is missing or expired.";
+                    return context.HttpContext.RejectAsync(new Rejection(code, message));
                 };
+
+                events.OnForbidden = context => context.HttpContext.RejectAsync(
+                    new(RejectionCodes.PLATFORM_PERMISSION_DENIED, "The session lacks the required permission."));
+
+                options.Events = events;
             })
             .Services;
     }

@@ -42,7 +42,8 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_WEBHOOK_NOT_FOUND or RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND
             or RejectionCodes.PLATFORM_ENDPOINT_NOT_FOUND => StatusCodes.Status404NotFound,
         RejectionCodes.PLATFORM_SESSION_EXPIRED or RejectionCodes.PLATFORM_SESSION_REVOKED or RejectionCodes.PLATFORM_CREDENTIALS_INVALID
-            or RejectionCodes.PLATFORM_ACCOUNT_LOCKED => StatusCodes.Status401Unauthorized,
+            or RejectionCodes.PLATFORM_ACCOUNT_LOCKED or RejectionCodes.PLATFORM_AUTHENTICATION_LOCKED
+            or RejectionCodes.PLATFORM_MFA_REQUIRED or RejectionCodes.PLATFORM_MFA_INVALID => StatusCodes.Status401Unauthorized,
         RejectionCodes.PLATFORM_PERMISSION_DENIED or RejectionCodes.PLATFORM_SCOPE_FORBIDDEN or RejectionCodes.PLATFORM_ACCESS_DENIED
             or RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN or RejectionCodes.MANUFACTURING_OVERRIDE_FORBIDDEN
             or RejectionCodes.PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN or RejectionCodes.REPORTING_SCOPE_FORBIDDEN => StatusCodes.Status403Forbidden,
@@ -50,6 +51,7 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_CODE_CONFLICT or RejectionCodes.PLATFORM_SCOPE_IN_USE or RejectionCodes.PLATFORM_DOCUMENT_SERIES_IN_USE
             or RejectionCodes.PLATFORM_PROVISIONING_KEY_REUSED
             or RejectionCodes.PLATFORM_INVITATION_PENDING or RejectionCodes.PLATFORM_INVITATION_CONSUMED or RejectionCodes.PLATFORM_USER_EXISTS
+            or RejectionCodes.PLATFORM_MFA_ALREADY_ENROLLED or RejectionCodes.PLATFORM_MFA_NOT_ENROLLED
             or RejectionCodes.PLATFORM_MEMBERSHIP_EXISTS or RejectionCodes.PLATFORM_MEMBERSHIP_PROTECTED
             or RejectionCodes.PLATFORM_ROLE_ASSIGNMENT_EXISTS or RejectionCodes.PLATFORM_LAST_ADMINISTRATOR
             or RejectionCodes.MASTERDATA_CODE_DUPLICATE or RejectionCodes.MASTERDATA_CONVERSION_DUPLICATE

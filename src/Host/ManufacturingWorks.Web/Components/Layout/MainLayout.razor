@@ -51,6 +51,12 @@
                             </div>
                             <div class="m-0 border-t border-line"></div>
                             <Menu Selectable="false">
+                                <MenuItem Key="security" OnClick="@(() => Nav.NavigateTo("/platform/security"))">
+                                    <IconTemplate>
+                                        <Blazicon Svg="@(Lucide.KeyRound.WithSize("16px"))" aria-hidden="true" focusable="false" />
+                                    </IconTemplate>
+                                    <ChildContent>Security</ChildContent>
+                                </MenuItem>
                                 <MenuItem Key="theme" OnClick="ToggleTheme">
                                     <IconTemplate>
                                         <Blazicon Svg="@((_theme == "dark" ? Lucide.Sun : Lucide.Moon).WithSize("16px"))"

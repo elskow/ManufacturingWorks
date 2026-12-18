@@ -143,6 +143,10 @@ public sealed record AppUser
     public bool IsActive { get; init; }
     public int FailedAttempts { get; init; }
     public DateTimeOffset? LockedUntil { get; init; }
+    public DateTimeOffset? LastFailedAttemptAt { get; init; }
+    public string? TotpSecret { get; init; }
+    public bool TotpConfirmed { get; init; }
+    public long? LastTotpStep { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 }
 
@@ -188,9 +192,11 @@ public sealed record UserSession
     public string Scope { get; init; } = "";
     public string RefreshTokenHash { get; init; } = "";
     public DateTimeOffset IssuedAt { get; init; }
+    public DateTimeOffset AccessIssuedAt { get; init; }
     public DateTimeOffset AccessExpiresAt { get; init; }
     public DateTimeOffset RefreshExpiresAt { get; init; }
     public DateTimeOffset IdleExpiresAt { get; init; }
+    public DateTimeOffset LastActivityAt { get; init; }
     public DateTimeOffset? RevokedAt { get; init; }
 }
 

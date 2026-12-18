@@ -132,6 +132,13 @@ internal static class CustomerCreditNoteWriter
             command.LegalEntityId,
             cancellationToken);
 
+        var taxRoutes = await TaxTransactions.ResolveRoutesAsync(
+            database,
+            tenantId,
+            command.LegalEntityId,
+            "output",
+            prepared.Lines.Select(x => x.TaxCode),
+            cancellationToken);
         var journal = await CustomerCreditNotePosting.PostJournalAsync(
             database,
             numbering,
@@ -143,6 +150,7 @@ internal static class CustomerCreditNoteWriter
             command.CreditDate,
             currency,
             prepared,
+            taxRoutes,
             actorUserId,
             correlationId,
             now,
@@ -183,12 +191,6 @@ internal static class CustomerCreditNoteWriter
             creditNoteId,
             now);
 
-        var taxCodes = await TaxTransactions.LoadTaxCodesAsync(
-            database,
-            tenantId,
-            command.LegalEntityId,
-            lines.Select(x => x.TaxCode),
-            cancellationToken);
         TaxTransactions.AddRange(
             database,
             tenantId,
@@ -198,13 +200,13 @@ internal static class CustomerCreditNoteWriter
             lines.Select(line =>
             {
                 var taxCode = line.TaxCode ?? "";
-                var code = taxCodes.GetValueOrDefault(taxCode);
+                var route = taxRoutes[TaxTransactions.NormalizeCode(taxCode)];
                 var preparedLine = prepared.Lines[line.LineNo - 1];
 
                 return new TaxTransactionDraft(
                     taxCode,
                     preparedLine.TaxRate,
-                    code?.Recoverable ?? false,
+                    route.TaxCode?.Recoverable ?? false,
                     "output",
                     -line.NetAmount,
                     -line.TaxAmount,
@@ -212,7 +214,8 @@ internal static class CustomerCreditNoteWriter
                     line.LineNo,
                     SubledgerDocuments.CustomerCreditNote,
                     creditNoteId,
-                    number);
+                    number,
+                    route.AccountId);
             }).ToList(),
             now);
 

@@ -48,6 +48,7 @@ public static class AccountingModule
         group.MapGet("/posting-rules", PostingRulesEndpoints.List);
         group.MapGet("/posting-rules/events", PostingRulesEndpoints.Events);
         group.MapPost("/posting-rules", PostingRulesEndpoints.Create);
+        group.MapGet("/posting-rules/{postingRuleId:guid}/versions", PostingRulesEndpoints.Versions);
         group.MapPost("/posting-rules/{postingRuleId:guid}/versions", PostingRulesEndpoints.CreateVersion);
 
         group.MapGet("/journal-entries", JournalEntriesEndpoints.List);

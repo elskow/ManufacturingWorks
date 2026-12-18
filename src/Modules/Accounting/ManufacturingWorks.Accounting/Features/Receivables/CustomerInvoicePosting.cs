@@ -160,12 +160,14 @@ internal static class CustomerInvoicePosting
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
+        var taxRoutes = await TaxTransactions.ResolveRoutesAsync(
+            database,
+            tenantId,
+            invoice.LegalEntityId,
+            "output",
+            lines.Select(x => x.TaxCode),
+            cancellationToken);
         var roles = new List<string> { ControlRoles.Ar, ControlRoles.Revenue };
-
-        if (lines.Any(x => x.TaxAmount > 0m))
-        {
-            roles.Add(ControlRoles.TaxOutput);
-        }
 
         var accounts = await Subledger.ControlAccountsAsync(
             database,
@@ -194,8 +196,10 @@ internal static class CustomerInvoicePosting
 
             if (line.TaxAmount > 0m)
             {
-                journalLines.Add(Subledger.Credit(
-                    accounts[ControlRoles.TaxOutput],
+                var route = taxRoutes[TaxTransactions.NormalizeCode(line.TaxCode)];
+                journalLines.Add(new JournalLineInput(
+                    route.AccountId,
+                    0m,
                     line.TaxAmount,
                     $"{invoice.Number} tax {line.TaxCode}"));
             }
@@ -235,30 +239,30 @@ internal static class CustomerInvoicePosting
 
         database.Entry(invoice).CurrentValues.SetValues(posted);
 
-        var taxCodes = await TaxTransactions.LoadTaxCodesAsync(
-            database,
-            tenantId,
-            invoice.LegalEntityId,
-            lines.Select(x => x.TaxCode),
-            cancellationToken);
         TaxTransactions.AddRange(
             database,
             tenantId,
             invoice.LegalEntityId,
             journal.Entry.Id,
             invoice.InvoiceDate,
-            lines.Select(line => new TaxTransactionDraft(
-                line.TaxCode,
-                line.TaxRate,
-                taxCodes.GetValueOrDefault(line.TaxCode)?.Recoverable ?? false,
-                "output",
-                line.NetAmount,
-                line.TaxAmount,
-                line.Id,
-                line.LineNo,
-                SubledgerDocuments.CustomerInvoice,
-                invoice.Id,
-                invoice.Number)).ToList(),
+            lines.Select(line =>
+            {
+                var route = taxRoutes[TaxTransactions.NormalizeCode(line.TaxCode)];
+
+                return new TaxTransactionDraft(
+                    line.TaxCode,
+                    line.TaxRate,
+                    route.TaxCode?.Recoverable ?? false,
+                    "output",
+                    line.NetAmount,
+                    line.TaxAmount,
+                    line.Id,
+                    line.LineNo,
+                    SubledgerDocuments.CustomerInvoice,
+                    invoice.Id,
+                    invoice.Number,
+                    route.AccountId);
+            }).ToList(),
             now);
 
         var eventId = Guid.NewGuid();

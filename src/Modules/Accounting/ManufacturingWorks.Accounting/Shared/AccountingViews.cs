@@ -83,6 +83,19 @@ internal sealed record PostingRuleVersionView(
     bool Active,
     DateTimeOffset CreatedAt);
 
+internal sealed record PostingRuleHistoryVersionView(
+    Guid Id,
+    Guid PostingRuleId,
+    int Version,
+    Guid LegalEntityId,
+    string SourceEventType,
+    string DebitAccountCode,
+    string CreditAccountCode,
+    string? ControlAccountCode,
+    bool Active,
+    DateTimeOffset EffectiveFrom,
+    DateTimeOffset? SupersededAt);
+
 internal sealed record CloseCheckItemView(
     string Key,
     string Label,

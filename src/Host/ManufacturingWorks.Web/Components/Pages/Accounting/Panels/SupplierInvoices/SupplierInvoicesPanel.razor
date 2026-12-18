@@ -77,7 +77,7 @@
                 <tbody>
                     @foreach (var invoice in FilteredInvoices)
                     {
-                        <tr @key="invoice.Id" class="cursor-pointer" data-row-click @onclick="() => OpenInvoice(invoice)">
+                        <tr @key="invoice.Id" class="cursor-pointer" data-row-click @onclick="() => OpenInvoiceAsync(invoice)">
                             <td class="font-mono text-xs font-semibold">@invoice.DocumentNumber</td>
                             <td>@PartnerLabel(invoice.SupplierId)</td>
                             <td class="font-mono text-xs">@invoice.SupplierInvoiceNumber</td>
@@ -89,7 +89,7 @@
                             <td class="text-right font-semibold tabular-nums">@Display.Money(invoice.OutstandingAmount)</td>
                             <td @onclick:stopPropagation>
                                 <div class="flex flex-wrap gap-1.5">
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenInvoice(invoice)">Details</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenInvoiceAsync(invoice)">Details</button>
                                     @if (invoice.Status == "draft" && _canLedgerPost)
                                     {
                                         <ConfirmAction Label="Post" Variant="primary"
@@ -130,7 +130,7 @@
                         <div><dt class="m-0 text-muted">Outstanding</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(invoice.OutstandingAmount)</dd></div>
                     </dl>
                     <div class="mt-3 flex flex-wrap gap-2">
-                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenInvoice(invoice)">Details</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenInvoiceAsync(invoice)">Details</button>
                         @if (invoice.Status == "draft" && _canLedgerPost)
                         {
                             <ConfirmAction Label="Post" Variant="primary"
@@ -203,6 +203,60 @@
                 }
             </Facts>
             <ChildContent>
+                @if (_matchProblem is not null)
+                {
+                    <div class="mt-3">
+                        <ProblemAlert Problem="@_matchProblem" />
+                    </div>
+                }
+                @if (_matchLoading)
+                {
+                    <p class="m-0 mt-3 text-xs text-muted">Loading match result…</p>
+                }
+                else if (_matchResult is { } match)
+                {
+                    <div class="mt-3 rounded-control border border-line bg-field p-3">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="m-0 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Procurement three-way match</p>
+                                <p class="m-0 mt-1 flex items-center gap-2 text-sm font-semibold text-ink">
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @MatchBadgeClass(match.Status)">@Display.Label(match.Status)</span>
+                                    <span class="text-xs font-normal text-muted">Compared @Display.Timestamp(match.ComparedAt)</span>
+                                </p>
+                            </div>
+                            <a class="text-xs font-semibold text-accent underline" href="@($"/procurement/matching?entity={selectedInvoice.LegalEntityId}&invoice={selectedInvoice.Id}")">Open Procurement matching</a>
+                        </div>
+                        @if (match.Status == "exception")
+                        {
+                            <p class="m-0 mt-2 text-xs text-danger-text">Open match exceptions block Accounting posting. Clear each exception in Procurement matching with an override reason; the cleared line becomes passed.</p>
+                        }
+                        <div class="mt-2 divide-y divide-line rounded-control border border-line bg-surface">
+                            @foreach (var line in match.Lines)
+                            {
+                                <div @key="line.Id" class="px-3 py-2 text-xs">
+                                    <div class="flex flex-wrap items-start justify-between gap-2">
+                                        <span class="min-w-0 font-semibold text-ink">@ItemLabel(line.ItemId)</span>
+                                        <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-[0.6875rem] font-semibold whitespace-nowrap @MatchBadgeClass(line.Status)">@Display.Label(line.Status)</span>
+                                    </div>
+                                    <p class="m-0 mt-1 text-muted">
+                                        Ordered @Display.Quantity(line.OrderedQuantity) · received @Display.Quantity(line.ReceivedQuantity) · invoiced @Display.Quantity(line.InvoicedQuantity)
+                                    </p>
+                                    <p class="m-0 mt-0.5 text-muted">
+                                        Qty variance @Display.Quantity(line.QuantityVariance) · price variance @Display.Money(line.PriceVariance) · amount variance @Display.Money(line.AmountVariance)
+                                    </p>
+                                    @if (!string.IsNullOrWhiteSpace(line.OverrideReason))
+                                    {
+                                        <p class="m-0 mt-1 text-muted">Cleared @Display.Timestamp(line.OverriddenAt) by @ActorLabel(line.OverrideActorUserId): @line.OverrideReason</p>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+                else if (selectedInvoice.Status == "draft")
+                {
+                    <p class="m-0 mt-3 text-xs text-muted">Three-way matching is evaluated when the invoice posts. Clear any open match exception in Procurement matching with an override reason before posting.</p>
+                }
                 <div class="grid grid-cols-2 gap-3 rounded-control border border-line bg-field p-3 text-xs sm:grid-cols-4">
                     <div><p class="m-0 text-muted">Net</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedInvoice.NetAmount)</p></div>
                     <div><p class="m-0 text-muted">Tax</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedInvoice.TaxAmount)</p></div>
@@ -272,6 +326,10 @@
     private List<GoodsReceipt> _goodsReceipts = [];
     private List<TaxCode> _taxCodes = [];
     private SupplierInvoice? _selectedInvoice;
+    private MatchResult? _matchResult;
+    private ApiProblem? _matchProblem;
+    private bool _matchLoading;
+    private int _matchVersion;
     private string _filter = "";
     private string? _statusFilter;
     private bool _busy;
@@ -338,6 +396,10 @@
             _purchaseOrders = [];
             _goodsReceipts = [];
             _selectedInvoice = null;
+            _matchResult = null;
+            _matchProblem = null;
+            _matchLoading = false;
+            _matchVersion++;
             _statusFilter = null;
             _filter = "";
             _preselectApplied = false;
@@ -454,6 +516,13 @@
         }
 
         ApplyPreselect();
+
+        if (_selectedInvoice is { } selected)
+        {
+            _selectedInvoice = _supplierInvoices.FirstOrDefault(x => x.Id == selected.Id) ?? selected;
+        }
+
+        await LoadMatchAsync(_selectedInvoice?.Id);
     }
 
     private void ApplyPreselect()
@@ -550,9 +619,68 @@
         && invoice.Status is "posted" or "partially_paid"
         && invoice.OutstandingAmount.AmountValue > 0;
 
-    private void OpenInvoice(SupplierInvoice invoice) => _selectedInvoice = invoice;
+    private static string MatchBadgeClass(string status) =>
+        status is "matched" or "passed"
+            ? "border-success-line bg-success-bg text-success"
+            : "border-danger-line bg-danger-bg text-danger-text";
 
-    private void CloseInvoice() => _selectedInvoice = null;
+    private string ActorLabel(Guid? userId) =>
+        userId is null
+            ? "—"
+            : userId == Session.UserId
+                ? "You"
+                : AccountingInputs.ShortId(userId.Value);
+
+    private async Task LoadMatchAsync(Guid? supplierInvoiceId)
+    {
+        var version = ++_matchVersion;
+        _matchResult = null;
+        _matchProblem = null;
+
+        if (supplierInvoiceId is not { } id || !Session.HasPermission("procurement.read"))
+        {
+            _matchLoading = false;
+            return;
+        }
+
+        _matchLoading = true;
+
+        var result = await Api.GetAsync<MatchResult>($"supplier-invoices/{id}/match-result");
+
+        if (version != _matchVersion)
+        {
+            return;
+        }
+
+        _matchLoading = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            if (result.Status != 404)
+            {
+                _matchProblem = result.Problem;
+            }
+
+            return;
+        }
+
+        _matchResult = result.Value;
+    }
+
+    private async Task OpenInvoiceAsync(SupplierInvoice invoice)
+    {
+        _selectedInvoice = invoice;
+        await LoadMatchAsync(invoice.Id);
+    }
+
+    private void CloseInvoice()
+    {
+        _selectedInvoice = null;
+        _matchVersion++;
+        _matchResult = null;
+        _matchProblem = null;
+        _matchLoading = false;
+    }
 
     private async Task PostSupplierInvoiceAsync(SupplierInvoice invoice)
     {
@@ -575,6 +703,8 @@
 
         _success = $"Supplier invoice {result.Value.DocumentNumber} posted.";
         await LoadAsync(invoice.LegalEntityId);
+        _selectedInvoice = _supplierInvoices.FirstOrDefault(x => x.Id == result.Value.Id);
+        await LoadMatchAsync(_selectedInvoice?.Id);
     }
 
     private async Task RecordSupplierPaymentAsync(SupplierInvoice invoice)
@@ -606,5 +736,6 @@
             : $"Supplier invoice {invoice.DocumentNumber} recorded as a draft.";
         await LoadAsync(invoice.LegalEntityId);
         _selectedInvoice = _supplierInvoices.FirstOrDefault(x => x.Id == invoice.Id);
+        await LoadMatchAsync(_selectedInvoice?.Id);
     }
 }

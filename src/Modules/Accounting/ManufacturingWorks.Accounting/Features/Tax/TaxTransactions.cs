@@ -14,7 +14,12 @@ internal sealed record TaxTransactionDraft(
     int SourceLineNo,
     string SourceDocumentType,
     Guid SourceDocumentId,
-    string? SourceReference);
+    string? SourceReference,
+    Guid? AccountId = null);
+
+internal sealed record TaxAccountRoute(
+    TaxCode? TaxCode,
+    Guid AccountId);
 
 internal static class TaxCalculation
 {
@@ -41,6 +46,65 @@ internal static class TaxCalculation
 
 internal static class TaxTransactions
 {
+    internal static string NormalizeCode(string? value) =>
+        (value ?? "").Trim().ToUpperInvariant();
+
+    internal static async Task<Dictionary<string, TaxAccountRoute>> ResolveRoutesAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        string direction,
+        IEnumerable<string?> codes,
+        CancellationToken cancellationToken)
+    {
+        var normalized = codes
+            .Where(code => !string.IsNullOrWhiteSpace(code))
+            .Select(NormalizeCode)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (normalized.Count == 0)
+        {
+            return [];
+        }
+
+        var taxCodes = await LoadTaxCodesAsync(
+            database,
+            tenantId,
+            legalEntityId,
+            normalized,
+            cancellationToken);
+        var controlRole = direction == "output" ? ControlRoles.TaxOutput : ControlRoles.TaxInput;
+        Account? fallback = null;
+
+        if (normalized.Any(code => !taxCodes.TryGetValue(code, out var taxCode) || taxCode.AccountId is null))
+        {
+            var accounts = await Subledger.ControlAccountsAsync(
+                database,
+                tenantId,
+                legalEntityId,
+                [controlRole],
+                cancellationToken);
+            fallback = accounts[controlRole];
+        }
+
+        var routes = new Dictionary<string, TaxAccountRoute>(StringComparer.Ordinal);
+
+        foreach (var code in normalized)
+        {
+            taxCodes.TryGetValue(code, out var taxCode);
+            var accountId = taxCode?.AccountId ?? fallback?.Id
+                ?? throw new Rejection(
+                    RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_MISSING,
+                    $"No active {ControlRoles.Describe(controlRole)} control account is configured for tax code {code}.",
+                    new Dictionary<string, string> { ["taxCode"] = code });
+
+            routes[code] = new TaxAccountRoute(taxCode, accountId);
+        }
+
+        return routes;
+    }
+
     internal static async Task<Dictionary<string, TaxCode>> LoadTaxCodesAsync(
         AccountingDbContext database,
         Guid tenantId,
@@ -90,6 +154,7 @@ internal static class TaxTransactions
                 Direction = draft.Direction,
                 TaxableAmount = Amounts.RoundMoney(draft.TaxableAmount),
                 TaxAmount = Amounts.RoundMoney(draft.TaxAmount),
+                AccountId = draft.AccountId,
                 SourceLineId = draft.SourceLineId,
                 SourceLineNo = draft.SourceLineNo,
                 SourceDocumentType = draft.SourceDocumentType,

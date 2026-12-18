@@ -145,7 +145,8 @@ public sealed record TaxCodeSnapshot(
     string Kind,
     bool Recoverable,
     bool IsActive,
-    bool IsInclusive = false);
+    bool IsInclusive = false,
+    Guid? AccountId = null);
 
 public interface ITaxCodeDirectory
 {

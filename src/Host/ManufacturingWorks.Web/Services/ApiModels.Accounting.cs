@@ -11,6 +11,8 @@ public sealed record PostingEvent(string EventType, string Module, string Label,
 
 public sealed record PostingRuleVersion(Guid Id, Guid PostingRuleId, int Version, Guid LegalEntityId, string SourceEventType, string DebitAccountCode, string CreditAccountCode, string? ControlAccountCode, bool Active, DateTimeOffset CreatedAt);
 
+public sealed record PostingRuleHistoryVersion(Guid Id, Guid PostingRuleId, int Version, Guid LegalEntityId, string SourceEventType, string DebitAccountCode, string CreditAccountCode, string? ControlAccountCode, bool Active, DateTimeOffset EffectiveFrom, DateTimeOffset? SupersededAt);
+
 public sealed record FiscalPeriod(Guid Id, Guid LegalEntityId, string PeriodMonth, string Status, Guid? ClosedBy, DateTimeOffset? ClosedAt, int Version);
 
 public sealed record CloseCheckItem(string Key, string Label, string Owner, string Status, bool Blocking, int BlockerCount, string Detail);

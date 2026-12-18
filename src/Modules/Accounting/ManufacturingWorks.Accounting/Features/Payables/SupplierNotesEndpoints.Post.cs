@@ -143,17 +143,19 @@ internal static partial class SupplierNotesEndpoints
                     ["grossAmount"] = note.GrossAmount.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
                 });
         }
+        var taxRoutes = await TaxTransactions.ResolveRoutesAsync(
+            database,
+            tenantId,
+            note.LegalEntityId,
+            "input",
+            lines.Select(line => line.TaxCode),
+            cancellationToken);
         var accountRoles = lines
             .Select(line => line.AccountRole.Length > 0 ? line.AccountRole : ControlRoles.Expense)
             .Distinct(StringComparer.Ordinal)
             .ToList();
         var roles = new List<string> { ControlRoles.Ap };
         roles.AddRange(accountRoles);
-
-        if (lines.Any(line => line.TaxAmount > 0m))
-        {
-            roles.Add(ControlRoles.TaxInput);
-        }
 
         var accounts = await Subledger.ControlAccountsAsync(
             database,
@@ -162,13 +164,19 @@ internal static partial class SupplierNotesEndpoints
             roles,
             cancellationToken);
         var journalLines = new List<JournalLineInput>();
+        var partnerDimensions = new Dictionary<string, string>
+        {
+            [JournalDimensions.PartnerId] = note.SupplierId.ToString(),
+        };
 
         if (isCredit)
         {
-            journalLines.Add(Subledger.Debit(
-                accounts[ControlRoles.Ap],
+            journalLines.Add(new JournalLineInput(
+                accounts[ControlRoles.Ap].Id,
                 note.GrossAmount,
-                $"{note.Number} AP reduction {invoice.Number}"));
+                0m,
+                $"{note.Number} AP reduction {invoice.Number}",
+                partnerDimensions));
         }
 
         foreach (var line in lines)
@@ -185,18 +193,21 @@ internal static partial class SupplierNotesEndpoints
 
             if (line.TaxAmount > 0m)
             {
+                var route = taxRoutes[TaxTransactions.NormalizeCode(line.TaxCode)];
                 journalLines.Add(isCredit
-                    ? Subledger.Credit(accounts[ControlRoles.TaxInput], line.TaxAmount, $"{note.Number} tax {line.TaxCode}")
-                    : Subledger.Debit(accounts[ControlRoles.TaxInput], line.TaxAmount, $"{note.Number} tax {line.TaxCode}"));
+                    ? new JournalLineInput(route.AccountId, 0m, line.TaxAmount, $"{note.Number} tax {line.TaxCode}")
+                    : new JournalLineInput(route.AccountId, line.TaxAmount, 0m, $"{note.Number} tax {line.TaxCode}"));
             }
         }
 
         if (!isCredit)
         {
-            journalLines.Add(Subledger.Credit(
-                accounts[ControlRoles.Ap],
+            journalLines.Add(new JournalLineInput(
+                accounts[ControlRoles.Ap].Id,
+                0m,
                 note.GrossAmount,
-                $"{note.Number} AP increase {invoice.Number}"));
+                $"{note.Number} AP increase {invoice.Number}",
+                partnerDimensions));
         }
 
         var documentType = SupplierNotes.DocumentType(note.Kind);
@@ -221,12 +232,6 @@ internal static partial class SupplierNotesEndpoints
                 now),
             cancellationToken);
 
-        var taxCodes = await TaxTransactions.LoadTaxCodesAsync(
-            database,
-            tenantId,
-            note.LegalEntityId,
-            lines.Select(line => line.TaxCode),
-            cancellationToken);
         var sign = isCredit ? -1m : 1m;
         TaxTransactions.AddRange(
             database,
@@ -234,18 +239,25 @@ internal static partial class SupplierNotesEndpoints
             note.LegalEntityId,
             journal.Entry.Id,
             note.NoteDate,
-            lines.Select(line => new TaxTransactionDraft(
-                line.TaxCode ?? "",
-                line.TaxRate,
-                taxCodes.GetValueOrDefault(line.TaxCode ?? "")?.Recoverable ?? false,
-                "input",
-                sign * line.NetAmount,
-                sign * line.TaxAmount,
-                line.Id,
-                line.LineNo,
-                documentType,
-                note.Id,
-                note.Number)).ToList(),
+            lines.Select(line =>
+            {
+                var code = TaxTransactions.NormalizeCode(line.TaxCode);
+                var route = taxRoutes[code];
+
+                return new TaxTransactionDraft(
+                    line.TaxCode ?? "",
+                    line.TaxRate,
+                    route.TaxCode?.Recoverable ?? false,
+                    "input",
+                    sign * line.NetAmount,
+                    sign * line.TaxAmount,
+                    line.Id,
+                    line.LineNo,
+                    documentType,
+                    note.Id,
+                    note.Number,
+                    route.AccountId);
+            }).ToList(),
             now);
 
         var nextOpen = isCredit

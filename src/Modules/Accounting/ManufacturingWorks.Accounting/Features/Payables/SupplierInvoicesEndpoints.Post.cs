@@ -141,12 +141,14 @@ internal static partial class SupplierInvoicesEndpoints
             throw MatchExceptionOpen(matchResult);
         }
 
+        var taxRoutes = await TaxTransactions.ResolveRoutesAsync(
+            database,
+            tenantId,
+            invoice.LegalEntityId,
+            "input",
+            lines.Select(x => x.TaxCode),
+            cancellationToken);
         var roles = new List<string> { ControlRoles.Ap };
-
-        if (lines.Any(x => x.TaxAmount > 0m))
-        {
-            roles.Add(ControlRoles.TaxInput);
-        }
 
         roles.AddRange(lines
             .Select(x => x.AccountRole.Length > 0 ? x.AccountRole : ControlRoles.Expense)
@@ -176,9 +178,11 @@ internal static partial class SupplierInvoicesEndpoints
 
             if (line.TaxAmount > 0m)
             {
-                journalLines.Add(Subledger.Debit(
-                    accounts[ControlRoles.TaxInput],
+                var route = taxRoutes[TaxTransactions.NormalizeCode(line.TaxCode)];
+                journalLines.Add(new JournalLineInput(
+                    route.AccountId,
                     line.TaxAmount,
+                    0m,
                     $"{invoice.Number} tax {line.TaxCode}"));
             }
         }
@@ -223,30 +227,30 @@ internal static partial class SupplierInvoicesEndpoints
 
         database.Entry(invoice).CurrentValues.SetValues(postedInvoice);
 
-        var taxCodes = await TaxTransactions.LoadTaxCodesAsync(
-            database,
-            tenantId,
-            invoice.LegalEntityId,
-            lines.Select(x => x.TaxCode),
-            cancellationToken);
         TaxTransactions.AddRange(
             database,
             tenantId,
             invoice.LegalEntityId,
             journal.Entry.Id,
             invoice.InvoiceDate,
-            lines.Select(line => new TaxTransactionDraft(
-                line.TaxCode,
-                line.TaxRate,
-                taxCodes.GetValueOrDefault(line.TaxCode)?.Recoverable ?? false,
-                "input",
-                line.NetAmount,
-                line.TaxAmount,
-                line.Id,
-                line.LineNo,
-                SubledgerDocuments.SupplierInvoice,
-                invoice.Id,
-                invoice.Number)).ToList(),
+            lines.Select(line =>
+            {
+                var route = taxRoutes[TaxTransactions.NormalizeCode(line.TaxCode)];
+
+                return new TaxTransactionDraft(
+                    line.TaxCode,
+                    line.TaxRate,
+                    route.TaxCode?.Recoverable ?? false,
+                    "input",
+                    line.NetAmount,
+                    line.TaxAmount,
+                    line.Id,
+                    line.LineNo,
+                    SubledgerDocuments.SupplierInvoice,
+                    invoice.Id,
+                    invoice.Number,
+                    route.AccountId);
+            }).ToList(),
             now);
 
         var eventId = Guid.NewGuid();

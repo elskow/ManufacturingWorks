@@ -14,6 +14,7 @@ internal static partial class JournalEntriesEndpoints
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
+        IApprovalWorkflow approvalWorkflow,
         IUserDirectory users,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -80,11 +81,13 @@ internal static partial class JournalEntriesEndpoints
 
         request.RequireVersion(entry.Version);
 
-        if (entry.SourceType == "manual_journal" && entry.CreatedByUserId == session.UserId)
+        if (entry.SourceType == "manual_journal"
+            && entry.CreatedByUserId == session.UserId
+            && await approvalWorkflow.RequiresSegregation(entry.LegalEntityId, "journal_entry", entry.EntryDate, cancellationToken))
         {
             throw new Rejection(
                 RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN,
-                "A manual journal is posted by a user other than its author.",
+                "A manual journal is posted by a user other than its author when the legal entity's approval configuration requires segregation.",
                 new Dictionary<string, string>
                 {
                     ["createdByUserId"] = entry.CreatedByUserId.ToString(),

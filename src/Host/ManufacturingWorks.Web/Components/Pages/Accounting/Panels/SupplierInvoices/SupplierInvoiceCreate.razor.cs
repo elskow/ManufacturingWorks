@@ -22,11 +22,19 @@ public partial class SupplierInvoiceCreate
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
+    private bool CanLinkProcurement => Session.HasPermission("procurement.read");
+
     private Guid? _supplierInvoiceSupplierId;
     private string _supplierInvoiceNumber = "";
     private string _supplierInvoiceDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
     private string _supplierInvoiceDueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30).ToString("yyyy-MM-dd");
-    private string _supplierInvoiceOverrideReason = "";
+    private Guid? _purchaseOrderId;
+    private Guid? _goodsReceiptId;
+    private List<PurchaseOrder> _purchaseOrders = [];
+    private List<GoodsReceipt> _goodsReceipts = [];
+    private bool _referenceLoading;
+    private ApiProblem? _referenceProblem;
+    private int _referenceVersion;
     private List<SupplierInvoiceLineDraft> _supplierInvoiceLines = [new()];
     private string? _supplierInvoiceKey;
 
@@ -52,6 +60,9 @@ public partial class SupplierInvoiceCreate
 
     private decimal PreviewGross => PreviewNet + PreviewTax;
 
+    private IEnumerable<GoodsReceipt> AvailableGoodsReceipts =>
+        _goodsReceipts.Where(receipt => _purchaseOrderId is not { } orderId || receipt.PurchaseOrderId == orderId);
+
     protected override void OnParametersSet()
     {
         if (EntityId is { } entityId && _loadedEntityId != entityId)
@@ -60,7 +71,13 @@ public partial class SupplierInvoiceCreate
             _problem = null;
             _supplierInvoiceSupplierId = null;
             _supplierInvoiceNumber = "";
-            _supplierInvoiceOverrideReason = "";
+            _purchaseOrderId = null;
+            _goodsReceiptId = null;
+            _purchaseOrders = [];
+            _goodsReceipts = [];
+            _referenceProblem = null;
+            _referenceLoading = false;
+            _referenceVersion++;
             _supplierInvoiceLines = [new()];
             _supplierInvoiceKey = null;
         }
@@ -132,6 +149,79 @@ public partial class SupplierInvoiceCreate
         if (line.ItemId is { } itemId && Items.FirstOrDefault(x => x.Id == itemId) is { } item)
         {
             line.Uom = item.BaseUom;
+        }
+    }
+
+    private async Task SupplierChangedAsync()
+    {
+        _purchaseOrderId = null;
+        _goodsReceiptId = null;
+        _purchaseOrders = [];
+        _goodsReceipts = [];
+        _referenceProblem = null;
+
+        if (EntityId is not { } entityId
+            || _supplierInvoiceSupplierId is not { } supplierId
+            || !CanLinkProcurement)
+        {
+            _referenceVersion++;
+            _referenceLoading = false;
+            return;
+        }
+
+        var version = ++_referenceVersion;
+        _referenceLoading = true;
+
+        var orders = await Api.GetAllAsync<PurchaseOrder>($"purchase-orders?legalEntityId={entityId}");
+
+        if (version != _referenceVersion)
+        {
+            return;
+        }
+
+        if (!orders.Ok || orders.Value is null)
+        {
+            _referenceLoading = false;
+            _referenceProblem = orders.Problem;
+            return;
+        }
+
+        var eligibleOrders = orders.Value
+            .Where(order => order.SupplierId == supplierId
+                && order.Status is "issued" or "partially_received" or "fully_received")
+            .OrderBy(order => order.DocumentNumber, StringComparer.Ordinal)
+            .ToList();
+        var receipts = await Api.GetAllAsync<GoodsReceipt>($"goods-receipts?legalEntityId={entityId}");
+
+        if (version != _referenceVersion)
+        {
+            return;
+        }
+
+        _referenceLoading = false;
+
+        if (!receipts.Ok || receipts.Value is null)
+        {
+            _purchaseOrders = eligibleOrders;
+            _referenceProblem = receipts.Problem;
+            return;
+        }
+
+        var orderIds = eligibleOrders.Select(order => order.Id).ToHashSet();
+        _purchaseOrders = eligibleOrders;
+        _goodsReceipts = receipts.Value
+            .Where(receipt => orderIds.Contains(receipt.PurchaseOrderId))
+            .OrderByDescending(receipt => receipt.ReceivedAt)
+            .ToList();
+    }
+
+    private void PurchaseOrderChanged()
+    {
+        if (_goodsReceiptId is { } receiptId
+            && _purchaseOrderId is { } orderId
+            && _goodsReceipts.FirstOrDefault(receipt => receipt.Id == receiptId)?.PurchaseOrderId != orderId)
+        {
+            _goodsReceiptId = null;
         }
     }
 
@@ -250,10 +340,11 @@ public partial class SupplierInvoiceCreate
                 supplierId,
                 supplierInvoiceNumber,
                 legalEntityId = entityId,
+                purchaseOrderId = _purchaseOrderId,
+                goodsReceiptId = _goodsReceiptId,
                 invoiceDate,
                 dueDate,
                 currency,
-                overrideReason = AccountingInputs.NullIfEmpty(_supplierInvoiceOverrideReason),
                 lines,
             },
             idempotencyKey: _supplierInvoiceKey);
@@ -268,7 +359,8 @@ public partial class SupplierInvoiceCreate
 
         _supplierInvoiceKey = null;
         _supplierInvoiceNumber = "";
-        _supplierInvoiceOverrideReason = "";
+        _purchaseOrderId = null;
+        _goodsReceiptId = null;
         _supplierInvoiceLines = [new SupplierInvoiceLineDraft { TaxCode = DefaultInputTaxCode }];
         await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-supplier-invoice");
         await OnCreated.InvokeAsync(result.Value);

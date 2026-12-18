@@ -98,6 +98,12 @@ public interface IApprovalWorkflow
     Task<ApprovalInstanceSnapshot> Reject(Guid instanceId, string reason, CancellationToken cancellationToken);
 
     Task<ApprovalInstanceSnapshot> Get(Guid instanceId, CancellationToken cancellationToken);
+
+    Task<bool> RequiresSegregation(
+        Guid legalEntityId,
+        string documentType,
+        DateOnly date,
+        CancellationToken cancellationToken);
 }
 
 public sealed record DocumentNumberRequest(string Module, string DocumentType, Guid LegalEntityId);

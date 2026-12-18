@@ -17,15 +17,53 @@ internal sealed class PurchaseReturnCrediting(
         var replay = await database.JournalEntries
             .AsNoTracking()
             .FirstOrDefaultAsync(
-                x => x.TenantId == request.TenantId && x.IdempotencyKey == request.IdempotencyKey,
+                x => x.TenantId == request.TenantId
+                    && (x.IdempotencyKey == request.IdempotencyKey
+                        || (x.SourceType == SubledgerDocuments.PurchaseReturn
+                            && x.SourceId == request.PurchaseReturnId)),
                 cancellationToken);
 
         if (replay is not null)
         {
+            if (replay.SourceType != SubledgerDocuments.PurchaseReturn
+                || replay.SourceId != request.PurchaseReturnId)
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
+                    "The Idempotency-Key already posted another source document.",
+                    new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
+            }
+
             return new PurchaseReturnCreditResult(replay.Id, replay.Number);
         }
 
         var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var concurrentReplay = await database.JournalEntries
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == request.TenantId
+                    && (x.IdempotencyKey == request.IdempotencyKey
+                        || (x.SourceType == SubledgerDocuments.PurchaseReturn
+                            && x.SourceId == request.PurchaseReturnId)),
+                cancellationToken);
+
+        if (concurrentReplay is not null)
+        {
+            if (concurrentReplay.SourceType != SubledgerDocuments.PurchaseReturn
+                || concurrentReplay.SourceId != request.PurchaseReturnId)
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
+                    "The Idempotency-Key already posted another source document.",
+                    new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            return new PurchaseReturnCreditResult(concurrentReplay.Id, concurrentReplay.Number);
+        }
 
         var invoice = await database.SupplierInvoices
             .AsNoTracking()
@@ -40,10 +78,11 @@ internal sealed class PurchaseReturnCrediting(
 
         var unitPrice = request.FallbackUnitPrice;
         var taxCode = request.TaxCode;
+        SupplierInvoiceLine? invoiceLine = null;
 
         if (invoice is not null)
         {
-            var line = await database.SupplierInvoiceLines
+            invoiceLine = await database.SupplierInvoiceLines
                 .AsNoTracking()
                 .Where(x => x.TenantId == request.TenantId
                     && x.SupplierInvoiceId == invoice.Id
@@ -51,48 +90,52 @@ internal sealed class PurchaseReturnCrediting(
                 .OrderBy(x => x.LineNo)
                 .FirstOrDefaultAsync(cancellationToken);
 
-            if (line is not null)
+            if (invoiceLine is not null)
             {
-                unitPrice = line.UnitPrice;
-                taxCode = string.IsNullOrWhiteSpace(line.TaxCode) ? taxCode : line.TaxCode;
+                unitPrice = invoiceLine.UnitPrice;
+                taxCode = string.IsNullOrWhiteSpace(invoiceLine.TaxCode) ? taxCode : invoiceLine.TaxCode;
             }
         }
 
         var net = Amounts.RoundMoney(request.Quantity * unitPrice);
         var tax = 0m;
         var gross = net;
+        TaxCode? resolvedTaxCode = null;
 
-        if (invoice is not null && !string.IsNullOrWhiteSpace(taxCode))
+        if (!string.IsNullOrWhiteSpace(taxCode))
         {
-            var code = await database.TaxCodes
+            var normalizedCode = TaxTransactions.NormalizeCode(taxCode);
+            resolvedTaxCode = await database.TaxCodes
                 .AsNoTracking()
                 .FirstOrDefaultAsync(
                     x => x.TenantId == request.TenantId
                         && x.LegalEntityId == request.LegalEntityId
-                        && x.Code == taxCode
+                        && x.Code == normalizedCode
                         && x.IsActive,
                     cancellationToken);
 
-            if (code is not null)
+            if (resolvedTaxCode is not null)
             {
-                (net, tax, gross) = TaxCalculation.Compute(request.Quantity, unitPrice, code);
+                (net, tax, gross) = TaxCalculation.Compute(request.Quantity, unitPrice, resolvedTaxCode);
             }
         }
+
+        TaxAccountRoute? taxRoute = null;
+
+        if (resolvedTaxCode is not null)
+        {
+            var routes = await TaxTransactions.ResolveRoutesAsync(
+                database,
+                request.TenantId,
+                request.LegalEntityId,
+                "input",
+                [resolvedTaxCode.Code],
+                cancellationToken);
+            taxRoute = routes[resolvedTaxCode.Code];
+        }
+
         var roles = new List<string> { ControlRoles.Inventory };
-
-        if (invoice is not null)
-        {
-            roles.Add(ControlRoles.Ap);
-        }
-        else
-        {
-            roles.Add(ControlRoles.GrIr);
-        }
-
-        if (tax > 0m)
-        {
-            roles.Add(ControlRoles.TaxInput);
-        }
+        roles.Add(invoice is not null ? ControlRoles.Ap : ControlRoles.GrIr);
 
         var accounts = await Subledger.ControlAccountsAsync(
             database,
@@ -116,7 +159,7 @@ internal sealed class PurchaseReturnCrediting(
         {
             lines.Add(Subledger.Debit(
                 accounts[ControlRoles.GrIr],
-                net,
+                gross,
                 $"{request.Reason} GR/IR reversal"));
         }
 
@@ -127,8 +170,9 @@ internal sealed class PurchaseReturnCrediting(
 
         if (tax > 0m)
         {
-            lines.Add(Subledger.Credit(
-                accounts[ControlRoles.TaxInput],
+            lines.Add(new JournalLineInput(
+                taxRoute!.AccountId,
+                0m,
                 tax,
                 $"{request.Reason} input tax reversal"));
         }
@@ -154,27 +198,74 @@ internal sealed class PurchaseReturnCrediting(
                 now),
             cancellationToken);
 
+        if (resolvedTaxCode is not null)
+        {
+            TaxTransactions.AddRange(
+                database,
+                request.TenantId,
+                request.LegalEntityId,
+                journal.Entry.Id,
+                request.CreditDate,
+                [new TaxTransactionDraft(
+                    resolvedTaxCode.Code,
+                    resolvedTaxCode.Rate,
+                    resolvedTaxCode.Recoverable,
+                    "input",
+                    -net,
+                    -tax,
+                    invoiceLine?.Id ?? request.PurchaseReturnId,
+                    1,
+                    SubledgerDocuments.PurchaseReturn,
+                    request.PurchaseReturnId,
+                    journal.Entry.Number,
+                    taxRoute?.AccountId ?? resolvedTaxCode.AccountId)],
+                now);
+        }
+
         if (invoice is not null)
         {
             var locked = await Subledger.LockSupplierInvoiceAsync(
                 database,
                 request.TenantId,
                 invoice.Id,
-                cancellationToken);
+                cancellationToken)
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No supplier invoice matches the identifier.");
 
-            if (locked is not null)
+            var nextOpen = Math.Max(0m, Amounts.RoundMoney(locked.OpenAmount - gross));
+            var updated = locked with
             {
-                var nextOpen = Math.Max(0m, Amounts.RoundMoney(locked.OpenAmount - gross));
-                var updated = locked with
-                {
-                    OpenAmount = nextOpen,
-                    Status = Subledger.InvoiceStatus(locked.GrossAmount, nextOpen),
-                    Version = locked.Version + 1,
-                };
+                OpenAmount = nextOpen,
+                Status = Subledger.InvoiceStatus(locked.GrossAmount, nextOpen),
+                Version = locked.Version + 1,
+            };
 
-                database.Entry(locked).CurrentValues.SetValues(updated);
-                await database.SaveChangesAsync(cancellationToken);
+            database.Entry(locked).CurrentValues.SetValues(updated);
+        }
+
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+
+            var raced = await database.JournalEntries
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    x => x.TenantId == request.TenantId
+                        && (x.IdempotencyKey == request.IdempotencyKey
+                            || (x.SourceType == SubledgerDocuments.PurchaseReturn
+                                && x.SourceId == request.PurchaseReturnId)),
+                    cancellationToken);
+
+            if (raced is not null)
+            {
+                return new PurchaseReturnCreditResult(raced.Id, raced.Number);
             }
+
+            throw;
         }
 
         await Subledger.AuditJournalAsync(auditTrail, journal.Entry, cancellationToken);

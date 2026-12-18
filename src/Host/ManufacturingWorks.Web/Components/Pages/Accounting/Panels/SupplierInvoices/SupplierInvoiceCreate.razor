@@ -1,13 +1,14 @@
 @using System.Globalization
 @inject ApiClient Api
+@inject SessionStore Session
 
-<CreatePanel Id="create-supplier-invoice" Label="Record a supplier invoice" Description="Supplier, invoice dates, match override, and line items." Icon="Lucide.Receipt" Compact="true">
+<CreatePanel Id="create-supplier-invoice" Label="Record a supplier invoice" Description="Supplier, invoice dates, purchase order and goods receipt links, and line items." Icon="Lucide.Receipt" Compact="true">
     <ProblemAlert Problem="@_problem" />
     <form @onsubmit="CreateSupplierInvoiceAsync" @onsubmit:preventDefault novalidate>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-4">
             <div class="min-w-0">
                 <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-invoice-supplier">Supplier <span class="text-danger-text">*</span></label>
-                <select id="supplier-invoice-supplier" class="w-full" @bind="_supplierInvoiceSupplierId" aria-invalid="@AccountingInputs.Invalid(_problem, "supplierId")">
+                <select id="supplier-invoice-supplier" class="w-full" @bind="_supplierInvoiceSupplierId" @bind:after="SupplierChangedAsync" aria-invalid="@AccountingInputs.Invalid(_problem, "supplierId")">
                     <option value="">Choose a supplier</option>
                     @foreach (var supplier in Suppliers)
                     {
@@ -33,11 +34,46 @@
                 <input id="supplier-invoice-currency" class="w-full" value="@Currency" readonly />
                 <p class="m-0 mt-1 text-xs text-muted">Locked to the legal entity base currency.</p>
             </div>
-            <div class="min-w-0 col-span-full">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-invoice-override">Match override reason <span class="font-normal text-muted">optional</span></label>
-                <input id="supplier-invoice-override" class="w-full" @bind="_supplierInvoiceOverrideReason" maxlength="512" placeholder="Required when no purchase order, receipt, or match reference exists" aria-describedby="supplier-invoice-override-hint" aria-invalid="@AccountingInputs.Invalid(_problem, "overrideReason")" />
-                <p id="supplier-invoice-override-hint" class="m-0 mt-1 text-xs text-muted">Enter a reason only when the invoice is not matched to a purchase order, goods receipt, or match reference.</p>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-invoice-purchase-order">Purchase order <span class="font-normal text-muted">optional</span></label>
+                <select id="supplier-invoice-purchase-order" class="w-full" @bind="_purchaseOrderId" @bind:after="PurchaseOrderChanged" disabled="@(_referenceLoading || !CanLinkProcurement)" aria-invalid="@AccountingInputs.Invalid(_problem, "purchaseOrderId")">
+                    <option value="">No purchase order</option>
+                    @foreach (var order in _purchaseOrders)
+                    {
+                        <option value="@order.Id">@order.DocumentNumber · @Display.Money(order.OrderedTotal) · @Display.Label(order.Status)</option>
+                    }
+                </select>
+                <p class="m-0 mt-1 text-xs text-muted">Issued, partially received, or fully received orders for the selected supplier.</p>
             </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-invoice-goods-receipt">Goods receipt <span class="font-normal text-muted">optional</span></label>
+                <select id="supplier-invoice-goods-receipt" class="w-full" @bind="_goodsReceiptId" disabled="@(_referenceLoading || !CanLinkProcurement)" aria-invalid="@AccountingInputs.Invalid(_problem, "goodsReceiptId")">
+                    <option value="">No goods receipt</option>
+                    @foreach (var receipt in AvailableGoodsReceipts)
+                    {
+                        <option value="@receipt.Id">@receipt.Number · @Display.Label(receipt.Status)</option>
+                    }
+                </select>
+                <p class="m-0 mt-1 text-xs text-muted">Receipts recorded for the selected supplier's eligible purchase orders. Posting evaluates the three-way match against these documents; clear exceptions through Procurement matching.</p>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_referenceProblem?.Message))
+            {
+                <div class="min-w-0 col-span-full">
+                    <ProblemAlert Problem="@_referenceProblem" />
+                </div>
+            }
+            @if (_referenceLoading)
+            {
+                <div class="min-w-0 col-span-full">
+                    <p class="m-0 text-xs text-muted">Loading purchase orders and goods receipts…</p>
+                </div>
+            }
+            @if (!CanLinkProcurement)
+            {
+                <div class="min-w-0 col-span-full">
+                    <p class="m-0 text-xs text-muted">Linking purchase orders and goods receipts requires <code>procurement.read</code>. You can still record the supplier invoice without links; posting evaluates the three-way match.</p>
+                </div>
+            }
         </div>
 
         <div class="grid gap-3">

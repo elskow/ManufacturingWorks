@@ -22,6 +22,9 @@ public partial class Procurement
     [SupplyParameterFromQuery(Name = "quotation")]
     public Guid? QuotationPreselect { get; set; }
 
+    [SupplyParameterFromQuery(Name = "invoice")]
+    public Guid? InvoicePreselect { get; set; }
+
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
     private static readonly string[] KnownSections =

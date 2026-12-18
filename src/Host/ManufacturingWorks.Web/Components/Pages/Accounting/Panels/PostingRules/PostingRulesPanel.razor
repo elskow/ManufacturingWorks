@@ -79,12 +79,17 @@
                             <td>@(rule.ControlAccountCode is { Length: > 0 } control ? AccountLabel(control) : "—")</td>
                             <td>@AccountingInputs.Timestamp(rule.EffectiveFrom)</td>
                             <td @onclick:stopPropagation>
-                                @if (_canAccountManage)
-                                {
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectRuleVersionAsync(rule)" disabled="@_busy">
-                                        New version
+                                <div class="flex flex-wrap gap-1.5">
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenHistoryAsync(rule)" disabled="@_busy">
+                                        History
                                     </button>
-                                }
+                                    @if (_canAccountManage)
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectRuleVersionAsync(rule)" disabled="@_busy">
+                                            New version
+                                        </button>
+                                    }
+                                </div>
                             </td>
                         </tr>
                     }
@@ -107,14 +112,17 @@
                         <div><dt class="m-0 text-muted">Control</dt><dd class="m-0 mt-0.5 text-ink">@(rule.ControlAccountCode is { Length: > 0 } control ? AccountLabel(control) : "—")</dd></div>
                         <div><dt class="m-0 text-muted">Effective from</dt><dd class="m-0 mt-0.5 text-ink">@AccountingInputs.Timestamp(rule.EffectiveFrom)</dd></div>
                     </dl>
-                    @if (_canAccountManage)
-                    {
-                        <div class="mt-3">
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenHistoryAsync(rule)" disabled="@_busy">
+                            History
+                        </button>
+                        @if (_canAccountManage)
+                        {
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => SelectRuleVersionAsync(rule)" disabled="@_busy">
                                 New version
                             </button>
-                        </div>
-                    }
+                        }
+                    </div>
                 </article>
             }
         </div>
@@ -258,6 +266,53 @@
             </form>
         </CreatePanel>
     }
+
+    <CreatePanel Id="posting-rule-history" Label="Posting rule history" Description="Every version of a posting rule, including superseded mappings." Icon="Lucide.Settings" Compact="true">
+        <ProblemAlert Problem="@_historyProblem" />
+        @if (_historyLoading)
+        {
+            <p class="m-0 text-xs text-muted">Loading rule history…</p>
+        }
+        else if (_historyRule is { } historyRule)
+        {
+            <div class="mb-4 rounded-control border border-line bg-field p-3">
+                <p class="m-0 text-xs font-semibold uppercase tracking-[0.04em] text-muted">@EventModule(historyRule.SourceEventType)</p>
+                <p class="m-0 mt-1 text-sm font-semibold text-ink">@EventLabel(historyRule.SourceEventType)</p>
+                <p class="m-0 mt-0.5 font-mono text-xs text-muted">@historyRule.SourceEventType</p>
+            </div>
+            @if (_historyVersions.Count == 0)
+            {
+                <p class="m-0 py-2 text-xs text-muted">No versions are recorded for this rule.</p>
+            }
+            else
+            {
+                <div class="grid gap-2">
+                    @foreach (var version in _historyVersions)
+                    {
+                        <article @key="version.Id" class="rounded-control border border-line bg-surface p-3">
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <p class="m-0 text-sm font-semibold text-ink">Version @version.Version</p>
+                                    <p class="m-0 mt-0.5 text-xs text-muted">
+                                        Effective @AccountingInputs.Timestamp(version.EffectiveFrom)@(version.SupersededAt is { } superseded ? $" · Superseded {AccountingInputs.Timestamp(superseded)}" : "")
+                                    </p>
+                                </div>
+                                <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(version.Active ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">@(version.Active ? "Active" : "Superseded")</span>
+                            </div>
+                            <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs sm:grid-cols-3">
+                                <div><dt class="m-0 text-muted">Debit</dt><dd class="m-0 mt-0.5 break-words text-ink">@AccountLabel(version.DebitAccountCode)</dd></div>
+                                <div><dt class="m-0 text-muted">Credit</dt><dd class="m-0 mt-0.5 break-words text-ink">@AccountLabel(version.CreditAccountCode)</dd></div>
+                                <div><dt class="m-0 text-muted">Control</dt><dd class="m-0 mt-0.5 break-words text-ink">@(version.ControlAccountCode is { Length: > 0 } control ? AccountLabel(control) : "—")</dd></div>
+                            </dl>
+                        </article>
+                    }
+                </div>
+            }
+            <div class="mt-3">
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CloseHistoryAsync">Close</button>
+            </div>
+        }
+    </CreatePanel>
 </section>
 
 @code {
@@ -269,6 +324,10 @@
     private List<PostingRule> _postingRules = [];
     private List<PostingEvent> _events = [];
     private PostingRule? _selectedRule;
+    private PostingRule? _historyRule;
+    private List<PostingRuleHistoryVersion> _historyVersions = [];
+    private bool _historyLoading;
+    private ApiProblem? _historyProblem;
     private bool _busy;
     private bool _exporting;
     private string _filter = "";
@@ -423,6 +482,37 @@
         _selectedRule = null;
         _ruleProblem = null;
         await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-posting-rule-version");
+    }
+
+    private async Task OpenHistoryAsync(PostingRule rule)
+    {
+        _historyRule = rule;
+        _historyVersions = [];
+        _historyProblem = null;
+        _historyLoading = true;
+        await JS.InvokeVoidAsync("mwShell.openCreatePanel", "posting-rule-history");
+
+        var result = await Api.GetAsync<List<PostingRuleHistoryVersion>>($"posting-rules/{rule.Id}/versions");
+
+        _historyLoading = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _historyProblem = result.Problem;
+            return;
+        }
+
+        _historyVersions = result.Value
+            .OrderByDescending(version => version.Version)
+            .ToList();
+    }
+
+    private async Task CloseHistoryAsync()
+    {
+        _historyRule = null;
+        _historyVersions = [];
+        _historyProblem = null;
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "posting-rule-history");
     }
 
     private async Task CreatePostingRuleAsync()

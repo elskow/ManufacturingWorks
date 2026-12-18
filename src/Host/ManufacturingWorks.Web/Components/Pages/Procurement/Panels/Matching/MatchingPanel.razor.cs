@@ -10,6 +10,8 @@ public partial class MatchingPanel
 {
     [Parameter] public Guid EntityId { get; set; }
 
+    [Parameter] public Guid? InvoicePreselect { get; set; }
+
     [Inject] private ApiClient Api { get; set; } = default!;
 
     [Inject] private SessionStore Session { get; set; } = default!;
@@ -25,6 +27,7 @@ public partial class MatchingPanel
     private List<Item> _items = [];
     private readonly Dictionary<Guid, string> _clearReasons = [];
     private readonly HashSet<Guid> _clearingLines = [];
+    private Guid? _preselectApplied;
 
     private bool _canMatch => Session.HasPermission("procurement.read");
 
@@ -65,6 +68,17 @@ public partial class MatchingPanel
         }
 
         _invoices = invoices.Value;
+
+        if (InvoicePreselect is { } preselect && _preselectApplied != preselect)
+        {
+            _preselectApplied = preselect;
+            _selectedInvoice = _invoices.FirstOrDefault(invoice => invoice.Id == preselect);
+
+            if (_selectedInvoice is not null)
+            {
+                _selectedInvoiceId = _selectedInvoice.Id;
+            }
+        }
 
         if (_selectedInvoiceId is { } invoiceId && _invoices.Any(x => x.Id == invoiceId))
         {

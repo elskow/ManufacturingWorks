@@ -190,6 +190,30 @@ public sealed class ApprovalWorkflow(
         return Snapshot(instance);
     }
 
+    public async Task<bool> RequiresSegregation(
+        Guid legalEntityId,
+        string documentType,
+        DateOnly date,
+        CancellationToken cancellationToken)
+    {
+        var session = RequireSession();
+        var tenantId = session.RequiredTenantId;
+        var normalizedType = NormalizeDocumentType(documentType);
+
+        var config = await database.ApprovalConfigurations
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && x.DocumentType == normalizedType
+                && x.IsActive
+                && x.EffectiveFrom <= date)
+            .OrderByDescending(x => x.EffectiveFrom)
+            .ThenByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return config?.SegregationRequired ?? false;
+    }
+
     private async Task<ApprovalInstanceSnapshot> DecideAsync(
         Guid instanceId,
         string status,

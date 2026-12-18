@@ -120,6 +120,7 @@ public sealed record TaxTransaction
     public string Direction { get; init; } = "";
     public decimal TaxableAmount { get; init; }
     public decimal TaxAmount { get; init; }
+    public Guid? AccountId { get; init; }
     public Guid SourceLineId { get; init; }
     public int SourceLineNo { get; init; }
     public string SourceDocumentType { get; init; } = "";

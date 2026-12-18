@@ -649,7 +649,7 @@ Required invariants:
 
 - Total debit equals total credit for each posted journal entry, in the applicable accounting currency.
 - Customer invoice entries store `source_delivery_id` so the entry is reachable from the delivery, and cost of goods sold is recognized at goods issue rather than posted again on the invoice.
-- Every posted tax-bearing document line writes one tax transaction keyed by journal entry, tax code, and source line; the period tax report reads posted tax transactions only.
+- Every posted tax-bearing document line writes one tax transaction keyed by journal entry, tax code, and source line with the applied account, routing to the tax code's configured account when set and to the legal entity's `tax_output` or `tax_input` control account only when null; the period tax report reads posted tax transactions only.
 - A posted entry cannot be silently edited or deleted.
 - Corrections use a reversal or an adjustment entry.
 - Posting is rejected when the fiscal period is closed or the user lacks authority.
@@ -3856,17 +3856,16 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 3. The buyer records the return reason, the source warehouse and storage location, and the lot or serial when the item is tracked.
 4. The system creates the purchase return document and sends `PostPurchaseReturnIssue` to Inventory; the stock issue posts valuation only with accounting marked `not_required` and writes no journal entry.
 5. The system stores the Inventory movement reference on the return document and publishes `PurchaseReturnPosted`.
-6. Accounting posts one journal entry through `IPurchaseReturnCrediting.CreditReturn`: it credits Inventory once and, when a posted supplier invoice exists, debits AP (and reverses input tax), or when no invoice exists, debits GR/IR; the return stores the journal reference.
+6. Accounting posts one journal entry through `IPurchaseReturnCrediting.CreditReturn` inside one transaction: it credits Inventory once, debits AP with partner dimensions when a posted supplier invoice exists or GR/IR otherwise, reverses input tax to the tax code's routed account and writes negative input-tax transactions, and stores the journal reference; without a posted invoice it still persists the journal and tax reversal without changing AP.
 
 **Alternate flows.**
 - 2a. The return quantity exceeds received quantity minus returned quantity: the save is rejected with `PROCUREMENT_RETURN_EXCEEDS_RECEIVED`.
 - 5a. Inventory rejects the issue: the request is rejected with the Inventory error code and no return document is written.
-- 6a. No posted invoice exists: the return posts a GR/IR reversal and no supplier balance changes.
+- 6a. No posted invoice exists: the return persists one GR/IR and input-tax reversal journal, a replay returns the original journal number, and no supplier balance changes.
 - 6b. A stock issue previously posted its own inventory credit: that duplicate credit and the COGS classification are removed; inventory is credited once in the return journal entry and the stock issue writes no GL.
-
 **Postconditions.**
-- One return document exists in `Completed` with the Inventory movement references and the supplier credit journal reference, and Procurement stores no stock quantity for it.
-**Requirements.** REQ-PRC-008
+- One return document exists in `Completed` with the Inventory movement references and the supplier credit journal reference, Accounting holds one journal and its negative tax transactions, and Procurement stores no stock quantity for it.
+**Requirements.** REQ-PRC-008, REQ-ACC-027
 
 #### UC-PRC-09 — Close a purchase order with waived outstanding quantity
 
@@ -5741,7 +5740,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 - The user holds `accounting.postingrule.configure` for the legal entity.
 **Main flow.**
 1. The manager selects the legal entity and the source event type.
-2. The system lists the active rule version and its debit and credit targets.
+2. The system lists the active rule version and its debit and credit targets, and exposes every retained rule version through `GET /api/v1/posting-rules/{postingRuleId}/versions` with rule id, version, debit and credit account codes, control account code, effective and superseded timestamps, and active flag.
 3. The manager selects debit and credit accounts, including any control account the event touches.
 4. The system validates that every targeted control account is configured for the legal entity.
 5. The system saves the rule as version n+1, activates it for later postings, and retains version n for stored entries.
@@ -5784,14 +5783,14 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 1. The accountant creates a draft journal with document date, reason, and at least two lines.
 2. The system validates each account is active for the legal entity and the entry balances in the base currency.
 3. The system assigns the next number from the manual-journal series.
-4. Where segregation of duties is configured, a poster distinct from the creator posts the journal.
+4. When the legal entity has an active `journal_entry` approval configuration with `segregation_required` = `true` effective on or before the entry date, a poster distinct from the creator posts the journal; when no such configuration exists or `segregation_required` is `false`, the creator may post.
 5. The system posts the entry and returns the entry number and total debit.
 **Alternate flows.**
 - 2a. A line carries a currency other than the legal-entity base currency: the journal is rejected with `ACCOUNTING_CURRENCY_UNSUPPORTED`.
 - 2b. Debit total differs from credit total: the journal is rejected with `ACCOUNTING_UNBALANCED` and stays `Draft`.
 - 2c. A line targets a receivable, payable, inventory, WIP, GR/IR, or production-variance control account: the journal is rejected with `ACCOUNTING_MANUAL_JOURNAL_ACCOUNT_RESTRICTED` and stays `Draft`; those accounts post only from their source documents.
 - 2d. The reason is empty: the journal is rejected with `ACCOUNTING_REASON_REQUIRED`.
-- 4a. The creator attempts the post under segregation: the post is rejected with `WORKFLOW_SELF_APPROVAL_FORBIDDEN` and the journal stays `Draft`.
+- 4a. The creator attempts the post while the legal entity's active `journal_entry` approval configuration requires segregation: the post is rejected with `WORKFLOW_SELF_APPROVAL_FORBIDDEN` and the journal stays `Draft`.
 **Postconditions.**
 - The entry is posted and immutable, the series number is consumed, and the entry appears in the ledger for its period.
 **Requirements.** REQ-ACC-001, REQ-ACC-003, REQ-ACC-007, REQ-ACC-024
@@ -5824,10 +5823,10 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 - The supplier exists for the tenant and the legal entity.
 - The user holds `accounting.supplierinvoice.create` for the legal entity.
 **Main flow.**
-1. The clerk enters supplier, supplier invoice number, invoice date, due date, and lines with tax codes.
+1. The clerk selects the legal entity and supplier; when the user holds `procurement.read` at the legal entity the form offers that supplier's issued, partially received, or fully received purchase orders and their goods receipts for the entity, and the clerk enters supplier invoice number, invoice date, due date, optional purchase order and receipt links, and lines with tax codes.
 2. The system resolves the three-way match reference from the purchase order and the receipt.
 3. The system computes tax per line using the tax code's inclusive or exclusive flag, validates every amount against the base currency, and rejects a line without a tax code with `ACCOUNTING_TAX_CODE_MISSING`.
-4. The clerk may reference the purchase order and goods receipt; recording a draft supplier invoice never requires a pre-existing match reference or overrides the posting gate.
+4. The clerk may link a purchase order and goods receipt selected from the supplier's eligible documents; recording a draft supplier invoice never requires a pre-existing match reference or overrides the posting gate.
 5. The system records the draft supplier invoice; posting proceeds only after the procurement three-way match evaluation and posting gate of UC-ACC-07 pass, with one AP journal entry, tax transactions, and the `PI` series number stored.
 **Alternate flows.**
 - 2a. A supplier invoice recorded without a purchase order or receipt stores its lines in Draft; posting evaluates unmatched lines as exceptions and rejects with `PROCUREMENT_MATCH_EXCEPTION_OPEN` until the exception is cleared through `POST /api/v1/supplier-invoices/{supplierInvoiceId}/match-result/clear` under `procurement.match.override` with a reason.
@@ -5952,7 +5951,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 - The user holds `accounting.period.close` for the legal entity.
 - The period to close is the single open period of the legal entity.
 **Main flow.**
-1. The controller opens the period close checklist for the legal entity and month; the checklist reports each check with its owner, status, blocker count, detail, and the AP, AR, inventory, and WIP control reconciliation rows without writing any table.
+1. The controller opens the period close checklist for the legal entity and month; the checklist reports each check with its owner, status, blocker count, detail, and the AP, AR, inventory, and WIP control reconciliation rows without writing any table. The AP subledger includes posted supplier invoices, payments, and posted supplier credit notes (reducing AP) and debit notes (increasing AP) dated on or before the period-end date, and AP journal lines carry the partner dimension for those documents.
 2. The system reports unposted posting requests, draft journals, open bank statements, and control-account differences for the period.
 3. The controller resolves each blocking item; open bank statements are shown as an advisory check for Finance.
 4. The system runs inventory valuation and WIP reconciliation and the AP and AR subledger reconciliation, storing one discrepancy line per mismatched partner or control role and publishing `ControlMismatchDetected`.
@@ -6039,6 +6038,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 **Acceptance.**
 - Activating rule `GOODS_ISSUE` for legal entity 2 as version 4 makes the next posting store `posting_rule_version` = 4 on its entry.
 - A posting that finds no active rule for `PRODUCTION_OUTPUT` and legal entity 3 is rejected with `ACCOUNTING_POSTING_RULE_MISSING` and writes 0 entries.
+- Loading `GET /api/v1/posting-rules/{postingRuleId}/versions` for a rule with two versions returns both versions with rule id, version, debit and credit account codes, effective and superseded timestamps, and active flag; a caller lacking `accounting.read` at the rule legal entity is rejected with `PLATFORM_SCOPE_FORBIDDEN`.
 **Source.** §11.2; DEC-15; IV-ACC-07
 
 #### REQ-ACC-005 — Operational posting requests are validated and idempotent
@@ -6144,14 +6144,15 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 
 #### REQ-ACC-014 — Tax is computed per line and retains its basis
 
-**Requirement.** The system shall compute tax per document line from the legal-entity tax code using the inclusive or exclusive flag and half-up rounding to the currency minor units, persist a posted tax transaction per supplier-invoice, customer-invoice, and credit-note line carrying the code, rate, recoverable flag, taxable amount, tax amount, and source line, and derive `GET /tax-reports` for a period from posted tax transactions.
+**Requirement.** The system shall compute tax per document line from the legal-entity tax code using the inclusive or exclusive flag and half-up rounding to the currency minor units, route the tax journal line and tax transaction to the tax code's configured active `account_id` when set (falling back to the legal entity's `tax_output` or `tax_input` control-account role only when the account is null), persist a posted tax transaction per supplier-invoice, customer-invoice, credit-note, supplier-note, and purchase-return line carrying the code, rate, recoverable flag, taxable amount, tax amount, applied account, and source line, and derive `GET /tax-reports` for a period from posted tax transactions. Creating a tax code with `accountId` requires an active account in the tenant chart of accounts and rejects an unknown or inactive account with `ACCOUNTING_ACCOUNT_MISSING`.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - Two exclusive lines of 100.0000 USD with tax code rate 0.08250000 produce 16.5000 USD tax, 2 tax transaction rows, and a period tax report reading those rows.
 - One inclusive line of 108.2500 USD with that rate produces tax 8.2500 USD and net line amount 100.0000 USD.
-- Posting a supplier invoice, a customer invoice, and a customer credit note each persists tax transaction rows keyed by journal entry, tax code, and source line; a report for the period sums those posted rows and excludes unposted documents.
+- Posting a supplier invoice, a customer invoice, and a customer credit note each persists tax transaction rows keyed by journal entry, tax code, and source line with the applied account; a report for the period sums those posted rows and excludes unposted documents.
+- Two output tax codes mapped to different active accounts post their tax journal lines to their respective accounts; a tax code with no configured account falls back to the legal entity `tax_output` control account, and an account that is not active for the tenant is rejected with `ACCOUNTING_ACCOUNT_MISSING`.
 - A document line without a tax code is rejected with `ACCOUNTING_TAX_CODE_MISSING` and writes no journal line or tax transaction.
 **Source.** §11.2; DEC-06; DEC-22
 
@@ -6247,23 +6248,25 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 
 #### REQ-ACC-023 — AP and AR control balances equal the subledger
 
-**Requirement.** The system shall provide `GET /api/v1/reconciliations/control-balances` and the period close checklist to compare each AP and AR control-account balance with the sum of open invoice and payment items per partner and legal entity, and inventory and WIP controls with their subledger or valuation balances, returning the difference and a status per row.
+**Requirement.** The system shall provide `GET /api/v1/reconciliations/control-balances` and the period close checklist to compare each AP and AR control-account balance with the subledger balance per partner and legal entity, where the AP subledger sums posted supplier invoices, supplier payments, and posted supplier notes dated on or before the period-end date (credit notes reduce AP, debit notes increase AP) and the AR subledger sums posted customer invoices and receipts, and to compare inventory and WIP controls with their subledger or valuation balances, returning the difference and a status per row.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - For legal entity 1 at 2026-12-31, AP control 480,000.0000 and open supplier items 480,000.0000 return 1 row with difference 0.0000.
 - A supplier invoice posted without its payment item returns 1 row with partner `S-2210` and difference 75.0000.
+- A posted supplier credit note and a posted supplier debit note both carry partner dimensions on their AP journal lines, so the AP control balance equals the per-partner subledger and the period close checklist reports 0 differences.
 **Source.** §11.2; DEC-24; IV-ACC-04
 
 #### REQ-ACC-024 — Manual journals carry reason, series number, and a distinct poster
 
-**Requirement.** The system shall require a reason, a document series number, and, when segregation of duties is configured, a poster distinct from the creator before a manual journal posts.
+**Requirement.** The system shall require a reason, a document series number, and, when the legal entity has an active `journal_entry` approval configuration with `segregation_required` = `true` effective on or before the entry date, a poster distinct from the creator before a manual journal posts; with no active configuration or `segregation_required` = `false`, the creator may post.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - A manual journal with an empty reason is rejected with `ACCOUNTING_REASON_REQUIRED` and stores 0 draft rows.
+- With no active `journal_entry` approval configuration or `segregation_required` = `false`, the creator posts the manual journal and it becomes `Posted`.
 - Under segregation, a creator who attempts the post receives `WORKFLOW_SELF_APPROVAL_FORBIDDEN` and the journal stays `Draft` with number `MJ-2026-000018` allocated.
 **Source.** §11.2; DEC-16; DEC-17
 
@@ -6289,6 +6292,18 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 - Provisioning tenant `T-2214` creates 12 periods per legal entity with `period_month` values 2026-01 to 2026-12.
 - A range query for 2026-01 to 2026-06 on legal entity 2 returns 6 rows with status `closed` for 2026-01 to 2026-05 and `open` for 2026-06.
 **Source.** §11.2; DEC-08; DEC-23
+
+#### REQ-ACC-027 — Purchase return crediting persists one atomic journal and input-tax reversal
+
+**Requirement.** The system shall post purchase-return crediting as one transaction that persists a single journal through `IPurchaseReturnCrediting.CreditReturn` whether or not a posted supplier invoice exists, debits AP with partner dimensions when a posted invoice exists or GR/IR otherwise, credits Inventory once, and reverses input tax to the tax code's routed account while writing negative-taxable and negative-tax tax transaction rows tied to the journal and purchase return; replaying the same purchase return or idempotency key returns the original journal number without a second journal or tax transaction.
+
+**Priority.** MVP
+**Verification.** Test
+**Acceptance.**
+- A purchase return against a receipt with no posted supplier invoice persists 1 journal (GR/IR debit, Inventory credit, and input tax credit when the order line resolves a tax code), negative input-tax transactions, and no AP change.
+- A purchase return against a posted supplier invoice debits AP with partner dimensions, reduces the invoice open amount once, and persists the tax reversal; replaying the return returns the original document number and writes no additional rows.
+- The journal, tax transactions, and invoice update commit or roll back together.
+**Source.** §7.2; §11.2; DEC-14; IV-ACC-01
 
 #### 33.5 Module invariants
 
@@ -7354,6 +7369,7 @@ Every identifier in this matrix is defined in a clause: requirement blocks in §
 | `REQ-ACC-024` | UC-ACC-04 | §11.2 | — | Test |
 | `REQ-ACC-025` | UC-ACC-06, UC-ACC-09 | §11.2 | IV-ACC-02 | Test |
 | `REQ-ACC-026` | UC-ACC-12, UC-ACC-13 | §11.2 | — | Test |
+| `REQ-ACC-027` | UC-PRC-08 | §7.2, §11.2 | IV-ACC-01 | Test |
 
 #### 38.10 Reporting & Analytics
 
@@ -7497,7 +7513,7 @@ Every use case below is exercised by the requirements it names, and those requir
 | `UC-PRC-05` | Amend an approved purchase order | `REQ-PRC-001`, `REQ-PRC-002`, `REQ-PRC-003` |
 | `UC-PRC-06` | Request a goods receipt against a purchase order | `REQ-PRC-004`, `REQ-PRC-005`, `REQ-PRC-017` |
 | `UC-PRC-07` | Handle a three-way match exception on a supplier invoice | `REQ-PRC-009`, `REQ-PRC-010`, `REQ-PRC-011`, `REQ-PRC-018` |
-| `UC-PRC-08` | Return goods to a supplier | `REQ-PRC-008` |
+| `UC-PRC-08` | Return goods to a supplier | `REQ-PRC-008`, `REQ-ACC-027` |
 | `UC-PRC-09` | Close a purchase order with waived outstanding quantity | `REQ-PRC-006`, `REQ-PRC-007` |
 
 #### 38.13 Coverage summary
@@ -7512,9 +7528,9 @@ Every use case below is exercised by the requirements it names, and those requir
 | Manufacturing | `REQ-MFD` | 22 | 22 | 0 | 0 |
 | Sales | `REQ-SLS` | 16 | 16 | 0 | 0 |
 | Quality Management | `REQ-QLT` | 12 | 12 | 0 | 0 |
-| Accounting | `REQ-ACC` | 26 | 26 | 0 | 0 |
+| Accounting | `REQ-ACC` | 27 | 27 | 0 | 0 |
 | Reporting & Analytics | `REQ-RPT` | 10 | 10 | 0 | 0 |
 | Non-functional | `NFR-*` | 25 | 22 | 3 | 0 |
-| **Total** | | **206** | **194** | **11** | **0** |
+| **Total** | | **207** | **195** | **11** | **0** |
 
-The matrix carries 206 requirement blocks, 90 use cases, and 27 business invariants. Every invariant of §16 is cited by at least one requirement row.
+The matrix carries 207 requirement blocks, 90 use cases, and 27 business invariants. Every invariant of §16 is cited by at least one requirement row.

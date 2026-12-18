@@ -157,17 +157,13 @@ internal static class CustomerCreditNotePosting
         DateOnly creditDate,
         string currency,
         PreparedCustomerCreditNote prepared,
+        IReadOnlyDictionary<string, TaxAccountRoute> taxRoutes,
         Guid userId,
         string correlationId,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         var roles = new List<string> { ControlRoles.Ar, ControlRoles.Revenue };
-
-        if (prepared.TaxAmount > 0m)
-        {
-            roles.Add(ControlRoles.TaxOutput);
-        }
 
         var accounts = await Subledger.ControlAccountsAsync(
             database,
@@ -184,12 +180,14 @@ internal static class CustomerCreditNotePosting
                 $"{number} revenue reversal {invoiceNumber}"),
         };
 
-        if (prepared.TaxAmount > 0m)
+        foreach (var line in prepared.Lines.Where(x => x.TaxAmount > 0m))
         {
-            journalLines.Add(Subledger.Debit(
-                accounts[ControlRoles.TaxOutput],
-                prepared.TaxAmount,
-                $"{number} output tax reversal {invoiceNumber}"));
+            var route = taxRoutes[TaxTransactions.NormalizeCode(line.TaxCode)];
+            journalLines.Add(new JournalLineInput(
+                route.AccountId,
+                line.TaxAmount,
+                0m,
+                $"{number} output tax reversal {line.TaxCode}"));
         }
 
         journalLines.Add(Subledger.Credit(

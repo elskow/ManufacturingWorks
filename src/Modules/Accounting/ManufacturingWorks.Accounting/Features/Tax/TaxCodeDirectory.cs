@@ -31,6 +31,7 @@ public sealed class TaxCodeDirectory(AccountingDbContext database) : ITaxCodeDir
                 taxCode.Kind,
                 taxCode.Recoverable,
                 taxCode.IsActive,
-                taxCode.IsInclusive);
+                taxCode.IsInclusive,
+                taxCode.AccountId);
     }
 }

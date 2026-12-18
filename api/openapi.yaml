@@ -7540,6 +7540,31 @@ paths:
                 type: array
                 items: {$ref: '#/components/schemas/PostingEvent'}
   /posting-rules/{postingRuleId}/versions:
+    get:
+      tags: [Accounting]
+      summary: List every retained version of a posting rule
+      description: Requires accounting.read at the rule's legal entity. Returns every version including superseded mappings with account codes, effective and superseded timestamps, and active flag.
+      operationId: accounting.listPostingRuleVersions
+      x-requirement: [REQ-ACC-004]
+      parameters:
+        - name: postingRuleId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Every retained version of the posting rule ordered by version.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PostingRuleHistoryVersion'}
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
     post:
       tags: [Accounting]
       summary: Activate a new version of a posting rule
@@ -7654,6 +7679,7 @@ paths:
     post:
       tags: [Accounting]
       summary: Post a draft journal entry
+      description: Requires a reason. When the legal entity has an active journal_entry approval configuration with segregation_required true effective on or before the entry date, a poster distinct from the creator is required and the creator receives WORKFLOW_SELF_APPROVAL_FORBIDDEN; otherwise the creator may post.
       operationId: accounting.postJournalEntry
       x-requirement: [REQ-ACC-001, REQ-ACC-003, REQ-ACC-024]
       parameters:
@@ -7673,7 +7699,7 @@ paths:
               schema: {$ref: '#/components/schemas/JournalEntry'}
         '403':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [WORKFLOW_SELF_APPROVAL_FORBIDDEN]
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN, WORKFLOW_SELF_APPROVAL_FORBIDDEN]
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
@@ -8165,6 +8191,7 @@ paths:
     post:
       tags: [Accounting]
       summary: Post a draft supplier credit or debit note
+      description: Posts the AP journal with the supplier partner dimension, routes tax lines through the tax code account when configured, and persists tax transactions. A credit reduces AP and the corrected invoice outstanding; a debit increases AP.
       operationId: accounting.postSupplierNote
       x-requirement: [REQ-ACC-009, REQ-ACC-014, REQ-ACC-022, REQ-ACC-025]
       parameters:
@@ -8447,7 +8474,7 @@ paths:
           schema: {type: string, format: uuid}
       responses:
         '200':
-          description: Blocking and advisory close checks, control reconciliation rows, and whether the period can close.
+          description: Blocking and advisory close checks, control reconciliation rows, and whether the period can close. AP subledger balances include posted supplier invoices, payments, and posted supplier credit and debit notes dated on or before the period-end date, matching AP journal lines that carry the partner dimension.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CloseChecklist'}
@@ -8458,6 +8485,7 @@ paths:
     get:
       tags: [Accounting]
       summary: Compare control-account balances with AP, AR, inventory valuation, and WIP subledger balances
+      description: The AP subledger sums posted supplier invoices, supplier payments, and posted supplier credit notes (reducing AP) and debit notes (increasing AP) dated on or before the period-end date, per supplier partner dimension.
       operationId: accounting.getControlReconciliation
       x-requirement: [REQ-ACC-021, REQ-ACC-023]
       parameters:
@@ -8564,6 +8592,7 @@ paths:
     post:
       tags: [Accounting]
       summary: Create a tax code for a legal entity
+      description: accountId, when supplied, must reference an active account in the tenant chart of accounts and receives the tax journal line; when omitted, postings fall back to the legal entity tax_output or tax_input control account.
       operationId: accounting.createTaxCode
       x-requirement: [REQ-ACC-014]
       requestBody:
@@ -13537,6 +13566,22 @@ components:
         controlAccountCode: {type: string, maxLength: 32}
         active: {type: boolean}
         createdAt: {type: string, format: date-time}
+    PostingRuleHistoryVersion:
+      type: object
+      additionalProperties: false
+      required: [id, postingRuleId, version, legalEntityId, sourceEventType, debitAccountCode, creditAccountCode, active, effectiveFrom]
+      properties:
+        id: {type: string, format: uuid}
+        postingRuleId: {type: string, format: uuid}
+        version: {type: integer, minimum: 1}
+        legalEntityId: {type: string, format: uuid}
+        sourceEventType: {type: string, maxLength: 64}
+        debitAccountCode: {type: string, maxLength: 32}
+        creditAccountCode: {type: string, maxLength: 32}
+        controlAccountCode: {type: [string, 'null'], maxLength: 32}
+        active: {type: boolean}
+        effectiveFrom: {type: string, format: date-time}
+        supersededAt: {type: [string, 'null'], format: date-time}
     PostingRuleVersionCreate:
       type: object
       additionalProperties: false
@@ -13682,8 +13727,8 @@ components:
         supplierId: {type: string, format: uuid}
         supplierInvoiceNumber: {type: string, maxLength: 64}
         legalEntityId: {type: string, format: uuid}
-        purchaseOrderId: {type: string, format: uuid}
-        goodsReceiptId: {type: string, format: uuid}
+        purchaseOrderId: {type: string, format: uuid, description: 'Optional link to the supplier''s issued, partially received, or fully received purchase order; the supplier invoice form loads eligible orders for the selected legal entity and supplier.'}
+        goodsReceiptId: {type: string, format: uuid, description: 'Optional link to a goods receipt recorded for the supplier''s eligible purchase orders; posting evaluates the three-way match against these links.'}
         matchReferenceId: {type: string, format: uuid}
         invoiceDate: {type: string, format: date}
         dueDate: {type: string, format: date}
@@ -14243,7 +14288,7 @@ components:
         code: {type: string, maxLength: 32}
         rate: {type: number, minimum: 0, maximum: 1}
         kind: {type: string, enum: [input, output]}
-        accountId: {type: string, format: uuid}
+        accountId: {type: string, format: uuid, description: 'Active account in the tenant chart of accounts used for tax journal lines; when omitted, postings fall back to the legal entity tax_output or tax_input control account.'}
         recoverable: {type: boolean}
         isInclusive: {type: boolean}
         active: {type: boolean}
@@ -14265,7 +14310,7 @@ components:
         code: {type: string, maxLength: 32}
         rate: {type: number, minimum: 0, maximum: 1}
         kind: {type: string, enum: [input, output]}
-        accountId: {type: string, format: uuid}
+        accountId: {type: string, format: uuid, description: 'Must reference an active account for the tenant; tax journal lines route here when set, otherwise to the tax_input or tax_output control account.'}
         recoverable: {type: boolean}
         isInclusive: {type: boolean}
     TaxReport:

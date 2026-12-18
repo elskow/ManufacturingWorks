@@ -588,6 +588,16 @@ internal sealed class PeriodCloseService(
                         map,
                         cancellationToken);
                     break;
+                case SubledgerDocuments.SupplierCreditNote:
+                case SubledgerDocuments.SupplierDebitNote:
+                    await AddMapAsync(
+                        database.SupplierNotes.AsNoTracking()
+                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Select(x => new Pair(x.Id, x.SupplierId)),
+                        group.Key,
+                        map,
+                        cancellationToken);
+                    break;
                 case SubledgerDocuments.CustomerInvoice:
                     await AddMapAsync(
                         database.CustomerInvoices.AsNoTracking()
@@ -661,6 +671,15 @@ internal sealed class PeriodCloseService(
             .Select(group => new { PartnerId = group.Key, Amount = group.Sum(x => x.Amount) })
             .ToListAsync(cancellationToken);
 
+        var notes = await database.SupplierNotes
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && x.Status == SubledgerStatuses.Posted
+                && x.NoteDate <= asOfDate)
+            .GroupBy(x => new { x.SupplierId, x.Kind })
+            .Select(group => new { group.Key.SupplierId, group.Key.Kind, Amount = group.Sum(x => x.GrossAmount) })
+            .ToListAsync(cancellationToken);
         var returns = await ApPurchaseReturnDebitsAsync(tenantId, legalEntityId, asOfDate, cancellationToken);
         var balances = new Dictionary<Guid, decimal>();
 
@@ -672,6 +691,12 @@ internal sealed class PeriodCloseService(
         foreach (var row in payments)
         {
             balances[row.PartnerId] = balances.GetValueOrDefault(row.PartnerId) - row.Amount;
+        }
+
+        foreach (var row in notes)
+        {
+            var delta = row.Kind == SupplierNoteKinds.Credit ? -row.Amount : row.Amount;
+            balances[row.SupplierId] = balances.GetValueOrDefault(row.SupplierId) + delta;
         }
 
         foreach (var (partnerId, amount) in returns)

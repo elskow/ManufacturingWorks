@@ -68,7 +68,9 @@ public sealed class StockMovementPostings(
         string StockStatus,
         IReadOnlyList<ResolvedLotConsumption> LotConsumptions,
         Guid? ReservationId,
-        int LineNumber);
+        int LineNumber,
+        decimal ResultAcceptedQuantity,
+        decimal ResultRejectedQuantity);
 
     public Task<StockMovement> PostGoodsReceipt(
         StockMovementRequest request,
@@ -308,6 +310,18 @@ public sealed class StockMovementPostings(
                 ? requestedReservation
                 : (Guid?)null;
             var lotConsumptions = ResolveLotConsumptions(line, item.BaseUom, acceptedQuantity);
+            var resultAcceptedQuantity = await FromBaseAsync(
+                item,
+                acceptedQuantity,
+                line.Uom,
+                cancellationToken);
+            var resultRejectedQuantity = rejectedQuantity == 0m
+                ? 0m
+                : await FromBaseAsync(
+                    item,
+                    rejectedQuantity,
+                    line.Uom,
+                    cancellationToken);
 
             lines.Add(new PostingLine(
                 item.ItemId,
@@ -322,7 +336,9 @@ public sealed class StockMovementPostings(
                 status,
                 lotConsumptions,
                 reservationId,
-                lineNumber));
+                lineNumber,
+                resultAcceptedQuantity,
+                resultRejectedQuantity));
         }
 
         var postingKey = new PostingKey
@@ -861,8 +877,8 @@ public sealed class StockMovementPostings(
                 .Select(x => new StockMovementResultLine(
                     x.LineNumber,
                     x.ItemId,
-                    x.Quantity,
-                    x.RejectedQuantity,
+                    x.ResultAcceptedQuantity,
+                    x.ResultRejectedQuantity,
                     x.StockStatus,
                     x.WarehouseId,
                     x.StorageLocationId,
@@ -874,6 +890,27 @@ public sealed class StockMovementPostings(
                             ? inspectionId.ToString()
                             : null))
                 .ToList());
+    }
+
+    private async Task<decimal> FromBaseAsync(
+        ItemSnapshot item,
+        decimal baseQuantity,
+        string requestedUom,
+        CancellationToken cancellationToken)
+    {
+        var uom = requestedUom.Trim();
+
+        if (string.Equals(uom, item.BaseUom, StringComparison.OrdinalIgnoreCase))
+        {
+            return Amounts.RoundQuantity(baseQuantity);
+        }
+
+        return Amounts.RoundQuantity(await uomConverter.Convert(
+            baseQuantity,
+            item.BaseUom,
+            uom,
+            item.ItemId,
+            cancellationToken));
     }
 
     private async Task<string> ReceiptStatusAsync(

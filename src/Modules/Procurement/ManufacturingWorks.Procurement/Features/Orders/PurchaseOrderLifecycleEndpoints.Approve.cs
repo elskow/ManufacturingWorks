@@ -42,6 +42,14 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         }
 
         PurchaseOrderLifecycle.EnsureTransition(order.Status, PurchaseOrderStatuses.Approved);
+
+        if (order.CreatedBy == session.UserId)
+        {
+            throw new Rejection(
+                RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN,
+                "The creator cannot approve the own purchase order.");
+        }
+
         var instance = await approvalWorkflow.Approve(instanceId, null, cancellationToken);
 
         var updated = order with

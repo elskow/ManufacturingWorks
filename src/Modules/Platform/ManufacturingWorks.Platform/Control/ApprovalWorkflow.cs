@@ -335,7 +335,7 @@ public sealed class ApprovalWorkflow(
         ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "An approval operation requires an active session.");
 
     private static bool IsThresholdDocumentType(string documentType) =>
-        documentType is "stock_adjustment" or "cycle_count";
+        documentType is "stock_adjustment" or "cycle_count" or "purchase_requisition";
 
     private static string NormalizeDocumentType(string? value)
     {

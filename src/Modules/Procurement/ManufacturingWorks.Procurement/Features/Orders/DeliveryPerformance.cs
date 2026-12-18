@@ -15,6 +15,7 @@ internal static class DeliveryPerformanceEndpoint
         ProcurementDbContext database,
         IBusinessPartnerDirectory partners,
         ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         Guid? legalEntityId,
         DateOnly? from,
@@ -34,6 +35,11 @@ internal static class DeliveryPerformanceEndpoint
         }
 
         await ProcurementItems.EnsureSupplierAsync(partners, supplierId, cancellationToken);
+
+        if (legalEntityId is { } targetEntityId)
+        {
+            await scopeAuthorizer.Demand(ProcurementPermissions.Read, targetEntityId, cancellationToken);
+        }
 
         var utcFrom = from is { } lower
             ? new DateTimeOffset(lower.AddDays(-1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)
@@ -65,6 +71,16 @@ internal static class DeliveryPerformanceEndpoint
                 orderLine.PromisedDate,
                 receipt.PostedAt ?? receipt.ReceivedAt))
             .ToListAsync(cancellationToken);
+
+        if (legalEntityId is null && rows.Count > 0)
+        {
+            var candidateEntityIds = rows.Select(x => x.LegalEntityId).Distinct().ToArray();
+            var allowedEntityIds = (await scopeAuthorizer.AllowedLegalEntityIds(
+                ProcurementPermissions.Read,
+                candidateEntityIds,
+                cancellationToken)).ToHashSet();
+            rows = rows.Where(x => allowedEntityIds.Contains(x.LegalEntityId)).ToList();
+        }
 
         var timeZones = new Dictionary<Guid, string>();
 

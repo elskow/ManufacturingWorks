@@ -60,6 +60,7 @@ public static class ProcurementModule
         group.MapGet("/procurement/settings", ProcurementSettingsEndpoints.Get);
         group.MapPut("/procurement/settings", ProcurementSettingsEndpoints.Update);
         group.MapGet("/supplier-invoices/{supplierInvoiceId:guid}/match-result", MatchResultEndpoint.Get);
+        group.MapPost("/supplier-invoices/{supplierInvoiceId:guid}/match-result/clear", MatchResultEndpoint.Clear);
 
         group.MapGet("/goods-receipts", GoodsReceiptsEndpoints.List);
         group.MapPost("/goods-receipts", GoodsReceiptsEndpoints.Create);

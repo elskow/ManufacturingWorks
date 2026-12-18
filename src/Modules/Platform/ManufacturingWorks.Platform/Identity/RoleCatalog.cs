@@ -76,6 +76,10 @@ public static class RoleCatalog
             ],
             ["procurement-buyer"] =
             [
+                "accounting.read",
+                "masterdata.item.read",
+                "masterdata.partner.read",
+                "platform.tenant.read",
                 "procurement.read",
                 "procurement.requisition.manage",
                 "procurement.order.manage",
@@ -85,8 +89,13 @@ public static class RoleCatalog
             ],
             ["procurement-manager"] =
             [
+                "accounting.read",
+                "masterdata.item.read",
+                "masterdata.partner.read",
+                "platform.tenant.read",
                 "procurement.read",
                 "procurement.requisition.manage",
+                "procurement.requisition.approve",
                 "procurement.order.manage",
                 "procurement.po.amend",
                 "procurement.order.approve",

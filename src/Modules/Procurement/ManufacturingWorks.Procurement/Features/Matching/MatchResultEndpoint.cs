@@ -30,6 +30,52 @@ internal static class MatchResultEndpoint
         return Results.Ok(View(result));
     }
 
+    internal static async Task<IResult> Clear(
+        Guid supplierInvoiceId,
+        ClearMatchExceptionsRequest? body,
+        IProcurementMatching procurementMatching,
+        IScopeAuthorizer scopeAuthorizer,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var existing = await procurementMatching.GetMatchResult(
+            session.RequiredTenantId,
+            supplierInvoiceId,
+            cancellationToken)
+            ?? throw new Rejection(
+                RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                "No supplier invoice match matches the identifier.");
+
+        if (!await scopeAuthorizer.Allows(
+                ProcurementPermissions.MatchOverride,
+                existing.LegalEntityId,
+                cancellationToken))
+        {
+            throw new Rejection(
+                ProcurementRejections.MatchOverrideForbidden,
+                "Clearing a three-way match exception requires the procurement.match.override permission at this legal entity.",
+                new Dictionary<string, string>
+                {
+                    ["matchResultId"] = existing.Id.ToString(),
+                    ["supplierInvoiceId"] = existing.SupplierInvoiceId.ToString(),
+                });
+        }
+
+        var lines = body?.Lines?
+            .Select(line => new MatchExceptionClearLine(line.LineId, line.Reason ?? ""))
+            .ToList() ?? [];
+
+        var result = await procurementMatching.ClearExceptions(
+            session.RequiredTenantId,
+            supplierInvoiceId,
+            lines,
+            session.UserId,
+            cancellationToken);
+
+        return Results.Ok(View(result));
+    }
+
     internal static MatchResultView View(MatchResult result) =>
         new(
             result.Id,
@@ -43,6 +89,7 @@ internal static class MatchResultEndpoint
             result.ComparedAt,
             result.Lines
                 .Select(line => new MatchResultLineView(
+                    line.Id,
                     line.SupplierInvoiceLineId,
                     line.PurchaseOrderLineId,
                     line.ItemId,

@@ -36,6 +36,11 @@ public interface IScopeAuthorizer
     Task DemandWarehouse(string permission, Guid warehouseId, CancellationToken cancellationToken);
 
     Task<bool> Allows(string permission, Guid legalEntityId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Guid>> AllowedLegalEntityIds(
+        string permission,
+        IReadOnlyCollection<Guid> candidateIds,
+        CancellationToken cancellationToken);
 }
 
 public sealed record ApprovalQuery(

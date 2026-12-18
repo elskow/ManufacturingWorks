@@ -68,6 +68,7 @@ internal static class PurchaseRequisitionQueries
         requisition.PeggedDemandRef,
         Format.Money(requisition.EstimatedTotal, requisition.Currency),
         requisition.ApprovalInstanceId,
+        requisition.ApprovalInstanceNumber,
         requisition.RejectionReason,
         requisition.CreatedAt,
         requisition.UpdatedAt,

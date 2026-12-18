@@ -17,6 +17,7 @@ public sealed record PurchaseRequisition
     public decimal EstimatedTotal { get; init; }
     public string Currency { get; init; } = "";
     public Guid? ApprovalInstanceId { get; init; }
+    public int ApprovalInstanceNumber { get; init; }
     public string? RejectionReason { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }

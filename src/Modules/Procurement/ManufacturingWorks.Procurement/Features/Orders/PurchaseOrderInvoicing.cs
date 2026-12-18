@@ -1,15 +1,33 @@
+using ManufacturingWorks.Contracts;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Procurement;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Procurement;
 
-public sealed class PurchaseOrderInvoicing(ProcurementDbContext database) : IPurchaseOrderInvoicing
+public sealed class PurchaseOrderInvoicing(
+    ProcurementDbContext database,
+    IItemCatalog items,
+    IUomConverter uomConverter) : IPurchaseOrderInvoicing
 {
     private const string Operation = "supplier_invoice_match";
 
     public async Task RecordSupplierInvoice(SupplierInvoiceMatchRequest request, CancellationToken cancellationToken)
     {
+        if (request is null)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A supplier invoice match request is required.",
+                new Dictionary<string, string> { ["request"] = "Required." });
+        }
+
+        Format.EnsureIdentifier(request.TenantId, "tenantId");
+        Format.EnsureIdentifier(request.SupplierInvoiceId, "supplierInvoiceId");
+        Format.EnsureIdentifier(request.LegalEntityId, "legalEntityId");
+        Format.EnsureIdentifier(request.SupplierId, "supplierId");
+
         var key = request.SupplierInvoiceId.ToString();
         var now = DateTimeOffset.UtcNow;
 
@@ -62,12 +80,27 @@ public sealed class PurchaseOrderInvoicing(ProcurementDbContext database) : IPur
                 new Dictionary<string, string> { ["purchaseOrderId"] = order.Id.ToString() });
         }
 
+        if (order.SupplierId != request.SupplierId)
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_SUPPLIER_ORDER_MISMATCH,
+                "The purchase order belongs to another supplier.",
+                new Dictionary<string, string>
+                {
+                    ["purchaseOrderId"] = order.Id.ToString(),
+                    ["supplierId"] = order.SupplierId.ToString(),
+                });
+        }
+
         var lines = await PurchaseOrderQueries.LockLinesAsync(
             database,
             request.TenantId,
             order.Id,
             cancellationToken);
-
+        var itemIds = request.Lines.Select(x => x.ItemId).Distinct().ToArray();
+        var snapshots = itemIds.Length == 0
+            ? new Dictionary<Guid, ItemSnapshot>()
+            : (await items.GetMany(itemIds, cancellationToken)).ToDictionary(x => x.ItemId);
         var state = lines.ToDictionary(
             x => x.Id,
             x => (Quantity: x.InvoicedQuantity, UnitPrice: x.InvoicedUnitPrice ?? x.UnitPrice));
@@ -96,9 +129,54 @@ public sealed class PurchaseOrderInvoicing(ProcurementDbContext database) : IPur
                 continue;
             }
 
+            if (!snapshots.TryGetValue(itemGroup.Key, out var item))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                    "No item matches a supplier invoice line.",
+                    new Dictionary<string, string> { ["itemId"] = itemGroup.Key.ToString() });
+            }
+
             foreach (var invoiceLine in itemGroup)
             {
-                var remaining = Amounts.RoundQuantity(invoiceLine.Quantity);
+                var quantity = Amounts.RoundQuantity(invoiceLine.Quantity);
+
+                if (quantity <= 0m)
+                {
+                    throw new Rejection(
+                        RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
+                        "A supplier invoice match line requires a positive quantity.",
+                        new Dictionary<string, string> { ["quantity"] = invoiceLine.Quantity.ToString() });
+                }
+
+                var remaining = await ProcurementItems.BaseQuantityAsync(
+                    uomConverter,
+                    item,
+                    quantity,
+                    invoiceLine.Uom,
+                    cancellationToken);
+
+                if (remaining <= 0m)
+                {
+                    throw new Rejection(
+                        RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
+                        "A supplier invoice match line converts to a positive base quantity.",
+                        new Dictionary<string, string> { ["quantity"] = remaining.ToString() });
+                }
+
+                decimal? baseUnitPrice = null;
+                if (invoiceLine.UnitPrice is { } suppliedPrice)
+                {
+                    if (suppliedPrice < 0m)
+                    {
+                        throw new Rejection(
+                            RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                            "A supplier invoice unit price must not be negative.",
+                            new Dictionary<string, string> { ["unitPrice"] = suppliedPrice.ToString() });
+                    }
+
+                    baseUnitPrice = Amounts.RoundMoney(suppliedPrice * quantity / remaining);
+                }
 
                 foreach (var line in itemLines)
                 {
@@ -107,18 +185,81 @@ public sealed class PurchaseOrderInvoicing(ProcurementDbContext database) : IPur
                         break;
                     }
 
-                    var capacity = Amounts.RoundQuantity(line.OrderedQuantity - state[line.Id].Quantity);
+                    var available = Amounts.RoundQuantity(line.OrderedQuantity - state[line.Id].Quantity);
 
-                    if (capacity <= 0m)
+                    if (available <= 0m)
                     {
                         continue;
                     }
 
-                    var applied = Math.Min(capacity, remaining);
-                    Apply(line.Id, applied, invoiceLine.UnitPrice ?? line.UnitPrice);
-                    remaining = Amounts.RoundQuantity(remaining - applied);
+                    var availableBase = await ProcurementItems.BaseQuantityAsync(
+                        uomConverter,
+                        item,
+                        available,
+                        line.Uom,
+                        cancellationToken);
+
+                    if (availableBase <= 0m)
+                    {
+                        continue;
+                    }
+
+                    var appliedBase = Amounts.RoundQuantity(Math.Min(availableBase, remaining));
+                    if (appliedBase <= 0m)
+                    {
+                        continue;
+                    }
+
+                    var applied = await ProcurementItems.FromBaseAsync(
+                        uomConverter,
+                        item,
+                        appliedBase,
+                        line.Uom,
+                        cancellationToken);
+
+                    if (applied > available)
+                    {
+                        applied = available;
+                        appliedBase = await ProcurementItems.BaseQuantityAsync(
+                            uomConverter,
+                            item,
+                            applied,
+                            line.Uom,
+                            cancellationToken);
+                    }
+
+                    if (applied <= 0m)
+                    {
+                        continue;
+                    }
+
+                    appliedBase = await ProcurementItems.BaseQuantityAsync(
+                        uomConverter,
+                        item,
+                        applied,
+                        line.Uom,
+                        cancellationToken);
+
+                    var unitPrice = baseUnitPrice is { } basePrice
+                        ? ProcurementFormat.ConvertedUnitPrice(appliedBase, applied, basePrice)
+                        : line.UnitPrice;
+
+                    Apply(line.Id, applied, unitPrice);
+                    remaining = Amounts.RoundQuantity(remaining - appliedBase);
                 }
 
+                if (remaining > 0m)
+                {
+                    throw new Rejection(
+                        RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
+                        "The invoiced quantity exceeds the ordered quantity remaining on the purchase order.",
+                        new Dictionary<string, string>
+                        {
+                            ["purchaseOrderId"] = order.Id.ToString(),
+                            ["itemId"] = itemGroup.Key.ToString(),
+                            ["remaining"] = remaining.ToString("0.000000"),
+                        });
+                }
             }
         }
 

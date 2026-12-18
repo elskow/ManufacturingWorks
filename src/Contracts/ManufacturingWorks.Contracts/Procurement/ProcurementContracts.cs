@@ -1,6 +1,7 @@
 namespace ManufacturingWorks.Contracts.Procurement;
 
 public sealed record MatchLineResult(
+    Guid Id,
     Guid? SupplierInvoiceLineId,
     Guid? PurchaseOrderLineId,
     Guid ItemId,
@@ -43,18 +44,26 @@ public sealed record SupplierInvoiceMatchRequest(
     Guid SupplierInvoiceId,
     string SupplierInvoiceNumber,
     Guid LegalEntityId,
+    Guid SupplierId,
     Guid? PurchaseOrderId,
     Guid? GoodsReceiptId,
     IReadOnlyList<SupplierInvoiceLineMatch> Lines,
-    string Currency = "",
-    string? OverrideReason = null,
-    Guid? OverrideActorUserId = null);
+    string Currency = "");
+
+public sealed record MatchExceptionClearLine(Guid LineId, string Reason);
 
 public interface IProcurementMatching
 {
     Task<MatchResult> Evaluate(SupplierInvoiceMatchRequest request, CancellationToken cancellationToken);
 
     Task<MatchResult?> GetMatchResult(Guid tenantId, Guid supplierInvoiceId, CancellationToken cancellationToken);
+
+    Task<MatchResult> ClearExceptions(
+        Guid tenantId,
+        Guid supplierInvoiceId,
+        IReadOnlyList<MatchExceptionClearLine> lines,
+        Guid actorUserId,
+        CancellationToken cancellationToken);
 }
 
 public interface IPurchaseOrderInvoicing

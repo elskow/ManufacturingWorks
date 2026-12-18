@@ -16,7 +16,7 @@ public sealed class ProcurementMatching(
         Guid? SupplierInvoiceLineId,
         Guid ItemId,
         decimal BaseQuantity,
-        decimal? UnitPrice,
+        decimal? BaseUnitPrice,
         string BaseUom);
 
     private sealed record ComputedLine(
@@ -62,6 +62,7 @@ public sealed class ProcurementMatching(
         Format.EnsureIdentifier(request.TenantId, "tenantId");
         Format.EnsureIdentifier(request.SupplierInvoiceId, "supplierInvoiceId");
         Format.EnsureIdentifier(request.LegalEntityId, "legalEntityId");
+        Format.EnsureIdentifier(request.SupplierId, "supplierId");
         var invoiceNumber = Format.Text(
             request.SupplierInvoiceNumber,
             "supplierInvoiceNumber",
@@ -75,20 +76,6 @@ public sealed class ProcurementMatching(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A supplier invoice requires at least one line to match.",
                 new Dictionary<string, string> { ["lines"] = "At least one line is required." });
-        }
-
-        var overrideReason = Format.Text(
-            request.OverrideReason,
-            "overrideReason",
-            500,
-            false,
-            ProcurementRejections.MatchOverrideReasonRequired);
-        if (overrideReason.Length > 0 && (request.OverrideActorUserId is null || request.OverrideActorUserId == Guid.Empty))
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "An override actor is required when an override reason is supplied.",
-                new Dictionary<string, string> { ["overrideActorUserId"] = "Required." });
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -171,6 +158,18 @@ public sealed class ProcurementMatching(
                     new Dictionary<string, string> { ["purchaseOrderId"] = order.Id.ToString() });
             }
 
+            if (order.SupplierId != request.SupplierId)
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_SUPPLIER_ORDER_MISMATCH,
+                    "The purchase order belongs to another supplier.",
+                    new Dictionary<string, string>
+                    {
+                        ["purchaseOrderId"] = order.Id.ToString(),
+                        ["supplierId"] = order.SupplierId.ToString(),
+                    });
+            }
+
             orderLines = await database.PurchaseOrderLines
                 .AsNoTracking()
                 .Where(x => x.TenantId == request.TenantId && x.PurchaseOrderId == order.Id)
@@ -232,7 +231,7 @@ public sealed class ProcurementMatching(
                     new Dictionary<string, string> { ["quantity"] = baseQuantity.ToString() });
             }
 
-            decimal? unitPrice = null;
+            decimal? baseUnitPrice = null;
             if (line.UnitPrice is { } suppliedPrice)
             {
                 if (suppliedPrice < 0)
@@ -243,7 +242,7 @@ public sealed class ProcurementMatching(
                         new Dictionary<string, string> { ["unitPrice"] = suppliedPrice.ToString() });
                 }
 
-                unitPrice = Amounts.RoundMoney(suppliedPrice * quantity / baseQuantity);
+                baseUnitPrice = Amounts.RoundMoney(suppliedPrice * quantity / baseQuantity);
             }
 
             var baseUom = item?.BaseUom
@@ -252,7 +251,7 @@ public sealed class ProcurementMatching(
                 line.SupplierInvoiceLineId,
                 line.ItemId,
                 baseQuantity,
-                unitPrice,
+                baseUnitPrice,
                 baseUom));
         }
 
@@ -295,6 +294,7 @@ public sealed class ProcurementMatching(
         foreach (var input in invoiceInputs)
         {
             var remaining = input.BaseQuantity;
+            var item = snapshots.GetValueOrDefault(input.ItemId);
             var itemOrderLines = orderLines
                 .Where(x => x.ItemId == input.ItemId)
                 .OrderBy(x => x.LineNumber)
@@ -313,20 +313,97 @@ public sealed class ProcurementMatching(
                     continue;
                 }
 
-                var applied = Amounts.RoundQuantity(Math.Min(available, remaining));
-                var price = input.UnitPrice ?? Amounts.RoundMoney(orderLine.UnitPrice);
+                decimal applied;
+                decimal appliedBase;
+
+                if (item is null)
+                {
+                    applied = Amounts.RoundQuantity(Math.Min(available, remaining));
+                    appliedBase = applied;
+                }
+                else
+                {
+                    var availableBase = await ProcurementItems.BaseQuantityAsync(
+                        uomConverter,
+                        item,
+                        available,
+                        orderLine.Uom,
+                        cancellationToken);
+
+                    if (availableBase <= 0)
+                    {
+                        continue;
+                    }
+
+                    appliedBase = Amounts.RoundQuantity(Math.Min(availableBase, remaining));
+                    if (appliedBase <= 0)
+                    {
+                        continue;
+                    }
+
+                    applied = await ProcurementItems.FromBaseAsync(
+                        uomConverter,
+                        item,
+                        appliedBase,
+                        orderLine.Uom,
+                        cancellationToken);
+
+                    if (applied > available)
+                    {
+                        applied = available;
+                        appliedBase = await ProcurementItems.BaseQuantityAsync(
+                            uomConverter,
+                            item,
+                            applied,
+                            orderLine.Uom,
+                            cancellationToken);
+                    }
+
+                    if (applied <= 0)
+                    {
+                        continue;
+                    }
+
+                    appliedBase = await ProcurementItems.BaseQuantityAsync(
+                        uomConverter,
+                        item,
+                        applied,
+                        orderLine.Uom,
+                        cancellationToken);
+                }
+
+                if (applied <= 0)
+                {
+                    continue;
+                }
+
+                var price = input.BaseUnitPrice is { } basePrice
+                    ? ProcurementFormat.ConvertedUnitPrice(appliedBase, applied, basePrice)
+                    : Amounts.RoundMoney(orderLine.UnitPrice);
                 var state = allocations[orderLine.Id];
                 state.Quantity = Amounts.RoundQuantity(state.Quantity + applied);
                 state.Amount += applied * price;
                 state.SupplierInvoiceLineId ??= input.SupplierInvoiceLineId;
                 capacity[orderLine.Id] = Amounts.RoundQuantity(available - applied);
-                remaining = Amounts.RoundQuantity(remaining - applied);
+                remaining = Amounts.RoundQuantity(remaining - appliedBase);
             }
 
             if (remaining > 0)
             {
-                var fallbackPrice = input.UnitPrice
-                    ?? (itemOrderLines.Count > 0 ? Amounts.RoundMoney(itemOrderLines[0].UnitPrice) : 0m);
+                if (order is not null && itemOrderLines.Count > 0)
+                {
+                    throw new Rejection(
+                        RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
+                        "The invoiced quantity exceeds the ordered quantity remaining on the purchase order.",
+                        new Dictionary<string, string>
+                        {
+                            ["purchaseOrderId"] = order.Id.ToString(),
+                            ["itemId"] = input.ItemId.ToString(),
+                            ["remaining"] = remaining.ToString("0.000000"),
+                        });
+                }
+
+                var fallbackPrice = input.BaseUnitPrice ?? 0m;
                 unmatched.Add((input, remaining, fallbackPrice));
             }
         }
@@ -357,14 +434,6 @@ public sealed class ProcurementMatching(
                 : null;
             Guid? lineOverrideActor = lineOverrideReason is null ? null : existing?.OverrideActorUserId;
             DateTimeOffset? lineOverriddenAt = lineOverrideReason is null ? null : existing?.OverriddenAt;
-
-            if (lineOverrideReason is null && !withinTolerance && overrideReason.Length > 0)
-            {
-                lineOverrideReason = overrideReason;
-                lineOverrideActor = request.OverrideActorUserId;
-                lineOverriddenAt = now;
-            }
-
             var status = lineOverrideReason is not null || withinTolerance
                 ? "passed"
                 : "exception";
@@ -401,13 +470,6 @@ public sealed class ProcurementMatching(
             Guid? lineOverrideActor = lineOverrideReason is null ? null : existing?.OverrideActorUserId;
             DateTimeOffset? lineOverriddenAt = lineOverrideReason is null ? null : existing?.OverriddenAt;
 
-            if (lineOverrideReason is null && overrideReason.Length > 0)
-            {
-                lineOverrideReason = overrideReason;
-                lineOverrideActor = request.OverrideActorUserId;
-                lineOverriddenAt = now;
-            }
-
             computed.Add(new ComputedLine(
                 input.SupplierInvoiceLineId,
                 null,
@@ -430,7 +492,7 @@ public sealed class ProcurementMatching(
 
         var resultStatus = computed.Any(x => x.Status == "exception")
             ? "exception"
-            : computed.Any(x => x.OverrideReason is not null)
+            : computed.Any(x => x.QuantityVariance != 0m || x.PriceVariance != 0m || x.AmountVariance != 0m)
                 ? "passed"
                 : "matched";
 
@@ -525,6 +587,127 @@ public sealed class ProcurementMatching(
         return ToContract(match, matchLines);
     }
 
+    public async Task<MatchResult> ClearExceptions(
+        Guid tenantId,
+        Guid supplierInvoiceId,
+        IReadOnlyList<MatchExceptionClearLine> lines,
+        Guid actorUserId,
+        CancellationToken cancellationToken)
+    {
+        if (lines is not { Count: > 0 })
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "At least one match line must be cleared.",
+                new Dictionary<string, string> { ["lines"] = "At least one line is required." });
+        }
+
+        var reasons = new Dictionary<Guid, string>();
+
+        foreach (var line in lines)
+        {
+            Format.EnsureIdentifier(line.LineId, "lineId");
+
+            if (reasons.ContainsKey(line.LineId))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "A match line may be cleared only once per request.",
+                    new Dictionary<string, string> { ["lineId"] = line.LineId.ToString() });
+            }
+
+            var reason = Format.Text(
+                line.Reason,
+                "reason",
+                500,
+                true,
+                ProcurementRejections.MatchOverrideReasonRequired);
+            reasons[line.LineId] = reason;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var match = await database.SupplierInvoiceMatches
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.SupplierInvoiceId == supplierInvoiceId,
+                cancellationToken)
+            ?? throw new Rejection(
+                RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                "No supplier invoice match matches the identifier.",
+                new Dictionary<string, string> { ["supplierInvoiceId"] = supplierInvoiceId.ToString() });
+
+        var matchLines = await database.SupplierInvoiceMatchLines
+            .Where(x => x.TenantId == tenantId && x.SupplierInvoiceMatchId == match.Id)
+            .OrderBy(x => x.LineNumber)
+            .ToListAsync(cancellationToken);
+        var byId = matchLines.ToDictionary(x => x.Id);
+        var updatedLines = new Dictionary<Guid, SupplierInvoiceMatchLine>();
+
+        foreach (var (lineId, reason) in reasons)
+        {
+            if (!byId.TryGetValue(lineId, out var matchLine))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                    "No supplier invoice match line matches the identifier.",
+                    new Dictionary<string, string> { ["lineId"] = lineId.ToString() });
+            }
+
+            if (!string.Equals(matchLine.Status, "exception", StringComparison.Ordinal))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "Only open exception match lines can be cleared.",
+                    new Dictionary<string, string> { ["lineId"] = lineId.ToString() });
+            }
+
+            var cleared = matchLine with
+            {
+                Status = "passed",
+                OverrideReason = reason,
+                OverrideActorUserId = actorUserId,
+                OverriddenAt = now,
+            };
+            database.Entry(matchLine).CurrentValues.SetValues(cleared);
+            updatedLines[lineId] = cleared;
+        }
+
+        var finalLines = matchLines
+            .Select(line => updatedLines.GetValueOrDefault(line.Id, line))
+            .ToList();
+        var hasOpenException = finalLines.Any(x => string.Equals(x.Status, "exception", StringComparison.Ordinal));
+        var hasVariance = finalLines.Any(x => x.QuantityVariance != 0m || x.PriceVariance != 0m || x.AmountVariance != 0m);
+        var status = hasOpenException
+            ? "exception"
+            : hasVariance
+                ? "passed"
+                : "matched";
+        var updatedMatch = match with
+        {
+            Status = status,
+            Version = match.Version + 1,
+        };
+        database.Entry(match).CurrentValues.SetValues(updatedMatch);
+
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw new Rejection(
+                RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
+                "The supplier invoice match was updated by another request.",
+                new Dictionary<string, string> { ["supplierInvoiceId"] = supplierInvoiceId.ToString() });
+        }
+
+        return ToContract(updatedMatch, finalLines);
+    }
+
     public async Task<MatchResult?> GetMatchResult(
         Guid tenantId,
         Guid supplierInvoiceId,
@@ -566,6 +749,7 @@ public sealed class ProcurementMatching(
             lines
                 .OrderBy(x => x.LineNumber)
                 .Select(line => new MatchLineResult(
+                    line.Id,
                     line.SupplierInvoiceLineId,
                     line.PurchaseOrderLineId,
                     line.ItemId,

@@ -15,6 +15,7 @@ public partial class ApprovalConfigurations
     private static readonly string[] KnownDocumentTypes =
     [
         "purchase_order",
+        "purchase_requisition",
         "sales_order",
         "stock_adjustment",
         "cycle_count",

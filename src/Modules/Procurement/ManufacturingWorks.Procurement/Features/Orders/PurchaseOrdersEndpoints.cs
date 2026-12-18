@@ -1,6 +1,7 @@
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using System.Text.Json;
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -17,6 +18,7 @@ internal static class PurchaseOrdersEndpoints
         IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         IPriceResolver priceResolver,
+        ITaxCodeDirectory taxCodes,
         IBusinessPartnerDirectory partners,
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
@@ -94,12 +96,33 @@ internal static class PurchaseOrdersEndpoints
         foreach (var line in body.Lines)
         {
             var quantity = ProcurementFormat.ParseQuantity(line.Quantity, "lines.quantity");
-            var (_, settings, baseQuantity) = await purchasable.EnsureAsync(
+            var (item, settings, baseQuantity) = await purchasable.EnsureAsync(
                 converter,
                 line.ItemId,
                 quantity.Value,
                 quantity.Uom,
                 cancellationToken);
+            var purchasingUom = string.IsNullOrWhiteSpace(settings.PurchasingUomCode)
+                ? item.BaseUom
+                : settings.PurchasingUomCode.Trim();
+            var lineQuantity = await ProcurementItems.FromBaseAsync(
+                converter,
+                item,
+                baseQuantity.Value,
+                purchasingUom,
+                cancellationToken);
+
+            if (lineQuantity <= 0m)
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
+                    "The ordered quantity is too small after conversion to the purchasing unit of measure.",
+                    new Dictionary<string, string>
+                    {
+                        ["itemId"] = line.ItemId.ToString(),
+                        ["uom"] = purchasingUom,
+                    });
+            }
 
             decimal unitPrice;
             string priceSource;
@@ -109,7 +132,7 @@ internal static class PurchaseOrdersEndpoints
             {
                 var parsed = ProcurementFormat.ParseMoney(line.UnitPrice, "lines.unitPrice");
                 ProcurementFormat.EnsureCurrency(parsed.Amount, parsed.Currency, currency, "lines.unitPrice.currency");
-                unitPrice = parsed.Amount;
+                unitPrice = ProcurementFormat.ConvertedUnitPrice(quantity.Value, lineQuantity, parsed.Amount);
                 priceSource = ProcurementPriceSources.Manual;
                 priceReferenceId = null;
             }
@@ -126,12 +149,17 @@ internal static class PurchaseOrdersEndpoints
                         baseQuantity.Uom),
                     cancellationToken);
                 ProcurementFormat.EnsureCurrency(resolved.UnitPrice, resolved.CurrencyCode, currency, "lines.unitPrice.currency");
-                unitPrice = resolved.UnitPrice;
+                unitPrice = ProcurementFormat.ConvertedUnitPrice(baseQuantity.Value, lineQuantity, resolved.UnitPrice);
                 priceSource = resolved.Source;
                 priceReferenceId = resolved.ReferenceId;
             }
 
-            var taxCode = (string.IsNullOrWhiteSpace(line.TaxCode) ? settings.DefaultTaxCode : line.TaxCode)?.Trim() ?? "";
+            var defaultTaxCode = string.IsNullOrWhiteSpace(settings.PurchasingTaxCode)
+                ? settings.DefaultTaxCode
+                : settings.PurchasingTaxCode;
+            var taxCode = (string.IsNullOrWhiteSpace(line.TaxCode)
+                ? defaultTaxCode
+                : line.TaxCode)?.Trim() ?? "";
 
             if (taxCode.Length > 32)
             {
@@ -141,10 +169,27 @@ internal static class PurchaseOrdersEndpoints
                     new Dictionary<string, string> { ["taxCode"] = "At most 32 characters." });
             }
 
+            if (taxCode.Length > 0)
+            {
+                var taxCodeSnapshot = await taxCodes.Find(tenantId, body.LegalEntityId, taxCode, cancellationToken);
+
+                if (taxCodeSnapshot is null || !taxCodeSnapshot.IsActive)
+                {
+                    throw new Rejection(
+                        RejectionCodes.ACCOUNTING_TAX_CODE_NOT_FOUND,
+                        "No active tax code matches the selected tax code for this legal entity.",
+                        new Dictionary<string, string>
+                        {
+                            ["taxCode"] = taxCode,
+                            ["legalEntityId"] = body.LegalEntityId.ToString(),
+                        });
+                }
+            }
+
             prepared.Add(new PreparedPurchaseOrderLine(
                 line.ItemId,
-                baseQuantity.Value,
-                baseQuantity.Uom,
+                lineQuantity,
+                purchasingUom,
                 taxCode,
                 unitPrice,
                 priceSource,
@@ -253,6 +298,7 @@ internal static class PurchaseOrdersEndpoints
 
     internal static async Task<IResult> List(
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -272,7 +318,20 @@ internal static class PurchaseOrdersEndpoints
 
         if (legalEntityId is { } entity)
         {
+            await scopeAuthorizer.Demand(ProcurementPermissions.Read, entity, cancellationToken);
             query = query.Where(x => x.LegalEntityId == entity);
+        }
+        else
+        {
+            var candidateEntityIds = await query
+                .Select(x => x.LegalEntityId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            var allowedEntityIds = await scopeAuthorizer.AllowedLegalEntityIds(
+                ProcurementPermissions.Read,
+                candidateEntityIds,
+                cancellationToken);
+            query = query.Where(x => allowedEntityIds.Contains(x.LegalEntityId));
         }
 
         if (supplierId is { } supplier)

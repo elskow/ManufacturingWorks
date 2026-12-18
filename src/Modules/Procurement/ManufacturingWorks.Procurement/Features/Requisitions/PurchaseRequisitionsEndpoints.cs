@@ -18,6 +18,7 @@ internal static class PurchaseRequisitionsEndpoints
         IPriceResolver priceResolver,
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
+        IApprovalWorkflow approvalWorkflow,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpContext context,
@@ -129,6 +130,14 @@ internal static class PurchaseRequisitionsEndpoints
             cancellationToken);
 
         var requisitionId = Guid.NewGuid();
+        var approval = await approvalWorkflow.OpenRequired(
+            "purchase_requisition",
+            body.LegalEntityId,
+            requisitionId,
+            total,
+            entity.BaseCurrency,
+            DateOnly.FromDateTime(now.UtcDateTime),
+            cancellationToken);
         var requisition = new PurchaseRequisition
         {
             Id = requisitionId,
@@ -144,7 +153,8 @@ internal static class PurchaseRequisitionsEndpoints
             PeggedDemandRef = headerPeggedDemand.Length == 0 ? null : headerPeggedDemand,
             EstimatedTotal = total,
             Currency = entity.BaseCurrency,
-            ApprovalInstanceId = null,
+            ApprovalInstanceId = approval.InstanceId,
+            ApprovalInstanceNumber = approval.InstanceNumber,
             RejectionReason = null,
             CreatedAt = now,
             UpdatedAt = now,
@@ -187,6 +197,7 @@ internal static class PurchaseRequisitionsEndpoints
         PurchaseRequisitionDecisionRequest body,
         ProcurementDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IApprovalWorkflow approvalWorkflow,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -220,7 +231,7 @@ internal static class PurchaseRequisitionsEndpoints
             cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase requisition matches the identifier.");
 
-        await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, requisition.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionApprove, requisition.LegalEntityId, cancellationToken);
 
         request.RequireVersion(requisition.Version);
 
@@ -238,15 +249,25 @@ internal static class PurchaseRequisitionsEndpoints
                 "The requester cannot approve the own purchase requisition.");
         }
 
-        var approvalInstanceId = decision == "approved" ? Guid.NewGuid() : (Guid?)null;
+        if (requisition.ApprovalInstanceId is not { } instanceId)
+        {
+            throw new Rejection(
+                RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
+                "The purchase requisition has no open approval instance.");
+        }
+
+        var instance = decision == "approved"
+            ? await approvalWorkflow.Approve(instanceId, reason.Length == 0 ? null : reason, cancellationToken)
+            : await approvalWorkflow.Reject(instanceId, reason, cancellationToken);
         var updated = requisition with
         {
             Version = requisition.Version + 1,
             Status = decision == "approved"
                 ? PurchaseRequisitionStatuses.Approved
                 : PurchaseRequisitionStatuses.Draft,
-            ApprovalInstanceId = approvalInstanceId,
-            RejectionReason = decision == "rejected" && reason.Length > 0 ? reason : null,
+            ApprovalInstanceId = instance.InstanceId,
+            ApprovalInstanceNumber = instance.InstanceNumber,
+            RejectionReason = decision == "rejected" ? reason : null,
             UpdatedAt = now,
         };
 
@@ -263,7 +284,7 @@ internal static class PurchaseRequisitionsEndpoints
             Action = decision,
             ActorUserId = session.UserId,
             Reason = reason.Length == 0 ? null : reason,
-            ApprovalInstanceId = approvalInstanceId,
+            ApprovalInstanceId = instance.InstanceId,
             CreatedAt = now,
         });
 
@@ -313,8 +334,19 @@ internal static class PurchaseRequisitionsEndpoints
                 "PurchaseRequisition",
                 requisition.Id,
                 requisition.LegalEntityId,
-                new { status = requisition.Status, requisition.ApprovalInstanceId },
-                new { status = updated.Status, updated.ApprovalInstanceId, reason }),
+                new
+                {
+                    status = requisition.Status,
+                    requisition.ApprovalInstanceId,
+                    requisition.ApprovalInstanceNumber,
+                },
+                new
+                {
+                    status = updated.Status,
+                    updated.ApprovalInstanceId,
+                    updated.ApprovalInstanceNumber,
+                    reason,
+                }),
             cancellationToken);
 
         context.SetVersionHeader(updated.Version);
@@ -325,6 +357,7 @@ internal static class PurchaseRequisitionsEndpoints
         Guid purchaseRequisitionId,
         ProcurementDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IApprovalWorkflow approvalWorkflow,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -355,12 +388,21 @@ internal static class PurchaseRequisitionsEndpoints
                 $"A purchase requisition in {requisition.Status} cannot be submitted.");
         }
 
+        var approval = await approvalWorkflow.OpenRequired(
+            "purchase_requisition",
+            requisition.LegalEntityId,
+            requisition.Id,
+            requisition.EstimatedTotal,
+            requisition.Currency,
+            DateOnly.FromDateTime(now.UtcDateTime),
+            cancellationToken);
         var updated = requisition with
         {
             Version = requisition.Version + 1,
             Status = PurchaseRequisitionStatuses.Submitted,
             RejectionReason = null,
-            ApprovalInstanceId = null,
+            ApprovalInstanceId = approval.InstanceId,
+            ApprovalInstanceNumber = approval.InstanceNumber,
             UpdatedAt = now,
         };
 
@@ -375,8 +417,20 @@ internal static class PurchaseRequisitionsEndpoints
                 "PurchaseRequisition",
                 requisition.Id,
                 requisition.LegalEntityId,
-                new { status = requisition.Status, version = requisition.Version },
-                new { status = updated.Status, version = updated.Version }),
+                new
+                {
+                    status = requisition.Status,
+                    version = requisition.Version,
+                    requisition.ApprovalInstanceId,
+                    requisition.ApprovalInstanceNumber,
+                },
+                new
+                {
+                    status = updated.Status,
+                    version = updated.Version,
+                    updated.ApprovalInstanceId,
+                    updated.ApprovalInstanceNumber,
+                }),
             cancellationToken);
 
         context.SetVersionHeader(updated.Version);
@@ -385,6 +439,7 @@ internal static class PurchaseRequisitionsEndpoints
 
     internal static async Task<IResult> List(
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -403,7 +458,20 @@ internal static class PurchaseRequisitionsEndpoints
 
         if (legalEntityId is { } entity)
         {
+            await scopeAuthorizer.Demand(ProcurementPermissions.Read, entity, cancellationToken);
             query = query.Where(x => x.LegalEntityId == entity);
+        }
+        else
+        {
+            var candidateEntityIds = await query
+                .Select(x => x.LegalEntityId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            var allowedEntityIds = await scopeAuthorizer.AllowedLegalEntityIds(
+                ProcurementPermissions.Read,
+                candidateEntityIds,
+                cancellationToken);
+            query = query.Where(x => allowedEntityIds.Contains(x.LegalEntityId));
         }
 
         if (!string.IsNullOrWhiteSpace(status))

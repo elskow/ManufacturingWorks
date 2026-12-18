@@ -172,7 +172,7 @@ The authorization layer must also evaluate the resource's organizational scope. 
 
 Scoped assignments inherit downward only: an assignment at organization or legal-entity scope covers that scope and all its descendants (facilities, warehouses), never a parent and never a sibling (DEC-03). Membership is per tenant, so a user who works across two tenants holds two memberships.
 
-Permission names follow `<resource>.<action>` with a kebab-case resource and a lowercase verb, as in `goods-receipt.post` and `financial-period.close`. The permission catalog is fixed per release: tenants assign roles, they do not define new permission strings. The release catalog includes `procurement.match.override`, `sales.credit.override`, and `sales.discount.override`. A user cannot suspend the membership bound to their own session: the request is rejected with `PLATFORM_MEMBERSHIP_PROTECTED` (HTTP 409) and the membership stays active.
+Permission names follow `<resource>.<action>` with a kebab-case resource and a lowercase verb, as in `goods-receipt.post` and `financial-period.close`. The permission catalog is fixed per release: tenants assign roles, they do not define new permission strings. The release catalog includes `procurement.match.override`, `procurement.requisition.approve`, `sales.credit.override`, and `sales.discount.override`. A user cannot suspend the membership bound to their own session: the request is rejected with `PLATFORM_MEMBERSHIP_PROTECTED` (HTTP 409) and the membership stays active.
 
 ---
 
@@ -393,7 +393,7 @@ The design should support matching among:
 2. Goods Receipt (accepted physical quantity); and
 3. Supplier Invoice (supplier's billed quantity and amount).
 
-Tolerance rules are configured per legal entity in `ProcurementSettings` (`PriceTolerance` decimal(18,4), `QuantityTolerance` decimal(18,6), both defaulting to zero) through `/api/v1/procurement/settings`, scoped by legal entity and the `procurement.match.override` permission. Evaluating a supplier invoice persists one `SupplierInvoiceMatch` with per-line `SupplierInvoiceMatchLine` rows carrying ordered, received, and projected invoiced quantities, invoice unit price, quantity variance, price variance, amount variance, status `Matched`, `Passed`, or `Exception`, and override reason, actor, and UTC timestamp. `IProcurementMatching.Evaluate(SupplierInvoiceMatchRequest)` recomputes and stores the result from the invoice lines, the referenced purchase order (directly or through the receipt), the accepted purchase order received quantity, and prior invoiced quantities; `GetMatchResult(supplierInvoiceId)` reads the stored result. Supplier invoice posting evaluates the match before posting; an open exception is rejected with `PROCUREMENT_MATCH_EXCEPTION_OPEN` unless the actor holds `procurement.match.override` and supplies a non-empty reason, which clears the exception lines to `Passed` through the contract and stores the evidence. The posted journal entry stores the match reference, and recording the invoice accumulates invoiced quantity and weighted unit price on the purchase order line without clearing prior override evidence or exceeding the ordered quantity.
+Tolerance rules are configured per legal entity in `ProcurementSettings` (`PriceTolerance` decimal(18,4), `QuantityTolerance` decimal(18,6), both defaulting to zero) through `/api/v1/procurement/settings`, scoped by legal entity and the `procurement.match.override` permission. Evaluating a supplier invoice persists one `SupplierInvoiceMatch` with per-line `SupplierInvoiceMatchLine` rows carrying ordered, received, and projected invoiced quantities, invoice unit price, order unit price, quantity variance, price variance, amount variance, status `passed` or `exception`, and override reason, actor, and UTC timestamp. The request carries the invoice `supplierId`; the referenced purchase order must belong to that supplier or evaluation rejects with `PROCUREMENT_SUPPLIER_ORDER_MISMATCH`. Invoice quantities and prices are resolved through `IItemCatalog` and `IUomConverter`: the invoice quantity is converted into the purchase order line unit of measure and the unit price is derived from the converted line total so quantity and price are normalized consistently before comparison and accumulation. `IProcurementMatching.Evaluate(SupplierInvoiceMatchRequest)` recomputes and stores the result from the invoice lines, the referenced purchase order (directly or through the receipt), the accepted purchase order received quantity, and prior invoiced quantities. The derived match status is `matched` when every line is exact within tolerance, `passed` when any within-tolerance non-zero variance exists and no open exception remains, and `exception` when any line is open. `POST /api/v1/supplier-invoices/{supplierInvoiceId}/match-result/clear` under `procurement.match.override` at the invoice legal entity clears selected exception lines with a required non-empty reason, sets those lines to `passed`, and stores `overrideReason`, `overrideActorUserId`, and `overriddenAt`. `GetMatchResult(supplierInvoiceId)` reads the stored result. Supplier invoice posting evaluates the persisted match before posting and rejects any open exception with `PROCUREMENT_MATCH_EXCEPTION_OPEN`; posting does not accept a posting-time override. The posted journal entry stores the match reference, and recording the invoice accumulates invoiced quantity and weighted unit price on the purchase order line in its unit of measure without clearing prior override evidence or exceeding the ordered quantity.
 
 ---
 
@@ -3661,7 +3661,7 @@ The module consumes the following events as posting context; none of them create
 | `SalesReturnAuthorized` | Inbound | Sales | returnAuthorizationId, originalDeliveryId, customerId, lines, authorizedQuantity |
 ## 29. Procurement
 
-Procurement owns the commercial commitment chain toward suppliers: purchase requisitions, RFQs and supplier quotations, purchase orders, goods receipt requests, three-way match orchestration, purchase returns, and purchase order closure. It stores ordered, received, invoiced, cancelled, waived, and remaining quantities as separate facts. It never writes a stock quantity, a stock ledger entry, a valuation amount, or a journal entry. Physical stock effects travel to Inventory as requests and supplier liabilities belong to Accounting (§7.2).
+Procurement owns the commercial commitment chain toward suppliers: purchase requisitions, RFQs and supplier quotations, purchase orders, goods receipt requests, three-way match orchestration, purchase returns, and purchase order closure. It stores ordered, received, invoiced, cancelled, waived, and remaining quantities as separate facts. It never writes a stock quantity, a stock ledger entry, a valuation amount, or a journal entry. Physical stock effects travel to Inventory as requests and supplier liabilities belong to Accounting (§7.2). Procurement collection queries (purchase requisitions, RFQs, purchase orders, goods receipts, purchase returns) and supplier delivery performance return only legal entities the caller can read at `procurement.read`; supplying `legalEntityId` requires read scope at that entity and otherwise answers `403 PLATFORM_SCOPE_FORBIDDEN`. Delivery performance applies the same rule to the legal entities of its underlying purchase orders.
 
 #### 29.1 Purpose and scope
 
@@ -3689,14 +3689,15 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 **Primary actor.** Buyer
 **Trigger.** A department states a material need.
 **Preconditions.**
-- The buyer holds `procurement.requisition.create` for the legal entity.
+- The buyer holds `procurement.requisition.manage` for the legal entity.
 - Each added item is active and holds company settings for the legal entity.
 **Main flow.**
 1. The buyer selects the legal entity, the requesting department, and the required date.
 2. The buyer adds item lines with quantity, unit of measure, and the pegged demand reference.
 3. The system resolves the item company settings and an estimated price for each line.
 4. The buyer submits the requisition for approval.
-5. The system stores the requisition in status `Submitted` and returns the requisition number.
+5. The system opens a `purchase_requisition` approval instance through `IApprovalWorkflow.OpenRequired` and stores its instance id and persistent numeric instance number.
+6. The system stores the requisition in status `Submitted` and returns the requisition number.
 **Alternate flows.**
 - 2a. The requisition originates from an `IPurchaseRequisitionSuggester` planning suggestion: Procurement creates it in `Draft` with the suggested lines, the pegged demand reference, and 0 approval requests.
 - 3a. An item holds no company settings for the legal entity: the line save is rejected with `PROCUREMENT_ITEM_SETTINGS_MISSING`.
@@ -3711,20 +3712,21 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 **Trigger.** A requisition in `Submitted` waits for the single approval step.
 **Preconditions.**
 - The requisition status is `Submitted`.
-- The approver holds approval scope for the requisition legal entity and is not the creator.
+- The approver holds `procurement.requisition.approve` for the requisition legal entity and is not the creator.
 **Main flow.**
 1. The approver opens the submitted requisition and the line detail.
 2. The system shows the requester, the line quantities, the estimated amount, and the pegged demand reference.
 3. The approver approves the requisition.
-4. The system records the approval instance reference and sets the status to `Approved`.
+4. The system records the decision on the open approval instance through `IApprovalWorkflow`, keeps its instance id and number on the requisition, and sets the status to `Approved`.
 5. The system publishes `PurchaseRequisitionApproved`.
 **Alternate flows.**
-- 3a. The approver rejects with a reason: the requisition returns to `Draft` with the reason stored and 0 approval instances stay open.
-- 3b. A requisition created in `Draft`, including a planning suggestion, is submitted explicitly with `If-Match`; a draft cannot be approved before submission and resubmission moves it to `Submitted`.
-- 1a. The approver attempts to approve a requisition created by the same user: the approval step is rejected with `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
+- 3a. The approver rejects with a reason: the system records the rejection on the open approval instance and the requisition returns to `Draft` with the reason stored and 0 approval instances stay open.
+- 3b. A requisition created in `Draft`, including a planning suggestion, is submitted explicitly with `If-Match`; submission opens a new `purchase_requisition` approval instance with its instance id and number, a draft cannot be approved before submission, and resubmission moves it to `Submitted`.
+- 1a. The approver attempts to approve or reject a requisition requested by the same user: the action is rejected with `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
+- 1b. The caller lacks `procurement.requisition.approve` at the requisition legal entity: the action is rejected with `PLATFORM_PERMISSION_DENIED` or `PLATFORM_SCOPE_FORBIDDEN`.
 **Postconditions.**
-- The requisition status is `Approved` or `Draft` and the approval instance id, approver, decision, and UTC timestamp are stored.
-**Requirements.** REQ-PRC-015, REQ-PRC-016
+- The requisition status is `Approved` or `Draft` and the approval instance id, instance number, approver, decision, and UTC timestamp are stored.
+**Requirements.** REQ-PRC-015, REQ-PRC-016, REQ-PRC-019
 
 #### UC-PRC-03 — Run an RFQ and compare supplier quotations
 
@@ -3756,7 +3758,7 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 - The buyer holds `procurement.order.manage` and the supplier is active.
 **Main flow.**
 1. The buyer creates the purchase order in `Draft` from the approved requisition or the selected quotation.
-2. The system resolves the item company settings, the unit price, and the purchase unit of measure of each line; unless the request supplies an explicit `unitPrice`, the unit price comes from `IPriceResolver.ResolvePurchase` and stores its source (`supplier` or `item_default`) and reference id, while an explicit price stores source `manual`.
+2. The system resolves the item company settings, the purchasing unit of measure (`PurchasingUomCode` or the item base UOM), the unit price, and the tax code of each line. It converts the requested quantity into the purchasing unit of measure; unless the request supplies an explicit `unitPrice`, the unit price comes from `IPriceResolver.ResolvePurchase` and is converted consistently so quantity x unit price preserves the line total while storing source `supplier` or `item_default` and reference id, while an explicit price is converted consistently and stores source `manual`. When a line omits `taxCode`, the system resolves the settings purchasing tax code or default tax code; a supplied or resolved tax code must be active for the legal entity and otherwise rejects with `ACCOUNTING_TAX_CODE_NOT_FOUND`.
 3. The system allocates the document number from the PO series of the legal entity (DEC-16).
 4. The buyer confirms the supplier, payment terms, promised date, and currency.
 5. The buyer submits the draft with `If-Match`: the system evaluates the configured threshold through `IApprovalWorkflow` and stores either `Approved` or `PendingApproval` with approval instance 1.
@@ -3765,8 +3767,9 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 **Alternate flows.**
 - 2a. An item holds no company settings for the legal entity: the save is rejected with `PROCUREMENT_ITEM_SETTINGS_MISSING` and no line is stored.
 - 2b. A line resolves no price: the save is rejected with `PROCUREMENT_PRICE_NOT_FOUND` and no line is stored.
+- 2c. The converted purchasing quantity rounds to zero or the resolved tax code is missing or inactive for the legal entity: the save is rejected with `PROCUREMENT_QUANTITY_INVALID` or `ACCOUNTING_TAX_CODE_NOT_FOUND` and no line is stored.
 - 5a. Submitting an order below the threshold stores `Approved` without an approval instance; resubmitting after a rejection clears the reason and opens instance N+1.
-- 6a. The creator attempts to approve the purchase order: the approval step is rejected with `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
+- 6a. The purchase order creator attempts to approve it, even when another user submitted it: the approval step is rejected with `WORKFLOW_SELF_APPROVAL_FORBIDDEN` before the workflow is called.
 - 6b. An approver rejects a `Submitted` or `PendingApproval` purchase order with a reason: the order returns to `Draft`, stores the reason on the order, and clears the current approval instance reference; resubmitting clears the reason and starts a new approval instance.
 - 7a. Issuing is rejected unless the order is `Approved`, with `PROCUREMENT_PO_TRANSITION_INVALID`.
 **Postconditions.**
@@ -3826,18 +3829,18 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 - The supplier invoice is recorded in Accounting and not posted.
 **Main flow.**
 1. The clerk opens the match result of the supplier invoice.
-2. The system shows per line the match result, the quantity variance, the price variance, and the amount variance.
-3. The clerk selects the lines in status `Exception` and requests override clearing.
-4. The clerk enters a reason and confirms the clearing.
-5. The system stores the reason, the actor, and the UTC timestamp and sets each cleared line to `Passed`.
-6. The clerk returns the invoice to Accounting for posting.
+2. The system shows per line the match result, the quantity variance, the price variance, and the amount variance, with the derived invoice status `matched`, `passed`, or `exception`.
+3. The user holding `procurement.match.override` at the invoice legal entity selects the lines in status `exception` and calls `POST /api/v1/supplier-invoices/{supplierInvoiceId}/match-result/clear` with line ids and a per-line reason.
+4. The system validates a non-empty reason for every line, stores the trimmed reason, the actor user id, and the UTC timestamp, and sets each cleared line to `passed`.
+5. The system derives the match status again: `matched` when all lines are exact within tolerance, `passed` when a within-tolerance non-zero variance remains without an open exception, otherwise `exception`.
+6. The invoice is returned to Accounting for posting; posting evaluates the persisted match and rejects any open exception.
 **Alternate flows.**
-- 2a. The variance sits inside the legal-entity tolerance: the line returns `Passed` and the variance value is stored.
-- 3a. The user holds no `procurement.match.override` permission: the clearing is rejected with `PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN`.
+- 2a. The variance sits inside the legal-entity tolerance: the line returns `passed` and the variance value is stored.
+- 3a. The user holds no `procurement.match.override` permission at the invoice legal entity: the clearing is rejected with `PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN` or `PLATFORM_SCOPE_FORBIDDEN`.
 - 4a. The reason is empty: the clearing is rejected with `PROCUREMENT_MATCH_OVERRIDE_REASON_REQUIRED`.
-- 6a. One line stays in `Exception`: the invoice posting is rejected with `PROCUREMENT_MATCH_EXCEPTION_OPEN`.
+- 6a. One line stays in `exception`: the invoice posting is rejected with `PROCUREMENT_MATCH_EXCEPTION_OPEN`; posting accepts no override reason.
 **Postconditions.**
-- No line stays in `Exception` and each cleared line holds one reason, one actor, and one UTC timestamp.
+- No line stays in `exception` and each cleared line holds one reason, one actor, and one UTC timestamp.
 **Requirements.** REQ-PRC-009, REQ-PRC-010, REQ-PRC-011, REQ-PRC-018
 
 #### UC-PRC-08 — Return goods to a supplier
@@ -3849,7 +3852,7 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 - The buyer holds `procurement.return.create` and the goods sit in a storage location of the legal entity.
 **Main flow.**
 1. The buyer selects the purchase order line and the return quantity.
-2. The system validates the quantity against received quantity minus returned quantity.
+2. The system validates the quantity converted to the purchase order line unit of measure against received quantity minus returned quantity.
 3. The buyer records the return reason, the source warehouse and storage location, and the lot or serial when the item is tracked.
 4. The system creates the purchase return document and sends `PostPurchaseReturnIssue` to Inventory; the stock issue posts valuation only with accounting marked `not_required` and writes no journal entry.
 5. The system stores the Inventory movement reference on the return document and publishes `PurchaseReturnPosted`.
@@ -3979,38 +3982,41 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 - A return of 20.000001 against the same received quantity is rejected with `PROCUREMENT_RETURN_EXCEEDS_RECEIVED`.
 **Source.** §7.2; DEC-14; IV-INV-01
 
-#### REQ-PRC-009 — Three-way match reports per-line variances
+#### REQ-PRC-009 — Three-way match reports per-line variances with supplier and UOM ownership
 
-**Requirement.** The system shall compare the purchase order line, the accepted receipt quantity, and the supplier invoice line at line level, compute price variance from the invoiced unit price against the purchase order unit price, and report quantity variance, price variance, and amount variance for each line.
+**Requirement.** The system shall compare the purchase order line, the accepted receipt quantity, and the supplier invoice line at line level, require the referenced purchase order to belong to the invoice supplier, normalize invoice quantities into the purchase order line unit of measure and derive the unit price from the converted line total, reject over-invoicing, and report quantity variance, price variance, and amount variance for each line.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- A line ordered 10.000000 at 12.5000, received 10.000000, and invoiced 10.000000 at 12.5000 returns result `Matched` with quantity variance 0.000000, price variance 0.0000, and amount variance 0.0000.
-- A line invoiced at 13.0000 against a unit price of 12.5000 for 10.000000 returns result `Exception` with price variance 0.5000 and amount variance 5.0000.
+- A line ordered 10.000000 at 12.5000, received 10.000000, and invoiced 10.000000 at 12.5000 returns result `matched` with quantity variance 0.000000, price variance 0.0000, and amount variance 0.0000.
+- A line invoiced at 13.0000 against a unit price of 12.5000 for 10.000000 returns result `exception` with price variance 0.5000 and amount variance 5.0000.
+- A supplier B invoice referencing a supplier A purchase order is rejected with `PROCUREMENT_SUPPLIER_ORDER_MISMATCH`.
+- A supplier invoice in `DOZ` for 1.000000 against a purchase order line in `EA` at 12.0000 converts to 12.000000 `EA` at 1.0000 per `EA` and matches the line without over-invoicing.
 **Source.** §7.4; IV-ACC-04
 
 #### REQ-PRC-010 — Tolerances come from the legal entity with a zero default
 
-**Requirement.** The system shall read the price tolerance and the quantity tolerance from the legal-entity configuration, apply a default of zero to both, and mark every line variance inside tolerance as passed.
+**Requirement.** The system shall read the price tolerance and the quantity tolerance from the legal-entity configuration, apply a default of zero to both, and mark every line variance inside tolerance as passed; the match status is `matched` when every line is exact within tolerance, `passed` when any within-tolerance non-zero variance exists with no open exception, and `exception` when any line is open.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- With a price tolerance of 0 and a quantity tolerance of 0, a unit price difference of 0.0001 produces result `Exception`.
-- With a price tolerance of 0.0100, a unit price difference of 0.0050 produces result `Passed` with price variance 0.0050 stored.
+- With a price tolerance of 0 and a quantity tolerance of 0, a unit price difference of 0.0001 produces result `exception`.
+- With a price tolerance of 0.0100, a unit price difference of 0.0050 produces result `passed` with price variance 0.0050 stored.
+- With every line exact within tolerance, including an invoice line using the purchase order price when the invoice line supplies no unit price, the result is `matched`.
 **Source.** §7.4; DEC-06
 
-#### REQ-PRC-011 — An exception is cleared only with permission and evidence
+#### REQ-PRC-011 — An exception is cleared only through the clear endpoint with permission and evidence
 
-**Requirement.** The system shall clear a three-way match exception only under the `procurement.match.override` permission and store `overrideReason`, `overrideActorUserId`, and `overriddenAt` on the cleared match result line.
+**Requirement.** The system shall clear three-way match exception lines only through `POST /api/v1/supplier-invoices/{supplierInvoiceId}/match-result/clear`, under `procurement.match.override` at the supplier invoice legal entity, requiring a non-empty reason per line, setting cleared lines to `passed`, and storing `overrideReason`, `overrideActorUserId`, and `overriddenAt` on the cleared match result line; accounting posting evaluates the persisted match and blocks open exceptions without accepting a posting-time override.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- A clearing request from a user holding no `procurement.match.override` permission is rejected with `PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN` and the line stays `Exception`.
+- A clearing request from a user holding no `procurement.match.override` permission at the invoice legal entity is rejected with `PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN` or `PLATFORM_SCOPE_FORBIDDEN` and the line stays `exception`.
 - A clearing request with an empty reason is rejected with `PROCUREMENT_MATCH_OVERRIDE_REASON_REQUIRED`.
-- A permitted clearing with a reason of 12 characters stores the reason, the actor id, the UTC timestamp, and sets the line to `Passed`; a provider invoice without a line unit price still matches using the purchase order unit price.
+- A permitted clearing with a reason of 12 characters stores the reason, the actor id, the UTC timestamp, and sets the line to `passed`; if no open exception remains the derived invoice status is `passed`.
 **Source.** §7.4; DEC-17; DEC-25; IV-WF-02
 
 #### REQ-PRC-012 — An RFQ needs a supplier and a deadline
@@ -4036,9 +4042,9 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 - A quotation priced in USD for a EUR legal entity is excluded from the ranking and flagged `ACCOUNTING_CURRENCY_UNSUPPORTED`.
 **Source.** §7.2; DEC-07; DEC-09
 
-#### REQ-PRC-014 — Every line resolves settings and a price
+#### REQ-PRC-014 — Every line resolves settings, purchasing UOM, tax default, and a price
 
-**Requirement.** The system shall resolve the item company settings and a supplier-specific or item-default purchase price for every purchase order line, reject a line without a resolved price, store the price source and price reference, and allow an explicit request `unitPrice` stored with source `manual`. Purchase requisitions shall resolve their estimated unit price through the same resolver instead of defaulting to zero.
+**Requirement.** The system shall resolve the item company settings, the purchasing unit of measure, the tax code, and a supplier-specific or item-default purchase price for every purchase order line, convert the requested quantity and price consistently into the purchasing unit of measure without changing the line total, reject a line without a resolved price, store the price source and price reference, and allow an explicit request `unitPrice` stored with source `manual`. The purchasing unit of measure is `ItemCompanySettings.PurchasingUomCode`, falling back to the item base UOM. An omitted line tax code resolves to `ItemCompanySettings.PurchasingTaxCode`, then `DefaultTaxCode`, and every selected tax code must be active for the legal entity. Purchase requisitions shall resolve their estimated unit price through the same resolver instead of defaulting to zero.
 
 **Priority.** MVP
 **Verification.** Test
@@ -4048,6 +4054,7 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 - A line for an item with item default price 12.0000 EUR and no supplier price stores unit price 12.0000 and price source `item_default`.
 - A line supplying an explicit `unitPrice` stores price source `manual` and no price reference; a line with neither price is rejected with `PROCUREMENT_PRICE_NOT_FOUND` and no line is written.
 - A purchase requisition line without an explicit price or supplied estimate resolves the item default price, and one with no price is rejected with `PROCUREMENT_PRICE_NOT_FOUND` instead of storing 0.0000.
+- An item whose company settings set purchasing UOM `DOZ` and purchasing tax code `VAT11` stores a 1.000000 `EA` line as 1/12 `DOZ` with a unit price 12 times the base price, keeps quantity x unit price equal to the base line total, and stores `VAT11`; a later purchase order that omits the tax code resolves `PurchasingTaxCode` then `DefaultTaxCode`, and an inactive or unknown resolved code rejects with `ACCOUNTING_TAX_CODE_NOT_FOUND`.
 **Source.** §5.3; DEC-05; DEC-07; REQ-PRC-015
 
 #### REQ-PRC-015 — Planning suggestions arrive as drafts
@@ -4070,7 +4077,7 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 **Acceptance.**
 - Submitting a draft order below the threshold stores `Approved`; at or above the threshold it opens approval instance 1 and stores `PendingApproval` with the instance reference and number 1.
 - Approving a `PendingApproval` purchase order through the approval action stores the approval instance id, the approver id, and status `Approved`.
-- Issuing is allowed only from `Approved` and moves the order to `Issued`; the creator cannot approve the own order and receives `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
+- Issuing is allowed only from `Approved` and moves the order to `Issued`; the order creator cannot approve the own order even when another user submitted it and receives `WORKFLOW_SELF_APPROVAL_FORBIDDEN` before the workflow is called.
 - A rejection stores status `Draft` with the rejection reason and no current approval instance, keeps the last instance number, and a resubmission clears the reason and creates approval instance 2.
 **Source.** §7.3; DEC-17; IV-WF-03
 
@@ -4087,14 +4094,26 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 
 #### REQ-PRC-018 — The match result is a read contract for Accounting
 
-**Requirement.** The system shall expose `GetMatchResult(supplierInvoiceId)` as a read contract over the persisted per-line match result, evaluate the match from the supplier invoice lines and referenced purchase order or receipt before posting, reject an open exception with `PROCUREMENT_MATCH_EXCEPTION_OPEN` unless the actor holds `procurement.match.override` and supplies a non-empty reason, and store the match reference on the posted journal entry.
+**Requirement.** The system shall expose `GetMatchResult(supplierInvoiceId)` as a read contract over the persisted per-line match result, evaluate the match from the supplier invoice lines and referenced purchase order or receipt before posting, reject any open exception with `PROCUREMENT_MATCH_EXCEPTION_OPEN` unless it was previously cleared through the Procurement clear endpoint under `procurement.match.override` with a reason, and store the match reference on the posted journal entry.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- `GetMatchResult` for a supplier invoice with 3 matched lines returns result `Matched`, 3 line results, and amount variance total 0.0000.
-- Posting a supplier invoice whose price variance exceeds tolerance without clearing the exception returns `PROCUREMENT_MATCH_EXCEPTION_OPEN`, writes 0 journal entries, and keeps the exception line; clearing with `procurement.match.override` and a reason stores the override evidence on the line, posts once, stores the match reference on the journal entry, and a replay does not duplicate the posting.
+- `GetMatchResult` for a supplier invoice with 3 matched lines returns result `matched`, 3 line results, and amount variance total 0.0000.
+- Posting a supplier invoice whose price variance exceeds tolerance without previously clearing the exception returns `PROCUREMENT_MATCH_EXCEPTION_OPEN`, writes 0 journal entries, and keeps the exception line; clearing through the clear endpoint with `procurement.match.override` and a reason stores the override evidence on the line, then posting once stores the match reference on the journal entry, and a replay does not duplicate the posting.
 **Source.** §7.4; §11.4; DEC-15; IV-ACC-04
+
+#### REQ-PRC-019 — Purchase requisition approval uses the approval workflow and approval permission
+
+**Requirement.** The system shall route purchase requisition submission, approval, and rejection through `IApprovalWorkflow` for document type `purchase_requisition`, require `procurement.requisition.approve` at the requisition legal entity for approve and reject, reject requester self-approval with `WORKFLOW_SELF_APPROVAL_FORBIDDEN`, store the opened approval instance id and persistent numeric instance number on the requisition, and never fabricate an instance id.
+
+**Priority.** MVP
+**Verification.** Test
+**Acceptance.**
+- Creating a purchase requisition opens a `purchase_requisition` approval instance and stores its instance id and instance number; explicit submit of a draft opens a real instance on the workflow and persists its id and number.
+- Approving a submitted requisition with `procurement.requisition.approve` records the approval on the open instance and stores status `Approved`; rejecting it records the rejection and returns status `Draft` with the rejection reason.
+- A caller without `procurement.requisition.approve` or outside the legal entity scope receives `PLATFORM_PERMISSION_DENIED` or `PLATFORM_SCOPE_FORBIDDEN`; the requester cannot approve or reject the own requisition and receives `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
+**Source.** §7.2; DEC-17; REQ-PRC-016
 
 #### 29.5 Module invariants
 
@@ -4102,7 +4121,8 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 - No goods receipt request exists without a purchase order line, and no received quantity changes outside a consumed `GoodsReceiptPosted` event.
 - No Procurement document writes a stock quantity, a stock ledger entry, a valuation amount, or a journal entry; every stock effect travels to Inventory as a request.
 - A cancelled purchase order line is never reopened; a changed requirement produces a new line in a new purchase order version.
-- One purchase order belongs to exactly one legal entity and one supplier, and every line states the item, the quantity, the purchase unit of measure, and the unit price with its currency code.
+- One purchase order belongs to exactly one legal entity and one supplier, and every line states the item, the quantity, the purchase unit of measure, the tax code, and the unit price with its currency code.
+- A supplier invoice match references a purchase order belonging to the invoice supplier, and all matched quantities and prices are normalized to the purchase order line unit of measure.
 
 #### 29.6 Published integration events
 
@@ -5810,7 +5830,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 4. The clerk may reference the purchase order and goods receipt; recording a draft supplier invoice never requires a pre-existing match reference or overrides the posting gate.
 5. The system records the draft supplier invoice; posting proceeds only after the procurement three-way match evaluation and posting gate of UC-ACC-07 pass, with one AP journal entry, tax transactions, and the `PI` series number stored.
 **Alternate flows.**
-- 2a. A supplier invoice recorded without a purchase order or receipt stores its lines in Draft; posting evaluates unmatched lines as exceptions and rejects with `PROCUREMENT_MATCH_EXCEPTION_OPEN` unless the exception is cleared under `procurement.match.override` with a reason.
+- 2a. A supplier invoice recorded without a purchase order or receipt stores its lines in Draft; posting evaluates unmatched lines as exceptions and rejects with `PROCUREMENT_MATCH_EXCEPTION_OPEN` until the exception is cleared through `POST /api/v1/supplier-invoices/{supplierInvoiceId}/match-result/clear` under `procurement.match.override` with a reason.
 - 3a. A line references an unknown or inactive tax code: the invoice is rejected with `ACCOUNTING_TAX_CODE_NOT_FOUND`.
 - 5a. The supplier and supplier invoice number already exist: the call returns the original entry with `duplicate` = `true` and writes no second entry.
 - 5b. The document corrects an earlier invoice: a credit note posts under `SCN` with `corrects_invoice_id` set, and a debit note posts under `SDN` with `corrects_invoice_id` set.
@@ -5827,13 +5847,14 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 - The legal-entity procurement match tolerances apply, defaulting to zero when no settings row exists.
 **Main flow.**
 1. The clerk selects the purchase order line and the goods receipt.
-2. The system evaluates `IProcurementMatching.Evaluate` with the invoice lines and referenced purchase order or receipt, comparing ordered, accepted received, and projected invoiced quantity and price against the legal-entity tolerances.
-3. The clerk reviews each difference; any line in `Exception` requires `procurement.match.override` and a non-empty reason, which clears the exception lines to `Passed` through the contract and stores the override evidence.
-4. The system posts the invoice with the match reference and posting rule version stored on the journal entry, then calls `PurchaseOrderInvoicing.RecordSupplierInvoice` to accumulate invoiced quantity and weighted unit price without clearing prior overrides or exceeding ordered quantity.
+2. The system evaluates `IProcurementMatching.Evaluate` with the invoice lines, invoice supplier id, and referenced purchase order or receipt, verifies the purchase order belongs to the supplier, converts invoice quantities into the purchase order line unit of measure with prices normalized consistently, and compares ordered, accepted received, and projected invoiced quantity and price against the legal-entity tolerances.
+3. The clerk reviews each difference; any line in `exception` is cleared before posting through `POST /api/v1/supplier-invoices/{supplierInvoiceId}/match-result/clear` under `procurement.match.override` with a non-empty per-line reason, which moves the cleared lines to `passed` and stores the override evidence.
+4. The system posts the invoice with the match reference and posting rule version stored on the journal entry, then calls `PurchaseOrderInvoicing.RecordSupplierInvoice` to accumulate invoiced quantity and weighted unit price in the purchase order line unit of measure without clearing prior overrides or exceeding ordered quantity.
 5. The system returns the entry number and the source-document link; a replay returns the original entry without duplicating the match or journal entry.
 **Alternate flows.**
-- 2a. A quantity or price difference exceeds tolerance without a cleared exception: posting is rejected with `PROCUREMENT_MATCH_EXCEPTION_OPEN` and no AP entry is written.
-- 3a. The actor lacks `procurement.match.override` while clearing an exception: clearing is rejected with `PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN`.
+- 2a. A quantity or price difference exceeds tolerance without a cleared exception: posting is rejected with `PROCUREMENT_MATCH_EXCEPTION_OPEN` and no AP entry is written; posting never accepts a posting-time override reason.
+- 2b. The referenced purchase order belongs to another supplier: evaluation is rejected with `PROCUREMENT_SUPPLIER_ORDER_MISMATCH` and no match or AP entry is written.
+- 3a. The actor lacks `procurement.match.override` at the invoice legal entity while clearing an exception: clearing is rejected with `PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN`.
 - 4a. The posting date falls in a closed period: the invoice is rejected with `ACCOUNTING_PERIOD_CLOSED`.
 - 4b. The supplier invoice identity already exists: the posting is rejected with `ACCOUNTING_DUPLICATE_INVOICE` and the original entry number is returned.
 **Postconditions.**
@@ -6067,13 +6088,13 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 
 #### REQ-ACC-009 — A supplier invoice needs a cleared three-way match before posting
 
-**Requirement.** The system shall evaluate the procurement three-way match for every supplier invoice before posting, reject any open `Exception` line with `PROCUREMENT_MATCH_EXCEPTION_OPEN` unless the actor holds `procurement.match.override` and supplies a non-empty reason, clear the exception through `IProcurementMatching.Evaluate`, store the match reference on the journal entry, and call `PurchaseOrderInvoicing.RecordSupplierInvoice` after posting.
+**Requirement.** The system shall evaluate the procurement three-way match for every supplier invoice before posting, require the referenced purchase order to belong to the invoice supplier, normalize quantities and prices to the purchase order line unit of measure, reject any open `exception` line with `PROCUREMENT_MATCH_EXCEPTION_OPEN` regardless of posting-time override input, allow clearing exception lines only through the Procurement clear endpoint under `procurement.match.override` with a non-empty reason, store the match reference on the journal entry, and call `PurchaseOrderInvoicing.RecordSupplierInvoice` after posting.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - Posting invoice `INV-8842` with a price variance outside tolerance and no cleared exception is rejected with `PROCUREMENT_MATCH_EXCEPTION_OPEN` and writes 0 AP entries.
-- With `procurement.match.override` and reason "tolerance approved by controller", the match lines become `Passed` with stored override evidence, invoice `INV-8842` posts 1 AP entry and its tax entry lines, the journal entry stores the match reference, and replaying the request creates no second journal entry or invoiced quantity.
+- After clearing through the clear endpoint with `procurement.match.override` and reason "tolerance approved by controller", the match lines become `passed` with stored override evidence, invoice `INV-8842` posts 1 AP entry and its tax entry lines, the journal entry stores the match reference, and replaying the request creates no second journal entry or invoiced quantity.
 **Source.** §7.4; §11.2; IV-ACC-04
 
 #### REQ-ACC-010 — Duplicate supplier invoices resolve to the original entry

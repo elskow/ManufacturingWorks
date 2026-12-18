@@ -50,6 +50,13 @@
                     <dt class="text-muted">Lines</dt>
                     <dd class="m-0 mt-0.5 tabular-nums">@Requisition.Lines.Count</dd>
                 </div>
+                @if (Requisition.ApprovalInstanceId is { } approvalInstanceId)
+                {
+                    <div>
+                        <dt class="text-muted">Approval instance</dt>
+                        <dd class="m-0 mt-0.5 tabular-nums">#@Requisition.ApprovalInstanceNumber · @approvalInstanceId.ToString()[..8]</dd>
+                    </div>
+                }
             </dl>
         </div>
 

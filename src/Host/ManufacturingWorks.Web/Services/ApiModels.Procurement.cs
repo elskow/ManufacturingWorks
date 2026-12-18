@@ -5,7 +5,7 @@ namespace ManufacturingWorks.Web.Services;
 
 public sealed record Department(Guid Id, int Version, Guid LegalEntityId, Guid? FacilityId, string Code, string Name, string? CostCenterCode, string Status, DateTimeOffset CreatedAt);
 
-public sealed record PurchaseRequisition(Guid Id, int Version, string DocumentNumber, Guid LegalEntityId, Guid DepartmentId, Guid RequesterId, string Status, DateOnly RequiredDate, string Source, string? PeggedDemandRef, MoneyValue EstimatedTotal, Guid? ApprovalInstanceId, string? RejectionReason, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<PurchaseRequisitionLine> Lines);
+public sealed record PurchaseRequisition(Guid Id, int Version, string DocumentNumber, Guid LegalEntityId, Guid DepartmentId, Guid RequesterId, string Status, DateOnly RequiredDate, string Source, string? PeggedDemandRef, MoneyValue EstimatedTotal, Guid? ApprovalInstanceId, int ApprovalInstanceNumber, string? RejectionReason, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<PurchaseRequisitionLine> Lines);
 
 public sealed record PurchaseRequisitionLine(Guid Id, int LineNumber, Guid ItemId, QuantityValue Quantity, MoneyValue EstimatedUnitPrice, DateOnly NeedDate, string? PeggedDemandRef);
 
@@ -23,7 +23,7 @@ public sealed record PurchaseReturn(Guid Id, string DocumentNumber, Guid Purchas
 
 public sealed record MatchResult(Guid Id, Guid SupplierInvoiceId, string SupplierInvoiceNumber, Guid LegalEntityId, Guid? PurchaseOrderId, Guid? GoodsReceiptId, string Currency, string Status, DateTimeOffset ComparedAt, IReadOnlyList<MatchResultLine> Lines);
 
-public sealed record MatchResultLine(Guid? SupplierInvoiceLineId, Guid? PurchaseOrderLineId, Guid ItemId, string Uom, string Status, QuantityValue OrderedQuantity, QuantityValue ReceivedQuantity, QuantityValue InvoicedQuantity, MoneyValue InvoiceUnitPrice, MoneyValue OrderUnitPrice, QuantityValue QuantityVariance, MoneyValue PriceVariance, MoneyValue AmountVariance, bool WithinTolerance, string? OverrideReason, Guid? OverrideActorUserId, DateTimeOffset? OverriddenAt);
+public sealed record MatchResultLine(Guid Id, Guid? SupplierInvoiceLineId, Guid? PurchaseOrderLineId, Guid ItemId, string Uom, string Status, QuantityValue OrderedQuantity, QuantityValue ReceivedQuantity, QuantityValue InvoicedQuantity, MoneyValue InvoiceUnitPrice, MoneyValue OrderUnitPrice, QuantityValue QuantityVariance, MoneyValue PriceVariance, MoneyValue AmountVariance, bool WithinTolerance, string? OverrideReason, Guid? OverrideActorUserId, DateTimeOffset? OverriddenAt);
 
 public sealed record ProcurementSettings(Guid LegalEntityId, decimal PriceTolerance, decimal QuantityTolerance, int Version, DateTimeOffset? UpdatedAt, Guid? UpdatedByUserId);
 

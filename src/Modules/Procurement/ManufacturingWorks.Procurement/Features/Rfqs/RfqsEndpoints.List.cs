@@ -11,6 +11,7 @@ internal static partial class RfqsEndpoints
 {
     internal static async Task<IResult> List(
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -29,7 +30,20 @@ internal static partial class RfqsEndpoints
 
         if (legalEntityId is { } entity)
         {
+            await scopeAuthorizer.Demand(ProcurementPermissions.Read, entity, cancellationToken);
             query = query.Where(x => x.LegalEntityId == entity);
+        }
+        else
+        {
+            var candidateEntityIds = await query
+                .Select(x => x.LegalEntityId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            var allowedEntityIds = await scopeAuthorizer.AllowedLegalEntityIds(
+                ProcurementPermissions.Read,
+                candidateEntityIds,
+                cancellationToken);
+            query = query.Where(x => allowedEntityIds.Contains(x.LegalEntityId));
         }
 
         if (!string.IsNullOrWhiteSpace(status))

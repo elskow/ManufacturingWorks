@@ -194,15 +194,46 @@ internal static class GoodsReceiptsEndpoints
                     });
             }
 
-            var acceptedBase = Amounts.RoundQuantity(baseQuantity - rejectedBase);
+            var orderedQuantity = await ProcurementItems.FromBaseAsync(
+                uomConverter,
+                item,
+                baseQuantity,
+                orderLine.Uom,
+                cancellationToken);
+            var rejectedOrdered = rejectedBase > 0m
+                ? await ProcurementItems.FromBaseAsync(
+                    uomConverter,
+                    item,
+                    rejectedBase,
+                    orderLine.Uom,
+                    cancellationToken)
+                : 0m;
 
-            if (!string.Equals(item.BaseUom, orderLine.Uom, StringComparison.OrdinalIgnoreCase))
+            if (orderedQuantity <= 0m)
             {
                 throw new Rejection(
-                    RejectionCodes.PROCUREMENT_UOM_MISMATCH,
-                    $"The receipt is expressed in {item.BaseUom} but the purchase order line is in {orderLine.Uom}.",
-                    new Dictionary<string, string> { ["uom"] = orderLine.Uom });
+                    RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
+                    "The receipt quantity converts to a positive purchase order line quantity.",
+                    new Dictionary<string, string>
+                    {
+                        ["quantity"] = orderedQuantity.ToString("0.000000"),
+                        ["uom"] = orderLine.Uom,
+                    });
             }
+
+            if (rejectedOrdered > orderedQuantity)
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
+                    "The rejected quantity must not exceed the received quantity.",
+                    new Dictionary<string, string>
+                    {
+                        ["quantity"] = orderedQuantity.ToString("0.000000"),
+                        ["rejectedQuantity"] = rejectedOrdered.ToString("0.000000"),
+                    });
+            }
+
+            var acceptedOrdered = Amounts.RoundQuantity(orderedQuantity - rejectedOrdered);
 
             if (rejectedBase > 0 && item.Tracking.SerialTracked)
             {
@@ -268,12 +299,12 @@ internal static class GoodsReceiptsEndpoints
 
             if (!string.IsNullOrWhiteSpace(line.SerialCode))
             {
-                if (acceptedBase != 1m)
+                if (acceptedOrdered != 1m)
                 {
                     throw new Rejection(
                         RejectionCodes.PROCUREMENT_SERIAL_QUANTITY_INVALID,
                         "A serial code receipt line carries a quantity of exactly one.",
-                        new Dictionary<string, string> { ["quantity"] = acceptedBase.ToString("0.000000") });
+                        new Dictionary<string, string> { ["quantity"] = acceptedOrdered.ToString("0.000000") });
                 }
 
                 var serial = await tracking.ResolveSerial(
@@ -286,7 +317,7 @@ internal static class GoodsReceiptsEndpoints
                 serialIds = [serial.Id];
             }
 
-            if (serialIds.Length > 0 && acceptedBase != serialIds.Length)
+            if (serialIds.Length > 0 && acceptedOrdered != serialIds.Length)
             {
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_SERIAL_QUANTITY_INVALID,
@@ -307,8 +338,8 @@ internal static class GoodsReceiptsEndpoints
             prepared.Add(new PreparedReceiptLine(
                 orderLine.Id,
                 orderLine.ItemId,
-                baseQuantity,
-                rejectedBase,
+                orderedQuantity,
+                rejectedOrdered,
                 orderLine.Uom,
                 unitCost,
                 lotId,
@@ -316,7 +347,7 @@ internal static class GoodsReceiptsEndpoints
                 storageLocationId));
 
             acceptedByOrderLine[orderLine.Id] = Amounts.RoundQuantity(
-                acceptedByOrderLine.GetValueOrDefault(orderLine.Id) + acceptedBase);
+                acceptedByOrderLine.GetValueOrDefault(orderLine.Id) + acceptedOrdered);
         }
 
         var pendingByOrderLine = await PendingOpenAcceptedAsync(
@@ -873,6 +904,7 @@ internal static class GoodsReceiptsEndpoints
 
     internal static async Task<IResult> List(
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? purchaseOrderId,
@@ -896,7 +928,20 @@ internal static class GoodsReceiptsEndpoints
 
         if (legalEntityId is { } entity)
         {
+            await scopeAuthorizer.Demand(ProcurementPermissions.Read, entity, cancellationToken);
             query = query.Where(x => x.LegalEntityId == entity);
+        }
+        else
+        {
+            var candidateEntityIds = await query
+                .Select(x => x.LegalEntityId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            var allowedEntityIds = await scopeAuthorizer.AllowedLegalEntityIds(
+                ProcurementPermissions.Read,
+                candidateEntityIds,
+                cancellationToken);
+            query = query.Where(x => allowedEntityIds.Contains(x.LegalEntityId));
         }
 
         if (cursor is { } after)

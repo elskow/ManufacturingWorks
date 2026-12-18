@@ -106,13 +106,23 @@ internal static class PurchaseReturnsEndpoints
             quantity.Value,
             quantity.Uom,
             cancellationToken);
+        var returnQuantity = await ProcurementItems.FromBaseAsync(
+            converter,
+            item,
+            baseQuantity,
+            orderLine.Uom,
+            cancellationToken);
 
-        if (!string.Equals(item.BaseUom, orderLine.Uom, StringComparison.OrdinalIgnoreCase))
+        if (returnQuantity <= 0m)
         {
             throw new Rejection(
-                RejectionCodes.PROCUREMENT_UOM_MISMATCH,
-                $"The return is expressed in {item.BaseUom} but the purchase order line is in {orderLine.Uom}.",
-                new Dictionary<string, string> { ["uom"] = orderLine.Uom });
+                RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
+                "The return quantity converts to a positive purchase order line quantity.",
+                new Dictionary<string, string>
+                {
+                    ["quantity"] = returnQuantity.ToString("0.000000"),
+                    ["uom"] = orderLine.Uom,
+                });
         }
 
         var alreadyReturned = await (
@@ -127,7 +137,7 @@ internal static class PurchaseReturnsEndpoints
 
         var returnable = Amounts.RoundQuantity(orderLine.ReceivedQuantity - alreadyReturned);
 
-        if (baseQuantity > returnable)
+        if (returnQuantity > returnable)
         {
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_RETURN_EXCEEDS_RECEIVED,
@@ -136,7 +146,7 @@ internal static class PurchaseReturnsEndpoints
                 {
                     ["purchaseOrderLineId"] = orderLine.Id.ToString(),
                     ["returnable"] = returnable.ToString("0.000000"),
-                    ["requested"] = baseQuantity.ToString("0.000000"),
+                    ["requested"] = returnQuantity.ToString("0.000000"),
                 });
         }
 
@@ -144,14 +154,14 @@ internal static class PurchaseReturnsEndpoints
             new DocumentNumberRequest("Procurement", "purchase_return", order.LegalEntityId),
             cancellationToken);
 
-        if (body.SerialIds is { Count: > 0 } && baseQuantity != body.SerialIds.Count)
+        if (body.SerialIds is { Count: > 0 } && returnQuantity != body.SerialIds.Count)
         {
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_RETURN_SERIAL_COUNT,
                 "A serial-tracked return requires one serial number per returned unit.",
                 new Dictionary<string, string>
                 {
-                    ["serialIds"] = $"Expected {baseQuantity:0} serial numbers.",
+                    ["serialIds"] = $"Expected {returnQuantity:0} serial numbers.",
                 });
         }
 
@@ -176,7 +186,7 @@ internal static class PurchaseReturnsEndpoints
         {
             movementLines.Add(new StockMovementLine(
                 orderLine.ItemId,
-                baseQuantity,
+                returnQuantity,
                 orderLine.Uom,
                 body.WarehouseId,
                 body.StorageLocationId,
@@ -204,7 +214,7 @@ internal static class PurchaseReturnsEndpoints
                 order.Id,
                 purchaseReturnId,
                 orderLine.ItemId,
-                baseQuantity,
+                returnQuantity,
                 orderLine.Uom,
                 orderLine.UnitPrice,
                 orderLine.TaxCode,
@@ -237,7 +247,7 @@ internal static class PurchaseReturnsEndpoints
             LineNumber = 1,
             PurchaseOrderLineId = orderLine.Id,
             ItemId = orderLine.ItemId,
-            Quantity = baseQuantity,
+            Quantity = returnQuantity,
             Uom = orderLine.Uom,
             ReasonCode = reasonCode,
             StorageLocationId = body.StorageLocationId,
@@ -273,7 +283,7 @@ internal static class PurchaseReturnsEndpoints
                     purchaseOrderId = order.Id,
                     purchaseOrderLineId = orderLine.Id,
                     orderLine.ItemId,
-                    quantity = baseQuantity,
+                    quantity = returnQuantity,
                     uom = orderLine.Uom,
                     reasonCode,
                     warehouseId = body.WarehouseId,
@@ -319,7 +329,7 @@ internal static class PurchaseReturnsEndpoints
                     purchaseReturn.DocumentNumber,
                     purchaseOrderId = order.Id,
                     purchaseOrderLineId = orderLine.Id,
-                    quantity = baseQuantity,
+                    quantity = returnQuantity,
                     reasonCode,
                     warehouseId = body.WarehouseId,
                     stockPostingId = movement.PostingId,
@@ -335,6 +345,7 @@ internal static class PurchaseReturnsEndpoints
 
     internal static async Task<IResult> List(
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? purchaseOrderId,
@@ -359,7 +370,20 @@ internal static class PurchaseReturnsEndpoints
 
         if (legalEntityId is { } entityId)
         {
+            await scopeAuthorizer.Demand(ProcurementPermissions.Read, entityId, cancellationToken);
             query = query.Where(x => x.LegalEntityId == entityId);
+        }
+        else
+        {
+            var candidateEntityIds = await query
+                .Select(x => x.LegalEntityId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            var allowedEntityIds = await scopeAuthorizer.AllowedLegalEntityIds(
+                ProcurementPermissions.Read,
+                candidateEntityIds,
+                cancellationToken);
+            query = query.Where(x => allowedEntityIds.Contains(x.LegalEntityId));
         }
 
         if (!string.IsNullOrWhiteSpace(status))

@@ -671,6 +671,10 @@ namespace ManufacturingWorks.Procurement.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("approval_instance_id");
 
+                    b.Property<int>("ApprovalInstanceNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("approval_instance_number");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");

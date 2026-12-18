@@ -42,6 +42,8 @@ public partial class RequisitionsPanel
 
     private bool _canRequisitionManage => Session.HasPermission("procurement.requisition.manage");
 
+    private bool _canRequisitionApprove => Session.HasPermission("procurement.requisition.approve");
+
     private bool _canOrderManage => Session.HasPermission("procurement.order.manage");
 
     private bool _loaded;
@@ -328,12 +330,12 @@ public partial class RequisitionsPanel
             ?? "Another user";
 
     private bool CanApproveRequisition(PurchaseRequisition requisition) =>
-        _canRequisitionManage
+        _canRequisitionApprove
         && requisition.Status == "submitted"
         && requisition.RequesterId != Session.UserId;
 
     private bool RequisitionAwaitsAnotherApprover(PurchaseRequisition requisition) =>
-        _canRequisitionManage
+        _canRequisitionApprove
         && requisition.Status == "submitted"
         && requisition.RequesterId == Session.UserId;
 

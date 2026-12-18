@@ -120,6 +120,76 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
         return decision.Permitted;
     }
 
+    public async Task<IReadOnlyList<Guid>> AllowedLegalEntityIds(
+        string permission,
+        IReadOnlyCollection<Guid> candidateIds,
+        CancellationToken cancellationToken)
+    {
+        EnsureCatalog(permission);
+        var context = httpContextAccessor.HttpContext
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "A permission check requires an active request.");
+        var session = context.User.Session();
+        var ids = candidateIds.Distinct().ToArray();
+
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        var assignments = await LoadAssignments(session, cancellationToken);
+        var granted = assignments
+            .Where(assignment => RoleCatalog.Grants(assignment.RoleCode, permission))
+            .ToList();
+
+        if (granted.Count == 0)
+        {
+            return [];
+        }
+
+        var entities = await database.LegalEntities
+            .AsNoTracking()
+            .Where(x => ids.Contains(x.Id))
+            .Select(x => new { x.Id, x.TenantId, x.OrganizationId })
+            .ToListAsync(cancellationToken);
+        var allowed = new List<Guid>();
+
+        foreach (var entity in entities)
+        {
+            if (session.TenantId is { } sessionTenant && sessionTenant != entity.TenantId)
+            {
+                continue;
+            }
+
+            if (granted.Any(assignment => AssignmentCoversEntity(
+                assignment.ScopeType,
+                assignment.ScopeId,
+                entity.TenantId,
+                entity.OrganizationId,
+                entity.Id,
+                session.TenantId)))
+            {
+                allowed.Add(entity.Id);
+            }
+        }
+
+        return allowed;
+    }
+
+    private static bool AssignmentCoversEntity(
+        string scopeType,
+        Guid? scopeId,
+        Guid entityTenantId,
+        Guid organizationId,
+        Guid legalEntityId,
+        Guid? sessionTenantId) =>
+        ToScopeType(scopeType) switch
+        {
+            ScopeType.Tenant => (scopeId ?? sessionTenantId) == entityTenantId,
+            ScopeType.Organization => scopeId == organizationId,
+            ScopeType.LegalEntity => scopeId == legalEntityId,
+            _ => false,
+        };
+
     private async Task DemandScope(
         string permission,
         ScopeType scopeType,

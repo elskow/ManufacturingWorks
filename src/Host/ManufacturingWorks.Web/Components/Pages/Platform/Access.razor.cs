@@ -70,6 +70,7 @@ public partial class Access
             ["procurement.match.override"] = "Override purchase match exceptions",
             ["procurement.read"] = "View purchasing",
             ["procurement.receipt.post"] = "Post goods receipts",
+            ["procurement.requisition.approve"] = "Approve purchase requisitions",
             ["procurement.requisition.manage"] = "Manage purchase requisitions",
             ["procurement.return.manage"] = "Manage purchase returns",
             ["manufacturing.definition.manage"] = "Manage production definitions",

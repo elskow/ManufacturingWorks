@@ -35,6 +35,7 @@ internal sealed record PurchaseRequisitionView(
     string? PeggedDemandRef,
     MoneyView EstimatedTotal,
     Guid? ApprovalInstanceId,
+    int ApprovalInstanceNumber,
     string? RejectionReason,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
@@ -311,6 +312,7 @@ internal sealed record ProcurementSettingsView(
     Guid? UpdatedByUserId);
 
 internal sealed record MatchResultLineView(
+    Guid Id,
     Guid? SupplierInvoiceLineId,
     Guid? PurchaseOrderLineId,
     Guid ItemId,
@@ -328,3 +330,10 @@ internal sealed record MatchResultLineView(
     string? OverrideReason,
     Guid? OverrideActorUserId,
     DateTimeOffset? OverriddenAt);
+
+internal sealed record ClearMatchExceptionsRequest(
+    IReadOnlyList<ClearMatchExceptionLinePayload>? Lines);
+
+internal sealed record ClearMatchExceptionLinePayload(
+    Guid LineId,
+    string? Reason);

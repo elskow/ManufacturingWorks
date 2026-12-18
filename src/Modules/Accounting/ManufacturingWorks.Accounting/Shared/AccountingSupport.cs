@@ -19,8 +19,6 @@ internal static class AccountingPermissions
     internal const string AccountManage = "accounting.account.manage";
     internal const string SubledgerManage = "accounting.subledger.manage";
     internal const string LedgerPost = "accounting.ledger.post";
-    internal const string MatchOverride = "accounting.invoice.match.override";
-    internal const string ProcurementMatchOverride = "procurement.match.override";
     internal const string PeriodClose = "accounting.period.close";
     internal const string PeriodReopen = "accounting.period.reopen";
 }

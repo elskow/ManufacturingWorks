@@ -17,11 +17,14 @@ public partial class MatchingPanel
     private ApiProblem? _pageProblem;
     private ApiProblem? _actionProblem;
     private string? _info;
+    private string? _success;
     private bool _loading;
     private Guid? _selectedInvoiceId;
     private MatchResult? _matchResult;
     private List<SupplierInvoice> _invoices = [];
     private List<Item> _items = [];
+    private readonly Dictionary<Guid, string> _clearReasons = [];
+    private readonly HashSet<Guid> _clearingLines = [];
 
     private bool _canMatch => Session.HasPermission("procurement.read");
 
@@ -78,6 +81,7 @@ public partial class MatchingPanel
     {
         _selectedInvoiceId = invoice.Id;
         _selectedInvoice = invoice;
+        _success = null;
         await LoadMatchAsync(invoice.Id);
     }
 
@@ -134,4 +138,65 @@ public partial class MatchingPanel
             : userId == Session.UserId
                 ? "You"
                 : ShortId(userId);
+
+    private string ClearReason(Guid lineId) => _clearReasons.GetValueOrDefault(lineId, "");
+
+    private void OnClearReasonInput(Guid lineId, ChangeEventArgs args) =>
+        _clearReasons[lineId] = args.Value?.ToString() ?? "";
+
+    private bool IsClearing(Guid lineId) => _clearingLines.Contains(lineId);
+
+    private async Task ClearExceptionAsync(MatchResultLine line)
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (!_canOverride)
+        {
+            _actionProblem = new ApiProblem(
+                "PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN",
+                "Clearing a match exception requires procurement.match.override at this legal entity.",
+                403,
+                new Dictionary<string, string>());
+            return;
+        }
+
+        var reason = ClearReason(line.Id).Trim();
+
+        if (reason.Length == 0)
+        {
+            _actionProblem = new ApiProblem(
+                "PROCUREMENT_MATCH_OVERRIDE_REASON_REQUIRED",
+                "Enter a reason before clearing the match exception.",
+                422,
+                new Dictionary<string, string> { ["reason"] = "Required." });
+            return;
+        }
+
+        if (_matchResult is not { } match || !_clearingLines.Add(line.Id))
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await Api.PostAsync<MatchResult>(
+                $"supplier-invoices/{match.SupplierInvoiceId}/match-result/clear",
+                new { lines = new[] { new { lineId = line.Id, reason } } });
+
+            if (!result.Ok || result.Value is null)
+            {
+                _actionProblem = result.Problem;
+                return;
+            }
+
+            _matchResult = result.Value;
+            _clearReasons.Remove(line.Id);
+            _success = $"Cleared the match exception for {ItemLabel(line.ItemId)}.";
+        }
+        finally
+        {
+            _clearingLines.Remove(line.Id);
+        }
+    }
 }

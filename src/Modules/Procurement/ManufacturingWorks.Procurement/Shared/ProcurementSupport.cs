@@ -18,6 +18,7 @@ internal static class ProcurementPermissions
 {
     internal const string Read = "procurement.read";
     internal const string RequisitionManage = "procurement.requisition.manage";
+    internal const string RequisitionApprove = "procurement.requisition.approve";
     internal const string OrderManage = "procurement.order.manage";
     internal const string OrderApprove = "procurement.order.approve";
     internal const string OrderAmend = "procurement.po.amend";
@@ -226,6 +227,11 @@ internal static class ProcurementFormat
         }
     }
 
+    internal static decimal ConvertedUnitPrice(decimal sourceQuantity, decimal targetQuantity, decimal unitPrice) =>
+        sourceQuantity == targetQuantity
+            ? Amounts.RoundMoney(unitPrice)
+            : Amounts.RoundMoney(unitPrice * sourceQuantity / targetQuantity);
+
     internal static void EnsureBaseCurrency(string currency, LegalEntitySnapshot entity)
     {
         if (!string.Equals(currency, entity.BaseCurrency, StringComparison.OrdinalIgnoreCase))
@@ -368,6 +374,36 @@ internal static class ProcurementItems
             uom,
             RejectionCodes.PROCUREMENT_UOM_MISMATCH,
             cancellationToken);
+
+    internal static async Task<decimal> FromBaseAsync(
+        IUomConverter? converter,
+        ItemSnapshot item,
+        decimal baseQuantity,
+        string targetUom,
+        CancellationToken cancellationToken)
+    {
+        var target = targetUom.Trim();
+
+        if (string.Equals(target, item.BaseUom, StringComparison.OrdinalIgnoreCase))
+        {
+            return Amounts.RoundQuantity(baseQuantity);
+        }
+
+        if (converter is null)
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_UOM_MISMATCH,
+                $"The quantity is expressed in {item.BaseUom} but the target unit is {target}.",
+                new Dictionary<string, string> { ["uom"] = target });
+        }
+
+        return Amounts.RoundQuantity(await converter.Convert(
+            baseQuantity,
+            item.BaseUom,
+            target,
+            item.ItemId,
+            cancellationToken));
+    }
 }
 
 internal static class ProcurementPricing

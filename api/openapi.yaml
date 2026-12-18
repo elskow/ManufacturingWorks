@@ -3890,13 +3890,16 @@ paths:
           schema: {type: string, format: uuid}
       responses:
         '200':
-          description: One page of goods receipts with their lines.
+          description: One page of goods receipts with their lines, limited to legal entities the caller can read; supplying legalEntityId requires read scope at that entity.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/GoodsReceiptPage'}
         '400':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_CURSOR_INVALID, PLATFORM_PAGE_SIZE_EXCEEDED]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
     post:
       tags: [Inventory]
       summary: Post a goods receipt
@@ -4504,13 +4507,16 @@ paths:
           schema: {type: string, enum: [draft, submitted, approved]}
       responses:
         '200':
-          description: A page of purchase requisitions.
+          description: A page of purchase requisitions, limited to legal entities the caller can read; supplying legalEntityId requires read scope at that entity.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PurchaseRequisitionPage'}
         '400':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PAGE_SIZE_EXCEEDED]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
     post:
       tags: [Procurement]
       summary: Create a purchase requisition
@@ -4523,13 +4529,16 @@ paths:
             schema: {$ref: '#/components/schemas/CreatePurchaseRequisitionRequest'}
       responses:
         '201':
-          description: The requisition was created.
+          description: The requisition was created in Submitted status with an open approval instance reference and number.
           headers:
             Location: {$ref: '#/components/headers/Location'}
             ETag: {$ref: '#/components/headers/ETag'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PurchaseRequisition'}
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
@@ -4562,6 +4571,7 @@ paths:
     post:
       tags: [Procurement]
       summary: Record the approval decision on a purchase requisition
+      description: Requires procurement.requisition.approve at the requisition legal entity; the requester cannot approve the own requisition, and the decision is recorded on the open purchase_requisition approval instance.
       operationId: procurement.approvePurchaseRequisition
       x-requirement: [REQ-PRC-015, REQ-PRC-016]
       parameters:
@@ -4585,13 +4595,13 @@ paths:
               schema: {$ref: '#/components/schemas/PurchaseRequisition'}
         '403':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [WORKFLOW_SELF_APPROVAL_FORBIDDEN]
+          x-error-codes: [WORKFLOW_SELF_APPROVAL_FORBIDDEN, PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, WORKFLOW_APPROVAL_INSTANCE_NOT_PENDING]
         '422':
           $ref: '#/components/responses/Problem'
   /purchase-requisitions/{purchaseRequisitionId}/submit:
@@ -4608,12 +4618,15 @@ paths:
         - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: The submitted purchase requisition.
+          description: The submitted purchase requisition with an open approval instance reference and number.
           headers:
             ETag: {$ref: '#/components/headers/ETag'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PurchaseRequisition'}
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
@@ -4640,13 +4653,16 @@ paths:
           schema: {type: string, enum: [issued, closed]}
       responses:
         '200':
-          description: A page of requests for quotation.
+          description: A page of requests for quotation, limited to legal entities the caller can read; supplying legalEntityId requires read scope at that entity.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/RfqPage'}
         '400':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PAGE_SIZE_EXCEEDED]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
     post:
       tags: [Procurement]
       summary: Create and issue a request for quotation
@@ -4830,13 +4846,16 @@ paths:
             enum: [draft, submitted, pending_approval, approved, issued, partially_received, fully_received, closed, rejected, cancelled]
       responses:
         '200':
-          description: A page of purchase orders.
+          description: A page of purchase orders, limited to legal entities the caller can read; supplying legalEntityId requires read scope at that entity.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PurchaseOrderPage'}
         '400':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PAGE_SIZE_EXCEEDED]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
     post:
       tags: [Procurement]
       summary: Create a purchase order
@@ -4849,19 +4868,22 @@ paths:
             schema: {$ref: '#/components/schemas/CreatePurchaseOrderRequest'}
       responses:
         '201':
-          description: The purchase order was created.
+          description: The purchase order was created; quantities and unit prices are normalized to the item company settings purchasing UOM and omitted tax codes default to the settings purchasing tax code or default tax code.
           headers:
             Location: {$ref: '#/components/headers/Location'}
             ETag: {$ref: '#/components/headers/ETag'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PurchaseOrder'}
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PROCUREMENT_ITEM_SETTINGS_MISSING, PROCUREMENT_PRICE_NOT_FOUND]
+          x-error-codes: [PROCUREMENT_ITEM_SETTINGS_MISSING, PROCUREMENT_PRICE_NOT_FOUND, PROCUREMENT_QUANTITY_INVALID, ACCOUNTING_TAX_CODE_NOT_FOUND]
   /purchase-orders/{purchaseOrderId}:
     get:
       tags: [Procurement]
@@ -5165,6 +5187,38 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+  /supplier-invoices/{supplierInvoiceId}/match-result/clear:
+    post:
+      tags: [Procurement]
+      summary: Clear three-way match exception lines with a required reason
+      description: Requires procurement.match.override at the supplier invoice legal entity. Each cleared line stores the trimmed reason, the actor user id, and the UTC timestamp and moves to passed.
+      operationId: procurement.clearMatchException
+      x-requirement: [REQ-PRC-011]
+      parameters:
+        - name: supplierInvoiceId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ClearMatchExceptionRequest'}
+      responses:
+        '200':
+          description: The updated per-line match result with cleared lines in passed status.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MatchResult'}
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN, PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PROCUREMENT_MATCH_OVERRIDE_REASON_REQUIRED]
   /purchase-returns:
     get:
       tags: [Procurement]
@@ -5185,13 +5239,16 @@ paths:
           schema: {type: string, enum: [draft, completed]}
       responses:
         '200':
-          description: A page of purchase returns.
+          description: A page of purchase returns, limited to legal entities the caller can read; supplying legalEntityId requires read scope at that entity.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PurchaseReturnPage'}
         '400':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PAGE_SIZE_EXCEEDED]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
     post:
       tags: [Procurement]
       summary: Create a purchase return to a supplier
@@ -5263,10 +5320,13 @@ paths:
           schema: {type: string, format: date}
       responses:
         '200':
-          description: The supplier delivery performance counters.
+          description: The supplier delivery performance counters, limited to the purchase order legal entities the caller can read; supplying legalEntityId requires read scope at that entity.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/DeliveryPerformance'}
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
@@ -7746,13 +7806,13 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '403':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN]
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
         '409':
           $ref: '#/components/responses/Problem'
           x-error-codes: [ACCOUNTING_ENTRY_IMMUTABLE, ACCOUNTING_IDEMPOTENCY_KEY_REUSED, ACCOUNTING_LEGAL_ENTITY_INACTIVE, ACCOUNTING_PERIOD_CLOSED, PLATFORM_CONCURRENCY_CONFLICT, PROCUREMENT_MATCH_EXCEPTION_OPEN]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_UNBALANCED]
+          x-error-codes: [ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_UNBALANCED, PROCUREMENT_SUPPLIER_ORDER_MISMATCH, PROCUREMENT_UOM_MISMATCH]
   /supplier-payments:
     get:
       tags: [Accounting]
@@ -11519,7 +11579,7 @@ components:
     PurchaseRequisition:
       type: object
       additionalProperties: false
-      required: [id, version, documentNumber, legalEntityId, departmentId, requesterId, status, requiredDate, source, estimatedTotal, lines, createdAt]
+      required: [id, version, documentNumber, legalEntityId, departmentId, requesterId, status, requiredDate, source, estimatedTotal, approvalInstanceNumber, lines, createdAt]
       properties:
         id: {type: string, format: uuid}
         version: {type: integer, minimum: 1}
@@ -11533,6 +11593,8 @@ components:
         peggedDemandRef: {type: string, maxLength: 128}
         estimatedTotal: {$ref: '#/components/schemas/Money'}
         approvalInstanceId: {type: [string, 'null'], format: uuid}
+        approvalInstanceNumber: {type: integer, minimum: 0}
+        rejectionReason: {type: [string, 'null'], maxLength: 500}
         createdAt: {type: string, format: date-time}
         lines:
           type: array
@@ -11714,6 +11776,7 @@ components:
     MatchResult:
       type: object
       additionalProperties: false
+      description: Derived status is matched when every line is exact within tolerance, passed when any within-tolerance non-zero variance exists and no open exception remains, and exception when any line is open.
       required: [id, supplierInvoiceId, supplierInvoiceNumber, legalEntityId, purchaseOrderId, goodsReceiptId, currency, status, comparedAt, lines]
       properties:
         id: {type: string, format: uuid}
@@ -11729,11 +11792,27 @@ components:
           type: array
           minItems: 1
           items: {$ref: '#/components/schemas/MatchResultLine'}
+    ClearMatchExceptionRequest:
+      type: object
+      additionalProperties: false
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [lineId, reason]
+            properties:
+              lineId: {type: string, format: uuid}
+              reason: {type: string, minLength: 1, maxLength: 500}
     MatchResultLine:
       type: object
       additionalProperties: false
-      required: [supplierInvoiceLineId, purchaseOrderLineId, itemId, uom, status, orderedQuantity, receivedQuantity, invoicedQuantity, invoiceUnitPrice, orderUnitPrice, quantityVariance, priceVariance, amountVariance, withinTolerance]
+      required: [id, supplierInvoiceLineId, purchaseOrderLineId, itemId, uom, status, orderedQuantity, receivedQuantity, invoicedQuantity, invoiceUnitPrice, orderUnitPrice, quantityVariance, priceVariance, amountVariance, withinTolerance]
       properties:
+        id: {type: string, format: uuid}
         supplierInvoiceLineId: {type: [string, 'null'], format: uuid}
         purchaseOrderLineId: {type: [string, 'null'], format: uuid}
         itemId: {type: string, format: uuid}
@@ -11863,11 +11942,11 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [itemId, quantity, taxCode]
+            required: [itemId, quantity]
             properties:
               itemId: {type: string, format: uuid}
-              quantity: {$ref: '#/components/schemas/Quantity'}
-              taxCode: {type: string, maxLength: 32}
+              quantity: {$ref: '#/components/schemas/Quantity', description: Converted to the item company settings purchasing UOM; an explicit unitPrice is converted consistently so quantity x unitPrice preserves the line total.}
+              taxCode: {type: string, maxLength: 32, description: 'Omit to use item company settings purchasingTaxCode, then defaultTaxCode; a supplied code must be active for the legal entity.'}
               unitPrice: {$ref: '#/components/schemas/Money'}
               promisedDate: {type: string, format: date}
     AmendPurchaseOrderRequest:
@@ -13610,7 +13689,7 @@ components:
         dueDate: {type: string, format: date}
         paymentTerms: {type: string, maxLength: 32}
         currency: {type: string, pattern: '^[A-Z]{3}$'}
-        overrideReason: {type: string, maxLength: 512}
+        overrideReason: {type: string, maxLength: 512, description: 'Stored only as a recorded note; posting never overrides open match exceptions. Clear exceptions through POST /supplier-invoices/{supplierInvoiceId}/match-result/clear.'}
         correctsInvoiceId: {type: string, format: uuid}
         lines:
           type: array

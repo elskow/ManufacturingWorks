@@ -127,6 +127,7 @@ internal static partial class SupplierInvoicesEndpoints
             invoice.Id,
             invoice.SupplierInvoiceNumber,
             invoice.LegalEntityId,
+            invoice.SupplierId,
             invoice.PurchaseOrderId,
             invoice.GoodsReceiptId,
             lines
@@ -137,42 +138,7 @@ internal static partial class SupplierInvoicesEndpoints
 
         if (matchResult.Status == "exception")
         {
-            var overrideReason = string.IsNullOrWhiteSpace(invoice.OverrideReason)
-                ? null
-                : invoice.OverrideReason.Trim();
-
-            if (overrideReason is null)
-            {
-                throw MatchExceptionOpen(matchResult);
-            }
-
-            if (!await scopeAuthorizer.Allows(
-                    AccountingPermissions.ProcurementMatchOverride,
-                    invoice.LegalEntityId,
-                    cancellationToken))
-            {
-                throw new Rejection(
-                    RejectionCodes.PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN,
-                    "Clearing a three-way match exception requires the procurement.match.override permission.",
-                    new Dictionary<string, string>
-                    {
-                        ["matchResultId"] = matchResult.Id.ToString(),
-                        ["supplierInvoiceId"] = invoice.Id.ToString(),
-                    });
-            }
-
-            matchResult = await procurementMatching.Evaluate(
-                matchRequest with
-                {
-                    OverrideReason = overrideReason,
-                    OverrideActorUserId = session.UserId,
-                },
-                cancellationToken);
-
-            if (matchResult.Status == "exception")
-            {
-                throw MatchExceptionOpen(matchResult);
-            }
+            throw MatchExceptionOpen(matchResult);
         }
 
         var roles = new List<string> { ControlRoles.Ap };
@@ -380,6 +346,7 @@ internal static partial class SupplierInvoicesEndpoints
                 invoice.Id,
                 invoice.SupplierInvoiceNumber,
                 invoice.LegalEntityId,
+                invoice.SupplierId,
                 invoice.PurchaseOrderId,
                 invoice.GoodsReceiptId,
                 lines
@@ -398,7 +365,7 @@ internal static partial class SupplierInvoicesEndpoints
 
         return new Rejection(
             RejectionCodes.PROCUREMENT_MATCH_EXCEPTION_OPEN,
-            "The supplier invoice has an open three-way match exception.",
+            "The supplier invoice has an open three-way match exception. Clear it through the procurement match endpoint before posting.",
             new Dictionary<string, string>
             {
                 ["matchResultId"] = matchResult.Id.ToString(),

@@ -133,7 +133,8 @@ internal static partial class SupplierInvoicesEndpoints
             lines
                 .Select(x => new SupplierInvoiceLineMatch(x.ItemId, x.Quantity, x.UnitPrice, x.Uom, x.Id))
                 .ToList(),
-            invoice.Currency);
+            invoice.Currency,
+            invoice.InvoiceDate);
         var matchResult = await procurementMatching.Evaluate(matchRequest, cancellationToken);
 
         if (matchResult.Status == "exception")
@@ -356,7 +357,8 @@ internal static partial class SupplierInvoicesEndpoints
                 lines
                     .Select(x => new SupplierInvoiceLineMatch(x.ItemId, x.Quantity, x.UnitPrice, x.Uom, x.Id))
                     .ToList(),
-                invoice.Currency),
+                invoice.Currency,
+                invoice.InvoiceDate),
             cancellationToken);
     }
 

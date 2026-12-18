@@ -15,11 +15,14 @@ internal static partial class ManufacturingReports
         HttpRequest request,
         DateOnly? from,
         DateOnly? to,
+        string? kpi,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var (fromDate, toDate) = ReportScope.Period(from, to);
+        var kpiDefinition = await KpiCatalog.ResolveAsync(database, kpi, "production_yield", cancellationToken);
+        var scrapKpi = await KpiCatalog.ResolveAsync(database, null, "scrap_rate", cancellationToken);
 
         if (scope.Forbidden)
         {
@@ -33,59 +36,183 @@ internal static partial class ManufacturingReports
                         0),
                     fromDate,
                     toDate,
+                    kpiDefinition,
+                    scrapKpi,
+                    0,
+                    null,
                     []),
                 scope.Entities.Select(entity => entity.LegalEntityId).ToList());
         }
 
         var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
-        var entries = new List<OutputEntry>();
+        var rows = new List<ProductionOutputRow>();
+        var openOrders = 0;
+        var aggregateOutput = 0m;
+        var aggregateInput = 0m;
+        var hasYield = false;
 
         foreach (var entity in entities)
         {
             var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
-            entries.AddRange(await OutputAsync(
+            var orders = await OutputOrdersAsync(
                 database,
                 tenantId,
                 entity.LegalEntityId,
                 fromInstant,
                 toInstant,
-                cancellationToken));
+                cancellationToken);
+            var outputRows = await OutputLinesAsync(
+                database,
+                tenantId,
+                entity.LegalEntityId,
+                fromInstant,
+                toInstant,
+                cancellationToken);
+            var inputs = await OutputInputsAsync(
+                database,
+                tenantId,
+                entity.LegalEntityId,
+                fromInstant,
+                toInstant,
+                cancellationToken);
+            var scraps = await OutputScrapAsync(
+                database,
+                tenantId,
+                entity.LegalEntityId,
+                fromInstant,
+                toInstant,
+                cancellationToken);
+            var outputsByOrder = outputRows
+                .GroupBy(row => row.ProductionOrderId)
+                .ToDictionary(group => group.Key, group => group.ToList());
+            var inputByOrder = inputs.ToDictionary(row => row.ProductionOrderId);
+            var scrapByKey = scraps
+                .GroupBy(row => (row.ProductionOrderId, row.ItemId, row.Uom))
+                .ToDictionary(group => group.Key, group => group.Sum(row => row.Quantity));
+
+            foreach (var order in orders)
+            {
+                var orderOutputs = outputsByOrder.GetValueOrDefault(order.ProductionOrderId, []);
+                var outputQuantity = orderOutputs.Sum(row => row.Quantity);
+
+                if (orderOutputs.Count == 0 || outputQuantity <= 0m)
+                {
+                    if (order.Status is "closed" or "cancelled")
+                    {
+                        continue;
+                    }
+
+                    openOrders++;
+                    var openScrap = scrapByKey.GetValueOrDefault((order.ProductionOrderId, order.ItemId, order.Uom));
+                    rows.Add(new ProductionOutputRow(
+                        order.LegalEntityId,
+                        order.ProductionOrderId,
+                        order.OrderNumber,
+                        order.ItemId,
+                        order.ItemCode,
+                        order.ItemName,
+                        null,
+                        null,
+                        null,
+                        null,
+                        order.Uom,
+                        order.Status,
+                        ReportFormat.Quantity(order.PlannedQuantity, order.Uom),
+                        ReportFormat.Quantity(0m, order.Uom),
+                        ReportFormat.Quantity(openScrap, order.Uom),
+                        null,
+                        order.PlannedStart,
+                        order.PlannedFinish,
+                        order.CompletedAt));
+                    continue;
+                }
+
+                var outputUoms = orderOutputs
+                    .Select(row => row.Uom)
+                    .Where(uom => !string.IsNullOrWhiteSpace(uom))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                var mixedOutput = outputUoms.Count > 1;
+                var mainOutputs = mixedOutput
+                    ? orderOutputs.Where(row => row.ItemId == order.ItemId
+                        && string.Equals(row.Uom, order.Uom, StringComparison.OrdinalIgnoreCase)).ToList()
+                    : [];
+                var basisOutputs = mixedOutput
+                    ? mainOutputs.Count > 0 ? mainOutputs : orderOutputs.Where(row => string.Equals(row.Uom, order.Uom, StringComparison.OrdinalIgnoreCase)).ToList()
+                    : orderOutputs;
+                var outputBasis = Amounts.RoundQuantity(basisOutputs.Sum(row => row.Quantity));
+                var outputBasisUom = mixedOutput
+                    ? basisOutputs.Select(row => row.Uom).Where(uom => !string.IsNullOrWhiteSpace(uom)).Distinct(StringComparer.OrdinalIgnoreCase).FirstOrDefault() ?? order.Uom
+                    : outputUoms.FirstOrDefault() ?? order.Uom;
+                var input = inputByOrder.GetValueOrDefault(order.ProductionOrderId);
+                var inputBasis = input is not null
+                    && input.UomCount == 1
+                    && string.Equals(input.Uom, outputBasisUom, StringComparison.OrdinalIgnoreCase)
+                        ? input.Quantity
+                        : order.PlannedQuantity;
+                var yieldPercentage = inputBasis > 0m && outputBasis > 0m
+                    ? ReportFormat.RoundPercent(outputBasis / inputBasis * 100m)
+                    : (decimal?)null;
+
+                if (yieldPercentage is not null)
+                {
+                    hasYield = true;
+                    aggregateOutput += outputBasis;
+                    aggregateInput += inputBasis;
+                }
+
+                foreach (var output in orderOutputs)
+                {
+                    var percentage = output.PlannedOutputPercentage > 0m
+                        ? output.PlannedOutputPercentage
+                        : output.ItemId == order.ItemId ? 100m : 0m;
+                    var planned = Amounts.RoundQuantity(order.PlannedQuantity * percentage / 100m);
+                    var scrap = scrapByKey.GetValueOrDefault((order.ProductionOrderId, output.ItemId, output.Uom));
+
+                    rows.Add(new ProductionOutputRow(
+                        order.LegalEntityId,
+                        order.ProductionOrderId,
+                        order.OrderNumber,
+                        output.ItemId,
+                        output.ItemCode,
+                        output.ItemName,
+                        output.LotId,
+                        output.LotCode,
+                        output.SerialId,
+                        output.SerialCode,
+                        output.Uom,
+                        order.Status,
+                        ReportFormat.Quantity(planned, output.Uom),
+                        ReportFormat.Quantity(output.Quantity, output.Uom),
+                        ReportFormat.Quantity(scrap, output.Uom),
+                        yieldPercentage,
+                        order.PlannedStart,
+                        order.PlannedFinish,
+                        order.CompletedAt));
+                }
+            }
         }
 
-        var rows = entries
-            .OrderBy(entry => entry.OrderNumber, StringComparer.Ordinal)
-            .Select(entry =>
-            {
-                var yieldPercentage = entry.Yield is { } yield
-                    ? yield * 100m
-                    : entry.PlannedQuantity > 0m
-                        ? entry.OutputQuantity / entry.PlannedQuantity * 100m
-                        : (decimal?)null;
-
-                return new ProductionOutputRow(
-                    entry.LegalEntityId,
-                    entry.ProductionOrderId,
-                    entry.OrderNumber,
-                    entry.ItemId,
-                    entry.ItemCode,
-                    entry.ItemName,
-                    entry.Status,
-                    ReportFormat.Quantity(entry.PlannedQuantity, entry.Uom),
-                    ReportFormat.Quantity(entry.OutputQuantity, entry.Uom),
-                    ReportFormat.Quantity(entry.ScrapQuantity, entry.Uom),
-                    yieldPercentage is { } value ? ReportFormat.RoundPercent(value) : null,
-                    entry.PlannedStart,
-                    entry.PlannedFinish,
-                    entry.CompletedAt);
-            })
+        var ordered = rows
+            .OrderBy(row => row.OrderNumber, StringComparer.Ordinal)
+            .ThenBy(row => row.ItemCode, StringComparer.Ordinal)
+            .ThenBy(row => row.LotCode, StringComparer.Ordinal)
+            .ThenBy(row => row.SerialCode, StringComparer.Ordinal)
             .ToList();
+        var yieldPercent = hasYield && aggregateInput > 0m
+            ? ReportFormat.RoundPercent(aggregateOutput / aggregateInput * 100m)
+            : (decimal?)null;
 
         return Results.Ok(new ProductionOutputReport(
-            ReportScope.Envelope(tenantId, entities, "Manufacturing", toDate, rows.Count),
+            ReportScope.Envelope(tenantId, entities, "Manufacturing", toDate, ordered.Count),
             fromDate,
             toDate,
-            rows));
+            kpiDefinition,
+            scrapKpi,
+            openOrders,
+            yieldPercent,
+            ordered));
     }
 
     internal static async Task<IResult> ProductionVariance(
@@ -179,11 +306,15 @@ internal static partial class ManufacturingReports
                 var materialVariance = Amounts.RoundQuantity(consumedMaterial - plannedMaterial);
                 var closed = string.Equals(order.Status, "closed", StringComparison.Ordinal) && order.VarianceValue is not null;
                 var orderReports = reportsByOrder.GetValueOrDefault(order.ProductionOrderId, []);
+                var productionReports = orderReports
+                    .Where(report => string.Equals(report.ReportType, "production", StringComparison.Ordinal))
+                    .ToList();
                 var materialCost = closed
                     ? order.MaterialValue
                     : Amounts.RoundMoney(orderReports
                         .Where(report => string.Equals(report.ReportType, "material_issue", StringComparison.Ordinal))
-                        .Sum(report => report.MovementValue ?? 0m));
+                        .Sum(report => report.MovementValue ?? 0m)
+                        + productionReports.Sum(report => report.ConsumptionValue ?? 0m));
                 var laborCost = 0m;
                 var machineCost = 0m;
                 var overheadCost = 0m;
@@ -199,8 +330,7 @@ internal static partial class ManufacturingReports
                 }
                 else
                 {
-                    foreach (var report in orderReports.Where(report =>
-                                 string.Equals(report.ReportType, "production", StringComparison.Ordinal)))
+                    foreach (var report in productionReports)
                     {
                         var labor = (report.LaborMinutes ?? 0m) / 60m * (report.LaborRatePerHour ?? 0m);
                         var machine = (report.MachineMinutes ?? 0m) / 60m * (report.MachineRatePerHour ?? 0m);
@@ -273,7 +403,7 @@ internal static partial class ManufacturingReports
             rows));
     }
 
-    private static async Task<List<OutputEntry>> OutputAsync(
+    private static async Task<List<OutputOrderEntry>> OutputOrdersAsync(
         ReportingDbContext database,
         Guid tenantId,
         Guid legalEntityId,
@@ -286,8 +416,7 @@ internal static partial class ManufacturingReports
             SELECT po.legal_entity_id, po.id, po.order_number, po.output_item_id,
                    COALESCE(i.code, ''), COALESCE(i.name, ''),
                    COALESCE(NULLIF(po.uom, ''), i.base_uom_code, ''), po.status,
-                   po.planned_quantity, po.output_quantity, po.scrap_quantity, po.yield,
-                   po.planned_start, po.planned_finish, po.completed_at
+                   po.planned_quantity, po.planned_start, po.planned_finish, po.completed_at
             FROM manufacturing.production_orders po
             LEFT JOIN masterdata.items i
                 ON i.id = po.output_item_id AND i.tenant_id = po.tenant_id
@@ -316,7 +445,7 @@ internal static partial class ManufacturingReports
                 new ReportParameter("@fromInstant", fromInstant),
                 new ReportParameter("@toInstant", toInstant),
             ],
-            reader => new OutputEntry(
+            reader => new OutputOrderEntry(
                 reader.Identifier(0),
                 reader.Identifier(1),
                 reader.Text(2),
@@ -326,12 +455,154 @@ internal static partial class ManufacturingReports
                 reader.Text(6),
                 reader.Text(7),
                 reader.Number(8),
-                reader.Number(9),
-                reader.Number(10),
-                reader.OptionalNumber(11),
-                reader.Date(12),
-                reader.Date(13),
-                reader.OptionalTimestamp(14)),
+                reader.Date(9),
+                reader.Date(10),
+                reader.OptionalTimestamp(11)),
+            cancellationToken);
+    }
+
+    private static async Task<List<OutputRowEntry>> OutputLinesAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        DateTimeOffset fromInstant,
+        DateTimeOffset toInstant,
+        CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT po.legal_entity_id, po.id, po.order_number,
+                   o.item_id, COALESCE(oi.code, ''), COALESCE(oi.name, ''),
+                   o.lot_id, l.code, o.serial_id, sn.code,
+                   COALESCE(NULLIF(o.uom, ''), po.uom, oi.base_uom_code, ''),
+                   MAX(o.planned_output_percentage), SUM(o.quantity)
+            FROM manufacturing.production_report_outputs o
+            JOIN manufacturing.production_reports pr
+                ON pr.id = o.report_id AND pr.tenant_id = o.tenant_id
+            JOIN manufacturing.production_orders po
+                ON po.id = o.production_order_id AND po.tenant_id = o.tenant_id
+            LEFT JOIN masterdata.items oi
+                ON oi.id = o.item_id AND oi.tenant_id = o.tenant_id
+            LEFT JOIN inventory.lots l
+                ON l.id = o.lot_id AND l.tenant_id = o.tenant_id
+            LEFT JOIN inventory.serial_numbers sn
+                ON sn.id = o.serial_id AND sn.tenant_id = o.tenant_id
+            WHERE po.tenant_id = @tenantId
+              AND po.legal_entity_id = @legalEntityId
+              AND pr.reported_at >= @fromInstant
+              AND pr.reported_at < @toInstant
+            GROUP BY po.legal_entity_id, po.id, po.order_number, o.item_id, oi.code, oi.name,
+                     o.lot_id, l.code, o.serial_id, sn.code,
+                     COALESCE(NULLIF(o.uom, ''), po.uom, oi.base_uom_code, '')
+            HAVING SUM(o.quantity) > 0
+            ORDER BY po.order_number, oi.code
+            """;
+
+        return await ReportingQuery.ReadAsync(
+            database,
+            sql,
+            [
+                new ReportParameter("@tenantId", tenantId),
+                new ReportParameter("@legalEntityId", legalEntityId),
+                new ReportParameter("@fromInstant", fromInstant),
+                new ReportParameter("@toInstant", toInstant),
+            ],
+            reader => new OutputRowEntry(
+                reader.Identifier(0),
+                reader.Identifier(1),
+                reader.Text(2),
+                reader.Identifier(3),
+                reader.Text(4),
+                reader.Text(5),
+                reader.OptionalIdentifier(6),
+                reader.OptionalText(7),
+                reader.OptionalIdentifier(8),
+                reader.OptionalText(9),
+                reader.Text(10),
+                reader.Number(11),
+                reader.Number(12)),
+            cancellationToken);
+    }
+
+    private static async Task<List<OutputInputEntry>> OutputInputsAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        DateTimeOffset fromInstant,
+        DateTimeOffset toInstant,
+        CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT pr.production_order_id, COALESCE(SUM(c.quantity), 0),
+                   COUNT(DISTINCT NULLIF(c.uom, ''))::int, MIN(NULLIF(c.uom, ''))
+            FROM manufacturing.production_report_consumptions c
+            JOIN manufacturing.production_reports pr
+                ON pr.id = c.report_id AND pr.tenant_id = c.tenant_id
+            JOIN manufacturing.production_orders po
+                ON po.id = pr.production_order_id AND po.tenant_id = pr.tenant_id
+            WHERE po.tenant_id = @tenantId
+              AND po.legal_entity_id = @legalEntityId
+              AND pr.reported_at >= @fromInstant
+              AND pr.reported_at < @toInstant
+            GROUP BY pr.production_order_id
+            """;
+
+        return await ReportingQuery.ReadAsync(
+            database,
+            sql,
+            [
+                new ReportParameter("@tenantId", tenantId),
+                new ReportParameter("@legalEntityId", legalEntityId),
+                new ReportParameter("@fromInstant", fromInstant),
+                new ReportParameter("@toInstant", toInstant),
+            ],
+            reader => new OutputInputEntry(
+                reader.Identifier(0),
+                Amounts.RoundQuantity(reader.Number(1)),
+                reader.Integer(2),
+                reader.OptionalText(3)),
+            cancellationToken);
+    }
+
+    private static async Task<List<OutputScrapEntry>> OutputScrapAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        DateTimeOffset fromInstant,
+        DateTimeOffset toInstant,
+        CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT sr.production_order_id, sr.item_id,
+                   COALESCE(NULLIF(sr.uom, ''), i.base_uom_code, ''), SUM(sr.quantity)
+            FROM manufacturing.scrap_records sr
+            JOIN manufacturing.production_orders po
+                ON po.id = sr.production_order_id AND po.tenant_id = sr.tenant_id
+            LEFT JOIN masterdata.items i
+                ON i.id = sr.item_id AND i.tenant_id = sr.tenant_id
+            WHERE sr.tenant_id = @tenantId
+              AND po.legal_entity_id = @legalEntityId
+              AND sr.created_at >= @fromInstant
+              AND sr.created_at < @toInstant
+            GROUP BY sr.production_order_id, sr.item_id, COALESCE(NULLIF(sr.uom, ''), i.base_uom_code, '')
+            """;
+
+        return await ReportingQuery.ReadAsync(
+            database,
+            sql,
+            [
+                new ReportParameter("@tenantId", tenantId),
+                new ReportParameter("@legalEntityId", legalEntityId),
+                new ReportParameter("@fromInstant", fromInstant),
+                new ReportParameter("@toInstant", toInstant),
+            ],
+            reader => new OutputScrapEntry(
+                reader.Identifier(0),
+                reader.Identifier(1),
+                reader.Text(2),
+                Amounts.RoundQuantity(reader.Number(3))),
             cancellationToken);
     }
 
@@ -442,23 +713,6 @@ internal static partial class ManufacturingReports
             cancellationToken);
     }
 
-    private sealed record OutputEntry(
-        Guid LegalEntityId,
-        Guid ProductionOrderId,
-        string OrderNumber,
-        Guid ItemId,
-        string ItemCode,
-        string ItemName,
-        string Uom,
-        string Status,
-        decimal PlannedQuantity,
-        decimal OutputQuantity,
-        decimal ScrapQuantity,
-        decimal? Yield,
-        DateOnly PlannedStart,
-        DateOnly PlannedFinish,
-        DateTimeOffset? CompletedAt);
-
     private static async Task<List<ProductionReportEntry>> ProductionReportsAsync(
         ReportingDbContext database,
         Guid tenantId,
@@ -474,7 +728,7 @@ internal static partial class ManufacturingReports
             """
             SELECT pr.production_order_id, pr.report_type, pr.movement_value,
                    pr.labor_minutes, pr.labor_rate_per_hour, pr.machine_minutes,
-                   pr.machine_rate_per_hour, pr.overhead_percentage
+                   pr.machine_rate_per_hour, pr.overhead_percentage, pr.consumption_value
             FROM manufacturing.production_reports pr
             WHERE pr.tenant_id = @tenantId
               AND pr.production_order_id = ANY(@orderIds)
@@ -495,9 +749,51 @@ internal static partial class ManufacturingReports
                 reader.OptionalNumber(4),
                 reader.OptionalNumber(5),
                 reader.OptionalNumber(6),
-                reader.OptionalNumber(7)),
+                reader.OptionalNumber(7),
+                reader.OptionalNumber(8)),
             cancellationToken);
     }
+
+    private sealed record OutputOrderEntry(
+        Guid LegalEntityId,
+        Guid ProductionOrderId,
+        string OrderNumber,
+        Guid ItemId,
+        string ItemCode,
+        string ItemName,
+        string Uom,
+        string Status,
+        decimal PlannedQuantity,
+        DateOnly PlannedStart,
+        DateOnly PlannedFinish,
+        DateTimeOffset? CompletedAt);
+
+    private sealed record OutputRowEntry(
+        Guid LegalEntityId,
+        Guid ProductionOrderId,
+        string OrderNumber,
+        Guid ItemId,
+        string ItemCode,
+        string ItemName,
+        Guid? LotId,
+        string? LotCode,
+        Guid? SerialId,
+        string? SerialCode,
+        string Uom,
+        decimal PlannedOutputPercentage,
+        decimal Quantity);
+
+    private sealed record OutputInputEntry(
+        Guid ProductionOrderId,
+        decimal Quantity,
+        int UomCount,
+        string? Uom);
+
+    private sealed record OutputScrapEntry(
+        Guid ProductionOrderId,
+        Guid ItemId,
+        string Uom,
+        decimal Quantity);
 
     private sealed record ProductionReportEntry(
         Guid ProductionOrderId,
@@ -507,7 +803,8 @@ internal static partial class ManufacturingReports
         decimal? LaborRatePerHour,
         decimal? MachineMinutes,
         decimal? MachineRatePerHour,
-        decimal? OverheadPercentage);
+        decimal? OverheadPercentage,
+        decimal? ConsumptionValue);
 
     private sealed record VarianceOrderEntry(
         Guid LegalEntityId,

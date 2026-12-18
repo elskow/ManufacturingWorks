@@ -8819,13 +8819,20 @@ paths:
           in: query
           required: false
           schema: {type: string, format: uuid}
+        - name: itemId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
         - $ref: '#/components/parameters/AsOf'
       responses:
         '200':
-          description: Balance rows with the scope envelope and freshness.
+          description: Balance rows reconstructed from posted ledger entries before the as-of cutoff with the scope envelope and Accounting reconciliation.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/InventoryBalanceReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
@@ -8836,7 +8843,7 @@ paths:
           $ref: '#/components/responses/Problem'
         '503':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [REPORTING_DATA_UNAVAILABLE]
+          x-error-codes: [REPORTING_DATA_UNAVAILABLE, REPORTING_SOURCE_UNAVAILABLE]
   /reports/inventory-movements:
     get:
       tags: [Reporting]
@@ -8870,6 +8877,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/InventoryMovementReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
@@ -8892,13 +8902,24 @@ paths:
           in: query
           required: true
           schema: {type: string, format: uuid}
+        - name: warehouseId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+        - name: itemId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
         - $ref: '#/components/parameters/AsOf'
       responses:
         '200':
-          description: Aging buckets, valuation total, and the reconciliation section.
+          description: Aging buckets and rows reconstructed from posted ledger entries before the as-of cutoff with the reconciliation section.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/StockAgingReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
@@ -8942,6 +8963,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ProcurementSpendReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
@@ -8975,12 +8999,24 @@ paths:
           in: query
           required: true
           schema: {type: string, format: date}
+        - name: supplierId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+        - name: kpi
+          in: query
+          required: false
+          description: Registered KPI code; defaults to supplier_on_time_delivery. Unknown codes reject with REPORTING_KPI_UNDEFINED.
+          schema: {type: string, maxLength: 64}
       responses:
         '200':
-          description: Performance rows with the KPI definition and freshness.
+          description: Performance rows from posted accepted receipts with the KPI definition and freshness.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SupplierPerformanceReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
@@ -9007,10 +9043,14 @@ paths:
             type: array
             minItems: 1
             items: {type: string, format: uuid}
+        - name: supplierId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
         - $ref: '#/components/parameters/AsOf'
       responses:
         '200':
-          description: Open purchase order lines with the scope envelope and freshness.
+          description: Open purchase order lines reconstructed from documents effective on or before the as-of cutoff.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/OpenPurchaseOrderReport'}
@@ -9054,6 +9094,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SalesFulfillmentReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
@@ -9126,6 +9169,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/OutstandingInvoiceReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
@@ -9159,12 +9205,20 @@ paths:
           in: query
           required: true
           schema: {type: string, format: date}
+        - name: kpi
+          in: query
+          required: false
+          description: Registered KPI code; defaults to production_yield. Unknown codes reject with REPORTING_KPI_UNDEFINED.
+          schema: {type: string, maxLength: 64}
       responses:
         '200':
-          description: Output rows with yield and scrap KPI definitions.
+          description: Output rows by item and lot or serial with open orders, yield, and KPI definitions.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ProductionOutputReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
@@ -9205,6 +9259,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ProductionVarianceReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
@@ -9238,9 +9295,14 @@ paths:
           in: query
           required: true
           schema: {type: string, format: date}
+        - name: kpi
+          in: query
+          required: false
+          description: Registered KPI code; defaults to scrap_rate. Unknown codes reject with REPORTING_KPI_UNDEFINED.
+          schema: {type: string, maxLength: 64}
       responses:
         '200':
-          description: Scrap quantities grouped by production order operation and reason.
+          description: Scrap quantities and rates grouped by production order operation and reason with the KPI definition.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ProductionScrapReport'}
@@ -9253,6 +9315,9 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [REPORTING_KPI_UNDEFINED]
         '503':
           $ref: '#/components/responses/Problem'
           x-error-codes: [REPORTING_DATA_UNAVAILABLE]
@@ -9316,6 +9381,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/GroupSummaryReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
@@ -9386,6 +9454,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LotGenealogyReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
@@ -9426,6 +9497,9 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ReportingFinancialStatement'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
@@ -14621,7 +14695,7 @@ components:
     KpiDefinition:
       type: object
       additionalProperties: false
-      required: [code, formula, sourceModule, grain, refreshIntervalSeconds, version]
+      required: [code, formula, sourceModule, grain, refreshIntervalSeconds, version, updatedAt]
       properties:
         code: {type: string, maxLength: 64}
         formula: {type: string, maxLength: 512}
@@ -14629,30 +14703,71 @@ components:
         grain: {type: string, maxLength: 64}
         refreshIntervalSeconds: {type: integer, minimum: 1}
         version: {type: integer, minimum: 1}
+        updatedAt: {type: string, format: date-time}
     InventoryBalanceReport:
       type: object
       additionalProperties: false
-      required: [envelope, rows]
+      required: [envelope, rows, totalsByStatus, totalValue, reconciliation]
       properties:
         envelope: {$ref: '#/components/schemas/ReportEnvelope'}
         rows:
           type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [itemId, warehouseId, storageLocationId, stockStatus, onHand, reserved, qualityHold, blocked, inTransit]
-            properties:
-              itemId: {type: string, format: uuid}
-              warehouseId: {type: string, format: uuid}
-              storageLocationId: {type: string, format: uuid}
-              lotId: {type: [string, 'null'], format: uuid}
-              stockStatus: {type: string, enum: [available, quality_hold, blocked, in_transit, scrap]}
-              onHand: {$ref: '#/components/schemas/Quantity'}
-              reserved: {$ref: '#/components/schemas/Quantity'}
-              qualityHold: {$ref: '#/components/schemas/Quantity'}
-              blocked: {$ref: '#/components/schemas/Quantity'}
-              inTransit: {$ref: '#/components/schemas/Quantity'}
-        page: {$ref: '#/components/schemas/PageMeta'}
+          items: {$ref: '#/components/schemas/InventoryBalanceRow'}
+        totalsByStatus:
+          type: array
+          items: {$ref: '#/components/schemas/StockStatusTotal'}
+        totalValue: {$ref: '#/components/schemas/Money'}
+        reconciliation: {$ref: '#/components/schemas/StockReportReconciliation'}
+    InventoryBalanceRow:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, itemId, itemCode, itemName, itemCategoryId, uom, warehouseId, warehouseCode, warehouseName, storageLocationId, storageLocationCode, storageLocationName, lotId, lotCode, serialId, stockStatus, onHand, reserved, qualityHold, blocked, inTransit, scrap, unitCost, value, lastReceiptDate]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        itemId: {type: string, format: uuid}
+        itemCode: {type: string}
+        itemName: {type: string}
+        itemCategoryId: {type: [string, 'null'], format: uuid}
+        uom: {type: string}
+        warehouseId: {type: string, format: uuid}
+        warehouseCode: {type: string}
+        warehouseName: {type: string}
+        storageLocationId: {type: string, format: uuid}
+        storageLocationCode: {type: string}
+        storageLocationName: {type: string}
+        lotId: {type: [string, 'null'], format: uuid}
+        lotCode: {type: [string, 'null']}
+        serialId: {type: [string, 'null'], format: uuid}
+        stockStatus: {type: string, enum: [available, quality_hold, blocked, in_transit, scrap]}
+        onHand: {$ref: '#/components/schemas/Quantity'}
+        reserved: {$ref: '#/components/schemas/Quantity'}
+        qualityHold: {$ref: '#/components/schemas/Quantity'}
+        blocked: {$ref: '#/components/schemas/Quantity'}
+        inTransit: {$ref: '#/components/schemas/Quantity'}
+        scrap: {$ref: '#/components/schemas/Quantity'}
+        unitCost: {$ref: '#/components/schemas/Money'}
+        value: {$ref: '#/components/schemas/Money'}
+        lastReceiptDate: {type: [string, 'null'], format: date}
+    StockStatusTotal:
+      type: object
+      additionalProperties: false
+      required: [status, rowCount, quantity, value]
+      properties:
+        status: {type: string, enum: [available, quality_hold, blocked, in_transit, scrap]}
+        rowCount: {type: integer, minimum: 0}
+        quantity: {$ref: '#/components/schemas/Quantity'}
+        value: {$ref: '#/components/schemas/Money'}
+    StockReportReconciliation:
+      type: object
+      additionalProperties: false
+      required: [valuationTotal, controlBalance, difference, reconciled, code, source]
+      properties:
+        valuationTotal: {$ref: '#/components/schemas/Money'}
+        controlBalance: {$ref: '#/components/schemas/Money'}
+        difference: {$ref: '#/components/schemas/Money'}
+        reconciled: {type: boolean}
+        code: {type: [string, 'null'], enum: [REPORTING_RECONCILIATION_MISMATCH, null]}
+        source: {type: string, enum: [Accounting]}
     InventoryMovementReport:
       type: object
       additionalProperties: false
@@ -14663,52 +14778,89 @@ components:
         to: {type: string, format: date}
         rows:
           type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [movementId, itemId, warehouseId, storageLocationId, movementType, quantity, direction, documentRef, occurredAt, runningBalance]
-            properties:
-              movementId: {type: string, format: uuid}
-              itemId: {type: string, format: uuid}
-              warehouseId: {type: string, format: uuid}
-              storageLocationId: {type: string, format: uuid}
-              lotId: {type: [string, 'null'], format: uuid}
-              movementType: {type: string, maxLength: 48}
-              quantity: {$ref: '#/components/schemas/Quantity'}
-              direction: {type: string, enum: [in, out]}
-              documentRef: {$ref: '#/components/schemas/DocumentRef'}
-              occurredAt: {type: string, format: date-time}
-              runningBalance: {$ref: '#/components/schemas/Quantity'}
-        page: {$ref: '#/components/schemas/PageMeta'}
+          items: {$ref: '#/components/schemas/InventoryMovementRow'}
+    InventoryMovementRow:
+      type: object
+      additionalProperties: false
+      required: [movementId, legalEntityId, itemId, itemCode, itemName, uom, warehouseId, warehouseCode, warehouseName, storageLocationId, storageLocationCode, storageLocationName, lotId, lotCode, serialId, stockStatus, movementType, direction, sourceModule, sourceType, sourceId, documentNumber, documentRef, quantity, value, runningBalance, occurredAt, postedAt]
+      properties:
+        movementId: {type: string, format: uuid}
+        legalEntityId: {type: string, format: uuid}
+        itemId: {type: string, format: uuid}
+        itemCode: {type: string}
+        itemName: {type: string}
+        uom: {type: string}
+        warehouseId: {type: string, format: uuid}
+        warehouseCode: {type: string}
+        warehouseName: {type: string}
+        storageLocationId: {type: string, format: uuid}
+        storageLocationCode: {type: string}
+        storageLocationName: {type: string}
+        lotId: {type: [string, 'null'], format: uuid}
+        lotCode: {type: [string, 'null']}
+        serialId: {type: [string, 'null'], format: uuid}
+        stockStatus: {type: string}
+        movementType: {type: string}
+        direction: {type: string, enum: [in, out]}
+        sourceModule: {type: string}
+        sourceType: {type: string}
+        sourceId: {type: string, format: uuid}
+        documentNumber: {type: string}
+        documentRef: {$ref: '#/components/schemas/DocumentRef'}
+        quantity: {$ref: '#/components/schemas/Quantity'}
+        value: {$ref: '#/components/schemas/Money'}
+        runningBalance: {$ref: '#/components/schemas/Quantity'}
+        occurredAt: {type: string, format: date-time}
+        postedAt: {type: string, format: date-time}
     StockAgingReport:
       type: object
       additionalProperties: false
-      required: [envelope, asOf, rows, reconciliation]
+      required: [envelope, asOf, rows, buckets, reconciliation]
       properties:
         envelope: {$ref: '#/components/schemas/ReportEnvelope'}
         asOf: {type: string, format: date}
         rows:
           type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [itemCategoryId, bucket, quantity, value]
-            properties:
-              itemCategoryId: {type: string, format: uuid}
-              bucket: {type: string, enum: ['0_30', '31_60', '61_90', '91_180', over_180]}
-              quantity: {$ref: '#/components/schemas/Quantity'}
-              value: {$ref: '#/components/schemas/Money'}
-        reconciliation:
-          type: object
-          additionalProperties: false
-          required: [valuationTotal, controlBalance, difference, reconciled, source]
-          properties:
-            valuationTotal: {$ref: '#/components/schemas/Money'}
-            controlBalance: {$ref: '#/components/schemas/Money'}
-            difference: {$ref: '#/components/schemas/Money'}
-            reconciled: {type: boolean}
-            code: {type: [string, 'null'], enum: [REPORTING_RECONCILIATION_MISMATCH, null]}
-            source: {type: string, enum: [Accounting]}
+          items: {$ref: '#/components/schemas/StockAgingRow'}
+        buckets:
+          type: array
+          items: {$ref: '#/components/schemas/StockAgingBucket'}
+        reconciliation: {$ref: '#/components/schemas/StockReportReconciliation'}
+    StockAgingRow:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, itemId, itemCode, itemName, itemCategoryId, uom, warehouseId, warehouseCode, warehouseName, storageLocationId, storageLocationCode, storageLocationName, lotId, lotCode, serialId, stockStatus, quantity, value, lastReceiptDate, daysSinceReceipt, bucket]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        itemId: {type: string, format: uuid}
+        itemCode: {type: string}
+        itemName: {type: string}
+        itemCategoryId: {type: [string, 'null'], format: uuid}
+        uom: {type: string}
+        warehouseId: {type: string, format: uuid}
+        warehouseCode: {type: string}
+        warehouseName: {type: string}
+        storageLocationId: {type: string, format: uuid}
+        storageLocationCode: {type: string}
+        storageLocationName: {type: string}
+        lotId: {type: [string, 'null'], format: uuid}
+        lotCode: {type: [string, 'null']}
+        serialId: {type: [string, 'null'], format: uuid}
+        stockStatus: {type: string}
+        quantity: {$ref: '#/components/schemas/Quantity'}
+        value: {$ref: '#/components/schemas/Money'}
+        lastReceiptDate: {type: [string, 'null'], format: date}
+        daysSinceReceipt: {type: integer, minimum: 0}
+        bucket: {type: string, enum: ['0_30', '31_60', '61_90', '91_180', over_180]}
+    StockAgingBucket:
+      type: object
+      additionalProperties: false
+      required: [bucket, stockKeyCount, quantity, value]
+      properties:
+        bucket: {type: string, enum: ['0_30', '31_60', '61_90', '91_180', over_180]}
+        stockKeyCount: {type: integer, minimum: 0}
+        quantity: {$ref: '#/components/schemas/Quantity'}
+        value: {$ref: '#/components/schemas/Money'}
     ProcurementSpendReport:
       type: object
       additionalProperties: false
@@ -14719,15 +14871,18 @@ components:
         to: {type: string, format: date}
         rows:
           type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [supplierId, orderedValue, receivedValue]
-            properties:
-              supplierId: {type: string, format: uuid}
-              orderedValue: {$ref: '#/components/schemas/Money'}
-              receivedValue: {$ref: '#/components/schemas/Money'}
-        page: {$ref: '#/components/schemas/PageMeta'}
+          items: {$ref: '#/components/schemas/ProcurementSpendRow'}
+    ProcurementSpendRow:
+      type: object
+      additionalProperties: false
+      required: [supplierId, supplierCode, supplierName, currency, orderedValue, receivedValue]
+      properties:
+        supplierId: {type: string, format: uuid}
+        supplierCode: {type: string}
+        supplierName: {type: string}
+        currency: {type: string}
+        orderedValue: {$ref: '#/components/schemas/Money'}
+        receivedValue: {$ref: '#/components/schemas/Money'}
     SupplierPerformanceReport:
       type: object
       additionalProperties: false
@@ -14739,17 +14894,20 @@ components:
         kpi: {$ref: '#/components/schemas/KpiDefinition'}
         rows:
           type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [supplierId, onTimeDeliveryPercent, averageDaysLate, receiptCount]
-            properties:
-              supplierId: {type: string, format: uuid}
-              onTimeDeliveryPercent: {type: [number, 'null'], minimum: 0, maximum: 100}
-              averageDaysLate: {type: [number, 'null'], minimum: 0}
-              receiptCount: {type: integer, minimum: 0}
-              reason: {type: [string, 'null'], maxLength: 64}
-        page: {$ref: '#/components/schemas/PageMeta'}
+          items: {$ref: '#/components/schemas/SupplierPerformanceRow'}
+    SupplierPerformanceRow:
+      type: object
+      additionalProperties: false
+      required: [supplierId, supplierCode, supplierName, receiptCount, onTimeCount, onTimePercentage, averageDaysLate, reason]
+      properties:
+        supplierId: {type: string, format: uuid}
+        supplierCode: {type: string}
+        supplierName: {type: string}
+        receiptCount: {type: integer, minimum: 0}
+        onTimeCount: {type: integer, minimum: 0}
+        onTimePercentage: {type: [number, 'null'], minimum: 0, maximum: 100}
+        averageDaysLate: {type: [number, 'null'], minimum: 0}
+        reason: {type: [string, 'null'], maxLength: 64}
     SalesFulfillmentReport:
       type: object
       additionalProperties: false
@@ -14760,65 +14918,93 @@ components:
         to: {type: string, format: date}
         rows:
           type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [salesOrderId, orderLineId, itemId, ordered, reserved, delivered, invoiced]
-            properties:
-              salesOrderId: {type: string, format: uuid}
-              orderLineId: {type: string, format: uuid}
-              itemId: {type: string, format: uuid}
-              ordered: {$ref: '#/components/schemas/Quantity'}
-              reserved: {$ref: '#/components/schemas/Quantity'}
-              delivered: {$ref: '#/components/schemas/Quantity'}
-              invoiced: {$ref: '#/components/schemas/Quantity'}
-              fulfillmentLeadTimeDays: {type: [integer, 'null'], minimum: 0}
-        page: {$ref: '#/components/schemas/PageMeta'}
+          items: {$ref: '#/components/schemas/SalesFulfillmentRow'}
+    SalesFulfillmentRow:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, salesOrderId, salesOrderNumber, salesOrderLineId, lineNumber, itemId, itemCode, itemName, status, ordered, reserved, delivered, invoiced, leadTimeDays]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        salesOrderId: {type: string, format: uuid}
+        salesOrderNumber: {type: string}
+        salesOrderLineId: {type: string, format: uuid}
+        lineNumber: {type: integer, minimum: 1}
+        itemId: {type: string, format: uuid}
+        itemCode: {type: string}
+        itemName: {type: string}
+        status: {type: string}
+        ordered: {$ref: '#/components/schemas/Quantity'}
+        reserved: {$ref: '#/components/schemas/Quantity'}
+        delivered: {$ref: '#/components/schemas/Quantity'}
+        invoiced: {$ref: '#/components/schemas/Quantity'}
+        leadTimeDays: {type: [integer, 'null'], minimum: 0}
     OutstandingInvoiceReport:
       type: object
       additionalProperties: false
-      required: [envelope, rows]
+      required: [envelope, asOf, rows]
       properties:
         envelope: {$ref: '#/components/schemas/ReportEnvelope'}
+        asOf: {type: string, format: date}
         rows:
           type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [customerInvoiceId, customerId, documentNumber, dueDate, daysOverdue, openAmount]
-            properties:
-              customerInvoiceId: {type: string, format: uuid}
-              customerId: {type: string, format: uuid}
-              documentNumber: {type: string, maxLength: 32}
-              dueDate: {type: string, format: date}
-              daysOverdue: {type: integer, minimum: 0}
-              openAmount: {$ref: '#/components/schemas/Money'}
-        page: {$ref: '#/components/schemas/PageMeta'}
+          items: {$ref: '#/components/schemas/OutstandingInvoiceRow'}
+    OutstandingInvoiceRow:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, customerInvoiceId, customerId, customerCode, customerName, documentNumber, invoiceDate, dueDate, currency, status, daysOverdue, grossAmount, openAmount]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        customerInvoiceId: {type: string, format: uuid}
+        customerId: {type: string, format: uuid}
+        customerCode: {type: string}
+        customerName: {type: string}
+        documentNumber: {type: string}
+        invoiceDate: {type: string, format: date}
+        dueDate: {type: string, format: date}
+        currency: {type: string}
+        status: {type: string}
+        daysOverdue: {type: integer, minimum: 0}
+        grossAmount: {$ref: '#/components/schemas/Money'}
+        openAmount: {$ref: '#/components/schemas/Money'}
     ProductionOutputReport:
       type: object
       additionalProperties: false
-      required: [envelope, from, to, kpi, openOrders, rows]
+      required: [envelope, from, to, kpi, scrapKpi, openOrders, yieldPercent, rows]
       properties:
         envelope: {$ref: '#/components/schemas/ReportEnvelope'}
         from: {type: string, format: date}
         to: {type: string, format: date}
         kpi: {$ref: '#/components/schemas/KpiDefinition'}
+        scrapKpi: {$ref: '#/components/schemas/KpiDefinition'}
         openOrders: {type: integer, minimum: 0}
-        yieldPercent: {type: [number, 'null'], minimum: 0, maximum: 100}
+        yieldPercent: {type: [number, 'null'], minimum: 0}
         rows:
           type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [productionOrderId, itemId, plannedQuantity, actualQuantity, scrapQuantity]
-            properties:
-              productionOrderId: {type: string, format: uuid}
-              itemId: {type: string, format: uuid}
-              lotId: {type: [string, 'null'], format: uuid}
-              plannedQuantity: {$ref: '#/components/schemas/Quantity'}
-              actualQuantity: {$ref: '#/components/schemas/Quantity'}
-              scrapQuantity: {$ref: '#/components/schemas/Quantity'}
-        page: {$ref: '#/components/schemas/PageMeta'}
+          items: {$ref: '#/components/schemas/ProductionOutputRow'}
+    ProductionOutputRow:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, productionOrderId, orderNumber, itemId, itemCode, itemName, lotId, lotCode, serialId, serialCode, uom, status, plannedQuantity, actualQuantity, scrapQuantity, yieldPercentage, plannedStart, plannedFinish, completedAt]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        productionOrderId: {type: string, format: uuid}
+        orderNumber: {type: string}
+        itemId: {type: string, format: uuid}
+        itemCode: {type: string}
+        itemName: {type: string}
+        lotId: {type: [string, 'null'], format: uuid}
+        lotCode: {type: [string, 'null']}
+        serialId: {type: [string, 'null'], format: uuid}
+        serialCode: {type: [string, 'null']}
+        uom: {type: string}
+        status: {type: string}
+        plannedQuantity: {$ref: '#/components/schemas/Quantity'}
+        actualQuantity: {$ref: '#/components/schemas/Quantity'}
+        scrapQuantity: {$ref: '#/components/schemas/Quantity'}
+        yieldPercentage: {type: [number, 'null'], minimum: 0}
+        plannedStart: {type: string, format: date}
+        plannedFinish: {type: string, format: date}
+        completedAt: {type: [string, 'null'], format: date-time}
     ProductionVarianceReport:
       type: object
       additionalProperties: false
@@ -14968,31 +15154,34 @@ components:
     ProductionScrapReport:
       type: object
       additionalProperties: false
-      required: [envelope, from, to, rows]
+      required: [envelope, from, to, kpi, rows]
       properties:
         envelope: {$ref: '#/components/schemas/ReportEnvelope'}
         from: {type: string, format: date}
         to: {type: string, format: date}
+        kpi: {$ref: '#/components/schemas/KpiDefinition'}
         rows:
           type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [legalEntityId, productionOrderId, orderNumber, operationSequence, itemId, itemCode, itemName, uom, kind, reasonCode, recordCount, quantity, lastRecordedAt]
-            properties:
-              legalEntityId: {type: string, format: uuid}
-              productionOrderId: {type: string, format: uuid}
-              orderNumber: {type: string}
-              operationSequence: {type: integer, minimum: 0}
-              itemId: {type: string, format: uuid}
-              itemCode: {type: string}
-              itemName: {type: string}
-              uom: {type: string}
-              kind: {type: string}
-              reasonCode: {type: string}
-              recordCount: {type: integer, minimum: 0}
-              quantity: {$ref: '#/components/schemas/Quantity'}
-              lastRecordedAt: {type: string, format: date-time}
+          items: {$ref: '#/components/schemas/ProductionScrapRow'}
+    ProductionScrapRow:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, productionOrderId, orderNumber, operationSequence, itemId, itemCode, itemName, uom, kind, reasonCode, recordCount, quantity, ratePercentage, lastRecordedAt]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        productionOrderId: {type: string, format: uuid}
+        orderNumber: {type: string}
+        operationSequence: {type: integer, minimum: 0}
+        itemId: {type: string, format: uuid}
+        itemCode: {type: string}
+        itemName: {type: string}
+        uom: {type: string}
+        kind: {type: string}
+        reasonCode: {type: string}
+        recordCount: {type: integer, minimum: 0}
+        quantity: {$ref: '#/components/schemas/Quantity'}
+        ratePercentage: {type: number}
+        lastRecordedAt: {type: string, format: date-time}
     QualityMetricsReport:
       type: object
       additionalProperties: false

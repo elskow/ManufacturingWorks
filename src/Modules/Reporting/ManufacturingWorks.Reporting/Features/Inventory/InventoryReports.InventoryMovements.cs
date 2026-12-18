@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Text;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -71,13 +70,20 @@ internal static partial class InventoryReports
                 entry.SerialId,
                 entry.StockStatus,
                 entry.MovementType,
+                entry.Quantity >= 0m ? "in" : "out",
                 entry.SourceModule,
                 entry.SourceType,
                 entry.SourceId,
                 entry.DocumentNumber,
+                new ReportDocumentRef(
+                    entry.SourceModule,
+                    entry.SourceType,
+                    entry.SourceId,
+                    entry.DocumentNumber),
                 ReportFormat.Quantity(entry.Quantity, entry.Uom),
                 ReportFormat.Money(entry.Value, entry.Currency),
                 ReportFormat.Quantity(entry.RunningQuantity, entry.Uom),
+                entry.PostedAt,
                 entry.PostedAt))
             .ToList();
 
@@ -92,5 +98,4 @@ internal static partial class InventoryReports
             toDate,
             rows));
     }
-
 }

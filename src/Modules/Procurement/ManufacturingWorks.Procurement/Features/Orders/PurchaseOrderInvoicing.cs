@@ -105,6 +105,7 @@ public sealed class PurchaseOrderInvoicing(
             x => x.Id,
             x => (Quantity: x.InvoicedQuantity, UnitPrice: x.InvoicedUnitPrice ?? x.UnitPrice));
         var changed = new HashSet<Guid>();
+        var appliedByLine = new Dictionary<Guid, (decimal Quantity, decimal UnitPrice)>();
 
         void Apply(Guid lineId, decimal quantity, decimal unitPrice)
         {
@@ -115,6 +116,13 @@ public sealed class PurchaseOrderInvoicing(
                 : unitPrice;
             state[lineId] = (nextQuantity, nextPrice);
             changed.Add(lineId);
+
+            var prior = appliedByLine.GetValueOrDefault(lineId);
+            var appliedQuantity = Amounts.RoundQuantity(prior.Quantity + quantity);
+            var appliedPrice = appliedQuantity > 0m
+                ? Amounts.RoundMoney((prior.Quantity * prior.UnitPrice + quantity * unitPrice) / appliedQuantity)
+                : unitPrice;
+            appliedByLine[lineId] = (appliedQuantity, appliedPrice);
         }
 
         foreach (var itemGroup in request.Lines.GroupBy(x => x.ItemId))
@@ -275,6 +283,26 @@ public sealed class PurchaseOrderInvoicing(
             {
                 InvoicedQuantity = next.Quantity,
                 InvoicedUnitPrice = Amounts.RoundMoney(next.UnitPrice),
+            });
+        }
+
+        var effectiveDate = request.EffectiveDate ?? DateOnly.FromDateTime(now.UtcDateTime);
+        foreach (var (lineId, applied) in appliedByLine)
+        {
+            var line = lines.First(x => x.Id == lineId);
+            database.PurchaseOrderInvoiceLines.Add(new PurchaseOrderInvoiceLine
+            {
+                Id = Guid.NewGuid(),
+                TenantId = request.TenantId,
+                SupplierInvoiceId = request.SupplierInvoiceId,
+                PurchaseOrderId = order.Id,
+                PurchaseOrderLineId = line.Id,
+                ItemId = line.ItemId,
+                Quantity = applied.Quantity,
+                Uom = line.Uom,
+                UnitPrice = applied.UnitPrice,
+                EffectiveDate = effectiveDate,
+                CreatedAt = now,
             });
         }
 

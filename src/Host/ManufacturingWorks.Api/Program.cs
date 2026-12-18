@@ -164,7 +164,8 @@ file static class ProgramSetup
             typeof(ManufacturingDbContext),
             typeof(AccountingDbContext),
             typeof(SalesDbContext),
-            typeof(QualityDbContext)
+            typeof(QualityDbContext),
+            typeof(ReportingDbContext)
         ];
 
         foreach (var type in contexts)

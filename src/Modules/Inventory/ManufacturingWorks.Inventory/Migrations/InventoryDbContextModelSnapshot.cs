@@ -432,6 +432,10 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consumed_at");
+
                     b.Property<decimal>("ConsumedQuantity")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
@@ -606,6 +610,45 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasDatabaseName("ix_reservation_consumptions_tenant_id_reservation_id");
 
                     b.ToTable("reservation_consumptions", "inventory");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Inventory.ReservationReleaseRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("ReservationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reservation_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reservation_releases");
+
+                    b.HasIndex("ReservationId")
+                        .HasDatabaseName("ix_reservation_releases_reservation_id");
+
+                    b.HasIndex("TenantId", "CreatedAt")
+                        .HasDatabaseName("ix_reservation_releases_tenant_id_created_at");
+
+                    b.HasIndex("TenantId", "ReservationId")
+                        .HasDatabaseName("ix_reservation_releases_tenant_id_reservation_id");
+
+                    b.ToTable("reservation_releases", "inventory");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Inventory.SerialNumber", b =>
@@ -1507,6 +1550,16 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_reservation_consumptions_reservations_reservation_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Inventory.ReservationReleaseRecord", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Inventory.Reservation", null)
+                        .WithMany()
+                        .HasForeignKey("ReservationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reservation_releases_reservations_reservation_id");
                 });
 #pragma warning restore 612, 618
         }

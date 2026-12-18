@@ -15,6 +15,8 @@ internal static partial class InventoryReports
         IAccountingReporting accounting,
         ClaimsPrincipal principal,
         Guid? legalEntityId,
+        Guid? warehouseId,
+        Guid? itemId,
         DateOnly? asOf,
         CancellationToken cancellationToken)
     {
@@ -65,6 +67,8 @@ internal static partial class InventoryReports
             reportDate,
             asOfExclusive,
             entity.TimeZone,
+            warehouseId,
+            itemId,
             cancellationToken);
         var rows = entries
             .Select(entry => new StockAgingRow(
@@ -72,6 +76,7 @@ internal static partial class InventoryReports
                 entry.ItemId,
                 entry.ItemCode,
                 entry.ItemName,
+                entry.ItemCategoryId,
                 entry.Uom,
                 entry.WarehouseId,
                 entry.WarehouseCode,
@@ -98,7 +103,9 @@ internal static partial class InventoryReports
                 return new StockAgingBucket(
                     bucket,
                     bucketEntries.Count,
-                    ReportFormat.Quantity(bucketEntries.Sum(entry => entry.Quantity), ""),
+                    ReportFormat.Quantity(
+                        bucketEntries.Sum(entry => entry.Quantity),
+                        AggregateUom(bucketEntries.Select(entry => entry.Uom))),
                     ReportFormat.Money(bucketEntries.Sum(entry => entry.Value), currency));
             })
             .ToList();
@@ -115,22 +122,15 @@ internal static partial class InventoryReports
                 token),
             cancellationToken);
 
-        if (!read.Available)
+        if (!read.Available || read.Value is null)
         {
             return ReportFailures.SourceUnavailable(Build([], [], 0m, 0m));
         }
 
-        var controls = read.Value;
-        if (controls is null)
-        {
-            return ReportFailures.SourceUnavailable(Build([], [], 0m, 0m));
-        }
-
-        var controlBalance = Amounts.RoundMoney(controls.Rows
+        var controlBalance = Amounts.RoundMoney(read.Value.Rows
             .Where(row => string.Equals(row.ControlKind, "inventory", StringComparison.OrdinalIgnoreCase))
             .Sum(row => row.Balance));
 
         return Results.Ok(Build(rows, buckets, valuationTotal, controlBalance));
     }
-
 }

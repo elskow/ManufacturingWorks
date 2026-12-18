@@ -62,8 +62,9 @@ internal static partial class ProcurementReports
                          database,
                          tenantId,
                          entity.LegalEntityId,
-                         fromInstant,
-                         toInstant,
+                         fromDate,
+                         toDate,
+                         entity.TimeZone,
                          supplierId,
                          cancellationToken))
             {
@@ -98,11 +99,18 @@ internal static partial class ProcurementReports
         HttpRequest request,
         DateOnly? from,
         DateOnly? to,
+        Guid? supplierId,
+        string? kpi,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var (fromDate, toDate) = ReportScope.Period(from, to);
+        var kpiDefinition = await KpiCatalog.ResolveAsync(
+            database,
+            kpi,
+            "supplier_on_time_delivery",
+            cancellationToken);
 
         if (scope.Forbidden)
         {
@@ -116,6 +124,7 @@ internal static partial class ProcurementReports
                         0),
                     fromDate,
                     toDate,
+                    kpiDefinition,
                     []),
                 scope.Entities.Select(entity => entity.LegalEntityId).ToList());
         }
@@ -126,15 +135,14 @@ internal static partial class ProcurementReports
 
         foreach (var entity in entities)
         {
-            var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
-
             foreach (var row in await PerformanceAsync(
                          database,
                          tenantId,
                          entity.LegalEntityId,
-                         fromInstant,
-                         toInstant,
+                         fromDate,
+                         toDate,
                          entity.TimeZone,
+                         supplierId,
                          cancellationToken))
             {
                 if (performance.TryGetValue(row.SupplierId, out var existing))
@@ -180,6 +188,7 @@ internal static partial class ProcurementReports
             ReportScope.Envelope(tenantId, entities, "Procurement", toDate, rows.Count),
             fromDate,
             toDate,
+            kpiDefinition,
             rows));
     }
 
@@ -239,8 +248,9 @@ internal static partial class ProcurementReports
         ReportingDbContext database,
         Guid tenantId,
         Guid legalEntityId,
-        DateTimeOffset fromInstant,
-        DateTimeOffset toInstant,
+        DateOnly fromDate,
+        DateOnly toDate,
+        string timeZone,
         Guid? supplierId,
         CancellationToken cancellationToken)
     {
@@ -248,7 +258,7 @@ internal static partial class ProcurementReports
             """
             SELECT po.supplier_id, COALESCE(bp.code, ''), COALESCE(bp.name, ''),
                    COALESCE(NULLIF(grl.currency, ''), po.currency),
-                   COALESCE(SUM(grl.quantity * grl.unit_cost), 0)
+                   COALESCE(SUM(GREATEST(grl.quantity - grl.rejected_quantity, 0) * grl.unit_cost), 0)
             FROM procurement.goods_receipts gr
             JOIN procurement.goods_receipt_lines grl
                 ON grl.goods_receipt_id = gr.id AND grl.tenant_id = gr.tenant_id
@@ -258,15 +268,18 @@ internal static partial class ProcurementReports
                 ON bp.id = po.supplier_id AND bp.tenant_id = po.tenant_id
             WHERE gr.tenant_id = @tenantId
               AND gr.legal_entity_id = @legalEntityId
-              AND gr.received_at >= @fromInstant
-              AND gr.received_at < @toInstant
+              AND gr.status = 'posted'
+              AND (COALESCE(gr.posted_at, gr.received_at) AT TIME ZONE @timeZone)::date >= @fromDate
+              AND (COALESCE(gr.posted_at, gr.received_at) AT TIME ZONE @timeZone)::date <= @toDate
+              AND grl.quantity > grl.rejected_quantity
             """);
         var parameters = new List<ReportParameter>
         {
             new("@tenantId", tenantId),
             new("@legalEntityId", legalEntityId),
-            new("@fromInstant", fromInstant),
-            new("@toInstant", toInstant),
+            new("@fromDate", fromDate),
+            new("@toDate", toDate),
+            new("@timeZone", timeZone),
         };
 
         if (supplierId is { } supplier)
@@ -295,12 +308,13 @@ internal static partial class ProcurementReports
         ReportingDbContext database,
         Guid tenantId,
         Guid legalEntityId,
-        DateTimeOffset fromInstant,
-        DateTimeOffset toInstant,
+        DateOnly fromDate,
+        DateOnly toDate,
         string timeZone,
+        Guid? supplierId,
         CancellationToken cancellationToken)
     {
-        const string sql =
+        var sql = new StringBuilder(
             """
             SELECT bp.id, COALESCE(bp.code, ''), COALESCE(bp.name, ''),
                    COUNT(r.id)::int AS receipt_count,
@@ -309,7 +323,7 @@ internal static partial class ProcurementReports
             FROM masterdata.business_partners bp
             LEFT JOIN (
                 SELECT grl.id, po.supplier_id, pol.promised_date,
-                       (gr.received_at AT TIME ZONE @timeZone)::date AS received_date
+                       (COALESCE(gr.posted_at, gr.received_at) AT TIME ZONE @timeZone)::date AS received_date
                 FROM procurement.goods_receipt_lines grl
                 JOIN procurement.goods_receipts gr
                     ON gr.id = grl.goods_receipt_id AND gr.tenant_id = grl.tenant_id
@@ -319,26 +333,45 @@ internal static partial class ProcurementReports
                     ON pol.id = grl.purchase_order_line_id AND pol.tenant_id = grl.tenant_id
                 WHERE grl.tenant_id = @tenantId
                   AND gr.legal_entity_id = @legalEntityId
-                  AND gr.received_at >= @fromInstant
-                  AND gr.received_at < @toInstant
+                  AND gr.status = 'posted'
+                  AND grl.quantity > grl.rejected_quantity
+                  AND (COALESCE(gr.posted_at, gr.received_at) AT TIME ZONE @timeZone)::date >= @fromDate
+                  AND (COALESCE(gr.posted_at, gr.received_at) AT TIME ZONE @timeZone)::date <= @toDate
+            """);
+        var parameters = new List<ReportParameter>
+        {
+            new("@tenantId", tenantId),
+            new("@legalEntityId", legalEntityId),
+            new("@fromDate", fromDate),
+            new("@toDate", toDate),
+            new("@timeZone", timeZone),
+        };
+
+        if (supplierId is { } supplier)
+        {
+            sql.AppendLine("                  AND po.supplier_id = @supplierId");
+            parameters.Add(new ReportParameter("@supplierId", supplier));
+        }
+
+        sql.AppendLine(
+            """
             ) r ON r.supplier_id = bp.id
             WHERE bp.tenant_id = @tenantId
               AND bp.is_supplier
               AND (bp.is_active OR r.id IS NOT NULL)
-            GROUP BY bp.id, bp.code, bp.name
-            ORDER BY bp.code
-            """;
+            """);
+
+        if (supplierId is { } partner)
+        {
+            sql.AppendLine("              AND bp.id = @supplierId");
+        }
+
+        sql.AppendLine().AppendLine("GROUP BY bp.id, bp.code, bp.name").AppendLine("ORDER BY bp.code");
 
         return await ReportingQuery.ReadAsync(
             database,
-            sql,
-            [
-                new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@legalEntityId", legalEntityId),
-                new ReportParameter("@fromInstant", fromInstant),
-                new ReportParameter("@toInstant", toInstant),
-                new ReportParameter("@timeZone", timeZone),
-            ],
+            sql.ToString(),
+            parameters,
             reader => new PerformanceEntry(
                 reader.Identifier(0),
                 reader.Text(1),

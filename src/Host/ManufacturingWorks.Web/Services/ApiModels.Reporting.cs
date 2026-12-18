@@ -11,6 +11,15 @@ public sealed record ReportEnvelope(
     int RowCount,
     string Freshness);
 
+public sealed record KpiDefinition(
+    string Code,
+    string Formula,
+    string SourceModule,
+    string Grain,
+    int RefreshIntervalSeconds,
+    int Version,
+    DateTimeOffset UpdatedAt);
+
 public sealed record ReportResult(
     ReportEnvelope Envelope,
     System.Text.Json.JsonElement? Rows,
@@ -25,7 +34,17 @@ public sealed record ReportResult(
     System.Text.Json.JsonElement? NetAmount = null,
     System.Text.Json.JsonElement? Total = null,
     bool? Consolidation = null,
-    string? Eliminations = null);
+    string? Eliminations = null,
+    DateOnly? From = null,
+    DateOnly? To = null,
+    DateOnly? AsOf = null,
+    KpiDefinition? Kpi = null,
+    KpiDefinition? ScrapKpi = null,
+    int? OpenOrders = null,
+    decimal? YieldPercent = null,
+    string? ResidualWipTreatment = null,
+    string? Statement = null,
+    string? Basis = null);
 
 public sealed record GroupSummaryRow(
     Guid LegalEntityId,

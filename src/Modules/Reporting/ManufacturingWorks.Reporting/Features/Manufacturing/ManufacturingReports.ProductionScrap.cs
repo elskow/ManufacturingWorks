@@ -15,11 +15,13 @@ internal static partial class ManufacturingReports
         HttpRequest request,
         DateOnly? from,
         DateOnly? to,
+        string? kpi,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var (fromDate, toDate) = ReportScope.Period(from, to);
+        var kpiDefinition = await KpiCatalog.ResolveAsync(database, kpi, "scrap_rate", cancellationToken);
 
         if (scope.Forbidden)
         {
@@ -33,6 +35,7 @@ internal static partial class ManufacturingReports
                         0),
                     fromDate,
                     toDate,
+                    kpiDefinition,
                     []),
                 scope.Entities.Select(entity => entity.LegalEntityId).ToList());
         }
@@ -71,6 +74,9 @@ internal static partial class ManufacturingReports
                 entry.ReasonCode,
                 entry.RecordCount,
                 ReportFormat.Quantity(entry.Quantity, entry.Uom),
+                entry.PlannedQuantity > 0m
+                    ? ReportFormat.RoundPercent(entry.Quantity / entry.PlannedQuantity * 100m)
+                    : 0m,
                 entry.LastRecordedAt))
             .ToList();
 
@@ -78,6 +84,7 @@ internal static partial class ManufacturingReports
             ReportScope.Envelope(tenantId, entities, "Manufacturing", toDate, rows.Count),
             fromDate,
             toDate,
+            kpiDefinition,
             rows));
     }
 
@@ -94,7 +101,8 @@ internal static partial class ManufacturingReports
             SELECT po.legal_entity_id, po.id, po.order_number, sr.operation_sequence,
                    sr.item_id, COALESCE(i.code, ''), COALESCE(i.name, ''),
                    COALESCE(NULLIF(sr.uom, ''), i.base_uom_code, ''),
-                   sr.kind, sr.reason_code, COUNT(*)::int, SUM(sr.quantity), MAX(sr.created_at)
+                   sr.kind, sr.reason_code, COUNT(*)::int, SUM(sr.quantity),
+                   po.planned_quantity, MAX(sr.created_at)
             FROM manufacturing.scrap_records sr
             JOIN manufacturing.production_orders po
                 ON po.id = sr.production_order_id AND po.tenant_id = sr.tenant_id
@@ -104,7 +112,7 @@ internal static partial class ManufacturingReports
               AND po.legal_entity_id = @legalEntityId
               AND sr.created_at >= @fromInstant
               AND sr.created_at < @toInstant
-            GROUP BY po.legal_entity_id, po.id, po.order_number, sr.operation_sequence,
+            GROUP BY po.legal_entity_id, po.id, po.order_number, po.planned_quantity, sr.operation_sequence,
                      sr.item_id, i.code, i.name, COALESCE(NULLIF(sr.uom, ''), i.base_uom_code, ''),
                      sr.kind, sr.reason_code
             ORDER BY po.order_number, sr.operation_sequence, sr.reason_code, i.code
@@ -132,7 +140,8 @@ internal static partial class ManufacturingReports
                 reader.Text(9),
                 reader.Integer(10),
                 Amounts.RoundQuantity(reader.Number(11)),
-                reader.Timestamp(12)),
+                reader.Number(12),
+                reader.Timestamp(13)),
             cancellationToken);
     }
 
@@ -149,5 +158,6 @@ internal static partial class ManufacturingReports
         string ReasonCode,
         int RecordCount,
         decimal Quantity,
+        decimal PlannedQuantity,
         DateTimeOffset LastRecordedAt);
 }

@@ -624,6 +624,7 @@ public sealed class StockMovementPostings(
                         var updatedReservation = reservation with
                         {
                             ConsumedQuantity = consumedQuantity,
+                            ConsumedAt = now,
                             Version = reservation.Version + 1,
                         };
 

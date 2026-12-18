@@ -237,6 +237,7 @@ internal static class PurchaseReturnsEndpoints
             AccountingReference = credit.DocumentNumber,
             CreatedBy = session.UserId,
             CreatedAt = now,
+            PostedAt = now,
         };
 
         var purchaseReturnLine = new PurchaseReturnLine

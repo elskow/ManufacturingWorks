@@ -10,54 +10,200 @@ internal static partial class InventoryReports
 {
     private static readonly string[] BucketOrder = ["0_30", "31_60", "61_90", "91_180", "over_180"];
 
+    private static string AggregateUom(IEnumerable<string> uoms)
+    {
+        var distinct = uoms
+            .Where(uom => !string.IsNullOrWhiteSpace(uom))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return distinct.Count == 1 ? distinct[0] : "mixed";
+    }
+
     private static async Task<List<BalanceEntry>> BalancesAsync(
         ReportingDbContext database,
         Guid tenantId,
         Guid legalEntityId,
+        DateTimeOffset asOfExclusive,
         Guid? warehouseId,
+        Guid? itemId,
         CancellationToken cancellationToken)
     {
         var sql = new StringBuilder(
             """
-            SELECT b.legal_entity_id, b.item_id, COALESCE(i.code, ''), COALESCE(i.name, ''),
-                   COALESCE(i.base_uom_code, ''), b.warehouse_id, COALESCE(w.code, ''),
-                   COALESCE(w.name, ''), b.storage_location_id, COALESCE(sl.code, ''),
-                   COALESCE(sl.name, ''), b.lot_id, l.code, b.serial_id, b.stock_status,
-                   b.quantity,
-                   CASE WHEN b.stock_status = 'scrap' THEN 0::numeric ELSE b.average_cost END,
-                   CASE WHEN b.stock_status = 'scrap' THEN 0::numeric ELSE b.value END
-            FROM inventory.stock_balances b
-            LEFT JOIN masterdata.items i ON i.id = b.item_id AND i.tenant_id = b.tenant_id
-            LEFT JOIN platform.warehouses w ON w.id = b.warehouse_id AND w.tenant_id = b.tenant_id
-            LEFT JOIN platform.storage_locations sl ON sl.id = b.storage_location_id AND sl.tenant_id = b.tenant_id
-            LEFT JOIN inventory.lots l ON l.id = b.lot_id AND l.tenant_id = b.tenant_id
-            WHERE b.tenant_id = @tenantId
-              AND b.legal_entity_id = @legalEntityId
-              AND b.quantity > 0
+            WITH scoped_ledger AS (
+                SELECT e.item_id, e.warehouse_id, e.storage_location_id, e.lot_id, e.serial_id,
+                       e.stock_status, e.quantity, e.value
+                FROM inventory.stock_ledger_entries e
+                WHERE e.tenant_id = @tenantId
+                  AND e.legal_entity_id = @legalEntityId
+                  AND e.posted_at < @asOfExclusive
             """);
         var parameters = new List<ReportParameter>
         {
             new("@tenantId", tenantId),
             new("@legalEntityId", legalEntityId),
+            new("@asOfExclusive", asOfExclusive),
         };
 
         if (warehouseId is { } warehouse)
         {
-            sql.AppendLine("  AND b.warehouse_id = @warehouseId");
+            sql.AppendLine("                  AND e.warehouse_id = @warehouseId");
             parameters.Add(new ReportParameter("@warehouseId", warehouse));
         }
 
-        sql.AppendLine().AppendLine("ORDER BY i.code, b.warehouse_id, b.storage_location_id, b.stock_status, b.lot_id");
+        if (itemId is { } item)
+        {
+            sql.AppendLine("                  AND e.item_id = @itemId");
+            parameters.Add(new ReportParameter("@itemId", item));
+        }
+
+        sql.AppendLine(
+            """
+            ),
+            keyed AS (
+                SELECT item_id, warehouse_id, storage_location_id, lot_id, serial_id,
+                       SUM(CASE WHEN stock_status = 'available' THEN quantity ELSE 0 END) AS available_qty,
+                       SUM(CASE WHEN stock_status = 'quality_hold' THEN quantity ELSE 0 END) AS quality_hold_qty,
+                       SUM(CASE WHEN stock_status = 'blocked' THEN quantity ELSE 0 END) AS blocked_qty,
+                       SUM(CASE WHEN stock_status = 'in_transit' THEN quantity ELSE 0 END) AS in_transit_qty,
+                       SUM(CASE WHEN stock_status = 'scrap' THEN quantity ELSE 0 END) AS scrap_qty,
+                       SUM(CASE WHEN stock_status = 'available' THEN value ELSE 0 END) AS available_value,
+                       SUM(CASE WHEN stock_status = 'quality_hold' THEN value ELSE 0 END) AS quality_hold_value,
+                       SUM(CASE WHEN stock_status = 'blocked' THEN value ELSE 0 END) AS blocked_value,
+                       SUM(CASE WHEN stock_status = 'in_transit' THEN value ELSE 0 END) AS in_transit_value
+                FROM scoped_ledger
+                GROUP BY item_id, warehouse_id, storage_location_id, lot_id, serial_id
+                HAVING SUM(quantity) > 0
+            ),
+            item_value AS (
+                SELECT e.item_id,
+                       SUM(CASE WHEN e.stock_status IN ('available', 'quality_hold', 'blocked', 'in_transit') THEN e.value ELSE 0 END) AS value,
+                       SUM(CASE WHEN e.stock_status IN ('available', 'quality_hold', 'blocked', 'in_transit') THEN e.quantity ELSE 0 END) AS quantity
+                FROM inventory.stock_ledger_entries e
+                WHERE e.tenant_id = @tenantId
+                  AND e.legal_entity_id = @legalEntityId
+                  AND e.posted_at < @asOfExclusive
+            """);
+
+        if (itemId is { } valuationItem)
+        {
+            sql.AppendLine("                  AND e.item_id = @itemId");
+        }
+
+        sql.AppendLine(
+            """
+                GROUP BY e.item_id
+            ),
+            reserved AS (
+                SELECT r.item_id, r.warehouse_id, r.storage_location_id, r.lot_id, r.serial_id,
+                       SUM(GREATEST(0, r.quantity - COALESCE(c.quantity, 0) - COALESCE(rel.quantity, 0))) AS reserved
+                FROM inventory.reservations r
+                LEFT JOIN (
+                    SELECT reservation_id, SUM(quantity) AS quantity
+                    FROM inventory.reservation_consumptions
+                    WHERE tenant_id = @tenantId AND created_at < @asOfExclusive
+                    GROUP BY reservation_id
+                ) c ON c.reservation_id = r.id
+                LEFT JOIN (
+                    SELECT reservation_id, SUM(quantity) AS quantity
+                    FROM inventory.reservation_releases
+                    WHERE tenant_id = @tenantId AND created_at < @asOfExclusive
+                    GROUP BY reservation_id
+                ) rel ON rel.reservation_id = r.id
+                WHERE r.tenant_id = @tenantId
+                  AND r.legal_entity_id = @legalEntityId
+                  AND r.created_at < @asOfExclusive
+            """);
+
+        if (warehouseId is { } reservedWarehouse)
+        {
+            sql.AppendLine("                  AND r.warehouse_id = @warehouseId");
+        }
+
+        if (itemId is { } reservedItem)
+        {
+            sql.AppendLine("                  AND r.item_id = @itemId");
+        }
+
+        sql.AppendLine(
+            """
+                GROUP BY r.item_id, r.warehouse_id, r.storage_location_id, r.lot_id, r.serial_id
+            ),
+            receipts AS (
+                SELECT e.item_id, e.warehouse_id, e.storage_location_id, e.lot_id, e.serial_id,
+                       MAX(e.posted_at) AS last_receipt_at
+                FROM inventory.stock_ledger_entries e
+                JOIN inventory.stock_postings sp
+                    ON sp.id = e.posting_id AND sp.tenant_id = e.tenant_id
+                WHERE e.tenant_id = @tenantId
+                  AND e.legal_entity_id = @legalEntityId
+                  AND e.quantity > 0
+                  AND sp.kind IN ('goods_receipt', 'production_output', 'sales_return_receipt')
+                  AND e.posted_at < @asOfExclusive
+            """);
+
+        if (warehouseId is { } receiptWarehouse)
+        {
+            sql.AppendLine("                  AND e.warehouse_id = @warehouseId");
+        }
+
+        if (itemId is { } receiptItem)
+        {
+            sql.AppendLine("                  AND e.item_id = @itemId");
+        }
+
+        sql.AppendLine(
+            """
+                GROUP BY e.item_id, e.warehouse_id, e.storage_location_id, e.lot_id, e.serial_id
+            )
+            SELECT k.item_id, COALESCE(i.code, ''), COALESCE(i.name, ''), i.category_id,
+                   COALESCE(i.base_uom_code, ''), k.warehouse_id, COALESCE(w.code, ''),
+                   COALESCE(w.name, ''), k.storage_location_id, COALESCE(sl.code, ''),
+                   COALESCE(sl.name, ''), k.lot_id, l.code, k.serial_id,
+                   CASE
+                       WHEN k.available_qty > 0 THEN 'available'
+                       WHEN k.quality_hold_qty > 0 THEN 'quality_hold'
+                       WHEN k.blocked_qty > 0 THEN 'blocked'
+                       WHEN k.in_transit_qty > 0 THEN 'in_transit'
+                       ELSE 'scrap'
+                   END AS stock_status,
+                   (k.available_qty + k.quality_hold_qty + k.blocked_qty) AS on_hand,
+                   COALESCE(res.reserved, 0) AS reserved,
+                   k.quality_hold_qty, k.blocked_qty, k.in_transit_qty, k.scrap_qty,
+                   k.available_value, k.quality_hold_value, k.blocked_value, k.in_transit_value,
+                   CASE WHEN iv.quantity > 0 THEN iv.value / iv.quantity ELSE 0 END AS unit_cost,
+                   (k.available_value + k.quality_hold_value + k.blocked_value + k.in_transit_value) AS value,
+                   lr.last_receipt_at
+            FROM keyed k
+            LEFT JOIN masterdata.items i ON i.id = k.item_id AND i.tenant_id = @tenantId
+            LEFT JOIN platform.warehouses w ON w.id = k.warehouse_id AND w.tenant_id = @tenantId
+            LEFT JOIN platform.storage_locations sl ON sl.id = k.storage_location_id AND sl.tenant_id = @tenantId
+            LEFT JOIN inventory.lots l ON l.id = k.lot_id AND l.tenant_id = @tenantId
+            LEFT JOIN reserved res ON res.item_id = k.item_id
+                AND res.warehouse_id = k.warehouse_id
+                AND res.storage_location_id = k.storage_location_id
+                AND res.lot_id IS NOT DISTINCT FROM k.lot_id
+                AND res.serial_id IS NOT DISTINCT FROM k.serial_id
+            LEFT JOIN item_value iv ON iv.item_id = k.item_id
+            LEFT JOIN receipts lr ON lr.item_id = k.item_id
+                AND lr.warehouse_id = k.warehouse_id
+                AND lr.storage_location_id = k.storage_location_id
+                AND lr.lot_id IS NOT DISTINCT FROM k.lot_id
+                AND lr.serial_id IS NOT DISTINCT FROM k.serial_id
+            ORDER BY i.code, k.warehouse_id, k.storage_location_id, k.lot_id, k.serial_id
+            """);
 
         return await ReportingQuery.ReadAsync(
             database,
             sql.ToString(),
             parameters,
             reader => new BalanceEntry(
+                legalEntityId,
                 reader.Identifier(0),
-                reader.Identifier(1),
+                reader.Text(1),
                 reader.Text(2),
-                reader.Text(3),
+                reader.OptionalIdentifier(3),
                 reader.Text(4),
                 reader.Identifier(5),
                 reader.Text(6),
@@ -71,7 +217,17 @@ internal static partial class InventoryReports
                 reader.Text(14),
                 reader.Number(15),
                 reader.Number(16),
-                reader.Number(17)),
+                reader.Number(17),
+                reader.Number(18),
+                reader.Number(19),
+                reader.Number(20),
+                reader.Number(21),
+                reader.Number(22),
+                reader.Number(23),
+                reader.Number(24),
+                reader.Number(25),
+                reader.Number(26),
+                reader.OptionalTimestamp(27)),
             cancellationToken);
     }
 
@@ -115,13 +271,13 @@ internal static partial class InventoryReports
 
         if (itemId is { } item)
         {
-            sql.AppendLine("  AND e.item_id = @itemId");
+            sql.AppendLine("                  AND e.item_id = @itemId");
             parameters.Add(new ReportParameter("@itemId", item));
         }
 
         if (warehouseId is { } warehouse)
         {
-            sql.AppendLine("  AND e.warehouse_id = @warehouseId");
+            sql.AppendLine("                  AND e.warehouse_id = @warehouseId");
             parameters.Add(new ReportParameter("@warehouseId", warehouse));
         }
 
@@ -185,18 +341,50 @@ internal static partial class InventoryReports
         DateOnly asOf,
         DateTimeOffset asOfExclusive,
         string timeZone,
+        Guid? warehouseId,
+        Guid? itemId,
         CancellationToken cancellationToken)
     {
-        const string sql =
+        var sql = new StringBuilder(
             """
-            WITH on_hand AS (
-                SELECT b.item_id, b.warehouse_id, b.storage_location_id, b.lot_id, b.serial_id,
-                       b.stock_status, b.quantity, b.average_cost
-                FROM inventory.stock_balances b
-                WHERE b.tenant_id = @tenantId
-                  AND b.legal_entity_id = @legalEntityId
-                  AND b.quantity > 0
-                  AND b.stock_status <> 'in_transit'
+            WITH scoped_ledger AS (
+                SELECT e.item_id, e.warehouse_id, e.storage_location_id, e.lot_id, e.serial_id,
+                       e.stock_status, e.quantity, e.value
+                FROM inventory.stock_ledger_entries e
+                WHERE e.tenant_id = @tenantId
+                  AND e.legal_entity_id = @legalEntityId
+                  AND e.posted_at < @asOfExclusive
+            """);
+        var parameters = new List<ReportParameter>
+        {
+            new("@tenantId", tenantId),
+            new("@legalEntityId", legalEntityId),
+            new("@asOfExclusive", asOfExclusive),
+        };
+
+        if (warehouseId is { } warehouse)
+        {
+            sql.AppendLine("                  AND e.warehouse_id = @warehouseId");
+            parameters.Add(new ReportParameter("@warehouseId", warehouse));
+        }
+
+        if (itemId is { } item)
+        {
+            sql.AppendLine("                  AND e.item_id = @itemId");
+            parameters.Add(new ReportParameter("@itemId", item));
+        }
+
+        sql.AppendLine(
+            """
+            ),
+            on_hand AS (
+                SELECT item_id, warehouse_id, storage_location_id, lot_id, serial_id, stock_status,
+                       SUM(quantity) AS quantity,
+                       SUM(CASE WHEN stock_status = 'scrap' THEN 0::numeric ELSE value END) AS value
+                FROM scoped_ledger
+                WHERE stock_status <> 'in_transit'
+                GROUP BY item_id, warehouse_id, storage_location_id, lot_id, serial_id, stock_status
+                HAVING SUM(quantity) > 0
             ),
             receipts AS (
                 SELECT e.item_id, e.warehouse_id, e.storage_location_id, e.lot_id, e.serial_id,
@@ -209,15 +397,28 @@ internal static partial class InventoryReports
                   AND e.quantity > 0
                   AND sp.kind IN ('goods_receipt', 'production_output', 'sales_return_receipt')
                   AND e.posted_at < @asOfExclusive
+            """);
+
+        if (warehouseId is { } receiptWarehouse)
+        {
+            sql.AppendLine("                  AND e.warehouse_id = @warehouseId");
+        }
+
+        if (itemId is { } receiptItem)
+        {
+            sql.AppendLine("                  AND e.item_id = @itemId");
+        }
+
+        sql.AppendLine(
+            """
                 GROUP BY e.item_id, e.warehouse_id, e.storage_location_id, e.lot_id, e.serial_id,
                          e.stock_status
             )
-            SELECT b.item_id, COALESCE(i.code, ''), COALESCE(i.name, ''), COALESCE(i.base_uom_code, ''),
-                   b.warehouse_id, COALESCE(w.code, ''), COALESCE(w.name, ''), b.storage_location_id,
-                   COALESCE(sl.code, ''), COALESCE(sl.name, ''), b.lot_id, l.code, b.serial_id,
-                    b.stock_status, b.quantity,
-                    CASE WHEN b.stock_status = 'scrap' THEN 0::numeric ELSE b.average_cost END,
-                    r.last_receipt_at
+            SELECT b.item_id, COALESCE(i.code, ''), COALESCE(i.name, ''), i.category_id,
+                   COALESCE(i.base_uom_code, ''), b.warehouse_id, COALESCE(w.code, ''),
+                   COALESCE(w.name, ''), b.storage_location_id, COALESCE(sl.code, ''),
+                   COALESCE(sl.name, ''), b.lot_id, l.code, b.serial_id,
+                   b.stock_status, b.quantity, b.value, r.last_receipt_at
             FROM on_hand b
             LEFT JOIN receipts r ON r.item_id = b.item_id
                 AND r.warehouse_id = b.warehouse_id
@@ -231,35 +432,31 @@ internal static partial class InventoryReports
                 ON sl.id = b.storage_location_id AND sl.tenant_id = @tenantId
             LEFT JOIN inventory.lots l ON l.id = b.lot_id AND l.tenant_id = @tenantId
             ORDER BY i.code, b.warehouse_id, b.storage_location_id, b.lot_id, b.serial_id, b.stock_status
-            """;
-        var parameters = new List<ReportParameter>
-        {
-            new("@tenantId", tenantId),
-            new("@legalEntityId", legalEntityId),
-            new("@asOfExclusive", asOfExclusive),
-        };
+            """);
+
         var rows = await ReportingQuery.ReadAsync(
             database,
-            sql,
+            sql.ToString(),
             parameters,
             reader => new AgingRawEntry(
                 reader.Identifier(0),
                 reader.Text(1),
                 reader.Text(2),
-                reader.Text(3),
-                reader.Identifier(4),
-                reader.Text(5),
+                reader.OptionalIdentifier(3),
+                reader.Text(4),
+                reader.Identifier(5),
                 reader.Text(6),
-                reader.Identifier(7),
-                reader.Text(8),
+                reader.Text(7),
+                reader.Identifier(8),
                 reader.Text(9),
-                reader.OptionalIdentifier(10),
-                reader.OptionalText(11),
-                reader.OptionalIdentifier(12),
-                reader.Text(13),
-                reader.Number(14),
+                reader.Text(10),
+                reader.OptionalIdentifier(11),
+                reader.OptionalText(12),
+                reader.OptionalIdentifier(13),
+                reader.Text(14),
                 reader.Number(15),
-                reader.OptionalTimestamp(16)),
+                reader.Number(16),
+                reader.OptionalTimestamp(17)),
             cancellationToken);
 
         return rows.Select(row =>
@@ -270,13 +467,14 @@ internal static partial class InventoryReports
             var daysSinceReceipt = lastReceiptDate is { } receiptDate
                 ? Math.Max(0, asOf.DayNumber - receiptDate.DayNumber)
                 : 0;
-            var value = Amounts.RoundQuantity(row.Quantity * row.AverageCost);
+            var value = row.StockStatus == "scrap" ? 0m : Amounts.RoundMoney(row.Value);
 
             return new AgingEntry(
                 legalEntityId,
                 row.ItemId,
                 row.ItemCode,
                 row.ItemName,
+                row.ItemCategoryId,
                 row.Uom,
                 row.WarehouseId,
                 row.WarehouseCode,
@@ -288,7 +486,7 @@ internal static partial class InventoryReports
                 row.LotCode,
                 row.SerialId,
                 row.StockStatus,
-                row.Quantity,
+                Amounts.RoundQuantity(row.Quantity),
                 value,
                 lastReceiptDate,
                 daysSinceReceipt,
@@ -456,6 +654,7 @@ internal static partial class InventoryReports
         Guid ItemId,
         string ItemCode,
         string ItemName,
+        Guid? ItemCategoryId,
         string Uom,
         Guid WarehouseId,
         string WarehouseCode,
@@ -467,9 +666,19 @@ internal static partial class InventoryReports
         string? LotCode,
         Guid? SerialId,
         string StockStatus,
-        decimal Quantity,
-        decimal AverageCost,
-        decimal Value);
+        decimal OnHand,
+        decimal Reserved,
+        decimal QualityHold,
+        decimal Blocked,
+        decimal InTransit,
+        decimal Scrap,
+        decimal AvailableValue,
+        decimal QualityHoldValue,
+        decimal BlockedValue,
+        decimal InTransitValue,
+        decimal UnitCost,
+        decimal Value,
+        DateTimeOffset? LastReceiptAt);
 
     private sealed record MovementEntry(
         Guid MovementId,
@@ -503,6 +712,7 @@ internal static partial class InventoryReports
         Guid ItemId,
         string ItemCode,
         string ItemName,
+        Guid? ItemCategoryId,
         string Uom,
         Guid WarehouseId,
         string WarehouseCode,
@@ -515,7 +725,7 @@ internal static partial class InventoryReports
         Guid? SerialId,
         string StockStatus,
         decimal Quantity,
-        decimal AverageCost,
+        decimal Value,
         DateTimeOffset? LastReceiptAt);
 
     private sealed record AgingEntry(
@@ -523,6 +733,7 @@ internal static partial class InventoryReports
         Guid ItemId,
         string ItemCode,
         string ItemName,
+        Guid? ItemCategoryId,
         string Uom,
         Guid WarehouseId,
         string WarehouseCode,

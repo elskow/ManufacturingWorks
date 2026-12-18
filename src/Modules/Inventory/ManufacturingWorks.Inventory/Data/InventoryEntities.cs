@@ -92,10 +92,20 @@ public sealed record Reservation
     public string IdempotencyKey { get; init; } = "";
     public DateTimeOffset ExpiresAt { get; init; }
     public DateTimeOffset? ReleasedAt { get; init; }
+    public DateTimeOffset? ConsumedAt { get; init; }
     public string? ReleaseReason { get; init; }
     public string? ReleasedBy { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public int Version { get; init; }
+}
+
+public sealed record ReservationReleaseRecord
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid ReservationId { get; init; }
+    public decimal Quantity { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
 }
 
 public sealed record ReservationConsumptionRecord

@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using System.Text;
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -12,9 +12,11 @@ internal static partial class InventoryReports
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
         IPermissionEvaluator permissions,
+        IAccountingReporting accounting,
         ClaimsPrincipal principal,
         Guid? legalEntityId,
         Guid? warehouseId,
+        Guid? itemId,
         DateOnly? asOf,
         CancellationToken cancellationToken)
     {
@@ -24,10 +26,25 @@ internal static partial class InventoryReports
         var reportDate = ReportScope.AsOf(asOf, entity.TimeZone);
         var currency = entity.BaseCurrency;
 
+        StockAgingReconciliation Reconciliation(decimal valuationTotal, decimal controlBalance)
+        {
+            var difference = Amounts.RoundMoney(valuationTotal - controlBalance);
+            var reconciled = difference == 0m;
+
+            return new StockAgingReconciliation(
+                ReportFormat.Money(valuationTotal, currency),
+                ReportFormat.Money(controlBalance, currency),
+                ReportFormat.Money(difference, currency),
+                reconciled,
+                reconciled ? null : "REPORTING_RECONCILIATION_MISMATCH",
+                "Accounting");
+        }
+
         InventoryBalanceReport Build(
             IReadOnlyList<InventoryBalanceRow> rows,
             IReadOnlyList<StockStatusTotal> totals,
-            decimal totalValue) =>
+            decimal totalValue,
+            StockAgingReconciliation reconciliation) =>
             new(
                 ReportScope.Envelope(
                     session.RequiredTenantId,
@@ -37,18 +54,22 @@ internal static partial class InventoryReports
                     rows.Count),
                 rows,
                 totals,
-                ReportFormat.Money(totalValue, currency));
+                ReportFormat.Money(totalValue, currency),
+                reconciliation);
 
         if (scope.Forbidden)
         {
-            return ReportFailures.ScopeForbidden(Build([], [], 0m), [entity.LegalEntityId]);
+            return ReportFailures.ScopeForbidden(Build([], [], 0m, Reconciliation(0m, 0m)), [entity.LegalEntityId]);
         }
 
+        var (_, asOfExclusive) = ReportTime.UtcDay(reportDate, entity.TimeZone);
         var entries = await BalancesAsync(
             database,
             session.RequiredTenantId,
             entity.LegalEntityId,
+            asOfExclusive,
             warehouseId,
+            itemId,
             cancellationToken);
         var rows = entries
             .Select(entry => new InventoryBalanceRow(
@@ -56,6 +77,7 @@ internal static partial class InventoryReports
                 entry.ItemId,
                 entry.ItemCode,
                 entry.ItemName,
+                entry.ItemCategoryId,
                 entry.Uom,
                 entry.WarehouseId,
                 entry.WarehouseCode,
@@ -67,22 +89,79 @@ internal static partial class InventoryReports
                 entry.LotCode,
                 entry.SerialId,
                 entry.StockStatus,
-                ReportFormat.Quantity(entry.Quantity, entry.Uom),
-                ReportFormat.Money(entry.AverageCost, currency),
-                ReportFormat.Money(entry.Value, currency)))
+                ReportFormat.Quantity(entry.OnHand, entry.Uom),
+                ReportFormat.Quantity(entry.Reserved, entry.Uom),
+                ReportFormat.Quantity(entry.QualityHold, entry.Uom),
+                ReportFormat.Quantity(entry.Blocked, entry.Uom),
+                ReportFormat.Quantity(entry.InTransit, entry.Uom),
+                ReportFormat.Quantity(entry.Scrap, entry.Uom),
+                ReportFormat.Money(entry.UnitCost, currency),
+                ReportFormat.Money(entry.Value, currency),
+                entry.LastReceiptAt is { } lastReceipt
+                    ? ReportTime.LocalDate(lastReceipt, entity.TimeZone)
+                    : null))
             .ToList();
 
-        var totals = entries
-            .GroupBy(entry => entry.StockStatus)
-            .OrderBy(group => group.Key, StringComparer.Ordinal)
-            .Select(group => new StockStatusTotal(
-                group.Key,
-                group.Count(),
-                ReportFormat.Quantity(group.Sum(entry => entry.Quantity), ""),
-                ReportFormat.Money(group.Sum(entry => entry.Value), currency)))
+        var statusValues = new Dictionary<string, decimal>(StringComparer.Ordinal)
+        {
+            ["available"] = entries.Sum(entry => entry.AvailableValue),
+            ["quality_hold"] = entries.Sum(entry => entry.QualityHoldValue),
+            ["blocked"] = entries.Sum(entry => entry.BlockedValue),
+            ["in_transit"] = entries.Sum(entry => entry.InTransitValue),
+            ["scrap"] = 0m,
+        };
+        var totals = new[]
+            {
+                ("available", entries.Where(entry => entry.OnHand - entry.QualityHold - entry.Blocked > 0).Sum(entry => entry.OnHand - entry.QualityHold - entry.Blocked)),
+                ("quality_hold", entries.Sum(entry => entry.QualityHold)),
+                ("blocked", entries.Sum(entry => entry.Blocked)),
+                ("in_transit", entries.Sum(entry => entry.InTransit)),
+                ("scrap", entries.Sum(entry => entry.Scrap)),
+            }
+            .Where(status => status.Item2 > 0m)
+            .Select(status => new StockStatusTotal(
+                status.Item1,
+                entries.Count(entry => StatusQuantity(entry, status.Item1) > 0m),
+                ReportFormat.Quantity(
+                    status.Item2,
+                    AggregateUom(entries
+                        .Where(entry => StatusQuantity(entry, status.Item1) > 0m)
+                        .Select(entry => entry.Uom))),
+                ReportFormat.Money(statusValues[status.Item1], currency)))
+            .OrderBy(total => total.Status, StringComparer.Ordinal)
             .ToList();
 
-        return Results.Ok(Build(rows, totals, entries.Sum(entry => entry.Value)));
+        var valuationTotal = Amounts.RoundMoney(entries.Sum(entry => entry.Value));
+        var read = await AccountingSource.ReadAsync(
+            token => accounting.GetControlBalances(
+                new ControlBalancesQuery(
+                    session.RequiredTenantId,
+                    entity.LegalEntityId,
+                    reportDate,
+                    currency,
+                    ["inventory"]),
+                token),
+            cancellationToken);
+
+        if (!read.Available || read.Value is null)
+        {
+            return ReportFailures.SourceUnavailable(Build([], [], 0m, Reconciliation(0m, 0m)));
+        }
+
+        var controlBalance = Amounts.RoundMoney(read.Value.Rows
+            .Where(row => string.Equals(row.ControlKind, "inventory", StringComparison.OrdinalIgnoreCase))
+            .Sum(row => row.Balance));
+
+        return Results.Ok(Build(rows, totals, valuationTotal, Reconciliation(valuationTotal, controlBalance)));
     }
 
+    private static decimal StatusQuantity(BalanceEntry entry, string status) => status switch
+    {
+        "available" => entry.OnHand - entry.QualityHold - entry.Blocked,
+        "quality_hold" => entry.QualityHold,
+        "blocked" => entry.Blocked,
+        "in_transit" => entry.InTransit,
+        "scrap" => entry.Scrap,
+        _ => 0m,
+    };
 }

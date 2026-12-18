@@ -6401,13 +6401,25 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 | `ProductionCostFactsReady` | Manufacturing | Supplies material, labor, machine, and overhead amounts for WIP and variance postings |
 ## 34. Reporting & Analytics
 
-Reporting & Analytics owns the operational read models, the KPI definition registry, the operational report views, and the delegation layer that presents financial statements from Accounting. It consumes published integration events from Inventory, Procurement, Manufacturing, Sales, Quality, and Accounting, and it holds no authoritative business fact of its own. Every figure it presents carries tenant, legal-entity scope, currency, as-of time, and data source. Reporting is read-only: it never posts, corrects, reverses, or approves anything, and it never becomes a write path for another module.
+Reporting & Analytics owns the operational report views, the KPI definition registry, and the delegation layer that presents financial statements, control balances, and AR open items from Accounting. It reads operational posted records live within module-owned schemas as allowed by §12.2 and never reads Accounting tables directly: every Accounting figure crosses the module boundary through an Accounting read contract. Historical as-of reports reconstruct balances, open AR, and open purchase orders from immutable ledger, subledger, and document records as of the requested business date instead of returning current projections. Reporting holds no authoritative business fact of its own. Every figure it presents carries tenant, legal-entity scope, currency, as-of time, and data source. Reporting is read-only: it never posts, corrects, reverses, or approves anything, and it never becomes a write path for another module.
 
 #### 34.1 Purpose and scope
 
 The module owns the reporting areas of §12.1: inventory balances, movements, aging, and valuation; procurement spend, open purchase orders, and supplier delivery performance; sales fulfillment and outstanding invoices; production output, consumption, yield, scrap, and variance; lot genealogy and requirement traceability views; the KPI definition registry; and the report execution path that answers every request with the scope envelope required by §12.2. It also owns the refresh, replay, and reconciliation jobs that keep those read models trustworthy, and the access-scope evaluation that limits a report to the legal entities a caller is assigned to.
 
 It does not own financial statement arithmetic, journal balances, tax figures, or AR open items: those are read from Accounting at request time (§11.4, DEC-24). It does not own stock quantities, which are the authority of posted Inventory movements (DEC-14), and it performs no currency translation because each legal entity posts in one base currency (DEC-07). Consolidation, intercompany elimination, and group currency translation are outside MVP scope and are registered as OI-002.
+
+#### 34.1.1 KPI definition registry
+
+Reporting owns the `reporting` schema and its `kpi_definitions` table (`code`, `formula`, `source_module`, `grain`, `refresh_interval_seconds`, `version`, `updated_at`). The migration seeds three definitions, and the reporting API exposes no operation that mutates the table:
+
+| Code | Formula | Source module | Grain | Refresh interval (seconds) |
+| --- | --- | --- | --- | --- |
+| `supplier_on_time_delivery` | on-time accepted receipts ÷ posted accepted receipt lines × 100 | Procurement | supplier-month | 300 |
+| `production_yield` | total output basis ÷ total actual input basis × 100 | Manufacturing | production-order | 300 |
+| `scrap_rate` | scrap quantity ÷ order planned output quantity × 100 | Manufacturing | production-order-operation | 300 |
+
+A KPI-bearing report loads the requested `kpi` code, or the report's default code when omitted, before executing any source query. An unknown requested code, a request naming a code that is not present in the registry, or a missing default definition is rejected with HTTP 422 `REPORTING_KPI_UNDEFINED`; no figures are returned. Every KPI response carries the resolved `kpi` object including `code`, `formula`, `sourceModule`, `grain`, `refreshIntervalSeconds`, `version`, and `updatedAt`.
 
 #### 34.2 Actors
 
@@ -6432,21 +6444,21 @@ It does not own financial statement arithmetic, journal balances, tax figures, o
 **Primary actor.** Warehouse manager
 **Trigger.** The manager reconciles stock for one legal entity at month end.
 **Preconditions.**
-- The caller holds `reporting.view` at the requested legal entity and every requested warehouse.
+- The caller holds `reporting.view` at the requested legal entity.
 - Inventory has posted at least one movement for the selected period.
 **Main flow.**
-1. The manager opens the inventory balance report and selects legal entity, warehouse, item category, and as-of date.
+1. The manager opens the inventory balance report and selects a legal entity, optional warehouse, optional item, and as-of date.
 2. The system evaluates the caller's assignment scope and rejects any entity outside it.
-3. The system reads the inventory balance read model for the selected stock keys and returns on-hand, reserved, quality-hold, blocked, and in-transit quantities per stock status.
-4. The manager switches to the movement view and filters by movement type and posting date range.
-5. The system returns movements with movement ID, document reference, storage location, lot, quantity, and sign, plus a running balance per stock key.
-6. The manager downloads the current result as CSV.
-7. The system returns the CSV for up to 200,000 rows and states the row count in the response envelope.
+3. The system cuts off every source row at the start of the next day of the as-of date in the legal entity's time zone (`posted_at < start_of_next_day(asOf, entityTimeZone)`). It reconstructs on-hand quantity and value per stock key from `inventory.stock_ledger_entries`, status buckets (`available`, `quality_hold`, `blocked`, and `in_transit`) from ledger status magnitudes, `scrap` quantity at `0.0000` value, last receipt date from posted receipt ledger entries (`goods_receipt`, `production_output`, `sales_return_receipt`), and `reserved` from reservation lifecycle records (`reservations.created_at` minus consumption and release records created before the same cutoff). Each row carries `itemCategoryId`, warehouse/item/lot/serial identity, and the entity's current base currency.
+4. The system reconciles the reconstructed valuation total against the Accounting inventory control balance as of the same date through `IAccountingReporting.GetControlBalances` and returns the reconciliation section with `source: Accounting`.
+5. The manager switches to the movement view and filters by item and warehouse over a posting date range.
+6. The system returns movements with movement ID, direction (`in` or `out`), document reference, storage location, lot, quantity, value, `occurredAt`, `postedAt`, and a running balance per stock key.
+7. The manager downloads the current result as CSV.
 **Alternate flows.**
 - 2a. A requested legal entity lies outside the caller's assignment: the request answers HTTP 403 `REPORTING_SCOPE_FORBIDDEN` with an empty report payload whose envelope has `rowCount: 0` and whose `rows` array is empty.
-- 3a. The newest contributing `refreshed_at` is 301 s older than the request time: the report returns `data_freshness: stale` with `lag_seconds: 301`.
+- 3a. A stock key has zero quantity at the cutoff: it is omitted from the result. Scrap stock is reported with quantity and zero value regardless of any legacy ledger value.
 - 5a. The as-of date precedes the retained history start of 2021-01-01: the request is rejected with `REPORTING_DATA_UNAVAILABLE` and carries `retained_from: 2021-01-01` in the problem detail.
-**Postconditions.** The manager holds a balance and movement view traceable to posted Inventory movements, with tenant, legal entities, currency, as-of, source, and freshness stated in the envelope.
+**Postconditions.** The manager holds a balance and movement view traceable to posted Inventory movements as of the requested date, with tenant, legal entities, currency, as-of, source, and freshness stated in the envelope.
 **Requirements.** REQ-RPT-001, REQ-RPT-003, REQ-RPT-004, REQ-RPT-007, REQ-RPT-008
 
 #### UC-RPT-02 — View stock aging and valuation
@@ -6454,21 +6466,20 @@ It does not own financial statement arithmetic, journal balances, tax figures, o
 **Primary actor.** Controller
 **Trigger.** The controller prepares the month-end inventory valuation.
 **Preconditions.**
-- The inventory and valuation read models are at most 300 s behind their source events.
-- Every item with on-hand quantity carries a moving average unit cost for the legal entity (DEC-09).
+- The caller holds `reporting.view` at the requested legal entity.
+- Inventory ledger entries and reservations exist for the entity up to the as-of date.
 **Main flow.**
-1. The controller selects the aging and valuation report, one legal entity, and an as-of date.
-2. The system selects every stock key with on-hand quantity greater than 0.000000 at the as-of date.
-3. The system buckets each stock key by days since its last receipt into 0-30, 31-60, 61-90, 91-180, and over-180.
-4. The system multiplies quantity by the moving average unit cost in effect at the as-of date.
-5. The system totals value by bucket and by item category and states the currency.
-6. The system compares the total against the Accounting inventory control balance for the same legal entity and as-of date through the Accounting control-balance read contract and labels the reconciliation section `source: Accounting`.
-7. The system returns the report with a reconciliation section.
+1. The controller selects the aging and valuation report, one legal entity, optional warehouse and item filters, and an as-of date.
+2. The system selects stock keys from `inventory.stock_ledger_entries` cut off at `posted_at < start_of_next_day(asOf, entityTimeZone)` where the status bucket quantity is greater than 0.000000. `in_transit` is excluded from on-hand aging and `scrap` is valued at 0.0000.
+3. The system reports each key with `itemCategoryId`, warehouse/location/lot/serial identity, status bucket, quantity, value, last receipt date derived from posted receipt entries before the cutoff, days since receipt, and bucket `0_30`, `31_60`, `61_90`, `91_180`, or `over_180`. The same cutoff and filters govern aging buckets and totals.
+4. The system computes value from the as-of ledger value (moving average valuation per item in the entity's current currency), and totals value by bucket and by item category with the currency stated.
+5. The system compares the reconstructed valuation total against the Accounting inventory control balance for the same legal entity and as-of date through `IAccountingReporting.GetControlBalances` and labels the reconciliation section `source: Accounting`.
+6. The system returns the report with a reconciliation section.
 **Alternate flows.**
-- 2a. No stock key is on hand at the as-of date: the report returns 0 lines and a total of 0.0000 with HTTP 200.
+- 2a. No stock key is on hand at the as-of date: the report returns 0 rows, 0 buckets, and a total of 0.0000 with HTTP 200.
 - 6a. Valuation 1,250,000.0000 differs from the control balance 1,249,000.0000: the report returns `REPORTING_RECONCILIATION_MISMATCH` and adds a difference line of 1,000.0000.
 - 6b. Accounting returns a typed failure or does not answer the control-balance read within 5 s: the request answers HTTP 503 `REPORTING_SOURCE_UNAVAILABLE` with an empty report payload whose envelope has `rowCount: 0` and empty `rows`, `buckets`, and zero-value reconciliation.
-**Postconditions.** The controller holds a valuation view that either reconciles to the control balance or discloses every difference on its own line.
+**Postconditions.** The controller holds a valuation view reconstructed at the requested cutoff that either reconciles to the control balance or discloses every difference on its own line.
 **Requirements.** REQ-RPT-001, REQ-RPT-003, REQ-RPT-004, REQ-RPT-009
 
 #### UC-RPT-03 — View procurement spend and supplier performance
@@ -6479,17 +6490,17 @@ It does not own financial statement arithmetic, journal balances, tax figures, o
 - The caller holds `reporting.view` for every legal entity in scope.
 - Purchase orders and goods receipts exist for the review window.
 **Main flow.**
-1. The manager selects the spend report, a quarter, legal entities, and an item category.
-2. The system aggregates ordered value per supplier from the purchase-order read model and received value per supplier from the receipt read model, in the legal entity currency.
-3. The manager selects the supplier performance view and the `supplier_on_time_delivery` KPI.
-4. The system reads the stored KPI definition and returns its formula, source module, grain, and refresh interval with the result.
-5. The system evaluates on-time delivery percentage, average days late, and receipt count per supplier.
-6. The system states the as-of time, the KPI definition version, and the row count.
+1. The manager selects the spend or performance report, a date range, legal entities, optional supplier filter, and, for performance, the `kpi` code (default `supplier_on_time_delivery`).
+2. Spend aggregates ordered value per supplier from purchase orders whose effective issue or creation date falls in the period, and received value from lines of `procurement.goods_receipts` where `status = 'posted'`; received value and quantity use the accepted quantity `quantity - rejected_quantity` at line unit cost. Draft or unposted receipts are excluded, and period filtering uses the posted receipt business date (`COALESCE(posted_at, received_at)` converted to the entity time zone).
+3. The system resolves the requested or default KPI definition from `reporting.kpi_definitions` before executing supplier performance. Unknown or missing codes reject with `REPORTING_KPI_UNDEFINED` and return no figures.
+4. Supplier performance reads the same posted, accepted receipt lines, compares the posted receipt business date with the purchase-order line promised date, and returns per-supplier `receiptCount`, `onTimeCount`, `onTimePercentage`, `averageDaysLate`, and `reason` (`no_receipts` when zero), together with the `kpi` object carrying formula, source module, grain, refresh interval, version, and `updatedAt`.
+5. The open purchase order report accepts legal entities, optional `supplierId`, and `asOf`. For each purchase-order line existing at the cutoff, received quantity is the sum of accepted quantities (`quantity - rejected_quantity`) from posted goods receipts whose posted or received time precedes `start_of_next_day(asOf, entityTimeZone)`, minus completed purchase returns posted before the same cutoff; invoiced quantity sums `procurement.purchase_order_invoice_lines` whose `effective_date` is on or before `asOf`; cancelled and waived quantities apply only when their recorded `cancelled_at` or `waived_at` precedes the cutoff. Lines with open quantity greater than 0 are returned with status, promised date, days overdue, open value, and as-of date derived from those reconstructed quantities, never from current PO projections. Pre-migration lines whose cancelled or waived quantity has no timestamp are treated as not yet cancelled or waived for historical dates; completed pre-migration returns use `created_at` as the effective timestamp.
+6. The system states the as-of time, source, and row count in the envelope.
 **Alternate flows.**
-- 2a. The purchase-order read model is 400 s stale: the report returns `data_freshness: stale` with `lag_seconds: 400`.
-- 3a. The KPI is absent from the definition table: the request is rejected with `REPORTING_KPI_UNDEFINED` and returns no value.
-- 5a. A supplier has 0 receipts in the window: the KPI value is null with reason `no_receipts` and the receipt count is 0.
-**Postconditions.** The manager holds a spend and performance view whose every KPI value names the stored definition and the as-of time it was evaluated at.
+- 2a. A goods receipt is in draft or received status without posting, or a receipt line is fully rejected: it contributes 0 to spend and supplier performance.
+- 3a. The KPI is absent from the definition table or the requested code is unknown: the request is rejected with `REPORTING_KPI_UNDEFINED` and returns no value.
+- 5a. A supplier has 0 posted accepted receipts in the window: the KPI value is null with reason `no_receipts` and the receipt count is 0.
+**Postconditions.** The manager holds a spend, open-PO, and performance view whose quantities exclude unposted and rejected receipts and whose every KPI value names the stored definition and the as-of time it was evaluated at.
 **Requirements.** REQ-RPT-001, REQ-RPT-003, REQ-RPT-008, REQ-RPT-010
 
 #### UC-RPT-04 — View sales fulfillment and outstanding invoices
@@ -6503,15 +6514,15 @@ It does not own financial statement arithmetic, journal balances, tax figures, o
 1. The analyst selects a date window, legal entities, and a customer group.
 2. The system returns ordered, reserved, delivered, and invoiced quantities per order line from the Sales projections, with source `Sales`.
 3. The system reports fulfillment lead time as whole days from order confirmation to goods issue.
-4. The analyst opens the outstanding invoice section.
-5. The system reads AR open items from Accounting at request time and labels the section `source: Accounting`.
+4. The analyst opens the outstanding invoice report and selects an as-of date and legal entities.
+5. The system reads AR open items from Accounting at request time through `IAccountingReporting.GetArOpenItems`, which reconstructs each invoice as of `asOf`: invoices with a non-draft status and `invoice_date <= asOf`, reduced by posted customer receipt allocations with `value_date <= asOf` and posted credit notes with `credit_date <= asOf`. Invoices with open amount greater than 0 are returned with gross amount, open amount, invoice date, due date, status (`posted` or `partially_paid`), days overdue, customer, document number, legal entity, and currency, and the section is labelled `source: Accounting`. Current credit-exposure calculations are not changed by this reconstruction.
 6. The system flags invoices past their due date with days overdue and totals open amount per currency.
 7. The system returns the envelope with as-of time and freshness per section.
 **Alternate flows.**
 - 1a. A requested legal entity lies outside the caller's assignment: the request answers HTTP 403 `REPORTING_SCOPE_FORBIDDEN` with an empty report payload whose envelope has `rowCount: 0` and empty `rows`.
-- 2a. A contributing Sales projection row is 301 s old: the fulfillment section states `data_freshness: stale` with `lag_seconds: 301`.
-- 5a. Accounting returns a typed failure or does not answer within 5 s: the request answers HTTP 503 `REPORTING_SOURCE_UNAVAILABLE` with an empty report payload whose envelope has `rowCount: 0` and empty `rows`.
-**Postconditions.** The analyst holds one view that keeps Sales-projected fulfillment figures separate from Accounting-sourced invoice figures.
+- 5a. A receipt or credit note is posted after the requested as-of date: it is excluded from the as-of open amount. An invoice with zero open amount at the as-of date is omitted.
+- 5b. Accounting returns a typed failure or does not answer within 5 s: the request answers HTTP 503 `REPORTING_SOURCE_UNAVAILABLE` with an empty report payload whose envelope has `rowCount: 0` and empty `rows`.
+**Postconditions.** The analyst holds one view that keeps Sales-projected fulfillment figures separate from Accounting-sourced invoice figures reconstructed at the as-of date.
 **Requirements.** REQ-RPT-001, REQ-RPT-002, REQ-RPT-003, REQ-RPT-006, REQ-RPT-010
 
 #### UC-RPT-05 — View production output, yield, scrap, and variance
@@ -6522,17 +6533,17 @@ It does not own financial statement arithmetic, journal balances, tax figures, o
 - Production orders exist with reported operations for the selected facilities.
 - Work-center rates are configured for the legal entity (DEC-20).
 **Main flow.**
-1. The planner selects facility, item, and reporting period.
-2. The system returns output quantity by item and lot, with planned and actual quantities side by side.
-3. The system computes yield percentage as output quantity divided by input quantity, multiplied by 100, rounded to 2 decimals.
-4. The system returns scrap quantity and scrap reason totals per operation.
-5. The system returns closed-order variance as accumulated actual WIP minus output value and states that residual WIP posts to the variance account.
-6. The system states the KPI definition used for yield and for scrap rate, including formula and grain.
+1. The planner selects legal entities, a reporting period, and, for KPI-bearing reports, optional `kpi` code. Only entities covered by the caller's `reporting.view` assignment are authorized.
+2. Production output reads `production_report_outputs` joined through `production_reports` and `production_orders` for reports reported in the period. Rows carry item, lot ID/code, serial ID/code, order, status, UoM, planned output (order planned quantity × output line planned yield percentage, defaulting to 100% for the main output when unset), planned start/finish, completed time, actual output quantity (`actualQuantity`), scrap quantity, and per-order yield. Open orders in scope with zero output or no output lines appear with actual quantity 0.000000 and increment `openOrders`; they are excluded from the aggregate yield calculation.
+3. Yield is computed per order as total output basis divided by total actual input basis multiplied by 100, rounded to 2 decimals (`MidpointRounding.AwayFromZero`). The aggregate `yieldPercent` is the sum of output bases divided by the sum of input bases across orders that have both positive, rounded to 2 decimals. For mixed output UoMs, the output basis uses the main output item lines in the order UoM (falling back to order-UoM output lines), and the input basis uses reported consumption sums when consumption has one UoM equal to the output basis UoM; otherwise the order planned quantity in the order UoM is the input basis. No unit conversion is invented, and `yieldPercentage` repeats the order yield on every row for that order.
+4. Production scrap returns scrap and loss quantity grouped by production order, operation sequence, item, kind, and reason over the period. Each row includes `ratePercentage = scrap quantity ÷ order planned output quantity × 100` rounded to 2 decimals (0 when planned quantity is zero), and the report carries the resolved `scrap_rate` KPI definition.
+5. Production variance returns planned versus consumed material, planned versus reported output, output variance, scrap, material cost, labor cost, machine cost, overhead cost, WIP value, output value, and variance value. For open orders, material cost includes both material-issue report movement values and `production_reports.consumption_value`, labor/machine/overhead follow the reported rates, and output value uses production report movement values so open and closed WIP match `ProductionOrderLifecycle.Close`. Closed orders use the stored close figures and variance.
+6. The output and scrap reports state the KPI definitions used for yield (`production_yield`) and scrap rate (`scrap_rate`), including formula, source module, grain, refresh interval, version, and `updatedAt`.
 **Alternate flows.**
-- 2a. An order has no output recorded: it appears in `open_orders` with output 0.000000 and is excluded from the yield calculation.
-- 4a. An operation carries 0 scrap records: its scrap total is 0.000000 and the scrap rate is 0.00.
-- 6a. A referenced KPI has no stored definition: the request is rejected with `REPORTING_KPI_UNDEFINED`.
-**Postconditions.** The planner holds one view of output, yield, scrap, and variance whose figures trace to production reports and Inventory movements.
+- 2a. An order has no output recorded: it appears in `openOrders` and as a row with actual quantity 0.000000 and null yield, and is excluded from yield.
+- 4a. An operation carries 0 scrap records: no scrap row is emitted; its scrap total is 0.000000 and the scrap rate is 0.00.
+- 6a. A referenced KPI, or the default definition, is absent from `reporting.kpi_definitions`: the request is rejected with `REPORTING_KPI_UNDEFINED` and returns no figures.
+**Postconditions.** The planner holds one view of output, yield, scrap, and variance whose figures trace to production reports, consumption values, and Inventory movements.
 **Requirements.** REQ-RPT-001, REQ-RPT-003, REQ-RPT-006, REQ-RPT-010
 
 #### UC-RPT-06 — View financial statements delegated to Accounting
@@ -6601,16 +6612,17 @@ It does not own financial statement arithmetic, journal balances, tax figures, o
 
 #### 34.4 Functional requirements
 
-#### REQ-RPT-001 — Operational read models trail their source events by at most five minutes
+#### REQ-RPT-001 — Operational reports read posted source records with stated freshness
 
-**Requirement.** The system shall serve operational report figures only from event-derived read models that record a `refreshed_at` timestamp and trail their source events by at most 300 seconds at the 95th percentile.
+**Requirement.** The system shall serve operational report figures from live read queries against posted source-module records, or from event-derived read models that record a `refreshed_at` timestamp, and shall state the data source and freshness (`live` for live reads) in every response envelope. Live operational reads shall exclude draft or unposted documents, compute as-of figures from immutable ledger, subledger, or document records cut off at the requested date, and never substitute a current projection for a historical as-of request.
 
 **Priority.** MVP
-**Verification.** Analysis
+**Verification.** Test
 **Acceptance.**
-- Under a 24-hour load of 1,000,000 Inventory stock events, the 95th-percentile difference between event `occurred_at` and row `refreshed_at` is at most 300 s.
-- A report whose newest contributing `refreshed_at` is 301 s older than the request time returns `data_freshness: stale` with `lag_seconds: 301` and is not labelled current.
-- A read-model row carrying a null `refreshed_at` contributes 0.000000 to every report aggregation.
+- A report served by live source queries states `freshness: live` and identifies its source module or Accounting.
+- A goods receipt in draft or unposted status contributes 0.000000 to procurement spend, supplier performance, and as-of received quantity.
+- An inventory, AR, or open-PO as-of request for a past date matches the reconstructed posted ledger, receipt/allocation/credit-note, or goods-receipt/return/invoice documents effective on or before that date, not the current projection.
+- A report response without tenant, legal-entity, currency, as-of, source, or freshness metadata fails schema validation.
 **Source.** §12.2; DEC-24; DEC-14
 
 #### REQ-RPT-002 — Financial statements are read from Accounting at request time
@@ -6647,6 +6659,7 @@ It does not own financial statement arithmetic, journal balances, tax figures, o
 - With retained history starting 2021-01-01, a request for 2020-12-31 returns HTTP 422 with `REPORTING_DATA_UNAVAILABLE` and an empty `lines` array.
 - A request for 2021-01-01 returns figures and states `retained_from: 2021-01-01`.
 - The problem detail names `retained_from` so a client reads the earliest available date.
+- An as-of report for `2024-01-15` in an `Asia/Jakarta` legal entity uses the exclusive cutoff `2024-01-15T17:00:00Z` (the start of 2024-01-16 local time), includes ledger rows posted before it, and excludes rows posted at or after it.
 **Source.** §12.2; DEC-24; UC-RPT-01
 
 #### REQ-RPT-005 — Group summaries aggregate figures without elimination
@@ -6708,29 +6721,34 @@ It does not own financial statement arithmetic, journal balances, tax figures, o
 - With valuation 1,250,000.0000 and control balance 1,250,000.0000, the reconciliation section reports 0 difference lines.
 - With valuation 1,250,000.0000 and control balance 1,249,000.0000, the response carries `REPORTING_RECONCILIATION_MISMATCH` and one difference line of 1,000.0000.
 - The comparison uses one legal entity and one as-of date and never a different fiscal period.
+- Inventory balances and aging reconstruct quantity and value from `stock_ledger_entries` before the as-of exclusive cutoff, treat scrap stock as zero value, and reconcile against the control balance passed through `IAccountingReporting.GetControlBalances` with the same as-of date.
 **Source.** §6.5; §11.3; DEC-09; IV-ACC-05; IV-INV-06
 
 #### REQ-RPT-010 — Every KPI is evaluated from a stored definition
 
-**Requirement.** The system shall evaluate every KPI from a stored definition that states its formula, source module, grain, and refresh interval.
+**Requirement.** The system shall evaluate every KPI from a stored definition in `reporting.kpi_definitions` that states its code, formula, source module, grain, refresh interval, version, and `updated_at`, loading the requested or default definition before executing the KPI-bearing report.
 
 **Priority.** MVP
-**Verification.** Inspection
+**Verification.** Test
 **Acceptance.**
-- A request for `supplier_on_time_delivery` returns `formula`, `source_module: Procurement`, `grain: supplier-month`, and `refresh_interval_seconds: 300` with the value.
-- An unknown KPI code returns HTTP 422 with `REPORTING_KPI_UNDEFINED` and no value.
-- The reporting API exposes 0 operations that write `reporting.kpi_definition`; definitions load through module migration only.
-**Source.** §12.1; DEC-24; UC-RPT-03
+- The migration seeds `supplier_on_time_delivery` (`Procurement`, `supplier-month`, 300 s), `production_yield` (`Manufacturing`, `production-order`, 300 s), and `scrap_rate` (`Manufacturing`, `production-order-operation`, 300 s).
+- A supplier-performance request returns `kpi.code`, `formula`, `sourceModule`, `grain`, `refreshIntervalSeconds`, `version`, and `updatedAt` with the evaluated rows; production output returns both `production_yield` as `kpi` and `scrap_rate` as `scrapKpi`; production scrap returns `scrap_rate` as `kpi`.
+- An unknown KPI code, or a missing requested/default definition row, returns HTTP 422 with `REPORTING_KPI_UNDEFINED` and no report figures.
+- The reporting API exposes 0 operations that write `reporting.kpi_definitions`; definitions load through module migration only.
+**Source.** §12.1; DEC-24; UC-RPT-03; UC-RPT-05
 
 #### 34.5 Module invariants
 
 - Reporting owns no business fact and exposes no write path: every reporting route is a read, and no module treats a reporting table as authority.
 - No figure leaves a report without tenant, included legal entities, currency, as-of time, data source, and data freshness in the same response.
-- A projection whose newest `refreshed_at` is more than 300 seconds older than the request is never presented as current; it is marked `data_freshness: stale` with the observed lag in seconds.
+- Operational reports either query posted source records live with `freshness: live` or read a projection whose newest `refreshed_at` is no more than 300 seconds older than the request; a stale projection is never presented as current.
 - Group totals are arithmetic sums of entity figures; no elimination, no intercompany netting, and no currency translation is applied, and `consolidation: false` is stated on every group response.
 - No cross-entity total is produced unless a single role assignment covers every included legal entity.
 - A request outside the caller's reporting scope returns 403 `REPORTING_SCOPE_FORBIDDEN` with an empty report payload (envelope `rowCount: 0`), and an Accounting contract time-out, unavailability, or failure returns 503 `REPORTING_SOURCE_UNAVAILABLE` with the same empty payload.
-- Every financial statement figure originates from Accounting at request time and a projection never substitutes for an Accounting answer.
+- Every financial statement, control balance, and AR open-item figure originates from Accounting at request time through an Accounting contract, and Reporting never executes SQL against Accounting tables.
+- Every historical as-of report uses the exclusive cutoff at the start of the next day of the requested date in the legal entity time zone and reconstructs from immutable ledger, subledger, or document records; current projections are never returned for a past date.
+- Scrap stock contributes quantity and zero valuation in as-of inventory and aging reports, and reserved quantity is reconstructed from reservation lifecycle records rather than current balances.
+- Every KPI-bearing report loads its requested or default registered definition before querying its source and rejects unknown or missing definitions with `REPORTING_KPI_UNDEFINED`.
 - Every read model is replayable by event ID, and its rebuild reproduces the incremental figures exactly.
 
 #### 34.6 Published integration events
@@ -6744,16 +6762,15 @@ It does not own financial statement arithmetic, journal balances, tax figures, o
 
 | Contract | Counterpart | Purpose |
 | --- | --- | --- |
-| Inventory integration events | Inventory | Populate balance, movement, aging, valuation, and genealogy read models from event ID, item, warehouse, storage location, lot, quantity, UoM, movement type, source document, and `occurred_at`. |
-| Procurement integration events | Procurement | Populate purchase order, receipt, and supplier performance read models. |
-| Manufacturing integration events | Manufacturing | Populate output, consumption, scrap, yield, and variance read models. |
-| Sales integration events | Sales | Populate order, reservation, delivery, and fulfillment read models. |
-| Quality integration events | Quality | Populate inspection, nonconformance, and disposition facts used by traceability views. |
-| Accounting integration events | Accounting | Populate posted-value and period-status read models used by operational reports. |
+| Inventory source records (live read per §12.2) | Inventory | `stock_ledger_entries`, `stock_postings`, `lots`, `serial_numbers`, `lot_genealogy`, `reservations`, `reservation_consumptions`, and `reservation_releases` reconstruct as-of balances, aging, movements, and genealogy; none of these reads mutate Inventory. |
+| Procurement source records (live read per §12.2) | Procurement | `purchase_orders`, `purchase_order_lines`, `goods_receipts` (`status = 'posted'`, accepted quantity, posted business date), `goods_receipt_lines`, `purchase_returns`, `purchase_return_lines`, and `purchase_order_invoice_lines` feed spend, supplier performance, and as-of open purchase orders. |
+| Manufacturing source records (live read per §12.2) | Manufacturing | `production_orders`, `production_reports`, `production_report_outputs`, `production_report_consumptions`, `scrap_records`, and `production_order_materials` feed output, yield, scrap, and variance reporting, including `production_reports.consumption_value`. |
+| Sales source records (live read per §12.2) | Sales | Sales order, reservation, delivery, and return records feed fulfillment and margin reporting; AR open items are not read from Sales tables. |
+| Quality source records (live read per §12.2) | Quality | Inspection, nonconformance, disposition, and corrective-action records feed quality metrics. |
 | `IAccountingReporting` statement read contract | Accounting | `GetTrialBalance` and `GetFinancialStatement` serve trial balance, income statement, and balance sheet at request time (DEC-24). |
-| `IAccountingReporting` control-balance read contract | Accounting | `GetControlBalances` serves inventory, WIP, AR, and AP control balances for reconciliation lines (IV-ACC-05). |
-| `IAccountingReporting` AR open-items read contract | Accounting | `GetArOpenItems` serves outstanding customer invoices with due date and open amount. |
-| Event log replay source | Platform | Rebuild read models by event ID under the documented replay procedure (DEC-30). |
+| `IAccountingReporting` control-balance read contract | Accounting | `GetControlBalances` serves inventory, WIP, AR, and AP control balances as of the requested date for reconciliation lines (IV-ACC-05). |
+| `IAccountingReporting` AR open-items read contract | Accounting | `GetArOpenItems` with `asOfDate` reconstructs outstanding customer invoices from invoices, posted receipt allocations, and posted credit notes on or before the requested date. |
+| Event log replay source | Platform | Rebuild any derived read model by event ID under the documented replay procedure (DEC-30). |
 
 ## 35. Non-functional requirements
 

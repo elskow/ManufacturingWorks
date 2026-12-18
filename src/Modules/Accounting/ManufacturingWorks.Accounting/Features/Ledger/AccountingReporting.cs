@@ -277,24 +277,66 @@ public sealed class AccountingReporting(AccountingDbContext database) : IAccount
         ArOpenItemsQuery query,
         CancellationToken cancellationToken)
     {
-        var invoices = database.CustomerInvoices
+        var cutoff = query.InvoiceDateTo ?? query.AsOfDate;
+        var rows = await database.CustomerInvoices
             .AsNoTracking()
             .Where(x => x.TenantId == query.TenantId
                 && x.LegalEntityId == query.LegalEntityId
-                && (x.Status == SubledgerStatuses.Posted || x.Status == SubledgerStatuses.PartiallyPaid)
-                && x.OpenAmount > 0m);
-
-        if (query.InvoiceDateTo is { } cutoff)
-        {
-            invoices = invoices.Where(x => x.InvoiceDate <= cutoff);
-        }
-
-        var rows = await invoices
+                && x.Status != SubledgerStatuses.Draft
+                && x.InvoiceDate <= cutoff)
             .OrderBy(x => x.DueDate)
             .ThenBy(x => x.Number)
             .ToListAsync(cancellationToken);
-        var items = rows
-            .Select(invoice => new ArOpenItem(
+        var invoiceIds = rows.Select(row => row.Id).ToArray();
+        var allocations = invoiceIds.Length == 0
+            ? new Dictionary<Guid, decimal>()
+            : await (
+                    from allocation in database.CustomerReceiptAllocations.AsNoTracking()
+                    join receipt in database.CustomerReceipts.AsNoTracking()
+                        on allocation.CustomerReceiptId equals receipt.Id
+                    where allocation.TenantId == query.TenantId
+                        && receipt.TenantId == query.TenantId
+                        && invoiceIds.Contains(allocation.CustomerInvoiceId)
+                        && receipt.Status == SubledgerStatuses.Posted
+                        && receipt.ValueDate <= query.AsOfDate
+                    group allocation by allocation.CustomerInvoiceId into grouped
+                    select new
+                    {
+                        InvoiceId = grouped.Key,
+                        Amount = grouped.Sum(x => x.Amount),
+                    })
+                .ToDictionaryAsync(x => x.InvoiceId, x => x.Amount, cancellationToken);
+        var credits = invoiceIds.Length == 0
+            ? new Dictionary<Guid, decimal>()
+            : await database.CustomerCreditNotes
+                .AsNoTracking()
+                .Where(x => x.TenantId == query.TenantId
+                    && x.LegalEntityId == query.LegalEntityId
+                    && x.Status == SubledgerStatuses.Posted
+                    && x.CreditDate <= query.AsOfDate
+                    && invoiceIds.Contains(x.CorrectsInvoiceId))
+                .GroupBy(x => x.CorrectsInvoiceId)
+                .Select(grouped => new
+                {
+                    InvoiceId = grouped.Key,
+                    Amount = grouped.Sum(x => x.GrossAmount),
+                })
+                .ToDictionaryAsync(x => x.InvoiceId, x => x.Amount, cancellationToken);
+        var items = new List<ArOpenItem>(rows.Count);
+
+        foreach (var invoice in rows)
+        {
+            var allocated = Amounts.RoundMoney(allocations.GetValueOrDefault(invoice.Id));
+            var credited = Amounts.RoundMoney(credits.GetValueOrDefault(invoice.Id));
+            var settled = Amounts.RoundMoney(allocated + credited);
+            var open = Amounts.RoundMoney(invoice.GrossAmount - settled);
+
+            if (open <= 0m)
+            {
+                continue;
+            }
+
+            items.Add(new ArOpenItem(
                 invoice.LegalEntityId,
                 invoice.Id,
                 invoice.CustomerId,
@@ -302,11 +344,11 @@ public sealed class AccountingReporting(AccountingDbContext database) : IAccount
                 invoice.InvoiceDate,
                 invoice.DueDate,
                 string.IsNullOrWhiteSpace(invoice.Currency) ? query.Currency : invoice.Currency,
-                invoice.Status,
+                settled > 0m ? SubledgerStatuses.PartiallyPaid : SubledgerStatuses.Posted,
                 Math.Max(0, query.AsOfDate.DayNumber - invoice.DueDate.DayNumber),
                 Amounts.RoundMoney(invoice.GrossAmount),
-                Amounts.RoundMoney(Math.Max(0m, invoice.OpenAmount))))
-            .ToList();
+                open));
+        }
 
         return new ArOpenItemsResult(
             query.LegalEntityId,

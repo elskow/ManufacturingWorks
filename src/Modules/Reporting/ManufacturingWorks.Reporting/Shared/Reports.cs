@@ -4,11 +4,18 @@ internal sealed record QuantityValue(string Value, string Uom);
 
 internal sealed record MoneyValue(string Amount, string Currency);
 
+internal sealed record ReportDocumentRef(
+    string Module,
+    string DocumentType,
+    Guid DocumentId,
+    string? DocumentNumber);
+
 internal sealed record InventoryBalanceRow(
     Guid LegalEntityId,
     Guid ItemId,
     string ItemCode,
     string ItemName,
+    Guid? ItemCategoryId,
     string Uom,
     Guid WarehouseId,
     string WarehouseCode,
@@ -21,8 +28,14 @@ internal sealed record InventoryBalanceRow(
     Guid? SerialId,
     string StockStatus,
     QuantityValue OnHand,
+    QuantityValue Reserved,
+    QuantityValue QualityHold,
+    QuantityValue Blocked,
+    QuantityValue InTransit,
+    QuantityValue Scrap,
     MoneyValue UnitCost,
-    MoneyValue Value);
+    MoneyValue Value,
+    DateOnly? LastReceiptDate);
 
 internal sealed record StockStatusTotal(
     string Status,
@@ -34,7 +47,8 @@ internal sealed record InventoryBalanceReport(
     ReportEnvelope Envelope,
     IReadOnlyList<InventoryBalanceRow> Rows,
     IReadOnlyList<StockStatusTotal> TotalsByStatus,
-    MoneyValue TotalValue);
+    MoneyValue TotalValue,
+    StockAgingReconciliation Reconciliation);
 
 internal sealed record InventoryMovementRow(
     Guid MovementId,
@@ -54,13 +68,16 @@ internal sealed record InventoryMovementRow(
     Guid? SerialId,
     string StockStatus,
     string MovementType,
+    string Direction,
     string SourceModule,
     string SourceType,
     Guid SourceId,
     string DocumentNumber,
+    ReportDocumentRef DocumentRef,
     QuantityValue Quantity,
     MoneyValue Value,
     QuantityValue RunningBalance,
+    DateTimeOffset OccurredAt,
     DateTimeOffset PostedAt);
 
 internal sealed record InventoryMovementReport(
@@ -74,6 +91,7 @@ internal sealed record StockAgingRow(
     Guid ItemId,
     string ItemCode,
     string ItemName,
+    Guid? ItemCategoryId,
     string Uom,
     Guid WarehouseId,
     string WarehouseCode,
@@ -172,6 +190,7 @@ internal sealed record SupplierPerformanceReport(
     ReportEnvelope Envelope,
     DateOnly From,
     DateOnly To,
+    KpiDefinition Kpi,
     IReadOnlyList<SupplierPerformanceRow> Rows);
 
 internal sealed record OpenPurchaseOrderRow(
@@ -278,9 +297,14 @@ internal sealed record ProductionOutputRow(
     Guid ItemId,
     string ItemCode,
     string ItemName,
+    Guid? LotId,
+    string? LotCode,
+    Guid? SerialId,
+    string? SerialCode,
+    string Uom,
     string Status,
     QuantityValue PlannedQuantity,
-    QuantityValue OutputQuantity,
+    QuantityValue ActualQuantity,
     QuantityValue ScrapQuantity,
     decimal? YieldPercentage,
     DateOnly PlannedStart,
@@ -291,6 +315,10 @@ internal sealed record ProductionOutputReport(
     ReportEnvelope Envelope,
     DateOnly From,
     DateOnly To,
+    KpiDefinition Kpi,
+    KpiDefinition ScrapKpi,
+    int OpenOrders,
+    decimal? YieldPercent,
     IReadOnlyList<ProductionOutputRow> Rows);
 
 internal sealed record ProductionVarianceMaterialRow(
@@ -347,12 +375,14 @@ internal sealed record ProductionScrapRow(
     string ReasonCode,
     int RecordCount,
     QuantityValue Quantity,
+    decimal RatePercentage,
     DateTimeOffset LastRecordedAt);
 
 internal sealed record ProductionScrapReport(
     ReportEnvelope Envelope,
     DateOnly From,
     DateOnly To,
+    KpiDefinition Kpi,
     IReadOnlyList<ProductionScrapRow> Rows);
 
 internal sealed record QualityMetricRow(

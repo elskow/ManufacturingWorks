@@ -54,8 +54,16 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             }
 
             var updatedLine = line.ReceivedQuantity > 0
-                ? line with { WaivedQuantity = Amounts.RoundQuantity(line.WaivedQuantity + remaining) }
-                : line with { CancelledQuantity = Amounts.RoundQuantity(line.CancelledQuantity + remaining) };
+                ? line with
+                {
+                    WaivedQuantity = Amounts.RoundQuantity(line.WaivedQuantity + remaining),
+                    WaivedAt = now,
+                }
+                : line with
+                {
+                    CancelledQuantity = Amounts.RoundQuantity(line.CancelledQuantity + remaining),
+                    CancelledAt = now,
+                };
 
             database.Entry(line).CurrentValues.SetValues(updatedLine);
         }

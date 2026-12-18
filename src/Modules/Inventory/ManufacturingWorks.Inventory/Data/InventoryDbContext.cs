@@ -11,6 +11,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<InventorySetting> InventorySettings => Set<InventorySetting>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<ReservationConsumptionRecord> ReservationConsumptions => Set<ReservationConsumptionRecord>();
+    public DbSet<ReservationReleaseRecord> ReservationReleases => Set<ReservationReleaseRecord>();
     public DbSet<Lot> Lots => Set<Lot>();
     public DbSet<SerialNumber> SerialNumbers => Set<SerialNumber>();
     public DbSet<LotGenealogy> LotGenealogy => Set<LotGenealogy>();
@@ -113,6 +114,18 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
             entity.Property(x => x.ReleasedQuantity).HasPrecision(18, 6);
             entity.Property(x => x.ConsumedQuantity).HasPrecision(18, 6);
+        });
+
+        modelBuilder.Entity<ReservationReleaseRecord>(entity =>
+        {
+            entity.ToTable("ReservationReleases");
+            entity.HasIndex(x => new { x.TenantId, x.ReservationId });
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAt });
+            entity.HasOne<Reservation>()
+                .WithMany()
+                .HasForeignKey(x => x.ReservationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
         });
 
         modelBuilder.Entity<ReservationConsumptionRecord>(entity =>

@@ -14,6 +14,7 @@ public sealed class ProcurementDbContext(DbContextOptions<ProcurementDbContext> 
     public DbSet<SupplierQuotationLine> SupplierQuotationLines => Set<SupplierQuotationLine>();
     public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
     public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
+    public DbSet<PurchaseOrderInvoiceLine> PurchaseOrderInvoiceLines => Set<PurchaseOrderInvoiceLine>();
     public DbSet<PurchaseOrderVersion> PurchaseOrderVersions => Set<PurchaseOrderVersion>();
     public DbSet<GoodsReceipt> GoodsReceipts => Set<GoodsReceipt>();
     public DbSet<GoodsReceiptLine> GoodsReceiptLines => Set<GoodsReceiptLine>();
@@ -126,6 +127,18 @@ public sealed class ProcurementDbContext(DbContextOptions<ProcurementDbContext> 
             entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
             entity.HasOne<PurchaseOrder>().WithMany()
                 .HasForeignKey(x => x.PurchaseOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PurchaseOrderInvoiceLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.PurchaseOrderLineId });
+            entity.HasIndex(x => new { x.TenantId, x.SupplierInvoiceId });
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            entity.HasOne<PurchaseOrderLine>().WithMany()
+                .HasForeignKey(x => x.PurchaseOrderLineId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

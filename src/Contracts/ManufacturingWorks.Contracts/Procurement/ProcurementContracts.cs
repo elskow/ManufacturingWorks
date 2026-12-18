@@ -48,7 +48,8 @@ public sealed record SupplierInvoiceMatchRequest(
     Guid? PurchaseOrderId,
     Guid? GoodsReceiptId,
     IReadOnlyList<SupplierInvoiceLineMatch> Lines,
-    string Currency = "");
+    string Currency = "",
+    DateOnly? EffectiveDate = null);
 
 public sealed record MatchExceptionClearLine(Guid LineId, string Reason);
 

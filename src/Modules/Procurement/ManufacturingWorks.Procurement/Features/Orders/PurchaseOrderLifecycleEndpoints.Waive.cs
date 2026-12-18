@@ -94,6 +94,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             var updatedLine = line with
             {
                 WaivedQuantity = Amounts.RoundQuantity(line.WaivedQuantity + quantity.Value),
+                WaivedAt = now,
             };
 
             database.Entry(trackedLine).CurrentValues.SetValues(updatedLine);

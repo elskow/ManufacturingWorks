@@ -128,6 +128,8 @@ public sealed record PurchaseOrderLine
     public decimal? InvoicedUnitPrice { get; init; }
     public decimal CancelledQuantity { get; init; }
     public decimal WaivedQuantity { get; init; }
+    public DateTimeOffset? CancelledAt { get; init; }
+    public DateTimeOffset? WaivedAt { get; init; }
     public decimal UnitPrice { get; init; }
     public string PriceSource { get; init; } = "";
     public Guid? PriceReferenceId { get; init; }
@@ -194,6 +196,22 @@ public sealed record PurchaseReturn
     public Guid? StockPostingId { get; init; }
     public string? AccountingReference { get; init; }
     public Guid CreatedBy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? PostedAt { get; init; }
+}
+
+public sealed record PurchaseOrderInvoiceLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid SupplierInvoiceId { get; init; }
+    public Guid PurchaseOrderId { get; init; }
+    public Guid PurchaseOrderLineId { get; init; }
+    public Guid ItemId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal UnitPrice { get; init; }
+    public DateOnly EffectiveDate { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 }
 

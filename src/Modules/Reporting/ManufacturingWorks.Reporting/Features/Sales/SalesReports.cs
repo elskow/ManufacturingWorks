@@ -115,7 +115,6 @@ internal static partial class SalesReports
         }
 
         var entries = new List<ArOpenItem>();
-        var explicitAsOf = asOf is not null;
 
         foreach (var entity in entities)
         {
@@ -126,7 +125,7 @@ internal static partial class SalesReports
                         tenantId,
                         entity.LegalEntityId,
                         entityDate,
-                        explicitAsOf ? entityDate : null,
+                        entityDate,
                         entity.BaseCurrency),
                     token),
                 cancellationToken);

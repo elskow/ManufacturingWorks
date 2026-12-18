@@ -650,6 +650,14 @@ public sealed class StockReservations(
         };
 
         database.Entry(current).CurrentValues.SetValues(updated);
+        database.ReservationReleases.Add(new ReservationReleaseRecord
+        {
+            Id = Guid.NewGuid(),
+            TenantId = current.TenantId,
+            ReservationId = current.Id,
+            Quantity = quantity,
+            CreatedAt = now,
+        });
 
         var releasedEventId = Guid.NewGuid();
 

@@ -333,10 +333,15 @@ internal static class ProductionOrdersEndpoints
             }),
             cancellationToken);
 
+        var outputLines = await ProductionOrderQueries.OutputLinesAsync(
+            database,
+            tenantId,
+            order.DefinitionRevisionId,
+            cancellationToken);
         context.SetVersionHeader(order.Version);
         return Results.Created(
             $"/api/v1/production-orders/{order.Id}",
-            ProductionOrderQueries.View(order, [], []));
+            ProductionOrderQueries.View(order, [], [], outputLines));
     }
 
     internal static async Task<IResult> List(
@@ -416,11 +421,29 @@ internal static class ProductionOrdersEndpoints
                 .OrderBy(x => x.Sequence)
                 .ToListAsync(cancellationToken);
 
+        var unsnapshottedRevisionIds = rows
+            .Where(x => x.DefinitionSnapshot is null)
+            .Select(x => x.DefinitionRevisionId)
+            .Distinct()
+            .ToList();
+        var outputLines = unsnapshottedRevisionIds.Count == 0
+            ? []
+            : await database.BomLines
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId
+                    && unsnapshottedRevisionIds.Contains(x.RevisionId)
+                    && x.LineType == DefinitionLineTypes.Output)
+                .OrderBy(x => x.LineNumber)
+                .ToListAsync(cancellationToken);
+
         var materialsByOrder = materials
             .GroupBy(x => x.ProductionOrderId)
             .ToDictionary(x => x.Key, x => x.ToList());
         var operationsByOrder = operations
             .GroupBy(x => x.ProductionOrderId)
+            .ToDictionary(x => x.Key, x => x.ToList());
+        var outputLinesByRevision = outputLines
+            .GroupBy(x => x.RevisionId)
             .ToDictionary(x => x.Key, x => x.ToList());
 
         var page = new PageMetaView(
@@ -431,7 +454,10 @@ internal static class ProductionOrdersEndpoints
             rows.Select(order => ProductionOrderQueries.View(
                 order,
                 materialsByOrder.GetValueOrDefault(order.Id, []),
-                operationsByOrder.GetValueOrDefault(order.Id, [])))
+                operationsByOrder.GetValueOrDefault(order.Id, []),
+                order.DefinitionSnapshot is null
+                    ? outputLinesByRevision.GetValueOrDefault(order.DefinitionRevisionId, [])
+                    : null))
                 .ToList(),
             page));
     }
@@ -454,8 +480,11 @@ internal static class ProductionOrdersEndpoints
 
         var materials = await ProductionOrderQueries.MaterialsAsync(database, tenantId, productionOrderId, cancellationToken);
         var operations = await ProductionOrderQueries.OperationsAsync(database, tenantId, productionOrderId, cancellationToken);
+        var outputLines = order.DefinitionSnapshot is null
+            ? await ProductionOrderQueries.OutputLinesAsync(database, tenantId, order.DefinitionRevisionId, cancellationToken)
+            : null;
 
         context.SetVersionHeader(order.Version);
-        return Results.Ok(ProductionOrderQueries.View(order, materials, operations));
+        return Results.Ok(ProductionOrderQueries.View(order, materials, operations, outputLines));
     }
 }

@@ -1104,62 +1104,131 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                     422));
             }
 
-            var outputItem = await ItemAsync(po.OutputItemId, cancellationToken);
+            var outputLines = new List<(Guid ItemId, string Uom, decimal Quantity, string? LotCode)>();
 
-            if (outputItem is null)
+            if (po.OutputLines.Count > 0)
             {
-                return await StopAsync(log, OutputKey, Problem(
-                    "FLOW_ITEM_MISSING",
-                    "The output item of this order can no longer be read.",
-                    422));
-            }
-
-            if (outputItem.TrackingPolicy == "serial")
-            {
-                return await StopAsync(log, OutputKey, Problem(
-                    "FLOW_SERIALS_REQUIRED",
-                    "Open the Manufacturing page; serial-tracked output needs one code per unit.",
-                    422));
-            }
-
-            var reported = await api.PostAsync<ProductionReport>(
-                $"production-orders/{po.Id}/report",
-                new
+                for (var index = 0; index < po.OutputLines.Count; index++)
                 {
-                    outputs = new[]
+                    var line = po.OutputLines[index];
+                    var outputItem = await ItemAsync(line.ItemId, cancellationToken);
+
+                    if (outputItem is null)
                     {
-                        new
-                        {
-                            itemId = po.OutputItemId,
-                            quantity = new { value = Quantity(remainingOutput), uom = po.PlannedQuantity.Uom },
-                            warehouseId = target.WarehouseId,
-                            storageLocationId = target.LocationId,
-                            lotCode = outputItem.TrackingPolicy == "lot" ? $"{po.OrderNumber}-OUT" : null,
-                        },
+                        return await StopAsync(log, OutputKey, Problem(
+                            "FLOW_ITEM_MISSING",
+                            "An output item of this order can no longer be read.",
+                            422));
+                    }
+
+                    if (outputItem.TrackingPolicy == "serial")
+                    {
+                        return await StopAsync(log, OutputKey, Problem(
+                            "FLOW_SERIALS_REQUIRED",
+                            $"Open the Manufacturing page; serial-tracked output for {outputItem.Name} needs one code per unit.",
+                            422));
+                    }
+
+                    var yieldPercentage = decimal.TryParse(
+                        line.PlannedYieldPercentage,
+                        NumberStyles.Number,
+                        CultureInfo.InvariantCulture,
+                        out var parsedYield)
+                        ? parsedYield
+                        : 0m;
+                    var quantity = decimal.Round(
+                        po.PlannedQuantity.Amount * yieldPercentage / 100m,
+                        6,
+                        MidpointRounding.AwayFromZero);
+
+                    if (quantity <= 0)
+                    {
+                        continue;
+                    }
+
+                    outputLines.Add((
+                        line.ItemId,
+                        line.Uom,
+                        quantity,
+                        outputItem.TrackingPolicy == "lot" ? $"{po.OrderNumber}-OUT{(index == 0 ? "" : $"-{index + 1}")}" : null));
+                }
+            }
+            else
+            {
+                var outputItem = await ItemAsync(po.OutputItemId, cancellationToken);
+
+                if (outputItem is null)
+                {
+                    return await StopAsync(log, OutputKey, Problem(
+                        "FLOW_ITEM_MISSING",
+                        "The output item of this order can no longer be read.",
+                        422));
+                }
+
+                if (outputItem.TrackingPolicy == "serial")
+                {
+                    return await StopAsync(log, OutputKey, Problem(
+                        "FLOW_SERIALS_REQUIRED",
+                        "Open the Manufacturing page; serial-tracked output needs one code per unit.",
+                        422));
+                }
+
+                outputLines.Add((
+                    po.OutputItemId,
+                    po.PlannedQuantity.Uom,
+                    remainingOutput,
+                    outputItem.TrackingPolicy == "lot" ? $"{po.OrderNumber}-OUT" : null));
+            }
+
+            if (outputLines.Count == 0)
+            {
+                await log.SkippedAsync(OutputKey, "No positive planned output lines remain.");
+            }
+            else
+            {
+                var reported = await api.PostAsync<ProductionReport>(
+                    $"production-orders/{po.Id}/report",
+                    new
+                    {
+                        outputs = outputLines
+                            .Select(line => new
+                            {
+                                itemId = line.ItemId,
+                                quantity = new { value = Quantity(line.Quantity), uom = line.Uom },
+                                warehouseId = target.WarehouseId,
+                                storageLocationId = target.LocationId,
+                                lotCode = line.LotCode,
+                            })
+                            .ToArray(),
                     },
-                },
-                idempotencyKey: $"flow:production-output:{po.Id}:{po.Version}",
-                cancellationToken: cancellationToken);
+                    idempotencyKey: $"flow:production-output:{po.Id}:{po.Version}",
+                    cancellationToken: cancellationToken);
 
-            if (!reported.Ok || reported.Value is null)
-            {
-                return await StopAsync(log, OutputKey, reported.Problem);
+                if (!reported.Ok || reported.Value is null)
+                {
+                    return await StopAsync(log, OutputKey, reported.Problem);
+                }
+
+                var (afterOutput, outputProblem) = await ReadAsync<ProductionOrder>($"production-orders/{po.Id}", cancellationToken);
+
+                if (afterOutput is null)
+                {
+                    return await StopAsync(log, OutputKey, outputProblem);
+                }
+
+                await log.DoneAsync(
+                    OutputKey,
+                    $"{outputLines.Count} {(outputLines.Count == 1 ? "output line" : "output lines")} received.");
+                po = afterOutput;
             }
-
-            var (afterOutput, outputProblem) = await ReadAsync<ProductionOrder>($"production-orders/{po.Id}", cancellationToken);
-
-            if (afterOutput is null)
-            {
-                return await StopAsync(log, OutputKey, outputProblem);
-            }
-
-            await log.DoneAsync(OutputKey, $"{Display.Quantity(new QuantityValue(Quantity(remainingOutput), po.PlannedQuantity.Uom))} received.");
-            po = afterOutput;
         }
 
         await log.RunningAsync(QualityKey);
 
-        var held = await HeldItemsAsync(po.LegalEntityId, [po.OutputItemId], cancellationToken);
+        var outputItemIds = po.OutputLines.Count > 0
+            ? po.OutputLines.Select(line => line.ItemId).Distinct().ToArray()
+            : [po.OutputItemId];
+        var held = await HeldItemsAsync(po.LegalEntityId, outputItemIds, cancellationToken);
 
         if (held.Count > 0)
         {

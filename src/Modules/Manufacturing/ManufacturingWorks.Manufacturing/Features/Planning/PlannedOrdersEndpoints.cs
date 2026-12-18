@@ -39,7 +39,8 @@ internal static class PlannedOrdersEndpoints
                 cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No material plan matches the identifier.");
 
-        await scopeAuthorizer.Demand(ManufacturingPermissions.OrderManage, plan.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(ManufacturingPermissions.PlanningRun, plan.LegalEntityId, cancellationToken);
+
 
         var planned = await PlannedOrderQueries.LockAsync(
             database,
@@ -316,7 +317,8 @@ internal static class PlannedOrdersEndpoints
                 cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No material plan matches the identifier.");
 
-        await scopeAuthorizer.Demand(ManufacturingPermissions.OrderManage, plan.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(ManufacturingPermissions.PlanningRun, plan.LegalEntityId, cancellationToken);
+
 
         var planned = await PlannedOrderQueries.LockAsync(
             database,

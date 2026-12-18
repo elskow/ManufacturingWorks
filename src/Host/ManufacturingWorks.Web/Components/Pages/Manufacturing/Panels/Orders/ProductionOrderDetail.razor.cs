@@ -73,10 +73,13 @@ public partial class ProductionOrderDetail
     private string? _notice;
     private bool _cancelling;
     private string _cancelReason = "";
+    private bool _holding;
+    private string _holdReason = "";
     private bool _reworking;
     private string _reworkQuantity = "";
     private Guid? _reworkLotId;
     private List<LotView> _reworkLots = [];
+    private HashSet<int> _reworkOperationSequences = [];
 
     private List<string> CompletionBlockers
     {
@@ -290,6 +293,78 @@ public partial class ProductionOrderDetail
         await NotifyAsync($"Material issue {result.Value.ReportNumber} recorded.");
     }
 
+    private void BeginHold()
+    {
+        _holding = true;
+        _holdReason = "";
+        _cancelling = false;
+        _reworking = false;
+        _problem = null;
+        _notice = null;
+    }
+
+    private void AbortHold()
+    {
+        _holding = false;
+        _holdReason = "";
+    }
+
+    private async Task HoldOrderAsync()
+    {
+        _busy = true;
+        _problem = null;
+
+        var reason = string.IsNullOrWhiteSpace(_holdReason) ? null : _holdReason.Trim();
+        var result = await Api.PostAsync<ProductionOrder>(
+            $"production-orders/{Order.Id}/hold",
+            new { reason },
+            ifMatch: Order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        _holding = false;
+        _holdReason = "";
+        await NotifyAsync($"Production order {result.Value.OrderNumber} placed on hold.");
+    }
+
+    private async Task ResumeOrderAsync()
+    {
+        _busy = true;
+        _problem = null;
+
+        var result = await Api.PostAsync<ProductionOrder>(
+            $"production-orders/{Order.Id}/resume",
+            ifMatch: Order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        await NotifyAsync($"Production order {result.Value.OrderNumber} resumed in progress.");
+    }
+
+    private void ToggleReworkOperation(int sequence, bool selected)
+    {
+        if (selected)
+        {
+            _reworkOperationSequences.Add(sequence);
+        }
+        else
+        {
+            _reworkOperationSequences.Remove(sequence);
+        }
+    }
+
     private async Task BeginReworkAsync()
     {
         _reworking = true;
@@ -298,6 +373,7 @@ public partial class ProductionOrderDetail
         _notice = null;
         _reworkLots = await Api.GetLotsAsync(Order.OutputItemId);
         _reworkLotId = Order.OutputLotId ?? _reworkLots.FirstOrDefault()?.Id;
+        _reworkOperationSequences = Order.Operations.Select(operation => operation.Sequence).ToHashSet();
     }
 
     private void AbortRework()
@@ -306,6 +382,7 @@ public partial class ProductionOrderDetail
         _reworkQuantity = "";
         _reworkLotId = null;
         _reworkLots = [];
+        _reworkOperationSequences = [];
     }
 
     private async Task CreateReworkAsync()
@@ -325,6 +402,12 @@ public partial class ProductionOrderDetail
             return;
         }
 
+        if (Order.Operations.Count > 0 && _reworkOperationSequences.Count == 0)
+        {
+            await ShowProblemAsync(Missing("operationSequences", "Choose at least one operation to rework."));
+            return;
+        }
+
         _busy = true;
         _problem = null;
 
@@ -336,6 +419,9 @@ public partial class ProductionOrderDetail
                 reworkQuantity = new { value = quantity.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture), uom = Order.OutputQuantity.Uom },
                 definitionRevisionId = (Guid?)null,
                 outputLotId = (Guid?)null,
+                operationSequences = Order.Operations.Count > 0
+                    ? _reworkOperationSequences.OrderBy(sequence => sequence).ToArray()
+                    : null,
             },
             idempotencyKey: NewKey("production_rework"),
             ifMatch: Order.Version);
@@ -352,6 +438,7 @@ public partial class ProductionOrderDetail
         _reworkQuantity = "";
         _reworkLotId = null;
         _reworkLots = [];
+        _reworkOperationSequences = [];
         await NotifyAsync($"Rework order {result.Value.OrderNumber} created from {Order.OrderNumber}.");
     }
 
@@ -359,6 +446,7 @@ public partial class ProductionOrderDetail
     {
         _cancelling = true;
         _cancelReason = "";
+        _holding = false;
         _problem = null;
         _notice = null;
     }

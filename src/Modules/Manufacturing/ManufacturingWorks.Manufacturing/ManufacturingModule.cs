@@ -58,8 +58,11 @@ public static class ManufacturingModule
         group.MapPost("/production-orders/{productionOrderId:guid}/report", ProductionReportsEndpoints.Report);
         group.MapPost("/production-orders/{productionOrderId:guid}/complete", ProductionOrderLifecycle.Complete);
         group.MapPost("/production-orders/{productionOrderId:guid}/close", ProductionOrderLifecycle.Close);
+        group.MapPost("/production-orders/{productionOrderId:guid}/hold", ProductionOrderLifecycle.Hold);
+        group.MapPost("/production-orders/{productionOrderId:guid}/resume", ProductionOrderLifecycle.Resume);
         group.MapPost("/production-orders/{productionOrderId:guid}/cancel", ProductionOrderLifecycle.Cancel);
         group.MapPost("/production-orders/{productionOrderId:guid}/rework", ProductionOrderLifecycle.Rework);
+
 
         group.MapGet("/material-plans", MaterialPlanningEndpoints.List);
         group.MapPost("/material-plans", MaterialPlanningEndpoints.Create);

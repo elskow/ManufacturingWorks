@@ -96,7 +96,7 @@ internal static partial class MaterialPlanningEndpoints
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
         }
 
-        await scopeAuthorizer.Demand(ManufacturingPermissions.OrderManage, body.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(ManufacturingPermissions.PlanningRun, body.LegalEntityId, cancellationToken);
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         ManufacturingFormat.EnsureActive(entity);
@@ -961,7 +961,8 @@ internal static partial class MaterialPlanningEndpoints
         var plan = await MaterialPlanQueries.FindAsync(database, tenantId, materialPlanId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No material plan matches the identifier.");
 
-        await scopeAuthorizer.Demand(ManufacturingPermissions.OrderManage, plan.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(ManufacturingPermissions.PlanningRun, plan.LegalEntityId, cancellationToken);
+
 
         var plannedOrders = await PlannedOrderQueries.ListAsync(database, tenantId, materialPlanId, cancellationToken);
         var purchaseOrders = plannedOrders

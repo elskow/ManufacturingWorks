@@ -117,7 +117,10 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
             entity.Property(x => x.DefinitionSnapshot).HasColumnType("jsonb");
             entity.Property(x => x.Status).HasMaxLength(32);
             entity.Property(x => x.CancellationReason).HasMaxLength(500);
+            entity.Property(x => x.HoldReason).HasMaxLength(500);
+            entity.Property(x => x.ReworkOperationSequences).HasColumnType("integer[]");
             entity.Property(x => x.Currency).HasMaxLength(3);
+
             entity.Property(x => x.PostingReference).HasMaxLength(64);
             entity.Property(x => x.PlannedQuantity).HasPrecision(18, 6);
             entity.Property(x => x.OutputQuantity).HasPrecision(18, 6);

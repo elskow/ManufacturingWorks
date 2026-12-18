@@ -118,7 +118,10 @@ public sealed record ProductionOrder
     public Guid? ParentLotId { get; init; }
     public Guid? OutputLotId { get; init; }
     public string? CancellationReason { get; init; }
+    public string? HoldReason { get; init; }
+    public int[]? ReworkOperationSequences { get; init; }
     public Guid? MaterialPlanId { get; init; }
+
     public decimal MaterialValue { get; init; }
     public decimal LaborValue { get; init; }
     public decimal MachineValue { get; init; }

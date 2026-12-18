@@ -25,7 +25,9 @@ internal static class ManufacturingPermissions
     internal const string OrderComplete = "manufacturing.order.complete";
     internal const string OrderClose = "manufacturing.order.close";
     internal const string OrderCancel = "manufacturing.order.cancel";
+    internal const string PlanningRun = "manufacturing.planning.run";
     internal const string MaterialRequest = "manufacturing.material.request";
+
     internal const string ConsumptionRecord = "manufacturing.consumption.record";
     internal const string ConsumptionOverride = "manufacturing.consumption.override";
     internal const string ProgressRecord = "manufacturing.progress.record";

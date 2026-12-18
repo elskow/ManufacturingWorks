@@ -5663,6 +5663,7 @@ paths:
       description: Runs MRP over a default 90-day horizon when omitted, collecting sales demand, production demand, open purchase-order supply, and stock availability before applying optional request demand and supply.
       operationId: manufacturing.createMaterialPlan
       x-requirement: [REQ-MFD-011, REQ-MFD-012, REQ-MFD-013]
+      x-permission: manufacturing.planning.run
       requestBody:
         required: true
         content:
@@ -5719,6 +5720,7 @@ paths:
       summary: Retry purchase requisition suggestions for a material plan
       operationId: manufacturing.retryPurchaseSuggestions
       x-requirement: [REQ-MFD-013]
+      x-permission: manufacturing.planning.run
       parameters:
         - name: materialPlanId
           in: path
@@ -5739,6 +5741,7 @@ paths:
       summary: Confirm a planned order
       operationId: manufacturing.confirmPlannedOrder
       x-requirement: [REQ-MFD-014]
+      x-permission: manufacturing.planning.run
       parameters:
         - name: materialPlanId
           in: path
@@ -5778,6 +5781,7 @@ paths:
       summary: Ignore a planned order
       operationId: manufacturing.ignorePlannedOrder
       x-requirement: [REQ-MFD-014]
+      x-permission: manufacturing.planning.run
       parameters:
         - name: materialPlanId
           in: path
@@ -5995,6 +5999,7 @@ paths:
     post:
       tags: [Manufacturing]
       summary: Record production progress, consumption, output, scrap, or loss
+      description: An omitted startedQuantity retains the operation's stored started quantity. Reporting is rejected while the order is on hold.
       operationId: manufacturing.reportProduction
       x-requirement: [REQ-MFD-005, REQ-MFD-006, REQ-MFD-007, REQ-MFD-008, REQ-MFD-015, REQ-MFD-018, REQ-MFD-021, REQ-MFD-022]
       parameters:
@@ -6099,6 +6104,7 @@ paths:
     post:
       tags: [Manufacturing]
       summary: Cancel a production order
+      description: Cancels an order before consumption or output, including from on_hold.
       operationId: manufacturing.cancelProductionOrder
       x-requirement: [REQ-MFD-020, REQ-MFD-022]
       parameters:
@@ -6134,10 +6140,82 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [MANUFACTURING_CANCELLATION_NOT_PERMITTED]
+  /production-orders/{productionOrderId}/hold:
+    post:
+      tags: [Manufacturing]
+      summary: Place a production order on hold
+      description: Holds a released or in-progress order. Reporting, material issue, and completion reject while held; cancellation remains available.
+      operationId: manufacturing.holdProductionOrder
+      x-requirement: [REQ-MFD-020, REQ-MFD-022, REQ-MFD-023]
+      x-permission: manufacturing.order.manage
+      parameters:
+        - name: productionOrderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: {type: [string, 'null'], maxLength: 500}
+      responses:
+        '200':
+          description: The held order in on_hold status with its optional hold reason.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductionOrder'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [MANUFACTURING_ORDER_STATE_INVALID, PLATFORM_CONCURRENCY_CONFLICT]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
+  /production-orders/{productionOrderId}/resume:
+    post:
+      tags: [Manufacturing]
+      summary: Resume a held production order
+      description: Returns an on_hold production order to in_progress.
+      operationId: manufacturing.resumeProductionOrder
+      x-requirement: [REQ-MFD-020, REQ-MFD-022, REQ-MFD-023]
+      x-permission: manufacturing.order.manage
+      parameters:
+        - name: productionOrderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: The resumed order in in_progress status.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductionOrder'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [MANUFACTURING_ORDER_STATE_INVALID, PLATFORM_CONCURRENCY_CONFLICT]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
   /production-orders/{productionOrderId}/rework:
     post:
       tags: [Manufacturing]
       summary: Create a rework order
+      description: Optionally selects a non-empty subset of the parent's operation sequences; omitted operationSequences defaults to every parent operation. Releasing the rework order materializes only the selected operations.
       operationId: manufacturing.createReworkOrder
       x-requirement: [REQ-MFD-019]
       parameters:
@@ -12433,6 +12511,7 @@ components:
       properties:
         operationSequence: {type: [integer, 'null'], minimum: 1, maximum: 9999}
         startedQuantity:
+          description: When omitted, the operation's stored started quantity is retained.
           oneOf:
             - $ref: '#/components/schemas/Quantity'
             - type: 'null'
@@ -12620,10 +12699,13 @@ components:
         outputLotId: {type: [string, 'null'], format: uuid}
         plannedStart: {type: [string, 'null'], format: date}
         plannedFinish: {type: [string, 'null'], format: date}
+        operationSequences:
+          type: [array, 'null']
+          items: {type: integer, minimum: 1}
     ProductionOrder:
       type: object
       additionalProperties: false
-      required: [id, orderNumber, legalEntityId, facilityId, outputItemId, plannedQuantity, productionModel, definitionRevisionIds, definitionId, definitionRevisionId, revisionCode, status, plannedStart, plannedFinish, materialRequirements, outputQuantity, scrapQuantity, lossQuantity, yield, parentProductionOrderId, parentLotId, outputLotId, materialPlanId, cancellationReason, costFacts, varianceValue, postingReference, version, releasedAt, completedAt, closedAt, createdAt, updatedAt, operations]
+      required: [id, orderNumber, legalEntityId, facilityId, outputItemId, plannedQuantity, productionModel, definitionRevisionIds, definitionId, definitionRevisionId, revisionCode, status, plannedStart, plannedFinish, materialRequirements, outputQuantity, scrapQuantity, lossQuantity, yield, parentProductionOrderId, parentLotId, outputLotId, materialPlanId, cancellationReason, holdReason, costFacts, varianceValue, postingReference, version, releasedAt, completedAt, closedAt, createdAt, updatedAt, operations, outputLines]
       properties:
         id: {type: string, format: uuid}
         orderNumber: {type: string, maxLength: 32}
@@ -12647,6 +12729,9 @@ components:
         operations:
           type: array
           items: {$ref: '#/components/schemas/ProductionOrderOperation'}
+        outputLines:
+          type: array
+          items: {$ref: '#/components/schemas/ProductionOrderOutputLine'}
         outputQuantity: {$ref: '#/components/schemas/Quantity'}
         scrapQuantity: {$ref: '#/components/schemas/Quantity'}
         lossQuantity: {$ref: '#/components/schemas/Quantity'}
@@ -12656,6 +12741,7 @@ components:
         outputLotId: {type: [string, 'null'], format: uuid}
         materialPlanId: {type: [string, 'null'], format: uuid}
         cancellationReason: {type: [string, 'null'], maxLength: 500}
+        holdReason: {type: [string, 'null'], maxLength: 500}
         costFacts:
           anyOf:
             - {$ref: '#/components/schemas/ProductionCostFacts'}
@@ -12714,6 +12800,15 @@ components:
         completedQuantity: {$ref: '#/components/schemas/Quantity'}
         rejectedQuantity: {$ref: '#/components/schemas/Quantity'}
         status: {type: string, maxLength: 16}
+    ProductionOrderOutputLine:
+      type: object
+      additionalProperties: false
+      required: [itemId, uom, plannedYieldPercentage, outputType]
+      properties:
+        itemId: {type: string, format: uuid}
+        uom: {type: string}
+        plannedYieldPercentage: {type: [string, 'null'], pattern: '^\d{1,3}\.\d{4}$'}
+        outputType: {type: [string, 'null'], enum: [main, co_product, by_product, null]}
     CreateProductionOrderRequest:
       type: object
       additionalProperties: false

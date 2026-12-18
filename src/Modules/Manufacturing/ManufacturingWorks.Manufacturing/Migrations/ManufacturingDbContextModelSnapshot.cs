@@ -714,6 +714,11 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("facility_id");
 
+                    b.Property<string>("HoldReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("hold_reason");
+
                     b.Property<decimal>("LaborValue")
                         .HasPrecision(19, 4)
                         .HasColumnType("numeric(19,4)")
@@ -807,6 +812,10 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("revision_code");
+
+                    b.PrimitiveCollection<int[]>("ReworkOperationSequences")
+                        .HasColumnType("integer[]")
+                        .HasColumnName("rework_operation_sequences");
 
                     b.Property<Guid?>("RoutingRevisionId")
                         .HasColumnType("uuid")

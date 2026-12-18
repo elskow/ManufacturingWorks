@@ -37,7 +37,7 @@
                 </div>
             }
 
-            @if (_canOrderManage)
+            @if (_canPlanningRun)
             {
                 <form @onsubmit="RunPlanningAsync" @onsubmit:preventDefault>
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
@@ -163,7 +163,7 @@
                             <span> · failure <code>@lastPlan.PurchaseSuggestionFailureCode</code>@(string.IsNullOrWhiteSpace(lastPlan.PurchaseSuggestionFailureMessage) ? "" : $" — {lastPlan.PurchaseSuggestionFailureMessage}")</span>
                         }
                     </span>
-                    @if (_canOrderManage && lastPlan.PurchaseSuggestionStatus != "completed" && lastPlan.PlannedOrders.Any(order => order.Action == "purchase" && order.Status == "planned"))
+                    @if (_canPlanningRun && lastPlan.PurchaseSuggestionStatus != "completed" && lastPlan.PlannedOrders.Any(order => order.Action == "purchase" && order.Status == "planned"))
                     {
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="RetrySuggestionsAsync" disabled="@_suggestionBusy">@(_suggestionBusy ? "Retrying…" : "Retry purchase suggestions")</button>
                     }
@@ -216,7 +216,7 @@
                                             }
                                         </td>
                                         <td class="border-b border-line px-3 py-2.5">
-                                            @if (_canOrderManage && order.Status == "planned" && order.Action != "none")
+                                            @if (_canPlanningRun && order.Status == "planned" && order.Action != "none")
                                             {
                                                 <div class="flex flex-wrap gap-1.5">
                                                     @if (order.Action == "produce")

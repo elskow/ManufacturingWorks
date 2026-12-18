@@ -76,6 +76,7 @@ public partial class Access
             ["manufacturing.definition.manage"] = "Manage production definitions",
             ["manufacturing.order.approve"] = "Approve production orders",
             ["manufacturing.order.manage"] = "Manage production orders",
+            ["manufacturing.planning.run"] = "Run material planning",
             ["manufacturing.read"] = "View manufacturing",
             ["accounting.account.manage"] = "Manage chart of accounts",
             ["accounting.journal.manage"] = "Manage journals",

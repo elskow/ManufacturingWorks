@@ -99,6 +99,23 @@ internal static partial class ProductionOrderLifecycle
                 .OrderBy(x => x.Sequence)
                 .ToListAsync(cancellationToken);
 
+        HashSet<int>? selectedReworkSequences = order.ReworkOperationSequences is { Length: > 0 }
+            ? order.ReworkOperationSequences.ToHashSet()
+            : null;
+        List<int> missingReworkSequences = selectedReworkSequences is null
+            ? []
+            : selectedReworkSequences
+                .Where(sequence => routing.All(operation => operation.Sequence != sequence))
+                .OrderBy(sequence => sequence)
+                .ToList();
+
+        if (selectedReworkSequences is not null)
+        {
+            routing = routing
+                .Where(operation => selectedReworkSequences.Contains(operation.Sequence))
+                .ToList();
+        }
+
         var routingWorkCenterIds = routing.Select(x => x.WorkCenterId).Distinct().ToList();
         var routingWorkCenters = routingWorkCenterIds.Count == 0
             ? []
@@ -108,7 +125,13 @@ internal static partial class ProductionOrderLifecycle
                 .ToListAsync(cancellationToken);
 
         var checks = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (missingReworkSequences.Count > 0)
+        {
+            checks["operations.sequence"] = $"unknown operation sequences: {string.Join(", ", missingReworkSequences)}";
+        }
+
         var isRework = order.ParentProductionOrderId is not null || order.ParentLotId is not null;
+
         var existingMaterials = isRework
             ? await ProductionOrderQueries.LockMaterialsAsync(database, tenantId, order.Id, cancellationToken)
             : new List<ProductionOrderMaterial>();

@@ -110,8 +110,10 @@ internal static class ProductionOrderQueries
     internal static ProductionOrderView View(
         ProductionOrder order,
         IEnumerable<ProductionOrderMaterial> materials,
-        IEnumerable<ProductionOrderOperation> operations)
+        IEnumerable<ProductionOrderOperation> operations,
+        IReadOnlyList<BomLine>? outputLines = null)
     {
+        var resolvedOutputLines = outputLines ?? OutputLinesFromSnapshot(order);
         var closed = string.Equals(order.Status, ProductionOrderStatuses.Closed, StringComparison.Ordinal);
 
         return new ProductionOrderView(
@@ -139,6 +141,7 @@ internal static class ProductionOrderQueries
             order.OutputLotId,
             order.MaterialPlanId,
             order.CancellationReason,
+            order.HoldReason,
             closed
                 ? new ProductionCostFactsView(
                     Format.Money(order.MaterialValue, order.Currency),
@@ -183,8 +186,56 @@ internal static class ProductionOrderQueries
                     Format.Quantity(operation.CompletedQuantity, order.Uom),
                     Format.Quantity(operation.RejectedQuantity, order.Uom),
                     operation.Status))
+                .ToList(),
+            resolvedOutputLines
+                .Select(line => new ProductionOrderOutputLineView(
+                    line.ItemId,
+                    line.Uom,
+                    line.PlannedYieldPercentage?.ToString("0.0000", CultureInfo.InvariantCulture),
+                    line.OutputType))
                 .ToList());
     }
+
+    internal static IReadOnlyList<BomLine> OutputLinesFromSnapshot(ProductionOrder order)
+    {
+        if (string.IsNullOrWhiteSpace(order.DefinitionSnapshot))
+        {
+            return [];
+        }
+
+        var snapshot = ProductionDefinitionSnapshots.Parse(order.DefinitionSnapshot);
+        return snapshot.Lines
+            .Where(line => string.Equals(line.LineType, DefinitionLineTypes.Output, StringComparison.Ordinal))
+            .Select(line => new BomLine
+            {
+                Id = Guid.Empty,
+                TenantId = order.TenantId,
+                RevisionId = order.DefinitionRevisionId,
+                LineNumber = 0,
+                LineType = line.LineType,
+                ItemId = line.ItemId,
+                QuantityPerParent = line.QuantityPerParent,
+                Uom = line.Uom,
+                ScrapFactor = line.ScrapFactor,
+                IssuePolicy = line.IssuePolicy,
+                PlannedYieldPercentage = line.PlannedYieldPercentage,
+                OutputType = line.OutputType,
+            })
+            .ToList();
+    }
+
+    internal static Task<List<BomLine>> OutputLinesAsync(
+        ManufacturingDbContext database,
+        Guid tenantId,
+        Guid revisionId,
+        CancellationToken cancellationToken) =>
+        database.BomLines
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.RevisionId == revisionId
+                && x.LineType == DefinitionLineTypes.Output)
+            .OrderBy(x => x.LineNumber)
+            .ToListAsync(cancellationToken);
 
     internal static async Task<ProductionOrderView> ViewAsync(
         ManufacturingDbContext database,
@@ -197,8 +248,12 @@ internal static class ProductionOrderQueries
 
         var materials = await MaterialsAsync(database, tenantId, productionOrderId, cancellationToken);
         var operations = await OperationsAsync(database, tenantId, productionOrderId, cancellationToken);
+        var outputLines = order.DefinitionSnapshot is null
+            ? await OutputLinesAsync(database, tenantId, order.DefinitionRevisionId, cancellationToken)
+            : null;
 
-        return View(order, materials, operations);
+        return View(order, materials, operations, outputLines);
+
     }
 
     internal static async Task<bool> HasExecutedFactsAsync(

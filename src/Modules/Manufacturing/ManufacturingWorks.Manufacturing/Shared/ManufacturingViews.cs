@@ -161,6 +161,7 @@ internal sealed record ProductionOrderView(
     Guid? OutputLotId,
     Guid? MaterialPlanId,
     string? CancellationReason,
+    string? HoldReason,
     ProductionCostFactsView? CostFacts,
     MoneyView? VarianceValue,
     string? PostingReference,
@@ -170,7 +171,14 @@ internal sealed record ProductionOrderView(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     IReadOnlyList<ProductionOrderMaterialView> MaterialRequirements,
-    IReadOnlyList<ProductionOrderOperationView> Operations);
+    IReadOnlyList<ProductionOrderOperationView> Operations,
+    IReadOnlyList<ProductionOrderOutputLineView> OutputLines);
+
+internal sealed record ProductionOrderOutputLineView(
+    Guid ItemId,
+    string Uom,
+    string? PlannedYieldPercentage,
+    string? OutputType);
 
 internal sealed record ProductionCostFactsView(
     MoneyView MaterialValue,
@@ -266,9 +274,13 @@ internal sealed record CreateReworkOrderRequest(
     Guid? DefinitionRevisionId,
     Guid? OutputLotId,
     DateOnly? PlannedStart,
-    DateOnly? PlannedFinish);
+    DateOnly? PlannedFinish,
+    IReadOnlyList<int>? OperationSequences = null);
 
 internal sealed record CancelProductionOrderRequest(string? Reason);
+
+internal sealed record HoldProductionOrderRequest(string? Reason);
+
 
 internal sealed record ProductionReportView(
     Guid Id,

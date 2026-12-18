@@ -41,7 +41,8 @@ public partial class MaterialPlanningPanel
     private Guid? _plannedOrderBusyId;
     private bool _suggestionBusy;
 
-    private bool _canOrderManage => Session.HasPermission("manufacturing.order.manage");
+    private bool _canPlanningRun => Session.HasPermission("manufacturing.planning.run");
+
     private bool _canRequisitionManage => Session.HasPermission("procurement.requisition.manage");
     private bool _canRequisitionRead => Session.HasPermission("procurement.read");
 

@@ -79,6 +79,40 @@ internal static partial class ProductionOrderLifecycle
                 new Dictionary<string, string> { ["parentLotId"] = parentLotId.ToString() });
         }
 
+        var parentOperations = await ProductionOrderQueries.OperationsAsync(database, tenantId, parent.Id, cancellationToken);
+        var parentSequences = parentOperations
+            .Select(operation => operation.Sequence)
+            .OrderBy(sequence => sequence)
+            .ToList();
+        int[] selectedSequences;
+
+        if (body.OperationSequences is null)
+        {
+            selectedSequences = parentSequences.ToArray();
+        }
+        else
+        {
+            var requestedSequences = body.OperationSequences
+                .Distinct()
+                .OrderBy(sequence => sequence)
+                .ToList();
+
+            if (requestedSequences.Count == 0
+                || requestedSequences.Count != body.OperationSequences.Count
+                || requestedSequences.Any(sequence => !parentSequences.Contains(sequence)))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "Rework operations must be a non-empty subset of the parent order's operations.",
+                    new Dictionary<string, string>
+                    {
+                        ["operationSequences"] = "A non-empty subset of the parent order's operation sequences.",
+                    });
+            }
+
+            selectedSequences = requestedSequences.ToArray();
+        }
+
         if (body.OutputLotId is { } outputLotId && outputLotId == parentLotId)
         {
             throw new Rejection(
@@ -174,6 +208,7 @@ internal static partial class ProductionOrderLifecycle
             ParentLotId = parentLotId,
             OutputLotId = body.OutputLotId,
             CancellationReason = null,
+            ReworkOperationSequences = selectedSequences,
             MaterialPlanId = null,
             MaterialValue = 0,
             LaborValue = 0,
@@ -245,6 +280,7 @@ internal static partial class ProductionOrderLifecycle
                     parentProductionOrderId = parent.Id,
                     parentLotId,
                     child.OutputLotId,
+                    operationSequences = selectedSequences,
                     materialRequirements = new[]
                     {
                         new
@@ -270,14 +306,21 @@ internal static partial class ProductionOrderLifecycle
                 parentProductionOrderId = parent.Id,
                 parentLotId,
                 child.OutputLotId,
+                operationSequences = selectedSequences,
                 materialLines = 1,
             }),
             cancellationToken);
 
+        var outputLines = await ProductionOrderQueries.OutputLinesAsync(
+            database,
+            tenantId,
+            child.DefinitionRevisionId,
+            cancellationToken);
         context.SetVersionHeader(child.Version);
         return Results.Created(
             $"/api/v1/production-orders/{child.Id}",
-            ProductionOrderQueries.View(child, [parentRequirement], []));
+            ProductionOrderQueries.View(child, [parentRequirement], [], outputLines));
+
     }
 
 }

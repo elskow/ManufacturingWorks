@@ -8,6 +8,8 @@ public partial class ProductionReportDialog
 {
     [Parameter, EditorRequired] public ProductionOrder Order { get; set; } = default!;
 
+    [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
+
     [Parameter, EditorRequired] public IEnumerable<Warehouse> Warehouses { get; set; } = [];
 
     [Parameter, EditorRequired] public IReadOnlyList<WorkCenter> WorkCenters { get; set; } = [];
@@ -27,28 +29,18 @@ public partial class ProductionReportDialog
     private string _started = "";
     private string _completed = "";
     private string _rejected = "0";
-    private string _outputQuantity = "";
-    private Guid? _warehouseId;
-    private Guid? _locationId;
-    private List<StorageLocation> _locations = [];
-    private string _lotChoice = "";
-    private string _newLotCode = "";
-    private string _lotExpiresAt = "";
-    private string _serialChoice = "";
-    private string _newSerialCode = "";
+    private List<OutputDraft> _outputs = [];
     private string _scrapKind = "scrap";
     private string _scrapQuantity = "";
     private string _scrapReasonCode = "";
     private string _scrapNote = "";
-    private List<LotView> _lots = [];
-    private List<SerialView> _serials = [];
     private Guid? _consumptionWarehouseId;
     private Guid? _consumptionLocationId;
     private List<StorageLocation> _consumptionLocations = [];
     private List<ConsumptionDraft> _consumptions = [];
     private readonly Dictionary<Guid, List<LotView>> _lotsByItem = [];
-
-    private bool OutputEntered => !string.IsNullOrWhiteSpace(_outputQuantity);
+    private readonly Dictionary<Guid, List<LotView>> _outputLotsByItem = [];
+    private readonly Dictionary<Guid, List<SerialView>> _outputSerialsByItem = [];
 
     private string WorkCenterLabel(Guid workCenterId) =>
         WorkCenters.FirstOrDefault(center => center.Id == workCenterId)?.Name ?? "Work center";
@@ -63,26 +55,33 @@ public partial class ProductionReportDialog
         _loadedOrderId = Order.Id;
         _problem = null;
         _busy = false;
-        _lots = await Api.GetLotsAsync(Order.OutputItemId);
-        _serials = await Api.GetSerialsAsync(Order.OutputItemId);
-        _lotChoice = "";
-        _newLotCode = "";
-        _lotExpiresAt = "";
-        _serialChoice = "";
-        _newSerialCode = "";
         _scrapKind = "scrap";
         _scrapQuantity = "";
         _scrapReasonCode = "";
         _scrapNote = "";
 
-        _outputQuantity = "";
         _sequence = Order.Operations.OrderBy(x => x.Sequence).FirstOrDefault()?.Sequence ?? 1;
-        _started = RemainingForSequence(_sequence);
+        _started = DefaultStartedForSequence(_sequence);
         _completed = "";
         _rejected = "0";
-        _warehouseId = Warehouses.FirstOrDefault()?.Id;
-        _locations = [];
-        _locationId = null;
+
+        _outputs = BuildOutputs();
+        _outputLotsByItem.Clear();
+        _outputSerialsByItem.Clear();
+
+        foreach (var itemId in _outputs.Select(output => output.ItemId).Distinct())
+        {
+            _outputLotsByItem[itemId] = await Api.GetLotsAsync(itemId);
+            _outputSerialsByItem[itemId] = await Api.GetSerialsAsync(itemId);
+        }
+
+        foreach (var output in _outputs)
+        {
+            if (output.WarehouseId is not null)
+            {
+                await LoadOutputLocationsAsync(output);
+            }
+        }
 
         _consumptionWarehouseId = null;
         _consumptionLocationId = null;
@@ -104,42 +103,87 @@ public partial class ProductionReportDialog
         {
             _lotsByItem[itemId] = await Api.GetLotsAsync(itemId);
         }
+    }
 
-        if (_warehouseId is { } warehouseId)
+    private List<OutputDraft> BuildOutputs()
+    {
+        var drafts = Order.OutputLines.Count > 0
+            ? Order.OutputLines
+                .Select(line => new OutputDraft
+                {
+                    ItemId = line.ItemId,
+                    Uom = line.Uom,
+                    PlannedYieldPercentage = line.PlannedYieldPercentage ?? "",
+                    OutputType = line.OutputType,
+                })
+                .ToList()
+            : [
+                new OutputDraft
+                {
+                    ItemId = Order.OutputItemId,
+                    Uom = Order.PlannedQuantity.Uom,
+                    PlannedYieldPercentage = "100.0000",
+                },
+            ];
+
+        var defaultWarehouseId = Warehouses.FirstOrDefault()?.Id;
+
+        for (var index = 0; index < drafts.Count; index++)
         {
-            await LoadLocationsAsync(warehouseId);
+            drafts[index].LineNumber = index + 1;
+            drafts[index].WarehouseId = defaultWarehouseId;
         }
+
+        return drafts;
     }
 
     private void SequenceChanged()
     {
-        _started = RemainingForSequence(_sequence);
+        _started = DefaultStartedForSequence(_sequence);
         _completed = "";
+        _rejected = "0";
     }
 
-    private string RemainingForSequence(int sequence)
+    private string DefaultStartedForSequence(int sequence)
     {
         var operation = Order.Operations.FirstOrDefault(x => x.Sequence == sequence);
-        var planned = operation?.PlannedQuantity.Amount ?? Order.PlannedQuantity.Amount;
-        var started = operation?.StartedQuantity.Amount ?? 0;
-        var remaining = planned - started;
 
-        return (remaining > 0 ? remaining : 0).ToString("0.000000", CultureInfo.InvariantCulture);
+        if (operation is not null && operation.StartedQuantity.Amount > 0)
+        {
+            return operation.StartedQuantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture);
+        }
+
+        var planned = operation?.PlannedQuantity.Amount ?? Order.PlannedQuantity.Amount;
+        return planned.ToString("0.000000", CultureInfo.InvariantCulture);
     }
 
-    private async Task WarehouseChangedAsync()
+    private async Task OutputWarehouseChangedAsync(OutputDraft output)
     {
         _problem = null;
+        await LoadOutputLocationsAsync(output);
+    }
 
-        if (_warehouseId is { } warehouseId)
+    private async Task LoadOutputLocationsAsync(OutputDraft output)
+    {
+        output.Locations = [];
+        output.LocationId = null;
+
+        if (output.WarehouseId is not { } warehouseId)
         {
-            await LoadLocationsAsync(warehouseId);
+            return;
         }
-        else
+
+        var result = await Api.GetAllAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations");
+
+        if (!result.Ok || result.Value is null)
         {
-            _locations = [];
-            _locationId = null;
+            _problem = ManufacturingProblems.Humanize(result.Problem);
+            return;
         }
+
+        output.Locations = result.Value.Where(location => location.Status == "active").ToList();
+        output.LocationId = output.Locations.FirstOrDefault(location => location.IsDefault)?.Id
+            ?? output.Locations.FirstOrDefault()?.Id;
     }
 
     private async Task ConsumptionWarehouseChangedAsync()
@@ -168,22 +212,16 @@ public partial class ProductionReportDialog
     private List<LotView> LotsForItem(Guid itemId) =>
         _lotsByItem.TryGetValue(itemId, out var lots) ? lots : [];
 
-    private async Task LoadLocationsAsync(Guid warehouseId)
+    private List<LotView> LotsForOutput(Guid itemId) =>
+        _outputLotsByItem.TryGetValue(itemId, out var lots) ? lots : [];
+
+    private List<SerialView> SerialsForOutput(Guid itemId) =>
+        _outputSerialsByItem.TryGetValue(itemId, out var serials) ? serials : [];
+
+    private string ItemLabel(Guid itemId)
     {
-        _locations = [];
-        _locationId = null;
-
-        var result = await Api.GetAllAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations");
-
-        if (!result.Ok || result.Value is null)
-        {
-            _problem = ManufacturingProblems.Humanize(result.Problem);
-            return;
-        }
-
-        _locations = result.Value.Where(location => location.Status == "active").ToList();
-        _locationId = _locations.FirstOrDefault(location => location.IsDefault)?.Id
-            ?? _locations.FirstOrDefault()?.Id;
+        var item = Items.FirstOrDefault(x => x.Id == itemId);
+        return item is null ? itemId.ToString()[..8] : $"{item.Code} · {item.Name}";
     }
 
     private Task CloseAsync() => OnClose.InvokeAsync();
@@ -200,65 +238,89 @@ public partial class ProductionReportDialog
             return;
         }
 
-        List<object>? outputs = null;
+        var startedValue = decimal.Parse(started, CultureInfo.InvariantCulture);
+        var completedValue = decimal.Parse(completed, CultureInfo.InvariantCulture);
+        var rejectedValue = decimal.Parse(rejected, CultureInfo.InvariantCulture);
+        var operation = Order.Operations.FirstOrDefault(x => x.Sequence == _sequence);
 
-        if (OutputEntered)
+        if (startedValue < completedValue + rejectedValue)
         {
-            if (!TryQuantity(_outputQuantity, out var output))
+            _problem = QuantityInvalid("Started quantity must cover completed plus rejected quantity.");
+            return;
+        }
+
+        if (operation is not null
+            && (startedValue > operation.PlannedQuantity.Amount
+                || startedValue < operation.StartedQuantity.Amount
+                || completedValue < operation.CompletedQuantity.Amount
+                || rejectedValue < operation.RejectedQuantity.Amount))
+        {
+            _problem = QuantityInvalid("Operation quantities must not decrease or exceed the planned quantity.");
+            return;
+        }
+
+        List<object>? outputs = null;
+        var outputDrafts = _outputs.Where(output => !string.IsNullOrWhiteSpace(output.Quantity)).ToList();
+
+        if (outputDrafts.Count > 0)
+        {
+            outputs = [];
+
+            foreach (var output in outputDrafts)
             {
-                _problem = Missing("outputQuantity", "Enter a positive output quantity or leave it blank.");
-                return;
-            }
-
-            if (_warehouseId is not { } warehouseId || _locationId is not { } locationId)
-            {
-                _problem = Missing("stock", "Choose a warehouse and a storage location for the output.");
-                return;
-            }
-
-            var lotId = Guid.TryParse(_lotChoice, out var selectedLotId) ? selectedLotId : (Guid?)null;
-            var newLotCode = _lotChoice == "new" && !string.IsNullOrWhiteSpace(_newLotCode)
-                ? _newLotCode.Trim()
-                : null;
-
-            if (_lotChoice == "new" && newLotCode is null)
-            {
-                _problem = Missing("output.lotCode", "Enter the new lot code.");
-                return;
-            }
-
-            var serialId = Guid.TryParse(_serialChoice, out var selectedSerialId)
-                ? selectedSerialId
-                : (Guid?)null;
-            var newSerialCode = _serialChoice == "new" && !string.IsNullOrWhiteSpace(_newSerialCode)
-                ? _newSerialCode.Trim()
-                : null;
-
-            if (_serialChoice == "new" && newSerialCode is null)
-            {
-                _problem = Missing("output.serialCode", "Enter the new serial code.");
-                return;
-            }
-
-            DateTimeOffset? lotExpiresAt = null;
-
-            if (_lotChoice == "new" && !string.IsNullOrWhiteSpace(_lotExpiresAt))
-            {
-                if (!DateOnly.TryParseExact(_lotExpiresAt, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiry))
+                if (!TryQuantity(output.Quantity, out var outputQuantity))
                 {
-                    _problem = Missing("output.lotExpiresAt", "Enter a valid expiry date.");
+                    _problem = Missing($"outputs.{output.LineNumber}.quantity", $"Enter a positive output quantity for {ItemLabel(output.ItemId)} or leave it blank.");
                     return;
                 }
 
-                lotExpiresAt = new DateTimeOffset(expiry.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
-            }
-
-            outputs =
-            [
-                new
+                if (output.WarehouseId is not { } warehouseId || output.LocationId is not { } locationId)
                 {
-                    itemId = Order.OutputItemId,
-                    quantity = new { value = output, uom = Order.PlannedQuantity.Uom },
+                    _problem = Missing($"outputs.{output.LineNumber}.stock", $"Choose a warehouse and storage location for {ItemLabel(output.ItemId)}.");
+                    return;
+                }
+
+                var lotId = Guid.TryParse(output.LotChoice, out var selectedLotId) ? selectedLotId : (Guid?)null;
+                var newLotCode = output.LotChoice == "new" && !string.IsNullOrWhiteSpace(output.NewLotCode)
+                    ? output.NewLotCode.Trim()
+                    : null;
+
+                if (output.LotChoice == "new" && newLotCode is null)
+                {
+                    _problem = Missing($"outputs.{output.LineNumber}.lotCode", "Enter the new lot code.");
+                    return;
+                }
+
+                DateTimeOffset? lotExpiresAt = null;
+
+                if (output.LotChoice == "new" && !string.IsNullOrWhiteSpace(output.LotExpiresAt))
+                {
+                    if (!DateOnly.TryParseExact(output.LotExpiresAt, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiry))
+                    {
+                        _problem = Missing($"outputs.{output.LineNumber}.lotExpiresAt", "Enter a valid expiry date.");
+                        return;
+                    }
+
+                    lotExpiresAt = new DateTimeOffset(expiry.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
+                }
+
+                var serialId = Guid.TryParse(output.SerialChoice, out var selectedSerialId)
+                    ? selectedSerialId
+                    : (Guid?)null;
+                var newSerialCode = output.SerialChoice == "new" && !string.IsNullOrWhiteSpace(output.NewSerialCode)
+                    ? output.NewSerialCode.Trim()
+                    : null;
+
+                if (output.SerialChoice == "new" && newSerialCode is null)
+                {
+                    _problem = Missing($"outputs.{output.LineNumber}.serialCode", "Enter the new serial code.");
+                    return;
+                }
+
+                outputs.Add(new
+                {
+                    itemId = output.ItemId,
+                    quantity = new { value = outputQuantity, uom = output.Uom },
                     plannedOutputPercentage = (string?)null,
                     warehouseId,
                     storageLocationId = locationId,
@@ -267,8 +329,8 @@ public partial class ProductionReportDialog
                     lotCode = newLotCode,
                     lotExpiresAt,
                     serialCode = newSerialCode,
-                },
-            ];
+                });
+            }
         }
 
         List<object>? scrap = null;
@@ -416,6 +478,18 @@ public partial class ProductionReportDialog
     private static ApiProblem Missing(string field, string detail) =>
         new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
 
+    private static ApiProblem QuantityInvalid(string detail) =>
+        new(
+            "MANUFACTURING_OPERATION_QUANTITY_INVALID",
+            detail,
+            400,
+            new Dictionary<string, string>
+            {
+                ["startedQuantity"] = "Must cover completed plus rejected and must not decrease.",
+                ["completedQuantity"] = "Must not decrease.",
+                ["rejectedQuantity"] = "Must not decrease.",
+            });
+
     private sealed class ConsumptionDraft
     {
         public Guid MaterialLineId { get; set; }
@@ -429,5 +503,36 @@ public partial class ProductionReportDialog
         public Guid? LotId { get; set; }
 
         public string OverrideReason { get; set; } = "";
+    }
+
+    private sealed class OutputDraft
+    {
+        public int LineNumber { get; set; }
+
+        public Guid ItemId { get; set; }
+
+        public string Uom { get; set; } = "";
+
+        public string PlannedYieldPercentage { get; set; } = "";
+
+        public string? OutputType { get; set; }
+
+        public string Quantity { get; set; } = "";
+
+        public Guid? WarehouseId { get; set; }
+
+        public Guid? LocationId { get; set; }
+
+        public List<StorageLocation> Locations { get; set; } = [];
+
+        public string LotChoice { get; set; } = "";
+
+        public string NewLotCode { get; set; } = "";
+
+        public string LotExpiresAt { get; set; } = "";
+
+        public string SerialChoice { get; set; } = "";
+
+        public string NewSerialCode { get; set; } = "";
     }
 }

@@ -117,77 +117,88 @@
 
                 <h3 class="m-0 mt-5 mb-2.5 text-sm font-semibold text-ink">
                     Output to stock
-                    <span class="font-normal text-muted">· optional, leave the quantity blank to record progress only</span>
+                    <span class="font-normal text-muted">· optional, leave a row's quantity blank to skip that output</span>
                 </h3>
-                <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
-                    <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="report-output">Output quantity</label>
-                        <input id="report-output" class="tabular-nums" @bind="_outputQuantity" inputmode="decimal" placeholder="Blank to record progress only" />
-                    </div>
-                    <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="report-warehouse">Output warehouse</label>
-                        <select id="report-warehouse" @bind="_warehouseId" @bind:after="WarehouseChangedAsync" disabled="@(!OutputEntered)">
-                            <option value="">Choose a warehouse</option>
-                            @foreach (var warehouse in Warehouses)
-                            {
-                                <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="report-location">Output storage location</label>
-                        <select id="report-location" @bind="_locationId" disabled="@(!OutputEntered)">
-                            <option value="">Choose a location</option>
-                            @foreach (var location in _locations)
-                            {
-                                <option value="@location.Id">@location.Code · @location.Name</option>
-                            }
-                        </select>
-                    </div>
+                <div class="grid gap-3">
+                    @foreach (var output in _outputs)
+                    {
+                        <fieldset @key="output.LineNumber" class="m-0 grid gap-3 rounded-control border border-line p-3">
+                            <legend class="px-1 text-xs font-semibold text-ink">
+                                @ItemLabel(output.ItemId)
+                                <span class="font-normal text-muted">· @output.Uom · planned yield @(string.IsNullOrWhiteSpace(output.PlannedYieldPercentage) ? "—" : $"{output.PlannedYieldPercentage}%")@(string.IsNullOrWhiteSpace(output.OutputType) ? "" : $" · {Display.Label(output.OutputType)}")</span>
+                            </legend>
+                            <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="@($"report-output-{output.LineNumber}")">Output quantity</label>
+                                    <input id="@($"report-output-{output.LineNumber}")" class="tabular-nums" @bind="output.Quantity" inputmode="decimal" placeholder="Blank to skip" />
+                                </div>
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="@($"report-warehouse-{output.LineNumber}")">Output warehouse</label>
+                                    <select id="@($"report-warehouse-{output.LineNumber}")" @bind="output.WarehouseId" @bind:after="() => OutputWarehouseChangedAsync(output)">
+                                        <option value="">Choose a warehouse</option>
+                                        @foreach (var warehouse in Warehouses)
+                                        {
+                                            <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="@($"report-location-{output.LineNumber}")">Output storage location</label>
+                                    <select id="@($"report-location-{output.LineNumber}")" @bind="output.LocationId" disabled="@(output.WarehouseId is null)">
+                                        <option value="">Choose a location</option>
+                                        @foreach (var location in output.Locations)
+                                        {
+                                            <option value="@location.Id">@location.Code · @location.Name</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="@($"report-lot-{output.LineNumber}")">Output lot</label>
+                                    <select id="@($"report-lot-{output.LineNumber}")" @bind="output.LotChoice">
+                                        <option value="">No lot</option>
+                                        @foreach (var lot in LotsForOutput(output.ItemId))
+                                        {
+                                            <option value="@lot.Id">@lot.Code@(lot.ExpiresAt is null ? "" : $" · expires {lot.ExpiresAt:yyyy-MM-dd}")</option>
+                                        }
+                                        <option value="new">New lot…</option>
+                                    </select>
+                                </div>
+                                @if (output.LotChoice == "new")
+                                {
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"report-lot-code-{output.LineNumber}")">New lot code</label>
+                                        <input id="@($"report-lot-code-{output.LineNumber}")" @bind="output.NewLotCode" maxlength="64" placeholder="LOT-2026-001" />
+                                    </div>
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"report-lot-expiry-{output.LineNumber}")">Lot expiry</label>
+                                        <input id="@($"report-lot-expiry-{output.LineNumber}")" @bind="output.LotExpiresAt" placeholder="YYYY-MM-DD" />
+                                    </div>
+                                }
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="@($"report-serial-{output.LineNumber}")">Output serial</label>
+                                    <select id="@($"report-serial-{output.LineNumber}")" @bind="output.SerialChoice">
+                                        <option value="">No serial</option>
+                                        @foreach (var serial in SerialsForOutput(output.ItemId))
+                                        {
+                                            <option value="@serial.Id">@serial.Code</option>
+                                        }
+                                        <option value="new">New serial…</option>
+                                    </select>
+                                </div>
+                                @if (output.SerialChoice == "new")
+                                {
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"report-serial-code-{output.LineNumber}")">New serial code</label>
+                                        <input id="@($"report-serial-code-{output.LineNumber}")" @bind="output.NewSerialCode" maxlength="64" placeholder="SN-0001" />
+                                    </div>
+                                }
+                            </div>
+                        </fieldset>
+                    }
                 </div>
 
-                <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 mt-3">
-                    <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="report-lot">Output lot</label>
-                        <select id="report-lot" @bind="_lotChoice" disabled="@(!OutputEntered)">
-                            <option value="">No lot</option>
-                            @foreach (var lot in _lots)
-                            {
-                                <option value="@lot.Id">@lot.Code@(lot.ExpiresAt is null ? "" : $" · expires {lot.ExpiresAt:yyyy-MM-dd}")</option>
-                            }
-                            <option value="new">New lot…</option>
-                        </select>
-                    </div>
-                    @if (_lotChoice == "new")
-                    {
-                        <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="report-lot-code">New lot code</label>
-                            <input id="report-lot-code" @bind="_newLotCode" maxlength="64" placeholder="LOT-2026-001" required />
-                        </div>
-                        <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="report-lot-expiry">Lot expiry</label>
-                            <input id="report-lot-expiry" @bind="_lotExpiresAt" placeholder="YYYY-MM-DD" />
-                        </div>
-                    }
-                    <div class="min-w-0">
-                        <label class="block mb-1 text-xs font-semibold text-ink" for="report-serial">Output serial</label>
-                        <select id="report-serial" @bind="_serialChoice" disabled="@(!OutputEntered)">
-                            <option value="">No serial</option>
-                            @foreach (var serial in _serials)
-                            {
-                                <option value="@serial.Id">@serial.Code</option>
-                            }
-                            <option value="new">New serial…</option>
-                        </select>
-                    </div>
-                    @if (_serialChoice == "new")
-                    {
-                        <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="report-serial-code">New serial code</label>
-                            <input id="report-serial-code" @bind="_newSerialCode" maxlength="64" placeholder="SN-0001" required />
-                        </div>
-                    }
-                </div>
 
                 <h3 class="m-0 mt-5 mb-2.5 text-sm font-semibold text-ink">
                     Scrap or loss

@@ -498,13 +498,13 @@ stateDiagram-v2
     Closed --> [*]
 ```
 
-`Cancelled` is reachable only while no consumption and no output has been recorded. `Completed` requires all output to be received and all consumption recorded; closing posts the remaining WIP variance.
+`Cancelled` is reachable only while no consumption and no output has been recorded. `Completed` requires all output to be received and all consumption recorded; closing posts the remaining WIP variance. An order in `Released` or `InProgress` may be placed `OnHold` with an optional hold reason; `OnHold` resumes to `InProgress`. Reporting, material issue, and completion reject while `OnHold`; cancellation remains permitted from `OnHold` before consumption or output.
 
 Releasing an order should validate the production definition revision, facility, dates, material requirements, and applicable authorization rules. Creating a work center, production order, or production definition validates that the facility exists, is active, and belongs to the document's legal entity; failure is rejected with `PLATFORM_SETTING_VALUE_INVALID`.
 
 ### 8.6 Production execution and stock boundary
 
-Manufacturing records the intent and actuals of production. Inventory posts the physical stock effects. Production reports may identify an output lot or serial by identifier or code; the system resolves `lotCode` and `serialCode` to stored records, and the order's `outputLotId` is populated from its first reported output lot.
+Manufacturing records the intent and actuals of production. Inventory posts the physical stock effects. Production reports may identify an output lot or serial by identifier or code; the system resolves `lotCode` and `serialCode` to stored records, creating the output lot or serial record when a new code is supplied, and the order's `outputLotId` is populated from its first reported output lot.
 
 Typical interactions:
 
@@ -4255,6 +4255,7 @@ This clause defines the requirements for process formulas, discrete bills of mat
 - 5a. The purchase-suggestion call fails: the saved plan is kept with `purchaseSuggestionStatus` `failed` and the failure code and message; the planner retries with `POST /material-plans/{materialPlanId}/purchase-suggestions`, which is idempotent per plan line.
 - 7a. The planner ignores a planned order: its status becomes `Ignored` and 0 production orders are created.
 - 9a. A page limit above 200 is rejected with `PLATFORM_PAGE_SIZE_EXCEEDED`.
+- 1b. The actor lacks `manufacturing.planning.run` or holds it outside the legal entity: creating a plan, retrying suggestions, confirming, or ignoring a planned order is rejected with `PLATFORM_PERMISSION_DENIED` or `PLATFORM_SCOPE_FORBIDDEN` and 0 orders or suggestions change.
 **Postconditions.**
 - A planning run exists with its planned orders, bucket lines carrying demand and supply pegs, and any warnings; no production order, purchase order, reservation, or stock movement has been written by the run itself.
 **Requirements.** REQ-MFD-011, REQ-MFD-012, REQ-MFD-013, REQ-MFD-014
@@ -4315,6 +4316,7 @@ This clause defines the requirements for process formulas, discrete bills of mat
 4. The system calls Inventory `RequestMaterialIssue` with the material line's reservation identifier so Inventory consumes the reservation atomically with the issue and waits for the posting result.
 5. Inventory returns the movement references and the order's issued and consumed quantity projections are updated.
 **Alternate flows.**
+- 1a. The order is `OnHold`: the issue is rejected with `MANUFACTURING_ORDER_STATE_INVALID` and no material is issued.
 - 3a. The requested quantity exceeds the eligible available quantity: Inventory rejects with `INVENTORY_INSUFFICIENT_AVAILABLE`, issued quantity stays 0.000000, and the order is unchanged.
 - 3b. The requested quantity exceeds the planned requirement and the supervisor lacks `manufacturing.consumption.override`: the request is rejected with `MANUFACTURING_OVERRIDE_FORBIDDEN` and no issue is requested.
 - 3c. The requested quantity exceeds the planned requirement with the permission but without a reason: the request is rejected with `MANUFACTURING_CONSUMPTION_REASON_REQUIRED` and no issue is requested.
@@ -4330,14 +4332,15 @@ This clause defines the requirements for process formulas, discrete bills of mat
 - The order is `Released` or `In Progress`, a routing revision exists, and the actor holds `manufacturing.progress.record`.
 **Main flow.**
 1. The operator selects the order and the operation sequence.
-2. The operator enters the started, completed, and rejected quantities.
-3. The system validates that started quantity is at least completed quantity plus rejected quantity for the operation.
+2. The operator enters the started, completed, and rejected quantities; started is prefilled with the operation's stored started quantity when greater than zero, otherwise its planned quantity, and may be omitted to retain the stored started quantity.
+3. The system validates that started quantity is at least completed quantity plus rejected quantity for the operation and that started, completed, and rejected quantities do not decrease from the stored operation values.
 4. The system stores the progress record with the work-center rate in force on the report date.
 5. The system updates the operation status and moves the order to `In Progress`.
 6. The system publishes `ProductionReportRecorded` with the report reference and occurred-at UTC.
 **Alternate flows.**
 - 1a. The order is `OnHold`: reporting is rejected with `MANUFACTURING_ORDER_STATE_INVALID` and the operation is unchanged.
 - 3a. Started 90.000000 against completed 60.000000 and rejected 40.000000: the report is rejected with `MANUFACTURING_OPERATION_QUANTITY_INVALID` and no record is stored.
+- 3b. A later report omits started after 100.000000 was stored: the stored started quantity is retained; a report decreasing started below 100.000000 is rejected with `MANUFACTURING_OPERATION_QUANTITY_INVALID`.
 **Postconditions.**
 - The operation progress is stored with the applied rate values and one event is published.
 **Requirements.** REQ-MFD-006, REQ-MFD-021, REQ-MFD-022
@@ -4349,9 +4352,9 @@ This clause defines the requirements for process formulas, discrete bills of mat
 **Preconditions.**
 - The order is `In Progress`, the actor holds `manufacturing.consumption.record`, and the required material is issued.
 **Main flow.**
-1. The operator selects the order, the operation, and the component or output item.
-2. The operator enters consumed quantities with an operation sequence, the output quantity with a lot or serial identifier or code (`lotCode` or `serialCode`), or the scrap quantity with a reason code.
-3. The system validates the UOM, quantity precision, operation sequence ownership, over-consumption permission and reason, and the presence of a scrap or loss reason, resolves any lot or serial code to a stored record, and populates the order's `outputLotId` from its first reported output lot.
+1. The operator selects the order, the operation, and the component or output lines.
+2. The operator enters consumed quantities with an operation sequence, one output entry per output line (main, co-product, or by-product) with its item, UOM, quantity, lot or serial identifier or code (`lotCode` or `serialCode`), or the scrap quantity with a reason code.
+3. The system validates the UOM, quantity precision, operation sequence ownership, over-consumption permission and reason, output-line ownership and planned yield, and the presence of a scrap or loss reason, resolves any lot or serial code to a stored record (creating a new output lot or serial record when its code is absent), and populates the order's `outputLotId` from its first reported output lot.
 4. The system records consumption, output, and scrap as separate facts with operation references; components flagged `backflush` are issued and consumed automatically when their associated output is reported against their active reservation or default warehouse location.
 5. The system stores labor and machine minutes, the applied work-center rate values, and the overhead percentage on the production report.
 6. The system requests output receipt from Inventory; production output posts in `available` because `RequiresInspection` returns false for production output.
@@ -4359,7 +4362,7 @@ This clause defines the requirements for process formulas, discrete bills of mat
 **Alternate flows.**
 - 2a. Scrap is recorded without a reason code: the report is rejected with `MANUFACTURING_SCRAP_REASON_REQUIRED` and no record is written.
 - 2b. Consumption exceeds the planned quantity and the operator lacks `manufacturing.consumption.override`: the report is rejected with `MANUFACTURING_OVERRIDE_FORBIDDEN` and no consumption is recorded.
-- 2c. A lot or serial code does not resolve: the report is rejected with `INVENTORY_LOT_NOT_FOUND` or `INVENTORY_SERIAL_NOT_FOUND` and no output is recorded.
+- 2c. A consumption lot or serial code does not resolve: the report is rejected with `INVENTORY_LOT_NOT_FOUND` or `INVENTORY_SERIAL_NOT_FOUND` and no output is recorded.
 - 6a. A production-output inspection is opened on demand and pins the active plan revision; the output was already posted as available and any subsequent quality hold or release uses Inventory `ApplyDisposition`.
 **Postconditions.**
 - Consumption, output, and scrap facts exist with operation references, backflush consumption is posted through Inventory, the first reported output lot is stored as `outputLotId`, and output stock exists only through an Inventory posting.
@@ -4378,6 +4381,7 @@ This clause defines the requirements for process formulas, discrete bills of mat
 4. The system computes yield as actual output divided by planned quantity to four decimals.
 5. The system sets the status to `Completed` and publishes `ProductionOrderCompleted`.
 **Alternate flows.**
+- 1a. The order is `OnHold`: completion is rejected with `MANUFACTURING_ORDER_STATE_INVALID` and the status stays `OnHold`.
 - 2a. One output line of 40.000000 EA is not received: completion is rejected with `MANUFACTURING_COMPLETION_INCOMPLETE` and the status stays `In Progress`.
 - 3a. Consumption exceeds output plus scrap plus loss by 8.000000 EA with no loss record: completion is rejected with `MANUFACTURING_SCRAP_REASON_REQUIRED` and the status stays `In Progress`.
 **Postconditions.**
@@ -4412,16 +4416,17 @@ This clause defines the requirements for process formulas, discrete bills of mat
 - The parent order is `In Progress` or `Completed`, the parent output lot exists, and the actor holds `manufacturing.order.create`.
 **Main flow.**
 1. The planner selects the parent order and its output lot.
-2. The planner enters the rework quantity and the operations to redo; `outputLotId` is optional at creation.
-3. The system validates that the selected lot is an output of the parent order, creates a child order in `Draft` that references the parent order and parent lot, and creates a material requirement for the parent-lot quantity.
-4. The planner releases the child order; release reserves the parent-lot requirement through Inventory and stores the reservation identifier on the material line.
+2. The planner enters the rework quantity and optionally `operationSequences`, a non-empty subset of the parent's materialized operation sequences; an omitted value defaults to all parent operations. `outputLotId` is optional at creation.
+3. The system validates that the selected lot is an output of the parent order and that the selected sequences belong to the parent, creates a child order in `Draft` that references the parent order, parent lot, and selected operation sequences, and creates a material requirement for the parent-lot quantity.
+4. The planner releases the child order; release materializes only the selected operation sequences, reserves the parent-lot requirement through Inventory, and stores the reservation identifier on the material line.
 5. The planner issues and consumes the parent lot and reports the child output; the system records the new output lot as the child's `outputLotId` and passes the parent lot into the output movement so Inventory records the parent-lot output genealogy.
 **Alternate flows.**
 - 1a. The selected lot is not an output of the parent order: creation is rejected with `MANUFACTURING_REWORK_LOT_INVALID` and no child order is stored.
+- 2a. `operationSequences` is empty or names a sequence absent from the parent order: creation is rejected with `PLATFORM_SETTING_VALUE_INVALID` and no child order is stored.
 - 4a. The parent lot holds less than the rework quantity: release is rejected with `MANUFACTURING_RELEASE_VALIDATION_FAILED` listing the shortage, the child stays `Planned`, and 0.000000 consumption is recorded.
 - 5a. The child output is reported without an explicit output lot: the stored `outputLotId` remains null until a lot is reported, and the parent-lot quantity is still linked into output genealogy.
 **Postconditions.**
-- A child order exists with parent references and a parent-lot material requirement, the parent lot is reduced only by consumed quantity, the child output is a new lot, and Inventory links the consumed parent-lot quantities to the output lot.
+- A child order exists with parent references, selected operation sequences, and a parent-lot material requirement; release materializes only those operations; the parent lot is reduced only by consumed quantity, the child output is a new lot, and Inventory links the consumed parent-lot quantities to the output lot.
 **Requirements.** REQ-MFD-019
 
 #### UC-MFD-13 — Cancel a production order
@@ -4442,6 +4447,25 @@ This clause defines the requirements for process formulas, discrete bills of mat
 **Postconditions.**
 - The order is `Cancelled`, every open reservation is released, 0 material requirements remain open, and one event is published.
 **Requirements.** REQ-MFD-020, REQ-MFD-022
+
+#### UC-MFD-14 — Hold and resume a production order
+
+**Primary actor.** Production planner
+**Trigger.** Production must pause or restart without cancelling the order.
+**Preconditions.**
+- To hold, the order is `Released` or `In Progress`; to resume, it is `OnHold`; and the actor holds `manufacturing.order.manage` at the order's legal entity.
+**Main flow.**
+1. The planner selects a `Released` or `In Progress` order and requests `POST /production-orders/{productionOrderId}/hold` with an optional reason.
+2. The order becomes `OnHold` with the stored hold reason, version incremented, and `ProductionOrderHeld` published.
+3. Reporting, material issue, and completion reject with `MANUFACTURING_ORDER_STATE_INVALID`; cancellation remains available.
+4. The planner requests `POST /production-orders/{productionOrderId}/resume`; the order becomes `In Progress`, clears the hold reason, increments the version, and publishes `ProductionOrderResumed`.
+**Alternate flows.**
+- 1a. The order is in any other status: hold or resume is rejected with `MANUFACTURING_ORDER_STATE_INVALID` and the order is unchanged.
+- 1b. The actor lacks `manufacturing.order.manage` at the legal entity: the request is rejected with `PLATFORM_PERMISSION_DENIED` or `PLATFORM_SCOPE_FORBIDDEN`.
+- 1c. The `If-Match` version is stale: the request is rejected with `PLATFORM_CONCURRENCY_CONFLICT` and 0 changes are stored.
+**Postconditions.**
+- The order is `OnHold` or `In Progress` with its version incremented and the matching event published; audits record the prior and new status and hold reason.
+**Requirements.** REQ-MFD-020, REQ-MFD-022, REQ-MFD-023
 
 #### 30.4 Functional requirements
 
@@ -4509,7 +4533,7 @@ This clause defines the requirements for process formulas, discrete bills of mat
 
 #### REQ-MFD-006 — Operation quantities are internally consistent
 
-**Requirement.** The system shall reject any operation progress report whose started quantity is less than the completed quantity plus the rejected quantity for the same operation, with `MANUFACTURING_OPERATION_QUANTITY_INVALID`.
+**Requirement.** The system shall reject any operation progress report whose started quantity is less than the completed quantity plus the rejected quantity for the same operation, or whose started, completed, or rejected quantities decrease from the stored operation values or exceed the planned quantity, with `MANUFACTURING_OPERATION_QUANTITY_INVALID`; an omitted started quantity retains the stored started quantity.
 
 **Priority.** MVP
 **Verification.** Test
@@ -4517,6 +4541,7 @@ This clause defines the requirements for process formulas, discrete bills of mat
 - With started 100.000000, completed 70.000000, and rejected 30.000000, a report setting started to 90.000000 is rejected with `MANUFACTURING_OPERATION_QUANTITY_INVALID`.
 - Reporting completed 60.000000 and rejected 40.000000 against started 100.000000 succeeds and leaves 0.000000 remaining at the operation.
 - Reporting rejected 45.000000 after completed 60.000000 against started 100.000000 is rejected with the same code and 0 progress changes are stored.
+- After started 100.000000 is stored, a second report omitting started retains 100.000000 and succeeds when completed is 80.000000; a second report setting started to 90.000000 is rejected with the same code and 0 progress changes are stored.
 **Source.** §8.3; §8.4; IV-MFG-02
 
 #### REQ-MFD-007 — Scrap and loss are explicit, reasoned records
@@ -4674,7 +4699,7 @@ This clause defines the requirements for process formulas, discrete bills of mat
 
 #### REQ-MFD-019 — Rework is a child order with a new output lot
 
-**Requirement.** The system shall create a rework order as a child that requires the parent production order and parent lot reference, creates a material requirement for the parent lot, accepts creation without `outputLotId`, propagates the consumed parent-lot quantities into the child's output genealogy through Inventory, and records the child's new output lot as its `outputLotId` when the child output is reported.
+**Requirement.** The system shall create a rework order as a child that requires the parent production order and parent lot reference, accepts optional `operationSequences` as a non-empty subset of the parent's materialized operations with omitted defaulting to all, stores the selected sequences on the child, materializes only those operations at release, creates a material requirement for the parent lot, accepts creation without `outputLotId`, propagates the consumed parent-lot quantities into the child's output genealogy through Inventory, and records the child's new output lot as its `outputLotId` when the child output is reported.
 
 **Priority.** MVP
 **Verification.** Test
@@ -4683,17 +4708,19 @@ This clause defines the requirements for process formulas, discrete bills of mat
 - Consuming 10.000000 EA from parent lot LOT-FG-900 and reporting 10.000000 EA of child output records lot LOT-FG-901 as `outputLotId` and leaves LOT-FG-900 at 90.000000 EA.
 - A rework order whose parent lot is not an output of the parent order is rejected with `MANUFACTURING_REWORK_LOT_INVALID`.
 - A rework order carries a material requirement for the parent lot, and reporting its output sends the parent lot identifier into the Inventory output posting so the output-lot genealogy link records the parent-lot quantity.
+- A rework order created with `operationSequences` `[20]` from a parent with operations 10, 20, and 30 stores only sequence 20 on the child; releasing the child materializes operation 20 alone. An empty list or unknown sequence is rejected with `PLATFORM_SETTING_VALUE_INVALID` and stores 0 child orders.
 **Source.** §8.4; §15.5; IV-MFG-02
 
 #### REQ-MFD-020 — Cancellation is permitted only before consumption and output
 
-**Requirement.** The system shall permit cancellation only while the order has no consumption record and no output record, reject any other cancellation with `MANUFACTURING_CANCELLATION_NOT_PERMITTED`, and release every open reservation through Inventory on cancellation.
+**Requirement.** The system shall permit cancellation only while the order has no consumption record and no output record, reject any other cancellation with `MANUFACTURING_CANCELLATION_NOT_PERMITTED`, and release every open reservation through Inventory on cancellation. Cancellation remains permitted from `OnHold` while no consumption or output has been recorded.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - Cancelling a `Released` order with 0.000000 consumption and 0.000000 output sets the status to `Cancelled` and sends `ReleaseReservation` for its 3 open reservations.
 - Cancelling an order with 1.000000 EA consumed is rejected with `MANUFACTURING_CANCELLATION_NOT_PERMITTED` and the status stays `In Progress`.
+- Cancelling an `OnHold` order with no consumption or output succeeds and releases its open reservations.
 - A cancellation whose reservation release fails rolls back and leaves 3 open reservations.
 **Source.** §8.5; IV-WF-04
 
@@ -4718,8 +4745,22 @@ This clause defines the requirements for process formulas, discrete bills of mat
 **Acceptance.**
 - Releasing order PO-100 publishes 1 `ProductionOrderReleased` event whose `event_id` is a UUID, `legal_entity_id` is set, `production_order_id` is PO-100, and `occurred_at` ends with `Z`.
 - Recording 1 production report of 25.000000 EA publishes 1 `ProductionReportRecorded` event with the report reference and occurred-at UTC.
+- Holding and resuming an order publish `ProductionOrderHeld` and `ProductionOrderResumed` once each with the order reference and version.
 - A repeated release request for an already released order publishes 0 additional events.
 **Source.** §14; DEC-30
+
+#### REQ-MFD-023 — Hold and resume preserve order state and block execution
+
+**Requirement.** The system shall allow `Released` or `InProgress` orders to move to `OnHold` with an optional stored hold reason and `OnHold` orders to resume to `InProgress`, using optimistic concurrency, auditing each transition, rejecting any other source status with `MANUFACTURING_ORDER_STATE_INVALID`, and rejecting reporting, material issue, and completion while `OnHold` with the same code.
+
+**Priority.** MVP
+**Verification.** Test
+**Acceptance.**
+- Holding a `Released` order stores `OnHold`, the supplied hold reason, increments the version, writes an audit record, and publishes `ProductionOrderHeld`; reporting, material issue, and completion are then rejected with `MANUFACTURING_ORDER_STATE_INVALID`.
+- Resuming that order stores `InProgress`, clears the hold reason, increments the version, writes an audit record, and publishes `ProductionOrderResumed`; reporting and completion are accepted again.
+- Cancelling an `OnHold` order with no consumption or output succeeds and releases its open reservations.
+- Holding a `Draft` order or resuming an `InProgress` order is rejected with `MANUFACTURING_ORDER_STATE_INVALID` and 0 state changes are written.
+**Source.** §8.5; IV-WF-04
 
 #### 30.5 Module invariants
 
@@ -4741,6 +4782,8 @@ This clause defines the requirements for process formulas, discrete bills of mat
 | `ProductionOrderCompleted` | Published | Reporting | event_id, tenant_id, legal_entity_id, production_order_id, output_quantity, scrap_quantity, loss_quantity, yield, uom, occurred_at |
 | `ProductionOrderClosed` | Published | Reporting | event_id, tenant_id, legal_entity_id, production_order_id, wip_value, variance_value, currency, posting_reference, occurred_at |
 | `ProductionOrderCancelled` | Published | Reporting | event_id, tenant_id, legal_entity_id, production_order_id, cancellation_reason, released_reservation_ids, occurred_at |
+| `ProductionOrderHeld` | Published | Reporting | eventId, tenantId, occurredAt, productionOrderId, orderNumber, legalEntityId, previousStatus, status, reason, version |
+| `ProductionOrderResumed` | Published | Reporting | eventId, tenantId, occurredAt, productionOrderId, orderNumber, legalEntityId, previousStatus, status, version |
 | `ProductionReportRecorded` | Published | Reporting | event_id, tenant_id, legal_entity_id, production_order_id, report_id, operation_sequence, started_quantity, completed_quantity, rejected_quantity, work_center_id, applied_rates, consumptions, outputs, scrap, occurred_at |
 | `ProductionOutputRecorded` | Published | Quality; Reporting | event_id, tenant_id, legal_entity_id, production_order_id, output_record_id, item_id, lot_id, serial_id, quantity, uom, quality_status, occurred_at |
 | `MaterialConsumed` | Published | Reporting | event_id, tenant_id, legal_entity_id, production_order_id, consumption_id, item_id, lot_id, quantity, uom, operation_sequence, valuation_amount, currency, occurred_at |
@@ -7297,9 +7340,10 @@ Every identifier in this matrix is defined in a clause: requirement blocks in §
 | `REQ-MFD-017` | UC-MFD-11 | §8.7, §11.4 | IV-ACC-06 | Test |
 | `REQ-MFD-018` | UC-MFD-11 | §8.7 | — | Test |
 | `REQ-MFD-019` | UC-MFD-12 | §8.4, §15.5 | IV-MFG-02 | Test |
-| `REQ-MFD-020` | UC-MFD-13 | §8.5 | IV-WF-04 | Test |
+| `REQ-MFD-020` | UC-MFD-13, UC-MFD-14 | §8.5 | IV-WF-04 | Test |
 | `REQ-MFD-021` | UC-MFD-03, UC-MFD-08 | §8.7 | — | Test |
-| `REQ-MFD-022` | UC-MFD-06, UC-MFD-08, UC-MFD-09, UC-MFD-13 | §14 | — | Test |
+| `REQ-MFD-022` | UC-MFD-06, UC-MFD-08, UC-MFD-09, UC-MFD-13, UC-MFD-14 | §14 | — | Test |
+| `REQ-MFD-023` | UC-MFD-14 | §8.5 | IV-WF-04 | Test |
 
 #### 38.7 Sales
 
@@ -7454,6 +7498,7 @@ Every use case below is exercised by the requirements it names, and those requir
 | `UC-MFD-12` | Create a rework order | `REQ-MFD-019` |
 | `UC-MFD-03` | Manage a routing revision | `REQ-MFD-002`, `REQ-MFD-021` |
 | `UC-MFD-13` | Cancel a production order | `REQ-MFD-020`, `REQ-MFD-022` |
+| `UC-MFD-14` | Hold and resume a production order | `REQ-MFD-020`, `REQ-MFD-022`, `REQ-MFD-023` |
 | `UC-MFD-04` | Run material planning (MRP) | `REQ-MFD-011`, `REQ-MFD-012`, `REQ-MFD-013`, `REQ-MFD-014` |
 | `UC-MFD-05` | Create a production order | `REQ-MFD-002`, `REQ-MFD-015` |
 | `UC-MFD-06` | Release a production order | `REQ-MFD-001`, `REQ-MFD-002`, `REQ-MFD-003`, `REQ-MFD-010`, `REQ-MFD-022` |

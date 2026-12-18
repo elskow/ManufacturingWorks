@@ -1213,7 +1213,7 @@ internal static class ProductionReportsEndpoints
                     x.ItemId,
                     x.LotCode,
                     x.LotExpiresAt,
-                    false,
+                    true,
                     cancellationToken);
                 lotId = resolvedLot.Id;
             }
@@ -1226,8 +1226,9 @@ internal static class ProductionReportsEndpoints
                     x.ItemId,
                     x.SerialCode,
                     lotId,
-                    false,
+                    true,
                     cancellationToken);
+
                 serialId = resolvedSerial.Id;
             }
 

@@ -29,20 +29,25 @@ public partial class ProductionRunSheet
     private Dictionary<Guid, Item> _itemById = [];
     private List<RunMaterial> _materials = [];
     private List<RunOperation> _operations = [];
-    private RunOutput? _output;
+    private List<RunOutput> _outputs = [];
     private bool _materialsPosted;
     private int _materialsPostedCount;
-    private bool _outputPosted;
     private readonly string _runKey = Guid.NewGuid().ToString("N");
 
-    private bool NothingToReport => _materials.Count == 0 && _operations.Count == 0 && _output is null;
+    private bool NothingToReport => _materials.Count == 0 && _operations.Count == 0 && _outputs.Count == 0;
 
-    private bool HasProgress => _materialsPosted || _outputPosted || _operations.Any(operation => operation.Posted);
+    private bool OutputsPosted => _outputs.Count > 0 && _outputs.All(output => output.Posted);
+
+    private bool HasProgress => _materialsPosted || _outputs.Any(output => output.Posted) || _operations.Any(operation => operation.Posted);
 
     protected override async Task OnInitializedAsync()
     {
         _itemById = Items.ToDictionary(item => item.Id);
+        var outputItemIds = Order.OutputLines.Count > 0
+            ? Order.OutputLines.Select(line => line.ItemId)
+            : [Order.OutputItemId];
         var needsItems = Order.MaterialRequirements.Any(material => !_itemById.ContainsKey(material.ItemId))
+            || outputItemIds.Any(itemId => !_itemById.ContainsKey(itemId))
             || !_itemById.ContainsKey(Order.OutputItemId);
 
         if (needsItems)
@@ -150,10 +155,50 @@ public partial class ProductionRunSheet
             })
             .ToList();
 
+        _outputs = [];
         var remainingOutput = orderQuantity - Order.OutputQuantity.Amount;
-        _output = null;
 
-        if (remainingOutput > 0)
+        if (Order.OutputLines.Count > 0)
+        {
+            if (remainingOutput > 0)
+            {
+                for (var index = 0; index < Order.OutputLines.Count; index++)
+                {
+                    var line = Order.OutputLines[index];
+                    var outputItem = _itemById.GetValueOrDefault(line.ItemId);
+                    var lotTracked = string.Equals(outputItem?.TrackingPolicy, "lot", StringComparison.Ordinal);
+                    var serialTracked = string.Equals(outputItem?.TrackingPolicy, "serial", StringComparison.Ordinal);
+
+                    if (serialTracked)
+                    {
+                        tracked.Add(outputItem?.Name ?? outputItem?.Code ?? "an output item");
+                    }
+
+                    var yieldPercentage = decimal.TryParse(line.PlannedYieldPercentage, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedYield)
+                        ? parsedYield
+                        : 0m;
+                    var expected = decimal.Round(orderQuantity * yieldPercentage / 100m, 6, MidpointRounding.AwayFromZero);
+
+                    if (expected <= 0)
+                    {
+                        continue;
+                    }
+
+                    _outputs.Add(new RunOutput(
+                        index + 1,
+                        line.ItemId,
+                        outputItem?.Name ?? outputItem?.Code ?? "Output",
+                        line.Uom,
+                        expected,
+                        lotTracked)
+                    {
+                        Quantity = SheetInputs.Quantity(expected),
+                        LotCode = lotTracked ? $"{Order.OrderNumber}-OUT{(index == 0 ? "" : $"-{index + 1}")}" : "",
+                    });
+                }
+            }
+        }
+        else if (remainingOutput > 0)
         {
             var outputItem = _itemById.GetValueOrDefault(Order.OutputItemId);
             var lotTracked = string.Equals(outputItem?.TrackingPolicy, "lot", StringComparison.Ordinal);
@@ -164,15 +209,17 @@ public partial class ProductionRunSheet
                 tracked.Add(outputItem?.Name ?? outputItem?.Code ?? "the output item");
             }
 
-            _output = new RunOutput(
+            _outputs.Add(new RunOutput(
+                1,
                 Order.OutputItemId,
                 outputItem?.Name ?? outputItem?.Code ?? "Output",
                 orderUom,
+                remainingOutput,
                 lotTracked)
             {
                 Quantity = SheetInputs.Quantity(remainingOutput),
-                LotCode = lotTracked ? $"{Order.OrderNumber}-OUT" : ""
-            };
+                LotCode = lotTracked ? $"{Order.OrderNumber}-OUT" : "",
+            });
         }
 
         _blocked = tracked.Count == 0
@@ -233,32 +280,37 @@ public partial class ProductionRunSheet
             }
         }
 
-        var outputQuantity = 0m;
+        var outputLines = new List<(RunOutput Output, decimal Quantity)>();
 
-        if (_output is { } output)
+        foreach (var output in _outputs.Where(output => !output.Posted))
         {
-            if (!TryNonNegative(output.Quantity, out outputQuantity)
-                || outputQuantity > Order.PlannedQuantity.Amount - Order.OutputQuantity.Amount)
+            if (!TryNonNegative(output.Quantity, out var quantity)
+                || quantity > output.MaxQuantity)
             {
                 _problem = Problem(
                     "FLOW_RUN_OUTPUT_QUANTITY_INVALID",
-                    $"Enter an output quantity between 0 and the remaining {SheetInputs.Quantity(Order.PlannedQuantity.Amount - Order.OutputQuantity.Amount)} {output.Uom}.",
+                    $"{output.Item}: enter an output quantity between 0 and {SheetInputs.Quantity(output.MaxQuantity)} {output.Uom}.",
                     "outputs.quantity");
                 return;
             }
 
-            if (outputQuantity > 0 && output.LotTracked && string.IsNullOrWhiteSpace(output.LotCode))
+            if (quantity > 0 && output.LotTracked && string.IsNullOrWhiteSpace(output.LotCode))
             {
                 _problem = Problem("FLOW_RUN_OUTPUT_LOT_REQUIRED", $"{output.Item} is lot-tracked; enter the output lot code.", "outputs.lotCode");
                 return;
+            }
+
+            if (quantity > 0)
+            {
+                outputLines.Add((output, quantity));
             }
         }
 
         if (!_materialsPosted
             && materialLines.Count == 0
             && !_operations.Any(operation => !operation.Posted)
-            && !_outputPosted
-            && outputQuantity == 0)
+            && !OutputsPosted
+            && outputLines.Count == 0)
         {
             _problem = Problem("FLOW_RUN_NOTHING_TO_POST", "Enter a quantity for at least one material or output.", "lines.quantity");
             return;
@@ -318,23 +370,22 @@ public partial class ProductionRunSheet
             operation.Posted = true;
         }
 
-        if (!_outputPosted && _output is { } outputRow && outputQuantity > 0)
+        if (outputLines.Count > 0)
         {
             var reported = await Api.PostAsync<ProductionReport>(
                 $"production-orders/{Order.Id}/report",
                 new
                 {
-                    outputs = new[]
-                    {
-                        new
+                    outputs = outputLines
+                        .Select(line => new
                         {
-                            itemId = outputRow.ItemId,
-                            quantity = new { value = SheetInputs.Quantity(outputQuantity), uom = outputRow.Uom },
+                            itemId = line.Output.ItemId,
+                            quantity = new { value = SheetInputs.Quantity(line.Quantity), uom = line.Output.Uom },
                             warehouseId,
                             storageLocationId = locationId,
-                            lotCode = outputRow.LotTracked ? outputRow.LotCode.Trim() : null
-                        }
-                    }
+                            lotCode = line.Output.LotTracked ? line.Output.LotCode.Trim() : null
+                        })
+                        .ToArray()
                 },
                 idempotencyKey: $"flow:production-output:{_runKey}");
 
@@ -345,7 +396,10 @@ public partial class ProductionRunSheet
                 return;
             }
 
-            _outputPosted = true;
+            foreach (var line in outputLines)
+            {
+                line.Output.Posted = true;
+            }
         }
 
         _busy = false;
@@ -363,7 +417,7 @@ public partial class ProductionRunSheet
             parts.Add($"{postedOperations} {(postedOperations == 1 ? "operation" : "operations")} reported");
         }
 
-        if (_outputPosted)
+        if (OutputsPosted)
         {
             parts.Add("output reported");
         }
@@ -426,18 +480,24 @@ public partial class ProductionRunSheet
         public bool Posted { get; set; }
     }
 
-    private sealed class RunOutput(Guid itemId, string item, string uom, bool lotTracked)
+    private sealed class RunOutput(int lineNumber, Guid itemId, string item, string uom, decimal maxQuantity, bool lotTracked)
     {
+        public int LineNumber { get; } = lineNumber;
+
         public Guid ItemId { get; } = itemId;
 
         public string Item { get; } = item;
 
         public string Uom { get; } = uom;
 
+        public decimal MaxQuantity { get; } = maxQuantity;
+
         public bool LotTracked { get; } = lotTracked;
 
         public string Quantity { get; set; } = "";
 
         public string LotCode { get; set; } = "";
+
+        public bool Posted { get; set; }
     }
 }

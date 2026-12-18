@@ -12,6 +12,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
     internal static async Task<IResult> Close(
         Guid purchaseOrderId,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -20,7 +21,6 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.OrderApprove);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = ProcurementRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -29,6 +29,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
 
         var order = await PurchaseOrderQueries.LockAsync(database, tenantId, purchaseOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.OrderApprove, order.LegalEntityId, cancellationToken);
 
         request.RequireVersion(order.Version);
         PurchaseOrderLifecycle.EnsureTransition(order.Status, PurchaseOrderStatuses.Closed);

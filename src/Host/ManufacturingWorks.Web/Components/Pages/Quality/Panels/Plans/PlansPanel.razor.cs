@@ -237,4 +237,28 @@ public partial class PlansPanel
         _success = $"Inspection plan {plan.PlanNumber} created.";
         await LoadAsync();
     }
+
+    private async Task DeactivatePlanAsync(InspectionPlan plan)
+    {
+        _busy = true;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.PostAsync<InspectionPlan>(
+            $"inspection-plans/{plan.Id}/deactivate",
+            null,
+            ifMatch: plan.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Inspection plan {plan.PlanNumber} deactivated.";
+        await LoadAsync();
+        _selectedPlan = _plans.FirstOrDefault(x => x.Id == plan.Id);
+    }
 }

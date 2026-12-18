@@ -77,23 +77,33 @@ public partial class SupplierInvoiceCreate
     private string? LineInvalid(string field) =>
         _problem?.Fields.Keys.Any(key => key.Contains(field, StringComparison.OrdinalIgnoreCase)) == true ? "true" : null;
 
-    private decimal LineNet(SupplierInvoiceLineDraft line)
+    private decimal LineNet(SupplierInvoiceLineDraft line) => LineAmounts(line).Net;
+
+    private decimal LineTax(SupplierInvoiceLineDraft line) => LineAmounts(line).Tax;
+
+    private (decimal Net, decimal Tax, decimal Gross) LineAmounts(SupplierInvoiceLineDraft line)
     {
         if (!AccountingInputs.TryPositiveAmount(line.Quantity, out var quantity)
             || !AccountingInputs.TryPositiveMoney(line.UnitPrice, Currency, out var unitPrice))
         {
-            return 0m;
+            return (0m, 0m, 0m);
         }
 
-        return decimal.Round(quantity * unitPrice, 4);
-    }
+        var taxCode = TaxCodes.FirstOrDefault(x =>
+            x.Active && x.Kind == "input" && string.Equals(x.Code, line.TaxCode, StringComparison.OrdinalIgnoreCase));
+        var rate = taxCode?.Rate ?? 0m;
+        var grossInput = decimal.Round(quantity * unitPrice, 4);
 
-    private decimal LineTax(SupplierInvoiceLineDraft line)
-    {
-        var net = LineNet(line);
-        var rate = TaxCodes.FirstOrDefault(x =>
-            x.Active && x.Kind == "input" && string.Equals(x.Code, line.TaxCode, StringComparison.OrdinalIgnoreCase))?.Rate ?? 0m;
-        return decimal.Round(net * rate, 4);
+        if (taxCode?.IsInclusive == true)
+        {
+            var net = decimal.Round(grossInput / (1m + rate), 4);
+            var tax = decimal.Round(grossInput - net, 4);
+            return (net, tax, grossInput);
+        }
+
+        var exclusiveNet = grossInput;
+        var exclusiveTax = decimal.Round(exclusiveNet * rate, 4);
+        return (exclusiveNet, exclusiveTax, decimal.Round(exclusiveNet + exclusiveTax, 4));
     }
 
     private void SupplierInvoiceDateChanged()

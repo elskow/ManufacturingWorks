@@ -43,20 +43,26 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
     public ChainPlan PlanSales(SalesOrder order)
     {
         var steps = new List<ChainStep>();
-        var canApprove = session.HasPermission("sales.order.approve");
         var canDeliver = session.HasPermission("sales.delivery.manage");
+        var hasBackorder = order.Lines.Any(line =>
+            line.OrderedQuantity.Amount
+            - line.ReservedQuantity.Amount
+            - line.DeliveredQuantity.Amount
+            - line.CancelledQuantity.Amount > 0);
+        var reservable = order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced";
+        var deliverable = order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced";
 
-        if (order.Status == "draft" && canApprove)
+        if (order.Status == "draft")
         {
             steps.Add(new ChainStep(ConfirmKey, "Confirm the order", "Runs the credit check and fixes the prices."));
         }
 
-        if (order.Status is "draft" or "confirmed" or "partially_reserved")
+        if (reservable && (order.Status == "draft" || hasBackorder))
         {
             steps.Add(new ChainStep(ReserveKey, "Reserve stock", "Claims the remaining orderable quantity at each line's warehouse."));
         }
 
-        if (canDeliver)
+        if (canDeliver && deliverable)
         {
             steps.Add(new ChainStep(DeliverKey, "Deliver and invoice", "Posts one delivery per warehouse; its invoice follows from the delivery."));
             steps.Add(new ChainStep(InvoiceKey, "Read the invoice number", "Takes the invoice the delivery raised."));
@@ -67,7 +73,15 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             steps.Add(new ChainStep(InvoiceKey, "Nothing left to post", "This order is already past every step the chain runs."));
         }
 
-        var target = canDeliver ? "Invoiced" : "Reserved";
+        var target = order.Status switch
+        {
+            "completed" => "Completed",
+            "invoiced" => "Invoiced",
+            "delivered" => "Delivered",
+            "cancelled" => "Cancelled",
+            "rejected" => "Rejected",
+            _ => canDeliver ? "Invoiced" : "Reserved"
+        };
 
         return new ChainPlan(
             $"Fulfil {order.OrderNumber}",
@@ -83,7 +97,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (issues)
         {
-            steps.Add(new ChainStep(IssueKey, "Issue the order", "Releases the order to the supplier."));
+            steps.Add(new ChainStep(IssueKey, "Submit, approve, and issue the order", "Submits for approval, approves when required, and issues it to the supplier."));
         }
 
         if (order.Lines.Any(line => line.RemainingQuantity.Amount > 0))
@@ -109,7 +123,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (order.Status is "draft" or "planned" or "released")
         {
-            steps.Add(new ChainStep(ReleaseKey, "Release the order", "Puts the order on the floor with its revision fixed."));
+            steps.Add(new ChainStep(ReleaseKey, "Plan and release the order", "Plans a draft order, then releases it with reservations and its revision fixed."));
         }
 
         steps.Add(new ChainStep(MaterialKey, "Issue the materials", "Takes the remaining component quantity into the order."));
@@ -174,7 +188,9 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             - line.DeliveredQuantity.Amount
             - line.CancelledQuantity.Amount > 0);
 
-        if (needsStock && current.Status is "confirmed" or "partially_reserved")
+        var reservable = current.Status is "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced";
+
+        if (needsStock && reservable)
         {
             await log.RunningAsync(ReserveKey);
 
@@ -202,7 +218,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             {
                 return await StopAsync(log, ReserveKey, Problem(
                     "FLOW_STOCK_UNAVAILABLE",
-                    $"{current.OrderNumber} stays confirmed: no stock is available to reserve for its lines.",
+                    $"{current.OrderNumber} stays {Display.Label(current.Status)}: no stock is available to reserve for its lines.",
                     409));
             }
 
@@ -212,7 +228,11 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         }
         else
         {
-            await log.SkippedAsync(ReserveKey, "Stock is already reserved for every line.");
+            await log.SkippedAsync(
+                ReserveKey,
+                needsStock
+                    ? "This order cannot reserve stock in its current status."
+                    : "Stock is already reserved for every line.");
         }
 
         var deliveries = 0;
@@ -226,7 +246,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         }
 
         var warehouses = current.Lines
-            .Where(line => line.ReservedQuantity.Amount - line.DeliveredQuantity.Amount > 0)
+            .Where(line => line.ReservedQuantity.Amount > 0)
             .Select(line => line.WarehouseId)
             .Distinct()
             .ToArray();
@@ -235,7 +255,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         {
             await log.SkippedAsync(DeliverKey, "Nothing is reserved to ship.");
             await log.SkippedAsync(InvoiceKey, "No delivery was posted, so no invoice was raised.");
-            return log.Finished($"{current.OrderNumber} fulfilled · nothing left to ship");
+            return log.Finished($"{current.OrderNumber} {Display.Label(current.Status).ToLowerInvariant()} · nothing left to ship");
         }
 
         await log.RunningAsync(DeliverKey);
@@ -266,7 +286,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
                 foreach (var line in fresh.Lines.Where(line =>
                     line.WarehouseId == warehouseId
-                    && line.ReservedQuantity.Amount - line.DeliveredQuantity.Amount > 0))
+                    && line.ReservedQuantity.Amount > 0))
                 {
                     var locationId = line.StorageLocationId
                         ?? await DefaultLocationAsync(line.WarehouseId, cancellationToken);
@@ -281,7 +301,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                         salesOrderLineId = line.Id,
                         quantity = new
                         {
-                            value = Quantity(line.ReservedQuantity.Amount - line.DeliveredQuantity.Amount),
+                            value = Quantity(line.ReservedQuantity.Amount),
                             uom = line.Uom,
                         },
                         lotId = line.LotId,
@@ -352,7 +372,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         }
         else
         {
-            await log.SkippedAsync(InvoiceKey, "The delivery posted without an invoice number; open Accounting to check it.");
+            await log.SkippedAsync(InvoiceKey, "The delivery posted without an invoice number; retry the invoice request from Sales.");
         }
 
         var summary = $"{current.OrderNumber} fulfilled · {deliveries} {(deliveries == 1 ? "delivery" : "deliveries")}"
@@ -374,37 +394,86 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (po.Status is "submitted" or "pending_approval" or "approved")
         {
-            if (po.CreatedBy == session.UserId && po.Status != "approved")
-            {
-                return await StopAsync(log, IssueKey, Problem(
-                    "WORKFLOW_SELF_APPROVAL_FORBIDDEN",
-                    "Another approver must issue this order before it can be received.",
-                    403));
-            }
-
-            if (!session.HasPermission("procurement.order.approve"))
-            {
-                return await StopAsync(log, IssueKey, Problem(
-                    "FLOW_PERMISSION_DENIED",
-                    "An approver has to issue this order before it can be received.",
-                    403));
-            }
-
             await log.RunningAsync(IssueKey);
 
-            var issued = await api.PostAsync<PurchaseOrder>(
-                $"purchase-orders/{po.Id}/issue",
-                idempotencyKey: $"flow:issue:{po.Id}:{po.Version}",
-                ifMatch: po.Version,
-                cancellationToken: cancellationToken);
-
-            if (!issued.Ok || issued.Value is null)
+            if (po.Status == "submitted")
             {
-                return await StopAsync(log, IssueKey, issued.Problem);
+                if (!session.HasPermission("procurement.order.manage"))
+                {
+                    return await StopAsync(log, IssueKey, Problem(
+                        "FLOW_PERMISSION_DENIED",
+                        "A buyer has to submit this order before it can be received.",
+                        403));
+                }
+
+                var submitted = await api.PostAsync<PurchaseOrder>(
+                    $"purchase-orders/{po.Id}/submit",
+                    ifMatch: po.Version,
+                    cancellationToken: cancellationToken);
+
+                if (!submitted.Ok || submitted.Value is null)
+                {
+                    return await StopAsync(log, IssueKey, submitted.Problem);
+                }
+
+                po = submitted.Value;
             }
 
-            await log.DoneAsync(IssueKey, $"Issued to {issued.Value.DocumentNumber}.");
-            po = issued.Value;
+            if (po.Status == "pending_approval")
+            {
+                if (po.CreatedBy == session.UserId)
+                {
+                    return await StopAsync(log, IssueKey, Problem(
+                        "WORKFLOW_SELF_APPROVAL_FORBIDDEN",
+                        "Another approver must approve this order before it can be issued and received.",
+                        403));
+                }
+
+                if (!session.HasPermission("procurement.order.approve"))
+                {
+                    return await StopAsync(log, IssueKey, Problem(
+                        "FLOW_PERMISSION_DENIED",
+                        "An approver has to approve this order before it can be issued and received.",
+                        403));
+                }
+
+                var approved = await api.PostAsync<PurchaseOrder>(
+                    $"purchase-orders/{po.Id}/approve",
+                    ifMatch: po.Version,
+                    cancellationToken: cancellationToken);
+
+                if (!approved.Ok || approved.Value is null)
+                {
+                    return await StopAsync(log, IssueKey, approved.Problem);
+                }
+
+                po = approved.Value;
+            }
+
+            if (po.Status == "approved")
+            {
+                if (!session.HasPermission("procurement.order.manage"))
+                {
+                    return await StopAsync(log, IssueKey, Problem(
+                        "FLOW_PERMISSION_DENIED",
+                        "A buyer has to issue this order before it can be received.",
+                        403));
+                }
+
+                var issued = await api.PostAsync<PurchaseOrder>(
+                    $"purchase-orders/{po.Id}/issue",
+                    ifMatch: po.Version,
+                    cancellationToken: cancellationToken);
+
+                if (!issued.Ok || issued.Value is null)
+                {
+                    return await StopAsync(log, IssueKey, issued.Problem);
+                }
+
+                po = issued.Value;
+            }
+
+            await log.DoneAsync(IssueKey, $"Issued to {po.DocumentNumber}.");
         }
         else
         {
@@ -811,19 +880,41 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (po.Status is "draft" or "planned")
         {
-            if (!session.HasPermission("manufacturing.order.approve"))
+            await log.RunningAsync(ReleaseKey);
+
+            if (po.Status == "draft")
+            {
+                if (!session.HasPermission("manufacturing.order.manage"))
+                {
+                    return await StopAsync(log, ReleaseKey, Problem(
+                        "FLOW_PERMISSION_DENIED",
+                        "A planner has to plan this order before it can be released.",
+                        403));
+                }
+
+                var planned = await api.PostAsync<ProductionOrder>(
+                    $"production-orders/{po.Id}/plan",
+                    ifMatch: po.Version,
+                    cancellationToken: cancellationToken);
+
+                if (!planned.Ok || planned.Value is null)
+                {
+                    return await StopAsync(log, ReleaseKey, planned.Problem);
+                }
+
+                po = planned.Value;
+            }
+
+            if (!session.HasPermission("manufacturing.order.release"))
             {
                 return await StopAsync(log, ReleaseKey, Problem(
                     "FLOW_PERMISSION_DENIED",
-                    "An approver has to release this order before it can run.",
+                    "A release user has to release this order before it can run.",
                     403));
             }
 
-            await log.RunningAsync(ReleaseKey);
-
             var released = await api.PostAsync<ProductionOrder>(
                 $"production-orders/{po.Id}/release",
-                idempotencyKey: $"flow:release:{po.Id}:{po.Version}",
                 ifMatch: po.Version,
                 cancellationToken: cancellationToken);
 

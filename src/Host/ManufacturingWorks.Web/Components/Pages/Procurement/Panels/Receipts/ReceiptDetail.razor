@@ -1,4 +1,4 @@
-                    <DetailPanel Eyebrow="Goods receipt" Title="@Receipt.Number" Status="Received" OnClose="OnClose">
+                    <DetailPanel Eyebrow="Goods receipt" Title="@Receipt.Number" Status="@Display.Label(Receipt.Status)" OnClose="OnClose">
                         <Facts>
                             <div>
                                 <dt class="text-[0.6875rem] font-semibold text-muted">Purchase order</dt>
@@ -11,12 +11,23 @@
                                 <dd class="m-0 mt-0.5">@Display.Timestamp(Receipt.ReceivedAt)</dd>
                             </div>
                             <div>
+                                <dt class="text-[0.6875rem] font-semibold text-muted">Status</dt>
+                                <dd class="m-0 mt-0.5">@(Receipt.Status == "posted" ? "Posted to inventory" : "Open — awaiting inventory posting")</dd>
+                            </div>
+                            @if (Receipt.PostedAt is { } postedAt)
+                            {
+                                <div>
+                                    <dt class="text-[0.6875rem] font-semibold text-muted">Posted at</dt>
+                                    <dd class="m-0 mt-0.5">@Display.Timestamp(postedAt)</dd>
+                                </div>
+                            }
+                            <div>
                                 <dt class="text-[0.6875rem] font-semibold text-muted">Warehouse / location</dt>
                                 <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@WarehouseCode(Receipt.WarehouseId) / @LocationCode(Receipt.StorageLocationId)</dd>
                             </div>
                             <div>
                                 <dt class="text-[0.6875rem] font-semibold text-muted">Stock posting</dt>
-                                <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@ShortId(Receipt.StockPostingId)</dd>
+                                <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@(Receipt.StockPostingId is { } postingId ? ShortId(postingId) : "Not posted")</dd>
                             </div>
                             <div>
                                 <dt class="text-[0.6875rem] font-semibold text-muted">Lines</dt>
@@ -34,6 +45,7 @@
                                             <th scope="col">Item</th>
                                             <th scope="col">Lot / serials</th>
                                             <th scope="col" class="text-right tabular-nums">Quantity</th>
+                                            <th scope="col" class="text-right tabular-nums">Rejected</th>
                                             <th scope="col" class="text-right tabular-nums">Unit cost</th>
                                             <th scope="col">Location</th>
                                         </tr>
@@ -46,6 +58,7 @@
                                                 <td>@ItemLabel(line.ItemId)</td>
                                                 <td class="font-mono text-[0.82em]">@(line.LotId is { } lotId ? ShortId(lotId) : "—")@(line.SerialIds.Count > 0 ? $" · {line.SerialIds.Count} serial(s)" : "")</td>
                                                 <td class="text-right tabular-nums">@Display.Quantity(line.Quantity)</td>
+                                                <td class="text-right tabular-nums">@Display.Quantity(line.RejectedQuantity)</td>
                                                 <td class="text-right tabular-nums">@Display.Money(line.UnitCost)</td>
                                                 <td class="font-mono text-[0.82em]">@LocationCode(line.StorageLocationId)</td>
                                             </tr>
@@ -53,5 +66,9 @@
                                     </tbody>
                                 </table>
                             </div>
+                            @if (Receipt.Status == "open")
+                            {
+                                <p class="mt-3 mb-0 text-xs text-muted">This receipt was recorded but inventory posting did not complete. Retry it from the receipt list once the stock issue is resolved (for example, a missing or mismatched storage location).</p>
+                            }
                         </ChildContent>
                     </DetailPanel>

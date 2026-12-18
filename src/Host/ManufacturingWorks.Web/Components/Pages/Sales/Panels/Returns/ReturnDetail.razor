@@ -28,6 +28,14 @@
         <StatusTrack Steps="ReturnProgressSteps" CurrentIndex="ReturnProgressIndex(Return.Status)" AriaLabel="Sales return progress" />
         <DocumentFlow Steps="ReturnFlow(Return)" AriaLabel="Sales return document flow" />
         <p class="text-muted text-xs mt-2 mb-3">Reason @Return.Reason · authorized @Display.Timestamp(Return.AuthorizedAt)@(string.IsNullOrWhiteSpace(Return.StockPostingNumber) ? "" : $" · stock posting {Return.StockPostingNumber}")@(string.IsNullOrWhiteSpace(Return.AccountingReference) ? "" : $" · credit note {Return.AccountingReference}").</p>
+        @if (!string.IsNullOrWhiteSpace(Return.StockStatus))
+        {
+            <p class="text-muted text-xs mt-0 mb-3">Returned stock status <strong class="text-ink">@Display.Label(Return.StockStatus)</strong>@(string.IsNullOrWhiteSpace(Return.DispositionReference) ? "" : $" · disposition reference {Return.DispositionReference}").</p>
+        }
+        @if (Return.AwaitingQualityDisposition)
+        {
+            <div class="mb-3 px-3 py-2 rounded-control border border-warn-line bg-warn-bg text-warn-text text-xs font-semibold" role="status">Awaiting Quality disposition</div>
+        }
 
         <div class="w-full overflow-auto rounded-control border border-line bg-surface">
             <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-9 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-9 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
@@ -40,6 +48,9 @@
                         <th scope="col" class="text-right tabular-nums">Quantity</th>
                         <th scope="col" class="text-right tabular-nums">Unit price</th>
                         <th scope="col" class="text-right tabular-nums">Line amount</th>
+                        <th scope="col">Returned stock</th>
+                        <th scope="col">Lot status</th>
+                        <th scope="col">Disposition</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -52,6 +63,9 @@
                             <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(line.Quantity)</td>
                             <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(line.UnitPrice)</td>
                             <td class="text-right tabular-nums whitespace-nowrap font-medium">@Display.Money(line.LineAmount)</td>
+                            <td>@(string.IsNullOrWhiteSpace(line.StockStatus) ? "—" : Display.Label(line.StockStatus))</td>
+                            <td>@(string.IsNullOrWhiteSpace(line.LotStatus) ? "—" : Display.Label(line.LotStatus))</td>
+                            <td class="font-mono text-[0.82em] whitespace-nowrap">@(string.IsNullOrWhiteSpace(line.DispositionReference) ? "—" : line.DispositionReference)</td>
                         </tr>
                     }
                 </tbody>

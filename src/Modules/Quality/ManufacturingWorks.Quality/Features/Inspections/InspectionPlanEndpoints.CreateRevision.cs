@@ -14,6 +14,7 @@ internal static partial class InspectionPlanEndpoints
         Guid inspectionPlanId,
         CreateInspectionPlanRevisionRequest body,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -21,7 +22,6 @@ internal static partial class InspectionPlanEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.PlanManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var prepared = InspectionPlanRules.Prepare(body.SamplingRule, body.Characteristics);
@@ -31,6 +31,7 @@ internal static partial class InspectionPlanEndpoints
         var plan = await QualityPlans.LockAsync(database, tenantId, inspectionPlanId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection plan matches the identifier.");
 
+        await scopeAuthorizer.Demand(QualityPermissions.PlanManage, plan.LegalEntityId, cancellationToken);
         request.RequireVersion(plan.Version);
 
         var existingRevisions = await database.InspectionPlanRevisions

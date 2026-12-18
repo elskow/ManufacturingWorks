@@ -13,7 +13,8 @@ internal sealed record TaxCodeCreateRequest(
     decimal? Rate,
     string? Kind,
     Guid? AccountId,
-    bool? Recoverable);
+    bool? Recoverable,
+    bool? IsInclusive);
 
 internal sealed record TaxCodeView(
     Guid Id,
@@ -23,6 +24,7 @@ internal sealed record TaxCodeView(
     string Kind,
     Guid? AccountId,
     bool Recoverable,
+    bool IsInclusive,
     bool Active);
 
 internal sealed record ScopeView(
@@ -55,6 +57,7 @@ internal static class TaxCodesEndpoints
 {
     internal static async Task<IResult> Create(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -63,11 +66,11 @@ internal static class TaxCodesEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.SubledgerManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
 
@@ -102,13 +105,12 @@ internal static class TaxCodesEndpoints
                 .AsNoTracking()
                 .FirstOrDefaultAsync(
                     x => x.TenantId == tenantId
-                        && x.LegalEntityId == body.LegalEntityId
                         && x.Id == accountId
                         && x.IsActive,
                     cancellationToken)
                 ?? throw new Rejection(
                     RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
-                    "No active account matches accountId for the legal entity.",
+                    "No active account matches accountId in the tenant chart of accounts.",
                     new Dictionary<string, string> { ["accountId"] = accountId.ToString() });
         }
 
@@ -122,6 +124,7 @@ internal static class TaxCodesEndpoints
             Kind = kind,
             AccountId = body.AccountId is { } id && id != Guid.Empty ? id : null,
             Recoverable = body.Recoverable ?? false,
+            IsInclusive = body.IsInclusive ?? false,
             IsActive = true,
             CreatedAt = now,
         };
@@ -147,7 +150,7 @@ internal static class TaxCodesEndpoints
                 taxCode.Id,
                 taxCode.LegalEntityId,
                 null,
-                new { taxCode.Code, taxCode.Rate, taxCode.Kind, taxCode.AccountId, taxCode.Recoverable }),
+                new { taxCode.Code, taxCode.Rate, taxCode.Kind, taxCode.AccountId, taxCode.Recoverable, taxCode.IsInclusive }),
             cancellationToken);
 
         return Results.Created($"/api/v1/tax-codes/{taxCode.Id}", View(taxCode));
@@ -155,13 +158,13 @@ internal static class TaxCodesEndpoints
 
     internal static async Task<IResult> List(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.Read);
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -173,6 +176,8 @@ internal static class TaxCodesEndpoints
                 "legalEntityId is required.",
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
         }
+
+        await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 
         var query = database.TaxCodes
             .AsNoTracking()
@@ -202,5 +207,6 @@ internal static class TaxCodesEndpoints
         taxCode.Kind,
         taxCode.AccountId,
         taxCode.Recoverable,
+        taxCode.IsInclusive,
         taxCode.IsActive);
 }

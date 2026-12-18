@@ -12,8 +12,7 @@ namespace ManufacturingWorks.Procurement;
 internal sealed record ResolvedPurchaseOrderSource(
     string Type,
     Guid DocumentId,
-    string? DocumentNumber,
-    IReadOnlyDictionary<Guid, (decimal UnitPrice, string Currency)> QuotationPrices);
+    string? DocumentNumber);
 
 internal static class PurchaseOrderSourceResolver
 {
@@ -101,8 +100,7 @@ internal static class PurchaseOrderSourceResolver
         return new ResolvedPurchaseOrderSource(
             ProcurementSources.PurchaseRequisition,
             requisition.Id,
-            requisition.DocumentNumber,
-            new Dictionary<Guid, (decimal, string)>());
+            requisition.DocumentNumber);
     }
 
     private static async Task<ResolvedPurchaseOrderSource> ResolveQuotationAsync(
@@ -160,19 +158,14 @@ internal static class PurchaseOrderSourceResolver
             .Where(x => x.TenantId == tenantId && x.SupplierQuotationId == quotation.Id)
             .ToListAsync(cancellationToken);
 
-        var prices = new Dictionary<Guid, (decimal UnitPrice, string Currency)>();
-
-        foreach (var line in quotationLines)
-        {
-            if (rfqLineItems.TryGetValue(line.RfqLineId, out var itemId) && !prices.ContainsKey(itemId))
-            {
-                prices[itemId] = (line.UnitPrice, line.Currency);
-            }
-        }
+        var quotedItems = quotationLines
+            .Select(line => rfqLineItems.GetValueOrDefault(line.RfqLineId))
+            .Where(itemId => itemId != Guid.Empty)
+            .ToHashSet();
 
         foreach (var itemId in itemIds)
         {
-            if (!prices.ContainsKey(itemId))
+            if (!quotedItems.Contains(itemId))
             {
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_PRICE_NOT_FOUND,
@@ -184,7 +177,6 @@ internal static class PurchaseOrderSourceResolver
         return new ResolvedPurchaseOrderSource(
             ProcurementSources.SupplierQuotation,
             quotation.Id,
-            rfq.DocumentNumber,
-            prices);
+            rfq.DocumentNumber);
     }
 }

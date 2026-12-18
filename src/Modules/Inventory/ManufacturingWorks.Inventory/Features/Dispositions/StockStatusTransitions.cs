@@ -35,23 +35,23 @@ internal static class StockStatusTransitions
         return normalized;
     }
 
+    internal static bool IsAllowed(string from, string to) => (from, to) switch
+    {
+        (StockStatuses.Available, StockStatuses.QualityHold) => true,
+        (StockStatuses.Available, StockStatuses.Blocked) => true,
+        (StockStatuses.Available, StockStatuses.Scrap) => true,
+        (StockStatuses.QualityHold, StockStatuses.Available) => true,
+        (StockStatuses.QualityHold, StockStatuses.Blocked) => true,
+        (StockStatuses.QualityHold, StockStatuses.Scrap) => true,
+        (StockStatuses.Blocked, StockStatuses.Available) => true,
+        (StockStatuses.Blocked, StockStatuses.Scrap) => true,
+        (StockStatuses.InTransit, StockStatuses.Available) => true,
+        _ => false,
+    };
+
     internal static void EnsureAllowed(string from, string to)
     {
-        var allowed = (from, to) switch
-        {
-            (StockStatuses.Available, StockStatuses.QualityHold) => true,
-            (StockStatuses.Available, StockStatuses.Blocked) => true,
-            (StockStatuses.Available, StockStatuses.Scrap) => true,
-            (StockStatuses.QualityHold, StockStatuses.Available) => true,
-            (StockStatuses.QualityHold, StockStatuses.Blocked) => true,
-            (StockStatuses.QualityHold, StockStatuses.Scrap) => true,
-            (StockStatuses.Blocked, StockStatuses.Available) => true,
-            (StockStatuses.Blocked, StockStatuses.Scrap) => true,
-            (StockStatuses.InTransit, StockStatuses.Available) => true,
-            _ => false,
-        };
-
-        if (!allowed)
+        if (!IsAllowed(from, to))
         {
             throw new Rejection(
                 RejectionCodes.INVENTORY_STATUS_TRANSITION_INVALID,

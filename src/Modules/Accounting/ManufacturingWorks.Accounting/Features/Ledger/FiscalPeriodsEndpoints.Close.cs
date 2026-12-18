@@ -11,6 +11,7 @@ internal static partial class FiscalPeriodsEndpoints
     internal static async Task<IResult> Close(
         Guid fiscalPeriodId,
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         PeriodCloseService closeService,
         ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
@@ -21,7 +22,6 @@ internal static partial class FiscalPeriodsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.PeriodClose);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -30,6 +30,8 @@ internal static partial class FiscalPeriodsEndpoints
 
         var period = await LockPeriodAsync(database, tenantId, fiscalPeriodId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No fiscal period matches the identifier.");
+
+        await scopeAuthorizer.Demand(AccountingPermissions.PeriodClose, period.LegalEntityId, cancellationToken);
 
         request.RequireVersion(period.Version);
 

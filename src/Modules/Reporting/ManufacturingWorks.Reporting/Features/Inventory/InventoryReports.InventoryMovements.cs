@@ -11,6 +11,7 @@ internal static partial class InventoryReports
     internal static async Task<IResult> InventoryMovements(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
         ClaimsPrincipal principal,
         Guid? legalEntityId,
         DateOnly? from,
@@ -20,8 +21,26 @@ internal static partial class InventoryReports
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entity = await ReportScope.Entity(legalEntities, legalEntityId, cancellationToken);
+        var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
+        var entity = scope.Entity;
         var (fromDate, toDate) = ReportScope.Period(from, to);
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                new InventoryMovementReport(
+                    ReportScope.Envelope(
+                        session.RequiredTenantId,
+                        [entity],
+                        "Inventory",
+                        toDate,
+                        0),
+                    fromDate,
+                    toDate,
+                    []),
+                [entity.LegalEntityId]);
+        }
+
         var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
         var entries = await MovementsAsync(
             database,

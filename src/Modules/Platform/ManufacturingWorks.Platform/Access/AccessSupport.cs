@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Identity;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.WebUtilities;
@@ -104,12 +105,15 @@ internal static class AccessSupport
 
     internal static async Task<(string ScopeType, Guid? ScopeId)> ResolveAssignmentScope(
         PlatformDbContext database,
+        IPermissionEvaluator evaluator,
         string? scopeType,
         Guid? scopeId,
         Guid tenantId,
         CancellationToken cancellationToken)
     {
         var normalized = NormalizeScopeType(scopeType);
+        Guid? resolvedScopeId;
+        ScopeType targetScope;
 
         switch (normalized)
         {
@@ -119,7 +123,9 @@ internal static class AccessSupport
                     throw ScopeForbidden();
                 }
 
-                return (TenantScope, null);
+                resolvedScopeId = null;
+                targetScope = ScopeType.Tenant;
+                break;
 
             case "organization":
             {
@@ -128,7 +134,14 @@ internal static class AccessSupport
                     .AsNoTracking()
                     .AnyAsync(x => x.Id == id && x.TenantId == tenantId, cancellationToken);
 
-                return exists ? (normalized, id) : throw ScopeForbidden();
+                if (!exists)
+                {
+                    throw ScopeForbidden();
+                }
+
+                resolvedScopeId = id;
+                targetScope = ScopeType.Organization;
+                break;
             }
 
             case "legal_entity":
@@ -138,7 +151,14 @@ internal static class AccessSupport
                     .AsNoTracking()
                     .AnyAsync(x => x.Id == id && x.TenantId == tenantId, cancellationToken);
 
-                return exists ? (normalized, id) : throw ScopeForbidden();
+                if (!exists)
+                {
+                    throw ScopeForbidden();
+                }
+
+                resolvedScopeId = id;
+                targetScope = ScopeType.LegalEntity;
+                break;
             }
 
             case "facility":
@@ -148,7 +168,14 @@ internal static class AccessSupport
                     .AsNoTracking()
                     .AnyAsync(x => x.Id == id && x.TenantId == tenantId, cancellationToken);
 
-                return exists ? (normalized, id) : throw ScopeForbidden();
+                if (!exists)
+                {
+                    throw ScopeForbidden();
+                }
+
+                resolvedScopeId = id;
+                targetScope = ScopeType.Facility;
+                break;
             }
 
             case "warehouse":
@@ -158,12 +185,32 @@ internal static class AccessSupport
                     .AsNoTracking()
                     .AnyAsync(x => x.Id == id && x.TenantId == tenantId, cancellationToken);
 
-                return exists ? (normalized, id) : throw ScopeForbidden();
+                if (!exists)
+                {
+                    throw ScopeForbidden();
+                }
+
+                resolvedScopeId = id;
+                targetScope = ScopeType.Warehouse;
+                break;
             }
 
             default:
                 throw ScopeForbidden();
         }
+
+        var decision = await evaluator.Evaluate(
+            new PermissionRequest(RoleAssign, targetScope, resolvedScopeId ?? tenantId),
+            cancellationToken);
+
+        if (!decision.Permitted)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SCOPE_FORBIDDEN,
+                "The target scope sits outside the administrator's scope.");
+        }
+
+        return (normalized!, resolvedScopeId);
     }
 
     internal static string? ScopeFilter(string? value)

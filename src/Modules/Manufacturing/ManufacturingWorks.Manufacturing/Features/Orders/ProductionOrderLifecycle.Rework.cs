@@ -18,6 +18,7 @@ internal static partial class ProductionOrderLifecycle
         Guid productionOrderId,
         CreateReworkOrderRequest body,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
@@ -28,7 +29,6 @@ internal static partial class ProductionOrderLifecycle
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.OrderManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -52,6 +52,8 @@ internal static partial class ProductionOrderLifecycle
 
         var parent = await ProductionOrderQueries.LockAsync(database, tenantId, productionOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.OrderCreate, parent.LegalEntityId, cancellationToken);
 
         if (parent.Status is not (ProductionOrderStatuses.InProgress or ProductionOrderStatuses.Completed))
         {
@@ -156,6 +158,9 @@ internal static partial class ProductionOrderLifecycle
             ProductionModel = parent.ProductionModel,
             DefinitionId = definition.Id,
             DefinitionRevisionId = revision.Id,
+            RoutingRevisionId = string.Equals(parent.ProductionModel, ProductionModels.Discrete, StringComparison.Ordinal)
+                ? revision.Id
+                : null,
             RevisionCode = revision.RevisionCode,
             DefinitionSnapshot = null,
             Status = ProductionOrderStatuses.Draft,
@@ -186,7 +191,26 @@ internal static partial class ProductionOrderLifecycle
             UpdatedAt = now,
         };
 
+        var parentRequirement = new ProductionOrderMaterial
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            ProductionOrderId = child.Id,
+            LineNumber = 1,
+            BomLineId = null,
+            ItemId = reworkItemId,
+            RequiredQuantity = reworkQuantity,
+            IssuedQuantity = 0,
+            ConsumedQuantity = 0,
+            OverConsumedQuantity = 0,
+            Uom = item.BaseUom,
+            ScrapFactor = 0,
+            IssuePolicy = IssuePolicies.Manual,
+            ReservationId = null,
+        };
+
         database.ProductionOrders.Add(child);
+        database.ProductionOrderMaterials.Add(parentRequirement);
 
         var eventId = Guid.NewGuid();
 
@@ -212,9 +236,25 @@ internal static partial class ProductionOrderLifecycle
                     definitionId = definition.Id,
                     definitionRevisionId = revision.Id,
                     revisionCode = revision.RevisionCode,
+                    definitionRevisionIds = PlannedOrderQueries.DefinitionRevisionIds(
+                        parent.ProductionModel,
+                        revision.Id,
+                        string.Equals(parent.ProductionModel, ProductionModels.Discrete, StringComparison.Ordinal)
+                            ? revision.Id
+                            : null),
                     parentProductionOrderId = parent.Id,
                     parentLotId,
                     child.OutputLotId,
+                    materialRequirements = new[]
+                    {
+                        new
+                        {
+                            parentRequirement.ItemId,
+                            parentRequirement.RequiredQuantity,
+                            parentRequirement.Uom,
+                            lotId = parentLotId,
+                        },
+                    },
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));
@@ -230,13 +270,14 @@ internal static partial class ProductionOrderLifecycle
                 parentProductionOrderId = parent.Id,
                 parentLotId,
                 child.OutputLotId,
+                materialLines = 1,
             }),
             cancellationToken);
 
         context.SetVersionHeader(child.Version);
         return Results.Created(
             $"/api/v1/production-orders/{child.Id}",
-            ProductionOrderQueries.View(child, [], []));
+            ProductionOrderQueries.View(child, [parentRequirement], []));
     }
 
 }

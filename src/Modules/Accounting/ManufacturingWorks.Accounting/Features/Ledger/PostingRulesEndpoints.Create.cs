@@ -12,6 +12,7 @@ internal static partial class PostingRulesEndpoints
 {
     internal static async Task<IResult> Create(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -19,11 +20,11 @@ internal static partial class PostingRulesEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.AccountManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        await scopeAuthorizer.Demand(AccountingPermissions.AccountManage, body.LegalEntityId, cancellationToken);
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
 

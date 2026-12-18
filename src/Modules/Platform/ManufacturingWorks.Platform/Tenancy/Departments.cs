@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,12 +18,12 @@ internal static class CreateDepartment
     internal static async Task<IResult> Handle(
         Request request,
         PlatformDbContext database,
+        IPermissionEvaluator evaluator,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
 
         var legalEntityExists = await database.LegalEntities
@@ -48,6 +49,31 @@ internal static class CreateDepartment
                     "The facility does not belong to the legal entity.",
                     new Dictionary<string, string> { ["facilityId"] = facilityId.ToString() });
             }
+        }
+
+        if (!session.Holds(TenancySupport.StructureManage))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_PERMISSION_DENIED,
+                $"The session does not hold {TenancySupport.StructureManage}.");
+        }
+
+        var permitted = (await evaluator.Evaluate(
+            new PermissionRequest(TenancySupport.StructureManage, ScopeType.LegalEntity, request.LegalEntityId),
+            cancellationToken)).Permitted;
+
+        if (!permitted && request.FacilityId is { } facilityScopeId)
+        {
+            permitted = (await evaluator.Evaluate(
+                new PermissionRequest(TenancySupport.StructureManage, ScopeType.Facility, facilityScopeId),
+                cancellationToken)).Permitted;
+        }
+
+        if (!permitted)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SCOPE_FORBIDDEN,
+                "The assignment does not cover the legal entity or facility for department management.");
         }
 
         var code = TenancySupport.Code(request.Code);
@@ -115,8 +141,11 @@ internal static class ListDepartments
 {
     internal static async Task<IResult> Handle(
         PlatformDbContext database,
+        IPermissionEvaluator evaluator,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
+        Guid? legalEntityId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -127,6 +156,45 @@ internal static class ListDepartments
         var cursor = request.Cursor();
 
         var query = database.Departments.AsNoTracking().Where(x => x.TenantId == tenantId);
+
+        if (legalEntityId is { } entityId)
+        {
+            var entityExists = await database.LegalEntities
+                .AsNoTracking()
+                .AnyAsync(x => x.TenantId == tenantId && x.Id == entityId, cancellationToken);
+
+            if (!entityExists)
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
+            }
+
+            await scopeAuthorizer.Demand(TenancySupport.StructureRead, entityId, cancellationToken);
+            query = query.Where(x => x.LegalEntityId == entityId);
+        }
+        else
+        {
+            var entityIds = await database.Departments
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId)
+                .Select(x => x.LegalEntityId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            var allowed = new List<Guid>();
+
+            foreach (var departmentEntityId in entityIds)
+            {
+                var decision = await evaluator.Evaluate(
+                    new PermissionRequest(TenancySupport.StructureRead, ScopeType.LegalEntity, departmentEntityId),
+                    cancellationToken);
+
+                if (decision.Permitted)
+                {
+                    allowed.Add(departmentEntityId);
+                }
+            }
+
+            query = query.Where(x => allowed.Contains(x.LegalEntityId));
+        }
 
         if (cursor is { } after)
         {
@@ -148,12 +216,12 @@ internal static class DeactivateDepartment
     internal static async Task<IResult> Handle(
         Guid departmentId,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
 
         var department = await database.Departments
@@ -163,6 +231,8 @@ internal static class DeactivateDepartment
         {
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No department matches the identifier.");
         }
+
+        await scopeAuthorizer.Demand(TenancySupport.StructureManage, department.LegalEntityId, cancellationToken);
 
         if (department.Status == PlatformStatuses.Inactive)
         {

@@ -1,10 +1,12 @@
 @page "/procurement"
 @page "/procurement/{Section}"
+@using ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Matching
 @using ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Orders
 @using ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Receipts
 @using ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Requisitions
 @using ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Returns
 @using ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Rfqs
+@using ManufacturingWorks.Web.Components.Pages.Procurement.Panels.Settings
 @using ManufacturingWorks.Web.Components.Pages.Procurement.Panels.SupplierPerformance
 
 <PageTitle>@(AppCatalog.TitleFor("procurement", Section)) · ManufacturingWorks</PageTitle>
@@ -41,6 +43,12 @@
             break;
         case "returns":
             <ReturnsPanel @key="entityId" EntityId="entityId" />
+            break;
+        case "matching":
+            <MatchingPanel @key="entityId" EntityId="entityId" />
+            break;
+        case "settings":
+            <ProcurementSettingsPanel @key="entityId" EntityId="entityId" />
             break;
         case "supplier-performance":
             <SupplierPerformancePanel @key="entityId" EntityId="entityId" />

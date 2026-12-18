@@ -23,6 +23,7 @@ public static class InventoryModule
         services.AddHttpContextAccessor();
         services.AddScoped<StockAvailabilityReader>();
         services.AddScoped<IStockAvailabilityReader>(provider => provider.GetRequiredService<StockAvailabilityReader>());
+        services.AddScoped<IItemStockMovementReader, ItemStockMovementReader>();
         services.AddScoped<StockReservations>();
         services.AddScoped<IStockReservations>(provider => provider.GetRequiredService<StockReservations>());
         services.AddScoped<StockMovementPostings>();
@@ -36,6 +37,8 @@ public static class InventoryModule
         services.AddScoped<ITrackingDirectory>(provider => provider.GetRequiredService<TrackingDirectory>());
         services.AddScoped<LotGenealogyReader>();
         services.AddScoped<ILotGenealogyReader>(provider => provider.GetRequiredService<LotGenealogyReader>());
+        services.AddScoped<LotContextReader>();
+        services.AddScoped<ILotContextReader>(provider => provider.GetRequiredService<LotContextReader>());
         services.AddHostedService<ReservationExpiryService>();
         services.AddHostedService<AccountingRetryService>();
 
@@ -61,6 +64,7 @@ public static class InventoryModule
         group.MapPost("/stock-adjustments", StockAdjustmentsEndpoints.Create);
         group.MapGet("/stock-adjustments", StockAdjustmentsEndpoints.List);
         group.MapGet("/stock-adjustments/{stockAdjustmentId:guid}", StockAdjustmentsEndpoints.Get);
+        group.MapPost("/stock-adjustments/{stockAdjustmentId:guid}/post", StockAdjustmentsEndpoints.Post);
 
         group.MapPost("/reservations", ReservationsEndpoints.Create);
         group.MapGet("/reservations", ReservationsEndpoints.List);

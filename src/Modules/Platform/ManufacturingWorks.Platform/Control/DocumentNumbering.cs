@@ -29,7 +29,90 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
             ? TimeZoneInfo.ConvertTime(now, zone).Year
             : now.Year;
 
-        var series = await database.DocumentSeries
+        var ownsTransaction = database.Database.CurrentTransaction is null;
+        IDbContextTransaction? ownedTransaction = ownsTransaction
+            ? await database.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        try
+        {
+            var series = await FindSeriesAsync(request, tenantId, year, cancellationToken);
+
+            if (series is null)
+            {
+                var prior = await database.DocumentSeries
+                    .AsNoTracking()
+                    .Where(x => x.TenantId == tenantId
+                        && x.LegalEntityId == request.LegalEntityId
+                        && x.Module == request.Module
+                        && x.DocumentType == request.DocumentType
+                        && x.Year < year)
+                    .OrderByDescending(x => x.Year)
+                    .FirstOrDefaultAsync(cancellationToken)
+                    ?? throw new Rejection(
+                        RejectionCodes.PLATFORM_DOCUMENT_SERIES_MISSING,
+                        "No document series covers this legal entity, module, document type, and year.");
+
+                var newId = Guid.NewGuid();
+
+                await database.Database.ExecuteSqlInterpolatedAsync(
+                    $"""
+                    INSERT INTO platform.document_series
+                        (id, tenant_id, legal_entity_id, version, module, document_type, prefix, year, next_number, financial)
+                    VALUES
+                        ({newId}, {tenantId}, {request.LegalEntityId}, 1, {request.Module}, {request.DocumentType}, {prior.Prefix}, {year}, 1, {prior.Financial})
+                    ON CONFLICT (tenant_id, module, document_type, legal_entity_id, year) DO NOTHING
+                    """,
+                    cancellationToken);
+
+                series = await FindSeriesAsync(request, tenantId, year, cancellationToken)
+                    ?? throw new Rejection(
+                        RejectionCodes.PLATFORM_DOCUMENT_SERIES_MISSING,
+                        "No document series covers this legal entity, module, document type, and year.");
+            }
+
+            var sequence = await Increment(series.Id, cancellationToken);
+
+            if (sequence > 999_999)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_DOCUMENT_SERIES_EXHAUSTED,
+                    "The document series exhausted its six-digit sequence.");
+            }
+
+            var value = FormattableString.Invariant($"{series.Prefix}-{series.Year:D4}-{sequence:D6}");
+
+            if (ownedTransaction is not null)
+            {
+                await ownedTransaction.CommitAsync(cancellationToken);
+            }
+
+            return new DocumentNumber(value, sequence);
+        }
+        catch
+        {
+            if (ownedTransaction is not null)
+            {
+                await ownedTransaction.RollbackAsync(cancellationToken);
+            }
+
+            throw;
+        }
+        finally
+        {
+            if (ownedTransaction is not null)
+            {
+                await ownedTransaction.DisposeAsync();
+            }
+        }
+    }
+
+    private Task<DocumentSeries?> FindSeriesAsync(
+        DocumentNumberRequest request,
+        Guid tenantId,
+        int year,
+        CancellationToken cancellationToken) =>
+        database.DocumentSeries
             .AsNoTracking()
             .SingleOrDefaultAsync(
                 x => x.LegalEntityId == request.LegalEntityId
@@ -37,19 +120,7 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
                     && x.Module == request.Module
                     && x.DocumentType == request.DocumentType
                     && x.Year == year,
-                cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_DOCUMENT_SERIES_MISSING, "No document series covers this legal entity, module, document type, and year.");
-
-        var sequence = await Increment(series.Id, cancellationToken);
-
-        if (sequence > 999_999)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_DOCUMENT_SERIES_EXHAUSTED, "The document series exhausted its six-digit sequence.");
-        }
-
-        var value = FormattableString.Invariant($"{series.Prefix}-{series.Year:D4}-{sequence:D6}");
-        return new DocumentNumber(value, sequence);
-    }
+                cancellationToken);
 
     private async Task<int> Increment(Guid seriesId, CancellationToken cancellationToken)
     {

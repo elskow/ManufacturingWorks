@@ -10,6 +10,7 @@ internal static partial class ProcurementReports
     internal static async Task<IResult> ProcurementSpend(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
         ClaimsPrincipal principal,
         HttpRequest request,
         DateOnly? from,
@@ -18,8 +19,26 @@ internal static partial class ProcurementReports
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var (fromDate, toDate) = ReportScope.Period(from, to);
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                new ProcurementSpendReport(
+                    ReportScope.Envelope(
+                        session.RequiredTenantId,
+                        scope.Entities,
+                        "Procurement",
+                        toDate,
+                        0),
+                    fromDate,
+                    toDate,
+                    []),
+                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
+        var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
         var spend = new Dictionary<(Guid SupplierId, string Currency), SpendEntry>();
 
@@ -74,6 +93,7 @@ internal static partial class ProcurementReports
     internal static async Task<IResult> SupplierPerformance(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
         ClaimsPrincipal principal,
         HttpRequest request,
         DateOnly? from,
@@ -81,8 +101,26 @@ internal static partial class ProcurementReports
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var (fromDate, toDate) = ReportScope.Period(from, to);
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                new SupplierPerformanceReport(
+                    ReportScope.Envelope(
+                        session.RequiredTenantId,
+                        scope.Entities,
+                        "Procurement",
+                        toDate,
+                        0),
+                    fromDate,
+                    toDate,
+                    []),
+                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
+        var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
         var performance = new Dictionary<Guid, PerformanceEntry>();
 

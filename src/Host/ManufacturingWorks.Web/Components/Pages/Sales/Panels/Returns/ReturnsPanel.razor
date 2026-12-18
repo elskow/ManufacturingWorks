@@ -102,17 +102,23 @@
                                 tabindex="0"
                                 data-row-click
                                 aria-selected="@(isSelected ? "true" : null)"
-                                @onclick="() => SelectReturn(salesReturn)"
-                                @onkeydown="e => HandleRowKeyDown(e, () => SelectReturn(salesReturn))"
+                                @onclick="() => SelectReturnAsync(salesReturn)"
+                                @onkeydown="e => HandleReturnRowKeyDown(e, salesReturn)"
                                 @onkeydown:preventDefault="true">
                                 <td class="font-mono text-[0.82em]">@salesReturn.ReturnNumber</td>
                                 <td class="font-mono text-[0.82em]">@OrderNumber(salesReturn.SalesOrderId)</td>
                                 <td class="font-mono text-[0.82em]">@DeliveryNumber(salesReturn.DeliveryRequestId)</td>
-                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(salesReturn.Status)">@Display.Label(salesReturn.Status)</span></td>
+                                <td>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(salesReturn.Status)">@Display.Label(salesReturn.Status)</span>
+                                    @if (salesReturn.AwaitingQualityDisposition)
+                                    {
+                                        <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn-text">Awaiting Quality disposition</span>
+                                    }
+                                </td>
                                 <td>@salesReturn.Reason</td>
                                 <td>@salesReturn.Lines.Count</td>
                                 <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation @onkeydown:stopPropagation>
-                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectReturn(salesReturn)" disabled="@_busy">
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectReturnAsync(salesReturn)" disabled="@_busy">
                                         <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                         <span>@(isSelected ? "Hide" : "Details")</span>
                                     </button>
@@ -140,14 +146,20 @@
                                 <div class="whitespace-nowrap font-mono text-xs font-medium">@salesReturn.ReturnNumber</div>
                                 <div class="mt-0.5 font-mono text-xs text-muted">@OrderNumber(salesReturn.SalesOrderId) · @DeliveryNumber(salesReturn.DeliveryRequestId)</div>
                             </div>
-                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(salesReturn.Status)">@Display.Label(salesReturn.Status)</span>
+                            <div class="flex flex-wrap justify-end gap-1">
+                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(salesReturn.Status)">@Display.Label(salesReturn.Status)</span>
+                                @if (salesReturn.AwaitingQualityDisposition)
+                                {
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn-text">Awaiting Quality disposition</span>
+                                }
+                            </div>
                         </div>
                         <div class="grid gap-0.5 text-xs text-muted">
                             <span>@salesReturn.Reason</span>
                             <span>@salesReturn.Lines.Count @(salesReturn.Lines.Count == 1 ? "line" : "lines")</span>
                         </div>
                         <div class="flex flex-wrap gap-1.5">
-                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectReturn(salesReturn)" disabled="@_busy">Open details</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectReturnAsync(salesReturn)" disabled="@_busy">Open details</button>
                             @if (salesReturn.Status == "draft" && _canReturn)
                             {
                                 <ConfirmAction Label="Authorize" Variant="primary"

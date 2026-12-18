@@ -13,7 +13,9 @@ internal static class PurchaseRequisitionsEndpoints
 {
     internal static async Task<IResult> Create(
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
+        IPriceResolver priceResolver,
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
@@ -24,7 +26,6 @@ internal static class PurchaseRequisitionsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.RequisitionManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -44,8 +45,11 @@ internal static class PurchaseRequisitionsEndpoints
                 new Dictionary<string, string> { ["departmentId"] = "Required." });
         }
 
+        await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, body.LegalEntityId, cancellationToken);
+
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         ProcurementFormat.EnsureActive(entity);
+        var pricingDate = ProcurementFormat.BusinessDate(entity.TimeZone, now);
 
         var requiredDate = Format.EnsureDate(body.RequiredDate, "requiredDate");
         var headerPeggedDemand = Format.Text(body.PeggedDemandRef, "peggedDemandRef", 128, false);
@@ -74,11 +78,34 @@ internal static class PurchaseRequisitionsEndpoints
                 quantity.Uom,
                 cancellationToken);
 
-            var price = line.EstimatedUnitPrice is null
-                ? (Amount: 0m, Currency: entity.BaseCurrency)
-                : ProcurementFormat.ParseMoney(line.EstimatedUnitPrice, "lines.estimatedUnitPrice");
+            decimal unitPrice;
+            string currency;
+            var explicitPrice = line.UnitPrice ?? line.EstimatedUnitPrice;
 
-            ProcurementFormat.EnsureCurrency(price.Amount, price.Currency, entity.BaseCurrency, "lines.estimatedUnitPrice.currency");
+            if (explicitPrice is not null)
+            {
+                var field = line.UnitPrice is not null ? "lines.unitPrice" : "lines.estimatedUnitPrice";
+                var price = ProcurementFormat.ParseMoney(explicitPrice, field);
+                ProcurementFormat.EnsureCurrency(price.Amount, price.Currency, entity.BaseCurrency, $"{field}.currency");
+                unitPrice = price.Amount;
+                currency = price.Currency;
+            }
+            else
+            {
+                var resolved = await ProcurementPricing.ResolvePurchaseAsync(
+                    priceResolver,
+                    new PriceQuery(
+                        tenantId,
+                        body.LegalEntityId,
+                        Guid.Empty,
+                        line.ItemId,
+                        pricingDate,
+                        baseQuantity.Uom),
+                    cancellationToken);
+                ProcurementFormat.EnsureCurrency(resolved.UnitPrice, resolved.CurrencyCode, entity.BaseCurrency, "lines.estimatedUnitPrice.currency");
+                unitPrice = resolved.UnitPrice;
+                currency = entity.BaseCurrency;
+            }
 
             prepared.Add(new PurchaseRequisitionLine
             {
@@ -89,8 +116,8 @@ internal static class PurchaseRequisitionsEndpoints
                 ItemId = line.ItemId,
                 Quantity = baseQuantity.Value,
                 Uom = baseQuantity.Uom,
-                EstimatedUnitPrice = price.Amount,
-                Currency = price.Currency,
+                EstimatedUnitPrice = unitPrice,
+                Currency = currency,
                 NeedDate = line.NeedDate ?? requiredDate,
                 PeggedDemandRef = Format.Text(line.PeggedDemandRef, "lines.peggedDemandRef", 128, false),
             });
@@ -159,6 +186,7 @@ internal static class PurchaseRequisitionsEndpoints
         Guid purchaseRequisitionId,
         PurchaseRequisitionDecisionRequest body,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -167,7 +195,6 @@ internal static class PurchaseRequisitionsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.RequisitionManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = ProcurementRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -192,6 +219,8 @@ internal static class PurchaseRequisitionsEndpoints
             purchaseRequisitionId,
             cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase requisition matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, requisition.LegalEntityId, cancellationToken);
 
         request.RequireVersion(requisition.Version);
 
@@ -295,6 +324,7 @@ internal static class PurchaseRequisitionsEndpoints
     internal static async Task<IResult> Submit(
         Guid purchaseRequisitionId,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -302,7 +332,6 @@ internal static class PurchaseRequisitionsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.RequisitionManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -314,6 +343,8 @@ internal static class PurchaseRequisitionsEndpoints
             purchaseRequisitionId,
             cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase requisition matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, requisition.LegalEntityId, cancellationToken);
 
         request.RequireVersion(requisition.Version);
 
@@ -417,12 +448,12 @@ internal static class PurchaseRequisitionsEndpoints
     internal static async Task<IResult> Get(
         Guid purchaseRequisitionId,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.Read);
 
         var requisition = await PurchaseRequisitionQueries.FindAsync(
             database,
@@ -430,6 +461,8 @@ internal static class PurchaseRequisitionsEndpoints
             purchaseRequisitionId,
             cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase requisition matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.Read, requisition.LegalEntityId, cancellationToken);
 
         var lines = await PurchaseRequisitionQueries.LinesAsync(
             database,

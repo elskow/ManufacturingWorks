@@ -1,0 +1,170 @@
+@page "/categories"
+
+<PageTitle>Item categories · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="Item categories" Subtitle="Category defaults prefill tracking policy and receipt stock status for new items.">
+    <Tabs><ProcessFlow AppKey="masterdata" /></Tabs>
+</AppPageHeader>
+
+@if (_loading)
+{
+    <LoadingState Label="Loading item categories…" />
+}
+else
+{
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="flex flex-col gap-4">
+        @if (_canManage)
+        {
+            <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+                <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
+                    <div>
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Catalog</p>
+                        <h2 class="m-0 text-base leading-[1.3] font-semibold">Create a category</h2>
+                    </div>
+                </div>
+                <form class="grid grid-cols-[repeat(auto-fit,minmax(11.5rem,1fr))] items-end gap-3.5" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="category-code">Code</label>
+                        <input id="category-code" @bind="_newCode" maxlength="32" placeholder="RAW" required />
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="category-name">Name</label>
+                        <input id="category-name" @bind="_newName" maxlength="200" placeholder="Raw materials" required />
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="category-parent">Parent category</label>
+                        <select id="category-parent" @bind="_newParentId">
+                            <option value="">Top level</option>
+                            @foreach (var parent in ParentOptions)
+                            {
+                                <option value="@parent.Id">@parent.Code · @parent.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="category-tracking">Default tracking policy</label>
+                        <select id="category-tracking" @bind="_newTracking">
+                            <option value="none">No tracking</option>
+                            <option value="lot">Lot</option>
+                            <option value="serial">Serial</option>
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="category-receipt-status">Default receipt stock status</label>
+                        <select id="category-receipt-status" @bind="_newReceiptStatus">
+                            <option value="available">Available</option>
+                            <option value="quality_hold">Quality hold</option>
+                        </select>
+                    </div>
+                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_busy">
+                        @(_busy ? "Saving…" : "Create category")
+                    </button>
+                </form>
+            </section>
+        }
+
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
+                <div>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Catalog</p>
+                    <h2 class="m-0 text-base leading-[1.3] font-semibold">Categories</h2>
+                </div>
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_categories.Count</span>
+            </div>
+
+            @if (_categories.Count == 0)
+            {
+                <EmptyState Icon="Lucide.Layers" Title="No item categories yet" Description="Create a category to group items and provide default tracking and receipt status." />
+            }
+            else
+            {
+                <div class="w-full overflow-auto rounded-control border border-line">
+                    <table class="w-full border-collapse text-[0.8125rem] [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                        <caption class="sr-only">Item categories</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Code</th>
+                                <th scope="col">Name</th>
+                                <th scope="col">Parent</th>
+                                <th scope="col">Tracking</th>
+                                <th scope="col">Receipt status</th>
+                                <th scope="col">Status</th>
+                                <th scope="col" class="text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var category in _categories)
+                            {
+                                @if (_editing?.Id == category.Id)
+                                {
+                                    <tr @key="category.Id" class="bg-selected">
+                                        <td class="font-mono text-[0.82em] font-semibold">@category.Code</td>
+                                        <td>
+                                            <label class="sr-only" for="edit-category-name-@category.Id">Category name</label>
+                                            <input id="edit-category-name-@category.Id" @bind="_editName" maxlength="200" />
+                                        </td>
+                                        <td>@ParentLabel(category.ParentCategoryId)</td>
+                                        <td>
+                                            <label class="sr-only" for="edit-category-tracking-@category.Id">Default tracking policy</label>
+                                            <select id="edit-category-tracking-@category.Id" @bind="_editTracking">
+                                                <option value="none">No tracking</option>
+                                                <option value="lot">Lot</option>
+                                                <option value="serial">Serial</option>
+                                            </select>
+                                        </td>
+                                        <td>
+                                            <label class="sr-only" for="edit-category-status-@category.Id">Default receipt stock status</label>
+                                            <select id="edit-category-status-@category.Id" @bind="_editReceiptStatus">
+                                                <option value="available">Available</option>
+                                                <option value="quality_hold">Quality hold</option>
+                                            </select>
+                                        </td>
+                                        <td><span class="@StatusClass(category.IsActive)">@(category.IsActive ? "Active" : "Inactive")</span></td>
+                                        <td>
+                                            <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" type="button" @onclick="SaveEditAsync" disabled="@_busy">Save</button>
+                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEdit" disabled="@_busy">Cancel</button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    <tr @key="category.Id">
+                                        <td class="font-mono text-[0.82em] font-semibold">@category.Code</td>
+                                        <td>@category.Name</td>
+                                        <td>@ParentLabel(category.ParentCategoryId)</td>
+                                        <td>@TrackingLabel(category.DefaultTrackingPolicy)</td>
+                                        <td>@ReceiptStatusLabel(category.DefaultReceiptStockStatus)</td>
+                                        <td><span class="@StatusClass(category.IsActive)">@(category.IsActive ? "Active" : "Inactive")</span></td>
+                                        <td>
+                                            <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                                @if (_canManage)
+                                                {
+                                                    <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEdit(category)">Edit</button>
+                                                    @if (category.IsActive)
+                                                    {
+                                                        <ConfirmAction Label="Deactivate" Prompt="@($"Deactivate category {category.Code}? Items already assigned keep their category.")" ConfirmLabel="Deactivate" Disabled="@_busy" OnConfirm="() => DeactivateAsync(category)" />
+                                                    }
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+}

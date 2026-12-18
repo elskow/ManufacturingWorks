@@ -7,6 +7,12 @@ namespace ManufacturingWorks.MasterData;
 
 internal sealed record TaxRegistrationCreateRequest(string? CountryCode, string? TaxType, string? Number);
 
+internal sealed record TaxRegistrationUpdateRequest(
+    string? CountryCode,
+    string? TaxType,
+    string? Number,
+    bool? IsActive);
+
 internal static class TaxRegistrationsListEndpoint
 {
     internal static async Task<IResult> Handle(
@@ -99,6 +105,193 @@ internal static class TaxRegistrationsCreateEndpoint
     }
 }
 
+internal static class TaxRegistrationsUpdateEndpoint
+{
+    internal static async Task<IResult> Handle(
+        Guid partnerId,
+        Guid registrationId,
+        TaxRegistrationUpdateRequest request,
+        MasterDataDbContext database,
+        HttpContext httpContext,
+        IAuditTrail auditTrail,
+        CancellationToken cancellationToken)
+    {
+        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
+        var existing = await database.TaxRegistrations
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                x => x.Id == registrationId && x.TenantId == tenantId && x.PartnerId == partnerId,
+                cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The tax registration does not exist.");
+
+        if (request.CountryCode is null
+            && request.TaxType is null
+            && request.Number is null
+            && request.IsActive is null)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "The update must change at least one field.",
+                new Dictionary<string, string> { ["number"] = "Provide a field to update." });
+        }
+
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
+        var countryCode = request.CountryCode is null
+            ? existing.CountryCode
+            : MasterDataSupport.CountryCode(request.CountryCode);
+        var taxType = request.TaxType is null ? existing.TaxType : TaxRegistrationWrite.TaxType(request.TaxType);
+        var number = TaxRegistrationWrite.Number(countryCode, taxType, request.Number ?? existing.RegistrationNumber);
+        var isActive = request.IsActive ?? existing.IsActive;
+
+        if (countryCode == existing.CountryCode
+            && taxType == existing.TaxType
+            && number == existing.RegistrationNumber
+            && isActive == existing.IsActive)
+        {
+            httpContext.SetVersionHeader(existing.Version);
+            return Results.Ok(MasterDataSupport.TaxRegistrationView(existing));
+        }
+
+        var after = existing with
+        {
+            CountryCode = countryCode,
+            TaxType = taxType,
+            RegistrationNumber = number,
+            IsActive = isActive,
+            Version = existing.Version + 1,
+        };
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        try
+        {
+            var updated = await database.TaxRegistrations
+                .Where(x => x.Id == registrationId && x.TenantId == tenantId && x.Version == expectedVersion)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(x => x.CountryCode, countryCode)
+                        .SetProperty(x => x.TaxType, taxType)
+                        .SetProperty(x => x.RegistrationNumber, number)
+                        .SetProperty(x => x.IsActive, isActive)
+                        .SetProperty(x => x.Version, after.Version),
+                    cancellationToken);
+
+            if (updated == 0)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
+                    $"The record is at version {existing.Version}.",
+                    new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+            }
+        }
+        catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_TAX_REGISTRATION_DUPLICATE,
+                $"The partner already holds a {taxType} registration for {countryCode}.",
+                new Dictionary<string, string>
+                {
+                    ["countryCode"] = countryCode,
+                    ["taxType"] = taxType,
+                });
+        }
+
+        var eventId = Guid.NewGuid();
+        MasterDataSupport.EnqueuePartnerUpdated(database, eventId, tenantId, partner, now);
+        await database.SaveChangesAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "business-partner.tax-registration.update",
+                "tax_registration",
+                registrationId,
+                Guid.Empty,
+                MasterDataSupport.TaxRegistrationView(existing),
+                MasterDataSupport.TaxRegistrationView(after)),
+            cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        httpContext.SetVersionHeader(after.Version);
+        return Results.Ok(MasterDataSupport.TaxRegistrationView(after));
+    }
+}
+
+internal static class TaxRegistrationsDeactivateEndpoint
+{
+    internal static async Task<IResult> Handle(
+        Guid partnerId,
+        Guid registrationId,
+        MasterDataDbContext database,
+        HttpContext httpContext,
+        IAuditTrail auditTrail,
+        CancellationToken cancellationToken)
+    {
+        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
+        var existing = await database.TaxRegistrations
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                x => x.Id == registrationId && x.TenantId == tenantId && x.PartnerId == partnerId,
+                cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The tax registration does not exist.");
+
+        var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, existing.Version);
+
+        if (!existing.IsActive)
+        {
+            httpContext.SetVersionHeader(existing.Version);
+            return Results.Ok(MasterDataSupport.TaxRegistrationView(existing));
+        }
+
+        var after = existing with
+        {
+            IsActive = false,
+            Version = existing.Version + 1,
+        };
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var updated = await database.TaxRegistrations
+            .Where(x => x.Id == registrationId && x.TenantId == tenantId && x.Version == expectedVersion)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.IsActive, false)
+                    .SetProperty(x => x.Version, after.Version),
+                cancellationToken);
+
+        if (updated == 0)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
+                $"The record is at version {existing.Version}.",
+                new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+        }
+
+        var eventId = Guid.NewGuid();
+        MasterDataSupport.EnqueuePartnerUpdated(database, eventId, tenantId, partner, now);
+        await database.SaveChangesAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "business-partner.tax-registration.deactivate",
+                "tax_registration",
+                registrationId,
+                Guid.Empty,
+                MasterDataSupport.TaxRegistrationView(existing),
+                MasterDataSupport.TaxRegistrationView(after)),
+            cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        httpContext.SetVersionHeader(after.Version);
+        return Results.Ok(MasterDataSupport.TaxRegistrationView(after));
+    }
+}
+
 internal static class TaxRegistrationWrite
 {
     internal static TaxRegistration Build(Guid tenantId, Guid partnerId, TaxRegistrationCreateRequest request)
@@ -120,7 +313,7 @@ internal static class TaxRegistrationWrite
         };
     }
 
-    private static string TaxType(string? value)
+    internal static string TaxType(string? value)
     {
         var taxType = value?.Trim().ToUpperInvariant() ?? "";
 
@@ -135,7 +328,7 @@ internal static class TaxRegistrationWrite
         return taxType;
     }
 
-    private static string Number(string countryCode, string taxType, string? value)
+    internal static string Number(string countryCode, string taxType, string? value)
     {
         var number = value?.Trim().ToUpperInvariant() ?? "";
 

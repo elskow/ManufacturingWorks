@@ -21,6 +21,8 @@ public static class MasterDataModule
         services.AddScoped<IUomConverter, UomConverter>();
         services.AddScoped<IBusinessPartnerDirectory, BusinessPartnerDirectory>();
         services.AddScoped<ICustomerCreditSettings, CustomerCreditSettingsReader>();
+        services.AddScoped<IPaymentTermsDirectory, PaymentTermDirectory>();
+        services.AddScoped<IPriceResolver, PriceResolver>();
         services.AddOutboxFeed<MasterDataDbContext, OutboxMessage>("MasterData");
 
         return services;
@@ -44,6 +46,19 @@ public static class MasterDataModule
 
         group.MapGet("/item-categories", ItemCategoriesListEndpoint.Handle);
         group.MapPost("/item-categories", ItemCategoriesCreateEndpoint.Handle);
+        group.MapPatch("/item-categories/{categoryId:guid}", ItemCategoriesUpdateEndpoint.Handle);
+        group.MapPost("/item-categories/{categoryId:guid}/deactivate", ItemCategoriesDeactivateEndpoint.Handle);
+
+        group.MapGet("/price-lists", PriceListsListEndpoint.Handle);
+        group.MapPost("/price-lists", PriceListsCreateEndpoint.Handle);
+        group.MapPatch("/price-lists/{priceListId:guid}/deactivate", PriceListsDeactivateEndpoint.Handle);
+        group.MapGet("/price-lists/{priceListId:guid}/entries", PriceListEntriesListEndpoint.Handle);
+        group.MapPost("/price-lists/{priceListId:guid}/entries", PriceListEntriesCreateEndpoint.Handle);
+        group.MapPatch("/price-lists/{priceListId:guid}/entries/{entryId:guid}/deactivate", PriceListEntriesDeactivateEndpoint.Handle);
+
+        group.MapGet("/supplier-item-prices", SupplierItemPricesListEndpoint.Handle);
+        group.MapPost("/supplier-item-prices", SupplierItemPricesCreateEndpoint.Handle);
+        group.MapPatch("/supplier-item-prices/{supplierItemPriceId:guid}/deactivate", SupplierItemPricesDeactivateEndpoint.Handle);
 
         group.MapGet("/uoms", UomsListEndpoint.Handle);
         group.MapPost("/uoms", UomsCreateEndpoint.Handle);
@@ -53,6 +68,8 @@ public static class MasterDataModule
         group.MapDelete("/uoms/{uomCode}/conversions", UomConversionsDeleteEndpoint.Handle);
 
         group.MapGet("/currencies", CurrenciesListEndpoint.Handle);
+        group.MapPatch("/currencies/{code}", CurrenciesUpdateEndpoint.Handle);
+        group.MapPost("/currencies/{code}/deactivate", CurrenciesDeactivateEndpoint.Handle);
 
         group.MapGet("/business-partners", BusinessPartnersListEndpoint.Handle);
         group.MapPost("/business-partners", BusinessPartnersCreateEndpoint.Handle);
@@ -66,15 +83,23 @@ public static class MasterDataModule
 
         group.MapGet("/business-partners/{partnerId:guid}/addresses", PartnerAddressesListEndpoint.Handle);
         group.MapPost("/business-partners/{partnerId:guid}/addresses", PartnerAddressesCreateEndpoint.Handle);
+        group.MapPatch("/business-partners/{partnerId:guid}/addresses/{addressId:guid}", PartnerAddressesUpdateEndpoint.Handle);
+        group.MapPost("/business-partners/{partnerId:guid}/addresses/{addressId:guid}/deactivate", PartnerAddressesDeactivateEndpoint.Handle);
 
         group.MapGet("/business-partners/{partnerId:guid}/contacts", PartnerContactsListEndpoint.Handle);
         group.MapPost("/business-partners/{partnerId:guid}/contacts", PartnerContactsCreateEndpoint.Handle);
+        group.MapPatch("/business-partners/{partnerId:guid}/contacts/{contactId:guid}", PartnerContactsUpdateEndpoint.Handle);
+        group.MapPost("/business-partners/{partnerId:guid}/contacts/{contactId:guid}/deactivate", PartnerContactsDeactivateEndpoint.Handle);
 
         group.MapGet("/business-partners/{partnerId:guid}/tax-registrations", TaxRegistrationsListEndpoint.Handle);
         group.MapPost("/business-partners/{partnerId:guid}/tax-registrations", TaxRegistrationsCreateEndpoint.Handle);
+        group.MapPatch("/business-partners/{partnerId:guid}/tax-registrations/{registrationId:guid}", TaxRegistrationsUpdateEndpoint.Handle);
+        group.MapPost("/business-partners/{partnerId:guid}/tax-registrations/{registrationId:guid}/deactivate", TaxRegistrationsDeactivateEndpoint.Handle);
 
         group.MapGet("/payment-terms", PaymentTermsListEndpoint.Handle);
         group.MapPost("/payment-terms", PaymentTermsCreateEndpoint.Handle);
+        group.MapPatch("/payment-terms/{paymentTermId:guid}", PaymentTermsUpdateEndpoint.Handle);
+        group.MapPost("/payment-terms/{paymentTermId:guid}/deactivate", PaymentTermsDeactivateEndpoint.Handle);
 
         return app;
     }

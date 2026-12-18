@@ -39,13 +39,21 @@ internal static class OrderLifecycle
             [SalesOrderStatuses.PartiallyDelivered] =
             [
                 SalesOrderStatuses.Delivered,
+                SalesOrderStatuses.PartiallyInvoiced,
+                SalesOrderStatuses.Invoiced,
+                SalesOrderStatuses.Completed,
             ],
             [SalesOrderStatuses.Delivered] =
             [
                 SalesOrderStatuses.PartiallyInvoiced,
                 SalesOrderStatuses.Invoiced,
+                SalesOrderStatuses.Completed,
             ],
-            [SalesOrderStatuses.PartiallyInvoiced] = [SalesOrderStatuses.Invoiced],
+            [SalesOrderStatuses.PartiallyInvoiced] =
+            [
+                SalesOrderStatuses.Invoiced,
+                SalesOrderStatuses.Completed,
+            ],
             [SalesOrderStatuses.Invoiced] = [SalesOrderStatuses.Completed],
             [SalesOrderStatuses.Completed] = [],
             [SalesOrderStatuses.Rejected] = [],
@@ -89,29 +97,58 @@ internal static class OrderLifecycle
         return current;
     }
 
-    internal static string AfterDelivery(
+    internal static string AfterFulfillment(
         IEnumerable<SalesOrderLine> lines,
-        string current,
-        bool allInvoiced)
+        string current)
     {
         var rows = lines.ToList();
-        var anyDelivered = rows.Any(x => x.DeliveredQuantity > 0);
-        var allDelivered = rows.All(x => x.DeliveredQuantity + x.CancelledQuantity >= x.OrderedQuantity);
 
-        if (!anyDelivered)
+        if (rows.Count == 0 || current is SalesOrderStatuses.Cancelled
+            or SalesOrderStatuses.Rejected
+            or SalesOrderStatuses.Completed)
         {
             return current;
         }
 
-        if (!allDelivered)
+        if (!rows.Any(x => x.DeliveredQuantity > 0 || x.InvoicedQuantity > 0))
         {
-            return current is SalesOrderStatuses.Reserved or SalesOrderStatuses.PartiallyReserved
-                ? SalesOrderStatuses.PartiallyDelivered
-                : current;
+            return current;
         }
 
-        var delivered = SalesOrderStatuses.Delivered;
+        if (rows.All(IsComplete))
+        {
+            return SalesOrderStatuses.Completed;
+        }
 
-        return allInvoiced ? SalesOrderStatuses.Invoiced : delivered;
+        var allInvoiced = rows.All(x => x.InvoicedQuantity + x.CancelledQuantity >= x.OrderedQuantity);
+
+        if (allInvoiced)
+        {
+            return SalesOrderStatuses.Invoiced;
+        }
+
+        if (rows.Any(x => x.InvoicedQuantity > 0))
+        {
+            return SalesOrderStatuses.PartiallyInvoiced;
+        }
+
+        var allDelivered = rows.All(x => x.DeliveredQuantity + x.CancelledQuantity >= x.OrderedQuantity);
+
+        if (allDelivered)
+        {
+            return SalesOrderStatuses.Delivered;
+        }
+
+        return current is SalesOrderStatuses.Confirmed
+            or SalesOrderStatuses.PartiallyReserved
+            or SalesOrderStatuses.Reserved
+            or SalesOrderStatuses.PartiallyDelivered
+            ? SalesOrderStatuses.PartiallyDelivered
+            : current;
     }
+
+    private static bool IsComplete(SalesOrderLine line) =>
+        line.CancelledQuantity == 0
+        && Amounts.RoundQuantity(line.DeliveredQuantity) == Amounts.RoundQuantity(line.OrderedQuantity)
+        && Amounts.RoundQuantity(line.InvoicedQuantity) == Amounts.RoundQuantity(line.OrderedQuantity);
 }

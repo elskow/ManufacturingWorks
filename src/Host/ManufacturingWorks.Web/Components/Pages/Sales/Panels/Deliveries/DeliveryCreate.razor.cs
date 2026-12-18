@@ -42,7 +42,7 @@ public partial class DeliveryCreate
         Warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
 
     private IEnumerable<SalesOrder> DeliverableOrders =>
-        Orders.Where(x => x.Status is "partially_reserved" or "reserved" or "partially_delivered").OrderBy(x => x.OrderNumber);
+        Orders.Where(x => x.Status is "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced").OrderBy(x => x.OrderNumber);
 
     private IEnumerable<Warehouse> DeliveryWarehouses
     {
@@ -147,7 +147,6 @@ public partial class DeliveryCreate
             {
                 Line = x,
                 Available = x.ReservedQuantity.Amount
-                    - x.DeliveredQuantity.Amount
                     - openRequestedByLine.GetValueOrDefault(x.Id),
             })
             .Where(x => x.Available > 0)

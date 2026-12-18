@@ -31,7 +31,15 @@ internal static class ItemsCreateEndpoint
         var description = MasterDataSupport.Description(request.Description);
         var itemType = MasterDataSupport.ItemType(request.ItemType);
         var baseUom = MasterDataSupport.Code(request.BaseUom, "baseUom");
-        var trackingPolicy = MasterDataSupport.TrackingPolicy(request.TrackingPolicy ?? TrackingPolicies.None);
+        ItemCategory? category = null;
+
+        if (request.CategoryId is { } categoryId)
+        {
+            category = await MasterDataSupport.RequireCategory(database, tenantId, categoryId, cancellationToken);
+        }
+
+        var trackingPolicy = MasterDataSupport.TrackingPolicy(
+            request.TrackingPolicy ?? category?.DefaultTrackingPolicy ?? TrackingPolicies.None);
         var expiryRequired = request.ExpiryRequired ?? false;
 
         if (expiryRequired && trackingPolicy != TrackingPolicies.Lot)
@@ -43,11 +51,6 @@ internal static class ItemsCreateEndpoint
         }
 
         await MasterDataSupport.RequireUom(database, tenantId, baseUom, cancellationToken);
-
-        if (request.CategoryId is { } categoryId)
-        {
-            await MasterDataSupport.RequireCategory(database, tenantId, categoryId, cancellationToken);
-        }
 
         var item = new Item
         {

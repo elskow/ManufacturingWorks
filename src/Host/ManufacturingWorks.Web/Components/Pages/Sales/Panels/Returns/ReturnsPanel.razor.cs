@@ -48,7 +48,13 @@ public partial class ReturnsPanel
 
     private string DeliveryNumber(Guid deliveryId) => SalesPanelHelpers.DeliveryNumber(_deliveries, deliveryId);
 
-    private void HandleRowKeyDown(KeyboardEventArgs e, Action select) => SalesPanelHelpers.HandleRowKeyDown(e, select);
+    private async Task HandleReturnRowKeyDown(KeyboardEventArgs e, SalesReturn salesReturn)
+    {
+        if (e.Key is " ")
+        {
+            await SelectReturnAsync(salesReturn);
+        }
+    }
 
     private List<(string Status, int Count)> ReturnStatusGroups =>
         _returns.GroupBy(r => r.Status)
@@ -197,8 +203,31 @@ public partial class ReturnsPanel
         }
     }
 
-    private void SelectReturn(SalesReturn salesReturn) =>
-        _selectedReturn = _selectedReturn?.Id == salesReturn.Id ? null : salesReturn;
+    private async Task SelectReturnAsync(SalesReturn salesReturn)
+    {
+        if (_selectedReturn?.Id == salesReturn.Id)
+        {
+            _selectedReturn = null;
+            return;
+        }
+
+        var result = await Api.GetAsync<SalesReturn>($"sales-returns/{salesReturn.Id}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        var index = _returns.FindIndex(x => x.Id == salesReturn.Id);
+
+        if (index >= 0)
+        {
+            _returns[index] = result.Value;
+        }
+
+        _selectedReturn = result.Value;
+    }
 
     private async Task AuthorizeReturnAsync(SalesReturn salesReturn)
     {

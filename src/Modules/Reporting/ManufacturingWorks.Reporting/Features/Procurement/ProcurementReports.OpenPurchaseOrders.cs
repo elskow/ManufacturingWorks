@@ -10,21 +10,39 @@ internal static partial class ProcurementReports
     internal static async Task<IResult> OpenPurchaseOrders(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
         ClaimsPrincipal principal,
         HttpRequest request,
         DateOnly? asOf,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
+        var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
-        var entries = new List<OpenOrderEntry>();
         var reportDate = ReportScope.RetainedFrom;
 
         foreach (var entity in entities)
         {
             var entityDate = ReportScope.AsOf(asOf, entity.TimeZone);
             reportDate = entityDate > reportDate ? entityDate : reportDate;
+        }
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                new OpenPurchaseOrderReport(
+                    ReportScope.Envelope(tenantId, entities, "Procurement", reportDate, 0),
+                    reportDate,
+                    []),
+                entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
+        var entries = new List<OpenOrderEntry>();
+
+        foreach (var entity in entities)
+        {
+            var entityDate = ReportScope.AsOf(asOf, entity.TimeZone);
             var (_, asOfExclusive) = ReportTime.UtcDay(entityDate, entity.TimeZone);
             var rows = await OpenLinesAsync(
                 database,

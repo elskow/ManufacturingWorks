@@ -1137,10 +1137,10 @@ public sealed class DemoWorkspaceSeeder(
                 "demo-pr-qa-01",
                 "PK-FILM-500",
                 100m,
-                0m,
+                42_000m,
                 "ROLL",
                 10,
-                estimatedPrice: false);
+                estimatedPrice: true);
 
         private async Task<PurchaseRequisition> EnsureRequisitionAsync(
             Guid legalEntityId,
@@ -1265,7 +1265,23 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task<PurchaseOrder> IssuePurchaseOrderAsync(PurchaseOrder order)
         {
-            if (order.Status is not ("submitted" or "approved"))
+            if (order.Status == "draft")
+            {
+                order = await demo.PostAsync<PurchaseOrder>(
+                    $"/api/v1/purchase-orders/{order.Id}/submit",
+                    new { },
+                    ifMatch: order.Version);
+            }
+
+            if (order.Status == "pending_approval")
+            {
+                order = await approver.PostAsync<PurchaseOrder>(
+                    $"/api/v1/purchase-orders/{order.Id}/approve",
+                    new { },
+                    ifMatch: order.Version);
+            }
+
+            if (order.Status != "approved")
             {
                 return order;
             }
@@ -1837,7 +1853,11 @@ public sealed class DemoWorkspaceSeeder(
                         outputItemId,
                         plannedQuantity = Quantity(recipe.Quantity, RequireItemUom(itemCode)),
                         productionModel = "discrete",
-                        definitionRevisionId = revisionId,
+                        definitionRevisionIds = new
+                        {
+                            bomRevisionId = revisionId,
+                            routingRevisionId = revisionId,
+                        },
                         plannedStart,
                         plannedFinish,
                     });
@@ -1868,7 +1888,15 @@ public sealed class DemoWorkspaceSeeder(
                 return;
             }
 
-            if (order.Status is "draft" or "planned")
+            if (order.Status == "draft")
+            {
+                order = await demo.PostAsync<ProductionOrder>(
+                    $"/api/v1/production-orders/{order.Id}/plan",
+                    new { },
+                    ifMatch: order.Version);
+            }
+
+            if (order.Status == "planned")
             {
                 order = await approver.PostAsync<ProductionOrder>(
                     $"/api/v1/production-orders/{order.Id}/release",
@@ -2195,6 +2223,14 @@ public sealed class DemoWorkspaceSeeder(
                 return quotation;
             }
 
+            if (quotation.Status == "draft")
+            {
+                quotation = await demo.PostAsync<Quotation>(
+                    $"/api/v1/quotations/{quotation.Id}/issue",
+                    new { },
+                    ifMatch: quotation.Version);
+            }
+
             return await demo.PostAsync<Quotation>(
                 $"/api/v1/quotations/{quotation.Id}/accept",
                 new { },
@@ -2510,8 +2546,7 @@ public sealed class DemoWorkspaceSeeder(
                         : payments.Any(x => IsSettled(x.Status, x.BankAccountCode, x.Currency, ParseQuantity(x.PaidAmount.Amount), line.Amount)))
                     .ToList();
 
-                var closing = recipe.OpeningBalance
-                    + lines.Sum(line => line.Direction == "in" ? line.Amount : -line.Amount);
+                var closing = lines.Sum(line => line.Direction == "in" ? line.Amount : -line.Amount);
 
                 statement = await demo.PostAsync<BankStatement>(
                     "/api/v1/bank-statements",
@@ -2762,7 +2797,7 @@ public sealed class DemoWorkspaceSeeder(
                             legalEntityId = state.EntityOne,
                             sourceType = scenario.SourceType,
                             sourceEventId = scenario.Key,
-                            sourceDocumentId = (Guid?)null,
+                            sourceDocumentId = (Guid?)Guid.NewGuid(),
                             lotId = state.Lots.TryGetValue(scenario.ItemCode, out var lotId) ? lotId : (Guid?)null,
                             quantity = Quantity(scenario.Quantity, scenario.Uom),
                         });

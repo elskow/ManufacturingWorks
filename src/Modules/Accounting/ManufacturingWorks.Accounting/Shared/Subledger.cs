@@ -51,6 +51,7 @@ internal static class MatchedDocumentTypes
 internal static class SubledgerOperations
 {
     internal const string SupplierInvoiceCreate = "supplier_invoice.create";
+    internal const string SupplierNoteCreate = "supplier_note.create";
     internal const string CustomerInvoiceCreate = "customer_invoice.create";
     internal const string CustomerInvoiceRequest = "customer_invoice.request";
     internal const string CustomerCreditNoteCreate = "customer_credit_note.create";
@@ -61,6 +62,8 @@ internal static class SubledgerOperations
 internal static class SubledgerDocuments
 {
     internal const string SupplierInvoice = "supplier_invoice";
+    internal const string SupplierCreditNote = "supplier_credit_note";
+    internal const string SupplierDebitNote = "supplier_debit_note";
     internal const string CustomerInvoice = "customer_invoice";
     internal const string CustomerCreditNote = "customer_credit_note";
     internal const string SupplierPayment = "supplier_payment";
@@ -71,6 +74,8 @@ internal static class SubledgerDocuments
 internal static class SubledgerEvents
 {
     internal const string SupplierInvoicePosted = "supplier_invoice_posted";
+    internal const string SupplierCreditNotePosted = "supplier_credit_note_posted";
+    internal const string SupplierDebitNotePosted = "supplier_debit_note_posted";
     internal const string CustomerInvoicePosted = "customer_invoice_posted";
     internal const string CustomerCreditNotePosted = "customer_credit_note_posted";
     internal const string SupplierPaymentPosted = "supplier_payment_posted";
@@ -129,7 +134,6 @@ internal static class Subledger
         var accounts = await database.Accounts
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
-                && x.LegalEntityId == legalEntityId
                 && x.IsActive
                 && x.IsControl
                 && x.ControlKind != null
@@ -154,7 +158,7 @@ internal static class Subledger
 
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_MISSING,
-                    $"No active {described} control account is configured for the legal entity.",
+                    $"No active {described} control account is configured in the tenant chart of accounts.",
                     new Dictionary<string, string> { ["controlRole"] = described });
             }
         }
@@ -170,19 +174,20 @@ internal static class Subledger
         string kind,
         CancellationToken cancellationToken)
     {
-        var normalized = codes
-            .Where(code => !string.IsNullOrWhiteSpace(code))
-            .Select(code => code!.Trim().ToUpperInvariant())
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
+        var requested = codes.ToList();
 
-        if (normalized.Count == 0)
+        if (requested.Count == 0 || requested.Any(string.IsNullOrWhiteSpace))
         {
             throw new Rejection(
-                RejectionCodes.ACCOUNTING_TAX_CODE_NOT_FOUND,
+                RejectionCodes.ACCOUNTING_TAX_CODE_MISSING,
                 "A tax code is required on every invoice line.",
                 new Dictionary<string, string> { ["taxCode"] = "Required." });
         }
+
+        var normalized = requested
+            .Select(code => code!.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
         var found = await database.TaxCodes
             .AsNoTracking()
@@ -360,6 +365,21 @@ internal static class Subledger
                 $"""
                 SELECT * FROM accounting.supplier_invoices
                 WHERE tenant_id = {tenantId} AND id = {invoiceId}
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+
+    internal static Task<SupplierNote?> LockSupplierNoteAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid noteId,
+        CancellationToken cancellationToken) =>
+        database.SupplierNotes
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM accounting.supplier_notes
+                WHERE tenant_id = {tenantId} AND id = {noteId}
                 FOR UPDATE
                 """)
             .AsTracking()

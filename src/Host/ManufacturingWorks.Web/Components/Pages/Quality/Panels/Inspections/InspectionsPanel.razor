@@ -11,7 +11,7 @@
         <h2 id="inspections">Inspections</h2>
         <div class="flex items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_inspections.Count</span>
-            @if (_canInspect)
+            @if (_canRecord)
             {
                 <CreatePanelLink PanelId="create-inspection" Label="Open inspection" />
             }
@@ -74,6 +74,10 @@
                                 {
                                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-success-line bg-success-bg text-success">Available</span>
                                 }
+                                else if (inspection.ReleasedQuantity.Amount > 0)
+                                {
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-warn-line bg-warn-bg text-warn-text" title="@($"Released {Display.Quantity(inspection.ReleasedQuantity)}")">Partially released</span>
+                                }
                                 else if (inspection.ReleaseReversedAt is not null)
                                 {
                                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted" title="@($"Release reversed {QualitySupport.Timestamp(inspection.ReleaseReversedAt, Timezone)}")">Held · reversed</span>
@@ -91,7 +95,7 @@
                             <td>@QualitySupport.Timestamp(inspection.CompletedAt, Timezone)</td>
                             <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectInspection(inspection)" disabled="@_busy">View results</button>
-                                @if ((inspection.Status is "pending" or "in_progress") && _canInspect)
+                                @if ((inspection.Status is "pending" or "in_progress") && _canRecord)
                                 {
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartResultsAsync(inspection)" disabled="@_busy">Record results</button>
                                 }
@@ -114,12 +118,12 @@
                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(inspection.Status)">@Display.Label(inspection.Status)</span>
                     </div>
                     <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-muted">
-                        <span>@Display.Label(inspection.SourceType) · @inspection.Results.Count result(s)@(inspection.ReleasedAt is not null ? " · released" : inspection.ReleaseReversedAt is not null ? " · release reversed" : inspection.Status == "passed" ? " · held" : "")</span>
+                        <span>@Display.Label(inspection.SourceType) · @inspection.Results.Count result(s)@(inspection.ReleasedAt is not null ? " · released" : inspection.ReleasedQuantity.Amount > 0 ? $" · partially released ({Display.Quantity(inspection.ReleasedQuantity)})" : inspection.ReleaseReversedAt is not null ? " · release reversed" : inspection.Status == "passed" ? " · held" : "")</span>
                         <span>@QualitySupport.Timestamp(inspection.CompletedAt, Timezone)</span>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectInspection(inspection)" disabled="@_busy">View results</button>
-                        @if ((inspection.Status is "pending" or "in_progress") && _canInspect)
+                        @if ((inspection.Status is "pending" or "in_progress") && _canRecord)
                         {
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-9 px-3 text-xs" @onclick="() => StartResultsAsync(inspection)" disabled="@_busy">Record results</button>
                         }
@@ -132,16 +136,16 @@
 
     @if (_selectedInspection is { } inspectionDetail)
     {
-        <InspectionDetail Inspection="inspectionDetail" Items="_items" Lots="_lots" Plans="_plans" Nonconformances="_nonconformances" Timezone="@Timezone" Busy="_busy" OnClose="() => _selectedInspection = null" OnRecordResult="StartResultsAsync" OnRelease="ReleaseInspectionAsync" OnReverseRelease="ReverseReleaseAsync" />
+        <InspectionDetail @key="(inspectionDetail.Id, inspectionDetail.Version)" Inspection="inspectionDetail" Items="_items" Lots="_lots" Plans="_plans" Nonconformances="_nonconformances" Timezone="@Timezone" Busy="_busy" OnClose="() => _selectedInspection = null" OnRecordResult="StartResultsAsync" OnRelease="ReleaseInspectionAsync" OnReverseRelease="ReverseReleaseAsync" />
     }
 
-    @if (_resultsInspection is { } resultInspection && _canInspect)
+    @if (_resultsInspection is { } resultInspection && _canRecord)
     {
         <QualityResultsSheet @key="resultInspection.Id" Inspection="resultInspection" DefaultPassed="_resultsDefaultPassed" OnCompleted="ResultsCompletedAsync" OnCancel="CancelResults" />
     }
 
-    @if (_canInspect)
+    @if (_canRecord)
     {
-        <InspectionCreate @ref="_inspectionCreate" EntityId="EntityId" Items="_items" Compact="true" OnCreated="InspectionCreatedAsync" />
+        <InspectionCreate @ref="_inspectionCreate" EntityId="EntityId" Items="_items" Lots="_lots" Compact="true" OnCreated="InspectionCreatedAsync" />
     }
 </section>

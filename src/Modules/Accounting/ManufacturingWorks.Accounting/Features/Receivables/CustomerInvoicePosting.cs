@@ -87,15 +87,14 @@ internal static class CustomerInvoicePosting
             if (code.Length == 0)
             {
                 throw new Rejection(
-                    RejectionCodes.ACCOUNTING_TAX_CODE_NOT_FOUND,
+                    RejectionCodes.ACCOUNTING_TAX_CODE_MISSING,
                     "A tax code is required on every invoice line.",
                     new Dictionary<string, string> { [$"lines[{index}].taxCode"] = "Required." });
             }
 
             var taxCode = taxCodes[code];
 
-            var net = Amounts.RoundMoney(quantity * unitPrice);
-            var tax = Amounts.RoundMoney(net * taxCode.Rate);
+            var (net, tax, lineGross) = TaxCalculation.Compute(quantity, unitPrice, taxCode);
 
             netTotal += net;
             taxTotal += tax;
@@ -110,7 +109,7 @@ internal static class CustomerInvoicePosting
                 taxCode.Code,
                 taxCode.Rate,
                 tax,
-                net + tax));
+                lineGross));
         }
 
         netTotal = Amounts.RoundMoney(netTotal);
@@ -215,7 +214,8 @@ internal static class CustomerInvoicePosting
                     "Accounting",
                     SubledgerDocuments.CustomerInvoice,
                     invoice.Id,
-                    SubledgerEvents.CustomerInvoicePosted),
+                    SubledgerEvents.CustomerInvoicePosted,
+                    invoice.DeliveryId),
                 journalLines,
                 idempotencyKey,
                 userId,
@@ -234,6 +234,32 @@ internal static class CustomerInvoicePosting
         };
 
         database.Entry(invoice).CurrentValues.SetValues(posted);
+
+        var taxCodes = await TaxTransactions.LoadTaxCodesAsync(
+            database,
+            tenantId,
+            invoice.LegalEntityId,
+            lines.Select(x => x.TaxCode),
+            cancellationToken);
+        TaxTransactions.AddRange(
+            database,
+            tenantId,
+            invoice.LegalEntityId,
+            journal.Entry.Id,
+            invoice.InvoiceDate,
+            lines.Select(line => new TaxTransactionDraft(
+                line.TaxCode,
+                line.TaxRate,
+                taxCodes.GetValueOrDefault(line.TaxCode)?.Recoverable ?? false,
+                "output",
+                line.NetAmount,
+                line.TaxAmount,
+                line.Id,
+                line.LineNo,
+                SubledgerDocuments.CustomerInvoice,
+                invoice.Id,
+                invoice.Number)).ToList(),
+            now);
 
         var eventId = Guid.NewGuid();
 
@@ -255,6 +281,9 @@ internal static class CustomerInvoicePosting
                     documentNumber = invoice.Number,
                     outstandingAmount = invoice.GrossAmount,
                     currencyCode = invoice.Currency,
+                    dueDate = invoice.DueDate,
+                    paymentTermsCode = invoice.PaymentTermsCode,
+                    taxRegistration = invoice.TaxRegistration,
                     occurredAt = now,
                 },
                 now,

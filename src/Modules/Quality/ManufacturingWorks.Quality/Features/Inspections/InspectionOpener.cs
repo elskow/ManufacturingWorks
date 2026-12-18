@@ -213,8 +213,15 @@ internal static class InspectionOpener
         var plan = await QualityPlans.LockAsync(database, tenantId, candidate.Id, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection plan matches the identifier.");
 
-        if (plan.Status != QualityStatuses.PlanActive
-            || plan.ItemId != command.ItemId
+        if (plan.Status != QualityStatuses.PlanActive)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_PLAN_NOT_ACTIVE,
+                "The inspection plan is not active.",
+                new Dictionary<string, string> { ["inspectionPlanId"] = plan.Id.ToString() });
+        }
+
+        if (plan.ItemId != command.ItemId
             || plan.LegalEntityId != command.LegalEntityId
             || plan.SourceType != command.SourceType)
         {

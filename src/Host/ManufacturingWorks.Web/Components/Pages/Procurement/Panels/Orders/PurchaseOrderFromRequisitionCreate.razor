@@ -51,7 +51,7 @@
                                     <tr>
                                         <th scope="col">Item</th>
                                         <th scope="col" class="text-right tabular-nums">Quantity</th>
-                                        <th scope="col" class="text-right tabular-nums">Unit price</th>
+                                        <th scope="col" class="text-right tabular-nums">Unit price <span class="font-normal">optional</span></th>
                                         <th scope="col">Tax code</th>
                                     </tr>
                                 </thead>
@@ -61,7 +61,10 @@
                                         <tr @key="line">
                                             <td>@ItemLabel(line.ItemId)</td>
                                             <td>@line.Quantity</td>
-                                            <td><input @bind="line.UnitPrice" inputmode="decimal" placeholder="0.0000" aria-label="@($"Unit price for {ItemLabel(line.ItemId)}")" /></td>
+                                            <td>
+                                                <input @bind="line.UnitPrice" inputmode="decimal" placeholder="@($"Auto · req {line.EstimatedUnitPrice}")" aria-label="@($"Unit price for {ItemLabel(line.ItemId)}, optional; leave blank to resolve supplier or item default price")" />
+                                                <span class="mt-0.5 block text-[0.6875rem] text-muted">Leave blank to resolve from supplier price or item default.</span>
+                                            </td>
                                             <td>
                                                 <select @bind="line.TaxCode" required aria-label="@($"Tax code for {ItemLabel(line.ItemId)}")">
                                                     <option value="">Choose a tax code</option>

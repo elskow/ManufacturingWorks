@@ -97,6 +97,22 @@
                                     <td class="border-b border-line px-2.5 py-2.5 max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-3" @onclick:stopPropagation>
                                         <div class="flex flex-wrap gap-1.5">
                                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectOrder(order)" disabled="@_busy"><Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" /><span>Lines</span></button>
+                                            @if (CanSubmitOrder(order))
+                                            {
+                                                <ConfirmAction Label="Submit" Variant="primary"
+                                                               Prompt="@($"Submit {order.DocumentNumber} for approval?")"
+                                                               ConfirmLabel="Submit order"
+                                                               Disabled="@_busy"
+                                                               OnConfirm="@(() => SubmitOrderAsync(order))" />
+                                            }
+                                            @if (CanApproveOrder(order))
+                                            {
+                                                <ConfirmAction Label="Approve" Variant="primary"
+                                                               Prompt="@($"Approve {order.DocumentNumber} for {Display.Money(order.OrderedTotal)}?")"
+                                                               ConfirmLabel="Approve order"
+                                                               Disabled="@_busy"
+                                                               OnConfirm="@(() => ApproveOrderAsync(order))" />
+                                            }
                                             @if (CanIssueOrder(order))
                                             {
                                                 <ConfirmAction Label="Issue" Variant="primary"
@@ -105,9 +121,13 @@
                                                                Disabled="@_busy"
                                                                OnConfirm="@(() => IssueOrderAsync(order))" />
                                             }
-                                            else if (OrderAwaitsAnotherApprover(order))
+                                            @if (CanRejectOrder(order))
                                             {
-                                                <span class="text-xs text-muted" title="Approvals are separate from creation.">You raised this — another approver must issue it.</span>
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => BeginReject(order)" disabled="@_busy">Reject</button>
+                                            }
+                                            @if (OrderAwaitsAnotherApprover(order))
+                                            {
+                                                <span class="text-xs text-muted" title="Approvals are separate from creation.">You raised this — another approver must approve or reject it.</span>
                                             }
                                         </div>
                                     </td>
@@ -135,8 +155,6 @@
                              Flow="PurchaseOrderFlow(orderDetail)"
                              Supplier="@SupplierLabel(orderDetail.SupplierId)"
                              RaisedBy="@RaisedByLabel(orderDetail.CreatedBy)"
-                             CanIssue="CanIssueOrder(orderDetail)"
-                             AwaitsApprover="OrderAwaitsAnotherApprover(orderDetail)"
                              Busy="_busy"
                              HasPrevious="@(SelectedOrderIndex > 0)"
                              HasNext="@(SelectedOrderIndex >= 0 && SelectedOrderIndex < FilteredOrders.Count - 1)"
@@ -177,6 +195,27 @@
                                                   OnCreated="QuotationAwardedAsync" />
             }
         </section>
+
+@if (_rejectOrder is { } rejectOrder)
+{
+    <div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CancelReject">
+        <section class="grid w-[min(30rem,100%)] gap-3 rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="po-list-reject-title" @onclick:stopPropagation>
+            <header class="grid gap-1">
+                <h2 id="po-list-reject-title" class="m-0 text-base">Reject @rejectOrder.DocumentNumber</h2>
+                <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">The order returns to draft with this reason and can be resubmitted for approval.</p>
+            </header>
+            <ProblemAlert Problem="@_rejectProblem" />
+            <label class="grid gap-1 text-xs font-semibold text-ink" for="po-list-reject-reason">
+                Reason
+                <textarea id="po-list-reject-reason" rows="3" maxlength="500" required @bind="_rejectReason" @bind:event="oninput" placeholder="Say what needs to change before the order can be approved."></textarea>
+            </label>
+            <div class="flex justify-end gap-2">
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" disabled="@_rejectBusy" @onclick="CancelReject">Cancel</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg" disabled="@(_rejectBusy || string.IsNullOrWhiteSpace(_rejectReason))" @onclick="ConfirmRejectAsync">@(_rejectBusy ? "Rejecting…" : "Reject order")</button>
+            </div>
+        </section>
+    </div>
+}
 
 @if (_chainPlan is { } chainPlan)
 {

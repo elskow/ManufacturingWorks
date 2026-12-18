@@ -1,4 +1,4 @@
-                <CreatePanel Id="create-goods-receipt" Label="Post a goods receipt" Description="Receive one purchase-order line into a warehouse location." Icon="Lucide.Inbox">
+                <CreatePanel Id="create-goods-receipt" Label="Record a goods receipt" Description="Record one purchase-order line into a warehouse. Inventory receives only the accepted quantity; if posting fails the receipt stays open for retry." Icon="Lucide.Inbox">
                 <ProblemAlert Problem="@_actionProblem" />
                 <form @onsubmit="PostReceiptAsync" @onsubmit:preventDefault>
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
@@ -33,18 +33,22 @@
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-location">Storage location</label>
-                            <select id="receipt-location" @bind="_receiptLocationId" disabled="@(_receiptWarehouseId is null)" required>
-                                <option value="">Choose a location</option>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-location">Storage location <span class="font-normal text-muted">optional</span></label>
+                            <select id="receipt-location" @bind="_receiptLocationId" disabled="@(_receiptWarehouseId is null)">
+                                <option value="">Warehouse default</option>
                                 @foreach (var location in _receiptLocations)
                                 {
-                                    <option value="@location.Id">@location.Code · @location.Name</option>
+                                    <option value="@location.Id">@location.Code · @location.Name@(location.IsDefault ? " (default)" : "")</option>
                                 }
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-quantity">Quantity</label>
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-quantity">Received quantity</label>
                             <input id="receipt-quantity" @bind="_receiptQuantity" inputmode="decimal" placeholder="1.000000" required />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-rejected">Rejected quantity</label>
+                            <input id="receipt-rejected" @bind="_receiptRejectedQuantity" inputmode="decimal" placeholder="0.000000" />
                         </div>
                         <div class="min-w-0">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-unit-cost">Unit cost</label>
@@ -99,7 +103,7 @@
                     <div class="flex flex-wrap items-end gap-2">
                         <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
                             <Blazicon Svg="@(Lucide.Inbox.WithSize("14px"))" aria-hidden="true" focusable="false" />
-                            <span>@(_busy ? "Working…" : "Post receipt")</span>
+                            <span>@(_busy ? "Working…" : "Record receipt")</span>
                         </button>
                     </div>
                 </form>

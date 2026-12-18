@@ -16,6 +16,7 @@ internal static partial class ProductionDefinitionsEndpoints
         Guid revisionId,
         CreateProductionDefinitionRevisionRequest body,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -25,7 +26,6 @@ internal static partial class ProductionDefinitionsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.DefinitionManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -35,6 +35,15 @@ internal static partial class ProductionDefinitionsEndpoints
             productionDefinitionId,
             cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production definition matches the identifier.");
+
+        if (definition.LegalEntityId is { } legalEntityId)
+        {
+            await scopeAuthorizer.Demand(ManufacturingPermissions.DefinitionManage, legalEntityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(ManufacturingPermissions.DefinitionManage);
+        }
 
         var revision = await ProductionDefinitionQueries.LockRevisionAsync(
             database,
@@ -51,7 +60,7 @@ internal static partial class ProductionDefinitionsEndpoints
                 .AsNoTracking()
                 .AnyAsync(
                     x => x.TenantId == tenantId
-                        && x.DefinitionRevisionId == revision.Id
+                        && (x.DefinitionRevisionId == revision.Id || x.RoutingRevisionId == revision.Id)
                         && x.Status != ProductionOrderStatuses.Draft
                         && x.Status != ProductionOrderStatuses.Planned
                         && x.Status != ProductionOrderStatuses.Cancelled,

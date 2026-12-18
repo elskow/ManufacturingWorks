@@ -45,7 +45,7 @@
                             <tr @key="row.Code">
                                 <td class="font-mono">@row.Code</td>
                                 <td class="text-xs text-muted">@row.Limits</td>
-                                @if (row.IsAttribute)
+                                @if (row.IsObservationOnly)
                                 {
                                     <td class="text-xs text-muted">Observation only</td>
                                 }
@@ -151,7 +151,7 @@
                 characteristic.Uom,
                 Limits(characteristic),
                 DefaultPassed,
-                characteristic.CharacteristicType == "attribute"))
+                characteristic.CharacteristicType != "numeric"))
             .ToList();
 
         _loading = false;
@@ -163,9 +163,9 @@
         var lower = string.IsNullOrWhiteSpace(characteristic.LowerLimit) ? "" : characteristic.LowerLimit;
         var upper = string.IsNullOrWhiteSpace(characteristic.UpperLimit) ? "" : characteristic.UpperLimit;
 
-        if (characteristic.CharacteristicType == "attribute" || (lower.Length == 0 && upper.Length == 0))
+        if (characteristic.CharacteristicType != "numeric" || (lower.Length == 0 && upper.Length == 0))
         {
-            return "Visual / attribute";
+            return Display.Label(characteristic.CharacteristicType);
         }
 
         return $"{(lower.Length == 0 ? "—" : lower)} to {(upper.Length == 0 ? "—" : upper)}";
@@ -245,7 +245,7 @@
 
         foreach (var row in pending)
         {
-            if (row.IsAttribute && string.IsNullOrWhiteSpace(row.Observation))
+            if (row.IsObservationOnly && string.IsNullOrWhiteSpace(row.Observation))
             {
                 _problem = new ApiProblem(
                     "WEB_RESULT_VALUE_REQUIRED",
@@ -255,7 +255,7 @@
                 return;
             }
 
-            if (!row.IsAttribute && string.IsNullOrWhiteSpace(row.Measured) && string.IsNullOrWhiteSpace(row.Observation))
+            if (!row.IsObservationOnly && string.IsNullOrWhiteSpace(row.Measured) && string.IsNullOrWhiteSpace(row.Observation))
             {
                 _problem = new ApiProblem(
                     "WEB_RESULT_VALUE_REQUIRED",
@@ -276,7 +276,7 @@
                 new
                 {
                     characteristicCode = row.Code,
-                    measuredValue = row.IsAttribute || string.IsNullOrWhiteSpace(row.Measured) ? null : row.Measured.Trim(),
+                    measuredValue = row.IsObservationOnly || string.IsNullOrWhiteSpace(row.Measured) ? null : row.Measured.Trim(),
                     uom = row.Uom,
                     observation = string.IsNullOrWhiteSpace(row.Observation) ? null : row.Observation.Trim(),
                     passed = row.Passed
@@ -312,7 +312,7 @@
         await OnCancel.InvokeAsync();
     }
 
-    private sealed class ResultRow(string code, string uom, string limits, bool passed, bool isAttribute)
+    private sealed class ResultRow(string code, string uom, string limits, bool passed, bool isObservationOnly)
     {
         public string Code { get; } = code;
 
@@ -320,7 +320,7 @@
 
         public string Limits { get; } = limits;
 
-        public bool IsAttribute { get; } = isAttribute;
+        public bool IsObservationOnly { get; } = isObservationOnly;
 
         public string Measured { get; set; } = "";
 

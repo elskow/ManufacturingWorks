@@ -11,6 +11,7 @@ internal static class TaxReportsEndpoints
 {
     internal static async Task<IResult> Get(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -21,7 +22,6 @@ internal static class TaxReportsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.Read);
         var tenantId = session.RequiredTenantId;
 
         if (legalEntityId is not { } entity || entity == Guid.Empty)
@@ -31,6 +31,8 @@ internal static class TaxReportsEndpoints
                 "legalEntityId is required.",
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
         }
+
+        await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 
         if (periodFrom is not { } start || periodTo is not { } end)
         {
@@ -55,126 +57,49 @@ internal static class TaxReportsEndpoints
         var legalEntity = await legalEntities.Get(entity, cancellationToken);
         var now = DateTimeOffset.UtcNow;
 
-        var outputInvoices = await (
-                from line in database.CustomerInvoiceLines
-                join invoice in database.CustomerInvoices on line.CustomerInvoiceId equals invoice.Id
-                where line.TenantId == tenantId
-                    && invoice.TenantId == tenantId
-                    && invoice.LegalEntityId == entity
-                    && invoice.Status != SubledgerStatuses.Draft
-                    && invoice.InvoiceDate >= start
-                    && invoice.InvoiceDate <= end
-                group line by new { line.TaxCode, line.TaxRate }
-                into grouped
-                select new
-                {
-                    grouped.Key.TaxCode,
-                    grouped.Key.TaxRate,
-                    Net = grouped.Sum(x => x.NetAmount),
-                    Tax = grouped.Sum(x => x.TaxAmount),
-                    Count = grouped.Count(),
-                })
-            .ToListAsync(cancellationToken);
-
-        var outputCredits = await (
-                from line in database.CustomerCreditNoteLines
-                join note in database.CustomerCreditNotes on line.CreditNoteId equals note.Id
-                join taxCode in database.TaxCodes on new { line.TenantId, note.LegalEntityId, TaxCode = line.TaxCode ?? "" }
-                    equals new { taxCode.TenantId, taxCode.LegalEntityId, TaxCode = taxCode.Code }
-                where line.TenantId == tenantId
-                    && note.TenantId == tenantId
-                    && note.LegalEntityId == entity
-                    && note.Status == SubledgerStatuses.Posted
-                    && note.CreditDate >= start
-                    && note.CreditDate <= end
-                group line by new { line.TaxCode, taxCode.Rate }
-                into grouped
-                select new
-                {
-                    grouped.Key.TaxCode,
-                    TaxRate = grouped.Key.Rate,
-                    Net = grouped.Sum(x => x.NetAmount),
-                    Tax = grouped.Sum(x => x.TaxAmount),
-                    Count = grouped.Count(),
-                })
-            .ToListAsync(cancellationToken);
-
-        var output = new Dictionary<(string TaxCode, decimal TaxRate), (decimal Net, decimal Tax, int Count)>();
-
-        foreach (var line in outputInvoices)
-        {
-            var key = (line.TaxCode, line.TaxRate);
-            var current = output.GetValueOrDefault(key);
-            output[key] = (current.Net + line.Net, current.Tax + line.Tax, current.Count + line.Count);
-        }
-
-        foreach (var line in outputCredits)
-        {
-            var key = (line.TaxCode ?? "", line.TaxRate);
-            var current = output.GetValueOrDefault(key);
-            output[key] = (current.Net - line.Net, current.Tax - line.Tax, current.Count + line.Count);
-        }
-
-        var input = await (
-                from line in database.SupplierInvoiceLines
-                join invoice in database.SupplierInvoices on line.SupplierInvoiceId equals invoice.Id
-                where line.TenantId == tenantId
-                    && invoice.TenantId == tenantId
-                    && invoice.LegalEntityId == entity
-                    && invoice.Status != SubledgerStatuses.Draft
-                    && invoice.InvoiceDate >= start
-                    && invoice.InvoiceDate <= end
-                group line by new { line.TaxCode, line.TaxRate }
-                into grouped
-                select new
-                {
-                    grouped.Key.TaxCode,
-                    grouped.Key.TaxRate,
-                    Net = grouped.Sum(x => x.NetAmount),
-                    Tax = grouped.Sum(x => x.TaxAmount),
-                    Count = grouped.Count(),
-                })
-            .ToListAsync(cancellationToken);
-
-        var codes = output.Keys.Select(x => x.TaxCode)
-            .Concat(input.Select(x => x.TaxCode))
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-
-        var taxCodes = await database.TaxCodes
+        var transactions = await (
+                from transaction in database.TaxTransactions
+                join journal in database.JournalEntries on transaction.JournalEntryId equals journal.Id
+                where transaction.TenantId == tenantId
+                    && journal.TenantId == tenantId
+                    && transaction.LegalEntityId == entity
+                    && journal.LegalEntityId == entity
+                    && journal.Status == JournalStatuses.Posted
+                    && transaction.EntryDate >= start
+                    && transaction.EntryDate <= end
+                select transaction)
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.LegalEntityId == entity && codes.Contains(x.Code))
-            .ToDictionaryAsync(x => x.Code, StringComparer.Ordinal, cancellationToken);
+            .ToListAsync(cancellationToken);
 
-        var lines = new List<TaxReportLineView>(output.Count + input.Count);
-
-        lines.AddRange(output.Select(line => new TaxReportLineView(
-            line.Key.TaxCode,
-            line.Key.TaxRate,
-            "output",
-            Format.Money(Amounts.RoundMoney(line.Value.Net), legalEntity.BaseCurrency),
-            Format.Money(Amounts.RoundMoney(line.Value.Tax), legalEntity.BaseCurrency),
-            Format.Money(Amounts.RoundMoney(line.Value.Net + line.Value.Tax), legalEntity.BaseCurrency),
-            false,
-            line.Value.Count)));
-
-        lines.AddRange(input.Select(line => new TaxReportLineView(
-            line.TaxCode,
-            line.TaxRate,
-            "input",
-            Format.Money(Amounts.RoundMoney(line.Net), legalEntity.BaseCurrency),
-            Format.Money(Amounts.RoundMoney(line.Tax), legalEntity.BaseCurrency),
-            Format.Money(Amounts.RoundMoney(line.Net + line.Tax), legalEntity.BaseCurrency),
-            taxCodes.GetValueOrDefault(line.TaxCode)?.Recoverable ?? false,
-            line.Count)));
-
-        lines = lines
-            .OrderBy(x => x.Direction)
+        var groups = transactions
+            .GroupBy(x => new { x.TaxCode, x.Rate, x.Direction, x.Recoverable })
+            .Select(group => new
+            {
+                group.Key.TaxCode,
+                group.Key.Rate,
+                group.Key.Direction,
+                group.Key.Recoverable,
+                Net = Amounts.RoundMoney(group.Sum(x => x.TaxableAmount)),
+                Tax = Amounts.RoundMoney(group.Sum(x => x.TaxAmount)),
+                Count = group.Count(),
+            })
+            .OrderBy(x => x.Direction, StringComparer.Ordinal)
             .ThenBy(x => x.TaxCode, StringComparer.Ordinal)
+            .ThenBy(x => x.Rate)
             .ToList();
 
-        var totalNet = Amounts.RoundMoney(output.Sum(x => x.Value.Net) + input.Sum(x => x.Net));
-        var totalTax = Amounts.RoundMoney(output.Sum(x => x.Value.Tax) + input.Sum(x => x.Tax));
+        var lines = groups.Select(line => new TaxReportLineView(
+            line.TaxCode,
+            line.Rate,
+            line.Direction,
+            Format.Money(line.Net, legalEntity.BaseCurrency),
+            Format.Money(line.Tax, legalEntity.BaseCurrency),
+            Format.Money(Amounts.RoundMoney(line.Net + line.Tax), legalEntity.BaseCurrency),
+            line.Recoverable,
+            line.Count)).ToList();
+
+        var totalNet = Amounts.RoundMoney(groups.Sum(x => x.Net));
+        var totalTax = Amounts.RoundMoney(groups.Sum(x => x.Tax));
 
         var report = new TaxReportView(
             new ScopeView(tenantId, [entity], legalEntity.BaseCurrency, now, "Accounting"),

@@ -36,7 +36,7 @@
                     <select id="receive-location" @bind="_locationId">
                         @foreach (var location in _locations)
                         {
-                            <option value="@location.Id">@location.Code · @location.Name</option>
+                            <option value="@location.Id">@location.Code · @location.Name@(location.IsDefault ? " (default)" : "")</option>
                         }
                     </select>
                 </div>

@@ -25,6 +25,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<TenantSettings> TenantSettings => Set<TenantSettings>();
     public DbSet<WebhookSubscription> WebhookSubscriptions => Set<WebhookSubscription>();
     public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
+    public DbSet<ApprovalConfiguration> ApprovalConfigurations => Set<ApprovalConfiguration>();
+    public DbSet<ApprovalInstance> ApprovalInstances => Set<ApprovalInstance>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -76,6 +78,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.HasIndex(x => new { x.TenantId, x.OccurredAt });
             entity.HasIndex(x => new { x.TenantId, x.OccurredAt, x.Id });
             entity.HasIndex(x => x.CorrelationId);
+            entity.Property(x => x.Actor).HasMaxLength(96);
             entity.Property(x => x.BeforeJson).HasColumnType("jsonb");
             entity.Property(x => x.AfterJson).HasColumnType("jsonb");
         });
@@ -147,6 +150,33 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
                 .WithMany()
                 .HasForeignKey(x => x.SubscriptionId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ApprovalConfiguration>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.DocumentType })
+                .IsUnique()
+                .HasFilter("is_active")
+                .HasDatabaseName("ix_approval_configurations_active");
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.DocumentType, x.EffectiveFrom })
+                .HasDatabaseName("ix_approval_configurations_lookup");
+            entity.Property(x => x.DocumentType).HasMaxLength(64);
+            entity.Property(x => x.ApproverRoleCode).HasMaxLength(64);
+            entity.Property(x => x.Threshold).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<ApprovalInstance>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.DocumentType, x.DocumentId, x.InstanceNumber })
+                .IsUnique()
+                .HasDatabaseName("ix_approval_instances_number");
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.DocumentType, x.DocumentId })
+                .HasDatabaseName("ix_approval_instances_document");
+            entity.Property(x => x.DocumentType).HasMaxLength(64);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.Amount).HasPrecision(18, 4);
+            entity.Property(x => x.Reason).HasMaxLength(512);
         });
 
         modelBuilder.Entity<Department>().HasIndex(x => new { x.TenantId, x.Id });

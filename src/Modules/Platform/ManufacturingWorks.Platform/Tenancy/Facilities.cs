@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,12 +13,12 @@ internal static class CreateFacility
     internal static async Task<IResult> Handle(
         Request request,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
 
         var legalEntityExists = await database.LegalEntities
@@ -31,6 +32,7 @@ internal static class CreateFacility
                 new Dictionary<string, string> { ["legalEntityId"] = request.LegalEntityId.ToString() });
         }
 
+        await scopeAuthorizer.Demand(TenancySupport.StructureManage, request.LegalEntityId, cancellationToken);
         var address = AddressNormalization.Normalize(request.Address);
 
         var code = TenancySupport.Code(request.Code);
@@ -80,8 +82,11 @@ internal static class ListFacilities
 {
     internal static async Task<IResult> Handle(
         PlatformDbContext database,
+        IPermissionEvaluator evaluator,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
+        Guid? legalEntityId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -92,6 +97,44 @@ internal static class ListFacilities
         var cursor = request.Cursor();
 
         var query = database.Facilities.AsNoTracking().Where(x => x.TenantId == tenantId);
+
+        if (legalEntityId is { } entityId)
+        {
+            var entityExists = await database.LegalEntities
+                .AsNoTracking()
+                .AnyAsync(x => x.TenantId == tenantId && x.Id == entityId, cancellationToken);
+
+            if (!entityExists)
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
+            }
+
+            await scopeAuthorizer.Demand(TenancySupport.StructureRead, entityId, cancellationToken);
+            query = query.Where(x => x.LegalEntityId == entityId);
+        }
+        else
+        {
+            var facilityIds = await database.Facilities
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId)
+                .Select(x => x.Id)
+                .ToListAsync(cancellationToken);
+            var allowed = new List<Guid>();
+
+            foreach (var facilityId in facilityIds)
+            {
+                var decision = await evaluator.Evaluate(
+                    new PermissionRequest(TenancySupport.StructureRead, ScopeType.Facility, facilityId),
+                    cancellationToken);
+
+                if (decision.Permitted)
+                {
+                    allowed.Add(facilityId);
+                }
+            }
+
+            query = query.Where(x => allowed.Contains(x.Id));
+        }
 
         if (cursor is { } after)
         {
@@ -113,12 +156,12 @@ internal static class GetFacility
     internal static async Task<IResult> Handle(
         Guid facilityId,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureRead);
         var tenantId = session.RequiredTenantId;
 
         var facility = await database.Facilities
@@ -130,6 +173,7 @@ internal static class GetFacility
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No facility matches the identifier.");
         }
 
+        await scopeAuthorizer.DemandFacility(TenancySupport.StructureRead, facilityId, cancellationToken);
         http.SetVersionHeader(facility.Version);
 
         return Results.Ok(FacilityView.From(facility));
@@ -144,12 +188,12 @@ internal static class PatchFacility
         Guid facilityId,
         Request request,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
 
         var facility = await database.Facilities
@@ -160,6 +204,7 @@ internal static class PatchFacility
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No facility matches the identifier.");
         }
 
+        await scopeAuthorizer.DemandFacility(TenancySupport.StructureManage, facilityId, cancellationToken);
         var version = http.Request.RequireVersion(facility.Version);
         var name = request.Name is null ? facility.Name : TenancySupport.Name(request.Name);
         var address = request.Address is null
@@ -246,12 +291,12 @@ internal static class DeactivateFacility
     internal static async Task<IResult> Handle(
         Guid facilityId,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
 
         var facility = await database.Facilities
@@ -261,6 +306,8 @@ internal static class DeactivateFacility
         {
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No facility matches the identifier.");
         }
+
+        await scopeAuthorizer.DemandFacility(TenancySupport.StructureManage, facilityId, cancellationToken);
 
         if (facility.Status == PlatformStatuses.Inactive)
         {

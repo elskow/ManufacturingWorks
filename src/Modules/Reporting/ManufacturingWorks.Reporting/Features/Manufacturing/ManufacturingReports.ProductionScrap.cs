@@ -10,6 +10,7 @@ internal static partial class ManufacturingReports
     internal static async Task<IResult> ProductionScrap(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
         ClaimsPrincipal principal,
         HttpRequest request,
         DateOnly? from,
@@ -17,8 +18,26 @@ internal static partial class ManufacturingReports
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var (fromDate, toDate) = ReportScope.Period(from, to);
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                new ProductionScrapReport(
+                    ReportScope.Envelope(
+                        session.RequiredTenantId,
+                        scope.Entities,
+                        "Manufacturing",
+                        toDate,
+                        0),
+                    fromDate,
+                    toDate,
+                    []),
+                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
+        var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
         var entries = new List<ScrapEntry>();
 

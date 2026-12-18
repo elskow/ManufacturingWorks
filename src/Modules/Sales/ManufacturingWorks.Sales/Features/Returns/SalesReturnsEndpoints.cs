@@ -14,6 +14,8 @@ internal static class SalesReturnsEndpoints
 {
     internal static async Task<IResult> List(
         SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ILotContextReader lotContexts,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -22,7 +24,16 @@ internal static class SalesReturnsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.Read);
+
+        if (legalEntityId is { } entityId)
+        {
+            await scopeAuthorizer.Demand(SalesPermissions.Read, entityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(SalesPermissions.Read);
+        }
+
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -74,9 +85,16 @@ internal static class SalesReturnsEndpoints
 
         var byReturn = lineRows.GroupBy(x => x.SalesReturnId).ToDictionary(x => x.Key, x => x.ToList());
 
-        var views = rows
-            .Select(row => SalesReturnQueries.View(row, byReturn.GetValueOrDefault(row.Id, [])))
-            .ToList();
+        var views = new List<SalesReturnView>(rows.Count);
+
+        foreach (var row in rows)
+        {
+            views.Add(await SalesReturnQueries.ViewWithContextsAsync(
+                row,
+                byReturn.GetValueOrDefault(row.Id, []),
+                lotContexts,
+                cancellationToken));
+        }
 
         return Results.Ok(new PageView<SalesReturnView>(
             views,
@@ -85,9 +103,42 @@ internal static class SalesReturnsEndpoints
                 hasMore)));
     }
 
+    internal static async Task<IResult> Get(
+        Guid salesReturnId,
+        SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ILotContextReader lotContexts,
+        ClaimsPrincipal principal,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var salesReturn = await SalesReturnQueries.FindAsync(
+            database,
+            tenantId,
+            salesReturnId,
+            cancellationToken)
+            ?? throw new Rejection(
+                RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                "No sales return matches the identifier.");
+
+        await scopeAuthorizer.Demand(SalesPermissions.Read, salesReturn.LegalEntityId, cancellationToken);
+
+        var view = await SalesReturnQueries.ViewAsync(
+            database,
+            tenantId,
+            salesReturnId,
+            lotContexts,
+            cancellationToken);
+        context.SetVersionHeader(salesReturn.Version);
+        return Results.Ok(view);
+    }
+
     internal static async Task<IResult> Create(
         CreateSalesReturnRequest body,
         SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -96,7 +147,6 @@ internal static class SalesReturnsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.ReturnManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -128,6 +178,8 @@ internal static class SalesReturnsEndpoints
             tenantId,
             body.DeliveryRequestId,
             cancellationToken);
+
+        await scopeAuthorizer.DemandWarehouse(SalesPermissions.ReturnManage, delivery.WarehouseId, cancellationToken);
 
         if (delivery.SalesOrderId != order.Id)
         {
@@ -330,8 +382,10 @@ internal static class SalesReturnsEndpoints
     internal static async Task<IResult> Authorize(
         Guid salesReturnId,
         SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IStockMovementPostings movements,
         ICustomerReturnCrediting customerReturnCrediting,
+        ILotContextReader lotContexts,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -340,25 +394,41 @@ internal static class SalesReturnsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.ReturnManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var salesReturn = await SalesReturnQueries.LockAsync(database, tenantId, salesReturnId, cancellationToken);
+        var lines = await SalesReturnQueries.LockLinesAsync(
+            database,
+            tenantId,
+            salesReturnId,
+            cancellationToken);
+        var warehouseIds = lines.Select(x => x.WarehouseId).Distinct().ToList();
+
+        if (warehouseIds.Count == 0)
+        {
+            await scopeAuthorizer.Demand(SalesPermissions.ReturnManage, salesReturn.LegalEntityId, cancellationToken);
+        }
+        else
+        {
+            foreach (var warehouseId in warehouseIds)
+            {
+                await scopeAuthorizer.DemandWarehouse(SalesPermissions.ReturnManage, warehouseId, cancellationToken);
+            }
+        }
 
         if (salesReturn.Status == SalesReturnStatuses.Authorized)
         {
             await transaction.RollbackAsync(cancellationToken);
-            var authorizedLines = await SalesReturnQueries.LinesAsync(
-                database,
-                tenantId,
-                salesReturnId,
-                cancellationToken);
 
             context.SetVersionHeader(salesReturn.Version);
-            return Results.Ok(SalesReturnQueries.View(salesReturn, authorizedLines));
+            return Results.Ok(await SalesReturnQueries.ViewWithContextsAsync(
+                salesReturn,
+                lines,
+                lotContexts,
+                cancellationToken));
         }
 
         request.RequireVersion(salesReturn.Version);
@@ -370,12 +440,6 @@ internal static class SalesReturnsEndpoints
                 $"A sales return in {salesReturn.Status} cannot be authorized.",
                 new Dictionary<string, string> { ["status"] = salesReturn.Status });
         }
-
-        var lines = await SalesReturnQueries.LinesAsync(
-            database,
-            tenantId,
-            salesReturnId,
-            cancellationToken);
 
         var orderLines = await SalesOrderQueries.LockLinesAsync(
             database,
@@ -462,16 +526,61 @@ internal static class SalesReturnsEndpoints
                     Version = salesReturn.Version,
                 },
                 lines
-                    .Select(line => new StockMovementLine(
-                        line.ItemId,
-                        line.Quantity,
-                        line.Uom,
-                        line.WarehouseId,
-                        line.StorageLocationId,
-                        null,
-                        line.LotId))
+                    .Select(line =>
+                    {
+                        var deliveryLotId = deliveryLineById.TryGetValue(line.DeliveryRequestLineId, out var deliveryLine)
+                            ? deliveryLine.LotId
+                            : null;
+                        var lotConsumptions = deliveryLotId is { } originalLotId && line.LotId is not null
+                            ? new[] { new LotConsumption(originalLotId, line.Quantity, line.Uom) }
+                            : null;
+
+                        return new StockMovementLine(
+                            ItemId: line.ItemId,
+                            Quantity: line.Quantity,
+                            Uom: line.Uom,
+                            WarehouseId: line.WarehouseId,
+                            StorageLocationId: line.StorageLocationId,
+                            LotId: line.LotId,
+                            LotConsumptions: lotConsumptions);
+                    })
                     .ToList()),
             cancellationToken);
+
+        if (movement.Lines.Count != lines.Count)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH,
+                "The Inventory return receipt result did not report one line per return line.",
+                new Dictionary<string, string>
+                {
+                    ["expectedLines"] = lines.Count.ToString(),
+                    ["returnedLines"] = movement.Lines.Count.ToString(),
+                });
+        }
+
+        var movementByLine = movement.Lines.ToDictionary(x => x.LineIndex);
+
+        for (var index = 0; index < lines.Count; index++)
+        {
+            if (!movementByLine.TryGetValue(index, out var movementLine))
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH,
+                    "The Inventory return receipt result omitted a return line.",
+                    new Dictionary<string, string> { ["lineIndex"] = index.ToString() });
+            }
+
+            var line = lines[index];
+            var updatedLine = line with
+            {
+                StockStatus = movementLine.StockStatus,
+                DispositionReference = movementLine.DispositionReference,
+            };
+
+            database.Entry(line).CurrentValues.SetValues(updatedLine);
+            lines[index] = updatedLine;
+        }
 
         var credit = await customerReturnCrediting.CreditReturn(
             new CustomerReturnCreditRequest(
@@ -501,6 +610,34 @@ internal static class SalesReturnsEndpoints
             database.Entry(line).CurrentValues.SetValues(updatedLine);
         }
 
+        var stockStatuses = lines
+            .Select(x => x.StockStatus)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct()
+            .ToList();
+        var returnStockStatus = stockStatuses.Count switch
+        {
+            0 => "",
+            1 => stockStatuses[0],
+            _ => stockStatuses.Contains(StockStatuses.QualityHold)
+                ? StockStatuses.QualityHold
+                : stockStatuses[0],
+        };
+        var dispositionReferences = lines
+            .Select(x => x.DispositionReference)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct()
+            .ToList();
+        var dispositionReference = dispositionReferences.Count switch
+        {
+            0 => null,
+            1 => dispositionReferences[0],
+            _ => lines
+                .FirstOrDefault(x => x.StockStatus == StockStatuses.QualityHold
+                    && !string.IsNullOrWhiteSpace(x.DispositionReference))
+                ?.DispositionReference ?? dispositionReferences[0],
+        };
+
         var updated = salesReturn with
         {
             Version = salesReturn.Version + 1,
@@ -508,6 +645,8 @@ internal static class SalesReturnsEndpoints
             AuthorizedAt = now,
             StockPostingId = movement.PostingId,
             StockPostingNumber = movement.DocumentNumber,
+            StockStatus = returnStockStatus,
+            DispositionReference = dispositionReference,
             CreditNoteId = credit.CreditNoteId,
             AccountingReference = credit.DocumentNumber,
             UpdatedAt = now,
@@ -537,6 +676,8 @@ internal static class SalesReturnsEndpoints
                     authorizedAt = now,
                     stockPostingId = movement.PostingId,
                     stockPostingNumber = movement.DocumentNumber,
+                    stockStatus = returnStockStatus,
+                    dispositionReference,
                     creditNoteId = credit.CreditNoteId,
                     accountingReference = credit.DocumentNumber,
                     lines = lines.Select(x => new
@@ -547,6 +688,8 @@ internal static class SalesReturnsEndpoints
                         x.Quantity,
                         x.Uom,
                         x.LotId,
+                        x.StockStatus,
+                        x.DispositionReference,
                     }),
                 },
                 now,
@@ -567,6 +710,8 @@ internal static class SalesReturnsEndpoints
                     status = updated.Status,
                     updated.Version,
                     stockPostingId = movement.PostingId,
+                    stockStatus = updated.StockStatus,
+                    dispositionReference = updated.DispositionReference,
                     creditNoteId = credit.CreditNoteId,
                     accountingReference = credit.DocumentNumber,
                     authorizedAt = now,
@@ -574,6 +719,10 @@ internal static class SalesReturnsEndpoints
             cancellationToken);
 
         context.SetVersionHeader(updated.Version);
-        return Results.Ok(SalesReturnQueries.View(updated, lines));
+        return Results.Ok(await SalesReturnQueries.ViewWithContextsAsync(
+            updated,
+            lines,
+            lotContexts,
+            cancellationToken));
     }
 }

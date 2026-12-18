@@ -40,7 +40,6 @@ internal sealed class PurchaseReturnCrediting(
 
         var unitPrice = request.FallbackUnitPrice;
         var taxCode = request.TaxCode;
-        var role = ControlRoles.GrIr;
 
         if (invoice is not null)
         {
@@ -56,12 +55,12 @@ internal sealed class PurchaseReturnCrediting(
             {
                 unitPrice = line.UnitPrice;
                 taxCode = string.IsNullOrWhiteSpace(line.TaxCode) ? taxCode : line.TaxCode;
-                role = string.IsNullOrWhiteSpace(line.AccountRole) ? ControlRoles.GrIr : line.AccountRole;
             }
         }
 
         var net = Amounts.RoundMoney(request.Quantity * unitPrice);
         var tax = 0m;
+        var gross = net;
 
         if (invoice is not null && !string.IsNullOrWhiteSpace(taxCode))
         {
@@ -76,21 +75,23 @@ internal sealed class PurchaseReturnCrediting(
 
             if (code is not null)
             {
-                tax = Amounts.RoundMoney(net * code.Rate);
+                (net, tax, gross) = TaxCalculation.Compute(request.Quantity, unitPrice, code);
             }
         }
+        var roles = new List<string> { ControlRoles.Inventory };
 
-        var gross = Amounts.RoundMoney(net + tax);
-        var roles = new List<string> { ControlRoles.Ap, role };
+        if (invoice is not null)
+        {
+            roles.Add(ControlRoles.Ap);
+        }
+        else
+        {
+            roles.Add(ControlRoles.GrIr);
+        }
 
         if (tax > 0m)
         {
             roles.Add(ControlRoles.TaxInput);
-        }
-
-        if (invoice is null)
-        {
-            roles = [ControlRoles.GrIr, ControlRoles.Inventory];
         }
 
         var accounts = await Subledger.ControlAccountsAsync(
@@ -110,18 +111,6 @@ internal sealed class PurchaseReturnCrediting(
                 0m,
                 $"{request.Reason} AP reduction",
                 new Dictionary<string, string> { [JournalDimensions.PartnerId] = request.SupplierId.ToString() }));
-            lines.Add(Subledger.Credit(
-                accounts[role],
-                net,
-                $"{request.Reason} inventory reversal"));
-
-            if (tax > 0m)
-            {
-                lines.Add(Subledger.Credit(
-                    accounts[ControlRoles.TaxInput],
-                    tax,
-                    $"{request.Reason} input tax reversal"));
-            }
         }
         else
         {
@@ -129,10 +118,19 @@ internal sealed class PurchaseReturnCrediting(
                 accounts[ControlRoles.GrIr],
                 net,
                 $"{request.Reason} GR/IR reversal"));
+        }
+
+        lines.Add(Subledger.Credit(
+            accounts[ControlRoles.Inventory],
+            net,
+            $"{request.Reason} inventory reversal"));
+
+        if (tax > 0m)
+        {
             lines.Add(Subledger.Credit(
-                accounts[ControlRoles.Inventory],
-                net,
-                $"{request.Reason} inventory reversal"));
+                accounts[ControlRoles.TaxInput],
+                tax,
+                $"{request.Reason} input tax reversal"));
         }
 
         var journal = await Subledger.PostAsync(
@@ -166,9 +164,11 @@ internal sealed class PurchaseReturnCrediting(
 
             if (locked is not null)
             {
+                var nextOpen = Math.Max(0m, Amounts.RoundMoney(locked.OpenAmount - gross));
                 var updated = locked with
                 {
-                    OpenAmount = Math.Max(0m, Amounts.RoundMoney(locked.OpenAmount - gross)),
+                    OpenAmount = nextOpen,
+                    Status = Subledger.InvoiceStatus(locked.GrossAmount, nextOpen),
                     Version = locked.Version + 1,
                 };
 

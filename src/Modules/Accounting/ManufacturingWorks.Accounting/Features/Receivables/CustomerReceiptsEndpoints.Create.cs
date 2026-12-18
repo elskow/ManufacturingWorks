@@ -12,6 +12,7 @@ internal static partial class CustomerReceiptsEndpoints
 {
     internal static async Task<IResult> Create(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IBusinessPartnerDirectory partners,
         IDocumentNumbering numbering,
@@ -23,7 +24,6 @@ internal static partial class CustomerReceiptsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.SubledgerManage);
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
         var now = DateTimeOffset.UtcNow;
@@ -44,10 +44,13 @@ internal static partial class CustomerReceiptsEndpoints
                     cancellationToken)
                 ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No customer receipt matches the idempotency key.");
 
+            await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, existing.LegalEntityId, cancellationToken);
+
             return Results.Ok(await ViewAsync(database, existing, cancellationToken));
         }
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
         Format.EnsureIdentifier(body.CustomerId, "customerId");
         Subledger.EnsureDate(body.ValueDate, "valueDate");
 
@@ -160,6 +163,8 @@ internal static partial class CustomerReceiptsEndpoints
 
                 if (existing is not null)
                 {
+                    await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, existing.LegalEntityId, cancellationToken);
+
                     return Results.Ok(await ViewAsync(database, existing, cancellationToken));
                 }
             }

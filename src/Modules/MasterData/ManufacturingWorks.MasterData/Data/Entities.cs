@@ -28,6 +28,8 @@ public sealed record ItemCategory
     public string Code { get; init; } = "";
     public string Name { get; init; } = "";
     public Guid? ParentId { get; init; }
+    public string DefaultTrackingPolicy { get; init; } = "none";
+    public string DefaultReceiptStockStatus { get; init; } = "available";
     public bool IsActive { get; init; }
 }
 
@@ -61,7 +63,60 @@ public sealed record ItemCompanySetting
     public bool Sellable { get; init; }
     public bool StockManaged { get; init; }
     public string? DefaultTaxCode { get; init; }
+    public string? PurchasingUomCode { get; init; }
+    public string? PurchasingTaxCode { get; init; }
+    public string? BuyerGroup { get; init; }
+    public string? SalesUomCode { get; init; }
+    public Guid? PriceListId { get; init; }
+    public string? SalesTaxCode { get; init; }
+    public Guid? DefaultWarehouseId { get; init; }
+    public Guid? DefaultStorageLocationId { get; init; }
+    public string? ReceiptStockStatus { get; init; }
+    public decimal? BaseSalesPrice { get; init; }
+    public decimal? BasePurchasePrice { get; init; }
     public int Version { get; init; }
+}
+
+public sealed record PriceList
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public int Version { get; init; }
+    public string Code { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string CurrencyCode { get; init; } = "";
+    public bool IsActive { get; init; }
+}
+
+public sealed record PriceListEntry
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid PriceListId { get; init; }
+    public int Version { get; init; }
+    public Guid ItemId { get; init; }
+    public string UomCode { get; init; } = "";
+    public decimal UnitPrice { get; init; }
+    public DateOnly EffectiveFrom { get; init; }
+    public DateOnly? EffectiveTo { get; init; }
+    public bool IsActive { get; init; }
+}
+
+public sealed record SupplierItemPrice
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public int Version { get; init; }
+    public Guid SupplierId { get; init; }
+    public Guid ItemId { get; init; }
+    public string UomCode { get; init; } = "";
+    public decimal UnitPrice { get; init; }
+    public string CurrencyCode { get; init; } = "";
+    public DateOnly EffectiveFrom { get; init; }
+    public DateOnly? EffectiveTo { get; init; }
+    public bool IsActive { get; init; }
 }
 
 public sealed record Currency
@@ -102,17 +157,20 @@ public sealed record PartnerAddress
     public string? PostalCode { get; init; }
     public string CountryCode { get; init; } = "";
     public bool IsDefault { get; init; }
+    public bool IsActive { get; init; }
 }
 
 public sealed record PartnerContact
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
+    public int Version { get; init; }
     public Guid PartnerId { get; init; }
     public string Name { get; init; } = "";
     public string? Email { get; init; }
     public string? Phone { get; init; }
     public string? Role { get; init; }
+    public bool IsActive { get; init; }
 }
 
 public sealed record CustomerProfile
@@ -124,6 +182,9 @@ public sealed record CustomerProfile
     public decimal? CreditLimit { get; init; }
     public Guid? PaymentTermId { get; init; }
     public string? TaxCode { get; init; }
+    public string? SalesCurrencyCode { get; init; }
+    public Guid? PriceListId { get; init; }
+    public string? CreditLimitReference { get; init; }
     public bool IsActive { get; init; }
     public int Version { get; init; }
 }
@@ -135,6 +196,8 @@ public sealed record SupplierProfile
     public Guid PartnerId { get; init; }
     public Guid LegalEntityId { get; init; }
     public Guid? PaymentTermId { get; init; }
+    public string? PurchasingCurrencyCode { get; init; }
+    public Guid? TaxRegistrationId { get; init; }
     public bool IsActive { get; init; }
     public int Version { get; init; }
 }

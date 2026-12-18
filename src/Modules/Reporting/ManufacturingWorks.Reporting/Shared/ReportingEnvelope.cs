@@ -15,6 +15,10 @@ internal sealed record ReportEnvelope(
     int RowCount,
     string Freshness);
 
+internal sealed record ScopedEntity(LegalEntitySnapshot Entity, bool Forbidden);
+
+internal sealed record ScopedEntities(IReadOnlyList<LegalEntitySnapshot> Entities, bool Forbidden);
+
 internal static class ReportScope
 {
     internal const string Permission = "reporting.view";
@@ -28,8 +32,9 @@ internal static class ReportScope
         return session;
     }
 
-    internal static async Task<LegalEntitySnapshot> Entity(
+    internal static async Task<ScopedEntity> Entity(
         ILegalEntityDirectory directory,
+        IPermissionEvaluator permissions,
         Guid? legalEntityId,
         CancellationToken cancellationToken)
     {
@@ -41,11 +46,14 @@ internal static class ReportScope
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
         }
 
-        return await directory.Get(legalEntityId.Value, cancellationToken);
+        var entity = await directory.Get(legalEntityId.Value, cancellationToken);
+        var forbidden = !await Covered(permissions, [entity.LegalEntityId], cancellationToken);
+        return new ScopedEntity(entity, forbidden);
     }
 
-    internal static async Task<IReadOnlyList<LegalEntitySnapshot>> Entities(
+    internal static async Task<ScopedEntities> Entities(
         ILegalEntityDirectory directory,
+        IPermissionEvaluator permissions,
         HttpRequest request,
         CancellationToken cancellationToken)
     {
@@ -56,9 +64,24 @@ internal static class ReportScope
             entities.Add(await directory.Get(id, cancellationToken));
         }
 
-        return entities
+        var ordered = entities
             .OrderBy(x => x.LegalEntityId)
             .ToList();
+        var forbidden = !await Covered(
+            permissions,
+            ordered.Select(entity => entity.LegalEntityId).Distinct().ToList(),
+            cancellationToken);
+
+        return new ScopedEntities(ordered, forbidden);
+    }
+
+    private static async Task<bool> Covered(
+        IPermissionEvaluator permissions,
+        IReadOnlyCollection<Guid> legalEntityIds,
+        CancellationToken cancellationToken)
+    {
+        var decision = await permissions.EvaluateCovering(Permission, legalEntityIds, cancellationToken);
+        return decision.Permitted;
     }
 
     internal static IReadOnlyList<Guid> EntityIds(HttpRequest request)

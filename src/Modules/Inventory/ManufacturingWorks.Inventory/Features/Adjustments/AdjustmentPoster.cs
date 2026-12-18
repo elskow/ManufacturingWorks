@@ -1,18 +1,20 @@
-using System.Security.Claims;
-using ManufacturingWorks.Contracts.Accounting;
-using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Inventory;
-using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Inventory;
 
+internal static class AdjustmentStatuses
+{
+    internal const string PendingApproval = "pending_approval";
+    internal const string Posted = "posted";
+    internal const string Rejected = "rejected";
+    internal const decimal ApprovalRatio = 0.01m;
+}
+
 internal sealed record AdjustmentInstruction(
     Guid AdjustmentId,
+    Guid PostingId,
     Guid LegalEntityId,
     Guid ItemId,
     Guid WarehouseId,
@@ -24,9 +26,21 @@ internal sealed record AdjustmentInstruction(
     string Uom,
     string ReasonCode,
     Guid? EvidenceAttachmentId,
-    Guid? ApprovalInstanceId,
     Guid? ReversalOfEntryId,
     string IdempotencyKey);
+
+internal sealed record AdjustmentComputation(
+    decimal UnitCost,
+    decimal ValueDelta,
+    decimal DisplayAverage,
+    bool RequiresApproval,
+    StockValuation? UpdatedValuation,
+    StockBalance UpdatedBalance);
+
+internal sealed record AdjustmentPreview(
+    StockValuation Valuation,
+    StockBalance Balance,
+    AdjustmentComputation Computation);
 
 internal sealed record AdjustmentOutcome(
     StockAdjustment Header,
@@ -36,17 +50,11 @@ internal sealed record AdjustmentOutcome(
 
 internal static class AdjustmentPoster
 {
-    internal static async Task<AdjustmentOutcome> PostAsync(
+    internal static async Task<AdjustmentPreview> PrepareAsync(
         InventoryDbContext database,
         AdjustmentInstruction instruction,
         Guid tenantId,
-        Guid actorUserId,
-        string correlationId,
-        string number,
         DateTimeOffset now,
-        bool approvalHeld,
-        decimal approvalThreshold,
-        string currency,
         CancellationToken cancellationToken)
     {
         if (instruction.QuantityDelta == 0)
@@ -83,6 +91,13 @@ internal static class AdjustmentPoster
             }
         }
 
+        var valuation = await InventoryValuations.LockAsync(
+            database,
+            tenantId,
+            instruction.LegalEntityId,
+            instruction.ItemId,
+            now,
+            cancellationToken);
         var key = new StockKey(
             instruction.ItemId,
             instruction.WarehouseId,
@@ -90,36 +105,284 @@ internal static class AdjustmentPoster
             instruction.LotId,
             instruction.SerialId,
             instruction.StockStatus);
-
-        await InventoryBalances.UpsertAsync(database, tenantId, instruction.LegalEntityId, key, cancellationToken);
-
-        var rows = await InventoryBalances.LockGroupAsync(
+        var balance = await InventoryBalances.LockOneAsync(
             database,
             tenantId,
             instruction.LegalEntityId,
-            instruction.ItemId,
-            instruction.WarehouseId,
-            instruction.LotId,
+            key,
             cancellationToken);
+        var computation = Compute(instruction, valuation, balance, now);
 
-        var balance = InventoryBalances.Find(rows, key);
-        var priorQuantity = Valuation.BasisQuantity(rows);
-        var priorValue = Valuation.BasisValue(rows);
-        var unitCost = priorQuantity == 0 ? 0 : Valuation.UnitCost(priorQuantity, priorValue);
+        return new AdjustmentPreview(valuation, balance, computation);
+    }
+
+    internal static (StockAdjustment Header, StockAdjustmentLine Line) BuildPending(
+        AdjustmentInstruction instruction,
+        AdjustmentPreview preview,
+        Guid tenantId,
+        Guid actorUserId,
+        string correlationId,
+        string number,
+        DateTimeOffset now,
+        Guid approvalInstanceId) => (
+        new StockAdjustment
+        {
+            Id = instruction.AdjustmentId,
+            TenantId = tenantId,
+            LegalEntityId = instruction.LegalEntityId,
+            Number = number,
+            Status = AdjustmentStatuses.PendingApproval,
+            ReasonCode = instruction.ReasonCode,
+            EvidenceAttachmentId = instruction.EvidenceAttachmentId,
+            ApprovalInstanceId = approvalInstanceId,
+            ThresholdExceeded = true,
+            QuantityDelta = instruction.QuantityDelta,
+            ValueDelta = preview.Computation.ValueDelta,
+            PostedAt = null,
+            Version = 1,
+            CreatedAt = now,
+            ActorUserId = actorUserId,
+            IdempotencyKey = instruction.IdempotencyKey,
+            CorrelationId = correlationId,
+        },
+        new StockAdjustmentLine
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            AdjustmentId = instruction.AdjustmentId,
+            ItemId = instruction.ItemId,
+            WarehouseId = instruction.WarehouseId,
+            StorageLocationId = instruction.StorageLocationId,
+            LotId = instruction.LotId,
+            SerialId = instruction.SerialId,
+            StockStatus = instruction.StockStatus,
+            QuantityDelta = instruction.QuantityDelta,
+            Uom = instruction.Uom,
+            UnitCost = preview.Computation.UnitCost,
+            ValueDelta = preview.Computation.ValueDelta,
+            ReversalOfEntryId = instruction.ReversalOfEntryId,
+            PostingId = instruction.PostingId,
+        });
+
+    internal static async Task<AdjustmentOutcome> PostAsync(
+        InventoryDbContext database,
+        AdjustmentInstruction instruction,
+        Guid tenantId,
+        Guid actorUserId,
+        string correlationId,
+        string number,
+        DateTimeOffset now,
+        string currency,
+        StockAdjustment? existingHeader,
+        StockAdjustmentLine? existingLine,
+        Guid? approvalInstanceId,
+        CancellationToken cancellationToken)
+    {
+        var prepared = await PrepareAsync(database, instruction, tenantId, now, cancellationToken);
+        var computation = prepared.Computation;
+
+        if (computation.UpdatedValuation is { } updatedValuation)
+        {
+            InventoryValuations.Set(database, prepared.Valuation, updatedValuation);
+        }
+
+        InventoryBalances.Set(database, prepared.Balance, computation.UpdatedBalance);
+
+        var adjustmentId = instruction.AdjustmentId;
+        var postingId = existingLine?.PostingId ?? (instruction.PostingId == Guid.Empty
+            ? Guid.NewGuid()
+            : instruction.PostingId);
+        var eventId = Guid.NewGuid();
+        var resolvedApprovalInstanceId = approvalInstanceId ?? existingHeader?.ApprovalInstanceId;
+        var resolvedNumber = existingHeader?.Number ?? number;
+        var thresholdExceeded = existingHeader?.ThresholdExceeded ?? computation.RequiresApproval;
+
+        StockAdjustment header;
+        StockAdjustmentLine line;
+
+        if (existingHeader is not null && existingLine is not null)
+        {
+            header = existingHeader with
+            {
+                Status = AdjustmentStatuses.Posted,
+                ApprovalInstanceId = resolvedApprovalInstanceId,
+                ThresholdExceeded = thresholdExceeded,
+                ValueDelta = computation.ValueDelta,
+                PostedAt = now,
+                Version = existingHeader.Version + 1,
+            };
+            line = existingLine with
+            {
+                UnitCost = computation.UnitCost,
+                ValueDelta = computation.ValueDelta,
+                PostingId = postingId,
+            };
+            database.Entry(existingHeader).CurrentValues.SetValues(header);
+            database.Entry(existingLine).CurrentValues.SetValues(line);
+        }
+        else
+        {
+            header = new StockAdjustment
+            {
+                Id = adjustmentId,
+                TenantId = tenantId,
+                LegalEntityId = instruction.LegalEntityId,
+                Number = resolvedNumber,
+                Status = AdjustmentStatuses.Posted,
+                ReasonCode = instruction.ReasonCode,
+                EvidenceAttachmentId = instruction.EvidenceAttachmentId,
+                ApprovalInstanceId = resolvedApprovalInstanceId,
+                ThresholdExceeded = thresholdExceeded,
+                QuantityDelta = instruction.QuantityDelta,
+                ValueDelta = computation.ValueDelta,
+                PostedAt = now,
+                Version = 1,
+                CreatedAt = now,
+                ActorUserId = actorUserId,
+                IdempotencyKey = instruction.IdempotencyKey,
+                CorrelationId = correlationId,
+            };
+            line = new StockAdjustmentLine
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                AdjustmentId = adjustmentId,
+                ItemId = instruction.ItemId,
+                WarehouseId = instruction.WarehouseId,
+                StorageLocationId = instruction.StorageLocationId,
+                LotId = instruction.LotId,
+                SerialId = instruction.SerialId,
+                StockStatus = instruction.StockStatus,
+                QuantityDelta = instruction.QuantityDelta,
+                Uom = instruction.Uom,
+                UnitCost = computation.UnitCost,
+                ValueDelta = computation.ValueDelta,
+                ReversalOfEntryId = instruction.ReversalOfEntryId,
+                PostingId = postingId,
+            };
+            database.StockAdjustments.Add(header);
+            database.StockAdjustmentLines.Add(line);
+        }
+
+        database.StockLedgerEntries.Add(new StockLedgerEntry
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            LegalEntityId = instruction.LegalEntityId,
+            PostingId = postingId,
+            ItemId = instruction.ItemId,
+            WarehouseId = instruction.WarehouseId,
+            StorageLocationId = instruction.StorageLocationId,
+            LotId = instruction.LotId,
+            SerialId = instruction.SerialId,
+            StockStatus = instruction.StockStatus,
+            Quantity = instruction.QuantityDelta,
+            UnitCost = computation.UnitCost,
+            Value = computation.ValueDelta,
+            Currency = currency,
+            SourceModule = "Inventory",
+            SourceType = "stock_adjustment",
+            SourceId = adjustmentId,
+            DocumentNumber = resolvedNumber,
+            ActorUserId = actorUserId,
+            EventId = eventId,
+            CorrelationId = correlationId,
+            PostedAt = now,
+            ReversalOfEntryId = instruction.ReversalOfEntryId,
+        });
+
+        var posting = new StockPosting
+        {
+            Id = postingId,
+            TenantId = tenantId,
+            LegalEntityId = instruction.LegalEntityId,
+            Kind = InventoryAccounting.AdjustmentKind,
+            DocumentNumber = resolvedNumber,
+            SourceModule = "Inventory",
+            SourceType = InventoryAccounting.StockAdjustmentDocumentType,
+            SourceId = adjustmentId,
+            TotalValue = Math.Abs(computation.ValueDelta),
+            Currency = currency,
+            PostedAt = now,
+            ActorUserId = actorUserId,
+            CorrelationId = correlationId,
+            IdempotencyKey = instruction.IdempotencyKey,
+            AccountingEventType = InventoryAccounting.AdjustmentEventType(computation.ValueDelta),
+            AccountingStatus = InventoryAccounting.Pending,
+        };
+
+        var outbox = Outbox.Create(
+            tenantId,
+            eventId,
+            "StockAdjusted",
+            new
+            {
+                eventId,
+                tenantId,
+                legalEntityId = instruction.LegalEntityId,
+                adjustmentId,
+                number = resolvedNumber,
+                accountingStatus = InventoryAccounting.Pending,
+                instruction.ItemId,
+                instruction.WarehouseId,
+                instruction.StorageLocationId,
+                instruction.LotId,
+                instruction.SerialId,
+                stockStatus = instruction.StockStatus,
+                quantityDelta = instruction.QuantityDelta,
+                valueDelta = computation.ValueDelta,
+                instruction.ReasonCode,
+                approvalInstanceId = resolvedApprovalInstanceId,
+                occurredAt = now,
+            },
+            now,
+            correlationId);
+
+        database.StockPostings.Add(posting);
+        Outbox.Add(database, outbox);
+
+        return new AdjustmentOutcome(header, line, posting, outbox);
+    }
+
+    private static AdjustmentComputation Compute(
+        AdjustmentInstruction instruction,
+        StockValuation valuation,
+        StockBalance balance,
+        DateTimeOffset now)
+    {
+        var unitCost = InventoryValuations.CurrentUnitCost(valuation);
         var quantity = Math.Abs(instruction.QuantityDelta);
-        var valueDelta = instruction.QuantityDelta > 0
-            ? Valuation.ReceiptValue(quantity, unitCost)
-            : -Valuation.IssueValue(quantity, unitCost);
-
+        var affectsValuation = !string.Equals(instruction.StockStatus, StockStatuses.InTransit, StringComparison.Ordinal)
+            && !string.Equals(instruction.StockStatus, StockStatuses.Scrap, StringComparison.Ordinal);
+        var displayAverage = InventoryValuations.DisplayAverage(valuation);
+        decimal valueDelta;
+        StockValuation? updatedValuation = null;
         StockBalance updated;
 
         if (instruction.QuantityDelta > 0)
         {
+            valueDelta = Valuation.ReceiptValue(quantity, unitCost);
+
+            if (affectsValuation)
+            {
+                var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + quantity);
+                var average = Valuation.MovingAverage(valuation.Quantity, valuation.Value, quantity, valueDelta);
+                updatedValuation = valuation with
+                {
+                    Quantity = quantityAfter,
+                    Value = Valuation.RoundValue(valuation.Value + valueDelta),
+                    AverageCost = average,
+                    Version = valuation.Version + 1,
+                    UpdatedAt = now,
+                };
+                displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
+            }
+
             updated = balance with
             {
                 Quantity = Amounts.RoundQuantity(balance.Quantity + quantity),
                 Value = Valuation.RoundValue(balance.Value + valueDelta),
-                AverageCost = Valuation.MovingAverage(priorQuantity, priorValue, quantity, valueDelta),
+                AverageCost = displayAverage,
                 Version = balance.Version + 1,
             };
         }
@@ -137,164 +400,55 @@ internal static class AdjustmentPoster
                     });
             }
 
-            var remaining = Amounts.RoundQuantity(balance.Quantity - quantity);
+            if (affectsValuation && valuation.Quantity < quantity)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                    "The adjustment exceeds the legal-entity quantity.",
+                    new Dictionary<string, string>
+                    {
+                        ["onHand"] = valuation.Quantity.ToString("0.000000"),
+                        ["requested"] = quantity.ToString("0.000000"),
+                    });
+            }
 
+            valueDelta = -(affectsValuation && valuation.Quantity == quantity
+                ? valuation.Value
+                : Valuation.IssueValue(quantity, unitCost));
+
+            if (affectsValuation)
+            {
+                var quantityAfter = Amounts.RoundQuantity(valuation.Quantity - quantity);
+                updatedValuation = valuation with
+                {
+                    Quantity = quantityAfter,
+                    Value = quantityAfter == 0 ? 0 : Valuation.RoundValue(valuation.Value + valueDelta),
+                    AverageCost = quantityAfter == 0 ? 0 : unitCost,
+                    Version = valuation.Version + 1,
+                    UpdatedAt = now,
+                };
+                displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
+            }
+
+            var remaining = Amounts.RoundQuantity(balance.Quantity - quantity);
             updated = balance with
             {
                 Quantity = remaining,
                 Value = Math.Max(0, Valuation.RoundValue(balance.Value + valueDelta)),
-                AverageCost = remaining == 0 ? 0 : unitCost,
+                AverageCost = remaining == 0 ? 0 : displayAverage,
                 Version = balance.Version + 1,
             };
         }
 
-        var thresholdExceeded = Math.Abs(valueDelta) > approvalThreshold;
+        var threshold = Math.Abs(balance.Value) * AdjustmentStatuses.ApprovalRatio;
+        var requiresApproval = valueDelta != 0m && Math.Abs(valueDelta) > threshold;
 
-        if (thresholdExceeded && (instruction.ApprovalInstanceId is null || instruction.ApprovalInstanceId == Guid.Empty))
-        {
-            throw new Rejection(
-                RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
-                "The adjustment value exceeds the configured threshold and requires an approval reference.",
-                new Dictionary<string, string>
-                {
-                    ["valueDelta"] = valueDelta.ToString("0.000000"),
-                    ["threshold"] = approvalThreshold.ToString("0.000000"),
-                });
-        }
-
-        if (thresholdExceeded && !approvalHeld)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_PERMISSION_DENIED,
-                $"The adjustment exceeds the approval threshold and requires {InventoryPermissions.AdjustApprove}.",
-                new Dictionary<string, string> { ["permission"] = InventoryPermissions.AdjustApprove });
-        }
-
-        InventoryBalances.Set(database, balance, updated);
-
-        var adjustmentId = instruction.AdjustmentId;
-        var postingId = Guid.NewGuid();
-        var eventId = Guid.NewGuid();
-
-        var header = new StockAdjustment
-        {
-            Id = adjustmentId,
-            TenantId = tenantId,
-            LegalEntityId = instruction.LegalEntityId,
-            Number = number,
-            Status = "posted",
-            ReasonCode = instruction.ReasonCode,
-            EvidenceAttachmentId = instruction.EvidenceAttachmentId,
-            ApprovalInstanceId = instruction.ApprovalInstanceId,
-            ThresholdExceeded = thresholdExceeded,
-            QuantityDelta = instruction.QuantityDelta,
-            ValueDelta = valueDelta,
-            PostedAt = now,
-            Version = 1,
-            CreatedAt = now,
-            ActorUserId = actorUserId,
-            IdempotencyKey = instruction.IdempotencyKey,
-            CorrelationId = correlationId,
-        };
-
-        var line = new StockAdjustmentLine
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            AdjustmentId = adjustmentId,
-            ItemId = instruction.ItemId,
-            WarehouseId = instruction.WarehouseId,
-            StorageLocationId = instruction.StorageLocationId,
-            LotId = instruction.LotId,
-            SerialId = instruction.SerialId,
-            StockStatus = instruction.StockStatus,
-            QuantityDelta = instruction.QuantityDelta,
-            Uom = instruction.Uom,
-            UnitCost = unitCost,
-            ValueDelta = valueDelta,
-            ReversalOfEntryId = instruction.ReversalOfEntryId,
-            PostingId = postingId,
-        };
-
-        database.StockAdjustments.Add(header);
-        database.StockAdjustmentLines.Add(line);
-        database.StockLedgerEntries.Add(new StockLedgerEntry
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            LegalEntityId = instruction.LegalEntityId,
-            PostingId = postingId,
-            ItemId = instruction.ItemId,
-            WarehouseId = instruction.WarehouseId,
-            StorageLocationId = instruction.StorageLocationId,
-            LotId = instruction.LotId,
-            SerialId = instruction.SerialId,
-            StockStatus = instruction.StockStatus,
-            Quantity = instruction.QuantityDelta,
-            UnitCost = unitCost,
-            Value = valueDelta,
-            Currency = currency,
-            SourceModule = "Inventory",
-            SourceType = "stock_adjustment",
-            SourceId = adjustmentId,
-            DocumentNumber = number,
-            ActorUserId = actorUserId,
-            EventId = eventId,
-            CorrelationId = correlationId,
-            PostedAt = now,
-            ReversalOfEntryId = instruction.ReversalOfEntryId,
-        });
-
-        var posting = new StockPosting
-        {
-            Id = postingId,
-            TenantId = tenantId,
-            LegalEntityId = instruction.LegalEntityId,
-            Kind = InventoryAccounting.AdjustmentKind,
-            DocumentNumber = number,
-            SourceModule = "Inventory",
-            SourceType = InventoryAccounting.StockAdjustmentDocumentType,
-            SourceId = adjustmentId,
-            TotalValue = Math.Abs(valueDelta),
-            Currency = currency,
-            PostedAt = now,
-            ActorUserId = actorUserId,
-            CorrelationId = correlationId,
-            IdempotencyKey = instruction.IdempotencyKey,
-            AccountingEventType = InventoryAccounting.AdjustmentEventType(valueDelta),
-            AccountingStatus = InventoryAccounting.Pending,
-        };
-
-        var outbox = Outbox.Create(
-            tenantId,
-            eventId,
-            "StockAdjusted",
-            new
-            {
-                eventId,
-                tenantId,
-                legalEntityId = instruction.LegalEntityId,
-                adjustmentId,
-                number,
-                accountingStatus = InventoryAccounting.Pending,
-                instruction.ItemId,
-                instruction.WarehouseId,
-                instruction.StorageLocationId,
-                instruction.LotId,
-                instruction.SerialId,
-                stockStatus = instruction.StockStatus,
-                quantityDelta = instruction.QuantityDelta,
-                valueDelta,
-                instruction.ReasonCode,
-                instruction.ApprovalInstanceId,
-                occurredAt = now,
-            },
-            now,
-            correlationId);
-
-        database.StockPostings.Add(posting);
-        Outbox.Add(database, outbox);
-
-        return new AdjustmentOutcome(header, line, posting, outbox);
+        return new AdjustmentComputation(
+            unitCost,
+            valueDelta,
+            displayAverage,
+            requiresApproval,
+            updatedValuation,
+            updated);
     }
 }

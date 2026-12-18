@@ -14,13 +14,13 @@ internal static partial class RfqsEndpoints
         Guid rfqId,
         RecordSupplierQuotationRequest body,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IBusinessPartnerDirectory partners,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.RequisitionManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -39,6 +39,8 @@ internal static partial class RfqsEndpoints
 
         var rfq = await RfqQueries.LockAsync(database, tenantId, rfqId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No RFQ matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, rfq.LegalEntityId, cancellationToken);
 
         if (!string.Equals(rfq.Status, RfqStatuses.Issued, StringComparison.Ordinal) || now > rfq.ResponseDeadline)
         {

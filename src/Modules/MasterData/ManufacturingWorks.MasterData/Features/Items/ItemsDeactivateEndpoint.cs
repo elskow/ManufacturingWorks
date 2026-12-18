@@ -1,5 +1,7 @@
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Contracts.Procurement;
+using ManufacturingWorks.Contracts.Sales;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +15,8 @@ internal static class ItemsDeactivateEndpoint
         HttpContext httpContext,
         IAuditTrail auditTrail,
         IStockAvailabilityReader stockAvailability,
+        IOpenPurchaseOrderLineReader openPurchaseOrders,
+        IOpenSalesOrderLineReader openSalesOrders,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
@@ -31,6 +35,15 @@ internal static class ItemsDeactivateEndpoint
             throw new Rejection(
                 MasterDataRejections.ItemInUse,
                 "The item holds stock and cannot be deactivated.",
+                new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+        }
+
+        if (await openPurchaseOrders.HasOpenLines(tenantId, itemId, cancellationToken)
+            || await openSalesOrders.HasOpenLines(tenantId, itemId, cancellationToken))
+        {
+            throw new Rejection(
+                MasterDataRejections.ItemInUse,
+                "The item is referenced by an open purchase or sales order line.",
                 new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
         }
 

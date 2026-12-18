@@ -14,6 +14,8 @@ public partial class NonconformanceCreate
 
     [Parameter] public IReadOnlyList<Inspection> Inspections { get; set; } = [];
 
+    [Parameter] public IReadOnlyList<QualityReasonCode> ReasonCodes { get; set; } = [];
+
     [Parameter] public bool Compact { get; set; }
 
     [Parameter] public EventCallback<Nonconformance> OnCreated { get; set; }
@@ -30,6 +32,12 @@ public partial class NonconformanceCreate
     private string _nonconformanceReason = "";
 
     private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code);
+
+    private IReadOnlyList<QualityReasonCode> ActiveReasonCodes =>
+        ReasonCodes
+            .Where(x => x.IsActive)
+            .OrderBy(x => x.Code, StringComparer.Ordinal)
+            .ToArray();
 
     private IReadOnlyList<Inspection> MatchingInspections =>
         _nonconformanceItemId is not { } itemId
@@ -114,9 +122,10 @@ public partial class NonconformanceCreate
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(_nonconformanceReason))
+        if (string.IsNullOrWhiteSpace(_nonconformanceReason)
+            || !ActiveReasonCodes.Any(reason => string.Equals(reason.Code, _nonconformanceReason, StringComparison.OrdinalIgnoreCase)))
         {
-            _problem = QualitySupport.Missing("reasonCode", "Enter a reason code.");
+            _problem = QualitySupport.Missing("reasonCode", "Choose an active reason code.");
             return;
         }
 

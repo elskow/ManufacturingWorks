@@ -15,6 +15,7 @@ internal static class ProductionOrdersEndpoints
     internal static async Task<IResult> Create(
         CreateProductionOrderRequest body,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
         IFacilityDirectory facilities,
@@ -26,7 +27,6 @@ internal static class ProductionOrdersEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.OrderManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -43,12 +43,14 @@ internal static class ProductionOrdersEndpoints
                 });
         }
 
-        if (body.DefinitionRevisionId is not { } revisionId || revisionId == Guid.Empty)
+        await scopeAuthorizer.Demand(ManufacturingPermissions.OrderCreate, body.LegalEntityId, cancellationToken);
+
+        if (body.DefinitionRevisionIds is not { } revisionIds)
         {
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
-                "A production order names its definition revision explicitly.",
-                new Dictionary<string, string> { ["definitionRevisionId"] = "Required." });
+                "A production order names its definition revisions explicitly.",
+                new Dictionary<string, string> { ["definitionRevisionIds"] = "Required." });
         }
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
@@ -94,23 +96,125 @@ internal static class ProductionOrdersEndpoints
                 new Dictionary<string, string> { ["dates"] = "plannedStart is on or before plannedFinish." });
         }
 
-        var revision = await database.ProductionDefinitionRevisions
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == revisionId, cancellationToken)
-            ?? throw new Rejection(
-                RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
-                "The selected definition revision does not exist.",
-                new Dictionary<string, string> { ["definitionRevisionId"] = revisionId.ToString() });
+        ProductionDefinitionRevision revision;
+        ProductionDefinition definition;
+        Guid? routingRevisionId;
 
-        var definition = await database.ProductionDefinitions
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Id == revision.DefinitionId,
-                cancellationToken)
-            ?? throw new Rejection(
-                RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
-                "The selected revision belongs to no production definition.",
-                new Dictionary<string, string> { ["definitionRevisionId"] = revisionId.ToString() });
+        if (string.Equals(productionModel, ProductionModels.Process, StringComparison.Ordinal))
+        {
+            if (revisionIds.FormulaRevisionId is not { } formulaRevisionId || formulaRevisionId == Guid.Empty)
+            {
+                throw new Rejection(
+                    RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
+                    "A process production order requires a formula revision.",
+                    new Dictionary<string, string> { ["definitionRevisionIds.formulaRevisionId"] = "Required." });
+            }
+
+            if (revisionIds.BomRevisionId is not null || revisionIds.RoutingRevisionId is not null)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "A process production order names only a formula revision.",
+                    new Dictionary<string, string> { ["definitionRevisionIds"] = "formulaRevisionId only." });
+            }
+
+            revision = await database.ProductionDefinitionRevisions
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    x => x.TenantId == tenantId && x.Id == formulaRevisionId,
+                    cancellationToken)
+                ?? throw new Rejection(
+                    RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
+                    "The selected formula revision does not exist.",
+                    new Dictionary<string, string> { ["definitionRevisionIds.formulaRevisionId"] = formulaRevisionId.ToString() });
+            definition = await database.ProductionDefinitions
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    x => x.TenantId == tenantId && x.Id == revision.DefinitionId,
+                    cancellationToken)
+                ?? throw new Rejection(
+                    RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
+                    "The selected formula revision belongs to no production definition.",
+                    new Dictionary<string, string> { ["definitionRevisionIds.formulaRevisionId"] = formulaRevisionId.ToString() });
+            routingRevisionId = null;
+        }
+        else
+        {
+            if (revisionIds.FormulaRevisionId is not null)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "A discrete production order names BOM and routing revisions, not a formula revision.",
+                    new Dictionary<string, string> { ["definitionRevisionIds"] = "bomRevisionId and routingRevisionId." });
+            }
+
+            if (revisionIds.BomRevisionId is not { } bomRevisionId
+                || bomRevisionId == Guid.Empty
+                || revisionIds.RoutingRevisionId is not { } requestedRoutingRevisionId
+                || requestedRoutingRevisionId == Guid.Empty)
+            {
+                throw new Rejection(
+                    RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
+                    "A discrete production order requires BOM and routing revisions.",
+                    new Dictionary<string, string>
+                    {
+                        ["definitionRevisionIds.bomRevisionId"] = "Required.",
+                        ["definitionRevisionIds.routingRevisionId"] = "Required.",
+                    });
+            }
+
+            revision = await database.ProductionDefinitionRevisions
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    x => x.TenantId == tenantId && x.Id == bomRevisionId,
+                    cancellationToken)
+                ?? throw new Rejection(
+                    RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
+                    "The selected BOM revision does not exist.",
+                    new Dictionary<string, string> { ["definitionRevisionIds.bomRevisionId"] = bomRevisionId.ToString() });
+            var routingRevision = requestedRoutingRevisionId == bomRevisionId
+                ? revision
+                : await database.ProductionDefinitionRevisions
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        x => x.TenantId == tenantId && x.Id == requestedRoutingRevisionId,
+                        cancellationToken)
+                    ?? throw new Rejection(
+                        RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
+                        "The selected routing revision does not exist.",
+                        new Dictionary<string, string> { ["definitionRevisionIds.routingRevisionId"] = requestedRoutingRevisionId.ToString() });
+
+            if (routingRevision.DefinitionId != revision.DefinitionId)
+            {
+                throw new Rejection(
+                    RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
+                    "The BOM and routing revisions must belong to the same production definition.",
+                    new Dictionary<string, string> { ["definitionRevisionIds"] = "Same definition." });
+            }
+
+            definition = await database.ProductionDefinitions
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    x => x.TenantId == tenantId && x.Id == revision.DefinitionId,
+                    cancellationToken)
+                ?? throw new Rejection(
+                    RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
+                    "The selected BOM revision belongs to no production definition.",
+                    new Dictionary<string, string> { ["definitionRevisionIds.bomRevisionId"] = bomRevisionId.ToString() });
+
+            var bomActive = string.Equals(revision.Status, RevisionStatuses.Active, StringComparison.Ordinal);
+            var routingActive = string.Equals(routingRevision.Status, RevisionStatuses.Active, StringComparison.Ordinal);
+
+            if (!bomActive || !routingActive)
+            {
+                throw new Rejection(
+                    RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
+                    "The selected BOM and routing revisions must be active.",
+                    new Dictionary<string, string> { ["definitionRevisionIds"] = "Active revisions." });
+            }
+
+            routingRevisionId = routingRevision.Id;
+        }
 
         var revisionActive = string.Equals(revision.Status, RevisionStatuses.Active, StringComparison.Ordinal);
         var definitionActive = string.Equals(definition.Status, DefinitionStatuses.Active, StringComparison.Ordinal);
@@ -122,8 +226,8 @@ internal static class ProductionOrdersEndpoints
         {
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
-                "The selected revision is not an active revision of the item and scope.",
-                new Dictionary<string, string> { ["definitionRevisionId"] = revisionId.ToString() });
+                "The selected revisions are not active revisions of the item and scope.",
+                new Dictionary<string, string> { ["definitionRevisionIds"] = "Active revisions of the item and scope." });
         }
 
         var allocated = await numbering.Allocate(
@@ -144,6 +248,7 @@ internal static class ProductionOrdersEndpoints
             ProductionModel = productionModel,
             DefinitionId = definition.Id,
             DefinitionRevisionId = revision.Id,
+            RoutingRevisionId = routingRevisionId,
             RevisionCode = revision.RevisionCode,
             DefinitionSnapshot = null,
             Status = ProductionOrderStatuses.Draft,
@@ -201,6 +306,10 @@ internal static class ProductionOrdersEndpoints
                     definitionId = definition.Id,
                     definitionRevisionId = revision.Id,
                     revisionCode = revision.RevisionCode,
+                    definitionRevisionIds = PlannedOrderQueries.DefinitionRevisionIds(
+                        productionModel,
+                        revision.Id,
+                        routingRevisionId),
                 },
                 now,
                 ManufacturingRequestContext.CorrelationId(context)));
@@ -217,6 +326,10 @@ internal static class ProductionOrdersEndpoints
                 order.Uom,
                 order.ProductionModel,
                 order.DefinitionRevisionId,
+                definitionRevisionIds = PlannedOrderQueries.DefinitionRevisionIds(
+                    productionModel,
+                    revision.Id,
+                    routingRevisionId),
             }),
             cancellationToken);
 
@@ -228,6 +341,7 @@ internal static class ProductionOrdersEndpoints
 
     internal static async Task<IResult> List(
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         string? status,
@@ -237,7 +351,15 @@ internal static class ProductionOrdersEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.Read);
+        if (legalEntityId is { } scopeEntityId && scopeEntityId != Guid.Empty)
+        {
+            await scopeAuthorizer.Demand(ManufacturingPermissions.Read, scopeEntityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(ManufacturingPermissions.Read);
+        }
+
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -317,16 +439,18 @@ internal static class ProductionOrdersEndpoints
     internal static async Task<IResult> Get(
         Guid productionOrderId,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.Read);
         var tenantId = session.RequiredTenantId;
 
         var order = await ProductionOrderQueries.FindAsync(database, tenantId, productionOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.Read, order.LegalEntityId, cancellationToken);
 
         var materials = await ProductionOrderQueries.MaterialsAsync(database, tenantId, productionOrderId, cancellationToken);
         var operations = await ProductionOrderQueries.OperationsAsync(database, tenantId, productionOrderId, cancellationToken);

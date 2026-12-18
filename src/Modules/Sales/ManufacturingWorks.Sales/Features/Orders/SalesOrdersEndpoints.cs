@@ -1,5 +1,6 @@
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -14,6 +15,8 @@ internal static class SalesOrdersEndpoints
 {
     internal static async Task<IResult> List(
         SalesDbContext database,
+        IStockReservations reservations,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -22,7 +25,16 @@ internal static class SalesOrdersEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.Read);
+
+        if (legalEntityId is { } entityId)
+        {
+            await scopeAuthorizer.Demand(SalesPermissions.Read, entityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(SalesPermissions.Read);
+        }
+
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -59,15 +71,30 @@ internal static class SalesOrdersEndpoints
         var lineRows = rows.Count == 0
             ? []
             : await database.SalesOrderLines
-                .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && rows.Select(r => r.Id).Contains(x.SalesOrderId))
                 .ToListAsync(cancellationToken);
 
         var byOrder = lineRows.GroupBy(x => x.SalesOrderId).ToDictionary(x => x.Key, x => x.ToList());
+        var views = new List<SalesOrderView>(rows.Count);
+        var changed = false;
 
-        var views = rows
-            .Select(row => SalesOrderQueries.View(row, byOrder.GetValueOrDefault(row.Id, [])))
-            .ToList();
+        foreach (var row in rows)
+        {
+            var projection = await SalesReservations.ReconcileAsync(
+                database,
+                reservations,
+                tenantId,
+                row,
+                byOrder.GetValueOrDefault(row.Id, []),
+                cancellationToken);
+            changed |= projection.Changed;
+            views.Add(SalesOrderQueries.View(row, projection.Lines));
+        }
+
+        if (changed)
+        {
+            await database.SaveChangesAsync(cancellationToken);
+        }
 
         return Results.Ok(new PageView<SalesOrderView>(
             views,
@@ -79,9 +106,11 @@ internal static class SalesOrdersEndpoints
     internal static async Task<IResult> Create(
         CreateSalesOrderRequest body,
         SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IBusinessPartnerDirectory partners,
         IItemCatalog items,
+        IPriceResolver priceResolver,
         IUomConverter uomConverter,
         ICustomerCreditSettings customerCreditSettings,
         IDocumentNumbering numbering,
@@ -93,7 +122,6 @@ internal static class SalesOrdersEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.OrderManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -108,6 +136,8 @@ internal static class SalesOrdersEndpoints
                     ["customerId"] = "Required.",
                 });
         }
+
+        await scopeAuthorizer.Demand(SalesPermissions.OrderManage, body.LegalEntityId, cancellationToken);
 
         if (body.Lines is not { Count: > 0 })
         {
@@ -194,50 +224,110 @@ internal static class SalesOrdersEndpoints
                 payload.RequiredDate ?? body.RequestedDeliveryDate,
                 $"{field}.requiredDate");
 
-            var quoted = quotationLines.FirstOrDefault(x => x.ItemId == payload.ItemId && !usedQuotationLineIds.Contains(x.Id));
+            QuotationLine? quoted = null;
 
-            if (quoted is not null)
+            if (quotation is not null)
             {
+                quoted = quotationLines.FirstOrDefault(x => x.ItemId == payload.ItemId && !usedQuotationLineIds.Contains(x.Id));
+
+                if (quoted is null)
+                {
+                    throw new Rejection(
+                        RejectionCodes.SALES_QUOTATION_MISMATCH,
+                        "Every line of a quotation-derived order must match a line of the source quotation.",
+                        new Dictionary<string, string>
+                        {
+                            ["sourceQuotationId"] = quotation.Id.ToString(),
+                            [$"{field}.itemId"] = payload.ItemId.ToString(),
+                        });
+                }
+
                 usedQuotationLineIds.Add(quoted.Id);
             }
 
-            var price = (Amount: 0m, Currency: "", Source: SalesSources.Manual);
-
-            if (payload.UnitPrice is null && quoted is not null)
-            {
-                var effectiveUnitPrice = quoted.Quantity == 0
-                    ? quoted.UnitPrice
-                    : Amounts.RoundMoney(quoted.LineAmount / quoted.Quantity);
-                price = (effectiveUnitPrice, quoted.Currency, quoted.PriceSource);
-            }
-            else
-            {
-                var parsed = SalesFormat.ParsePrice(payload.UnitPrice, entity.BaseCurrency, $"{field}.unitPrice");
-                var basePrice = SalesItems.ConvertedUnitPrice(quantity.Value, baseQuantity, parsed.Amount);
-                price = (basePrice, parsed.Currency, SalesSources.Manual);
-            }
-
-            var discount = SalesFormat.ParseDiscount(payload.DiscountPercent, $"{field}.discountPercent");
+            decimal unitPrice;
+            string priceSource;
+            Guid? priceReferenceId;
+            string currency;
+            decimal discount;
             var appliedMaxDiscount = maxDiscount;
             var overrideActorId = (Guid?)null;
             var overrideReason = (string?)null;
 
-            if (discount > appliedMaxDiscount)
+            if (quoted is not null)
             {
-                if (!session.Holds(SalesPermissions.DiscountOverride))
+                discount = SalesFormat.ParseDiscount(payload.DiscountPercent, $"{field}.discountPercent");
+
+                if (discount > 0)
                 {
                     throw new Rejection(
-                        RejectionCodes.SALES_DISCOUNT_OVERRIDE_REQUIRED,
-                        $"The discount exceeds the configured maximum of {appliedMaxDiscount:0.0000} percent.",
-                        new Dictionary<string, string> { [$"{field}.discountPercent"] = "Requires sales.discount.override." });
+                        RejectionCodes.SALES_DISCOUNT_INVALID,
+                        "A quotation-derived order line may not carry a discount.",
+                        new Dictionary<string, string> { [$"{field}.discountPercent"] = "Not permitted for a quotation-derived line." });
                 }
 
-                overrideReason = Format.Text(
-                    payload.DiscountOverrideReason,
-                    $"{field}.discountOverrideReason",
-                    500,
-                    true);
-                overrideActorId = session.UserId;
+                unitPrice = quoted.Quantity == 0
+                    ? quoted.UnitPrice
+                    : Amounts.RoundMoney(quoted.LineAmount / quoted.Quantity);
+                priceSource = quoted.PriceSource;
+                priceReferenceId = quoted.PriceReferenceId;
+                currency = quoted.Currency;
+            }
+            else
+            {
+                if (payload.UnitPrice is not null)
+                {
+                    var parsed = SalesFormat.ParsePrice(payload.UnitPrice, entity.BaseCurrency, $"{field}.unitPrice");
+                    unitPrice = SalesItems.ConvertedUnitPrice(quantity.Value, baseQuantity, parsed.Amount);
+                    currency = parsed.Currency;
+                    priceSource = SalesSources.Manual;
+                    priceReferenceId = null;
+                }
+                else
+                {
+                    var resolved = await SalesPricing.ResolveAsync(
+                        priceResolver,
+                        tenantId,
+                        body.LegalEntityId,
+                        body.CustomerId,
+                        payload.ItemId,
+                        orderDate,
+                        baseUom,
+                        entity.BaseCurrency,
+                        $"{field}.unitPrice",
+                        cancellationToken);
+                    unitPrice = resolved.UnitPrice;
+                    currency = resolved.CurrencyCode;
+                    priceSource = resolved.Source;
+                    priceReferenceId = resolved.ReferenceId;
+                }
+
+                discount = SalesFormat.ParseDiscount(payload.DiscountPercent, $"{field}.discountPercent");
+
+                if (discount > appliedMaxDiscount)
+                {
+                    if (!await scopeAuthorizer.Allows(SalesPermissions.DiscountOverride, body.LegalEntityId, cancellationToken))
+                    {
+                        throw new Rejection(
+                            RejectionCodes.SALES_DISCOUNT_OVERRIDE_REQUIRED,
+                            $"The discount exceeds the configured maximum of {appliedMaxDiscount:0.0000} percent.",
+                            new Dictionary<string, string> { [$"{field}.discountPercent"] = "Requires sales.discount.override." });
+                    }
+
+                    overrideReason = Format.Text(
+                        payload.DiscountOverrideReason,
+                        $"{field}.discountOverrideReason",
+                        500,
+                        true);
+                    overrideActorId = session.UserId;
+                }
+            }
+
+            var lineAmount = SalesFormat.LineAmount(baseQuantity, unitPrice, discount);
+
+            if (quoted is not null && baseQuantity == quoted.Quantity)
+            {
+                lineAmount = quoted.LineAmount;
             }
 
             lines.Add(new SalesOrderLine
@@ -259,19 +349,34 @@ internal static class SalesOrdersEndpoints
                 ReturnedQuantity = 0,
                 CancelledQuantity = 0,
                 BackorderQuantity = baseQuantity,
-                UnitPrice = price.Amount,
-                PriceSource = price.Source,
+                UnitPrice = unitPrice,
+                PriceSource = priceSource,
+                PriceReferenceId = priceReferenceId,
                 DiscountPercent = discount,
                 AppliedMaxDiscountPercent = appliedMaxDiscount,
                 DiscountOverrideActorId = overrideActorId,
                 DiscountOverrideReason = overrideReason,
-                Currency = price.Currency,
-                LineAmount = SalesFormat.LineAmount(baseQuantity, price.Amount, discount),
+                Currency = currency,
+                LineAmount = lineAmount,
                 InvoicedAmount = 0,
             });
         }
 
         var total = Amounts.RoundMoney(lines.Sum(x => x.LineAmount));
+
+        if (quotation is not null
+            && (usedQuotationLineIds.Count != quotationLines.Count || total != quotation.TotalAmount))
+        {
+            throw new Rejection(
+                RejectionCodes.SALES_QUOTATION_MISMATCH,
+                "A quotation-derived order must contain every quotation line and total the quoted amount.",
+                new Dictionary<string, string>
+                {
+                    ["sourceQuotationId"] = quotation.Id.ToString(),
+                    ["totalAmount"] = Format.MoneyValue(total),
+                    ["quotationTotalAmount"] = Format.MoneyValue(quotation.TotalAmount),
+                });
+        }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -330,6 +435,8 @@ internal static class SalesOrdersEndpoints
                         quantity = x.OrderedQuantity,
                         x.Uom,
                         x.UnitPrice,
+                        x.PriceSource,
+                        x.PriceReferenceId,
                         x.DiscountPercent,
                         x.RequiredDate,
                     }),
@@ -359,12 +466,13 @@ internal static class SalesOrdersEndpoints
     internal static async Task<IResult> Get(
         Guid salesOrderId,
         SalesDbContext database,
+        IStockReservations reservations,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.Read);
         var order = await SalesOrderQueries.FindAsync(
             database,
             session.RequiredTenantId,
@@ -372,13 +480,27 @@ internal static class SalesOrdersEndpoints
             cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No sales order matches the identifier.");
 
-        var lines = await SalesOrderQueries.LinesAsync(
+        await scopeAuthorizer.Demand(SalesPermissions.Read, order.LegalEntityId, cancellationToken);
+
+        var lines = await SalesOrderQueries.TrackedLinesAsync(
             database,
             session.RequiredTenantId,
             salesOrderId,
             cancellationToken);
+        var projection = await SalesReservations.ReconcileAsync(
+            database,
+            reservations,
+            session.RequiredTenantId,
+            order,
+            lines,
+            cancellationToken);
+
+        if (projection.Changed)
+        {
+            await database.SaveChangesAsync(cancellationToken);
+        }
 
         context.SetVersionHeader(order.Version);
-        return Results.Ok(SalesOrderQueries.View(order, lines));
+        return Results.Ok(SalesOrderQueries.View(order, projection.Lines));
     }
 }

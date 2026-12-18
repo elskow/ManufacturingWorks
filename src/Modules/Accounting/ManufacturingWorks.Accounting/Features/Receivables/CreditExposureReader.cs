@@ -44,24 +44,16 @@ public sealed class CreditExposureReader(
                 && (x.Status == SubledgerStatuses.Posted || x.Status == SubledgerStatuses.PartiallyPaid))
             .SumAsync(x => (decimal?)x.OpenAmount, cancellationToken) ?? 0m;
 
-        var credited = await database.CustomerCreditNotes
-            .AsNoTracking()
-            .Where(x => x.TenantId == tenantId
-                && x.LegalEntityId == legalEntityId
-                && x.CustomerId == customerId
-                && x.Status == SubledgerStatuses.Posted)
-            .SumAsync(x => (decimal?)x.GrossAmount, cancellationToken) ?? 0m;
-
         var committed = await salesOrderCommitments.GetConfirmedCommitment(
             tenantId,
             customerId,
             legalEntityId,
             cancellationToken);
 
-        exposure = Amounts.RoundMoney(exposure - credited + committed);
+        exposure = Amounts.RoundMoney(exposure + committed);
 
-        var creditLimit = settings?.CreditLimit is { } profileLimit && profileLimit > 0m
-            ? Amounts.RoundMoney(profileLimit)
+        var creditLimit = settings?.CreditLimit is { } profileLimit
+            ? Amounts.RoundMoney(Math.Max(0m, profileLimit))
             : ConfiguredCreditLimit(configuration);
 
         return new ContractCreditExposure(
@@ -75,11 +67,11 @@ public sealed class CreditExposureReader(
     {
         var raw = configuration["Accounting:DefaultCreditLimit"];
 
-        if (!decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var limit) || limit <= 0m)
+        if (!decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var limit))
         {
             return 999_999_999_999_999m;
         }
 
-        return Amounts.RoundMoney(limit);
+        return Amounts.RoundMoney(Math.Max(0m, limit));
     }
 }

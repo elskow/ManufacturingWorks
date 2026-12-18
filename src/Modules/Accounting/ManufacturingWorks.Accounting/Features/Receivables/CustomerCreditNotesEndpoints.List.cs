@@ -12,6 +12,7 @@ internal static partial class CustomerCreditNotesEndpoints
 {
     internal static async Task<IResult> List(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -20,7 +21,6 @@ internal static partial class CustomerCreditNotesEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.Read);
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = AccountingRequest.JournalCursorValue(request);
@@ -32,6 +32,8 @@ internal static partial class CustomerCreditNotesEndpoints
                 "legalEntityId is required.",
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
         }
+
+        await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 
         var query = database.CustomerCreditNotes
             .AsNoTracking()

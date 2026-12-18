@@ -11,6 +11,7 @@ internal static partial class BankStatementsEndpoints
     internal static async Task<IResult> Match(
         Guid bankStatementId,
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -19,13 +20,14 @@ internal static partial class BankStatementsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.SubledgerManage);
         var tenantId = session.RequiredTenantId;
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var statement = await Subledger.LockBankStatementAsync(database, tenantId, bankStatementId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No bank statement matches the identifier.");
+
+        await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, statement.LegalEntityId, cancellationToken);
 
         if (statement.Status == SubledgerStatuses.Closed)
         {
@@ -75,8 +77,7 @@ internal static partial class BankStatementsEndpoints
             .Where(x => x.MatchedDocumentId is not null)
             .Sum(x => SignedAmount(x.Direction, x.Amount)));
 
-        var difference = Amounts.RoundMoney(
-            statement.ClosingBalance - (statement.OpeningBalance + matchedTotal));
+        var difference = Amounts.RoundMoney(statement.ClosingBalance - matchedTotal);
 
         var updated = statement with
         {

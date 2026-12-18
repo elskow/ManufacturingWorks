@@ -17,10 +17,6 @@ public partial class OrderDetail
 
     [Parameter, EditorRequired] public string RaisedBy { get; set; } = "";
 
-    [Parameter] public bool CanIssue { get; set; }
-
-    [Parameter] public bool AwaitsApprover { get; set; }
-
     [Parameter] public bool Busy { get; set; }
 
     [Parameter] public EventCallback OnClose { get; set; }
@@ -49,15 +45,10 @@ public partial class OrderDetail
 
     [Inject] private SessionStore Session { get; set; } = default!;
 
-    private MatchResult? _matchResult;
-    private ApiProblem? _problem;
     private ApiProblem? _actionProblem;
     private ApiProblem? _formProblem;
-    private bool _matchBusy;
     private bool _actionBusy;
     private Guid? _orderId;
-    private int _orderVersion;
-    private bool _keepMatchOnNextVersion;
 
     private bool _rejecting;
     private string _rejectReason = "";
@@ -73,78 +64,39 @@ public partial class OrderDetail
     private bool _waiveBusy;
     private List<WaiveLineDraft> _waiveLines = [];
 
-    private Guid? _overrideLineId;
-    private string _overrideReason = "";
-    private bool _overrideBusy;
-
     private bool _canReceiptPost => Session.HasPermission("procurement.receipt.post");
     private bool _canOrderManage => Session.HasPermission("procurement.order.manage");
     private bool _canOrderApprove => Session.HasPermission("procurement.order.approve");
+    private bool _canOrderAmend => Session.HasPermission("procurement.po.amend");
     private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
     private bool _canLedgerPost => Session.HasPermission("accounting.ledger.post");
-    private bool _canOverrideMatch =>
-        Session.HasPermission("procurement.match.override")
-        || Session.HasPermission("accounting.invoice.match.override");
+
+    private bool CanIssue => _canOrderManage && Order.Status == "approved";
+
+    private bool AwaitsApprover => _canOrderApprove
+        && Order.CreatedBy == Session.UserId
+        && Order.Status is "submitted" or "pending_approval";
+
+    private bool CanApprove => _canOrderApprove
+        && Order.Status == "pending_approval"
+        && Order.CreatedBy != Session.UserId;
 
     protected override void OnParametersSet()
     {
         if (_orderId == Order.Id)
         {
-            if (_orderVersion != Order.Version)
-            {
-                _orderVersion = Order.Version;
-
-                if (_keepMatchOnNextVersion)
-                {
-                    _keepMatchOnNextVersion = false;
-                }
-                else
-                {
-                    _matchResult = null;
-                    _overrideLineId = null;
-                }
-            }
-
             return;
         }
 
         _orderId = Order.Id;
-        _orderVersion = Order.Version;
-        _keepMatchOnNextVersion = false;
-        _matchResult = null;
-        _problem = null;
         _actionProblem = null;
         _formProblem = null;
         _rejecting = false;
         _amending = false;
         _waiving = false;
-        _overrideLineId = null;
     }
 
-    private Task Close()
-    {
-        _matchResult = null;
-        return OnClose.InvokeAsync();
-    }
-
-    private async Task LoadMatchResultAsync()
-    {
-        _problem = null;
-        _matchResult = null;
-        _matchBusy = true;
-
-        var result = await Api.GetAsync<MatchResult>($"purchase-orders/{Order.Id}/match-result");
-
-        _matchBusy = false;
-
-        if (!result.Ok || result.Value is null)
-        {
-            _problem = result.Problem;
-            return;
-        }
-
-        _matchResult = result.Value;
-    }
+    private Task Close() => OnClose.InvokeAsync();
 
     private bool CanReceiveAll(PurchaseOrder order) =>
         _canReceiptPost
@@ -166,7 +118,7 @@ public partial class OrderDetail
         _canOrderManage && order.Status == "draft";
 
     private bool CanAmend(PurchaseOrder order) =>
-        _canOrderApprove && order.Status is "approved" or "issued" or "partially_received";
+        _canOrderAmend && order.Status is "approved" or "issued" or "partially_received";
 
     private bool CanWaive(PurchaseOrder order) =>
         _canOrderApprove
@@ -203,7 +155,30 @@ public partial class OrderDetail
             return;
         }
 
-        await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} submitted for approval.");
+        var message = result.Value.Status == "pending_approval"
+            ? $"Purchase order {result.Value.DocumentNumber} submitted and awaiting approval."
+            : $"Purchase order {result.Value.DocumentNumber} submitted and approved.";
+        await OnUpdated.InvokeAsync(message);
+    }
+
+    private async Task ApproveOrderAsync()
+    {
+        _actionProblem = null;
+        _actionBusy = true;
+
+        var result = await Api.PostAsync<PurchaseOrder>(
+            $"purchase-orders/{Order.Id}/approve",
+            ifMatch: Order.Version);
+
+        _actionBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} approved.");
     }
 
     private async Task CancelOrderAsync()
@@ -493,66 +468,6 @@ public partial class OrderDetail
 
         _waiving = false;
         await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} waived quantities updated.");
-    }
-
-    private void BeginOverride(Guid purchaseOrderLineId)
-    {
-        _formProblem = null;
-        _overrideLineId = purchaseOrderLineId;
-        _overrideReason = "";
-    }
-
-    private void CancelOverride()
-    {
-        _overrideLineId = null;
-        _overrideReason = "";
-        _formProblem = null;
-    }
-
-    private async Task ConfirmOverrideAsync()
-    {
-        if (_overrideLineId is not { } lineId)
-        {
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(_overrideReason))
-        {
-            _formProblem = Missing("reason", "Enter the reason for clearing the match exception.");
-            return;
-        }
-
-        _overrideBusy = true;
-        _formProblem = null;
-
-        var result = await Api.PostAsync<MatchResult>(
-            $"purchase-orders/{Order.Id}/match-result/override",
-            new
-            {
-                lines = new[]
-                {
-                    new
-                    {
-                        purchaseOrderLineId = lineId,
-                        reason = _overrideReason.Trim(),
-                    },
-                },
-            },
-            ifMatch: Order.Version);
-
-        _overrideBusy = false;
-
-        if (!result.Ok || result.Value is null)
-        {
-            _formProblem = result.Problem;
-            return;
-        }
-
-        _matchResult = result.Value;
-        _overrideLineId = null;
-        _overrideReason = "";
-        _keepMatchOnNextVersion = true;
-        await OnUpdated.InvokeAsync($"Match exception cleared for {Order.DocumentNumber}.");
     }
 
     private string ItemLabel(Guid itemId)

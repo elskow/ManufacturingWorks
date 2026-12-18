@@ -1,0 +1,311 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Components;
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.Platform;
+
+public partial class ApprovalConfigurations
+{
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Inject] private SessionStore Session { get; set; } = default!;
+
+    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+
+    private static readonly string[] KnownDocumentTypes =
+    [
+        "purchase_order",
+        "sales_order",
+        "stock_adjustment",
+        "cycle_count",
+    ];
+
+    private static readonly (string Code, string Label)[] ApproverRoles =
+    [
+        ("tenant-admin", "Tenant administrator"),
+        ("procurement-buyer", "Procurement buyer"),
+        ("procurement-manager", "Procurement manager"),
+        ("production-planner", "Production planner"),
+        ("shop-floor", "Shop floor"),
+        ("quality-inspector", "Quality inspector"),
+        ("quality-manager", "Quality manager"),
+        ("sales-representative", "Sales representative"),
+        ("sales-manager", "Sales manager"),
+        ("accountant", "Accountant"),
+        ("controller", "Controller"),
+        ("viewer", "Viewer"),
+    ];
+
+    private bool _loading = true;
+    private bool _busy;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
+    private string? _entityNote;
+
+    private List<LegalEntity> _entities = [];
+    private Guid? _entityId;
+    private List<ApprovalConfiguration> _configurations = [];
+
+    private string _documentType = "purchase_order";
+    private string _threshold = "";
+    private string _approverRole = "procurement-manager";
+    private string _effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private bool _segregationRequired = true;
+
+    private string _previewDocumentType = "purchase_order";
+    private string _previewAmount = "";
+    private string _previewDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string? _previewSummary;
+    private string? _previewDetail;
+    private bool _previewRequiresApproval;
+    private bool _previewHasDecision;
+
+    private bool _canConfigure => Session.HasPermission("platform.approval.configure");
+
+    private LegalEntity? SelectedEntity => _entities.FirstOrDefault(x => x.Id == _entityId);
+
+    private IReadOnlyList<LegalEntity> ActiveEntities =>
+        _entities.Where(x => x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+
+    private IReadOnlyList<ApprovalConfiguration> OrderedConfigurations =>
+        _configurations
+            .OrderBy(x => x.DocumentType, StringComparer.Ordinal)
+            .ThenByDescending(x => x.EffectiveFrom)
+            .ThenByDescending(x => x.CreatedAt)
+            .ToList();
+
+    private IReadOnlyList<string> DocumentTypeOptions =>
+        _configurations
+            .Select(x => x.DocumentType)
+            .Concat(KnownDocumentTypes)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated || !_canConfigure)
+        {
+            _loading = false;
+            return;
+        }
+
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        _pageProblem = null;
+        _entityNote = null;
+
+        var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
+
+        if (entities.Ok && entities.Value is not null)
+        {
+            _entities = entities.Value.ToList();
+        }
+        else
+        {
+            _entities = [];
+            _entityNote = entities.Problem?.Detail ?? "Legal entities could not be loaded; choose an entity from the existing approval configurations.";
+        }
+
+        if (_entityId is null || _entities.All(x => x.Id != _entityId))
+        {
+            _entityId = Scope.Resolve(_entities.Where(x => x.Status == "active").ToList());
+        }
+
+        if (_entityId is null && _configurations.Count > 0)
+        {
+            _entityId = _configurations[0].LegalEntityId;
+        }
+
+        if (_entityId is { } entityId)
+        {
+            await LoadConfigurationsAsync(entityId);
+        }
+    }
+
+    private async Task LoadConfigurationsAsync(Guid entityId)
+    {
+        _pageProblem = null;
+        var result = await Api.GetAllAsync<ApprovalConfiguration>($"approval-configurations?legalEntityId={entityId}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            _configurations = [];
+            return;
+        }
+
+        _configurations = result.Value.ToList();
+    }
+
+    private async Task EntityChangedAsync()
+    {
+        _success = null;
+        _actionProblem = null;
+        _previewHasDecision = false;
+        Scope.Remember(_entityId);
+
+        if (_entityId is { } entityId)
+        {
+            await LoadConfigurationsAsync(entityId);
+        }
+        else
+        {
+            _configurations = [];
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId)
+        {
+            _actionProblem = FieldProblem("legalEntityId", "Choose a legal entity.");
+            return;
+        }
+
+        var documentType = _documentType.Trim().ToLowerInvariant();
+
+        if (documentType.Length is 0 or > 64)
+        {
+            _actionProblem = FieldProblem("documentType", "Enter a document type of at most 64 characters.");
+            return;
+        }
+
+        if (!decimal.TryParse(_threshold.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var threshold)
+            || threshold < 0m
+            || decimal.Round(threshold, 4) != threshold)
+        {
+            _actionProblem = FieldProblem("threshold", "Enter a non-negative threshold with at most four decimal places.");
+            return;
+        }
+
+        var approverRole = _approverRole.Trim();
+
+        if (approverRole.Length == 0)
+        {
+            _actionProblem = FieldProblem("approverRoleCode", "Choose an approver role.");
+            return;
+        }
+
+        if (!DateOnly.TryParseExact(_effectiveFrom, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var effectiveFrom))
+        {
+            _actionProblem = FieldProblem("effectiveFrom", "Choose an effective-from date.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<ApprovalConfiguration>(
+            "approval-configurations",
+            new
+            {
+                legalEntityId = entityId,
+                documentType,
+                threshold,
+                approverRoleCode = approverRole,
+                effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                segregationRequired = _segregationRequired,
+            });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Approval configuration saved: {result.Value.DocumentType} requires {RoleLabel(result.Value.ApproverRoleCode)} at {result.Value.Threshold.ToString("0.####", CultureInfo.InvariantCulture)} and above, effective {result.Value.EffectiveFrom:yyyy-MM-dd}.";
+        await LoadConfigurationsAsync(entityId);
+    }
+
+    private Task Preview()
+    {
+        _actionProblem = null;
+        _previewHasDecision = false;
+        _previewSummary = null;
+        _previewDetail = null;
+
+        var documentType = _previewDocumentType.Trim().ToLowerInvariant();
+
+        if (documentType.Length == 0)
+        {
+            _actionProblem = FieldProblem("previewDocumentType", "Enter a document type to preview.");
+            return Task.CompletedTask;
+        }
+
+        if (!decimal.TryParse(_previewAmount.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rawAmount)
+            || rawAmount < 0m)
+        {
+            _actionProblem = FieldProblem("previewAmount", "Enter an amount of zero or more.");
+            return Task.CompletedTask;
+        }
+
+        if (!DateOnly.TryParseExact(_previewDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            _actionProblem = FieldProblem("previewDate", "Choose a document date.");
+            return Task.CompletedTask;
+        }
+
+        var amount = decimal.Round(rawAmount, 4, MidpointRounding.AwayFromZero);
+        var configuration = _configurations
+            .Where(x => string.Equals(x.DocumentType, documentType, StringComparison.OrdinalIgnoreCase)
+                && x.EffectiveFrom <= date)
+            .OrderByDescending(x => x.EffectiveFrom)
+            .ThenByDescending(x => x.CreatedAt)
+            .FirstOrDefault();
+
+        _previewHasDecision = true;
+
+        if (configuration is null)
+        {
+            _previewRequiresApproval = false;
+            _previewSummary = "No configuration applies on this date.";
+            _previewDetail = $"{documentType} with amount {amount.ToString("0.0000", CultureInfo.InvariantCulture)} on {date:yyyy-MM-dd} has no effective rule, so it does not require approval.";
+            return Task.CompletedTask;
+        }
+
+        _previewRequiresApproval = amount >= configuration.Threshold;
+        var role = RoleLabel(configuration.ApproverRoleCode);
+        _previewSummary = _previewRequiresApproval
+            ? $"Approval required · {role}"
+            : "Approval not required";
+        _previewDetail = _previewRequiresApproval
+            ? $"{documentType} at {amount.ToString("0.0000", CultureInfo.InvariantCulture)} meets the threshold {configuration.Threshold.ToString("0.####", CultureInfo.InvariantCulture)} of configuration effective {configuration.EffectiveFrom:yyyy-MM-dd}. Approver: {role}. Segregation required: {(configuration.SegregationRequired ? "yes" : "no")}; configuration is {(configuration.IsActive ? "active" : "inactive")}."
+            : $"{documentType} at {amount.ToString("0.0000", CultureInfo.InvariantCulture)} is below the threshold {configuration.Threshold.ToString("0.####", CultureInfo.InvariantCulture)} of configuration effective {configuration.EffectiveFrom:yyyy-MM-dd}. Approver when triggered: {role}. Segregation required: {(configuration.SegregationRequired ? "yes" : "no")}; configuration is {(configuration.IsActive ? "active" : "inactive")}.";
+        return Task.CompletedTask;
+    }
+
+    private string EntityLabel(Guid entityId)
+    {
+        var entity = _entities.FirstOrDefault(x => x.Id == entityId);
+        return entity is null ? entityId.ToString()[..8] : $"{entity.Code} · {entity.Name}";
+    }
+
+    private static string RoleLabel(string roleCode)
+    {
+        var label = ApproverRoles
+            .Where(x => string.Equals(x.Code, roleCode, StringComparison.Ordinal))
+            .Select(x => x.Label)
+            .FirstOrDefault();
+
+        return string.IsNullOrWhiteSpace(label) ? roleCode : $"{label} ({roleCode})";
+    }
+
+    private static string ActiveClass(bool active) =>
+        active
+            ? "inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-success-line bg-success-bg text-success"
+            : "inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted";
+
+    private static ApiProblem FieldProblem(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+}

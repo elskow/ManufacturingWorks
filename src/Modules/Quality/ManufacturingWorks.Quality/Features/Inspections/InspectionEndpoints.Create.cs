@@ -15,17 +15,19 @@ internal static partial class InspectionEndpoints
     internal static async Task<IResult> Create(
         CreateInspectionRequest body,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IQualitySourceEventReader sourceEvents,
+        IStockAvailabilityReader stockAvailability,
         ClaimsPrincipal principal,
         HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Inspect);
+        await scopeAuthorizer.Demand(QualityPermissions.InspectionRecord, body.LegalEntityId, cancellationToken);
         var tenantId = session.RequiredTenantId;
         var correlationId = QualityRequestContext.CorrelationId(context);
         var now = DateTimeOffset.UtcNow;
@@ -39,22 +41,14 @@ internal static partial class InspectionEndpoints
             "sourceEventId",
             128,
             true,
-            "PLATFORM_SETTING_VALUE_INVALID");
+            RejectionCodes.QUALITY_SOURCE_INVALID);
         var sourceDocumentId = body.SourceDocumentId;
         var lotId = body.LotId;
         var quantity = body.Quantity;
         var selectedEventId = Guid.TryParse(sourceEventId, out var parsedEventId) ? parsedEventId : (Guid?)null;
 
-        if (selectedEventId is not null || sourceDocumentId is not null)
+        if (selectedEventId is { } resolvedEventId)
         {
-            if (selectedEventId is not { } resolvedEventId)
-            {
-                throw new Rejection(
-                    RejectionCodes.QUALITY_SOURCE_INVALID,
-                    "A selected source event requires its event identifier.",
-                    new Dictionary<string, string> { ["sourceEventId"] = "Choose a held source event." });
-            }
-
             var sourceEvent = await sourceEvents.Find(
                 body.LegalEntityId,
                 body.ItemId,
@@ -104,12 +98,37 @@ internal static partial class InspectionEndpoints
             lotId = sourceEvent.LotId;
             quantity = new QuantityPayload(QualityFormat.Plain(sourceEvent.Quantity), sourceEvent.Uom);
         }
-        else if (quantity is null)
+        else
         {
-            throw new Rejection(
-                RejectionCodes.QUALITY_QUANTITY_INVALID,
-                "A legacy source reference requires the received quantity and its unit.",
-                new Dictionary<string, string> { ["quantity"] = "Required." });
+            if (sourceDocumentId is null || lotId is null)
+            {
+                var fields = new Dictionary<string, string>();
+
+                if (sourceDocumentId is null)
+                {
+                    fields["sourceDocumentId"] = "Required for a legacy or offline source reference.";
+                }
+
+                if (lotId is null)
+                {
+                    fields["lotId"] = "Required for a legacy or offline source reference.";
+                }
+
+                throw new Rejection(
+                    RejectionCodes.QUALITY_SOURCE_INVALID,
+                    "A legacy source reference requires the source document and lot.",
+                    fields);
+            }
+
+            var (legacyQuantity, legacyUom) = QualityFormat.ParsePositiveQuantity(quantity, "quantity");
+            quantity = new QuantityPayload(QualityFormat.Plain(legacyQuantity), legacyUom);
+            await QualityLots.EnsureOwnedAsync(
+                stockAvailability,
+                body.LegalEntityId,
+                body.ItemId,
+                lotId.Value,
+                "lotId",
+                cancellationToken);
         }
 
         var duplicate = await database.Inspections
@@ -149,9 +168,10 @@ internal static partial class InspectionEndpoints
                 body.InspectionPlanId),
             cancellationToken);
 
+        var item = await items.Get(inspection.ItemId, cancellationToken);
         context.SetVersionHeader(inspection.Version);
         return Results.Created(
             $"/api/v1/inspections/{inspection.Id}",
-            InspectionViews.View(inspection, []));
+            InspectionViews.View(inspection, [], baseUom: item.BaseUom));
     }
 }

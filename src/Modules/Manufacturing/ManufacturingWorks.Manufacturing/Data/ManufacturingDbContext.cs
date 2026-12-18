@@ -21,6 +21,7 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
     public DbSet<ScrapRecord> ScrapRecords => Set<ScrapRecord>();
     public DbSet<MaterialPlan> MaterialPlans => Set<MaterialPlan>();
     public DbSet<MaterialPlanLine> MaterialPlanLines => Set<MaterialPlanLine>();
+    public DbSet<PlannedOrder> PlannedOrders => Set<PlannedOrder>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
 
@@ -142,6 +143,7 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
             entity.Property(x => x.ConsumedQuantity).HasPrecision(18, 6);
             entity.Property(x => x.OverConsumedQuantity).HasPrecision(18, 6);
             entity.Property(x => x.ScrapFactor).HasPrecision(9, 4);
+            entity.HasIndex(x => new { x.TenantId, x.ReservationId });
             entity.HasOne<ProductionOrder>().WithMany()
                 .HasForeignKey(x => x.ProductionOrderId)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -178,6 +180,7 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
             entity.Property(x => x.MachineRatePerHour).HasPrecision(18, 8);
             entity.Property(x => x.OverheadPercentage).HasPrecision(9, 4);
             entity.Property(x => x.MovementValue).HasPrecision(19, 4);
+            entity.Property(x => x.ConsumptionValue).HasPrecision(19, 4);
             entity.HasOne<ProductionOrder>().WithMany()
                 .HasForeignKey(x => x.ProductionOrderId)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -232,6 +235,9 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.StartedAt });
             entity.Property(x => x.RunKey).HasMaxLength(64);
             entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.PurchaseSuggestionStatus).HasMaxLength(16).HasDefaultValue("completed");
+            entity.Property(x => x.PurchaseSuggestionFailureCode).HasMaxLength(64);
+            entity.Property(x => x.PurchaseSuggestionFailureMessage).HasMaxLength(500);
             entity.Property(x => x.WarningCodes).HasColumnType("text[]");
         });
 
@@ -245,8 +251,29 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
             entity.Property(x => x.DemandQuantity).HasPrecision(18, 6);
             entity.Property(x => x.SupplyQuantity).HasPrecision(18, 6);
             entity.Property(x => x.NetRequirement).HasPrecision(18, 6);
+            entity.Property(x => x.DemandPegs).HasColumnType("text[]");
+            entity.Property(x => x.SupplyPegs).HasColumnType("text[]");
+            entity.HasIndex(x => new { x.TenantId, x.PlannedOrderId });
             entity.HasOne<MaterialPlan>().WithMany()
                 .HasForeignKey(x => x.PlanId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PlannedOrder>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.MaterialPlanId });
+            entity.HasIndex(x => new { x.TenantId, x.MaterialPlanId, x.ItemId });
+            entity.HasIndex(x => new { x.TenantId, x.Status, x.NeedDate });
+            entity.HasIndex(x => new { x.TenantId, x.ProductionOrderId });
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.PeggedDemandDocument).HasMaxLength(128);
+            entity.Property(x => x.Action).HasMaxLength(16);
+            entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.ProductionModel).HasMaxLength(16);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.HasOne<MaterialPlan>().WithMany()
+                .HasForeignKey(x => x.MaterialPlanId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

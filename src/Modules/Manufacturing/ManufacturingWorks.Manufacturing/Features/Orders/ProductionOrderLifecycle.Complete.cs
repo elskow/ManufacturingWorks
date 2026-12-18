@@ -18,6 +18,7 @@ internal static partial class ProductionOrderLifecycle
     internal static async Task<IResult> Complete(
         Guid productionOrderId,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         IStockAvailabilityReader availability,
         ClaimsPrincipal principal,
@@ -27,7 +28,6 @@ internal static partial class ProductionOrderLifecycle
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.OrderApprove);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = ManufacturingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -36,6 +36,8 @@ internal static partial class ProductionOrderLifecycle
 
         var order = await ProductionOrderQueries.LockAsync(database, tenantId, productionOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.OrderComplete, order.LegalEntityId, cancellationToken);
 
         request.RequireVersion(order.Version);
 
@@ -54,49 +56,150 @@ internal static partial class ProductionOrderLifecycle
         }
 
         var materials = await ProductionOrderQueries.LockMaterialsAsync(database, tenantId, order.Id, cancellationToken);
-        var operations = await ProductionOrderQueries.LockOperationsAsync(database, tenantId, order.Id, cancellationToken);
+        var snapshot = ProductionDefinitionSnapshots.Parse(
+            order.DefinitionSnapshot
+            ?? throw new Rejection(
+                RejectionCodes.MANUFACTURING_DEFINITION_SNAPSHOT_INVALID,
+                "A released production order carries no definition revision."));
+        var outputs = await database.ProductionReportOutputs
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ProductionOrderId == order.Id)
+            .ToListAsync(cancellationToken);
+        var scraps = await database.ScrapRecords
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ProductionOrderId == order.Id)
+            .ToListAsync(cancellationToken);
+        var outputLines = snapshot.Lines
+            .Where(x => string.Equals(x.LineType, DefinitionLineTypes.Output, StringComparison.Ordinal))
+            .ToList();
+        var expectedOutputs = new List<(int LineNumber, Guid ItemId, string Uom, decimal Expected, decimal Received, decimal Waste, decimal Accounted)>();
+
+        if (string.Equals(order.ProductionModel, ProductionModels.Discrete, StringComparison.Ordinal) || outputLines.Count == 0)
+        {
+            var received = Amounts.RoundQuantity(outputs
+                .Where(x => x.ItemId == order.OutputItemId
+                    && string.Equals(x.Uom, order.Uom, StringComparison.OrdinalIgnoreCase))
+                .Sum(x => x.Quantity));
+            var waste = Amounts.RoundQuantity(scraps
+                .Where(x => x.ItemId == order.OutputItemId
+                    && string.Equals(x.Uom, order.Uom, StringComparison.OrdinalIgnoreCase))
+                .Sum(x => x.Quantity));
+            expectedOutputs.Add((
+                1,
+                order.OutputItemId,
+                order.Uom,
+                order.PlannedQuantity,
+                received,
+                waste,
+                Amounts.RoundQuantity(received + waste)));
+        }
+        else
+        {
+            for (var index = 0; index < outputLines.Count; index++)
+            {
+                var line = outputLines[index];
+                var expected = Amounts.RoundQuantity(
+                    order.PlannedQuantity * (line.PlannedYieldPercentage ?? 0m) / 100m);
+                var received = Amounts.RoundQuantity(outputs
+                    .Where(x => x.ItemId == line.ItemId)
+                    .Sum(x => x.Quantity));
+                var waste = Amounts.RoundQuantity(scraps
+                    .Where(x => x.ItemId == line.ItemId)
+                    .Sum(x => x.Quantity));
+                expectedOutputs.Add((
+                    index + 1,
+                    line.ItemId,
+                    line.Uom,
+                    expected,
+                    received,
+                    waste,
+                    Amounts.RoundQuantity(received + waste)));
+            }
+        }
 
         var missing = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        foreach (var operation in operations.Where(x => x.CompletedQuantity + x.RejectedQuantity <= 0))
+        foreach (var material in materials.Where(x => x.ConsumedQuantity < x.RequiredQuantity))
         {
-            missing[$"operations.{operation.Sequence}"] = "no quantity reported";
+            missing[$"materials.{material.LineNumber}.quantity"] =
+                $"consumed {Format.QuantityValue(material.ConsumedQuantity)} of required {Format.QuantityValue(material.RequiredQuantity)}";
         }
 
-        foreach (var material in materials.Where(x => x.ConsumedQuantity <= 0))
+        foreach (var output in expectedOutputs.Where(x => x.Expected > 0m && x.Accounted < x.Expected))
         {
-            missing[$"materials.{material.LineNumber}.itemId"] = "no consumption recorded";
-        }
-
-        if (order.OutputQuantity <= 0)
-        {
-            missing["output"] = "no output recorded";
+            missing[$"outputs.{output.LineNumber}"] = output.Accounted <= 0m
+                ? $"no output received for item {output.ItemId}"
+                : $"received {Format.QuantityValue(output.Received)} plus scrap/loss {Format.QuantityValue(output.Waste)} of planned {Format.QuantityValue(output.Expected)}";
         }
 
         if (missing.Count > 0)
         {
             throw new Rejection(
-                RejectionCodes.MANUFACTURING_ORDER_INCOMPLETE,
+                RejectionCodes.MANUFACTURING_COMPLETION_INCOMPLETE,
                 $"The order is incomplete: {string.Join(", ", missing.Keys)}.",
                 missing);
         }
 
-        var held = await availability.Get(
-            new StockAvailabilityQuery(
-                order.LegalEntityId,
-                order.OutputItemId,
-                LotId: order.OutputLotId),
-            cancellationToken);
+        if (string.Equals(order.ProductionModel, ProductionModels.Discrete, StringComparison.Ordinal))
+        {
+            var accountedOutput = expectedOutputs[0].Accounted;
+            var maxEquivalentConsumption = materials
+                .Where(x => x.RequiredQuantity > 0m)
+                .Select(x => Amounts.RoundQuantity(order.PlannedQuantity * x.ConsumedQuantity / x.RequiredQuantity))
+                .DefaultIfEmpty(0m)
+                .Max();
 
-        if (held.Any(x => x.QualityHeld > 0 || x.Blocked > 0))
+            if (maxEquivalentConsumption > accountedOutput)
+            {
+                var unexplained = Amounts.RoundQuantity(maxEquivalentConsumption - accountedOutput);
+                throw new Rejection(
+                    RejectionCodes.MANUFACTURING_SCRAP_REASON_REQUIRED,
+                    "Consumption exceeds output plus recorded scrap and loss.",
+                    new Dictionary<string, string>
+                    {
+                        ["scrapOrLoss"] = $"{Format.QuantityValue(unexplained)} {order.Uom}",
+                    });
+            }
+        }
+
+        var outputKeys = outputs
+            .Select(x => (x.ItemId, x.LotId, x.SerialId))
+            .Distinct()
+            .ToList();
+
+        if (outputKeys.Count == 0 && order.OutputLotId is { } outputLotId)
+        {
+            outputKeys.Add((order.OutputItemId, (Guid?)outputLotId, (Guid?)null));
+        }
+
+        var qualityHeld = 0m;
+        var blocked = 0m;
+
+        foreach (var key in outputKeys)
+        {
+            var heldRows = await availability.Get(
+                new StockAvailabilityQuery(
+                    order.LegalEntityId,
+                    key.ItemId,
+                    LotId: key.LotId,
+                    SerialId: key.SerialId),
+                cancellationToken);
+            var matching = heldRows.Where(x => x.ItemId == key.ItemId
+                && x.LotId == key.LotId
+                && x.SerialId == key.SerialId);
+            qualityHeld += matching.Sum(x => x.QualityHeld);
+            blocked += matching.Sum(x => x.Blocked);
+        }
+
+        if (qualityHeld > 0m || blocked > 0m)
         {
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_QUALITY_HOLD_OPEN,
                 "The production order output still has quality-held or blocked stock.",
                 new Dictionary<string, string>
                 {
-                    ["qualityHeld"] = held.Sum(x => x.QualityHeld).ToString("0.000000"),
-                    ["blocked"] = held.Sum(x => x.Blocked).ToString("0.000000"),
+                    ["qualityHeld"] = Format.QuantityValue(qualityHeld),
+                    ["blocked"] = Format.QuantityValue(blocked),
                 });
         }
 

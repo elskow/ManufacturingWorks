@@ -32,6 +32,7 @@ public sealed record QuotationLine
     public string Uom { get; init; } = "";
     public decimal UnitPrice { get; init; }
     public string PriceSource { get; init; } = "";
+    public Guid? PriceReferenceId { get; init; }
     public decimal DiscountPercent { get; init; }
     public decimal AppliedMaxDiscountPercent { get; init; }
     public Guid? DiscountOverrideActorId { get; init; }
@@ -90,6 +91,7 @@ public sealed record SalesOrderLine
     public Guid? ReservationId { get; init; }
     public decimal UnitPrice { get; init; }
     public string PriceSource { get; init; } = "";
+    public Guid? PriceReferenceId { get; init; }
     public decimal DiscountPercent { get; init; }
     public decimal AppliedMaxDiscountPercent { get; init; }
     public Guid? DiscountOverrideActorId { get; init; }
@@ -158,6 +160,9 @@ public sealed record CustomerInvoiceRequest
     public Guid CustomerId { get; init; }
     public Guid LegalEntityId { get; init; }
     public string Currency { get; init; } = "";
+    public string? PaymentTermsCode { get; init; }
+    public string? TaxRegistration { get; init; }
+    public string IdempotencyKey { get; init; } = "";
     public decimal NetAmount { get; init; }
     public decimal TaxAmount { get; init; }
     public decimal TotalAmount { get; init; }
@@ -200,6 +205,8 @@ public sealed record SalesReturn
     public DateTimeOffset? AuthorizedAt { get; init; }
     public Guid? StockPostingId { get; init; }
     public string? StockPostingNumber { get; init; }
+    public string StockStatus { get; init; } = "";
+    public string? DispositionReference { get; init; }
     public Guid? CreditNoteId { get; init; }
     public string? AccountingReference { get; init; }
     public Guid CreatedBy { get; init; }
@@ -225,6 +232,8 @@ public sealed record SalesReturnLine
     public decimal DiscountPercent { get; init; }
     public string Currency { get; init; } = "";
     public decimal LineAmount { get; init; }
+    public string StockStatus { get; init; } = "";
+    public string? DispositionReference { get; init; }
 }
 
 public sealed record IdempotencyKey

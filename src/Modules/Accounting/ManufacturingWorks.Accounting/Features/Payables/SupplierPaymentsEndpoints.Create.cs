@@ -12,6 +12,7 @@ internal static partial class SupplierPaymentsEndpoints
 {
     internal static async Task<IResult> Create(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IBusinessPartnerDirectory partners,
         IDocumentNumbering numbering,
@@ -23,7 +24,6 @@ internal static partial class SupplierPaymentsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.SubledgerManage);
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
         var now = DateTimeOffset.UtcNow;
@@ -44,10 +44,13 @@ internal static partial class SupplierPaymentsEndpoints
                     cancellationToken)
                 ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No supplier payment matches the idempotency key.");
 
+            await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, existing.LegalEntityId, cancellationToken);
+
             return Results.Ok(await ViewAsync(database, existing, cancellationToken));
         }
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
         Format.EnsureIdentifier(body.SupplierId, "supplierId");
         Subledger.EnsureDate(body.PaymentDate, "paymentDate");
 
@@ -156,6 +159,8 @@ internal static partial class SupplierPaymentsEndpoints
 
                 if (existing is not null)
                 {
+                    await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, existing.LegalEntityId, cancellationToken);
+
                     return Results.Ok(await ViewAsync(database, existing, cancellationToken));
                 }
             }

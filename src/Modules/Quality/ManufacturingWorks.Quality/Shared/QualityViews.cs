@@ -83,6 +83,7 @@ internal sealed record InspectionView(
     Guid ItemId,
     Guid? LotId,
     QuantityView? Quantity,
+    QuantityView ReleasedQuantity,
     string Status,
     Guid? InspectorId,
     DateTimeOffset? CompletedAt,
@@ -134,8 +135,25 @@ internal sealed record NonconformanceView(
     DateTimeOffset DetectedAt,
     string Status,
     DateTimeOffset? ClosedAt,
+    string? CorrectionReasonCode,
+    Guid? SuccessorNonconformanceId,
     IReadOnlyList<DispositionView> Dispositions,
     int Version);
+
+internal sealed record QualityReasonCodeView(
+    Guid Id,
+    string Code,
+    string Description,
+    bool IsActive,
+    int Version);
+
+internal sealed record CreateQualityReasonCodeRequest(
+    string? Code,
+    string? Description);
+
+internal sealed record CorrectNonconformanceRequest(
+    string? ReasonCode,
+    Guid? SuccessorNonconformanceId);
 
 internal sealed record CreateNonconformanceRequest(
     Guid ItemId,

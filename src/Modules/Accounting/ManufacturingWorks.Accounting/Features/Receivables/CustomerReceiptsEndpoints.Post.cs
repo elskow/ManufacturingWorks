@@ -12,6 +12,7 @@ internal static partial class CustomerReceiptsEndpoints
     internal static async Task<IResult> Post(
         Guid customerReceiptId,
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
@@ -22,7 +23,6 @@ internal static partial class CustomerReceiptsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.LedgerPost);
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
         var correlationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -55,6 +55,8 @@ internal static partial class CustomerReceiptsEndpoints
 
             if (postedReceipt.Status != SubledgerStatuses.Draft)
             {
+                await scopeAuthorizer.Demand(AccountingPermissions.LedgerPost, postedReceipt.LegalEntityId, cancellationToken);
+
                 return Results.Ok(await ViewAsync(database, postedReceipt, cancellationToken));
             }
         }
@@ -63,6 +65,8 @@ internal static partial class CustomerReceiptsEndpoints
 
         var receipt = await Subledger.LockCustomerReceiptAsync(database, tenantId, customerReceiptId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No customer receipt matches the identifier.");
+
+        await scopeAuthorizer.Demand(AccountingPermissions.LedgerPost, receipt.LegalEntityId, cancellationToken);
 
         if (receipt.Status != SubledgerStatuses.Draft)
         {

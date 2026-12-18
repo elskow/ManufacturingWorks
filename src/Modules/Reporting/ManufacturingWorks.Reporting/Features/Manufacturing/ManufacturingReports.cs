@@ -10,6 +10,7 @@ internal static partial class ManufacturingReports
     internal static async Task<IResult> ProductionOutput(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
         ClaimsPrincipal principal,
         HttpRequest request,
         DateOnly? from,
@@ -17,8 +18,26 @@ internal static partial class ManufacturingReports
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var (fromDate, toDate) = ReportScope.Period(from, to);
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                new ProductionOutputReport(
+                    ReportScope.Envelope(
+                        session.RequiredTenantId,
+                        scope.Entities,
+                        "Manufacturing",
+                        toDate,
+                        0),
+                    fromDate,
+                    toDate,
+                    []),
+                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
+        var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
         var entries = new List<OutputEntry>();
 
@@ -72,6 +91,7 @@ internal static partial class ManufacturingReports
     internal static async Task<IResult> ProductionVariance(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
         ClaimsPrincipal principal,
         HttpRequest request,
         DateOnly? from,
@@ -79,8 +99,27 @@ internal static partial class ManufacturingReports
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var (fromDate, toDate) = ReportScope.Period(from, to);
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                new ProductionVarianceReport(
+                    ReportScope.Envelope(
+                        session.RequiredTenantId,
+                        scope.Entities,
+                        "Manufacturing",
+                        toDate,
+                        0),
+                    fromDate,
+                    toDate,
+                    "Residual WIP posts to the variance account on order close.",
+                    []),
+                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
+        var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
         var orders = new List<VarianceOrderEntry>();
         var entityCurrencies = entities.ToDictionary(entity => entity.LegalEntityId, entity => entity.BaseCurrency);

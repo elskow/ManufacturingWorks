@@ -12,6 +12,7 @@ public sealed record QuotationLine(
     string Uom,
     MoneyValue UnitPrice,
     string PriceSource,
+    Guid? PriceReferenceId,
     string DiscountPercent,
     string AppliedMaxDiscountPercent,
     string Currency,
@@ -51,6 +52,7 @@ public sealed record SalesOrderLine(
     MoneyValue InvoicedAmount,
     MoneyValue UnitPrice,
     string PriceSource,
+    Guid? PriceReferenceId,
     string DiscountPercent,
     string AppliedMaxDiscountPercent,
     string Currency,
@@ -121,6 +123,8 @@ public sealed record CustomerInvoiceRequest(
     Guid CustomerId,
     Guid LegalEntityId,
     string Currency,
+    string? PaymentTermsCode,
+    string? TaxRegistration,
     MoneyValue NetAmount,
     MoneyValue TaxAmount,
     MoneyValue TotalAmount,
@@ -143,7 +147,11 @@ public sealed record SalesReturnLine(
     string Uom,
     QuantityValue Quantity,
     MoneyValue UnitPrice,
-    MoneyValue LineAmount);
+    MoneyValue LineAmount,
+    string? StockStatus,
+    string? DispositionReference,
+    string? LotStatus,
+    bool AwaitingQualityDisposition);
 
 public sealed record SalesReturn(
     Guid Id,
@@ -157,6 +165,9 @@ public sealed record SalesReturn(
     DateTimeOffset? AuthorizedAt,
     Guid? StockPostingId,
     string? StockPostingNumber,
+    string? StockStatus,
+    string? DispositionReference,
+    bool AwaitingQualityDisposition,
     Guid? CreditNoteId,
     string? AccountingReference,
     IReadOnlyList<SalesReturnLine> Lines,

@@ -15,9 +15,11 @@ internal static partial class QuotationsEndpoints
     internal static async Task<IResult> Create(
         CreateQuotationRequest body,
         SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IBusinessPartnerDirectory partners,
         IItemCatalog items,
+        IPriceResolver priceResolver,
         IUomConverter uomConverter,
         ICustomerCreditSettings customerCreditSettings,
         IDocumentNumbering numbering,
@@ -29,7 +31,6 @@ internal static partial class QuotationsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.OrderManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -44,6 +45,8 @@ internal static partial class QuotationsEndpoints
                     ["customerId"] = "Required.",
                 });
         }
+
+        await scopeAuthorizer.Demand(SalesPermissions.OrderManage, body.LegalEntityId, cancellationToken);
 
         if (body.Lines is not { Count: > 0 })
         {
@@ -87,7 +90,6 @@ internal static partial class QuotationsEndpoints
             }
 
             var quantity = SalesFormat.ParseQuantity(payload.Quantity, payload.Uom, $"{field}.quantity");
-            var price = SalesFormat.ParsePrice(payload.UnitPrice, entity.BaseCurrency, $"{field}.unitPrice");
             var (_, baseQuantity, baseUom) = await SalesItems.BaseAsync(
                 items,
                 uomConverter,
@@ -95,14 +97,45 @@ internal static partial class QuotationsEndpoints
                 quantity.Value,
                 quantity.Uom,
                 cancellationToken);
-            var basePrice = SalesItems.ConvertedUnitPrice(quantity.Value, baseQuantity, price.Amount);
+            decimal basePrice;
+            string priceSource;
+            Guid? priceReferenceId;
+            string currency;
+
+            if (payload.UnitPrice is not null)
+            {
+                var price = SalesFormat.ParsePrice(payload.UnitPrice, entity.BaseCurrency, $"{field}.unitPrice");
+                basePrice = SalesItems.ConvertedUnitPrice(quantity.Value, baseQuantity, price.Amount);
+                priceSource = SalesSources.Manual;
+                priceReferenceId = null;
+                currency = price.Currency;
+            }
+            else
+            {
+                var resolved = await SalesPricing.ResolveAsync(
+                    priceResolver,
+                    tenantId,
+                    body.LegalEntityId,
+                    body.CustomerId,
+                    payload.ItemId,
+                    quotationDate,
+                    baseUom,
+                    entity.BaseCurrency,
+                    $"{field}.unitPrice",
+                    cancellationToken);
+                basePrice = resolved.UnitPrice;
+                priceSource = resolved.Source;
+                priceReferenceId = resolved.ReferenceId;
+                currency = resolved.CurrencyCode;
+            }
+
             var discount = SalesFormat.ParseDiscount(payload.DiscountPercent, $"{field}.discountPercent");
             var overrideActorId = (Guid?)null;
             var overrideReason = (string?)null;
 
             if (discount > maxDiscount)
             {
-                if (!session.Holds(SalesPermissions.DiscountOverride))
+                if (!await scopeAuthorizer.Allows(SalesPermissions.DiscountOverride, body.LegalEntityId, cancellationToken))
                 {
                     throw new Rejection(
                         RejectionCodes.SALES_DISCOUNT_OVERRIDE_REQUIRED,
@@ -124,12 +157,13 @@ internal static partial class QuotationsEndpoints
                 Quantity = baseQuantity,
                 Uom = baseUom,
                 UnitPrice = basePrice,
-                PriceSource = SalesSources.Manual,
+                PriceSource = priceSource,
+                PriceReferenceId = priceReferenceId,
                 DiscountPercent = discount,
                 AppliedMaxDiscountPercent = maxDiscount,
                 DiscountOverrideActorId = overrideActorId,
                 DiscountOverrideReason = overrideReason,
-                Currency = price.Currency,
+                Currency = currency,
                 LineAmount = SalesFormat.LineAmount(baseQuantity, basePrice, discount),
             });
         }
@@ -192,6 +226,8 @@ internal static partial class QuotationsEndpoints
                         x.Quantity,
                         x.Uom,
                         x.UnitPrice,
+                        x.PriceSource,
+                        x.PriceReferenceId,
                         x.DiscountPercent,
                         x.LineAmount,
                     }),

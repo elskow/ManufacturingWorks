@@ -13,6 +13,7 @@ internal static class WorkCentersEndpoints
     internal static async Task<IResult> Create(
         CreateWorkCenterRequest body,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IFacilityDirectory facilities,
         IAuditTrail auditTrail,
@@ -21,7 +22,6 @@ internal static class WorkCentersEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.DefinitionManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -36,6 +36,8 @@ internal static class WorkCentersEndpoints
                     ["facilityId"] = "Required.",
                 });
         }
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.DefinitionManage, body.LegalEntityId, cancellationToken);
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         ManufacturingFormat.EnsureActive(entity);
@@ -102,6 +104,7 @@ internal static class WorkCentersEndpoints
 
     internal static async Task<IResult> List(
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -110,7 +113,15 @@ internal static class WorkCentersEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.Read);
+        if (legalEntityId is { } scopeEntityId && scopeEntityId != Guid.Empty)
+        {
+            await scopeAuthorizer.Demand(ManufacturingPermissions.Read, scopeEntityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(ManufacturingPermissions.Read);
+        }
+
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -166,16 +177,18 @@ internal static class WorkCentersEndpoints
     internal static async Task<IResult> Get(
         Guid workCenterId,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.Read);
         var tenantId = session.RequiredTenantId;
 
         var workCenter = await WorkCenterQueries.FindAsync(database, tenantId, workCenterId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No work center matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.Read, workCenter.LegalEntityId, cancellationToken);
 
         var rates = await WorkCenterQueries.RatesAsync(database, tenantId, [workCenter.Id], cancellationToken);
 
@@ -187,6 +200,7 @@ internal static class WorkCentersEndpoints
         Guid workCenterId,
         CreateWorkCenterRateRequest body,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -195,7 +209,6 @@ internal static class WorkCentersEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.DefinitionManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -226,6 +239,8 @@ internal static class WorkCentersEndpoints
 
         var workCenter = await WorkCenterQueries.LockAsync(database, tenantId, workCenterId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No work center matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.DefinitionManage, workCenter.LegalEntityId, cancellationToken);
 
         request.RequireVersion(workCenter.Version);
 

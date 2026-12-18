@@ -11,6 +11,7 @@ internal static partial class AccountsEndpoints
 {
     internal static async Task<IResult> Create(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -20,11 +21,11 @@ internal static partial class AccountsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.AccountManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        await scopeAuthorizer.Demand(AccountingPermissions.AccountManage, body.LegalEntityId, cancellationToken);
 
         var code = (body.Code ?? "").Trim().ToUpperInvariant();
 

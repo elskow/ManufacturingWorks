@@ -45,6 +45,7 @@ internal sealed record BankStatementView(
     string Status,
     MoneyView MatchedTotal,
     int UnmatchedLineCount,
+    IReadOnlyList<BankStatementLineView> UnmatchedLines,
     MoneyView Difference,
     DateTimeOffset? ClosedAt,
     int Version,
@@ -301,20 +302,9 @@ internal static partial class BankStatementsEndpoints
 
     private static BankStatementView View(
         BankStatement statement,
-        IReadOnlyList<BankStatementLine> lines) => new(
-        statement.Id,
-        statement.LegalEntityId,
-        statement.BankAccountCode,
-        statement.Currency,
-        Format.Money(statement.OpeningBalance, statement.Currency),
-        Format.Money(statement.ClosingBalance, statement.Currency),
-        statement.Status,
-        Format.Money(statement.MatchedTotal, statement.Currency),
-        lines.Count(x => x.MatchedDocumentId is null || !x.Reconciled),
-        Format.Money(statement.Difference, statement.Currency),
-        statement.ClosedAt,
-        statement.Version,
-        lines.Select(line => new BankStatementLineView(
+        IReadOnlyList<BankStatementLine> lines)
+    {
+        var lineViews = lines.Select(line => new BankStatementLineView(
             line.Id,
             line.ValueDate,
             line.Direction,
@@ -322,5 +312,25 @@ internal static partial class BankStatementsEndpoints
             line.Reference,
             line.MatchedDocumentId is not null && line.Reconciled ? "matched" : "unmatched",
             line.MatchedDocumentType,
-            line.MatchedDocumentId)).ToList());
+            line.MatchedDocumentId)).ToList();
+        var unmatched = lineViews
+            .Where(line => string.Equals(line.MatchStatus, "unmatched", StringComparison.Ordinal))
+            .ToList();
+
+        return new BankStatementView(
+            statement.Id,
+            statement.LegalEntityId,
+            statement.BankAccountCode,
+            statement.Currency,
+            Format.Money(statement.OpeningBalance, statement.Currency),
+            Format.Money(statement.ClosingBalance, statement.Currency),
+            statement.Status,
+            Format.Money(statement.MatchedTotal, statement.Currency),
+            unmatched.Count,
+            unmatched,
+            Format.Money(statement.Difference, statement.Currency),
+            statement.ClosedAt,
+            statement.Version,
+            lineViews);
+    }
 }

@@ -25,7 +25,7 @@ public partial class InspectionDetail
 
     [Parameter] public EventCallback<Inspection> OnRecordResult { get; set; }
 
-    [Parameter] public EventCallback<Inspection> OnRelease { get; set; }
+    [Parameter] public EventCallback<InspectionReleaseRequest> OnRelease { get; set; }
 
     [Parameter] public EventCallback<Inspection> OnReverseRelease { get; set; }
 
@@ -33,22 +33,41 @@ public partial class InspectionDetail
 
     private static readonly string[] InspectionProgressSteps = ["Pending", "In Progress", "Completed"];
 
-    private bool _canInspect => Session.HasPermission("quality.inspect");
+    private bool _canRecord => Session.HasPermission("quality.inspection.record");
 
-    private string ReleasePrompt =>
-        $"Release {(Inspection.Quantity is { } quantity ? Display.Quantity(quantity) : "the inspected quantity")} of {QualitySupport.ItemLabel(Items, Inspection.ItemId)} from {Inspection.InspectionNumber} to available stock? Reversing is possible only while that stock remains available.";
+    private bool _canDecide => Session.HasPermission("quality.disposition.decide");
+
+    private string? _releaseQuantity;
+    private string? _releaseError;
 
     private string ReverseReleasePrompt =>
-        $"Return {(Inspection.Quantity is { } quantity ? Display.Quantity(quantity) : "the released quantity")} of {QualitySupport.ItemLabel(Items, Inspection.ItemId)} from {Inspection.InspectionNumber} to quality hold? This reverses the release and blocks the stock until it is dispositioned again.";
+        $"Return the latest active release of {QualitySupport.ItemLabel(Items, Inspection.ItemId)} from {Inspection.InspectionNumber} to quality hold? Earlier releases and any unreleased remainder stay intact.";
 
     private string ReleaseStateLabel =>
         Inspection.ReleasedAt is { } releasedAt
             ? $"Available since {QualitySupport.Timestamp(releasedAt, Timezone)}"
-            : Inspection.ReleaseReversedAt is { } reversedAt
-                ? $"Release reversed {QualitySupport.Timestamp(reversedAt, Timezone)}"
-                : Inspection.Status == "passed"
-                    ? "Held at quality"
-                    : "Not released";
+            : Inspection.ReleasedQuantity.Amount > 0
+                ? $"Partially released · {Display.Quantity(Inspection.ReleasedQuantity)}"
+                : Inspection.ReleaseReversedAt is { } reversedAt
+                    ? $"Release reversed {QualitySupport.Timestamp(reversedAt, Timezone)}"
+                    : Inspection.Status == "passed"
+                        ? "Held at quality"
+                        : "Not released";
+
+    private async Task ReleaseAsync()
+    {
+        _releaseError = null;
+
+        if (!string.IsNullOrWhiteSpace(_releaseQuantity) && !QualitySupport.TryPositive(_releaseQuantity, out _))
+        {
+            _releaseError = "Enter a quantity greater than zero or leave the field blank to release the remainder.";
+            return;
+        }
+
+        await OnRelease.InvokeAsync(new InspectionReleaseRequest(
+            Inspection,
+            string.IsNullOrWhiteSpace(_releaseQuantity) ? null : _releaseQuantity.Trim()));
+    }
 
     private string RevisionLabel
     {
@@ -88,6 +107,10 @@ public partial class InspectionDetail
         if (inspection.ReleasedAt is not null)
         {
             steps.Add(new("Stock release", "Available", Lucide.Package, "released"));
+        }
+        else if (inspection.ReleasedQuantity.Amount > 0)
+        {
+            steps.Add(new("Stock release", "Partially released", Lucide.Package, "partial"));
         }
         else if (inspection.ReleaseReversedAt is not null)
         {

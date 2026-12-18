@@ -31,6 +31,7 @@ internal sealed record CustomerInvoiceCreateRequest(
     DateOnly InvoiceDate,
     DateOnly DueDate,
     string? PaymentTerms,
+    string? TaxRegistration,
     string? Currency,
     Guid? CorrectsInvoiceId,
     List<CustomerInvoiceLineRequest>? Lines);
@@ -58,6 +59,7 @@ internal sealed record CustomerInvoiceView(
     DateOnly InvoiceDate,
     DateOnly DueDate,
     string? PaymentTerms,
+    string? TaxRegistration,
     string Currency,
     string Status,
     MoneyView NetAmount,
@@ -127,6 +129,7 @@ internal static partial class CustomerInvoicesEndpoints
         invoice.InvoiceDate,
         invoice.DueDate,
         invoice.PaymentTermsCode,
+        invoice.TaxRegistration,
         invoice.Currency,
         invoice.Status,
         Format.Money(invoice.NetAmount, invoice.Currency),

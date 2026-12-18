@@ -10,6 +10,7 @@ internal static partial class JournalEntriesEndpoints
 {
     internal static async Task<IResult> List(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IUserDirectory users,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -17,10 +18,10 @@ internal static partial class JournalEntriesEndpoints
         Guid? fiscalPeriodId,
         string? status,
         Guid? sourceDocumentId,
+        Guid? sourceDeliveryId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.Read);
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = AccountingRequest.JournalCursorValue(request);
@@ -32,6 +33,8 @@ internal static partial class JournalEntriesEndpoints
                 "legalEntityId is required.",
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
         }
+
+        await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 
         var query = database.JournalEntries
             .AsNoTracking()
@@ -58,6 +61,11 @@ internal static partial class JournalEntriesEndpoints
         if (sourceDocumentId is { } source)
         {
             query = query.Where(x => x.SourceId == source);
+        }
+
+        if (sourceDeliveryId is { } delivery)
+        {
+            query = query.Where(x => x.SourceDeliveryId == delivery);
         }
 
         if (cursor is { } after)

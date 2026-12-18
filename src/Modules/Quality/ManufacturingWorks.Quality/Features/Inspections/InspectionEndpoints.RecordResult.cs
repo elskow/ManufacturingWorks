@@ -15,6 +15,8 @@ internal static partial class InspectionEndpoints
         Guid inspectionId,
         CreateInspectionResultRequest body,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IItemCatalog items,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -23,7 +25,6 @@ internal static partial class InspectionEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Inspect);
         var tenantId = session.RequiredTenantId;
         var actorUserId = session.UserId;
         var correlationId = QualityRequestContext.CorrelationId(context);
@@ -36,11 +37,14 @@ internal static partial class InspectionEndpoints
             true,
             "PLATFORM_SETTING_VALUE_INVALID").ToUpperInvariant();
 
+        await QualityReasonCodes.EnsureSeededAsync(database, tenantId, cancellationToken);
+
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var inspection = await InspectionViews.LockAsync(database, tenantId, inspectionId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection matches the identifier.");
 
+        await scopeAuthorizer.Demand(QualityPermissions.InspectionRecord, inspection.LegalEntityId, cancellationToken);
         request.RequireVersion(inspection.Version);
 
         if (inspection.Status is QualityStatuses.InspectionPassed or QualityStatuses.InspectionFailed)
@@ -240,8 +244,9 @@ internal static partial class InspectionEndpoints
                 cancellationToken);
         }
 
+        var item = await items.Get(updated.ItemId, cancellationToken);
         context.SetVersionHeader(updated.Version);
 
-        return Results.Ok(InspectionViews.View(updated, [ ..existing, result ]));
+        return Results.Ok(InspectionViews.View(updated, [ ..existing, result ], baseUom: item.BaseUom));
     }
 }

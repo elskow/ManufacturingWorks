@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
 using Microsoft.AspNetCore.Http;
 
@@ -9,6 +10,7 @@ internal static partial class SalesReports
     internal static async Task<IResult> SalesFulfillment(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
         ClaimsPrincipal principal,
         HttpRequest request,
         DateOnly? from,
@@ -16,8 +18,26 @@ internal static partial class SalesReports
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var (fromDate, toDate) = ReportScope.Period(from, to);
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                new SalesFulfillmentReport(
+                    ReportScope.Envelope(
+                        session.RequiredTenantId,
+                        scope.Entities,
+                        "Sales",
+                        toDate,
+                        0),
+                    fromDate,
+                    toDate,
+                    []),
+                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
+        var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
         var entries = new List<FulfillmentEntry>();
 
@@ -62,55 +82,99 @@ internal static partial class SalesReports
     internal static async Task<IResult> OutstandingInvoices(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
+        IAccountingReporting accounting,
         ClaimsPrincipal principal,
         HttpRequest request,
         DateOnly? asOf,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
+        var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
-        var entries = new List<InvoiceEntry>();
         var reportDate = ReportScope.RetainedFrom;
-        var explicitAsOf = asOf is not null;
 
         foreach (var entity in entities)
         {
             var entityDate = ReportScope.AsOf(asOf, entity.TimeZone);
             reportDate = entityDate > reportDate ? entityDate : reportDate;
-            entries.AddRange(await InvoicesAsync(
-                database,
-                tenantId,
-                entity.LegalEntityId,
-                explicitAsOf ? entityDate : null,
-                entityDate,
-                entity.BaseCurrency,
-                cancellationToken));
         }
 
+        OutstandingInvoiceReport Build(IReadOnlyList<OutstandingInvoiceRow> rows) =>
+            new(
+                ReportScope.Envelope(tenantId, entities, "Accounting", reportDate, rows.Count),
+                reportDate,
+                rows);
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                Build([]),
+                entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
+        var entries = new List<ArOpenItem>();
+        var explicitAsOf = asOf is not null;
+
+        foreach (var entity in entities)
+        {
+            var entityDate = ReportScope.AsOf(asOf, entity.TimeZone);
+            var read = await AccountingSource.ReadAsync(
+                token => accounting.GetArOpenItems(
+                    new ArOpenItemsQuery(
+                        tenantId,
+                        entity.LegalEntityId,
+                        entityDate,
+                        explicitAsOf ? entityDate : null,
+                        entity.BaseCurrency),
+                    token),
+                cancellationToken);
+
+            if (!read.Available)
+            {
+                return ReportFailures.SourceUnavailable(Build([]));
+            }
+
+            var result = read.Value;
+            if (result is null)
+            {
+                return ReportFailures.SourceUnavailable(Build([]));
+            }
+
+            entries.AddRange(result.Items);
+        }
+
+        var partners = await PartnersAsync(
+            database,
+            tenantId,
+            entries.Select(entry => entry.CustomerId).Distinct().ToList(),
+            cancellationToken);
         var rows = entries
             .OrderBy(entry => entry.DueDate)
             .ThenBy(entry => entry.DocumentNumber, StringComparer.Ordinal)
-            .Select(entry => new OutstandingInvoiceRow(
-                entry.LegalEntityId,
-                entry.CustomerInvoiceId,
-                entry.CustomerId,
-                entry.CustomerCode,
-                entry.CustomerName,
-                entry.DocumentNumber,
-                entry.InvoiceDate,
-                entry.DueDate,
-                entry.Currency,
-                entry.Status,
-                entry.DaysOverdue,
-                ReportFormat.Money(entry.GrossAmount, entry.Currency),
-                ReportFormat.Money(entry.OpenAmount, entry.Currency)))
+            .Select(entry =>
+            {
+                var partner = partners.GetValueOrDefault(entry.CustomerId);
+
+                return new OutstandingInvoiceRow(
+                    entry.LegalEntityId,
+                    entry.CustomerInvoiceId,
+                    entry.CustomerId,
+                    partner?.Code ?? "",
+                    partner?.Name ?? "",
+                    entry.DocumentNumber,
+                    entry.InvoiceDate,
+                    entry.DueDate,
+                    entry.Currency,
+                    entry.Status,
+                    entry.DaysOverdue,
+                    ReportFormat.Money(entry.GrossAmount, entry.Currency),
+                    ReportFormat.Money(entry.OpenAmount, entry.Currency));
+            })
             .ToList();
 
-        return Results.Ok(new OutstandingInvoiceReport(
-            ReportScope.Envelope(tenantId, entities, "Accounting", reportDate, rows.Count),
-            reportDate,
-            rows));
+        return Results.Ok(Build(rows));
     }
 
     private static async Task<List<FulfillmentEntry>> FulfillmentAsync(
@@ -180,63 +244,38 @@ internal static partial class SalesReports
             cancellationToken);
     }
 
-    private static async Task<List<InvoiceEntry>> InvoicesAsync(
+    private static async Task<Dictionary<Guid, PartnerLabel>> PartnersAsync(
         ReportingDbContext database,
         Guid tenantId,
-        Guid legalEntityId,
-        DateOnly? cutoff,
-        DateOnly asOf,
-        string currency,
+        IReadOnlyCollection<Guid> customerIds,
         CancellationToken cancellationToken)
     {
+        if (customerIds.Count == 0)
+        {
+            return [];
+        }
+
         const string sql =
             """
-            SELECT ci.legal_entity_id, ci.id, ci.customer_id, COALESCE(bp.code, ''),
-                   COALESCE(bp.name, ''), ci.number, ci.invoice_date, ci.due_date, ci.currency,
-                   ci.status, GREATEST(0, @asOf::date - ci.due_date)::int,
-                   ci.gross_amount,
-                   GREATEST(0, ci.open_amount - COALESCE(cn.credited, 0)) AS open_amount
-            FROM accounting.customer_invoices ci
-            LEFT JOIN masterdata.business_partners bp
-                ON bp.id = ci.customer_id AND bp.tenant_id = ci.tenant_id
-            LEFT JOIN (
-                SELECT tenant_id, corrects_invoice_id, SUM(gross_amount) AS credited
-                FROM accounting.customer_credit_notes
-                WHERE status = 'posted'
-                GROUP BY tenant_id, corrects_invoice_id
-            ) cn ON cn.tenant_id = ci.tenant_id AND cn.corrects_invoice_id = ci.id
-            WHERE ci.tenant_id = @tenantId
-              AND ci.legal_entity_id = @legalEntityId
-              AND ci.status IN ('posted', 'partially_paid')
-              AND ci.open_amount - COALESCE(cn.credited, 0) > 0
-              AND (@cutoff::date IS NULL OR ci.invoice_date <= @cutoff::date)
-            ORDER BY ci.due_date, ci.number
+            SELECT id, COALESCE(code, ''), COALESCE(name, '')
+            FROM masterdata.business_partners
+            WHERE tenant_id = @tenantId
+              AND id = ANY(@customerIds)
             """;
-
-        return await ReportingQuery.ReadAsync(
+        var rows = await ReportingQuery.ReadAsync(
             database,
             sql,
             [
                 new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@legalEntityId", legalEntityId),
-                new ReportParameter("@asOf", asOf),
-                new ReportParameter("@cutoff", cutoff),
+                new ReportParameter("@customerIds", customerIds.ToArray()),
             ],
-            reader => new InvoiceEntry(
+            reader => new PartnerLabel(
                 reader.Identifier(0),
-                reader.Identifier(1),
-                reader.Identifier(2),
-                reader.Text(3),
-                reader.Text(4),
-                reader.Text(5),
-                reader.Date(6),
-                reader.Date(7),
-                string.IsNullOrWhiteSpace(reader.Text(8)) ? currency : reader.Text(8),
-                reader.Text(9),
-                reader.Integer(10),
-                reader.Number(11),
-                reader.Number(12)),
+                reader.Text(1),
+                reader.Text(2)),
             cancellationToken);
+
+        return rows.ToDictionary(row => row.PartnerId);
     }
 
     private sealed record FulfillmentEntry(
@@ -256,18 +295,5 @@ internal static partial class SalesReports
         decimal InvoicedQuantity,
         int? LeadTimeDays);
 
-    private sealed record InvoiceEntry(
-        Guid LegalEntityId,
-        Guid CustomerInvoiceId,
-        Guid CustomerId,
-        string CustomerCode,
-        string CustomerName,
-        string DocumentNumber,
-        DateOnly InvoiceDate,
-        DateOnly DueDate,
-        string Currency,
-        string Status,
-        int DaysOverdue,
-        decimal GrossAmount,
-        decimal OpenAmount);
+    private sealed record PartnerLabel(Guid PartnerId, string Code, string Name);
 }

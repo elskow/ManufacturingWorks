@@ -1,9 +1,6 @@
 using ManufacturingWorks.Contracts;
 using System.Globalization;
 using System.Security.Claims;
-using ManufacturingWorks.Contracts.Inventory;
-using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -44,7 +41,7 @@ internal static class MaterialPlanQueries
             count++;
         }
 
-        return count;
+        return count == 0 ? 1 : count;
     }
 
     internal static DateOnly FirstBucketStart(DateOnly date)
@@ -53,7 +50,10 @@ internal static class MaterialPlanQueries
         return date.AddDays(offset);
     }
 
-    internal static MaterialPlanView View(MaterialPlan plan, IEnumerable<MaterialPlanLine> lines) => new(
+    internal static MaterialPlanView View(
+        MaterialPlan plan,
+        IEnumerable<MaterialPlanLine> lines,
+        IEnumerable<PlannedOrder>? plannedOrders = null) => new(
         plan.Id,
         plan.LegalEntityId,
         plan.RunKey,
@@ -63,9 +63,17 @@ internal static class MaterialPlanQueries
         plan.Status,
         plan.PlannedOrderCount,
         plan.PurchaseSuggestionCount,
+        plan.PurchaseSuggestionStatus,
+        plan.PurchaseSuggestionFailureCode,
+        plan.PurchaseSuggestionFailureMessage,
         plan.WarningCodes,
         plan.StartedAt,
         plan.CompletedAt,
+        (plannedOrders ?? [])
+            .OrderBy(x => x.NeedDate)
+            .ThenBy(x => x.ItemId)
+            .Select(PlannedOrderQueries.View)
+            .ToList(),
         lines
             .OrderBy(x => x.BucketStart)
             .ThenBy(x => x.ItemId)
@@ -79,7 +87,10 @@ internal static class MaterialPlanQueries
                 Format.Quantity(line.NetRequirement, line.Uom),
                 line.Action,
                 line.ProductionOrderId,
+                line.PlannedOrderId,
                 line.SourceReference,
+                line.DemandPegs,
+                line.SupplyPegs,
                 line.NeedDate))
             .ToList());
 
@@ -93,6 +104,7 @@ internal static class MaterialPlanQueries
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No material plan matches the identifier.");
 
         var lines = await LinesAsync(database, tenantId, planId, cancellationToken);
-        return View(plan, lines);
+        var plannedOrders = await PlannedOrderQueries.ListAsync(database, tenantId, planId, cancellationToken);
+        return View(plan, lines, plannedOrders);
     }
 }

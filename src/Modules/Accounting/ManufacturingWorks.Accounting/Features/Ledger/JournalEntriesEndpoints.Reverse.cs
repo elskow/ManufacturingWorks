@@ -11,6 +11,7 @@ internal static partial class JournalEntriesEndpoints
     internal static async Task<IResult> Reverse(
         Guid journalEntryId,
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
@@ -23,7 +24,6 @@ internal static partial class JournalEntriesEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.JournalPost);
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
         var now = DateTimeOffset.UtcNow;
@@ -62,6 +62,8 @@ internal static partial class JournalEntriesEndpoints
                     new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
             }
 
+            await scopeAuthorizer.Demand(AccountingPermissions.JournalPost, existingByKey.LegalEntityId, cancellationToken);
+
             httpContext.SetVersionHeader(existingByKey.Version);
             return Results.Ok(await JournalEntryViews.BuildOneAsync(database, users, existingByKey, cancellationToken));
         }
@@ -70,6 +72,8 @@ internal static partial class JournalEntriesEndpoints
 
         var original = await LockEntryAsync(database, tenantId, journalEntryId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No journal entry matches the identifier.");
+
+        await scopeAuthorizer.Demand(AccountingPermissions.JournalPost, original.LegalEntityId, cancellationToken);
 
         var existingReversal = await database.JournalEntries
             .FromSqlInterpolated(
@@ -165,7 +169,9 @@ internal static partial class JournalEntriesEndpoints
             Reason = reason,
             Status = JournalStatuses.Posted,
             ReversalOfEntryId = original.Id,
-            PostingRuleVersion = original.PostingRuleVersion,
+            PostingRuleVersion = original.PostingRuleVersion ?? JournalWriter.RulesVersion,
+            SourceDeliveryId = original.SourceDeliveryId,
+            MatchReferenceId = original.MatchReferenceId,
             Currency = original.Currency,
             CorrelationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext),
             IdempotencyKey = idempotencyKey,
@@ -210,6 +216,8 @@ internal static partial class JournalEntriesEndpoints
                     documentNumber = original.Number,
                     reversalEntryId = reversal.Id,
                     reversalNumber = reversal.Number,
+                    postingRuleVersion = reversal.PostingRuleVersion,
+                    sourceDeliveryId = reversal.SourceDeliveryId,
                     reason,
                     reversalDate = body.ReversalDate,
                     occurredAt = now,

@@ -11,6 +11,8 @@ internal static class ItemsGetEndpoint
         Guid? legalEntityId,
         MasterDataDbContext database,
         HttpContext httpContext,
+        ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
@@ -20,6 +22,13 @@ internal static class ItemsGetEndpoint
 
         if (legalEntityId is { } entityId)
         {
+            await MasterDataSupport.AuthorizeLegalEntity(
+                legalEntities,
+                scopeAuthorizer,
+                tenantId,
+                entityId,
+                MasterDataPermissions.ItemRead,
+                cancellationToken);
             settings = await database.ItemCompanySettings
                 .AsNoTracking()
                 .SingleOrDefaultAsync(

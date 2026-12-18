@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,7 @@ internal static partial class MaterialPlanningEndpoints
 {
     internal static async Task<IResult> List(
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -17,7 +19,15 @@ internal static partial class MaterialPlanningEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.Read);
+        if (legalEntityId is { } scopeEntityId && scopeEntityId != Guid.Empty)
+        {
+            await scopeAuthorizer.Demand(ManufacturingPermissions.Read, scopeEntityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(ManufacturingPermissions.Read);
+        }
+
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();

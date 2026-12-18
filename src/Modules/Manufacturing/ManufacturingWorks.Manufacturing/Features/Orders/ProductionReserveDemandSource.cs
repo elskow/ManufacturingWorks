@@ -5,6 +5,12 @@ namespace ManufacturingWorks.Manufacturing;
 
 internal sealed class ProductionReserveDemandSource(ManufacturingDbContext database) : IReserveDemandSource
 {
+    private static readonly HashSet<string> ReservableStatuses = new(StringComparer.Ordinal)
+    {
+        ProductionOrderStatuses.Released,
+        ProductionOrderStatuses.InProgress,
+    };
+
     public string Module => "Manufacturing";
 
     public async Task<IReadOnlyList<ReservationDemandDocument>> Search(
@@ -14,12 +20,7 @@ internal sealed class ProductionReserveDemandSource(ManufacturingDbContext datab
         int limit,
         CancellationToken cancellationToken)
     {
-        var statuses = new[]
-        {
-            ProductionOrderStatuses.Released,
-            ProductionOrderStatuses.InProgress,
-            ProductionOrderStatuses.OnHold,
-        };
+        var statuses = ReservableStatuses.ToArray();
 
         var orders = database.ProductionOrders
             .AsNoTracking()
@@ -45,7 +46,8 @@ internal sealed class ProductionReserveDemandSource(ManufacturingDbContext datab
                 "production_order",
                 order.Id,
                 order.OrderNumber,
-                order.Status))
+                order.Status,
+                true))
             .ToList();
     }
 
@@ -75,6 +77,7 @@ internal sealed class ProductionReserveDemandSource(ManufacturingDbContext datab
                 "production_order",
                 order.Id,
                 order.OrderNumber,
-                order.Status));
+                order.Status,
+                ReservableStatuses.Contains(order.Status)));
     }
 }

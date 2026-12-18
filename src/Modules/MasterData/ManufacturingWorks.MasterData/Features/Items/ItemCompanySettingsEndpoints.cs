@@ -1,3 +1,4 @@
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -9,7 +10,18 @@ internal sealed record ItemCompanySettingsWriteRequest(
     bool Purchasable,
     bool Sellable,
     bool StockManaged,
-    string? DefaultTaxCode);
+    string? DefaultTaxCode,
+    string? PurchasingUomCode,
+    string? PurchasingTaxCode,
+    string? BuyerGroup,
+    string? SalesUomCode,
+    Guid? PriceListId,
+    string? SalesTaxCode,
+    Guid? DefaultWarehouseId,
+    Guid? DefaultStorageLocationId,
+    string? ReceiptStockStatus,
+    decimal? BaseSalesPrice,
+    decimal? BasePurchasePrice);
 
 internal static class ItemCompanySettingsGetEndpoint
 {
@@ -18,6 +30,8 @@ internal static class ItemCompanySettingsGetEndpoint
         Guid? legalEntityId,
         MasterDataDbContext database,
         HttpContext httpContext,
+        ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
@@ -28,6 +42,13 @@ internal static class ItemCompanySettingsGetEndpoint
                 "A legal entity is required to read company settings.",
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
 
+        await MasterDataSupport.AuthorizeLegalEntity(
+            legalEntities,
+            scopeAuthorizer,
+            tenantId,
+            entityId,
+            MasterDataPermissions.ItemRead,
+            cancellationToken);
         var item = await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
 
         var settings = await database.ItemCompanySettings
@@ -50,10 +71,19 @@ internal static class ItemCompanySettingsGetByLegalEntityEndpoint
         Guid legalEntityId,
         MasterDataDbContext database,
         HttpContext httpContext,
+        ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
 
+        await MasterDataSupport.AuthorizeLegalEntity(
+            legalEntities,
+            scopeAuthorizer,
+            tenantId,
+            legalEntityId,
+            MasterDataPermissions.ItemRead,
+            cancellationToken);
         await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
 
         var settings = await database.ItemCompanySettings
@@ -78,6 +108,9 @@ internal static class ItemCompanySettingsPutEndpoint
         HttpContext httpContext,
         IAuditTrail auditTrail,
         ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
+        ITaxCodeDirectory taxCodes,
+        IWarehouseDirectory warehouses,
         CancellationToken cancellationToken)
     {
         return await ItemCompanySettingsWrite.Execute(
@@ -88,6 +121,9 @@ internal static class ItemCompanySettingsPutEndpoint
             httpContext,
             auditTrail,
             legalEntities,
+            scopeAuthorizer,
+            taxCodes,
+            warehouses,
             cancellationToken);
     }
 }
@@ -102,8 +138,22 @@ internal static class ItemCompanySettingsPutByLegalEntityEndpoint
         HttpContext httpContext,
         IAuditTrail auditTrail,
         ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
+        ITaxCodeDirectory taxCodes,
+        IWarehouseDirectory warehouses,
         CancellationToken cancellationToken) =>
-        ItemCompanySettingsWrite.Execute(itemId, legalEntityId, request, database, httpContext, auditTrail, legalEntities, cancellationToken);
+        ItemCompanySettingsWrite.Execute(
+            itemId,
+            legalEntityId,
+            request,
+            database,
+            httpContext,
+            auditTrail,
+            legalEntities,
+            scopeAuthorizer,
+            taxCodes,
+            warehouses,
+            cancellationToken);
 }
 
 internal static class ItemCompanySettingsWrite
@@ -116,26 +166,100 @@ internal static class ItemCompanySettingsWrite
         HttpContext httpContext,
         IAuditTrail auditTrail,
         ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
+        ITaxCodeDirectory taxCodes,
+        IWarehouseDirectory warehouses,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var entity = await MasterDataSupport.AuthorizeLegalEntity(
+            legalEntities,
+            scopeAuthorizer,
+            tenantId,
+            legalEntityId,
+            MasterDataPermissions.ItemManage,
+            cancellationToken);
+        var item = await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
 
-        if (legalEntityId == Guid.Empty)
+        var defaultTaxCode = await MasterDataSupport.ResolveTaxCodeAsync(
+            taxCodes,
+            tenantId,
+            legalEntityId,
+            request.DefaultTaxCode,
+            "defaultTaxCode",
+            cancellationToken);
+        var purchasingTaxCode = await MasterDataSupport.ResolveTaxCodeAsync(
+            taxCodes,
+            tenantId,
+            legalEntityId,
+            request.PurchasingTaxCode,
+            "purchasingTaxCode",
+            cancellationToken);
+        var salesTaxCode = await MasterDataSupport.ResolveTaxCodeAsync(
+            taxCodes,
+            tenantId,
+            legalEntityId,
+            request.SalesTaxCode,
+            "salesTaxCode",
+            cancellationToken);
+        var buyerGroup = MasterDataSupport.OptionalText(request.BuyerGroup, 64, "buyerGroup");
+        var purchasingUomCode = await MasterDataSupport.SettingsUomAsync(
+            database,
+            tenantId,
+            item,
+            request.PurchasingUomCode,
+            "purchasingUomCode",
+            cancellationToken);
+        var salesUomCode = await MasterDataSupport.SettingsUomAsync(
+            database,
+            tenantId,
+            item,
+            request.SalesUomCode,
+            "salesUomCode",
+            cancellationToken);
+        var priceList = await MasterDataSupport.ResolvePriceListAsync(
+            database,
+            tenantId,
+            legalEntityId,
+            request.PriceListId,
+            "priceListId",
+            cancellationToken);
+        await MasterDataSupport.ValidateWarehouseAndLocationAsync(
+            warehouses,
+            legalEntityId,
+            request.DefaultWarehouseId,
+            request.DefaultStorageLocationId,
+            cancellationToken);
+
+        string? receiptStockStatus = null;
+
+        if (!string.IsNullOrWhiteSpace(request.ReceiptStockStatus))
         {
-            throw new Rejection(
-                RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
-                "The legal entity is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+            receiptStockStatus = MasterDataSupport.ReceiptStockStatus(request.ReceiptStockStatus);
+        }
+        else if (item.CategoryId is { } categoryId)
+        {
+            receiptStockStatus = await database.ItemCategories
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.Id == categoryId)
+                .Select(x => x.DefaultReceiptStockStatus)
+                .SingleOrDefaultAsync(cancellationToken);
         }
 
-        await MasterDataSupport.RequireLegalEntity(legalEntities, tenantId, legalEntityId, cancellationToken);
-        await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
+        var baseSalesPrice = MasterDataSupport.OptionalPrice(request.BaseSalesPrice, "baseSalesPrice");
+        var basePurchasePrice = MasterDataSupport.OptionalPrice(request.BasePurchasePrice, "basePurchasePrice");
 
-        var defaultTaxCode = MasterDataSupport.TaxCode(request.DefaultTaxCode);
+        if (baseSalesPrice is not null || basePurchasePrice is not null)
+        {
+            await CurrencyCatalog.RequireActiveAsync(
+                database,
+                tenantId,
+                entity.BaseCurrency,
+                "currency",
+                cancellationToken);
+        }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-
-        await CurrencyCatalog.SeedAsync(database, tenantId, cancellationToken);
 
         var existing = await database.ItemCompanySettings
             .AsNoTracking()
@@ -158,6 +282,17 @@ internal static class ItemCompanySettingsWrite
                 Sellable = request.Sellable,
                 StockManaged = request.StockManaged,
                 DefaultTaxCode = defaultTaxCode,
+                PurchasingUomCode = purchasingUomCode,
+                PurchasingTaxCode = purchasingTaxCode,
+                BuyerGroup = buyerGroup,
+                SalesUomCode = salesUomCode,
+                PriceListId = priceList?.Id,
+                SalesTaxCode = salesTaxCode,
+                DefaultWarehouseId = request.DefaultWarehouseId,
+                DefaultStorageLocationId = request.DefaultStorageLocationId,
+                ReceiptStockStatus = receiptStockStatus,
+                BaseSalesPrice = baseSalesPrice,
+                BasePurchasePrice = basePurchasePrice,
                 Version = 1,
             };
 
@@ -180,7 +315,18 @@ internal static class ItemCompanySettingsWrite
             if (existing.Purchasable == request.Purchasable
                 && existing.Sellable == request.Sellable
                 && existing.StockManaged == request.StockManaged
-                && existing.DefaultTaxCode == defaultTaxCode)
+                && existing.DefaultTaxCode == defaultTaxCode
+                && existing.PurchasingUomCode == purchasingUomCode
+                && existing.PurchasingTaxCode == purchasingTaxCode
+                && existing.BuyerGroup == buyerGroup
+                && existing.SalesUomCode == salesUomCode
+                && existing.PriceListId == priceList?.Id
+                && existing.SalesTaxCode == salesTaxCode
+                && existing.DefaultWarehouseId == request.DefaultWarehouseId
+                && existing.DefaultStorageLocationId == request.DefaultStorageLocationId
+                && existing.ReceiptStockStatus == receiptStockStatus
+                && existing.BaseSalesPrice == baseSalesPrice
+                && existing.BasePurchasePrice == basePurchasePrice)
             {
                 await transaction.CommitAsync(cancellationToken);
                 httpContext.SetVersionHeader(existing.Version);
@@ -193,6 +339,17 @@ internal static class ItemCompanySettingsWrite
                 Sellable = request.Sellable,
                 StockManaged = request.StockManaged,
                 DefaultTaxCode = defaultTaxCode,
+                PurchasingUomCode = purchasingUomCode,
+                PurchasingTaxCode = purchasingTaxCode,
+                BuyerGroup = buyerGroup,
+                SalesUomCode = salesUomCode,
+                PriceListId = priceList?.Id,
+                SalesTaxCode = salesTaxCode,
+                DefaultWarehouseId = request.DefaultWarehouseId,
+                DefaultStorageLocationId = request.DefaultStorageLocationId,
+                ReceiptStockStatus = receiptStockStatus,
+                BaseSalesPrice = baseSalesPrice,
+                BasePurchasePrice = basePurchasePrice,
                 Version = existing.Version + 1,
             };
 
@@ -204,6 +361,17 @@ internal static class ItemCompanySettingsWrite
                         .SetProperty(x => x.Sellable, settings.Sellable)
                         .SetProperty(x => x.StockManaged, settings.StockManaged)
                         .SetProperty(x => x.DefaultTaxCode, settings.DefaultTaxCode)
+                        .SetProperty(x => x.PurchasingUomCode, settings.PurchasingUomCode)
+                        .SetProperty(x => x.PurchasingTaxCode, settings.PurchasingTaxCode)
+                        .SetProperty(x => x.BuyerGroup, settings.BuyerGroup)
+                        .SetProperty(x => x.SalesUomCode, settings.SalesUomCode)
+                        .SetProperty(x => x.PriceListId, settings.PriceListId)
+                        .SetProperty(x => x.SalesTaxCode, settings.SalesTaxCode)
+                        .SetProperty(x => x.DefaultWarehouseId, settings.DefaultWarehouseId)
+                        .SetProperty(x => x.DefaultStorageLocationId, settings.DefaultStorageLocationId)
+                        .SetProperty(x => x.ReceiptStockStatus, settings.ReceiptStockStatus)
+                        .SetProperty(x => x.BaseSalesPrice, settings.BaseSalesPrice)
+                        .SetProperty(x => x.BasePurchasePrice, settings.BasePurchasePrice)
                         .SetProperty(x => x.Version, settings.Version),
                     cancellationToken);
 

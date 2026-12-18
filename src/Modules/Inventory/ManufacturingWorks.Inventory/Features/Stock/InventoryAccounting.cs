@@ -18,12 +18,14 @@ internal static class InventoryAccounting
     internal const string Pending = "pending";
     internal const string Posted = "posted";
     internal const string Failed = "failed";
+    internal const string NotRequired = "not_required";
 
     internal const string GoodsReceipt = "inventory.goods_receipt";
     internal const string GoodsIssue = "inventory.goods_issue";
     internal const string ProductionOutput = "inventory.production_output";
     internal const string ProductionIssue = "inventory.production_issue";
     internal const string SalesReturnReceipt = "inventory.sales_return_receipt";
+    internal const string Scrap = "inventory.scrap";
     internal const string AdjustmentGain = "inventory.adjustment_gain";
     internal const string AdjustmentLoss = "inventory.adjustment_loss";
 
@@ -31,6 +33,8 @@ internal static class InventoryAccounting
         valueDelta >= 0 ? AdjustmentGain : AdjustmentLoss;
 
     internal static string StockPostingKey(Guid postingId) => $"inventory:{postingId}";
+
+    internal static string ScrapKey(Guid dispositionId) => $"inventory:scrap:{dispositionId}";
 
     internal static Task<StockPosting> MarkPostedAsync(
         InventoryDbContext database,

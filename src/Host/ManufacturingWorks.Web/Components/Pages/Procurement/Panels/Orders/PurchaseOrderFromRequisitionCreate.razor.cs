@@ -101,7 +101,8 @@ public partial class PurchaseOrderFromRequisitionCreate
                 ItemId = x.ItemId,
                 Quantity = x.Quantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture),
                 Uom = x.Quantity.Uom,
-                UnitPrice = x.EstimatedUnitPrice.AmountValue.ToString("0.0000", CultureInfo.InvariantCulture),
+                UnitPrice = "",
+                EstimatedUnitPrice = x.EstimatedUnitPrice.AmountValue.ToString("0.0000", CultureInfo.InvariantCulture),
                 TaxCode = "",
             })
             .ToList();
@@ -140,24 +141,30 @@ public partial class PurchaseOrderFromRequisitionCreate
             return;
         }
 
-        var lines = new List<object>();
+        var lines = new List<Dictionary<string, object?>>();
 
         foreach (var draft in _orderDraftLines)
         {
-            if (!TryMoney(draft.UnitPrice, out var unitPrice))
+            var line = new Dictionary<string, object?>
             {
-                _actionProblem = Missing("lines.unitPrice", "Enter a unit price of zero or more on every line.");
-                return;
+                ["itemId"] = draft.ItemId,
+                ["quantity"] = new { value = draft.Quantity, uom = draft.Uom },
+                ["taxCode"] = draft.TaxCode.Trim(),
+                ["promisedDate"] = _orderPromisedDate,
+            };
+
+            if (!string.IsNullOrWhiteSpace(draft.UnitPrice))
+            {
+                if (!TryMoney(draft.UnitPrice, out var unitPrice))
+                {
+                    _actionProblem = Missing("lines.unitPrice", "Enter a unit price of zero or more on every line.");
+                    return;
+                }
+
+                line["unitPrice"] = new { amount = unitPrice, currency };
             }
 
-            lines.Add(new
-            {
-                itemId = draft.ItemId,
-                quantity = new { value = draft.Quantity, uom = draft.Uom },
-                taxCode = draft.TaxCode.Trim(),
-                promisedDate = _orderPromisedDate,
-                unitPrice = new { amount = unitPrice, currency },
-            });
+            lines.Add(line);
         }
 
         _busy = true;
@@ -234,6 +241,8 @@ public partial class PurchaseOrderFromRequisitionCreate
         public string Uom { get; set; } = "";
 
         public string UnitPrice { get; set; } = "";
+
+        public string EstimatedUnitPrice { get; set; } = "";
 
         public string TaxCode { get; set; } = "";
     }

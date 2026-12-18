@@ -888,9 +888,11 @@ public partial class Audit
         id is null ? "—" : id.Value.ToString("D")[..8];
 
     private static string ActorLabel(AuditRecord record) =>
-        !string.IsNullOrWhiteSpace(record.ActorEmail)
-            ? record.ActorEmail
-            : record.ActorUserId is null ? "System" : ShortId(record.ActorUserId);
+        !string.IsNullOrWhiteSpace(record.Actor)
+            ? record.Actor
+            : !string.IsNullOrWhiteSpace(record.ActorEmail)
+                ? record.ActorEmail
+                : record.ActorUserId is null ? "System" : ShortId(record.ActorUserId);
 
     private static string LegalEntityLabel(AuditRecord record)
     {

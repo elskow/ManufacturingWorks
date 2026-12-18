@@ -23,6 +23,8 @@ public static class SalesModule
         services.AddHttpContextAccessor();
         services.AddScoped<IReserveDemandSource, SalesReserveDemandSource>();
         services.AddScoped<ISalesOrderCommitmentReader, SalesOrderCommitmentReader>();
+        services.AddScoped<IOpenSalesOrderLineReader, OpenSalesOrderLineReader>();
+        services.AddScoped<ISalesDemandReader, SalesDemandReader>();
 
         return services;
     }
@@ -34,6 +36,7 @@ public static class SalesModule
         group.MapGet("/quotations", QuotationsEndpoints.List);
         group.MapPost("/quotations", QuotationsEndpoints.Create);
         group.MapGet("/quotations/{quotationId:guid}", QuotationsEndpoints.Get);
+        group.MapPost("/quotations/{quotationId:guid}/issue", QuotationsEndpoints.Issue);
         group.MapPost("/quotations/{quotationId:guid}/accept", QuotationsEndpoints.Accept);
 
         group.MapGet("/sales-orders", SalesOrdersEndpoints.List);
@@ -52,6 +55,7 @@ public static class SalesModule
         group.MapPost("/customer-invoice-requests", CustomerInvoiceRequestsEndpoints.Create);
 
         group.MapGet("/sales-returns", SalesReturnsEndpoints.List);
+        group.MapGet("/sales-returns/{salesReturnId:guid}", SalesReturnsEndpoints.Get);
         group.MapPost("/sales-returns", SalesReturnsEndpoints.Create);
         group.MapPost("/sales-returns/{salesReturnId:guid}/authorize", SalesReturnsEndpoints.Authorize);
 

@@ -14,6 +14,7 @@ internal static class StockBalancesEndpoint
         InventoryDbContext database,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -22,7 +23,6 @@ internal static class StockBalancesEndpoint
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.StockRead);
 
         if (legalEntityId is null)
         {
@@ -32,6 +32,7 @@ internal static class StockBalancesEndpoint
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
         }
 
+        await scopeAuthorizer.Demand(InventoryPermissions.StockRead, legalEntityId.Value, cancellationToken);
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -69,6 +70,13 @@ internal static class StockBalancesEndpoint
         }
 
         var entity = await legalEntities.Get(legalEntityId.Value, cancellationToken);
+        var itemIds = rows.Select(x => x.ItemId).Distinct().ToList();
+        var valuations = await database.StockValuations
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId.Value
+                && itemIds.Contains(x.ItemId))
+            .ToDictionaryAsync(x => x.ItemId, cancellationToken);
         var catalog = await InventoryItems.SnapshotsAsync(items, rows.Select(x => x.ItemId), cancellationToken);
         var lots = await InventoryItems.LotsAsync(database, tenantId, rows.Select(x => x.LotId), cancellationToken);
         var serials = await InventoryItems.SerialsAsync(database, tenantId, rows.Select(x => x.SerialId), cancellationToken);
@@ -79,6 +87,9 @@ internal static class StockBalancesEndpoint
                 var uom = catalog.GetValueOrDefault(row.ItemId)?.BaseUom ?? "";
                 var lotCode = row.LotId is { } lotId && lots.TryGetValue(lotId, out var lot) ? lot.Code : null;
                 var serialCode = row.SerialId is { } serialId && serials.TryGetValue(serialId, out var serial) ? serial.Code : null;
+                var unitCost = valuations.TryGetValue(row.ItemId, out var valuation)
+                    ? InventoryValuations.DisplayAverage(valuation)
+                    : 0m;
 
                 return new StockBalanceView(
                     row.LegalEntityId,
@@ -91,7 +102,7 @@ internal static class StockBalancesEndpoint
                     serialCode,
                     row.StockStatus,
                     Format.Quantity(row.Quantity, uom),
-                    Format.Money(row.AverageCost, entity.BaseCurrency),
+                    Format.Money(unitCost, entity.BaseCurrency),
                     Format.Money(row.Value, entity.BaseCurrency));
             }).ToList(),
             page));

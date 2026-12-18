@@ -44,6 +44,8 @@ internal static class GoodsReceiptQueries
         receipt.ReceivedAt,
         receipt.ActorUserId,
         receipt.StockPostingId,
+        receipt.Status,
+        receipt.PostedAt,
         receipt.CreatedAt,
         lines
             .OrderBy(x => x.LineNumber)
@@ -55,6 +57,7 @@ internal static class GoodsReceiptQueries
                 line.LotId,
                 line.SerialIds,
                 Format.Quantity(line.Quantity, line.Uom),
+                Format.Quantity(line.RejectedQuantity, line.Uom),
                 Format.Money(line.UnitCost, line.Currency),
                 line.StorageLocationId))
             .ToList());

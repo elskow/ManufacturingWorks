@@ -52,6 +52,7 @@ public static class ManufacturingModule
         group.MapGet("/production-orders", ProductionOrdersEndpoints.List);
         group.MapPost("/production-orders", ProductionOrdersEndpoints.Create);
         group.MapGet("/production-orders/{productionOrderId:guid}", ProductionOrdersEndpoints.Get);
+        group.MapPost("/production-orders/{productionOrderId:guid}/plan", ProductionOrderLifecycle.Plan);
         group.MapPost("/production-orders/{productionOrderId:guid}/release", ProductionOrderLifecycle.Release);
         group.MapPost("/production-orders/{productionOrderId:guid}/material-issue", ProductionReportsEndpoints.IssueMaterial);
         group.MapPost("/production-orders/{productionOrderId:guid}/report", ProductionReportsEndpoints.Report);
@@ -63,6 +64,15 @@ public static class ManufacturingModule
         group.MapGet("/material-plans", MaterialPlanningEndpoints.List);
         group.MapPost("/material-plans", MaterialPlanningEndpoints.Create);
         group.MapGet("/material-plans/{materialPlanId:guid}", MaterialPlanningEndpoints.Get);
+        group.MapPost(
+            "/material-plans/{materialPlanId:guid}/purchase-suggestions",
+            MaterialPlanningEndpoints.RetryPurchaseSuggestions);
+        group.MapPost(
+            "/material-plans/{materialPlanId:guid}/planned-orders/{plannedOrderId:guid}/confirm",
+            PlannedOrdersEndpoints.Confirm);
+        group.MapPost(
+            "/material-plans/{materialPlanId:guid}/planned-orders/{plannedOrderId:guid}/ignore",
+            PlannedOrdersEndpoints.Ignore);
 
         return app;
     }

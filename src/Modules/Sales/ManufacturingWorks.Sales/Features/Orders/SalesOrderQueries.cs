@@ -70,6 +70,16 @@ internal static class SalesOrderQueries
             .OrderBy(x => x.LineNumber)
             .ToListAsync(cancellationToken);
 
+    internal static Task<List<SalesOrderLine>> TrackedLinesAsync(
+        SalesDbContext database,
+        Guid tenantId,
+        Guid salesOrderId,
+        CancellationToken cancellationToken) =>
+        database.SalesOrderLines
+            .Where(x => x.TenantId == tenantId && x.SalesOrderId == salesOrderId)
+            .OrderBy(x => x.LineNumber)
+            .ToListAsync(cancellationToken);
+
     internal static async Task<List<SalesOrderLine>> LockLinesAsync(
         SalesDbContext database,
         Guid tenantId,
@@ -155,6 +165,7 @@ internal static class SalesOrderQueries
                 Format.Money(line.InvoicedAmount, line.Currency),
                 Format.Money(line.UnitPrice, line.Currency),
                 line.PriceSource,
+                line.PriceReferenceId,
                 line.DiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
                 line.AppliedMaxDiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
                 line.Currency,

@@ -15,6 +15,7 @@ internal static partial class QuotationsEndpoints
     internal static async Task<IResult> Accept(
         Guid quotationId,
         SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -24,13 +25,15 @@ internal static partial class QuotationsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.OrderManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var quotation = await QuotationQueries.LockAsync(database, tenantId, quotationId, cancellationToken);
+
+        await scopeAuthorizer.Demand(SalesPermissions.OrderManage, quotation.LegalEntityId, cancellationToken);
+
         request.RequireVersion(quotation.Version);
 
         if (quotation.Status == QuotationStatuses.Accepted)
@@ -41,11 +44,11 @@ internal static partial class QuotationsEndpoints
             return Results.Ok(QuotationQueries.View(quotation, acceptedLines));
         }
 
-        if (quotation.Status is not (QuotationStatuses.Draft or QuotationStatuses.Confirmed))
+        if (quotation.Status != QuotationStatuses.Confirmed)
         {
             throw new Rejection(
                 RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID,
-                $"A quotation in {quotation.Status} cannot be accepted.",
+                $"A quotation in {quotation.Status} cannot be accepted until it is issued.",
                 new Dictionary<string, string> { ["status"] = quotation.Status });
         }
 

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Identity;
 using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
@@ -36,6 +37,7 @@ internal static class Invitations
         internal static async Task<IResult> Handle(
             Request request,
             PlatformDbContext database,
+            IPermissionEvaluator evaluator,
             ClaimsPrincipal principal,
             HttpContext http,
             CancellationToken cancellationToken)
@@ -55,6 +57,20 @@ internal static class Invitations
             var email = AccessSupport.Email(request.Email);
             var roleCode = AccessSupport.Role(request.RoleCode);
             AccessSupport.RequireInvitationScope(request.ScopeType, request.ScopeId, tenantId);
+
+            if (!session.IsPlatformOperator)
+            {
+                var decision = await evaluator.Evaluate(
+                    new PermissionRequest(AccessSupport.UserManage, ScopeType.Tenant, tenantId),
+                    cancellationToken);
+
+                if (!decision.Permitted)
+                {
+                    throw new Rejection(
+                        RejectionCodes.PLATFORM_SCOPE_FORBIDDEN,
+                        "Inviting a tenant member requires user management at the tenant scope.");
+                }
+            }
 
             var isMember = await (
                     from membership in database.Memberships.AsNoTracking()

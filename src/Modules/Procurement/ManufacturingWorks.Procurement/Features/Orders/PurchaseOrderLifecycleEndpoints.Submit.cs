@@ -13,6 +13,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
     internal static async Task<IResult> Submit(
         Guid purchaseOrderId,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IApprovalWorkflow approvalWorkflow,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -20,7 +22,6 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.OrderManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -29,13 +30,48 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         var order = await PurchaseOrderQueries.LockAsync(database, tenantId, purchaseOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
 
+        await scopeAuthorizer.Demand(ProcurementPermissions.OrderManage, order.LegalEntityId, cancellationToken);
+
         request.RequireVersion(order.Version);
         PurchaseOrderLifecycle.EnsureTransition(order.Status, PurchaseOrderStatuses.Submitted);
+
+        var approvalDate = DateOnly.FromDateTime(now.UtcDateTime);
+        var decision = await approvalWorkflow.Decide(
+            new ApprovalQuery(
+                order.LegalEntityId,
+                "purchase_order",
+                order.OrderedTotal,
+                approvalDate),
+            cancellationToken);
+        ApprovalInstanceSnapshot? opened = null;
+
+        if (decision.RequiresApproval)
+        {
+            opened = await approvalWorkflow.Open(
+                "purchase_order",
+                order.LegalEntityId,
+                order.Id,
+                order.OrderedTotal,
+                order.Currency,
+                approvalDate,
+                cancellationToken)
+                ?? throw new Rejection(
+                    RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
+                    "The approval configuration changed while opening the purchase order approval instance.");
+        }
+
+        var targetStatus = opened is null
+            ? PurchaseOrderStatuses.Approved
+            : PurchaseOrderStatuses.PendingApproval;
+
+        PurchaseOrderLifecycle.EnsureTransition(PurchaseOrderStatuses.Submitted, targetStatus);
 
         var updated = order with
         {
             Version = order.Version + 1,
-            Status = PurchaseOrderStatuses.Submitted,
+            Status = targetStatus,
+            ApprovalInstanceId = opened?.InstanceId,
+            ApprovalInstanceNumber = opened?.InstanceNumber ?? order.ApprovalInstanceNumber,
             RejectionReason = null,
             UpdatedAt = now,
         };
@@ -52,7 +88,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             EntityVersion = updated.Version,
             Action = "submitted",
             ActorUserId = session.UserId,
-            ApprovalInstanceId = null,
+            ApprovalInstanceId = opened?.InstanceId,
             CreatedAt = now,
         });
 
@@ -66,7 +102,13 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 order.Id,
                 order.LegalEntityId,
                 new { status = order.Status, version = order.Version },
-                new { status = updated.Status, version = updated.Version }),
+                new
+                {
+                    status = updated.Status,
+                    version = updated.Version,
+                    updated.ApprovalInstanceId,
+                    updated.ApprovalInstanceNumber,
+                }),
             cancellationToken);
 
         context.SetVersionHeader(updated.Version);

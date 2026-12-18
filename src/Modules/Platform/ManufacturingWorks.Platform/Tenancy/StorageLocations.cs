@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,12 +14,12 @@ internal static class CreateStorageLocation
         Guid warehouseId,
         Request request,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
 
         var warehouse = await database.Warehouses
@@ -33,6 +34,7 @@ internal static class CreateStorageLocation
                 new Dictionary<string, string> { ["warehouseId"] = warehouseId.ToString() });
         }
 
+        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureManage, warehouseId, cancellationToken);
         var code = TenancySupport.Code(request.Code);
         var name = string.IsNullOrWhiteSpace(request.Name) ? code : TenancySupport.Name(request.Name);
 
@@ -79,12 +81,12 @@ internal static class ListStorageLocations
     internal static async Task<IResult> Handle(
         Guid warehouseId,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureRead);
         var tenantId = session.RequiredTenantId;
 
         var warehouseExists = await database.Warehouses
@@ -95,6 +97,7 @@ internal static class ListStorageLocations
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No warehouse matches the identifier.");
         }
 
+        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureRead, warehouseId, cancellationToken);
         var limit = request.Limit();
         var cursor = request.Cursor();
 
@@ -120,12 +123,12 @@ internal static class DeactivateStorageLocation
     internal static async Task<IResult> Handle(
         Guid storageLocationId,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
 
         var location = await database.StorageLocations
@@ -135,6 +138,8 @@ internal static class DeactivateStorageLocation
         {
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No storage location matches the identifier.");
         }
+
+        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureManage, location.WarehouseId, cancellationToken);
 
         if (location.IsDefault)
         {

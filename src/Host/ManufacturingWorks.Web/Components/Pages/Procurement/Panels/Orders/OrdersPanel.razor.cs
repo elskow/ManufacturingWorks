@@ -46,6 +46,11 @@ public partial class OrdersPanel
     private bool _orderSortDescending;
     private Guid? _appliedOrderPreselect;
 
+    private PurchaseOrder? _rejectOrder;
+    private string _rejectReason = "";
+    private bool _rejectBusy;
+    private ApiProblem? _rejectProblem;
+
     private PurchaseOrder? _chainOrder;
     private ChainPlan? _chainPlan;
     private IReadOnlyList<ChainStepResult> _chainProgress = [];
@@ -201,6 +206,110 @@ public partial class OrdersPanel
 
     private void CloseOrderDetail() => _selectedOrder = null;
 
+    private async Task SubmitOrderAsync(PurchaseOrder order)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<PurchaseOrder>(
+            $"purchase-orders/{order.Id}/submit",
+            ifMatch: order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = result.Value.Status == "pending_approval"
+            ? $"Purchase order {result.Value.DocumentNumber} submitted and awaiting approval."
+            : $"Purchase order {result.Value.DocumentNumber} submitted and approved.";
+        await LoadAsync();
+        _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
+    }
+
+    private async Task ApproveOrderAsync(PurchaseOrder order)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<PurchaseOrder>(
+            $"purchase-orders/{order.Id}/approve",
+            ifMatch: order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Purchase order {result.Value.DocumentNumber} approved.";
+        await LoadAsync();
+        _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
+    }
+
+    private void BeginReject(PurchaseOrder order)
+    {
+        _rejectOrder = order;
+        _rejectReason = "";
+        _rejectProblem = null;
+    }
+
+    private void CancelReject()
+    {
+        if (_rejectBusy)
+        {
+            return;
+        }
+
+        _rejectOrder = null;
+        _rejectReason = "";
+        _rejectProblem = null;
+    }
+
+    private async Task ConfirmRejectAsync()
+    {
+        if (_rejectOrder is not { } order)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_rejectReason))
+        {
+            _rejectProblem = new ApiProblem("WEB_FIELD_REQUIRED", "Enter a reason for rejecting the order.", 400, new Dictionary<string, string> { ["reason"] = "Required." });
+            return;
+        }
+
+        _rejectBusy = true;
+        _rejectProblem = null;
+
+        var result = await Api.PostAsync<PurchaseOrder>(
+            $"purchase-orders/{order.Id}/reject",
+            new { reason = _rejectReason.Trim() },
+            ifMatch: order.Version);
+
+        _rejectBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _rejectProblem = result.Problem;
+            return;
+        }
+
+        _rejectOrder = null;
+        _rejectReason = "";
+        _actionProblem = null;
+        _success = $"Purchase order {result.Value.DocumentNumber} returned to draft.";
+        await LoadAsync();
+        _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
+    }
+
     private async Task IssueOrderAsync(PurchaseOrder order)
     {
         _actionProblem = null;
@@ -209,7 +318,6 @@ public partial class OrdersPanel
 
         var result = await Api.PostAsync<PurchaseOrder>(
             $"purchase-orders/{order.Id}/issue",
-            idempotencyKey: NewKey("purchase_order_issue"),
             ifMatch: order.Version);
 
         _busy = false;
@@ -353,10 +461,21 @@ public partial class OrdersPanel
         }
     }
 
-    private bool CanIssueOrder(PurchaseOrder order) =>
+    private bool CanSubmitOrder(PurchaseOrder order) =>
+        _canOrderManage && order.Status == "draft";
+
+    private bool CanApproveOrder(PurchaseOrder order) =>
         _canOrderApprove
-        && order.Status is "submitted" or "pending_approval" or "approved"
-        && (order.CreatedBy != Session.UserId || order.Status == "approved");
+        && order.Status == "pending_approval"
+        && order.CreatedBy != Session.UserId;
+
+    private bool CanRejectOrder(PurchaseOrder order) =>
+        _canOrderApprove
+        && order.Status is "submitted" or "pending_approval"
+        && order.CreatedBy != Session.UserId;
+
+    private bool CanIssueOrder(PurchaseOrder order) =>
+        _canOrderManage && order.Status == "approved";
 
     private bool OrderAwaitsAnotherApprover(PurchaseOrder order) =>
         _canOrderApprove

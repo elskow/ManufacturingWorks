@@ -11,7 +11,10 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     public DbSet<JournalLine> JournalLines => Set<JournalLine>();
     public DbSet<PostingRule> PostingRules => Set<PostingRule>();
     public DbSet<TaxCode> TaxCodes => Set<TaxCode>();
+    public DbSet<TaxTransaction> TaxTransactions => Set<TaxTransaction>();
     public DbSet<SupplierInvoice> SupplierInvoices => Set<SupplierInvoice>();
+    public DbSet<SupplierNote> SupplierNotes => Set<SupplierNote>();
+    public DbSet<SupplierNoteLine> SupplierNoteLines => Set<SupplierNoteLine>();
     public DbSet<SupplierInvoiceLine> SupplierInvoiceLines => Set<SupplierInvoiceLine>();
     public DbSet<CustomerInvoice> CustomerInvoices => Set<CustomerInvoice>();
     public DbSet<CustomerInvoiceLine> CustomerInvoiceLines => Set<CustomerInvoiceLine>();
@@ -60,6 +63,8 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.EntryDate });
             entity.HasIndex(x => new { x.TenantId, x.FiscalPeriodId, x.Status });
             entity.HasIndex(x => new { x.TenantId, x.SourceId });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.SourceDeliveryId })
+                .HasFilter("source_delivery_id IS NOT NULL");
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
             entity.Property(x => x.Number).HasMaxLength(32);
             entity.Property(x => x.SourceModule).HasMaxLength(48);
@@ -102,6 +107,55 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.Property(x => x.Code).HasMaxLength(32);
             entity.Property(x => x.Kind).HasMaxLength(16);
             entity.Property(x => x.Rate).HasPrecision(18, 8);
+            entity.Property(x => x.IsInclusive).HasDefaultValue(false);
+        });
+
+        modelBuilder.Entity<TaxTransaction>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.JournalEntryId, x.TaxCode, x.SourceLineId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.EntryDate });
+            entity.HasIndex(x => new { x.TenantId, x.SourceDocumentType, x.SourceDocumentId });
+            entity.Property(x => x.TaxCode).HasMaxLength(32);
+            entity.Property(x => x.Rate).HasPrecision(18, 8);
+            entity.Property(x => x.Direction).HasMaxLength(16);
+            entity.Property(x => x.TaxableAmount).HasPrecision(19, 4);
+            entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
+            entity.Property(x => x.SourceDocumentType).HasMaxLength(32);
+            entity.Property(x => x.SourceReference).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<SupplierNote>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status, x.NoteDate });
+            entity.HasIndex(x => new { x.TenantId, x.SupplierId, x.Status });
+            entity.HasIndex(x => new { x.TenantId, x.CorrectsInvoiceId });
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id });
+            entity.Property(x => x.Number).HasMaxLength(32);
+            entity.Property(x => x.Kind).HasMaxLength(16);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.Reason).HasMaxLength(512);
+            entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.NetAmount).HasPrecision(19, 4);
+            entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
+            entity.Property(x => x.GrossAmount).HasPrecision(19, 4);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<SupplierNoteLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.SupplierNoteId, x.LineNo }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.ItemId });
+            entity.Property(x => x.Description).HasMaxLength(256);
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.TaxCode).HasMaxLength(32);
+            entity.Property(x => x.AccountRole).HasMaxLength(16);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            entity.Property(x => x.TaxRate).HasPrecision(18, 8);
+            entity.Property(x => x.NetAmount).HasPrecision(19, 4);
+            entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
+            entity.Property(x => x.GrossAmount).HasPrecision(19, 4);
         });
 
         modelBuilder.Entity<SupplierInvoice>(entity =>
@@ -150,6 +204,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.Property(x => x.Number).HasMaxLength(32);
             entity.Property(x => x.DeliveryNumber).HasMaxLength(64);
             entity.Property(x => x.PaymentTermsCode).HasMaxLength(32);
+            entity.Property(x => x.TaxRegistration).HasMaxLength(64);
             entity.Property(x => x.Currency).HasMaxLength(3);
             entity.Property(x => x.Status).HasMaxLength(24);
             entity.Property(x => x.NetAmount).HasPrecision(19, 4);
@@ -304,6 +359,8 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
 
         modelBuilder.Entity<Account>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<TaxCode>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<TaxTransaction>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<SupplierNote>().HasIndex(x => new { x.TenantId, x.Id });
 
         SnakeCaseNaming.Apply(modelBuilder);
     }

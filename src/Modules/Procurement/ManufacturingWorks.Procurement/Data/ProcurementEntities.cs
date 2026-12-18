@@ -103,6 +103,7 @@ public sealed record PurchaseOrder
     public DateOnly PromisedDate { get; init; }
     public decimal OrderedTotal { get; init; }
     public Guid? ApprovalInstanceId { get; init; }
+    public int ApprovalInstanceNumber { get; init; }
     public string? RejectionReason { get; init; }
     public DateTimeOffset? IssuedAt { get; init; }
     public DateTimeOffset? ClosedAt { get; init; }
@@ -128,10 +129,8 @@ public sealed record PurchaseOrderLine
     public decimal WaivedQuantity { get; init; }
     public decimal UnitPrice { get; init; }
     public string PriceSource { get; init; } = "";
+    public Guid? PriceReferenceId { get; init; }
     public DateOnly PromisedDate { get; init; }
-    public string? MatchOverrideReason { get; init; }
-    public Guid? MatchOverrideActorUserId { get; init; }
-    public DateTimeOffset? MatchOverriddenAt { get; init; }
 }
 
 public sealed record PurchaseOrderVersion
@@ -155,10 +154,12 @@ public sealed record GoodsReceipt
     public Guid LegalEntityId { get; init; }
     public Guid PurchaseOrderId { get; init; }
     public Guid WarehouseId { get; init; }
-    public Guid StorageLocationId { get; init; }
+    public Guid? StorageLocationId { get; init; }
     public DateTimeOffset ReceivedAt { get; init; }
     public Guid ActorUserId { get; init; }
-    public Guid StockPostingId { get; init; }
+    public Guid? StockPostingId { get; init; }
+    public string Status { get; init; } = "";
+    public DateTimeOffset? PostedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 }
 
@@ -171,12 +172,13 @@ public sealed record GoodsReceiptLine
     public Guid PurchaseOrderLineId { get; init; }
     public Guid ItemId { get; init; }
     public decimal Quantity { get; init; }
+    public decimal RejectedQuantity { get; init; }
     public string Uom { get; init; } = "";
     public decimal UnitCost { get; init; }
     public string Currency { get; init; } = "";
     public Guid? LotId { get; init; }
     public Guid[] SerialIds { get; init; } = [];
-    public Guid StorageLocationId { get; init; }
+    public Guid? StorageLocationId { get; init; }
 }
 
 public sealed record PurchaseReturn
@@ -221,6 +223,58 @@ public sealed record ApprovalAction
     public string? Reason { get; init; }
     public Guid? ApprovalInstanceId { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record ProcurementSettings
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public decimal PriceTolerance { get; init; }
+    public decimal QuantityTolerance { get; init; }
+    public int Version { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+    public Guid UpdatedByUserId { get; init; }
+}
+
+public sealed record SupplierInvoiceMatch
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid SupplierInvoiceId { get; init; }
+    public string SupplierInvoiceNumber { get; init; } = "";
+    public Guid LegalEntityId { get; init; }
+    public Guid? PurchaseOrderId { get; init; }
+    public Guid? GoodsReceiptId { get; init; }
+    public string Currency { get; init; } = "";
+    public string Status { get; init; } = "";
+    public DateTimeOffset ComparedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record SupplierInvoiceMatchLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid SupplierInvoiceMatchId { get; init; }
+    public int LineNumber { get; init; }
+    public Guid? SupplierInvoiceLineId { get; init; }
+    public Guid? PurchaseOrderLineId { get; init; }
+    public Guid ItemId { get; init; }
+    public string Uom { get; init; } = "";
+    public string Status { get; init; } = "";
+    public decimal OrderedQuantity { get; init; }
+    public decimal ReceivedQuantity { get; init; }
+    public decimal InvoicedQuantity { get; init; }
+    public decimal InvoiceUnitPrice { get; init; }
+    public decimal OrderUnitPrice { get; init; }
+    public decimal QuantityVariance { get; init; }
+    public decimal PriceVariance { get; init; }
+    public decimal AmountVariance { get; init; }
+    public bool WithinTolerance { get; init; }
+    public string? OverrideReason { get; init; }
+    public Guid? OverrideActorUserId { get; init; }
+    public DateTimeOffset? OverriddenAt { get; init; }
 }
 
 public sealed record OutboxMessage : IOutboxMessage

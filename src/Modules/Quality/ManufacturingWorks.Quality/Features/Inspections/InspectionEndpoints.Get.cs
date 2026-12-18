@@ -13,21 +13,34 @@ internal static partial class InspectionEndpoints
     internal static async Task<IResult> Get(
         Guid inspectionId,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IItemCatalog items,
+        IUomConverter uomConverter,
         ClaimsPrincipal principal,
         HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Read);
         var tenantId = session.RequiredTenantId;
 
         var inspection = await InspectionViews.FindAsync(database, tenantId, inspectionId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection matches the identifier.");
 
+        await scopeAuthorizer.Demand(QualityPermissions.Read, inspection.LegalEntityId, cancellationToken);
+
         var results = await InspectionViews.ResultsAsync(database, tenantId, [inspection.Id], cancellationToken);
-        var releases = await InspectionViews.ReleasesAsync(database, tenantId, [inspection.Id], cancellationToken);
+        var releaseContexts = await InspectionViews.ReleaseContextAsync([inspection], items, uomConverter, cancellationToken);
+        var releaseContext = releaseContexts.GetValueOrDefault(inspection.Id);
+        IReadOnlySet<Guid> fullyReleased = releaseContext?.FullyReleased == true
+            ? new HashSet<Guid> { inspection.Id }
+            : new HashSet<Guid>();
+        var releases = await InspectionViews.ReleasesAsync(database, tenantId, [inspection.Id], fullyReleased, cancellationToken);
 
         context.SetVersionHeader(inspection.Version);
-        return Results.Ok(InspectionViews.View(inspection, results, releases.GetValueOrDefault(inspection.Id)));
+        return Results.Ok(InspectionViews.View(
+            inspection,
+            results,
+            releases.GetValueOrDefault(inspection.Id),
+            releaseContext?.BaseUom));
     }
 }

@@ -176,6 +176,24 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("purchase_suggestion_count");
 
+                    b.Property<string>("PurchaseSuggestionFailureCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("purchase_suggestion_failure_code");
+
+                    b.Property<string>("PurchaseSuggestionFailureMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("purchase_suggestion_failure_message");
+
+                    b.Property<string>("PurchaseSuggestionStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("completed")
+                        .HasColumnName("purchase_suggestion_status");
+
                     b.Property<string>("RunKey")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -235,6 +253,11 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("date")
                         .HasColumnName("bucket_start");
 
+                    b.PrimitiveCollection<string[]>("DemandPegs")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("demand_pegs");
+
                     b.Property<decimal>("DemandQuantity")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
@@ -257,6 +280,10 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("plan_id");
 
+                    b.Property<Guid?>("PlannedOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("planned_order_id");
+
                     b.Property<Guid?>("ProductionOrderId")
                         .HasColumnType("uuid")
                         .HasColumnName("production_order_id");
@@ -265,6 +292,11 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
                         .HasColumnName("source_reference");
+
+                    b.PrimitiveCollection<string[]>("SupplyPegs")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("supply_pegs");
 
                     b.Property<decimal>("SupplyQuantity")
                         .HasPrecision(18, 6)
@@ -286,6 +318,9 @@ namespace ManufacturingWorks.Manufacturing.Migrations
 
                     b.HasIndex("PlanId")
                         .HasDatabaseName("ix_material_plan_lines_plan_id");
+
+                    b.HasIndex("TenantId", "PlannedOrderId")
+                        .HasDatabaseName("ix_material_plan_lines_tenant_id_planned_order_id");
 
                     b.HasIndex("TenantId", "ItemId", "NeedDate")
                         .HasDatabaseName("ix_material_plan_lines_tenant_id_item_id_need_date");
@@ -343,6 +378,131 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasDatabaseName("ix_outbox_messages_tenant_id_dispatched_at_occurred_at");
 
                     b.ToTable("outbox_messages", "manufacturing");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Manufacturing.PlannedOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("action");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid?>("DefinitionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("definition_id");
+
+                    b.Property<Guid?>("DefinitionRevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("definition_revision_id");
+
+                    b.Property<Guid?>("FacilityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("facility_id");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<Guid>("MaterialPlanId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_plan_id");
+
+                    b.Property<DateOnly>("NeedDate")
+                        .HasColumnType("date")
+                        .HasColumnName("need_date");
+
+                    b.Property<string>("PeggedDemandDocument")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("pegged_demand_document");
+
+                    b.Property<DateOnly?>("PlannedFinish")
+                        .HasColumnType("date")
+                        .HasColumnName("planned_finish");
+
+                    b.Property<DateOnly?>("PlannedStart")
+                        .HasColumnType("date")
+                        .HasColumnName("planned_start");
+
+                    b.Property<string>("ProductionModel")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("production_model");
+
+                    b.Property<Guid?>("ProductionOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("production_order_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Uom")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("uom");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_planned_orders");
+
+                    b.HasIndex("MaterialPlanId")
+                        .HasDatabaseName("ix_planned_orders_material_plan_id");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_planned_orders_tenant_id_id");
+
+                    b.HasIndex("TenantId", "MaterialPlanId")
+                        .HasDatabaseName("ix_planned_orders_tenant_id_material_plan_id");
+
+                    b.HasIndex("TenantId", "ProductionOrderId")
+                        .HasDatabaseName("ix_planned_orders_tenant_id_production_order_id");
+
+                    b.HasIndex("TenantId", "MaterialPlanId", "ItemId")
+                        .HasDatabaseName("ix_planned_orders_tenant_id_material_plan_id_item_id");
+
+                    b.HasIndex("TenantId", "Status", "NeedDate")
+                        .HasDatabaseName("ix_planned_orders_tenant_id_status_need_date");
+
+                    b.ToTable("planned_orders", "manufacturing");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Manufacturing.ProductionDefinition", b =>
@@ -648,6 +808,10 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("revision_code");
 
+                    b.Property<Guid?>("RoutingRevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("routing_revision_id");
+
                     b.Property<decimal>("ScrapQuantity")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
@@ -763,6 +927,10 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("required_quantity");
 
+                    b.Property<Guid?>("ReservationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reservation_id");
+
                     b.Property<decimal>("ScrapFactor")
                         .HasPrecision(9, 4)
                         .HasColumnType("numeric(9,4)")
@@ -786,6 +954,9 @@ namespace ManufacturingWorks.Manufacturing.Migrations
 
                     b.HasIndex("TenantId", "ItemId")
                         .HasDatabaseName("ix_production_order_materials_tenant_id_item_id");
+
+                    b.HasIndex("TenantId", "ReservationId")
+                        .HasDatabaseName("ix_production_order_materials_tenant_id_reservation_id");
 
                     b.HasIndex("TenantId", "ProductionOrderId", "LineNumber")
                         .IsUnique()
@@ -879,6 +1050,11 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("completed_quantity");
+
+                    b.Property<decimal?>("ConsumptionValue")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("consumption_value");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1007,6 +1183,10 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("movement_reference");
+
+                    b.Property<int?>("OperationSequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("operation_sequence");
 
                     b.Property<decimal>("OverConsumptionQuantity")
                         .HasPrecision(18, 6)
@@ -1414,6 +1594,16 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_material_plan_lines_material_plans_plan_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Manufacturing.PlannedOrder", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Manufacturing.MaterialPlan", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialPlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_planned_orders_material_plans_material_plan_id");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Manufacturing.ProductionDefinitionRevision", b =>

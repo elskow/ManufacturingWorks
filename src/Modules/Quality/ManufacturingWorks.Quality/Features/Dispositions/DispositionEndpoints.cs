@@ -15,6 +15,7 @@ internal static class DispositionEndpoints
         Guid nonconformanceId,
         CreateDispositionRequest body,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IStockAvailabilityReader stockAvailability,
         IStockStatusApplier stockStatusApplier,
         IItemCatalog items,
@@ -26,7 +27,6 @@ internal static class DispositionEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Inspect);
         var tenantId = session.RequiredTenantId;
         var actorUserId = session.UserId;
         var correlationId = QualityRequestContext.CorrelationId(context);
@@ -41,6 +41,7 @@ internal static class DispositionEndpoints
 
         if (replay is not null)
         {
+            await scopeAuthorizer.Demand(QualityPermissions.DispositionDecide, replay.LegalEntityId, cancellationToken);
             if (replay.NonconformanceId != nonconformanceId)
             {
                 throw new Rejection(
@@ -84,6 +85,7 @@ internal static class DispositionEndpoints
         var nonconformance = await NonconformanceViews.LockAsync(database, tenantId, nonconformanceId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No nonconformance matches the identifier.");
 
+        await scopeAuthorizer.Demand(QualityPermissions.DispositionDecide, nonconformance.LegalEntityId, cancellationToken);
         request.RequireVersion(nonconformance.Version);
 
         var inspectionId = body.InspectionId ?? nonconformance.InspectionId;
@@ -113,8 +115,8 @@ internal static class DispositionEndpoints
 
         var item = await items.Get(nonconformance.ItemId, cancellationToken);
         var converter = uomConverter;
-        var baseQuantity = await ConvertAsync(converter, item.ItemId, quantity, uom, item.BaseUom, cancellationToken);
-        var deduction = await ConvertAsync(converter, item.ItemId, baseQuantity, item.BaseUom, nonconformance.Uom, cancellationToken);
+        var baseQuantity = await QualityQuantity.ConvertAsync(converter, item.ItemId, quantity, uom, item.BaseUom, cancellationToken);
+        var deduction = await QualityQuantity.ConvertAsync(converter, item.ItemId, baseQuantity, item.BaseUom, nonconformance.Uom, cancellationToken);
 
         if (deduction > nonconformance.RemainingQuantity)
         {
@@ -260,6 +262,7 @@ internal static class DispositionEndpoints
         Guid inspectionId,
         CreateDispositionRequest body,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IStockAvailabilityReader stockAvailability,
         IStockStatusApplier stockStatusApplier,
         IItemCatalog items,
@@ -271,7 +274,6 @@ internal static class DispositionEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Inspect);
         var tenantId = session.RequiredTenantId;
         var actorUserId = session.UserId;
         var correlationId = QualityRequestContext.CorrelationId(context);
@@ -286,6 +288,7 @@ internal static class DispositionEndpoints
 
         if (replay is not null)
         {
+            await scopeAuthorizer.Demand(QualityPermissions.DispositionDecide, replay.LegalEntityId, cancellationToken);
             if (replay.InspectionId != inspectionId
                 || replay.NonconformanceId != Guid.Empty
                 || replay.Decision != QualityDecisions.Accept)
@@ -327,6 +330,8 @@ internal static class DispositionEndpoints
         var inspection = await InspectionViews.LockAsync(database, tenantId, inspectionId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection matches the identifier.");
 
+        await scopeAuthorizer.Demand(QualityPermissions.DispositionDecide, inspection.LegalEntityId, cancellationToken);
+
         if (inspection.Status != QualityStatuses.InspectionPassed)
         {
             throw new Rejection(
@@ -335,18 +340,21 @@ internal static class DispositionEndpoints
                 new Dictionary<string, string> { ["status"] = inspection.Status });
         }
 
-        var alreadyReleased = await database.Dispositions
-            .AsNoTracking()
-            .AnyAsync(
-                x => x.TenantId == tenantId
-                    && x.InspectionId == inspection.Id
-                    && x.NonconformanceId == Guid.Empty
-                    && x.Decision == QualityDecisions.Accept
-                    && x.TargetStatus == StockStatuses.Available
-                    && x.ReversedAt == null,
-                cancellationToken);
+        var item = await items.Get(inspection.ItemId, cancellationToken);
 
-        if (alreadyReleased)
+        if (inspection.Quantity is not { } inspectedQuantity)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_QUANTITY_INVALID,
+                "The inspection has no inspected quantity to release.",
+                new Dictionary<string, string> { ["inspectionId"] = inspection.Id.ToString() });
+        }
+
+        var converter = uomConverter;
+        var inspectedBase = await QualityQuantity.ConvertAsync(converter, item.ItemId, inspectedQuantity, inspection.Uom, item.BaseUom, cancellationToken);
+        var remainingBase = Math.Round(inspectedBase - inspection.ReleasedQuantity, 6, MidpointRounding.AwayFromZero);
+
+        if (remainingBase <= 0)
         {
             throw new Rejection(
                 RejectionCodes.QUALITY_INSPECTION_ALREADY_RELEASED,
@@ -354,22 +362,31 @@ internal static class DispositionEndpoints
                 new Dictionary<string, string> { ["inspectionId"] = inspection.Id.ToString() });
         }
 
-        decimal quantity;
-        string uom;
+        decimal baseQuantity;
 
-        if (body.Quantity is null && inspection.Quantity is { } inspected)
+        if (body.Quantity is null)
         {
-            quantity = inspected;
-            uom = inspection.Uom;
+            baseQuantity = remainingBase;
         }
         else
         {
-            (quantity, uom) = QualityFormat.ParsePositiveQuantity(body.Quantity, "quantity");
+            var (quantity, uom) = QualityFormat.ParsePositiveQuantity(body.Quantity, "quantity");
+            baseQuantity = await QualityQuantity.ConvertAsync(converter, item.ItemId, quantity, uom, item.BaseUom, cancellationToken);
         }
 
-        var item = await items.Get(inspection.ItemId, cancellationToken);
-        var converter = uomConverter;
-        var baseQuantity = await ConvertAsync(converter, item.ItemId, quantity, uom, item.BaseUom, cancellationToken);
+        if (baseQuantity > remainingBase)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_DISPOSITION_EXCEEDS_QUANTITY,
+                "The release exceeds the remaining inspected quantity.",
+                new Dictionary<string, string>
+                {
+                    ["remainingQuantity"] = remainingBase.ToString("0.000000"),
+                    ["releasedQuantity"] = inspection.ReleasedQuantity.ToString("0.000000"),
+                    ["inspectedQuantity"] = inspectedBase.ToString("0.000000"),
+                    ["requested"] = baseQuantity.ToString("0.000000"),
+                });
+        }
 
         var availability = await stockAvailability.Get(
             new StockAvailabilityQuery(
@@ -411,6 +428,18 @@ internal static class DispositionEndpoints
 
         database.Dispositions.Add(disposition);
 
+        var newReleased = Math.Round(inspection.ReleasedQuantity + baseQuantity, 6, MidpointRounding.AwayFromZero);
+        var fullyReleased = newReleased >= inspectedBase;
+        var priorReleasedQuantity = inspection.ReleasedQuantity;
+        var priorVersion = inspection.Version;
+        var updatedInspection = inspection with
+        {
+            ReleasedQuantity = newReleased,
+            Version = inspection.Version + 1,
+        };
+
+        database.Entry(inspection).CurrentValues.SetValues(updatedInspection);
+
         var eventId = Guid.NewGuid();
 
         Outbox.Add(
@@ -432,6 +461,9 @@ internal static class DispositionEndpoints
                     inspection.LotId,
                     quantity = baseQuantity,
                     uom = item.BaseUom,
+                    releasedQuantity = newReleased,
+                    remainingQuantity = Math.Round(inspectedBase - newReleased, 6, MidpointRounding.AwayFromZero),
+                    fullyReleased,
                     targetStatus = StockStatuses.Available,
                     releasedBy = actorUserId,
                 },
@@ -447,25 +479,31 @@ internal static class DispositionEndpoints
                 "Inspection",
                 inspection.Id,
                 inspection.LegalEntityId,
-                null,
+                new { releasedQuantity = priorReleasedQuantity, version = priorVersion },
                 new
                 {
                     dispositionId = disposition.Id,
                     quantity = baseQuantity,
+                    releasedQuantity = newReleased,
+                    inspectedQuantity = inspectedBase,
+                    fullyReleased,
                     uom = item.BaseUom,
                     targetStatus = StockStatuses.Available,
                 }),
             cancellationToken);
 
+        context.SetVersionHeader(updatedInspection.Version);
         return Results.Ok(QualityDispositions.View(disposition));
     }
 
     internal static async Task<IResult> ReverseRelease(
         Guid inspectionId,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IStockAvailabilityReader stockAvailability,
         IStockStatusApplier stockStatusApplier,
         IItemCatalog items,
+        IUomConverter uomConverter,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -473,7 +511,6 @@ internal static class DispositionEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Inspect);
         var tenantId = session.RequiredTenantId;
         var actorUserId = session.UserId;
         var correlationId = QualityRequestContext.CorrelationId(context);
@@ -488,6 +525,7 @@ internal static class DispositionEndpoints
 
         if (replay is not null)
         {
+            await scopeAuthorizer.Demand(QualityPermissions.DispositionDecide, replay.LegalEntityId, cancellationToken);
             if (replay.InspectionId != inspectionId || replay.Decision != QualityDecisions.ReverseRelease)
             {
                 throw new Rejection(
@@ -503,6 +541,8 @@ internal static class DispositionEndpoints
 
         var inspection = await InspectionViews.LockAsync(database, tenantId, inspectionId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection matches the identifier.");
+
+        await scopeAuthorizer.Demand(QualityPermissions.DispositionDecide, inspection.LegalEntityId, cancellationToken);
 
         if (inspection.Status != QualityStatuses.InspectionPassed)
         {
@@ -528,6 +568,24 @@ internal static class DispositionEndpoints
                 new Dictionary<string, string> { ["inspectionId"] = inspection.Id.ToString() });
 
         var item = await items.Get(inspection.ItemId, cancellationToken);
+        var releasedBase = await QualityQuantity.ConvertAsync(
+            uomConverter,
+            item.ItemId,
+            release.Quantity,
+            release.Uom,
+            item.BaseUom,
+            cancellationToken);
+        var newReleased = Math.Max(
+            0m,
+            Math.Round(inspection.ReleasedQuantity - releasedBase, 6, MidpointRounding.AwayFromZero));
+        var priorReleasedQuantity = inspection.ReleasedQuantity;
+        var priorVersion = inspection.Version;
+        var updatedInspection = inspection with
+        {
+            ReleasedQuantity = newReleased,
+            Version = inspection.Version + 1,
+        };
+        database.Entry(inspection).CurrentValues.SetValues(updatedInspection);
         var availability = await stockAvailability.Get(
             new StockAvailabilityQuery(
                 inspection.LegalEntityId,
@@ -536,7 +594,7 @@ internal static class DispositionEndpoints
             cancellationToken);
         var lines = Allocate(
             availability,
-            release.Quantity,
+            releasedBase,
             item.BaseUom,
             StockStatuses.QualityHold,
             inspection.ItemId,
@@ -549,8 +607,7 @@ internal static class DispositionEndpoints
                 inspection.LegalEntityId,
                 inspection.Id,
                 lines,
-                null,
-                StockStatuses.Available),
+                null),
             cancellationToken);
 
         var reversedRelease = release with { ReversedAt = now };
@@ -565,8 +622,8 @@ internal static class DispositionEndpoints
             InspectionId = inspection.Id,
             Decision = QualityDecisions.ReverseRelease,
             TargetStatus = QualityStockTransitions.QualityHold,
-            Quantity = release.Quantity,
-            Uom = release.Uom,
+            Quantity = releasedBase,
+            Uom = item.BaseUom,
             DecidedByUserId = actorUserId,
             DecidedAt = now,
             IdempotencyKey = idempotencyKey,
@@ -597,8 +654,9 @@ internal static class DispositionEndpoints
                     inspection.ItemId,
                     inspection.LegalEntityId,
                     inspection.LotId,
-                    quantity = release.Quantity,
-                    uom = release.Uom,
+                    quantity = releasedBase,
+                    uom = item.BaseUom,
+                    releasedQuantity = newReleased,
                     restoredStatus = QualityStockTransitions.QualityHold,
                     reversedBy = actorUserId,
                 },
@@ -614,16 +672,27 @@ internal static class DispositionEndpoints
                 "Inspection",
                 inspection.Id,
                 inspection.LegalEntityId,
-                new { releaseDispositionId = release.Id, quantity = release.Quantity, uom = release.Uom },
+                new
+                {
+                    releaseDispositionId = release.Id,
+                    quantity = release.Quantity,
+                    uom = release.Uom,
+                    releasedQuantity = priorReleasedQuantity,
+                    version = priorVersion,
+                },
                 new
                 {
                     reversalDispositionId = reversal.Id,
+                    quantity = releasedBase,
+                    uom = item.BaseUom,
+                    releasedQuantity = newReleased,
                     restoredStatus = QualityStockTransitions.QualityHold,
                     inventoryDispositionId = movement.StockDispositionId,
                     inventoryPostingId = movement.PostingId,
                 }),
             cancellationToken);
 
+        context.SetVersionHeader(updatedInspection.Version);
         return Results.Ok(QualityDispositions.View(reversal));
     }
 
@@ -707,28 +776,4 @@ internal static class DispositionEndpoints
         return lines;
     }
 
-    private static async Task<decimal> ConvertAsync(
-        IUomConverter? converter,
-        Guid itemId,
-        decimal value,
-        string fromUom,
-        string toUom,
-        CancellationToken cancellationToken)
-    {
-        if (string.Equals(fromUom, toUom, StringComparison.OrdinalIgnoreCase))
-        {
-            return Math.Round(value, 6, MidpointRounding.AwayFromZero);
-        }
-
-        if (converter is null)
-        {
-            throw new Rejection(
-                RejectionCodes.QUALITY_QUANTITY_INVALID,
-                $"The quantity is expressed in {fromUom} but {toUom} is required.",
-                new Dictionary<string, string> { ["quantity.uom"] = toUom });
-        }
-
-        var converted = await converter.Convert(value, fromUom, toUom, itemId, cancellationToken);
-        return Math.Round(converted, 6, MidpointRounding.AwayFromZero);
-    }
 }

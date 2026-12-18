@@ -50,6 +50,7 @@ internal static class ProductionReportQueries
     internal static ProductionReportView View(
         ProductionReport report,
         string orderUom,
+        string orderCurrency,
         IEnumerable<ProductionReportConsumption> consumptions,
         IEnumerable<ProductionReportOutput> outputs,
         IEnumerable<ScrapRecord> scrap)
@@ -57,6 +58,11 @@ internal static class ProductionReportQueries
         var quantity = (decimal? value) => value is { } amount
             ? Format.Quantity(amount, orderUom)
             : null;
+        var costs = ProductionCosts.Of(report);
+        var currency = report.Currency ?? orderCurrency;
+        var hasCost = report.LaborMinutes is not null
+            || report.MachineMinutes is not null
+            || report.OverheadPercentage is not null;
 
         return new ProductionReportView(
             report.Id,
@@ -76,6 +82,12 @@ internal static class ProductionReportQueries
             report.MovementValue is { } movement
                 ? Format.Money(movement, report.Currency ?? "")
                 : null,
+            report.ConsumptionValue is { } consumption
+                ? Format.Money(consumption, currency)
+                : null,
+            hasCost ? Format.Money(costs.Labor, currency) : null,
+            hasCost ? Format.Money(costs.Machine, currency) : null,
+            hasCost ? Format.Money(costs.Overhead, currency) : null,
             report.ReportedBy,
             report.ReportedAt,
             report.CreatedAt,
@@ -83,6 +95,7 @@ internal static class ProductionReportQueries
                 .Select(x => new ProductionReportConsumptionView(
                     x.Id,
                     x.MaterialLineId,
+                    x.OperationSequence,
                     x.ItemId,
                     x.LotId,
                     Format.Quantity(x.Quantity, x.Uom),
@@ -147,6 +160,6 @@ internal static class ProductionReportQueries
         var outputs = await OutputsAsync(database, tenantId, reportId, cancellationToken);
         var scrap = await ScrapAsync(database, tenantId, reportId, cancellationToken);
 
-        return View(report, order.Uom, consumptions, outputs, scrap);
+        return View(report, order.Uom, order.Currency, consumptions, outputs, scrap);
     }
 }

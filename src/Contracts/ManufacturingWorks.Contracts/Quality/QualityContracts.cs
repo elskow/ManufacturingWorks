@@ -10,7 +10,8 @@ public enum InspectionSourceType
 public sealed record InspectionRequirement(
     bool Required,
     Guid? InspectionPlanId = null,
-    Guid? ExistingInspectionId = null);
+    Guid? ExistingInspectionId = null,
+    Guid? PlanRevisionId = null);
 
 public sealed record OpenInspectionRequest(
     Guid LegalEntityId,
@@ -33,5 +34,19 @@ public interface IInspectionGate
 
     Task<Guid?> OpenInspection(
         OpenInspectionRequest request,
+        CancellationToken cancellationToken);
+}
+
+public sealed record QualityDispositionReference(
+    Guid LegalEntityId,
+    Guid? InspectionId,
+    Guid? NonconformanceId,
+    Guid ItemId,
+    Guid? LotId);
+
+public interface IQualityReferenceReader
+{
+    Task<bool> VerifyDisposition(
+        QualityDispositionReference reference,
         CancellationToken cancellationToken);
 }

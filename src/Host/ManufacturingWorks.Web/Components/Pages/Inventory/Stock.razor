@@ -432,7 +432,7 @@ else
                             <SortableHeader Label="Serial" Field="serial" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-left" />
                             <SortableHeader Label="Status" Field="status" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-left" />
                             <SortableHeader Label="Quantity" Field="quantity" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-right tabular-nums" />
-                            <SortableHeader Label="Unit cost" Field="unitcost" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="Legal-entity unit cost" Field="unitcost" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-right tabular-nums" />
                             <SortableHeader Label="Value" Field="value" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-right tabular-nums" />
                         </tr>
                     </thead>
@@ -468,7 +468,7 @@ else
                             <span>@Display.Quantity(balance.Quantity)</span>
                             <span class="font-semibold">@Display.Money(balance.Value)</span>
                         </div>
-                        <p class="m-0 mt-1 text-xs text-muted">Unit cost @Display.Money(balance.UnitCost)</p>
+                        <p class="m-0 mt-1 text-xs text-muted">Legal-entity unit cost @Display.Money(balance.UnitCost)</p>
                     </li>
                 }
             </ul>
@@ -548,6 +548,7 @@ else
                             <SortableHeader Label="Location" Field="location" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-left" />
                             <SortableHeader Label="Status" Field="status" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-left" />
                             <SortableHeader Label="Quantity" Field="quantity" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-right tabular-nums" />
+                            <SortableHeader Label="Legal-entity unit cost" Field="unitcost" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-right tabular-nums" />
                             <SortableHeader Label="Value" Field="value" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-right tabular-nums" />
                             <SortableHeader Label="Source" Field="source" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-left" />
                             <SortableHeader Label="Actor" Field="actor" Sort="@_ledgerSort" Descending="@_ledgerSortDescending" OnSort="SortLedgerBy" Class="text-left" />
@@ -565,6 +566,7 @@ else
                                 <td class="font-mono text-[0.82em]" title="@entry.StorageLocationId">@LocationCode(entry.StorageLocationId)</td>
                                 <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.StockStatus)">@Display.Label(entry.StockStatus)</span></td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(entry.Quantity)</td>
+                                <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(entry.UnitCost)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(entry.Value)</td>
                                 <td class="max-w-60">
                                     <span class="block truncate text-xs font-medium text-ink" title="@entry.Source.DocumentId">
@@ -611,6 +613,7 @@ else
                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.StockStatus)">@Display.Label(entry.StockStatus)</span>
                             <span class="tabular-nums text-ink">@Display.Money(entry.Value)</span>
                         </div>
+                        <p class="m-0 mt-1 text-xs text-muted">Legal-entity unit cost @Display.Money(entry.UnitCost)</p>
                         <p class="m-0 mt-2 text-xs text-muted">
                             Source:
                             @if (!string.IsNullOrWhiteSpace(sourceHref))
@@ -664,7 +667,7 @@ else
             }
         </div>
         <p class="text-muted">An adjustment corrects stock for the selected scope and posts a valued movement. The form reviews the current and resulting quantity before posting.</p>
-        <p class="text-muted text-xs">An adjustment whose absolute value is above @ApprovalThresholdLabel needs a second approver; otherwise the posting is refused.</p>
+        <p class="text-muted text-xs">An adjustment whose absolute value is above @ApprovalThresholdLabel is recorded as pending approval and needs a second approver before it posts.</p>
 
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h3 class="m-0 text-sm font-semibold text-ink">Posted adjustments</h3>
@@ -818,16 +821,6 @@ else
                                 <p class="mt-1 mb-0 text-xs text-muted">The short code kept on the ledger entry.</p>
                             </div>
                         }
-                        <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-approval">Approval reference <span class="font-normal text-muted">when above threshold</span></label>
-                            <input id="adjust-approval" @bind="_adjustApprovalInstance" placeholder="Approval instance GUID" maxlength="36"
-                                   aria-invalid="@FieldAriaInvalid("adjust-approval")" aria-describedby="@FieldAriaDescribedBy("adjust-approval")" />
-                            @if (FieldError("adjust-approval") is { } approvalError)
-                            {
-                                <p id="adjust-approval-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@approvalError</p>
-                            }
-                            <p class="mt-1 mb-0 text-xs text-muted">Required only when the absolute value delta exceeds @ApprovalThresholdLabel.</p>
-                        </div>
                         @if (_adjustReversalOf is { } reversalEntryId)
                         {
                             <div class="min-w-0 rounded-control border border-line bg-surface-2 p-3">
@@ -881,10 +874,6 @@ else
                             <div><dt>Resulting quantity</dt><dd class="tabular-nums font-semibold">@QuantityWithUom(AdjustResultingQuantity ?? AdjustCurrentQuantity, AdjustUom)</dd></div>
                             <div><dt>Reason</dt><dd>@ReasonLabel(_adjustReason)@(_adjustReason == "other" ? $" · {_adjustReasonOther.Trim()}" : "")</dd></div>
                             <div><dt>Lot / serial</dt><dd>@(_adjustLotId is { } lotId ? _adjustLots.FirstOrDefault(lot => lot.Id == lotId)?.Code ?? "—" : "No lot") · @(_adjustSerialId is { } serialId ? _adjustSerials.FirstOrDefault(serial => serial.Id == serialId)?.Code ?? "—" : "No serial")</dd></div>
-                            @if (!string.IsNullOrWhiteSpace(_adjustApprovalInstance))
-                            {
-                                <div><dt>Approval reference</dt><dd class="break-all font-mono text-xs">@_adjustApprovalInstance.Trim()</dd></div>
-                            }
                             @if (_adjustReversalOf is { } reviewReversalEntryId)
                             {
                                 <div><dt>Reverses entry</dt><dd class="break-all font-mono text-xs">@reviewReversalEntryId</dd></div>

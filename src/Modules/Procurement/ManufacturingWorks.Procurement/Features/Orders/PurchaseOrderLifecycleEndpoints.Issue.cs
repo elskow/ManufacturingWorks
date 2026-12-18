@@ -12,6 +12,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
     internal static async Task<IResult> Issue(
         Guid purchaseOrderId,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -20,7 +21,6 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.OrderApprove);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = ProcurementRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -30,41 +30,12 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         var order = await PurchaseOrderQueries.LockAsync(database, tenantId, purchaseOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
 
+        await scopeAuthorizer.Demand(ProcurementPermissions.OrderManage, order.LegalEntityId, cancellationToken);
+
         request.RequireVersion(order.Version);
+        PurchaseOrderLifecycle.EnsureTransition(order.Status, PurchaseOrderStatuses.Issued);
 
         var lines = await PurchaseOrderQueries.LockLinesAsync(database, tenantId, order.Id, cancellationToken);
-        var approvalInstanceId = order.ApprovalInstanceId;
-
-        if (order.Status != PurchaseOrderStatuses.Approved)
-        {
-            PurchaseOrderLifecycle.EnsureTransition(order.Status, PurchaseOrderStatuses.Approved);
-
-            if (order.CreatedBy == session.UserId)
-            {
-                throw new Rejection(
-                    RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN,
-                    "The creator cannot approve the own purchase order.");
-            }
-
-            approvalInstanceId ??= Guid.NewGuid();
-
-            database.ApprovalActions.Add(new ApprovalAction
-            {
-                Id = Guid.NewGuid(),
-                TenantId = tenantId,
-                LegalEntityId = order.LegalEntityId,
-                EntityType = "PurchaseOrder",
-                EntityId = order.Id,
-                EntityVersion = order.Version + 1,
-                Action = "approved",
-                ActorUserId = session.UserId,
-                ApprovalInstanceId = approvalInstanceId,
-                CreatedAt = now,
-            });
-        }
-
-        PurchaseOrderLifecycle.EnsureTransition(PurchaseOrderStatuses.Approved, PurchaseOrderStatuses.Issued);
-
         var issuedStatus = PurchaseOrderStatuses.Issued;
 
         if (lines.Any(x => x.ReceivedQuantity > 0))
@@ -77,12 +48,25 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         {
             Version = order.Version + 1,
             Status = issuedStatus,
-            ApprovalInstanceId = approvalInstanceId,
             IssuedAt = order.IssuedAt ?? now,
             UpdatedAt = now,
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
+
+        database.ApprovalActions.Add(new ApprovalAction
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            LegalEntityId = order.LegalEntityId,
+            EntityType = "PurchaseOrder",
+            EntityId = order.Id,
+            EntityVersion = updated.Version,
+            Action = "issued",
+            ActorUserId = session.UserId,
+            ApprovalInstanceId = order.ApprovalInstanceId,
+            CreatedAt = now,
+        });
 
         var eventId = Guid.NewGuid();
 
@@ -124,7 +108,13 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 order.Id,
                 order.LegalEntityId,
                 new { status = order.Status, order.Version },
-                new { status = updated.Status, updated.Version, updated.ApprovalInstanceId }),
+                new
+                {
+                    status = updated.Status,
+                    updated.Version,
+                    updated.ApprovalInstanceId,
+                    updated.ApprovalInstanceNumber,
+                }),
             cancellationToken);
 
         context.SetVersionHeader(updated.Version);

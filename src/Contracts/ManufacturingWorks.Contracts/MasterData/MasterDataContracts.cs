@@ -23,7 +23,18 @@ public sealed record ItemCompanySettings(
     bool Purchasable,
     bool Sellable,
     bool StockManaged,
-    string? DefaultTaxCode);
+    string? DefaultTaxCode,
+    string? PurchasingUomCode,
+    string? PurchasingTaxCode,
+    string? BuyerGroup,
+    string? SalesUomCode,
+    Guid? PriceListId,
+    string? SalesTaxCode,
+    Guid? DefaultWarehouseId,
+    Guid? DefaultStorageLocationId,
+    string? ReceiptStockStatus,
+    decimal? BaseSalesPrice,
+    decimal? BasePurchasePrice);
 
 public interface IItemCatalog
 {
@@ -97,9 +108,51 @@ public interface IBusinessPartnerDirectory
     Task<BusinessPartnerSnapshot> Get(Guid partnerId, CancellationToken cancellationToken);
 }
 
-public sealed record CustomerCreditSettings(decimal? CreditLimit, string? PaymentTermCode, bool IsActive);
+public sealed record CustomerCreditSettings(
+    decimal? CreditLimit,
+    string? PaymentTermCode,
+    bool IsActive,
+    string? TaxRegistration = null);
 
 public interface ICustomerCreditSettings
 {
     Task<CustomerCreditSettings?> Get(Guid customerId, Guid legalEntityId, CancellationToken cancellationToken);
+}
+
+public sealed record PaymentTermSnapshot(Guid Id, string Code, int NetDays, string DueDateRule, bool IsActive)
+{
+    public DateOnly DueDate(DateOnly invoiceDate)
+    {
+        var shifted = invoiceDate.AddDays(NetDays);
+
+        return string.Equals(DueDateRule, "end_of_month", StringComparison.OrdinalIgnoreCase)
+            ? new DateOnly(shifted.Year, shifted.Month, DateTime.DaysInMonth(shifted.Year, shifted.Month))
+            : shifted;
+    }
+}
+
+public interface IPaymentTermsDirectory
+{
+    Task<PaymentTermSnapshot?> Find(Guid tenantId, string code, CancellationToken cancellationToken);
+}
+
+public sealed record PriceQuery(
+    Guid TenantId,
+    Guid LegalEntityId,
+    Guid PartnerId,
+    Guid ItemId,
+    DateOnly Date,
+    string? Uom);
+
+public sealed record ResolvedPrice(
+    decimal UnitPrice,
+    string CurrencyCode,
+    string Source,
+    Guid? ReferenceId);
+
+public interface IPriceResolver
+{
+    Task<ResolvedPrice> ResolveSales(PriceQuery query, CancellationToken cancellationToken);
+
+    Task<ResolvedPrice> ResolvePurchase(PriceQuery query, CancellationToken cancellationToken);
 }

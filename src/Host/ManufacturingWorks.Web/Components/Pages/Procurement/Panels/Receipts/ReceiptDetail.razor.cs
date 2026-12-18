@@ -32,8 +32,8 @@ public partial class ReceiptDetail
     private string WarehouseCode(Guid warehouseId) =>
         Warehouses.FirstOrDefault(x => x.Id == warehouseId)?.Code ?? ShortId(warehouseId);
 
-    private string LocationCode(Guid locationId) =>
-        Locations.FirstOrDefault(x => x.Id == locationId)?.Code ?? ShortId(locationId);
+    private string LocationCode(Guid? locationId) =>
+        locationId is { } id ? Locations.FirstOrDefault(x => x.Id == id)?.Code ?? ShortId(id) : "Warehouse default";
 
     private static string ShortId(Guid? id) =>
         id is null ? "None" : id.Value.ToString()[..8];

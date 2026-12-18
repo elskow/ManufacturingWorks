@@ -14,6 +14,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         Guid purchaseOrderId,
         AmendPurchaseOrderRequest body,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IApprovalWorkflow approvalWorkflow,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -22,7 +24,6 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.OrderApprove);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = ProcurementRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -41,6 +42,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
 
         var order = await PurchaseOrderQueries.LockAsync(database, tenantId, purchaseOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.OrderAmend, order.LegalEntityId, cancellationToken);
 
         request.RequireVersion(order.Version);
 
@@ -110,7 +113,12 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             {
                 var price = ProcurementFormat.ParseMoney(edit.UnitPrice, "lines.unitPrice");
                 ProcurementFormat.EnsureCurrency(price.Amount, price.Currency, order.Currency, "lines.unitPrice.currency");
-                updatedLine = updatedLine with { UnitPrice = price.Amount };
+                updatedLine = updatedLine with
+                {
+                    UnitPrice = price.Amount,
+                    PriceSource = ProcurementPriceSources.Manual,
+                    PriceReferenceId = null,
+                };
                 requiresApproval |= PurchaseOrderLifecycle.RequiresReapproval(previousPrice, price.Amount);
             }
 
@@ -129,15 +137,46 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 newQuantity = updatedLine.OrderedQuantity,
                 previousUnitPrice = previousPrice,
                 newUnitPrice = updatedLine.UnitPrice,
+                priceSource = updatedLine.PriceSource,
+                priceReferenceId = updatedLine.PriceReferenceId,
                 promisedDate = updatedLine.PromisedDate,
             });
         }
 
         var finalLines = lines.Select(line => current[line.Id]).ToList();
         var orderedTotal = Amounts.RoundMoney(finalLines.Sum(x => x.OrderedQuantity * x.UnitPrice));
-        var status = requiresApproval ? PurchaseOrderStatuses.PendingApproval : order.Status;
-        var approvalInstanceId = requiresApproval ? Guid.NewGuid() : order.ApprovalInstanceId;
+        ApprovalInstanceSnapshot? opened = null;
 
+        if (requiresApproval)
+        {
+            var approvalDate = DateOnly.FromDateTime(now.UtcDateTime);
+            var decision = await approvalWorkflow.Decide(
+                new ApprovalQuery(
+                    order.LegalEntityId,
+                    "purchase_order",
+                    orderedTotal,
+                    approvalDate),
+                cancellationToken);
+
+            if (decision.RequiresApproval)
+            {
+                opened = await approvalWorkflow.Open(
+                    "purchase_order",
+                    order.LegalEntityId,
+                    order.Id,
+                    orderedTotal,
+                    order.Currency,
+                    approvalDate,
+                    cancellationToken)
+                    ?? throw new Rejection(
+                        RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
+                        "The approval configuration changed while opening the purchase order approval instance.");
+            }
+        }
+
+        var status = opened is null ? order.Status : PurchaseOrderStatuses.PendingApproval;
+        var approvalInstanceId = opened?.InstanceId ?? order.ApprovalInstanceId;
+        var approvalInstanceNumber = opened?.InstanceNumber ?? order.ApprovalInstanceNumber;
         var version = order.Version + 1;
 
         var updated = order with
@@ -145,11 +184,27 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             Version = version,
             Status = status,
             ApprovalInstanceId = approvalInstanceId,
+            ApprovalInstanceNumber = approvalInstanceNumber,
             OrderedTotal = orderedTotal,
             UpdatedAt = now,
         };
 
         database.Entry(order).CurrentValues.SetValues(updated);
+
+        database.ApprovalActions.Add(new ApprovalAction
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            LegalEntityId = order.LegalEntityId,
+            EntityType = "PurchaseOrder",
+            EntityId = order.Id,
+            EntityVersion = version,
+            Action = "amended",
+            ActorUserId = session.UserId,
+            Reason = reason,
+            ApprovalInstanceId = approvalInstanceId,
+            CreatedAt = now,
+        });
 
         database.PurchaseOrderVersions.Add(new PurchaseOrderVersion
         {
@@ -181,7 +236,11 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                     version,
                     previousVersion = order.Version,
                     reason,
-                    requiresApproval,
+                    requiresApproval = opened is not null,
+                    priceOrQuantityIncreased = requiresApproval,
+                    status,
+                    approvalInstanceId,
+                    approvalInstanceNumber,
                     changedLines = changed,
                 },
                 now,
@@ -196,8 +255,23 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 "PurchaseOrder",
                 order.Id,
                 order.LegalEntityId,
-                new { version = order.Version, status = order.Status, order.OrderedTotal },
-                new { version, status, orderedTotal, reason }),
+                new
+                {
+                    version = order.Version,
+                    status = order.Status,
+                    order.OrderedTotal,
+                    order.ApprovalInstanceId,
+                    order.ApprovalInstanceNumber,
+                },
+                new
+                {
+                    version,
+                    status,
+                    orderedTotal,
+                    approvalInstanceId,
+                    approvalInstanceNumber,
+                    reason,
+                }),
             cancellationToken);
 
         context.SetVersionHeader(version);

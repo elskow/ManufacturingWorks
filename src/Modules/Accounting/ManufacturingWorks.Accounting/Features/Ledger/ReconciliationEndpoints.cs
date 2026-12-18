@@ -10,6 +10,7 @@ internal static class ReconciliationEndpoints
 {
     internal static async Task<IResult> Get(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         PeriodCloseService closeService,
         ILegalEntityDirectory legalEntities,
         ClaimsPrincipal principal,
@@ -18,7 +19,6 @@ internal static class ReconciliationEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.Read);
         var tenantId = session.RequiredTenantId;
 
         if (legalEntityId is not { } entityId || entityId == Guid.Empty)
@@ -28,6 +28,8 @@ internal static class ReconciliationEndpoints
                 "legalEntityId is required.",
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
         }
+
+        await scopeAuthorizer.Demand(AccountingPermissions.Read, entityId, cancellationToken);
 
         if (string.IsNullOrWhiteSpace(periodMonth))
         {

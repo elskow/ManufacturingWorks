@@ -11,6 +11,7 @@ internal static partial class InventoryReports
     internal static async Task<IResult> InventoryBalances(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
         ClaimsPrincipal principal,
         Guid? legalEntityId,
         Guid? warehouseId,
@@ -18,16 +19,37 @@ internal static partial class InventoryReports
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entity = await ReportScope.Entity(legalEntities, legalEntityId, cancellationToken);
+        var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
+        var entity = scope.Entity;
         var reportDate = ReportScope.AsOf(asOf, entity.TimeZone);
+        var currency = entity.BaseCurrency;
+
+        InventoryBalanceReport Build(
+            IReadOnlyList<InventoryBalanceRow> rows,
+            IReadOnlyList<StockStatusTotal> totals,
+            decimal totalValue) =>
+            new(
+                ReportScope.Envelope(
+                    session.RequiredTenantId,
+                    [entity],
+                    "Inventory",
+                    reportDate,
+                    rows.Count),
+                rows,
+                totals,
+                ReportFormat.Money(totalValue, currency));
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(Build([], [], 0m), [entity.LegalEntityId]);
+        }
+
         var entries = await BalancesAsync(
             database,
             session.RequiredTenantId,
             entity.LegalEntityId,
             warehouseId,
             cancellationToken);
-
-        var currency = entity.BaseCurrency;
         var rows = entries
             .Select(entry => new InventoryBalanceRow(
                 entry.LegalEntityId,
@@ -60,16 +82,7 @@ internal static partial class InventoryReports
                 ReportFormat.Money(group.Sum(entry => entry.Value), currency)))
             .ToList();
 
-        return Results.Ok(new InventoryBalanceReport(
-            ReportScope.Envelope(
-                session.RequiredTenantId,
-                [entity],
-                "Inventory",
-                reportDate,
-                rows.Count),
-            rows,
-            totals,
-            ReportFormat.Money(entries.Sum(entry => entry.Value), currency)));
+        return Results.Ok(Build(rows, totals, entries.Sum(entry => entry.Value)));
     }
 
 }

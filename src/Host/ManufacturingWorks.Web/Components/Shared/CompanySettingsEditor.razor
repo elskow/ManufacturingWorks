@@ -1,7 +1,8 @@
+@using System.Globalization
 @inject ApiClient Api
 
-<form class="flex flex-col gap-3" @onsubmit="SaveAsync" @onsubmit:preventDefault>
-    <div class="grid grid-cols-[repeat(auto-fit,minmax(11.25rem,1fr))] items-end gap-4">
+<form class="flex flex-col gap-4" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <div class="grid grid-cols-[repeat(auto-fit,minmax(11.25rem,1fr))] items-end gap-3.5">
         <label class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="settings-purchasable-@Entity.Id">
             <input id="settings-purchasable-@Entity.Id" type="checkbox" @bind="_purchasable" />
             <span>Purchasable</span>
@@ -16,13 +17,143 @@
         </label>
         <div class="min-w-0">
             <label class="block mb-1 text-xs font-semibold text-ink" for="settings-tax-@Entity.Id">Default tax code</label>
-            <input id="settings-tax-@Entity.Id" @bind="_taxCode" maxlength="32" placeholder="Optional" />
+            <select id="settings-tax-@Entity.Id" @bind="_taxCode">
+                <option value="">None</option>
+                @foreach (var taxCode in TaxCodeOptions(_taxCode))
+                {
+                    <option value="@taxCode">@taxCode</option>
+                }
+            </select>
         </div>
-        <div class="min-w-0 flex flex-wrap items-end gap-2">
-            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" type="submit" disabled="@_busy">
-                @(_busy ? "Saving…" : Settings is null ? "Create settings" : "Save settings")
-            </button>
+    </div>
+
+    <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
+        <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">Purchasing defaults</p>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(11.25rem,1fr))] gap-3.5">
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-purch-uom-@Entity.Id">Purchasing unit</label>
+                <select id="settings-purch-uom-@Entity.Id" @bind="_purchasingUom">
+                    <option value="">Use base unit @Item.BaseUom</option>
+                    @foreach (var uom in UomOptions(_purchasingUom))
+                    {
+                        <option value="@uom">@uom</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-purch-tax-@Entity.Id">Purchasing tax code</label>
+                <select id="settings-purch-tax-@Entity.Id" @bind="_purchasingTaxCode">
+                    <option value="">None</option>
+                    @foreach (var taxCode in TaxCodeOptions(_purchasingTaxCode))
+                    {
+                        <option value="@taxCode">@taxCode</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-buyer-group-@Entity.Id">Buyer group</label>
+                <input id="settings-buyer-group-@Entity.Id" @bind="_buyerGroup" maxlength="64" placeholder="Optional" />
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-base-purchase-@Entity.Id">Base purchase price (@Entity.BaseCurrency)</label>
+                <input id="settings-base-purchase-@Entity.Id" inputmode="decimal" placeholder="Optional" @bind="_basePurchasePrice" />
+                <p class="m-0 mt-1 text-[0.6875rem] text-muted">Per @Item.BaseUom.</p>
+            </div>
         </div>
+    </div>
+
+    <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
+        <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">Sales defaults</p>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(11.25rem,1fr))] gap-3.5">
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-sales-uom-@Entity.Id">Sales unit</label>
+                <select id="settings-sales-uom-@Entity.Id" @bind="_salesUom">
+                    <option value="">Use base unit @Item.BaseUom</option>
+                    @foreach (var uom in UomOptions(_salesUom))
+                    {
+                        <option value="@uom">@uom</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-price-list-@Entity.Id">Price list</label>
+                <select id="settings-price-list-@Entity.Id" @bind="_priceListId">
+                    <option value="">No price list</option>
+                    @if (_priceListId is { } currentPriceListId && _priceLists.All(x => x.Id != currentPriceListId))
+                    {
+                        <option value="@currentPriceListId">Current price list</option>
+                    }
+                    @foreach (var priceList in PriceListOptions(_priceListId))
+                    {
+                        <option value="@priceList.Id">@priceList.Code · @priceList.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-sales-tax-@Entity.Id">Sales tax code</label>
+                <select id="settings-sales-tax-@Entity.Id" @bind="_salesTaxCode">
+                    <option value="">None</option>
+                    @foreach (var taxCode in TaxCodeOptions(_salesTaxCode))
+                    {
+                        <option value="@taxCode">@taxCode</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-base-sales-@Entity.Id">Base sales price (@Entity.BaseCurrency)</label>
+                <input id="settings-base-sales-@Entity.Id" inputmode="decimal" placeholder="Optional" @bind="_baseSalesPrice" />
+                <p class="m-0 mt-1 text-[0.6875rem] text-muted">Per @Item.BaseUom.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
+        <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">Inventory defaults</p>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(11.25rem,1fr))] gap-3.5">
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-warehouse-@Entity.Id">Default warehouse</label>
+                <select id="settings-warehouse-@Entity.Id" @bind="_defaultWarehouseId" @bind:after="WarehouseChangedAsync">
+                    <option value="">No default warehouse</option>
+                    @if (_defaultWarehouseId is { } currentWarehouseId && _warehouses.All(x => x.Id != currentWarehouseId))
+                    {
+                        <option value="@currentWarehouseId">Current warehouse</option>
+                    }
+                    @foreach (var warehouse in WarehouseOptions(_defaultWarehouseId))
+                    {
+                        <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-location-@Entity.Id">Default storage location</label>
+                <select id="settings-location-@Entity.Id" @bind="_defaultStorageLocationId" disabled="@(_defaultWarehouseId is null)">
+                    <option value="">Warehouse default</option>
+                    @if (_defaultStorageLocationId is { } currentLocationId && _locations.All(x => x.Id != currentLocationId))
+                    {
+                        <option value="@currentLocationId">Current location</option>
+                    }
+                    @foreach (var location in LocationOptions(_defaultStorageLocationId))
+                    {
+                        <option value="@location.Id">@location.Code · @location.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-receipt-status-@Entity.Id">Receipt stock status</label>
+                <select id="settings-receipt-status-@Entity.Id" @bind="_receiptStockStatus">
+                    <option value="">Inherit category default</option>
+                    <option value="available">Available</option>
+                    <option value="quality_hold">Quality hold</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+        <span class="text-xs text-muted">Prices, tax codes, and units apply to legal entity @Entity.Code in @Entity.BaseCurrency.</span>
+        <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" type="submit" disabled="@_busy">
+            @(_busy ? "Saving…" : Settings is null ? "Create settings" : "Save settings")
+        </button>
     </div>
 
     @if (!string.IsNullOrWhiteSpace(_message))
@@ -38,6 +169,23 @@
     private bool _sellable;
     private bool _stockManaged = true;
     private string _taxCode = "";
+    private string _purchasingUom = "";
+    private string _purchasingTaxCode = "";
+    private string _buyerGroup = "";
+    private string _salesUom = "";
+    private Guid? _priceListId;
+    private string _salesTaxCode = "";
+    private Guid? _defaultWarehouseId;
+    private Guid? _defaultStorageLocationId;
+    private string _receiptStockStatus = "";
+    private string _baseSalesPrice = "";
+    private string _basePurchasePrice = "";
+    private List<Uom> _uoms = [];
+    private List<TaxCode> _taxCodes = [];
+    private List<PriceList> _priceLists = [];
+    private List<Warehouse> _warehouses = [];
+    private List<StorageLocation> _locations = [];
+    private Guid? _loadedEntityId;
     private bool _busy;
     private string? _message;
     private ApiProblem? _problem;
@@ -54,41 +202,174 @@
 
     [Parameter] public EventCallback OnSaved { get; set; }
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
         if (_boundItem == Item && _boundEntity == Entity && _boundSettings == Settings)
         {
             return;
         }
 
+        var entityChanged = _boundEntity != Entity;
         _boundItem = Item;
         _boundEntity = Entity;
         _boundSettings = Settings;
 
-        if (Settings is null)
+        _purchasable = Settings?.Purchasable ?? true;
+        _sellable = Settings?.Sellable ?? false;
+        _stockManaged = Settings?.StockManaged ?? true;
+        _taxCode = Settings?.DefaultTaxCode ?? "";
+        _purchasingUom = Settings?.PurchasingUomCode ?? "";
+        _purchasingTaxCode = Settings?.PurchasingTaxCode ?? "";
+        _buyerGroup = Settings?.BuyerGroup ?? "";
+        _salesUom = Settings?.SalesUomCode ?? "";
+        _priceListId = Settings?.PriceListId;
+        _salesTaxCode = Settings?.SalesTaxCode ?? "";
+        _defaultWarehouseId = Settings?.DefaultWarehouseId;
+        _defaultStorageLocationId = Settings?.DefaultStorageLocationId;
+        _receiptStockStatus = Settings?.ReceiptStockStatus ?? "";
+        _baseSalesPrice = Settings?.BaseSalesPrice?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
+        _basePurchasePrice = Settings?.BasePurchasePrice?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
+
+        _message = null;
+        _problem = null;
+
+        if (entityChanged || _loadedEntityId != Entity.Id)
         {
-            _purchasable = true;
-            _sellable = false;
-            _stockManaged = true;
-            _taxCode = "";
+            _loadedEntityId = Entity.Id;
+            await LoadReferencesAsync(Entity.Id);
+        }
+
+        if (_defaultWarehouseId is { } warehouseId)
+        {
+            await LoadLocationsAsync(warehouseId);
         }
         else
         {
-            _purchasable = Settings.Purchasable;
-            _sellable = Settings.Sellable;
-            _stockManaged = Settings.StockManaged;
-            _taxCode = Settings.DefaultTaxCode ?? "";
+            _locations = [];
+        }
+    }
+
+    private async Task LoadReferencesAsync(Guid entityId)
+    {
+        _taxCodes = [];
+        _priceLists = [];
+        _warehouses = [];
+        _locations = [];
+
+        var uoms = await Api.GetAllAsync<Uom>("uoms");
+
+        if (uoms.Ok && uoms.Value is not null)
+        {
+            _uoms = uoms.Value;
         }
 
-        _message = null;
-        _problem = null;
+        var taxCodes = await Api.GetAllAsync<TaxCode>($"tax-codes?legalEntityId={entityId}");
+
+        if (taxCodes.Ok && taxCodes.Value is not null)
+        {
+            _taxCodes = taxCodes.Value.ToList();
+        }
+
+        var priceLists = await Api.GetAllAsync<PriceList>($"price-lists?legalEntityId={entityId}");
+
+        if (priceLists.Ok && priceLists.Value is not null)
+        {
+            _priceLists = priceLists.Value.ToList();
+        }
+
+        var warehouses = await Api.GetAllAsync<Warehouse>($"warehouses?legalEntityId={entityId}");
+
+        if (warehouses.Ok && warehouses.Value is not null)
+        {
+            _warehouses = warehouses.Value.ToList();
+        }
     }
+
+    private async Task LoadLocationsAsync(Guid warehouseId)
+    {
+        var locations = await Api.GetAllAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations");
+        _locations = locations.Ok && locations.Value is not null ? locations.Value.ToList() : [];
+    }
+
+    private async Task WarehouseChangedAsync()
+    {
+        _defaultStorageLocationId = null;
+        _locations = [];
+
+        if (_defaultWarehouseId is { } warehouseId)
+        {
+            await LoadLocationsAsync(warehouseId);
+        }
+    }
+
+    private IReadOnlyList<string> TaxCodeOptions(string current)
+    {
+        var codes = _taxCodes
+            .Where(x => x.Active)
+            .Select(x => x.Code)
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(current) && !codes.Contains(current, StringComparer.OrdinalIgnoreCase))
+        {
+            codes.Insert(0, current);
+        }
+
+        return codes;
+    }
+
+    private IReadOnlyList<string> UomOptions(string current)
+    {
+        var codes = _uoms
+            .Where(x => x.IsActive)
+            .Select(x => x.Code)
+            .ToList();
+
+        if (!codes.Contains(Item.BaseUom, StringComparer.OrdinalIgnoreCase))
+        {
+            codes.Insert(0, Item.BaseUom);
+        }
+
+        if (!string.IsNullOrWhiteSpace(current) && !codes.Contains(current, StringComparer.OrdinalIgnoreCase))
+        {
+            codes.Add(current);
+        }
+
+        return codes.OrderBy(code => code, StringComparer.Ordinal).ToList();
+    }
+
+    private IEnumerable<PriceList> PriceListOptions(Guid? current) =>
+        _priceLists
+            .Where(x => x.IsActive || x.Id == current)
+            .OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private IEnumerable<Warehouse> WarehouseOptions(Guid? current) =>
+        _warehouses
+            .Where(x => x.Status == "active" || x.Id == current)
+            .OrderBy(x => x.Code, StringComparer.Ordinal);
+
+    private IEnumerable<StorageLocation> LocationOptions(Guid? current) =>
+        _locations
+            .Where(x => x.Status == "active" || x.Id == current)
+            .OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private async Task SaveAsync()
     {
-        _busy = true;
         _problem = null;
         _message = null;
+
+        if (!TryOptionalPrice(_baseSalesPrice, out var baseSalesPrice))
+        {
+            _problem = FieldProblem("baseSalesPrice", "Enter a base sales price of zero or more, or leave it blank.");
+            return;
+        }
+
+        if (!TryOptionalPrice(_basePurchasePrice, out var basePurchasePrice))
+        {
+            _problem = FieldProblem("basePurchasePrice", "Enter a base purchase price of zero or more, or leave it blank.");
+            return;
+        }
+
+        _busy = true;
 
         var result = await Api.PutAsync<ItemCompanySettings>(
             $"items/{Item.Id}/company-settings/{Entity.Id}",
@@ -97,7 +378,18 @@
                 purchasable = _purchasable,
                 sellable = _sellable,
                 stockManaged = _stockManaged,
-                defaultTaxCode = string.IsNullOrWhiteSpace(_taxCode) ? null : _taxCode.Trim(),
+                defaultTaxCode = NullIfEmpty(_taxCode),
+                purchasingUomCode = NullIfEmpty(_purchasingUom),
+                purchasingTaxCode = NullIfEmpty(_purchasingTaxCode),
+                buyerGroup = NullIfEmpty(_buyerGroup),
+                salesUomCode = NullIfEmpty(_salesUom),
+                priceListId = _priceListId,
+                salesTaxCode = NullIfEmpty(_salesTaxCode),
+                defaultWarehouseId = _defaultWarehouseId,
+                defaultStorageLocationId = _defaultStorageLocationId,
+                receiptStockStatus = NullIfEmpty(_receiptStockStatus),
+                baseSalesPrice,
+                basePurchasePrice,
             },
             Settings?.Version);
 
@@ -115,4 +407,29 @@
 
         await OnSaved.InvokeAsync();
     }
+
+    private static bool TryOptionalPrice(string raw, out decimal? value)
+    {
+        value = null;
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return true;
+        }
+
+        if (!decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed)
+            || parsed < 0m)
+        {
+            return false;
+        }
+
+        value = parsed;
+        return true;
+    }
+
+    private static string? NullIfEmpty(string value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static ApiProblem FieldProblem(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Invalid value." });
 }

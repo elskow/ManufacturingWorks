@@ -5,6 +5,15 @@ namespace ManufacturingWorks.Sales;
 
 internal sealed class SalesReserveDemandSource(SalesDbContext database) : IReserveDemandSource
 {
+    private static readonly HashSet<string> ReservableStatuses = new(StringComparer.Ordinal)
+    {
+        SalesOrderStatuses.Confirmed,
+        SalesOrderStatuses.PartiallyReserved,
+        SalesOrderStatuses.Reserved,
+        SalesOrderStatuses.PartiallyDelivered,
+        SalesOrderStatuses.PartiallyInvoiced,
+    };
+
     public string Module => "Sales";
 
     public async Task<IReadOnlyList<ReservationDemandDocument>> Search(
@@ -14,12 +23,7 @@ internal sealed class SalesReserveDemandSource(SalesDbContext database) : IReser
         int limit,
         CancellationToken cancellationToken)
     {
-        var statuses = new[]
-        {
-            SalesOrderStatuses.Confirmed,
-            SalesOrderStatuses.PartiallyReserved,
-            SalesOrderStatuses.Reserved,
-        };
+        var statuses = ReservableStatuses.ToArray();
 
         var orders = database.SalesOrders
             .AsNoTracking()
@@ -45,7 +49,8 @@ internal sealed class SalesReserveDemandSource(SalesDbContext database) : IReser
                 "sales_order",
                 order.Id,
                 order.DocumentNumber,
-                order.Status))
+                order.Status,
+                true))
             .ToList();
     }
 
@@ -75,6 +80,7 @@ internal sealed class SalesReserveDemandSource(SalesDbContext database) : IReser
                 "sales_order",
                 order.Id,
                 order.DocumentNumber,
-                order.Status));
+                order.Status,
+                ReservableStatuses.Contains(order.Status)));
     }
 }

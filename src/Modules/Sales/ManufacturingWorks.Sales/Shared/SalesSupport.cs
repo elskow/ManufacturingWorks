@@ -210,30 +210,36 @@ internal static class SalesFormat
                 new Dictionary<string, string> { [$"{field}.amount"] = "Not negative." });
         }
 
-        var currency = payload.Currency?.Trim().ToUpperInvariant() ?? "";
+        var currency = EnsureBaseCurrency(payload.Currency, baseCurrency, $"{field}.currency");
+        return (Amounts.RoundMoney(amount), currency);
+    }
 
-        if (currency.Length == 0)
+    internal static string EnsureBaseCurrency(string? currency, string baseCurrency, string field)
+    {
+        var normalized = currency?.Trim().ToUpperInvariant() ?? "";
+
+        if (normalized.Length == 0)
         {
-            currency = baseCurrency;
+            normalized = baseCurrency;
         }
 
-        if (currency.Length != 3)
+        if (normalized.Length != 3)
         {
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A three-letter currency code is required.",
-                new Dictionary<string, string> { [$"{field}.currency"] = "An ISO 4217 code." });
+                new Dictionary<string, string> { [field] = "An ISO 4217 code." });
         }
 
-        if (!string.Equals(currency, baseCurrency, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(normalized, baseCurrency, StringComparison.OrdinalIgnoreCase))
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
                 $"The legal entity posts in {baseCurrency}.",
-                new Dictionary<string, string> { [$"{field}.currency"] = baseCurrency });
+                new Dictionary<string, string> { [field] = baseCurrency });
         }
 
-        return (Amounts.RoundMoney(amount), currency);
+        return normalized;
     }
 
     internal static decimal ParseDiscount(string? value, string field)
@@ -260,6 +266,33 @@ internal static class SalesFormat
 
     internal static decimal NetUnitPrice(decimal unitPrice, decimal discountPercent) =>
         unitPrice * (1 - discountPercent / 100);
+}
+
+internal static class SalesPricing
+{
+    internal static async Task<ResolvedPrice> ResolveAsync(
+        IPriceResolver resolver,
+        Guid tenantId,
+        Guid legalEntityId,
+        Guid customerId,
+        Guid itemId,
+        DateOnly pricingDate,
+        string baseUom,
+        string baseCurrency,
+        string field,
+        CancellationToken cancellationToken)
+    {
+        var resolved = await resolver.ResolveSales(
+            new PriceQuery(tenantId, legalEntityId, customerId, itemId, pricingDate, baseUom),
+            cancellationToken);
+        var currency = SalesFormat.EnsureBaseCurrency(resolved.CurrencyCode, baseCurrency, field);
+
+        return resolved with
+        {
+            UnitPrice = Amounts.RoundMoney(resolved.UnitPrice),
+            CurrencyCode = currency,
+        };
+    }
 }
 
 internal static class SalesSettings

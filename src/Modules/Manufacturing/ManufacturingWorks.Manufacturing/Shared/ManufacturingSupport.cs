@@ -20,7 +20,16 @@ internal static class ManufacturingPermissions
     internal const string Read = "manufacturing.read";
     internal const string DefinitionManage = "manufacturing.definition.manage";
     internal const string OrderManage = "manufacturing.order.manage";
+    internal const string OrderCreate = "manufacturing.order.create";
+    internal const string OrderRelease = "manufacturing.order.release";
     internal const string OrderApprove = "manufacturing.order.approve";
+    internal const string OrderComplete = "manufacturing.order.complete";
+    internal const string OrderClose = "manufacturing.order.close";
+    internal const string OrderCancel = "manufacturing.order.cancel";
+    internal const string MaterialRequest = "manufacturing.material.request";
+    internal const string ConsumptionRecord = "manufacturing.consumption.record";
+    internal const string ConsumptionOverride = "manufacturing.consumption.override";
+    internal const string ProgressRecord = "manufacturing.progress.record";
 }
 
 internal static class ProductionOrderStatuses
@@ -108,7 +117,7 @@ internal static class ProductionCosts
             report.MachineRatePerHour,
             report.OverheadPercentage);
 
-    internal static Task PostWipAbsorptionAsync(
+    internal static async Task<PostingResult?> PostWipAbsorptionAsync(
         IAccountingPosting accounting,
         ProductionOrder order,
         ProductionReport report,
@@ -121,10 +130,10 @@ internal static class ProductionCosts
 
         if (amount <= 0m)
         {
-            return Task.CompletedTask;
+            return null;
         }
 
-        return accounting.Post(
+        return await accounting.Post(
             new PostingRequest(
                 $"manufacturing:wip-absorption:{report.Id}",
                 order.TenantId,
@@ -162,6 +171,21 @@ internal static class MaterialPlanActions
     internal const string Produce = "produce";
     internal const string Purchase = "purchase";
     internal const string None = "none";
+}
+
+internal static class PlannedOrderStatuses
+{
+    internal const string Planned = "planned";
+    internal const string Confirmed = "confirmed";
+    internal const string Ignored = "ignored";
+}
+
+internal static class PurchaseSuggestionStatuses
+{
+    internal const string Pending = "pending";
+    internal const string Completed = "completed";
+    internal const string Failed = "failed";
+    internal const string UnavailableCode = "PROCUREMENT_SUGGESTION_FAILED";
 }
 
 internal static class ManufacturingRequestContext
@@ -358,6 +382,9 @@ internal static class ManufacturingFormat
 
 internal static class ManufacturingItems
 {
+    internal static bool IsProductionItem(ItemSnapshot item) =>
+        item.ItemType is "semi_finished" or "finished_good";
+
     internal static async Task<ItemSnapshot> EnsureItemAsync(
         IItemCatalog items,
         Guid itemId,
@@ -393,11 +420,11 @@ internal static class ManufacturingItems
 
 internal static class ManufacturingSettings
 {
-    internal const string OverConsumptionTolerancePercentKey = "Manufacturing:OverConsumptionTolerancePercent";
+    internal const string ReservationExpiryDaysKey = "Manufacturing:ReservationExpiryDays";
 
-    internal static decimal OverConsumptionTolerancePercent(IConfiguration configuration)
+    internal static int ReservationExpiryDays(IConfiguration configuration)
     {
-        var percent = configuration.GetValue<decimal?>(OverConsumptionTolerancePercentKey) ?? 0m;
-        return percent < 0 ? 0 : percent;
+        var days = configuration.GetValue<int?>(ReservationExpiryDaysKey) ?? 30;
+        return days < 1 ? 1 : days;
     }
 }

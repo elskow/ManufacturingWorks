@@ -57,6 +57,7 @@ public static class RejectionProblem
             or RejectionCodes.INVENTORY_CONCURRENCY_CONFLICT or RejectionCodes.INVENTORY_TRANSFER_ALREADY_RECEIVED
             or RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH
             or RejectionCodes.PROCUREMENT_PO_TRANSITION_INVALID or RejectionCodes.PROCUREMENT_OVER_RECEIPT
+            or RejectionCodes.PROCUREMENT_MATCH_EXCEPTION_OPEN
             or RejectionCodes.MANUFACTURING_REVISION_CONFLICT or RejectionCodes.MANUFACTURING_PLANNING_RUN_CONFLICT
             or RejectionCodes.MANUFACTURING_RATE_PERIOD_CONFLICT or RejectionCodes.MANUFACTURING_DEFINITION_DUPLICATE
             or RejectionCodes.MANUFACTURING_DEFINITION_CODE_DUPLICATE or RejectionCodes.MANUFACTURING_WORK_CENTER_CODE_DUPLICATE
@@ -93,11 +94,15 @@ public static class RejectionProblem
             or RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID or RejectionCodes.MANUFACTURING_REVISION_ALREADY_ACTIVE
             or RejectionCodes.MANUFACTURING_DEFINITION_IMMUTABLE or RejectionCodes.MANUFACTURING_CANCEL_TOO_LATE
             or RejectionCodes.MANUFACTURING_IDEMPOTENCY_KEY_REUSED
+            or RejectionCodes.MANUFACTURING_PLANNED_ORDER_ACTION_INVALID
+            or RejectionCodes.MANUFACTURING_PLANNED_ORDER_STATE_INVALID
             or RejectionCodes.PROCUREMENT_REQUISITION_TRANSITION_INVALID or RejectionCodes.PROCUREMENT_RFQ_CLOSED
             or RejectionCodes.PROCUREMENT_PO_NOT_CLOSABLE
             or RejectionCodes.INVENTORY_STATUS_TRANSITION_INVALID or RejectionCodes.INVENTORY_RESERVATION_EXPIRED
             or RejectionCodes.INVENTORY_TRANSFER_INVALID or RejectionCodes.QUALITY_DISPOSITION_REJECTED
-            or RejectionCodes.PLATFORM_DOCUMENT_SERIES_EXHAUSTED or RejectionCodes.PLATFORM_BASE_CURRENCY_LOCKED => StatusCodes.Status409Conflict,
+            or RejectionCodes.PLATFORM_DOCUMENT_SERIES_EXHAUSTED or RejectionCodes.PLATFORM_DOCUMENT_SERIES_DUPLICATE
+            or RejectionCodes.PLATFORM_BASE_CURRENCY_LOCKED
+            or RejectionCodes.WORKFLOW_APPROVAL_INSTANCE_NOT_PENDING => StatusCodes.Status409Conflict,
         RejectionCodes.PLATFORM_INVITATION_EXPIRED => StatusCodes.Status410Gone,
         RejectionCodes.PLATFORM_PRECONDITION_REQUIRED => StatusCodes.Status428PreconditionRequired,
         RejectionCodes.PLATFORM_ATTACHMENT_TOO_LARGE => StatusCodes.Status413PayloadTooLarge,
@@ -110,10 +115,17 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_WEBHOOK_NAME_INVALID or RejectionCodes.PLATFORM_WEBHOOK_URL_INVALID
             or RejectionCodes.PLATFORM_WEBHOOK_EVENT_INVALID
             or RejectionCodes.PLATFORM_WEBHOOK_STATUS_INVALID
+            or RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID
             or RejectionCodes.MASTERDATA_CODE_INVALID or RejectionCodes.MASTERDATA_TAX_NUMBER_INVALID or RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE
             or RejectionCodes.QUALITY_HISTORY_RANGE_INVALID
             or RejectionCodes.PLATFORM_PERMISSION_UNKNOWN or RejectionCodes.PLATFORM_ROLE_UNKNOWN or RejectionCodes.PLATFORM_SETTING_UNKNOWN => StatusCodes.Status400BadRequest,
-        RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE or RejectionCodes.SALES_INVOICE_UNAVAILABLE or RejectionCodes.REPORTING_DATA_UNAVAILABLE => StatusCodes.Status503ServiceUnavailable,
+        RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE or RejectionCodes.SALES_INVOICE_UNAVAILABLE or RejectionCodes.REPORTING_DATA_UNAVAILABLE
+            or RejectionCodes.REPORTING_SOURCE_UNAVAILABLE => StatusCodes.Status503ServiceUnavailable,
+        RejectionCodes.INVENTORY_DEMAND_INVALID or RejectionCodes.INVENTORY_LOCATION_INVALID or RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH
+            or RejectionCodes.MASTERDATA_CATEGORY_CYCLE or RejectionCodes.MASTERDATA_CURRENCY_UNKNOWN
+            or RejectionCodes.MASTERDATA_CONVERSION_MISSING or RejectionCodes.MASTERDATA_TAX_REGISTRATION_MISMATCH
+            or RejectionCodes.PROCUREMENT_ITEM_SETTINGS_MISSING
+            or RejectionCodes.PROCUREMENT_MATCH_OVERRIDE_REASON_REQUIRED => StatusCodes.Status422UnprocessableEntity,
         _ => StatusCodes.Status422UnprocessableEntity,
     };
 }

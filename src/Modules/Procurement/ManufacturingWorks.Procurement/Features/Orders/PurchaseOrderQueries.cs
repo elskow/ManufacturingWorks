@@ -99,6 +99,7 @@ internal static class PurchaseOrderQueries
                     waivedQuantity = x.WaivedQuantity,
                     x.UnitPrice,
                     x.PriceSource,
+                    x.PriceReferenceId,
                     x.PromisedDate,
                 }),
             SnapshotOptions);
@@ -116,6 +117,7 @@ internal static class PurchaseOrderQueries
         order.PromisedDate,
         Format.Money(order.OrderedTotal, order.Currency),
         order.ApprovalInstanceId,
+        order.ApprovalInstanceNumber,
         order.RejectionReason,
         order.IssuedAt,
         order.ClosedAt,
@@ -138,6 +140,7 @@ internal static class PurchaseOrderQueries
         Format.Quantity(Remaining(line), line.Uom),
         Format.Money(line.UnitPrice, orderCurrency),
         line.PriceSource,
+        line.PriceReferenceId,
         line.PromisedDate);
 
     internal static async Task<PurchaseOrderView> ViewAsync(

@@ -54,7 +54,7 @@ public partial class RequisitionCreate
             return;
         }
 
-        var lines = new List<object>();
+        var lines = new List<Dictionary<string, object?>>();
 
         foreach (var draft in _requisitionDraftLines)
         {
@@ -103,13 +103,19 @@ public partial class RequisitionCreate
                 };
             }
 
-            lines.Add(new
+            var line = new Dictionary<string, object?>
             {
-                itemId,
-                quantity = new { value = quantity, uom = item.BaseUom },
-                estimatedUnitPrice = estimatedPrice,
-                needDate = draft.NeedDate,
-            });
+                ["itemId"] = itemId,
+                ["quantity"] = new { value = quantity, uom = item.BaseUom },
+                ["needDate"] = draft.NeedDate,
+            };
+
+            if (estimatedPrice is not null)
+            {
+                line["estimatedUnitPrice"] = estimatedPrice;
+            }
+
+            lines.Add(line);
         }
 
         _busy = true;

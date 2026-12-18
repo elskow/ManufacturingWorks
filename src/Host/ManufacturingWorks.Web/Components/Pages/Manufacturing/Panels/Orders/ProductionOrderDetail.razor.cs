@@ -60,6 +60,14 @@ public partial class ProductionOrderDetail
 
     private bool _canOrderManage => Session.HasPermission("manufacturing.order.manage");
     private bool _canOrderApprove => Session.HasPermission("manufacturing.order.approve");
+    private bool _canOrderPlan => Session.HasPermission("manufacturing.order.manage");
+    private bool _canOrderRelease => Session.HasPermission("manufacturing.order.release");
+    private bool _canOrderComplete => Session.HasPermission("manufacturing.order.complete");
+    private bool _canOrderClose => Session.HasPermission("manufacturing.order.close");
+    private bool _canOrderCancel => Session.HasPermission("manufacturing.order.cancel");
+    private bool _canOrderCreate => Session.HasPermission("manufacturing.order.create");
+    private bool _canMaterialRequest => Session.HasPermission("manufacturing.material.request");
+    private bool _canReport => Session.HasPermission("manufacturing.progress.record") || Session.HasPermission("manufacturing.consumption.record");
 
     private ApiProblem? _problem;
     private string? _notice;
@@ -110,6 +118,26 @@ public partial class ProductionOrderDetail
         : $"Complete {Order.OrderNumber}? Recorded output of {Display.Quantity(Order.OutputQuantity)} is posted and the order stops accepting reports.";
 
     private string VarianceText => Order.VarianceValue is { } variance ? Display.Money(variance) : "no variance";
+
+    private async Task PlanOrderAsync()
+    {
+        _busy = true;
+        _problem = null;
+
+        var result = await Api.PostAsync<ProductionOrder>(
+            $"production-orders/{Order.Id}/plan",
+            ifMatch: Order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        await NotifyAsync($"Production order {result.Value.OrderNumber} planned and ready to release.");
+    }
 
     private async Task ShowProblemAsync(ApiProblem? problem)
     {

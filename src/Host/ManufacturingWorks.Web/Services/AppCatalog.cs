@@ -56,6 +56,8 @@ public static class AppCatalog
             [
                 new("Catalog", [
                     new("Items", "/items", "masterdata.item.read"),
+                    new("Item categories", "/categories", "masterdata.item.read"),
+                    new("Price lists", "/price-lists", "masterdata.item.read"),
                     new("Units of measure", "/units", "masterdata.uom.manage"),
                     new("Conversions", "/units/conversions", "masterdata.uom.manage")
                 ]),
@@ -99,7 +101,9 @@ public static class AppCatalog
                     new("Overview", "/procurement", Exact: true),
                     new("Requisitions", "/procurement/requisitions"),
                     new("Requests for quotation", "/procurement/rfqs"),
-                    new("Purchase orders", "/procurement/orders")
+                    new("Purchase orders", "/procurement/orders"),
+                    new("Supplier invoice matching", "/procurement/matching"),
+                    new("Procurement settings", "/procurement/settings")
                 ]),
                 new("Receiving", [
                     new("Goods receipts", "/procurement/receipts"),
@@ -164,6 +168,7 @@ public static class AppCatalog
                 ]),
                 new("Resolution", [
                     new("Nonconformances", "/quality/nonconformances"),
+                    new("Reason codes", "/quality/reason-codes"),
                     new("Corrective actions", "/quality/corrective-actions")
                 ])
             ]),
@@ -187,6 +192,7 @@ public static class AppCatalog
                     new("Customer invoices", "/accounting/customer-invoices"),
                     new("Customer credit notes", "/accounting/customer-credit-notes"),
                     new("Supplier invoices", "/accounting/supplier-invoices"),
+                    new("Supplier notes", "/accounting/supplier-notes"),
                     new("Supplier payments", "/accounting/supplier-payments"),
                     new("Customer receipts", "/accounting/customer-receipts"),
                     new("Bank statements", "/accounting/bank-statements")
@@ -225,6 +231,8 @@ public static class AppCatalog
                     new("Storage locations", "/structure/locations", "platform.structure.manage")
                 ]),
                 new("Governance", [
+                    new("Approval configurations", "/platform/approvals", "platform.approval.configure"),
+                    new("Document series", "/platform/document-series", "platform.series.manage"),
                     new("Access", "/access", "platform.user.manage"),
                     new("Audit", "/audit", "platform.audit.read"),
                     new("Integrations", "/integrations", "platform.integration.manage")
@@ -392,6 +400,8 @@ public static class AppCatalog
         "/flow/procure-to-pay" => Lucide.ShoppingCart,
         "/flow/plan-to-produce" => Lucide.Factory,
         "/items" => Lucide.Package,
+        "/categories" => Lucide.Layers,
+        "/price-lists" => Lucide.Tag,
         "/units" => Lucide.Ruler,
         "/units/conversions" => Lucide.ArrowLeftRight,
         "/partners" => Lucide.Users,
@@ -430,6 +440,7 @@ public static class AppCatalog
         "/quality/playground" => Lucide.Workflow,
         "/quality/gates" => Lucide.Workflow,
         "/quality/nonconformances" => Lucide.TriangleExclamationPoint,
+        "/quality/reason-codes" => Lucide.List,
         "/quality/corrective-actions" => Lucide.Wrench,
         "/accounting" => Lucide.Book,
         "/accounting/accounts" => Lucide.List,
@@ -439,6 +450,7 @@ public static class AppCatalog
         "/accounting/customer-invoices" => Lucide.FileText,
         "/accounting/customer-credit-notes" => Lucide.FileMinus,
         "/accounting/supplier-invoices" => Lucide.Receipt,
+        "/accounting/supplier-notes" => Lucide.FileMinus,
         "/accounting/supplier-payments" => Lucide.CreditCard,
         "/accounting/customer-receipts" => Lucide.Banknote,
         "/accounting/bank-statements" => Lucide.Building,
@@ -449,6 +461,8 @@ public static class AppCatalog
         "/structure/facilities" => Lucide.Factory,
         "/structure/warehouses" => Lucide.Warehouse,
         "/structure/locations" => Lucide.MapPin,
+        "/platform/approvals" => Lucide.Shield,
+        "/platform/document-series" => Lucide.FileText,
         "/access" => Lucide.Users,
         "/audit" => Lucide.Shield,
         "/integrations" => Lucide.Webhook,

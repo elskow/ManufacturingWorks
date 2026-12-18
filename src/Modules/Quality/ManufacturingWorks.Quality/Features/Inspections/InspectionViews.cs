@@ -55,6 +55,7 @@ internal static class InspectionViews
         QualityDbContext database,
         Guid tenantId,
         IReadOnlyCollection<Guid> inspectionIds,
+        IReadOnlySet<Guid> fullyReleasedInspectionIds,
         CancellationToken cancellationToken)
     {
         if (inspectionIds.Count == 0)
@@ -85,7 +86,7 @@ internal static class InspectionViews
             if (active is not null)
             {
                 releases[group.Key] = new InspectionReleaseState(
-                    active.DecidedAt,
+                    fullyReleasedInspectionIds.Contains(group.Key) ? active.DecidedAt : null,
                     active.Id,
                     null,
                     QualityDispositions.MovementReferences(active));
@@ -109,10 +110,55 @@ internal static class InspectionViews
         return releases;
     }
 
+    internal static async Task<Dictionary<Guid, InspectionReleaseContext>> ReleaseContextAsync(
+        IReadOnlyList<Inspection> inspections,
+        IItemCatalog items,
+        IUomConverter? converter,
+        CancellationToken cancellationToken)
+    {
+        if (inspections.Count == 0)
+        {
+            return [];
+        }
+
+        var itemIds = inspections.Select(x => x.ItemId).Distinct().ToList();
+        var snapshots = (await items.GetMany(itemIds, cancellationToken)).ToDictionary(x => x.ItemId);
+        var contexts = new Dictionary<Guid, InspectionReleaseContext>();
+
+        foreach (var inspection in inspections)
+        {
+            if (!snapshots.TryGetValue(inspection.ItemId, out var item))
+            {
+                contexts[inspection.Id] = new InspectionReleaseContext(inspection.Uom, false);
+                continue;
+            }
+
+            var fullyReleased = false;
+
+            if (inspection.Quantity is { } quantity && inspection.ReleasedQuantity > 0)
+            {
+                var inspectedBase = await QualityQuantity.ConvertAsync(
+                    converter,
+                    inspection.ItemId,
+                    quantity,
+                    inspection.Uom,
+                    item.BaseUom,
+                    cancellationToken);
+                fullyReleased = Math.Round(inspection.ReleasedQuantity, 6, MidpointRounding.AwayFromZero)
+                    >= Math.Round(inspectedBase, 6, MidpointRounding.AwayFromZero);
+            }
+
+            contexts[inspection.Id] = new InspectionReleaseContext(item.BaseUom, fullyReleased);
+        }
+
+        return contexts;
+    }
+
     internal static InspectionView View(
         Inspection inspection,
         IReadOnlyList<InspectionResult> results,
-        InspectionReleaseState? release = null) => new(
+        InspectionReleaseState? release = null,
+        string? baseUom = null) => new(
         inspection.Id,
         inspection.InspectionNumber,
         inspection.InspectionPlanId,
@@ -124,6 +170,7 @@ internal static class InspectionViews
         inspection.ItemId,
         inspection.LotId,
         inspection.Quantity is { } quantity ? Format.Quantity(quantity, inspection.Uom) : null,
+        Format.Quantity(inspection.ReleasedQuantity, baseUom ?? inspection.Uom),
         inspection.Status,
         inspection.InspectorId,
         inspection.CompletedAt,
@@ -150,3 +197,5 @@ internal sealed record InspectionReleaseState(
     Guid? ReleaseDispositionId,
     DateTimeOffset? ReleaseReversedAt,
     IReadOnlyList<DocumentRefView> MovementReferences);
+
+internal sealed record InspectionReleaseContext(string BaseUom, bool FullyReleased);

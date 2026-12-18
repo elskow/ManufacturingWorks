@@ -85,12 +85,25 @@ public partial class QuotationCreate
                 return;
             }
 
-            lines.Add(new
+            var linePayload = new Dictionary<string, object?>
             {
-                itemId = item.Id,
-                quantity = new { value = line.Quantity, uom = item.BaseUom },
-                unitPrice = new { amount = line.UnitPrice, currency = Currency },
-            });
+                ["itemId"] = item.Id,
+                ["quantity"] = new { value = line.Quantity, uom = item.BaseUom },
+            };
+            var priceText = line.UnitPrice.Trim();
+
+            if (priceText.Length > 0)
+            {
+                if (!SalesPanelHelpers.TryPositive(priceText, out _))
+                {
+                    _problem = SalesPanelHelpers.Missing("lines.unitPrice", "Enter a price greater than zero or leave it blank to resolve automatically.");
+                    return;
+                }
+
+                linePayload["unitPrice"] = new { amount = priceText, currency = Currency };
+            }
+
+            lines.Add(linePayload);
         }
 
         _busy = true;
@@ -118,6 +131,6 @@ public partial class QuotationCreate
     {
         public Guid? ItemId { get; set; }
         public string Quantity { get; set; } = "1";
-        public string UnitPrice { get; set; } = "0";
+        public string UnitPrice { get; set; } = "";
     }
 }

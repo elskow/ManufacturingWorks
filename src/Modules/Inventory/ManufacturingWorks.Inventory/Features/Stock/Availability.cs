@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -252,6 +253,7 @@ internal static class StockAvailabilityEndpoint
     internal static async Task<IResult> Handle(
         StockAvailabilityReader reader,
         InventoryDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -263,7 +265,6 @@ internal static class StockAvailabilityEndpoint
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.StockRead);
 
         if (legalEntityId is null || storageLocationId is null)
         {
@@ -276,6 +277,8 @@ internal static class StockAvailabilityEndpoint
                     ["storageLocationId"] = storageLocationId is null ? "Required." : "Present.",
                 });
         }
+
+        await scopeAuthorizer.Demand(InventoryPermissions.StockRead, legalEntityId.Value, cancellationToken);
 
         var query = new StockAvailabilityQuery(
             legalEntityId.Value,

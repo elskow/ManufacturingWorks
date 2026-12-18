@@ -42,6 +42,11 @@ public partial class ProductionReportDialog
     private string _scrapNote = "";
     private List<LotView> _lots = [];
     private List<SerialView> _serials = [];
+    private Guid? _consumptionWarehouseId;
+    private Guid? _consumptionLocationId;
+    private List<StorageLocation> _consumptionLocations = [];
+    private List<ConsumptionDraft> _consumptions = [];
+    private readonly Dictionary<Guid, List<LotView>> _lotsByItem = [];
 
     private bool OutputEntered => !string.IsNullOrWhiteSpace(_outputQuantity);
 
@@ -79,6 +84,27 @@ public partial class ProductionReportDialog
         _locations = [];
         _locationId = null;
 
+        _consumptionWarehouseId = null;
+        _consumptionLocationId = null;
+        _consumptionLocations = [];
+        _consumptions = Order.MaterialRequirements
+            .OrderBy(requirement => requirement.LineNumber)
+            .Select(requirement => new ConsumptionDraft
+            {
+                MaterialLineId = requirement.Id,
+                ItemId = requirement.ItemId,
+                OperationSequence = _sequence.ToString(CultureInfo.InvariantCulture),
+                Quantity = "",
+                OverrideReason = "",
+            })
+            .ToList();
+        _lotsByItem.Clear();
+
+        foreach (var itemId in _consumptions.Select(line => line.ItemId).Distinct())
+        {
+            _lotsByItem[itemId] = await Api.GetLotsAsync(itemId);
+        }
+
         if (_warehouseId is { } warehouseId)
         {
             await LoadLocationsAsync(warehouseId);
@@ -115,6 +141,32 @@ public partial class ProductionReportDialog
             _locationId = null;
         }
     }
+
+    private async Task ConsumptionWarehouseChangedAsync()
+    {
+        _consumptionLocationId = null;
+        _consumptionLocations = [];
+
+        if (_consumptionWarehouseId is not { } warehouseId)
+        {
+            return;
+        }
+
+        var result = await Api.GetAllAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _consumptionLocations = result.Value.Where(location => location.Status == "active").ToList();
+        _consumptionLocationId = _consumptionLocations.FirstOrDefault(location => location.IsDefault)?.Id
+            ?? _consumptionLocations.FirstOrDefault()?.Id;
+    }
+
+    private List<LotView> LotsForItem(Guid itemId) =>
+        _lotsByItem.TryGetValue(itemId, out var lots) ? lots : [];
 
     private async Task LoadLocationsAsync(Guid warehouseId)
     {
@@ -255,6 +307,49 @@ public partial class ProductionReportDialog
             }
         }
 
+        List<object>? consumptions = null;
+        var consumptionDrafts = _consumptions.Where(line => !string.IsNullOrWhiteSpace(line.Quantity)).ToList();
+
+        if (consumptionDrafts.Count > 0)
+        {
+            if (_consumptionWarehouseId is not { } consumptionWarehouseId || _consumptionLocationId is not { } consumptionLocationId)
+            {
+                _problem = Missing("consumptions.stock", "Choose a warehouse and storage location for material consumption.");
+                return;
+            }
+
+            consumptions = [];
+
+            foreach (var draft in consumptionDrafts)
+            {
+                if (!TryQuantity(draft.Quantity, out var consumptionQuantity))
+                {
+                    _problem = Missing("consumptions.quantity", "Enter a positive consumption quantity on every consumption line.");
+                    return;
+                }
+
+                if (!int.TryParse(draft.OperationSequence, NumberStyles.Integer, CultureInfo.InvariantCulture, out var consumptionSequence) || consumptionSequence < 1)
+                {
+                    _problem = Missing("consumptions.operationSequence", "Enter an operation sequence of one or more on every consumption line.");
+                    return;
+                }
+
+                var requirement = Order.MaterialRequirements.FirstOrDefault(x => x.Id == draft.MaterialLineId);
+
+                consumptions.Add(new
+                {
+                    materialLineId = draft.MaterialLineId,
+                    itemId = draft.ItemId,
+                    operationSequence = consumptionSequence,
+                    quantity = new { value = consumptionQuantity, uom = requirement?.RequiredQuantity.Uom ?? Order.PlannedQuantity.Uom },
+                    warehouseId = consumptionWarehouseId,
+                    storageLocationId = consumptionLocationId,
+                    lotId = draft.LotId,
+                    overrideReason = string.IsNullOrWhiteSpace(draft.OverrideReason) ? null : draft.OverrideReason.Trim(),
+                });
+            }
+        }
+
         _busy = true;
 
         var result = await Api.PostAsync<ProductionReport>(
@@ -268,6 +363,7 @@ public partial class ProductionReportDialog
                 outputs,
                 scrap,
                 loss,
+                consumptions,
             },
             idempotencyKey: NewKey("production_report"),
             ifMatch: Order.Version);
@@ -319,4 +415,19 @@ public partial class ProductionReportDialog
 
     private static ApiProblem Missing(string field, string detail) =>
         new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+
+    private sealed class ConsumptionDraft
+    {
+        public Guid MaterialLineId { get; set; }
+
+        public Guid ItemId { get; set; }
+
+        public string OperationSequence { get; set; } = "";
+
+        public string Quantity { get; set; } = "";
+
+        public Guid? LotId { get; set; }
+
+        public string OverrideReason { get; set; } = "";
+    }
 }

@@ -27,7 +27,7 @@ public partial class Procurement
     private static readonly string[] KnownSections =
     [
         "requisitions", "rfqs", "orders", "receipts",
-        "returns", "supplier-performance",
+        "returns", "matching", "settings", "supplier-performance",
     ];
 
     private Guid? _entityId;

@@ -19,6 +19,7 @@ internal static partial class CustomerInvoicesEndpoints
 {
     internal static async Task<IResult> Create(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IBusinessPartnerDirectory partners,
         IDocumentNumbering numbering,
@@ -30,7 +31,6 @@ internal static partial class CustomerInvoicesEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.SubledgerManage);
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
         var now = DateTimeOffset.UtcNow;
@@ -51,10 +51,13 @@ internal static partial class CustomerInvoicesEndpoints
                     cancellationToken)
                 ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No customer invoice matches the idempotency key.");
 
+            await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, existing.LegalEntityId, cancellationToken);
+
             return Results.Ok(await ViewAsync(database, existing, cancellationToken));
         }
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
         Format.EnsureIdentifier(body.CustomerId, "customerId");
         Format.EnsureIdentifier(body.DeliveryId, "deliveryId");
         Subledger.EnsureDate(body.InvoiceDate, "invoiceDate");
@@ -124,6 +127,8 @@ internal static partial class CustomerInvoicesEndpoints
 
         if (duplicate is not null)
         {
+            await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, duplicate.LegalEntityId, cancellationToken);
+
             return Results.Ok(await ViewAsync(database, duplicate, cancellationToken));
         }
 
@@ -146,6 +151,7 @@ internal static partial class CustomerInvoicesEndpoints
             InvoiceDate = body.InvoiceDate,
             DueDate = body.DueDate,
             PaymentTermsCode = CustomerInvoicePosting.Optional(body.PaymentTerms, "paymentTerms", 32),
+            TaxRegistration = CustomerInvoicePosting.Optional(body.TaxRegistration, "taxRegistration", 64),
             Currency = currency,
             Status = SubledgerStatuses.Draft,
             NetAmount = prepared.NetAmount,
@@ -198,6 +204,8 @@ internal static partial class CustomerInvoicesEndpoints
 
                 if (existing is not null)
                 {
+                    await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, existing.LegalEntityId, cancellationToken);
+
                     return Results.Ok(await ViewAsync(database, existing, cancellationToken));
                 }
             }
@@ -210,6 +218,8 @@ internal static partial class CustomerInvoicesEndpoints
 
             if (identity is not null)
             {
+                await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, identity.LegalEntityId, cancellationToken);
+
                 return Results.Ok(await ViewAsync(database, identity, cancellationToken));
             }
 

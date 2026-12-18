@@ -1,5 +1,6 @@
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -12,6 +13,7 @@ internal static class DeliveryRequestsEndpoints
 {
     internal static async Task<IResult> List(
         SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -20,7 +22,16 @@ internal static class DeliveryRequestsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.Read);
+
+        if (legalEntityId is { } entityId)
+        {
+            await scopeAuthorizer.Demand(SalesPermissions.Read, entityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(SalesPermissions.Read);
+        }
+
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -86,6 +97,8 @@ internal static class DeliveryRequestsEndpoints
     internal static async Task<IResult> Create(
         CreateDeliveryRequestRequest body,
         SalesDbContext database,
+        IStockReservations reservations,
+        IScopeAuthorizer scopeAuthorizer,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -94,7 +107,6 @@ internal static class DeliveryRequestsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.DeliveryManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -109,6 +121,8 @@ internal static class DeliveryRequestsEndpoints
                     ["warehouseId"] = "Required.",
                 });
         }
+
+        await scopeAuthorizer.DemandWarehouse(SalesPermissions.DeliveryManage, body.WarehouseId, cancellationToken);
 
         if (body.Lines is not { Count: > 0 })
         {
@@ -126,7 +140,8 @@ internal static class DeliveryRequestsEndpoints
 
         if (order.Status is not (SalesOrderStatuses.PartiallyReserved
             or SalesOrderStatuses.Reserved
-            or SalesOrderStatuses.PartiallyDelivered))
+            or SalesOrderStatuses.PartiallyDelivered
+            or SalesOrderStatuses.PartiallyInvoiced))
         {
             throw new Rejection(
                 RejectionCodes.SALES_ORDER_TRANSITION_INVALID,
@@ -139,6 +154,14 @@ internal static class DeliveryRequestsEndpoints
             tenantId,
             order.Id,
             cancellationToken);
+        var projection = await SalesReservations.ReconcileAsync(
+            database,
+            reservations,
+            tenantId,
+            order,
+            orderLines,
+            cancellationToken);
+        orderLines = projection.Lines.ToList();
 
         var orderLineById = orderLines.ToDictionary(x => x.Id);
         var orderLineIds = orderLines.Select(x => x.Id).ToList();
@@ -314,18 +337,20 @@ internal static class DeliveryRequestsEndpoints
     internal static async Task<IResult> Get(
         Guid deliveryRequestId,
         SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.Read);
         var delivery = await DeliveryRequestQueries.FindAsync(
             database,
             session.RequiredTenantId,
             deliveryRequestId,
             cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No delivery request matches the identifier.");
+
+        await scopeAuthorizer.Demand(SalesPermissions.Read, delivery.LegalEntityId, cancellationToken);
 
         var lines = await DeliveryRequestQueries.LinesAsync(
             database,

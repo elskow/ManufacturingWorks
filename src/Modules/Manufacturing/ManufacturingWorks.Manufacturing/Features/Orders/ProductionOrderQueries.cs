@@ -123,6 +123,7 @@ internal static class ProductionOrderQueries
             order.OutputItemId,
             Format.Quantity(order.PlannedQuantity, order.Uom),
             order.ProductionModel,
+            PlannedOrderQueries.ProductionOrderDefinitionRevisionIds(order),
             order.DefinitionId,
             order.DefinitionRevisionId,
             order.RevisionCode,
@@ -166,7 +167,8 @@ internal static class ProductionOrderQueries
                     Format.Quantity(line.ConsumedQuantity, line.Uom),
                     Format.Quantity(line.OverConsumedQuantity, line.Uom),
                     line.ScrapFactor.ToString("0.0000", CultureInfo.InvariantCulture),
-                    line.IssuePolicy))
+                    line.IssuePolicy,
+                    line.ReservationId))
                 .ToList(),
             operations
                 .OrderBy(x => x.Sequence)

@@ -13,7 +13,6 @@ internal static class InventorySettingsEndpoint
         session.Demand(InventoryPermissions.StockRead);
 
         return Results.Ok(new InventorySettingsView(
-            InventorySettings.AdjustmentApprovalThreshold(configuration),
             InventorySettings.TransitTimeoutDays(configuration),
             InventorySettings.ReservationExpiryDays(configuration)));
     }

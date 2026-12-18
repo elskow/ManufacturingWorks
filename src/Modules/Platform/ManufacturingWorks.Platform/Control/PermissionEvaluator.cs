@@ -6,14 +6,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Platform.Control;
 
-public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContextAccessor httpContextAccessor) : IPermissionEvaluator
+public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContextAccessor httpContextAccessor)
+    : IPermissionEvaluator, IScopeAuthorizer
 {
     public async Task<PermissionDecision> Evaluate(PermissionRequest request, CancellationToken cancellationToken)
     {
-        if (!RoleCatalog.AllPermissions.Contains(request.Permission))
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_PERMISSION_UNKNOWN, $"The permission {request.Permission} is not in the release catalog.");
-        }
+        EnsureCatalog(request.Permission);
 
         var context = httpContextAccessor.HttpContext
             ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "A permission check requires an active request.");
@@ -35,6 +33,139 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
         var decided = Decide(request.Permission, assignments, target, session.TenantId);
 
         return decided;
+    }
+
+    public async Task<PermissionDecision> EvaluateCovering(
+        string permission,
+        IReadOnlyCollection<Guid> legalEntityIds,
+        CancellationToken cancellationToken)
+    {
+        EnsureCatalog(permission);
+        var context = httpContextAccessor.HttpContext
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "A permission check requires an active request.");
+        var session = context.User.Session();
+        var ids = legalEntityIds.Distinct().ToArray();
+
+        if (ids.Length == 0)
+        {
+            return new PermissionDecision(false, ReasonCode: "PLATFORM_SETTING_VALUE_INVALID");
+        }
+
+        var chains = new List<ScopeResolution>(ids.Length);
+
+        foreach (var id in ids)
+        {
+            var resolved = await ResolveScope(ScopeType.LegalEntity, id, cancellationToken);
+
+            if (resolved is null || (session.TenantId is { } tenantId && tenantId != resolved.TenantId))
+            {
+                return new PermissionDecision(false, ReasonCode: "PLATFORM_RESOURCE_NOT_FOUND");
+            }
+
+            chains.Add(resolved);
+        }
+
+        var assignments = await LoadAssignments(session, cancellationToken);
+
+        foreach (var assignment in assignments)
+        {
+            var scopeType = ToScopeType(assignment.ScopeType);
+
+            if (scopeType is null || !RoleCatalog.Grants(assignment.RoleCode, permission))
+            {
+                continue;
+            }
+
+            var scopeId = scopeType == ScopeType.Tenant && assignment.ScopeId is null
+                ? session.TenantId
+                : assignment.ScopeId;
+
+            if (scopeId is null || !chains.All(chain => chain.LevelOf(scopeType.Value, scopeId) >= 0))
+            {
+                continue;
+            }
+
+            return new PermissionDecision(true, scopeType, scopeId);
+        }
+
+        return new PermissionDecision(false, ReasonCode: "PLATFORM_ACCESS_DENIED");
+    }
+
+    public async Task Demand(string permission, Guid legalEntityId, CancellationToken cancellationToken) =>
+        await DemandScope(permission, ScopeType.LegalEntity, legalEntityId, cancellationToken);
+
+    public async Task DemandFacility(string permission, Guid facilityId, CancellationToken cancellationToken) =>
+        await DemandScope(permission, ScopeType.Facility, facilityId, cancellationToken);
+
+    public async Task DemandWarehouse(string permission, Guid warehouseId, CancellationToken cancellationToken) =>
+        await DemandScope(permission, ScopeType.Warehouse, warehouseId, cancellationToken);
+
+    public async Task<bool> Allows(string permission, Guid legalEntityId, CancellationToken cancellationToken)
+    {
+        EnsureCatalog(permission);
+        var context = httpContextAccessor.HttpContext
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "A permission check requires an active request.");
+        var session = context.User.Session();
+        var assignments = await LoadAssignments(session, cancellationToken);
+
+        if (!assignments.Any(assignment => RoleCatalog.Grants(assignment.RoleCode, permission)))
+        {
+            return false;
+        }
+
+        var decision = await Evaluate(
+            new PermissionRequest(permission, ScopeType.LegalEntity, legalEntityId),
+            cancellationToken);
+
+        return decision.Permitted;
+    }
+
+    private async Task DemandScope(
+        string permission,
+        ScopeType scopeType,
+        Guid scopeId,
+        CancellationToken cancellationToken)
+    {
+        EnsureCatalog(permission);
+        var context = httpContextAccessor.HttpContext
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "A permission check requires an active request.");
+        var session = context.User.Session();
+        var assignments = await LoadAssignments(session, cancellationToken);
+
+        if (!assignments.Any(assignment => RoleCatalog.Grants(assignment.RoleCode, permission)))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_PERMISSION_DENIED,
+                $"The session does not hold {permission}.");
+        }
+
+        var decision = await Evaluate(new PermissionRequest(permission, scopeType, scopeId), cancellationToken);
+
+        if (decision.Permitted)
+        {
+            return;
+        }
+
+        if (decision.ReasonCode == "PLATFORM_RESOURCE_NOT_FOUND")
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                "No scoped target matches the identifier.");
+        }
+
+        throw new Rejection(
+            RejectionCodes.PLATFORM_SCOPE_FORBIDDEN,
+            $"The assignment does not cover {scopeType.ToString().ToLowerInvariant()} {scopeId}.");
+    }
+
+    private static void EnsureCatalog(string permission)
+    {
+        if (!RoleCatalog.AllPermissions.Contains(permission))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_PERMISSION_UNKNOWN,
+                $"The permission {permission} is not in the release catalog.");
+        }
     }
 
     private async Task<List<RoleAssignment>> LoadAssignments(SessionIdentity session, CancellationToken cancellationToken)

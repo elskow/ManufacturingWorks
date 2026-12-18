@@ -12,6 +12,7 @@ internal static partial class RfqsEndpoints
     internal static async Task<IResult> Close(
         Guid rfqId,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -19,7 +20,6 @@ internal static partial class RfqsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.RequisitionManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -27,6 +27,8 @@ internal static partial class RfqsEndpoints
 
         var rfq = await RfqQueries.LockAsync(database, tenantId, rfqId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No RFQ matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, rfq.LegalEntityId, cancellationToken);
 
         request.RequireVersion(rfq.Version);
 

@@ -46,6 +46,11 @@ public interface IStockAvailabilityReader
         CancellationToken cancellationToken);
 }
 
+public interface IItemStockMovementReader
+{
+    Task<bool> HasAny(Guid tenantId, Guid itemId, CancellationToken cancellationToken);
+}
+
 public sealed record ReservationRequest(
     string IdempotencyKey,
     Guid LegalEntityId,
@@ -71,7 +76,28 @@ public sealed record ReservationDemandDocument(
     string DocumentType,
     Guid DocumentId,
     string DocumentNumber,
-    string Status);
+    string Status,
+    bool Reservable);
+
+public sealed record ReservationDetail(
+    Guid ReservationId,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    string StockStatus,
+    decimal ReservedQuantity,
+    decimal ReleasedQuantity,
+    decimal ConsumedQuantity,
+    decimal RemainingQuantity,
+    string Uom,
+    DocumentReference Demand,
+    string Status,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset CreatedAt,
+    int Version);
 
 public interface IReserveDemandSource
 {
@@ -120,34 +146,61 @@ public interface IStockReservations
     Task<IReadOnlyList<ReservationConsumption>> ConsumeMany(
         IReadOnlyList<ReservationConsumptionRequest> requests,
         CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ReservationDetail>> GetActiveByDemand(
+        DocumentReference demand,
+        CancellationToken cancellationToken);
 }
+
+public sealed record LotConsumption(
+    Guid LotId,
+    decimal Quantity,
+    string? Uom = null);
 
 public sealed record StockMovementLine(
     Guid ItemId,
     decimal Quantity,
     string Uom,
     Guid WarehouseId,
-    Guid StorageLocationId,
+    Guid? StorageLocationId = null,
     decimal? UnitCost = null,
     Guid? LotId = null,
     Guid? SerialId = null,
-    IReadOnlyList<Guid>? ParentLotIds = null,
+    IReadOnlyList<LotConsumption>? LotConsumptions = null,
     string? LotCode = null,
     DateTimeOffset? LotExpiresAt = null,
-    string? SerialCode = null);
+    string? SerialCode = null,
+    Guid? ReservationId = null,
+    decimal? RejectedQuantity = null);
 
 public sealed record StockMovementRequest(
     string IdempotencyKey,
     Guid LegalEntityId,
     DocumentReference Source,
-    IReadOnlyList<StockMovementLine> Lines);
+    IReadOnlyList<StockMovementLine> Lines,
+    string? DocumentNumber = null);
+
+public sealed record StockMovementResultLine(
+    int LineIndex,
+    Guid ItemId,
+    decimal AcceptedQuantity,
+    decimal RejectedQuantity,
+    string StockStatus,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    Guid? ReservationId,
+    string? DispositionReference = null);
 
 public sealed record StockMovement(
     Guid PostingId,
     string DocumentNumber,
     IReadOnlyList<Guid> LedgerEntryIds,
     decimal TotalValue,
-    string Currency);
+    string Currency,
+    IReadOnlyList<Guid> StorageLocationIds,
+    IReadOnlyList<StockMovementResultLine> Lines);
 
 public interface IStockMovementPostings
 {
@@ -160,6 +213,8 @@ public interface IStockMovementPostings
     Task<StockMovement> PostProductionIssue(StockMovementRequest request, CancellationToken cancellationToken);
 
     Task<StockMovement> PostSalesReturnReceipt(StockMovementRequest request, CancellationToken cancellationToken);
+
+    Task<StockMovement> PostPurchaseReturnIssue(StockMovementRequest request, CancellationToken cancellationToken);
 }
 
 public sealed record LotReference(Guid Id, Guid ItemId, string Code, DateTimeOffset? ExpiresAt);
@@ -188,8 +243,7 @@ public sealed record DispositionRequest(
     Guid LegalEntityId,
     Guid? InspectionId,
     IReadOnlyList<DispositionLine> Lines,
-    Guid? NonconformanceId = null,
-    string? SourceStatus = null);
+    Guid? NonconformanceId = null);
 
 public sealed record StockDispositionReference(
     Guid StockDispositionId,
@@ -229,6 +283,24 @@ public interface IQualitySourceEventReader
         CancellationToken cancellationToken);
 }
 
+public sealed record LotContext(
+    Guid LotId,
+    Guid ItemId,
+    Guid LegalEntityId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    string StockStatus,
+    decimal OnHand,
+    string Uom);
+
+public interface ILotContextReader
+{
+    Task<LotContext?> GetLotContext(
+        Guid lotId,
+        Guid legalEntityId,
+        CancellationToken cancellationToken);
+}
+
 public enum GenealogyDirection
 {
     Backward,
@@ -246,6 +318,7 @@ public interface ILotGenealogyReader
 {
     Task<IReadOnlyList<GenealogyLink>> Read(
         Guid lotId,
+        Guid legalEntityId,
         GenealogyDirection direction,
         CancellationToken cancellationToken);
 }

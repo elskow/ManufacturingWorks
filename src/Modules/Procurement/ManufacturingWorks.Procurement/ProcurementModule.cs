@@ -20,6 +20,10 @@ public static class ProcurementModule
         services.AddDbContextPool<ProcurementDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
         services.AddHttpContextAccessor();
         services.AddScoped<IPurchaseOrderInvoicing, PurchaseOrderInvoicing>();
+        services.AddScoped<IProcurementMatching, ProcurementMatching>();
+        services.AddScoped<IOpenPurchaseOrderLineReader, OpenPurchaseOrderLineReader>();
+        services.AddScoped<IProcurementSupplyReader, PurchaseOrderSupplyReader>();
+        services.AddScoped<IPurchaseRequisitionSuggester, PurchaseRequisitionSuggester>();
         services.AddOutboxFeed<ProcurementDbContext, OutboxMessage>("Procurement");
 
         return services;
@@ -47,16 +51,20 @@ public static class ProcurementModule
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/issue", PurchaseOrderLifecycleEndpoints.Issue);
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/reject", PurchaseOrderLifecycleEndpoints.Reject);
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/submit", PurchaseOrderLifecycleEndpoints.Submit);
+        group.MapPost("/purchase-orders/{purchaseOrderId:guid}/approve", PurchaseOrderLifecycleEndpoints.Approve);
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/amend", PurchaseOrderLifecycleEndpoints.Amend);
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/cancel", PurchaseOrderLifecycleEndpoints.Cancel);
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/waive", PurchaseOrderLifecycleEndpoints.Waive);
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/close", PurchaseOrderLifecycleEndpoints.Close);
-        group.MapGet("/purchase-orders/{purchaseOrderId:guid}/match-result", MatchResultEndpoint.Handle);
-        group.MapPost("/purchase-orders/{purchaseOrderId:guid}/match-result/override", MatchResultEndpoint.Override);
+
+        group.MapGet("/procurement/settings", ProcurementSettingsEndpoints.Get);
+        group.MapPut("/procurement/settings", ProcurementSettingsEndpoints.Update);
+        group.MapGet("/supplier-invoices/{supplierInvoiceId:guid}/match-result", MatchResultEndpoint.Get);
 
         group.MapGet("/goods-receipts", GoodsReceiptsEndpoints.List);
         group.MapPost("/goods-receipts", GoodsReceiptsEndpoints.Create);
         group.MapGet("/goods-receipts/{goodsReceiptId:guid}", GoodsReceiptsEndpoints.Get);
+        group.MapPost("/goods-receipts/{goodsReceiptId:guid}/post", GoodsReceiptsEndpoints.Post);
 
         group.MapGet("/purchase-returns", PurchaseReturnsEndpoints.List);
         group.MapPost("/purchase-returns", PurchaseReturnsEndpoints.Create);

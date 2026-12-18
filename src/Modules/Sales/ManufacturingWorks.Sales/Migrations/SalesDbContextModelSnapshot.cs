@@ -53,6 +53,14 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("failure_code");
 
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasDefaultValue("")
+                        .HasColumnName("idempotency_key");
+
                     b.Property<Guid?>("InvoiceId")
                         .HasColumnType("uuid")
                         .HasColumnName("invoice_id");
@@ -70,6 +78,11 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasPrecision(19, 4)
                         .HasColumnType("numeric(19,4)")
                         .HasColumnName("net_amount");
+
+                    b.Property<string>("PaymentTermsCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("payment_terms_code");
 
                     b.Property<DateTimeOffset>("RequestedAt")
                         .HasColumnType("timestamp with time zone")
@@ -89,6 +102,11 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasPrecision(19, 4)
                         .HasColumnType("numeric(19,4)")
                         .HasColumnName("tax_amount");
+
+                    b.Property<string>("TaxRegistration")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("tax_registration");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
@@ -603,6 +621,10 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("line_number");
 
+                    b.Property<Guid?>("PriceReferenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_reference_id");
+
                     b.Property<string>("PriceSource")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -858,6 +880,10 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("ordered_quantity");
 
+                    b.Property<Guid?>("PriceReferenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_reference_id");
+
                     b.Property<string>("PriceSource")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -1004,6 +1030,11 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("delivery_request_id");
 
+                    b.Property<string>("DispositionReference")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("disposition_reference");
+
                     b.Property<string>("DocumentNumber")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -1038,6 +1069,14 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("stock_posting_number");
+
+                    b.Property<string>("StockStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("")
+                        .HasColumnName("stock_status");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
@@ -1092,6 +1131,11 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("numeric(9,4)")
                         .HasColumnName("discount_percent");
 
+                    b.Property<string>("DispositionReference")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("disposition_reference");
+
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uuid")
                         .HasColumnName("item_id");
@@ -1121,6 +1165,14 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.Property<Guid>("SalesReturnId")
                         .HasColumnType("uuid")
                         .HasColumnName("sales_return_id");
+
+                    b.Property<string>("StockStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("")
+                        .HasColumnName("stock_status");
 
                     b.Property<Guid>("StorageLocationId")
                         .HasColumnType("uuid")

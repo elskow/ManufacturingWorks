@@ -147,7 +147,6 @@ public partial class Stock : IDisposable
     private string? _adjustKey;
     private bool _adjustReview;
     private Guid? _adjustReversalOf;
-    private string _adjustApprovalInstance = "";
 
     private CreatePanel? _countPanel;
     private List<CountLineDraft> _countLines = [new()];
@@ -203,10 +202,7 @@ public partial class Stock : IDisposable
     private string EntityCurrency =>
         _entities.FirstOrDefault(entity => entity.Id == _entityId)?.BaseCurrency ?? "";
 
-    private string ApprovalThresholdLabel =>
-        _inventorySettings is null
-            ? "the configured threshold"
-            : Display.Money(_inventorySettings.AdjustmentApprovalThreshold, EntityCurrency);
+    private string ApprovalThresholdLabel => "1% of the on-hand value of the affected stock key";
 
     private List<Warehouse> WarehousesForEntity =>
         _warehouses
@@ -333,6 +329,7 @@ public partial class Stock : IDisposable
                 "location" => _ledger.OrderBy(entry => LocationCode(entry.StorageLocationId), StringComparer.OrdinalIgnoreCase),
                 "status" => _ledger.OrderBy(entry => entry.StockStatus, StringComparer.Ordinal),
                 "quantity" => _ledger.OrderBy(entry => entry.Quantity.Amount),
+                "unitcost" => _ledger.OrderBy(entry => entry.UnitCost.AmountValue),
                 "value" => _ledger.OrderBy(entry => entry.Value.AmountValue),
                 "source" => _ledger.OrderBy(entry => entry.Source.DocumentNumber ?? "", StringComparer.OrdinalIgnoreCase),
                 "actor" => _ledger.OrderBy(entry => entry.ActorEmail ?? entry.ActorUserId.ToString(), StringComparer.OrdinalIgnoreCase),
@@ -1565,7 +1562,6 @@ public partial class Stock : IDisposable
         _adjustStatus = status;
         _adjustReview = false;
         _adjustKey = null;
-        _adjustApprovalInstance = "";
         _adjustReversalOf = ReversalOfPreselect;
         await AdjustmentItemChangedAsync();
 
@@ -1740,13 +1736,6 @@ public partial class Stock : IDisposable
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(_adjustApprovalInstance)
-            && !Guid.TryParse(_adjustApprovalInstance.Trim(), out _))
-        {
-            await ShowFieldErrorAsync("adjust-approval", "Enter the approval instance identifier as a GUID, or leave it blank.");
-            return;
-        }
-
         if (AdjustCurrentQuantity + delta < 0m)
         {
             await ShowFieldErrorAsync("adjust-quantity", "The resulting on-hand quantity cannot be negative.");
@@ -1793,7 +1782,6 @@ public partial class Stock : IDisposable
             reasonCode = AdjustReasonResolved,
             lotId = _adjustLotId,
             serialId = _adjustSerialId,
-            approvalInstanceId = Guid.TryParse((_adjustApprovalInstance ?? "").Trim(), out var approvalInstanceId) ? approvalInstanceId : (Guid?)null,
             reversalOf = _adjustReversalOf,
         }, idempotencyKey: _adjustKey);
 
@@ -1805,7 +1793,9 @@ public partial class Stock : IDisposable
             return;
         }
 
-        _success = $"Adjustment {result.Value.Number} posted.";
+        _success = string.Equals(result.Value.Status, "pending_approval", StringComparison.Ordinal)
+            ? $"Adjustment {result.Value.Number} recorded and awaits approval."
+            : $"Adjustment {result.Value.Number} posted.";
         ResetAdjustmentForm();
         _adjustPanel?.Close();
         await LoadViewsAsync();
@@ -1822,7 +1812,6 @@ public partial class Stock : IDisposable
         _adjustKey = null;
         _adjustReview = false;
         _adjustReversalOf = null;
-        _adjustApprovalInstance = "";
     }
 
     private async Task PrepareCountReviewAsync()
@@ -2386,7 +2375,6 @@ public partial class Stock : IDisposable
         _adjustReview = false;
         _adjustKey = null;
         _adjustReversalOf = null;
-        _adjustApprovalInstance = "";
         _countLines = [new()];
         _countReview = false;
         _countKey = null;

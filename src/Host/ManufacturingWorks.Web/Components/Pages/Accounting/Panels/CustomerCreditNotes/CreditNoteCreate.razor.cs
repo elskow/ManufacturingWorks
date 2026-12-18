@@ -71,11 +71,19 @@ public partial class CreditNoteCreate
     private decimal PreviewUnitPrice =>
         decimal.TryParse(_creditUnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) && value > 0 ? value : 0m;
 
-    private decimal PreviewNet => decimal.Round(PreviewQuantity * PreviewUnitPrice, 4);
+    private decimal PreviewGrossInput => decimal.Round(PreviewQuantity * PreviewUnitPrice, 4);
 
-    private decimal PreviewTax => decimal.Round(PreviewNet * (SelectedTaxCode?.Rate ?? 0m), 4);
+    private decimal PreviewNet => SelectedTaxCode?.IsInclusive == true
+        ? decimal.Round(PreviewGrossInput / (1m + SelectedTaxCode.Rate), 4)
+        : PreviewGrossInput;
 
-    private decimal PreviewGross => PreviewNet + PreviewTax;
+    private decimal PreviewTax => SelectedTaxCode?.IsInclusive == true
+        ? decimal.Round(PreviewGrossInput - PreviewNet, 4)
+        : decimal.Round(PreviewNet * (SelectedTaxCode?.Rate ?? 0m), 4);
+
+    private decimal PreviewGross => SelectedTaxCode?.IsInclusive == true
+        ? PreviewGrossInput
+        : PreviewNet + PreviewTax;
 
     protected override void OnParametersSet()
     {
@@ -197,10 +205,16 @@ public partial class CreditNoteCreate
             return false;
         }
 
-        var net = decimal.Round(quantity * unitPrice, 4);
-        var rate = OutputTaxCodes.FirstOrDefault(code => string.Equals(code.Code, taxCode, StringComparison.OrdinalIgnoreCase))?.Rate ?? 0m;
-        var tax = decimal.Round(net * rate, 4);
-        var gross = net + tax;
+        var taxCodeEntry = OutputTaxCodes.FirstOrDefault(code => string.Equals(code.Code, taxCode, StringComparison.OrdinalIgnoreCase));
+        var rate = taxCodeEntry?.Rate ?? 0m;
+        var grossInput = decimal.Round(quantity * unitPrice, 4);
+        var net = taxCodeEntry?.IsInclusive == true
+            ? decimal.Round(grossInput / (1m + rate), 4)
+            : grossInput;
+        var tax = taxCodeEntry?.IsInclusive == true
+            ? decimal.Round(grossInput - net, 4)
+            : decimal.Round(net * rate, 4);
+        var gross = taxCodeEntry?.IsInclusive == true ? grossInput : net + tax;
         var partner = Partners.FirstOrDefault(x => x.Id == customerId);
         var outstandingBefore = invoice.OutstandingAmount.AmountValue;
         var outstandingAfter = Math.Max(0m, outstandingBefore - gross);

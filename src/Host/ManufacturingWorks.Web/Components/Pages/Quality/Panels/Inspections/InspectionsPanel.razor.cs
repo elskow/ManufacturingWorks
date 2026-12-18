@@ -36,7 +36,7 @@ public partial class InspectionsPanel
     private Guid? _appliedPreselect;
     private Guid? _loadedEntityId;
 
-    private bool _canInspect => Session.HasPermission("quality.inspect");
+    private bool _canRecord => Session.HasPermission("quality.inspection.record");
 
     private IReadOnlyList<DistributionBar.Segment> InspectionOutcomes =>
     [
@@ -152,16 +152,29 @@ public partial class InspectionsPanel
     private void SelectInspection(Inspection inspection) =>
         _selectedInspection = _selectedInspection?.Id == inspection.Id ? null : inspection;
 
-    private async Task ReleaseInspectionAsync(Inspection inspection)
+    private async Task ReleaseInspectionAsync(InspectionReleaseRequest request)
     {
+        var inspection = request.Inspection;
         _busy = true;
         _actionProblem = null;
         _success = null;
 
+        var releaseUom = inspection.Quantity?.Uom
+            ?? _items.FirstOrDefault(x => x.Id == inspection.ItemId)?.BaseUom
+            ?? "";
+        object payload = string.IsNullOrWhiteSpace(request.Quantity)
+            ? new { decision = "accept", appliesToStockStatus = "available" }
+            : new
+            {
+                decision = "accept",
+                appliesToStockStatus = "available",
+                quantity = new { value = request.Quantity.Trim(), uom = releaseUom },
+            };
+        var quantityKey = string.IsNullOrWhiteSpace(request.Quantity) ? "remaining" : request.Quantity.Trim();
         var result = await Api.PostAsync<Disposition>(
             $"inspections/{inspection.Id}/release",
-            new { decision = "accept", appliesToStockStatus = "available" },
-            idempotencyKey: $"web-release:{inspection.Id}:{inspection.Version}:{inspection.ReleaseReversedAt?.UtcTicks ?? 0}");
+            payload,
+            idempotencyKey: $"web-release:{inspection.Id}:{inspection.Version}:{inspection.ReleasedQuantity.Amount}:{quantityKey}");
 
         _busy = false;
 
@@ -172,8 +185,8 @@ public partial class InspectionsPanel
         }
 
         _success = $"Released {Display.Quantity(result.Value.Quantity)} to available.";
-        _selectedInspection = null;
         await LoadAsync();
+        _selectedInspection = _inspections.FirstOrDefault(x => x.Id == inspection.Id);
     }
 
     private async Task ReverseReleaseAsync(Inspection inspection)
@@ -185,7 +198,7 @@ public partial class InspectionsPanel
         var result = await Api.PostAsync<Disposition>(
             $"inspections/{inspection.Id}/release/reverse",
             null,
-            idempotencyKey: $"web-reverse-release:{inspection.Id}:{inspection.Version}:{inspection.ReleasedAt?.UtcTicks ?? 0}");
+            idempotencyKey: $"web-reverse-release:{inspection.Id}:{inspection.Version}:{inspection.ReleasedQuantity.Amount}:{inspection.ReleaseDispositionId?.ToString("N") ?? "none"}");
 
         _busy = false;
 
@@ -196,8 +209,8 @@ public partial class InspectionsPanel
         }
 
         _success = $"Returned {Display.Quantity(result.Value.Quantity)} to quality hold.";
-        _selectedInspection = null;
         await LoadAsync();
+        _selectedInspection = _inspections.FirstOrDefault(x => x.Id == inspection.Id);
     }
 
     private void StartResultsAsync(Inspection inspection)

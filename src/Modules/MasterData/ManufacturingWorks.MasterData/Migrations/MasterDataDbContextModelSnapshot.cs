@@ -140,6 +140,11 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("credit_limit");
 
+                    b.Property<string>("CreditLimitReference")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("credit_limit_reference");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
@@ -155,6 +160,15 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.Property<Guid?>("PaymentTermId")
                         .HasColumnType("uuid")
                         .HasColumnName("payment_term_id");
+
+                    b.Property<Guid?>("PriceListId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_list_id");
+
+                    b.Property<string>("SalesCurrencyCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("sales_currency_code");
 
                     b.Property<string>("TaxCode")
                         .HasMaxLength(32)
@@ -176,9 +190,15 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.HasIndex("PaymentTermId")
                         .HasDatabaseName("ix_customer_profiles_payment_term_id");
 
+                    b.HasIndex("PriceListId")
+                        .HasDatabaseName("ix_customer_profiles_price_list_id");
+
                     b.HasIndex("PartnerId", "LegalEntityId")
                         .IsUnique()
                         .HasDatabaseName("ix_customer_profiles_partner_id_legal_entity_id");
+
+                    b.HasIndex("TenantId", "PriceListId")
+                        .HasDatabaseName("ix_customer_profiles_tenant_id_price_list_id");
 
                     b.ToTable("customer_profiles", "masterdata");
                 });
@@ -290,6 +310,22 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("code");
 
+                    b.Property<string>("DefaultReceiptStockStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("available")
+                        .HasColumnName("default_receipt_stock_status");
+
+                    b.Property<string>("DefaultTrackingPolicy")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("none")
+                        .HasColumnName("default_tracking_policy");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
@@ -326,7 +362,12 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.HasIndex("TenantId", "Id")
                         .HasDatabaseName("ix_item_categories_tenant_id_id");
 
-                    b.ToTable("item_categories", "masterdata");
+                    b.ToTable("item_categories", "masterdata", t =>
+                        {
+                            t.HasCheckConstraint("item_categories_default_receipt_stock_status_check", "default_receipt_stock_status IN ('available', 'quality_hold')");
+
+                            t.HasCheckConstraint("item_categories_default_tracking_policy_check", "default_tracking_policy IN ('none', 'lot', 'serial')");
+                        });
                 });
 
             modelBuilder.Entity("ManufacturingWorks.MasterData.ItemCompanySetting", b =>
@@ -336,10 +377,33 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<decimal?>("BasePurchasePrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("base_purchase_price");
+
+                    b.Property<decimal?>("BaseSalesPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("base_sales_price");
+
+                    b.Property<string>("BuyerGroup")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("buyer_group");
+
+                    b.Property<Guid?>("DefaultStorageLocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("default_storage_location_id");
+
                     b.Property<string>("DefaultTaxCode")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("default_tax_code");
+
+                    b.Property<Guid?>("DefaultWarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("default_warehouse_id");
 
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uuid")
@@ -349,9 +413,38 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("legal_entity_id");
 
+                    b.Property<Guid?>("PriceListId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_list_id");
+
                     b.Property<bool>("Purchasable")
                         .HasColumnType("boolean")
                         .HasColumnName("purchasable");
+
+                    b.Property<string>("PurchasingTaxCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("purchasing_tax_code");
+
+                    b.Property<string>("PurchasingUomCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("purchasing_uom_code");
+
+                    b.Property<string>("ReceiptStockStatus")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("receipt_stock_status");
+
+                    b.Property<string>("SalesTaxCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("sales_tax_code");
+
+                    b.Property<string>("SalesUomCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("sales_uom_code");
 
                     b.Property<bool>("Sellable")
                         .HasColumnType("boolean")
@@ -373,9 +466,15 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.HasKey("Id")
                         .HasName("pk_item_company_settings");
 
+                    b.HasIndex("PriceListId")
+                        .HasDatabaseName("ix_item_company_settings_price_list_id");
+
                     b.HasIndex("ItemId", "LegalEntityId")
                         .IsUnique()
                         .HasDatabaseName("ix_item_company_settings_item_id_legal_entity_id");
+
+                    b.HasIndex("TenantId", "PriceListId")
+                        .HasDatabaseName("ix_item_company_settings_tenant_id_price_list_id");
 
                     b.ToTable("item_company_settings", "masterdata");
                 });
@@ -488,6 +587,12 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasColumnType("character varying(2)")
                         .HasColumnName("country_code");
 
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
                     b.Property<bool>("IsDefault")
                         .HasColumnType("boolean")
                         .HasColumnName("is_default");
@@ -562,6 +667,12 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email");
 
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -585,6 +696,13 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version");
 
                     b.HasKey("Id")
                         .HasName("pk_partner_contacts");
@@ -669,6 +787,220 @@ namespace ManufacturingWorks.MasterData.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.MasterData.PriceList", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency_code");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_price_lists");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_price_lists_tenant_id_id");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_price_lists_tenant_id_legal_entity_id_code");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "IsActive")
+                        .HasDatabaseName("ix_price_lists_tenant_id_legal_entity_id_is_active");
+
+                    b.ToTable("price_lists", "masterdata");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.PriceListEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_to");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid>("PriceListId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_list_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_price");
+
+                    b.Property<string>("UomCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("uom_code");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_price_list_entries");
+
+                    b.HasIndex("ItemId")
+                        .HasDatabaseName("ix_price_list_entries_item_id");
+
+                    b.HasIndex("PriceListId")
+                        .HasDatabaseName("ix_price_list_entries_price_list_id");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_price_list_entries_tenant_id_id");
+
+                    b.HasIndex("TenantId", "PriceListId", "ItemId", "IsActive", "EffectiveFrom")
+                        .HasDatabaseName("ix_price_list_entries_tenant_id_price_list_id_item_id_is_activ~");
+
+                    b.ToTable("price_list_entries", "masterdata", t =>
+                        {
+                            t.HasCheckConstraint("price_list_entries_date_range_check", "effective_to IS NULL OR effective_to >= effective_from");
+
+                            t.HasCheckConstraint("price_list_entries_unit_price_check", "unit_price >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.SupplierItemPrice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency_code");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_to");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_price");
+
+                    b.Property<string>("UomCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("uom_code");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_supplier_item_prices");
+
+                    b.HasIndex("ItemId")
+                        .HasDatabaseName("ix_supplier_item_prices_item_id");
+
+                    b.HasIndex("SupplierId")
+                        .HasDatabaseName("ix_supplier_item_prices_supplier_id");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_supplier_item_prices_tenant_id_id");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "SupplierId", "ItemId", "IsActive", "EffectiveFrom")
+                        .HasDatabaseName("ix_supplier_item_prices_tenant_id_legal_entity_id_supplier_id_~");
+
+                    b.ToTable("supplier_item_prices", "masterdata", t =>
+                        {
+                            t.HasCheckConstraint("supplier_item_prices_date_range_check", "effective_to IS NULL OR effective_to >= effective_from");
+
+                            t.HasCheckConstraint("supplier_item_prices_unit_price_check", "unit_price >= 0");
+                        });
+                });
+
             modelBuilder.Entity("ManufacturingWorks.MasterData.SupplierProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -692,6 +1024,15 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("payment_term_id");
 
+                    b.Property<string>("PurchasingCurrencyCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("purchasing_currency_code");
+
+                    b.Property<Guid?>("TaxRegistrationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tax_registration_id");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -707,9 +1048,15 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.HasIndex("PaymentTermId")
                         .HasDatabaseName("ix_supplier_profiles_payment_term_id");
 
+                    b.HasIndex("TaxRegistrationId")
+                        .HasDatabaseName("ix_supplier_profiles_tax_registration_id");
+
                     b.HasIndex("PartnerId", "LegalEntityId")
                         .IsUnique()
                         .HasDatabaseName("ix_supplier_profiles_partner_id_legal_entity_id");
+
+                    b.HasIndex("TenantId", "TaxRegistrationId")
+                        .HasDatabaseName("ix_supplier_profiles_tenant_id_tax_registration_id");
 
                     b.ToTable("supplier_profiles", "masterdata");
                 });
@@ -831,6 +1178,12 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasForeignKey("PaymentTermId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_customer_profiles_payment_terms_payment_term_id");
+
+                    b.HasOne("ManufacturingWorks.MasterData.PriceList", null)
+                        .WithMany()
+                        .HasForeignKey("PriceListId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_customer_profiles_price_lists_price_list_id");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.MasterData.Item", b =>
@@ -859,6 +1212,12 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_item_company_settings_items_item_id");
+
+                    b.HasOne("ManufacturingWorks.MasterData.PriceList", null)
+                        .WithMany()
+                        .HasForeignKey("PriceListId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_item_company_settings_price_lists_price_list_id");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.MasterData.ItemUomConversion", b =>
@@ -891,6 +1250,40 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasConstraintName("fk_partner_contacts_business_partners_partner_id");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.MasterData.PriceListEntry", b =>
+                {
+                    b.HasOne("ManufacturingWorks.MasterData.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_price_list_entries_items_item_id");
+
+                    b.HasOne("ManufacturingWorks.MasterData.PriceList", null)
+                        .WithMany()
+                        .HasForeignKey("PriceListId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_price_list_entries_price_lists_price_list_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.SupplierItemPrice", b =>
+                {
+                    b.HasOne("ManufacturingWorks.MasterData.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_supplier_item_prices_items_item_id");
+
+                    b.HasOne("ManufacturingWorks.MasterData.BusinessPartner", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_supplier_item_prices_business_partners_supplier_id");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.MasterData.SupplierProfile", b =>
                 {
                     b.HasOne("ManufacturingWorks.MasterData.BusinessPartner", null)
@@ -905,6 +1298,12 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasForeignKey("PaymentTermId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_supplier_profiles_payment_terms_payment_term_id");
+
+                    b.HasOne("ManufacturingWorks.MasterData.TaxRegistration", null)
+                        .WithMany()
+                        .HasForeignKey("TaxRegistrationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_supplier_profiles_tax_registrations_tax_registration_id");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.MasterData.TaxRegistration", b =>

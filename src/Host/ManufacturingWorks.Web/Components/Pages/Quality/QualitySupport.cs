@@ -80,7 +80,13 @@ internal static class QualitySupport
                 return false;
             }
 
-            if (draft.IsAttribute)
+            if (draft.CharacteristicType is not ("numeric" or "attribute" or "visual"))
+            {
+                detail = "A characteristic type must be numeric, attribute, or visual.";
+                return false;
+            }
+
+            if (draft.IsObservationOnly)
             {
                 if (draft.Uom.Trim().Length > 16)
                 {
@@ -92,7 +98,7 @@ internal static class QualitySupport
                 {
                     code = draft.Code.Trim(),
                     uom = draft.Uom.Trim(),
-                    characteristicType = "attribute",
+                    characteristicType = draft.CharacteristicType,
                     lowerLimit = (string?)null,
                     upperLimit = (string?)null,
                     precision = 0,
@@ -147,6 +153,8 @@ internal static class QualitySupport
     }
 }
 
+public sealed record InspectionReleaseRequest(Inspection Inspection, string? Quantity);
+
 internal sealed class CharacteristicDraft
 {
     public string Code { get; set; } = "";
@@ -156,5 +164,5 @@ internal sealed class CharacteristicDraft
     public string UpperLimit { get; set; } = "0";
     public int Precision { get; set; } = 2;
 
-    public bool IsAttribute => CharacteristicType == "attribute";
+    public bool IsObservationOnly => CharacteristicType != "numeric";
 }

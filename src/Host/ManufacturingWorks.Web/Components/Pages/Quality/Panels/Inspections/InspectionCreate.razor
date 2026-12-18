@@ -56,6 +56,23 @@
                 <span class="text-muted text-xs">@SourceEventHint</span>
             }
         </div>
+        @if (_manualSource)
+        {
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="inspection-source-document">Source document ID</label>
+                <input id="inspection-source-document" class="font-mono" @bind="_manualSourceDocumentId" placeholder="GUID" required />
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="inspection-source-lot">Lot</label>
+                <select id="inspection-source-lot" @bind="_manualLotId" disabled="@(_inspectionItemId is null || MatchingLots.Count == 0)" required>
+                    <option value="">@(MatchingLots.Count == 0 ? "No lots for this item" : "Choose a lot")</option>
+                    @foreach (var lot in MatchingLots)
+                    {
+                        <option value="@lot.Id">@lot.Code</option>
+                    }
+                </select>
+            </div>
+        }
         <div class="min-w-0">
             <label class="block mb-1 text-xs font-semibold text-ink" for="inspection-quantity">Quantity</label>
             <input id="inspection-quantity" type="number" min="0" step="any" @bind="_inspectionQuantity" inputmode="decimal" placeholder="1.000000" readonly="@(!_manualSource && _selectedSourceEventId is not null)" required />

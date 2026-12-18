@@ -42,6 +42,7 @@ public partial class OrdersPanel
 
     private bool _canOrderManage => Session.HasPermission("manufacturing.order.manage");
     private bool _canOrderApprove => Session.HasPermission("manufacturing.order.approve");
+    private bool _canOrderRelease => Session.HasPermission("manufacturing.order.release");
 
     private IEnumerable<Facility> FacilitiesForEntity =>
         _facilities.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);
@@ -289,6 +290,29 @@ public partial class OrdersPanel
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == orderId);
     }
 
+    private async Task PlanOrderAsync(ProductionOrder order)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<ProductionOrder>(
+            $"production-orders/{order.Id}/plan",
+            ifMatch: order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _success = $"Production order {result.Value.OrderNumber} planned.";
+        await LoadAsync(false);
+        _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
+    }
+
     private async Task ReleaseOrderAsync(ProductionOrder order)
     {
         _actionProblem = null;
@@ -308,7 +332,7 @@ public partial class OrdersPanel
             return;
         }
 
-        _success = $"Production order {result.Value.OrderNumber} released.";
+        _success = $"Production order {result.Value.OrderNumber} released with material reservations.";
         await LoadAsync(false);
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }

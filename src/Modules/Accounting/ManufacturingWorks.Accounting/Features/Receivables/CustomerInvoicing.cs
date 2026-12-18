@@ -19,6 +19,8 @@ public sealed class CustomerInvoicing(
     AccountingDbContext database,
     ILegalEntityDirectory legalEntities,
     IBusinessPartnerDirectory partners,
+    IPaymentTermsDirectory paymentTerms,
+    ICustomerCreditSettings customerCreditSettings,
     IDocumentNumbering numbering,
     IHttpContextAccessor httpContextAccessor,
     IAuditTrail auditTrail) : ContractICustomerInvoicing
@@ -83,6 +85,30 @@ public sealed class CustomerInvoicing(
         {
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The business partner is not a customer.");
         }
+
+        var requestedTerms = CustomerInvoicePosting.Optional(request.PaymentTermsCode, "paymentTermsCode", 32);
+        var creditSettings = await customerCreditSettings.Get(request.CustomerId, request.LegalEntityId, cancellationToken);
+        var profileTerms = string.IsNullOrWhiteSpace(creditSettings?.PaymentTermCode)
+            ? null
+            : creditSettings!.PaymentTermCode!.Trim().ToUpperInvariant();
+        var termsCode = requestedTerms ?? profileTerms;
+        PaymentTermSnapshot? paymentTerm = null;
+
+        if (!string.IsNullOrWhiteSpace(termsCode))
+        {
+            paymentTerm = await paymentTerms.Find(tenantId, termsCode, cancellationToken);
+
+            if (paymentTerm is null || !paymentTerm.IsActive)
+            {
+                throw new Rejection(
+                    RejectionCodes.MASTERDATA_PAYMENT_TERM_UNKNOWN,
+                    $"No active payment term {termsCode} is configured for the tenant.",
+                    new Dictionary<string, string> { ["paymentTermsCode"] = termsCode });
+            }
+        }
+
+        var dueDate = paymentTerm is null ? request.InvoiceDate : paymentTerm.DueDate(request.InvoiceDate);
+        var taxRegistration = CustomerInvoicePosting.Optional(request.TaxRegistration, "taxRegistration", 64);
 
         if (request.Lines is not { Count: > 0 })
         {
@@ -157,8 +183,9 @@ public sealed class CustomerInvoicing(
             DeliveryId = request.DeliveryId,
             DeliveryNumber = deliveryNumber,
             InvoiceDate = request.InvoiceDate,
-            DueDate = request.InvoiceDate.AddDays(30),
-            PaymentTermsCode = CustomerInvoicePosting.Optional(request.PaymentTermsCode, "paymentTermsCode", 32),
+            DueDate = dueDate,
+            PaymentTermsCode = paymentTerm?.Code ?? termsCode,
+            TaxRegistration = taxRegistration,
             Currency = currency,
             Status = SubledgerStatuses.Draft,
             NetAmount = prepared.NetAmount,

@@ -100,9 +100,7 @@ internal static partial class InspectionEndpoints
                 new Dictionary<string, string> { ["uom"] = characteristic.Uom });
         }
 
-        if (characteristic.CharacteristicType == QualityCharacteristicTypes.Attribute
-            || characteristic.LowerLimit is null
-            || characteristic.UpperLimit is null)
+        if (!QualityCharacteristicTypes.IsNumeric(characteristic.CharacteristicType))
         {
             if (!string.IsNullOrWhiteSpace(body.MeasuredValue))
             {
@@ -121,6 +119,14 @@ internal static partial class InspectionEndpoints
             }
 
             return (null, characteristic.Uom, observation, !body.Passed);
+        }
+
+        if (characteristic.LowerLimit is null || characteristic.UpperLimit is null)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_PLAN_CHARACTERISTIC_REQUIRED,
+                $"The numeric characteristic {characteristic.Code} has no numeric limits.",
+                new Dictionary<string, string> { ["characteristicCode"] = characteristic.Code });
         }
 
         if (string.IsNullOrWhiteSpace(body.MeasuredValue))

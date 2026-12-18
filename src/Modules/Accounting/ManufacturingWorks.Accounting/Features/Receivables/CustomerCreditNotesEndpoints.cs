@@ -63,6 +63,7 @@ internal sealed record PreparedCustomerCreditNoteLine(
     string? Uom,
     decimal UnitPrice,
     string TaxCode,
+    decimal TaxRate,
     decimal NetAmount,
     decimal TaxAmount,
     decimal GrossAmount);

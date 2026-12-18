@@ -17,6 +17,7 @@ internal static class OrderLifecycleEndpoints
     internal static async Task<IResult> Confirm(
         Guid salesOrderId,
         SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IBusinessPartnerDirectory partners,
         ICustomerCreditSettings customerCreditSettings,
@@ -30,13 +31,6 @@ internal static class OrderLifecycleEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-
-        if (!session.Holds(SalesPermissions.OrderApprove)
-            && !session.Holds(SalesPermissions.CreditOverride))
-        {
-            session.Demand(SalesPermissions.OrderApprove);
-        }
-
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var body = await SalesRequest.OptionalBodyAsync<ConfirmSalesOrderRequest>(request, cancellationToken);
@@ -44,6 +38,14 @@ internal static class OrderLifecycleEndpoints
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var order = await SalesOrderQueries.LockAsync(database, tenantId, salesOrderId, cancellationToken);
+        var canApprove = await scopeAuthorizer.Allows(SalesPermissions.OrderApprove, order.LegalEntityId, cancellationToken);
+        var canCreditOverride = await scopeAuthorizer.Allows(SalesPermissions.CreditOverride, order.LegalEntityId, cancellationToken);
+
+        if (!canApprove && !canCreditOverride)
+        {
+            await scopeAuthorizer.Demand(SalesPermissions.OrderApprove, order.LegalEntityId, cancellationToken);
+        }
+
         request.RequireVersion(order.Version);
 
         if (order.Status != SalesOrderStatuses.Draft)
@@ -107,7 +109,7 @@ internal static class OrderLifecycleEndpoints
 
         if (creditBlocked)
         {
-            var reason = session.Holds(SalesPermissions.CreditOverride)
+            var reason = canCreditOverride
                 ? Format.Text(body?.OverrideReason, "overrideReason", 500, false)
                 : "";
 
@@ -216,6 +218,7 @@ internal static class OrderLifecycleEndpoints
     internal static async Task<IResult> Reserve(
         Guid salesOrderId,
         SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         IStockReservations reservations,
         IStockAvailabilityReader availability,
@@ -229,7 +232,6 @@ internal static class OrderLifecycleEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.OrderManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var body = await SalesRequest.OptionalBodyAsync<ReserveSalesOrderRequest>(request, cancellationToken);
@@ -237,11 +239,16 @@ internal static class OrderLifecycleEndpoints
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var order = await SalesOrderQueries.LockAsync(database, tenantId, salesOrderId, cancellationToken);
+
+        await scopeAuthorizer.Demand(SalesPermissions.OrderManage, order.LegalEntityId, cancellationToken);
+
         request.RequireVersion(order.Version);
 
         if (order.Status is not (SalesOrderStatuses.Confirmed
             or SalesOrderStatuses.PartiallyReserved
-            or SalesOrderStatuses.Reserved))
+            or SalesOrderStatuses.Reserved
+            or SalesOrderStatuses.PartiallyDelivered
+            or SalesOrderStatuses.PartiallyInvoiced))
         {
             throw new Rejection(
                 RejectionCodes.SALES_ORDER_TRANSITION_INVALID,
@@ -249,15 +256,24 @@ internal static class OrderLifecycleEndpoints
                 new Dictionary<string, string> { ["status"] = order.Status });
         }
 
-        var lines = await SalesOrderQueries.LockLinesAsync(database, tenantId, salesOrderId, cancellationToken);
-        var reservationRows = await SalesReservations.EnsureOpenAsync(database, tenantId, lines, cancellationToken);
+        var trackedLines = await SalesOrderQueries.LockLinesAsync(database, tenantId, salesOrderId, cancellationToken);
+        var projection = await SalesReservations.ReconcileAsync(
+            database,
+            reservations,
+            tenantId,
+            order,
+            trackedLines,
+            cancellationToken);
+        var lines = projection.Lines.ToList();
+        var linesById = lines.ToDictionary(x => x.Id);
+        var reservationRows = projection.Rows.ToList();
         var requested = (body?.Lines ?? [])
             .GroupBy(x => x.SalesOrderLineId)
             .ToDictionary(x => x.Key, x => x.Last());
 
         var converter = uomConverter;
         var expiryDays = SalesSettings.ReservationExpiryDays(configuration);
-        var changed = false;
+        var changed = projection.Changed;
         var candidates = new List<(SalesOrderLine Line, Guid StorageLocationId, Guid? LotId, decimal Quantity)>();
 
         foreach (var line in lines)
@@ -396,14 +412,15 @@ internal static class OrderLifecycleEndpoints
                         - line.CancelledQuantity)),
             };
 
-            database.Entry(line).CurrentValues.SetValues(updatedLine);
+            SalesReservations.UpdateLine(database, updatedLine);
+            linesById[line.Id] = updatedLine;
             changed = true;
         }
 
-        var currentLines = await database.SalesOrderLines
-            .Where(x => x.TenantId == tenantId && x.SalesOrderId == order.Id)
+        var currentLines = lines
+            .Select(line => linesById[line.Id])
             .OrderBy(x => x.LineNumber)
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         var nextStatus = OrderLifecycle.AfterReserve(currentLines, order.Status);
 
@@ -484,6 +501,7 @@ internal static class OrderLifecycleEndpoints
     internal static async Task<IResult> Cancel(
         Guid salesOrderId,
         SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IStockReservations reservations,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -493,7 +511,6 @@ internal static class OrderLifecycleEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.OrderManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var body = await SalesRequest.OptionalBodyAsync<CancelSalesOrderRequest>(request, cancellationToken);
@@ -501,6 +518,9 @@ internal static class OrderLifecycleEndpoints
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var order = await SalesOrderQueries.LockAsync(database, tenantId, salesOrderId, cancellationToken);
+
+        await scopeAuthorizer.Demand(SalesPermissions.OrderManage, order.LegalEntityId, cancellationToken);
+
         request.RequireVersion(order.Version);
 
         if (order.Status == SalesOrderStatuses.Cancelled)
@@ -523,7 +543,15 @@ internal static class OrderLifecycleEndpoints
 
         OrderLifecycle.EnsureTransition(order.Status, SalesOrderStatuses.Cancelled);
 
-        var reservationRows = await SalesReservations.EnsureOpenAsync(database, tenantId, lines, cancellationToken);
+        var projection = await SalesReservations.ReconcileAsync(
+            database,
+            reservations,
+            tenantId,
+            order,
+            lines,
+            cancellationToken);
+        lines = projection.Lines.ToList();
+        var reservationRows = projection.Rows.ToList();
         var released = 0;
 
         foreach (var row in reservationRows)
@@ -542,8 +570,9 @@ internal static class OrderLifecycleEndpoints
             database.SalesOrderLineReservations.RemoveRange(reservationRows);
         }
 
-        foreach (var line in lines)
+        for (var index = 0; index < lines.Count; index++)
         {
+            var line = lines[index];
             var cancelledQuantity = Math.Max(
                 0,
                 Amounts.RoundQuantity(
@@ -557,7 +586,8 @@ internal static class OrderLifecycleEndpoints
                 ReservationId = null,
             };
 
-            database.Entry(line).CurrentValues.SetValues(updatedLine);
+            SalesReservations.UpdateLine(database, updatedLine);
+            lines[index] = updatedLine;
         }
 
         var reason = Format.Text(body?.Reason, "reason", 500, false);
@@ -572,10 +602,9 @@ internal static class OrderLifecycleEndpoints
 
         database.Entry(order).CurrentValues.SetValues(updated);
 
-        var currentLines = await database.SalesOrderLines
-            .Where(x => x.TenantId == tenantId && x.SalesOrderId == order.Id)
+        var currentLines = lines
             .OrderBy(x => x.LineNumber)
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         var eventId = Guid.NewGuid();
 

@@ -15,13 +15,13 @@ internal static partial class ProductionDefinitionsEndpoints
         Guid productionDefinitionId,
         ActivateProductionRevisionRequest body,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.DefinitionManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -41,6 +41,15 @@ internal static partial class ProductionDefinitionsEndpoints
             productionDefinitionId,
             cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production definition matches the identifier.");
+
+        if (definition.LegalEntityId is { } legalEntityId)
+        {
+            await scopeAuthorizer.Demand(ManufacturingPermissions.DefinitionManage, legalEntityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(ManufacturingPermissions.DefinitionManage);
+        }
 
         var revision = await ProductionDefinitionQueries.LockRevisionAsync(
             database,

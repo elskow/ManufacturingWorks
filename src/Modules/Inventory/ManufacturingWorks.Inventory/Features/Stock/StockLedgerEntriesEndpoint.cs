@@ -15,6 +15,7 @@ internal static class StockLedgerEntriesEndpoint
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
         IUserDirectory users,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -27,7 +28,6 @@ internal static class StockLedgerEntriesEndpoint
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.StockRead);
 
         if (legalEntityId is null)
         {
@@ -37,6 +37,7 @@ internal static class StockLedgerEntriesEndpoint
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
         }
 
+        await scopeAuthorizer.Demand(InventoryPermissions.StockRead, legalEntityId.Value, cancellationToken);
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = InventoryRequest.LedgerCursorValue(request);

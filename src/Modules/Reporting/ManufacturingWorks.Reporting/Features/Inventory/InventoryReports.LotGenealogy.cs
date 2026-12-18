@@ -11,13 +11,15 @@ internal static partial class InventoryReports
     internal static async Task<IResult> LotGenealogy(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
         ClaimsPrincipal principal,
         Guid? legalEntityId,
         Guid? lotId,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entity = await ReportScope.Entity(legalEntities, legalEntityId, cancellationToken);
+        var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
+        var entity = scope.Entity;
 
         if (lotId is null || lotId.Value == Guid.Empty)
         {
@@ -28,6 +30,21 @@ internal static partial class InventoryReports
         }
 
         var tenantId = session.RequiredTenantId;
+        var reportDate = ReportTime.Today(entity.TimeZone);
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                new LotGenealogyReport(
+                    ReportScope.Envelope(tenantId, [entity], "Inventory", reportDate, 0),
+                    null,
+                    [],
+                    [],
+                    false,
+                    0),
+                [entity.LegalEntityId]);
+        }
+
         var lot = await LotAsync(database, tenantId, lotId.Value, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The lot is outside the session tenant.");
 
@@ -53,7 +70,7 @@ internal static partial class InventoryReports
                 tenantId,
                 [entity],
                 "Inventory",
-                ReportTime.Today(entity.TimeZone),
+                reportDate,
                 parents.Count + children.Count),
             new LotGenealogyLot(
                 lot.LotId,

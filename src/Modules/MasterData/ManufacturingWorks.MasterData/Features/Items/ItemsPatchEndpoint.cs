@@ -1,3 +1,4 @@
+using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -20,6 +21,7 @@ internal static class ItemsPatchEndpoint
         MasterDataDbContext database,
         HttpContext httpContext,
         IAuditTrail auditTrail,
+        IItemStockMovementReader stockMovements,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
@@ -56,6 +58,14 @@ internal static class ItemsPatchEndpoint
             if (baseUom != item.BaseUomCode)
             {
                 await MasterDataSupport.RequireUom(database, tenantId, baseUom, cancellationToken);
+
+                if (await stockMovements.HasAny(tenantId, itemId, cancellationToken))
+                {
+                    throw new Rejection(
+                        RejectionCodes.MASTERDATA_BASE_UOM_LOCKED,
+                        "The base unit cannot change once the item has stock movements.",
+                        new Dictionary<string, string> { ["baseUom"] = "The item has stock ledger entries." });
+                }
 
                 var hasConversions = await database.ItemUomConversions
                     .AsNoTracking()

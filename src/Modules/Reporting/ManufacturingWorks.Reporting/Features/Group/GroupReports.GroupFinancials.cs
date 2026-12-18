@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -10,13 +11,16 @@ internal static partial class GroupReports
     internal static async Task<IResult> GroupFinancials(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
+        IAccountingReporting accounting,
         ClaimsPrincipal principal,
         HttpRequest request,
         DateOnly? asOf,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
+        var entities = scope.Entities;
 
         var consolidateText = request.Query["consolidate"].ToString().Trim();
         var consolidateRequested = false;
@@ -56,156 +60,183 @@ internal static partial class GroupReports
 
         var tenantId = session.RequiredTenantId;
         var reportDate = ReportScope.RetainedFrom;
+
+        foreach (var entity in entities)
+        {
+            var entityDate = ReportScope.AsOf(asOf, entity.TimeZone);
+            reportDate = entityDate > reportDate ? entityDate : reportDate;
+        }
+
+        var totalCurrency = currencies.FirstOrDefault() ?? entities[0].BaseCurrency;
+
+        GroupFinancialReport Build(
+            IReadOnlyList<GroupFinancialRow> rows,
+            decimal inventoryTotal,
+            decimal wipTotal,
+            decimal receivableTotal,
+            decimal payableTotal,
+            decimal revenueTotal)
+        {
+            var orderedRows = rows
+                .OrderBy(row => row.LegalEntityCode, StringComparer.Ordinal)
+                .ToList();
+
+            return new GroupFinancialReport(
+                ReportScope.Envelope(tenantId, entities, "Accounting", reportDate, orderedRows.Count),
+                reportDate,
+                new DateOnly(reportDate.Year, reportDate.Month, 1),
+                orderedRows,
+                new GroupFinancialTotal(
+                    totalCurrency,
+                    ReportFormat.Money(inventoryTotal, totalCurrency),
+                    ReportFormat.Money(wipTotal, totalCurrency),
+                    ReportFormat.Money(receivableTotal, totalCurrency),
+                    ReportFormat.Money(payableTotal, totalCurrency),
+                    ReportFormat.Money(revenueTotal, totalCurrency)),
+                false,
+                "none");
+        }
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                Build([], 0m, 0m, 0m, 0m, 0m),
+                entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
         var rows = new List<GroupFinancialRow>();
         var inventoryTotal = 0m;
         var wipTotal = 0m;
         var receivableTotal = 0m;
         var payableTotal = 0m;
         var revenueTotal = 0m;
+        var labels = await EntityLabelsAsync(
+            database,
+            tenantId,
+            entities.Select(entity => entity.LegalEntityId).ToList(),
+            cancellationToken);
 
         foreach (var entity in entities)
         {
             var entityDate = ReportScope.AsOf(asOf, entity.TimeZone);
-            reportDate = entityDate > reportDate ? entityDate : reportDate;
             var periodStart = new DateOnly(entityDate.Year, entityDate.Month, 1);
-            var entries = await FinancialAsync(
-                database,
-                tenantId,
-                entity.LegalEntityId,
-                periodStart,
-                entityDate,
+            var controlsRead = await AccountingSource.ReadAsync(
+                token => accounting.GetControlBalances(
+                    new ControlBalancesQuery(
+                        tenantId,
+                        entity.LegalEntityId,
+                        entityDate,
+                        entity.BaseCurrency,
+                        ["inventory", "wip", "ar", "ap"]),
+                    token),
                 cancellationToken);
 
-            foreach (var entry in entries)
+            if (!controlsRead.Available)
             {
-                var currency = string.IsNullOrWhiteSpace(entry.Currency) ? entity.BaseCurrency : entry.Currency;
-                var inventoryValue = Amounts.RoundMoney(entry.InventoryValue);
-                var wipValue = Amounts.RoundMoney(entry.WorkInProgress);
-                var receivableValue = Amounts.RoundMoney(entry.AccountsReceivable);
-                var payableValue = Amounts.RoundMoney(entry.AccountsPayable);
-                var revenueValue = Amounts.RoundMoney(entry.Revenue);
-                inventoryTotal = Amounts.RoundMoney(inventoryTotal + inventoryValue);
-                wipTotal = Amounts.RoundMoney(wipTotal + wipValue);
-                receivableTotal = Amounts.RoundMoney(receivableTotal + receivableValue);
-                payableTotal = Amounts.RoundMoney(payableTotal + payableValue);
-                revenueTotal = Amounts.RoundMoney(revenueTotal + revenueValue);
-
-                rows.Add(new GroupFinancialRow(
-                    entry.LegalEntityId,
-                    entry.LegalEntityCode,
-                    entry.LegalEntityName,
-                    currency,
-                    ReportFormat.Money(inventoryValue, currency),
-                    ReportFormat.Money(wipValue, currency),
-                    ReportFormat.Money(receivableValue, currency),
-                    ReportFormat.Money(payableValue, currency),
-                    ReportFormat.Money(revenueValue, currency)));
+                return ReportFailures.SourceUnavailable(Build([], 0m, 0m, 0m, 0m, 0m));
             }
+
+            var controls = controlsRead.Value;
+            if (controls is null)
+            {
+                return ReportFailures.SourceUnavailable(Build([], 0m, 0m, 0m, 0m, 0m));
+            }
+
+            var incomeRead = await AccountingSource.ReadAsync(
+                token => accounting.GetFinancialStatement(
+                    new FinancialStatementQuery(
+                        tenantId,
+                        entity.LegalEntityId,
+                        "income-statement",
+                        periodStart,
+                        entityDate,
+                        entity.BaseCurrency),
+                    token),
+                cancellationToken);
+
+            if (!incomeRead.Available)
+            {
+                return ReportFailures.SourceUnavailable(Build([], 0m, 0m, 0m, 0m, 0m));
+            }
+
+            var income = incomeRead.Value;
+            if (income is null)
+            {
+                return ReportFailures.SourceUnavailable(Build([], 0m, 0m, 0m, 0m, 0m));
+            }
+
+            var label = labels.GetValueOrDefault(entity.LegalEntityId);
+            var currency = entity.BaseCurrency;
+            var inventoryValue = Amounts.RoundMoney(ControlBalance(controls, "inventory"));
+            var wipValue = Amounts.RoundMoney(ControlBalance(controls, "wip"));
+            var receivableValue = Amounts.RoundMoney(ControlBalance(controls, "ar"));
+            var payableValue = Amounts.RoundMoney(ControlBalance(controls, "ap"));
+            var revenueValue = Amounts.RoundMoney(SectionAmount(income, "revenue"));
+
+            inventoryTotal = Amounts.RoundMoney(inventoryTotal + inventoryValue);
+            wipTotal = Amounts.RoundMoney(wipTotal + wipValue);
+            receivableTotal = Amounts.RoundMoney(receivableTotal + receivableValue);
+            payableTotal = Amounts.RoundMoney(payableTotal + payableValue);
+            revenueTotal = Amounts.RoundMoney(revenueTotal + revenueValue);
+
+            rows.Add(new GroupFinancialRow(
+                entity.LegalEntityId,
+                label?.Code ?? "",
+                label?.Name ?? "",
+                currency,
+                ReportFormat.Money(inventoryValue, currency),
+                ReportFormat.Money(wipValue, currency),
+                ReportFormat.Money(receivableValue, currency),
+                ReportFormat.Money(payableValue, currency),
+                ReportFormat.Money(revenueValue, currency)));
         }
 
-        var orderedRows = rows
-            .OrderBy(row => row.LegalEntityCode, StringComparer.Ordinal)
-            .ToList();
-        var totalCurrency = currencies.FirstOrDefault() ?? (orderedRows.Count == 0 ? "" : orderedRows[0].Currency);
-
-        return Results.Ok(new GroupFinancialReport(
-            ReportScope.Envelope(tenantId, entities, "Accounting", reportDate, orderedRows.Count),
-            reportDate,
-            new DateOnly(reportDate.Year, reportDate.Month, 1),
-            orderedRows,
-            new GroupFinancialTotal(
-                totalCurrency,
-                ReportFormat.Money(inventoryTotal, totalCurrency),
-                ReportFormat.Money(wipTotal, totalCurrency),
-                ReportFormat.Money(receivableTotal, totalCurrency),
-                ReportFormat.Money(payableTotal, totalCurrency),
-                ReportFormat.Money(revenueTotal, totalCurrency)),
-            false,
-            "none"));
+        return Results.Ok(Build(rows, inventoryTotal, wipTotal, receivableTotal, payableTotal, revenueTotal));
     }
 
-    private static async Task<List<GroupFinancialEntry>> FinancialAsync(
+    private static async Task<Dictionary<Guid, EntityLabel>> EntityLabelsAsync(
         ReportingDbContext database,
         Guid tenantId,
-        Guid legalEntityId,
-        DateOnly periodStart,
-        DateOnly asOf,
+        IReadOnlyCollection<Guid> legalEntityIds,
         CancellationToken cancellationToken)
     {
+        if (legalEntityIds.Count == 0)
+        {
+            return [];
+        }
+
         const string sql =
             """
-            SELECT le.id, COALESCE(le.code, ''), COALESCE(le.name, ''), COALESCE(le.base_currency, ''),
-                   COALESCE(f.inventory_value, 0),
-                   COALESCE(f.wip_value, 0),
-                   COALESCE(f.ar_value, 0),
-                   COALESCE(f.ap_value, 0),
-                   COALESCE(f.revenue_value, 0)
-            FROM platform.legal_entities le
-            LEFT JOIN LATERAL (
-                SELECT
-                    SUM(CASE WHEN lower(COALESCE(a.control_kind, '')) = 'inventory'
-                             THEN CASE WHEN a.normal_balance = 'credit' THEN jl.credit - jl.debit ELSE jl.debit - jl.credit END
-                             ELSE 0 END) AS inventory_value,
-                    SUM(CASE WHEN lower(COALESCE(a.control_kind, '')) = 'wip'
-                             THEN CASE WHEN a.normal_balance = 'credit' THEN jl.credit - jl.debit ELSE jl.debit - jl.credit END
-                             ELSE 0 END) AS wip_value,
-                    SUM(CASE WHEN lower(COALESCE(a.control_kind, '')) = 'ar'
-                             THEN CASE WHEN a.normal_balance = 'credit' THEN jl.credit - jl.debit ELSE jl.debit - jl.credit END
-                             ELSE 0 END) AS ar_value,
-                    SUM(CASE WHEN lower(COALESCE(a.control_kind, '')) = 'ap'
-                             THEN CASE WHEN a.normal_balance = 'credit' THEN jl.credit - jl.debit ELSE jl.debit - jl.credit END
-                             ELSE 0 END) AS ap_value,
-                    SUM(CASE WHEN a.account_type = 'revenue'
-                             THEN jl.credit - jl.debit
-                             ELSE 0 END) AS revenue_value
-                FROM accounting.journal_lines jl
-                JOIN accounting.journal_entries je
-                    ON je.id = jl.journal_entry_id AND je.tenant_id = jl.tenant_id
-                JOIN accounting.accounts a
-                    ON a.id = jl.account_id AND a.tenant_id = jl.tenant_id
-                WHERE jl.tenant_id = @tenantId
-                  AND je.legal_entity_id = le.id
-                  AND je.status = 'posted'
-                  AND je.entry_date <= @asOf
-                  AND (
-                      je.entry_date >= @periodStart
-                      OR lower(COALESCE(a.control_kind, '')) IN ('inventory', 'wip', 'ar', 'ap')
-                  )
-            ) f ON true
-            WHERE le.tenant_id = @tenantId
-              AND le.id = @legalEntityId
+            SELECT id, COALESCE(code, ''), COALESCE(name, '')
+            FROM platform.legal_entities
+            WHERE tenant_id = @tenantId
+              AND id = ANY(@legalEntityIds)
             """;
-
-        return await ReportingQuery.ReadAsync(
+        var rows = await ReportingQuery.ReadAsync(
             database,
             sql,
             [
                 new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@legalEntityId", legalEntityId),
-                new ReportParameter("@periodStart", periodStart),
-                new ReportParameter("@asOf", asOf),
+                new ReportParameter("@legalEntityIds", legalEntityIds.ToArray()),
             ],
-            reader => new GroupFinancialEntry(
+            reader => new EntityLabel(
                 reader.Identifier(0),
                 reader.Text(1),
-                reader.Text(2),
-                reader.Text(3),
-                reader.Number(4),
-                reader.Number(5),
-                reader.Number(6),
-                reader.Number(7),
-                reader.Number(8)),
+                reader.Text(2)),
             cancellationToken);
+
+        return rows.ToDictionary(row => row.LegalEntityId);
     }
 
-    private sealed record GroupFinancialEntry(
-        Guid LegalEntityId,
-        string LegalEntityCode,
-        string LegalEntityName,
-        string Currency,
-        decimal InventoryValue,
-        decimal WorkInProgress,
-        decimal AccountsReceivable,
-        decimal AccountsPayable,
-        decimal Revenue);
+    private static decimal ControlBalance(ControlBalancesResult result, string controlKind) =>
+        result.Rows
+            .Where(row => string.Equals(row.ControlKind, controlKind, StringComparison.OrdinalIgnoreCase))
+            .Sum(row => row.Balance);
+
+    private static decimal SectionAmount(FinancialStatementResult result, string section) =>
+        result.Sections
+            .FirstOrDefault(row => string.Equals(row.Section, section, StringComparison.Ordinal))
+            ?.Amount ?? 0m;
+
+    private sealed record EntityLabel(Guid LegalEntityId, string Code, string Name);
 }

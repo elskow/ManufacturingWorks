@@ -1,0 +1,177 @@
+@page "/platform/document-series"
+
+<PageTitle>@(AppCatalog.TitleFor("administration", "document-series")) · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="Document series" Subtitle="Create the yearly numbering series each module uses for document numbers.">
+    <Tabs><ProcessFlow AppKey="administration" /></Tabs>
+</AppPageHeader>
+
+@if (!_canManage)
+{
+    <EmptyState Icon="Lucide.FileText" Title="Document series is restricted" Description="Your role does not hold platform.series.manage." />
+}
+else if (_loading)
+{
+    <LoadingState Label="Loading document series…" />
+}
+else
+{
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="flex flex-col gap-4">
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
+                <div>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Scope</p>
+                    <h2 class="m-0 text-base leading-[1.3] font-semibold">Legal entity</h2>
+                </div>
+                @if (SelectedEntity is { } selectedEntity)
+                {
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@selectedEntity.BaseCurrency</span>
+                }
+            </div>
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] items-end gap-3.5">
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="series-entity">Legal entity</label>
+                    <select id="series-entity" @bind="_entityId" @bind:after="EntityChanged">
+                        @if (_entityId is null)
+                        {
+                            <option value="">Choose a legal entity</option>
+                        }
+                        @foreach (var entityId in EntityChoices)
+                        {
+                            <option value="@entityId">@EntityLabel(entityId)</option>
+                        }
+                    </select>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(_entityNote))
+                {
+                    <p class="m-0 text-xs text-muted">@_entityNote</p>
+                }
+                else
+                {
+                    <p class="m-0 text-xs text-muted">Series are unique per legal entity, module, document type, and year. New numbers are allocated as prefix-year-sequence.</p>
+                }
+            </div>
+        </section>
+
+        @if (_entityId is null)
+        {
+            <EmptyState Icon="Lucide.Building" Title="No active legal entity" Description="Create an active legal entity before adding document series." Href="/structure/entities" LinkLabel="Open legal entities" />
+        }
+        else
+        {
+            <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+                <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
+                    <div>
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Numbering</p>
+                        <h2 class="m-0 text-base leading-[1.3] font-semibold">Create a document series</h2>
+                    </div>
+                </div>
+                <form class="grid grid-cols-[repeat(auto-fit,minmax(11.5rem,1fr))] items-end gap-3.5" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="series-module">Module</label>
+                        <select id="series-module" @bind="_module">
+                            @foreach (var module in ModuleOptions)
+                            {
+                                <option value="@module">@module</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="series-document-type">Document type</label>
+                        <input id="series-document-type" list="series-document-types" @bind="_documentType" maxlength="64" placeholder="purchase_order" required />
+                        <datalist id="series-document-types">
+                            @foreach (var type in DocumentTypes)
+                            {
+                                <option value="@type"></option>
+                            }
+                        </datalist>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="series-year">Year</label>
+                        <input id="series-year" type="number" min="2000" max="9999" step="1" @bind="_year" required />
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="series-prefix">Prefix <span class="font-normal text-muted">1–8 uppercase letters or digits</span></label>
+                        <input id="series-prefix" @bind="_prefix" maxlength="8" placeholder="PO" autocapitalize="characters" required />
+                    </div>
+                    <label class="flex items-center gap-2 min-h-control text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="series-financial">
+                        <input id="series-financial" type="checkbox" @bind="_financial" />
+                        <span>Financial document</span>
+                    </label>
+                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_busy">
+                        @(_busy ? "Saving…" : "Create series")
+                    </button>
+                </form>
+
+                @if (_created is { } created)
+                {
+                    <dl class="mt-4 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-y-3 gap-x-4 rounded-control border border-success-line bg-success-bg px-3.5 py-3 m-0 [&_dt]:mb-0.5 [&_dt]:text-[0.6875rem] [&_dt]:font-semibold [&_dt]:text-success [&_dd]:m-0 [&_dd]:text-[0.8125rem] [&_dd]:text-ink [&_dd]:break-words">
+                        <div><dt>Module</dt><dd>@created.Module</dd></div>
+                        <div><dt>Document type</dt><dd class="font-mono text-[0.82em]">@created.DocumentType</dd></div>
+                        <div><dt>Year</dt><dd>@created.Year</dd></div>
+                        <div><dt>Prefix</dt><dd class="font-mono font-semibold">@created.Prefix</dd></div>
+                        <div><dt>Next number</dt><dd class="tabular-nums">@created.NextNumber</dd></div>
+                        <div><dt>Next document preview</dt><dd class="font-mono text-[0.82em]">@NextDocumentPreview(created)</dd></div>
+                    </dl>
+                }
+            </section>
+
+            <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+                <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
+                    <div>
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Existing</p>
+                        <h2 class="m-0 text-base leading-[1.3] font-semibold">Series for @EntityLabel(_entityId ?? Guid.Empty)</h2>
+                    </div>
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@FilteredSeries.Count</span>
+                </div>
+
+                @if (FilteredSeries.Count == 0)
+                {
+                    <EmptyState Icon="Lucide.FileText" Title="No series for this legal entity" Description="Create a series for a module and document type in the current or a future year." />
+                }
+                else
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                            <caption class="sr-only">Document series for the selected legal entity</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Module</th>
+                                    <th scope="col">Document type</th>
+                                    <th scope="col">Year</th>
+                                    <th scope="col">Prefix</th>
+                                    <th scope="col" class="text-right">Next number</th>
+                                    <th scope="col">Next document</th>
+                                    <th scope="col">Financial</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var series in FilteredSeries)
+                                {
+                                    <tr @key="series.Id">
+                                        <td>@series.Module</td>
+                                        <td class="font-mono text-[0.82em]">@series.DocumentType</td>
+                                        <td>@series.Year</td>
+                                        <td class="font-mono font-semibold">@series.Prefix</td>
+                                        <td class="text-right">@series.NextNumber</td>
+                                        <td class="font-mono text-[0.82em]">@NextDocumentPreview(series)</td>
+                                        <td>@(series.Financial ? "Financial" : "Operational")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        }
+    </div>
+}

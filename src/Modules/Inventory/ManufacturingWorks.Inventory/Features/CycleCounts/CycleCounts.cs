@@ -1,5 +1,5 @@
-using ManufacturingWorks.Contracts;
 using System.Security.Claims;
+using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
@@ -7,7 +7,6 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Inventory;
@@ -21,8 +20,12 @@ internal static class CycleCounts
         InventoryDbContext database,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
+        IWarehouseDirectory warehouseDirectory,
         ITrackingDirectory tracking,
         IDocumentNumbering numbering,
+        IApprovalWorkflow approvalWorkflow,
+        IAccountingPosting accounting,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -32,7 +35,7 @@ internal static class CycleCounts
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.AdjustManage);
+        await scopeAuthorizer.DemandWarehouse(InventoryPermissions.AdjustManage, body.WarehouseId, cancellationToken);
         var tenantId = session.RequiredTenantId;
         var actorUserId = session.UserId;
         var correlationId = InventoryRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -41,10 +44,15 @@ internal static class CycleCounts
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
         Format.EnsureIdentifier(body.WarehouseId, "warehouseId");
-        Format.EnsureIdentifier(body.StorageLocationId, "storageLocationId");
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         InventoryFormat.EnsureActive(entity);
+        var storageLocationId = await InventoryLocations.ResolveAsync(
+            warehouseDirectory,
+            body.LegalEntityId,
+            body.WarehouseId,
+            body.StorageLocationId,
+            cancellationToken);
 
         if (body.Lines is null || body.Lines.Count == 0)
         {
@@ -58,6 +66,7 @@ internal static class CycleCounts
 
         if (existing is not null)
         {
+            await RetryAccountingAsync(database, legalEntities, accounting, tenantId, existing.PostingId, cancellationToken);
             return Results.Ok(await ViewAsync(database, tenantId, existing.PostingId, cancellationToken));
         }
 
@@ -123,7 +132,7 @@ internal static class CycleCounts
                 serial,
                 now);
 
-            var key = new StockKey(line.ItemId, body.WarehouseId, body.StorageLocationId, resolvedTracking.LotId, resolvedTracking.SerialId, status);
+            var key = new StockKey(line.ItemId, body.WarehouseId, storageLocationId, resolvedTracking.LotId, resolvedTracking.SerialId, status);
 
             if (!keys.Add(key))
             {
@@ -153,7 +162,7 @@ internal static class CycleCounts
             .Where(x => x.TenantId == tenantId
                 && x.LegalEntityId == body.LegalEntityId
                 && x.WarehouseId == body.WarehouseId
-                && x.StorageLocationId == body.StorageLocationId
+                && x.StorageLocationId == storageLocationId
                 && itemIds.Contains(x.ItemId))
             .Select(x => new
             {
@@ -177,7 +186,7 @@ internal static class CycleCounts
             var key = new StockKey(
                 line.ItemId,
                 body.WarehouseId,
-                body.StorageLocationId,
+                storageLocationId,
                 line.LotId,
                 line.SerialId,
                 line.StockStatus);
@@ -189,23 +198,6 @@ internal static class CycleCounts
                 DifferenceQuantity = Amounts.RoundQuantity(line.CountedQuantity - projected),
             };
         }
-
-        var count = new CycleCount
-        {
-            Id = countId,
-            TenantId = tenantId,
-            LegalEntityId = body.LegalEntityId,
-            Number = number,
-            WarehouseId = body.WarehouseId,
-            StorageLocationId = body.StorageLocationId,
-            Status = "counted",
-            CountedAt = (body.CountedAt ?? now).ToUniversalTime(),
-            CreatedAt = now,
-            Version = 1,
-            ActorUserId = actorUserId,
-            IdempotencyKey = idempotencyKey,
-            CorrelationId = correlationId,
-        };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -224,28 +216,196 @@ internal static class CycleCounts
             await transaction.RollbackAsync(cancellationToken);
             var actual = await InventoryPostingKeys.FindAsync(database, tenantId, CreateKind, idempotencyKey, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED, "The cycle count key exists without its document.");
+            await RetryAccountingAsync(database, legalEntities, accounting, tenantId, actual.PostingId, cancellationToken);
             return Results.Ok(await ViewAsync(database, tenantId, actual.PostingId, cancellationToken));
         }
 
-        database.CycleCounts.Add(count);
-        database.CycleCountLines.AddRange(resolved);
+        var drafts = new List<PendingAdjustmentDraft>();
+        var orderedLines = resolved
+            .OrderBy(x => x.ItemId)
+            .ThenBy(x => x.LotId?.ToString("N") ?? "")
+            .ThenBy(x => x.SerialId?.ToString("N") ?? "")
+            .ThenBy(x => x.StockStatus, StringComparer.Ordinal)
+            .ThenBy(x => x.Id)
+            .ToList();
+
+        foreach (var line in orderedLines)
+        {
+            var key = new StockKey(
+                line.ItemId,
+                body.WarehouseId,
+                storageLocationId,
+                line.LotId,
+                line.SerialId,
+                line.StockStatus);
+            var current = await EnsureReconciledAsync(database, tenantId, body.LegalEntityId, key, cancellationToken);
+
+            if (current != line.ProjectedQuantity)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH,
+                    "The projected quantity changed since the count was recorded.",
+                    new Dictionary<string, string>
+                    {
+                        ["itemId"] = line.ItemId.ToString(),
+                        ["recorded"] = line.ProjectedQuantity.ToString("0.000000"),
+                        ["current"] = current.ToString("0.000000"),
+                    });
+            }
+
+            if (line.DifferenceQuantity == 0)
+            {
+                continue;
+            }
+
+            var adjustmentId = Guid.NewGuid();
+            var instruction = new AdjustmentInstruction(
+                adjustmentId,
+                Guid.NewGuid(),
+                body.LegalEntityId,
+                line.ItemId,
+                body.WarehouseId,
+                storageLocationId,
+                line.LotId,
+                line.SerialId,
+                line.StockStatus,
+                line.DifferenceQuantity,
+                line.Uom,
+                "cycle_count",
+                null,
+                null,
+                $"cycle:{countId:N}:{line.Id:N}");
+            var preview = await AdjustmentPoster.PrepareAsync(database, instruction, tenantId, now, cancellationToken);
+            drafts.Add(new PendingAdjustmentDraft(line.Id, instruction, preview));
+        }
+
+        if (drafts.Any(x => x.Preview.Computation.RequiresApproval))
+        {
+            var totalValue = drafts.Sum(x => Math.Abs(x.Preview.Computation.ValueDelta));
+            var approval = await approvalWorkflow.OpenRequired(
+                "cycle_count",
+                body.LegalEntityId,
+                countId,
+                totalValue,
+                entity.BaseCurrency,
+                DateOnly.FromDateTime(now.UtcDateTime),
+                cancellationToken);
+            var pending = new CycleCount
+            {
+                Id = countId,
+                TenantId = tenantId,
+                LegalEntityId = body.LegalEntityId,
+                Number = number,
+                WarehouseId = body.WarehouseId,
+                StorageLocationId = storageLocationId,
+                Status = AdjustmentStatuses.PendingApproval,
+                ApprovalInstanceId = approval.InstanceId,
+                CountedAt = (body.CountedAt ?? now).ToUniversalTime(),
+                CreatedAt = now,
+                Version = 1,
+                ActorUserId = actorUserId,
+                IdempotencyKey = idempotencyKey,
+                CorrelationId = correlationId,
+            };
+
+            database.CycleCounts.Add(pending);
+            database.CycleCountLines.AddRange(resolved);
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            await auditTrail.Append(
+                new AuditEntry(
+                    "pending_approval",
+                    "CycleCount",
+                    countId,
+                    body.LegalEntityId,
+                    null,
+                    new { number, lines = resolved.Count, approvalInstanceId = approval.InstanceId, totalValue }),
+                cancellationToken);
+
+            return Results.Created($"/api/v1/cycle-counts/{countId}", View(pending, resolved));
+        }
+
+        var outcomes = new List<AdjustmentOutcome>();
+        var lineById = resolved.ToDictionary(x => x.Id);
+
+        foreach (var draft in drafts)
+        {
+            var adjustmentNumber = (await numbering.Allocate(
+                new DocumentNumberRequest("Inventory", "stock_adjustment", body.LegalEntityId),
+                cancellationToken)).Value;
+            var outcome = await AdjustmentPoster.PostAsync(
+                database,
+                draft.Instruction,
+                tenantId,
+                actorUserId,
+                correlationId,
+                adjustmentNumber,
+                now,
+                entity.BaseCurrency,
+                null,
+                null,
+                null,
+                cancellationToken);
+            outcomes.Add(outcome);
+            var line = lineById[draft.LineId];
+            lineById[draft.LineId] = line with { AdjustmentId = outcome.Header.Id };
+        }
+
+        var postedCount = new CycleCount
+        {
+            Id = countId,
+            TenantId = tenantId,
+            LegalEntityId = body.LegalEntityId,
+            Number = number,
+            WarehouseId = body.WarehouseId,
+            StorageLocationId = storageLocationId,
+            Status = AdjustmentStatuses.Posted,
+            ApprovalInstanceId = null,
+            CountedAt = (body.CountedAt ?? now).ToUniversalTime(),
+            CreatedAt = now,
+            PostedAt = now,
+            Version = 1,
+            ActorUserId = actorUserId,
+            IdempotencyKey = idempotencyKey,
+            CorrelationId = correlationId,
+        };
+        var finalLines = resolved
+            .Select(line => lineById[line.Id])
+            .ToList();
+
+        database.CycleCounts.Add(postedCount);
+        database.CycleCountLines.AddRange(finalLines);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
+        foreach (var outcome in outcomes)
+        {
+            if (outcome.Header.ValueDelta == 0)
+            {
+                await InventoryAccounting.MarkPostedAsync(database, outcome.Posting, outcome.Outbox, cancellationToken);
+            }
+            else
+            {
+                await AdjustmentAccounting.PostAsync(accounting, database, entity, outcome, cancellationToken);
+            }
+        }
+
         await auditTrail.Append(
-            new AuditEntry("counted", "CycleCount", countId, body.LegalEntityId, null, new { number, lines = resolved.Count }),
+            new AuditEntry("posted", "CycleCount", countId, body.LegalEntityId, null, new { number, lines = finalLines.Count }),
             cancellationToken);
 
-        return Results.Created($"/api/v1/cycle-counts/{countId}", View(count, resolved));
+        return Results.Created($"/api/v1/cycle-counts/{countId}", View(postedCount, finalLines));
     }
 
     internal static async Task<IResult> Post(
         Guid cycleCountId,
         InventoryDbContext database,
         ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         IDocumentNumbering numbering,
-        IConfiguration configuration,
+        IApprovalWorkflow approvalWorkflow,
         IAccountingPosting accounting,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -254,21 +414,18 @@ internal static class CycleCounts
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.AdjustManage);
         var tenantId = session.RequiredTenantId;
         var actorUserId = session.UserId;
         var correlationId = InventoryRequestContext.CorrelationId(httpContextAccessor.HttpContext);
         var idempotencyKey = http.Request.IdempotencyKey();
         var now = DateTimeOffset.UtcNow;
 
-        var count = await database.CycleCounts
+        var initial = await database.CycleCounts
+            .AsNoTracking()
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == cycleCountId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No cycle count matches the identifier.");
 
-        var lines = await database.CycleCountLines
-            .Where(x => x.TenantId == tenantId && x.CycleCountId == cycleCountId)
-            .OrderBy(x => x.Id)
-            .ToListAsync(cancellationToken);
+        await scopeAuthorizer.Demand(InventoryPermissions.AdjustApprove, initial.LegalEntityId, cancellationToken);
 
         var existing = await InventoryPostingKeys.FindAsync(database, tenantId, PostKind, idempotencyKey, cancellationToken);
 
@@ -283,25 +440,99 @@ internal static class CycleCounts
             }
 
             await RetryAccountingAsync(database, legalEntities, accounting, tenantId, cycleCountId, cancellationToken);
-            http.SetVersionHeader(count.Version);
+            http.SetVersionHeader(initial.Version);
             return Results.Ok(await ViewAsync(database, tenantId, cycleCountId, cancellationToken));
         }
 
-        var version = http.Request.RequireVersion(count.Version);
-
-        if (count.Status == "posted")
+        if (string.Equals(initial.Status, AdjustmentStatuses.Posted, StringComparison.Ordinal))
         {
-            throw new Rejection(
-                RejectionCodes.INVENTORY_CONCURRENCY_CONFLICT,
-                "The cycle count has already been posted.",
-                new Dictionary<string, string> { ["cycleCountId"] = cycleCountId.ToString() });
+            await RetryAccountingAsync(database, legalEntities, accounting, tenantId, cycleCountId, cancellationToken);
+            http.SetVersionHeader(initial.Version);
+            return Results.Ok(await ViewAsync(database, tenantId, cycleCountId, cancellationToken));
         }
 
-        var entity = await legalEntities.Get(count.LegalEntityId, cancellationToken);
-        var threshold = InventorySettings.AdjustmentApprovalThreshold(configuration);
-        var approvalHeld = session.Holds(InventoryPermissions.AdjustApprove);
+        if (!string.Equals(initial.Status, AdjustmentStatuses.PendingApproval, StringComparison.Ordinal))
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
+                $"The cycle count is {initial.Status} and cannot be posted.",
+                new Dictionary<string, string> { ["status"] = initial.Status });
+        }
+
+        var version = http.Request.RequireVersion(initial.Version);
+
+        if (initial.ApprovalInstanceId is not { } approvalInstanceId || approvalInstanceId == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
+                "The cycle count has no approval instance.",
+                new Dictionary<string, string> { ["approvalInstanceId"] = "Required." });
+        }
+
+        var approval = await approvalWorkflow.Get(approvalInstanceId, cancellationToken);
+
+        if (string.Equals(approval.Status, "pending", StringComparison.Ordinal))
+        {
+            approval = await approvalWorkflow.Approve(approvalInstanceId, null, cancellationToken);
+        }
+
+        if (string.Equals(approval.Status, "rejected", StringComparison.Ordinal))
+        {
+            await MarkRejectedAsync(database, tenantId, cycleCountId, cancellationToken);
+            throw new Rejection(
+                RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
+                "The cycle count approval was rejected.",
+                new Dictionary<string, string> { ["approvalInstanceId"] = approvalInstanceId.ToString() });
+        }
+
+        if (!string.Equals(approval.Status, "approved", StringComparison.Ordinal)
+            || approval.DecidedByUserId is not { } decidingUserId
+            || decidingUserId == approval.RequestedByUserId
+            || decidingUserId == initial.ActorUserId)
+        {
+            throw new Rejection(
+                RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN,
+                "The approval must be decided by a user other than the requestor.");
+        }
+
+        var entity = await legalEntities.Get(initial.LegalEntityId, cancellationToken);
+        InventoryFormat.EnsureActive(entity);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        var count = await database.CycleCounts
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM inventory.cycle_counts
+                WHERE tenant_id = {tenantId} AND id = {cycleCountId}
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .SingleAsync(cancellationToken);
+
+        if (!string.Equals(count.Status, AdjustmentStatuses.PendingApproval, StringComparison.Ordinal))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+
+            if (string.Equals(count.Status, AdjustmentStatuses.Posted, StringComparison.Ordinal))
+            {
+                await RetryAccountingAsync(database, legalEntities, accounting, tenantId, cycleCountId, cancellationToken);
+                http.SetVersionHeader(count.Version);
+                return Results.Ok(await ViewAsync(database, tenantId, cycleCountId, cancellationToken));
+            }
+
+            throw new Rejection(
+                RejectionCodes.INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED,
+                $"The cycle count is {count.Status} and cannot be posted.",
+                new Dictionary<string, string> { ["status"] = count.Status });
+        }
+
+        if (count.Version != version)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
+                $"The record is at version {count.Version}.",
+                new Dictionary<string, string> { ["version"] = count.Version.ToString() });
+        }
 
         var postingKey = new PostingKey
         {
@@ -317,14 +548,24 @@ internal static class CycleCounts
         {
             await transaction.RollbackAsync(cancellationToken);
             await RetryAccountingAsync(database, legalEntities, accounting, tenantId, cycleCountId, cancellationToken);
-            http.SetVersionHeader(version);
+            http.SetVersionHeader(count.Version);
             return Results.Ok(await ViewAsync(database, tenantId, cycleCountId, cancellationToken));
         }
 
-        var postedLines = new List<CycleCountLine>(lines.Count);
+        var lines = await database.CycleCountLines
+            .Where(x => x.TenantId == tenantId && x.CycleCountId == cycleCountId)
+            .OrderBy(x => x.Id)
+            .ToListAsync(cancellationToken);
         var outcomes = new List<AdjustmentOutcome>();
+        var orderedLines = lines
+            .OrderBy(x => x.ItemId)
+            .ThenBy(x => x.LotId?.ToString("N") ?? "")
+            .ThenBy(x => x.SerialId?.ToString("N") ?? "")
+            .ThenBy(x => x.StockStatus, StringComparer.Ordinal)
+            .ThenBy(x => x.Id)
+            .ToList();
 
-        foreach (var line in lines)
+        foreach (var line in orderedLines)
         {
             var key = new StockKey(
                 line.ItemId,
@@ -333,7 +574,6 @@ internal static class CycleCounts
                 line.LotId,
                 line.SerialId,
                 line.StockStatus);
-
             var current = await EnsureReconciledAsync(database, tenantId, count.LegalEntityId, key, cancellationToken);
 
             if (current != line.ProjectedQuantity)
@@ -351,7 +591,6 @@ internal static class CycleCounts
 
             if (line.DifferenceQuantity == 0)
             {
-                postedLines.Add(line);
                 continue;
             }
 
@@ -359,54 +598,48 @@ internal static class CycleCounts
             var adjustmentNumber = (await numbering.Allocate(
                 new DocumentNumberRequest("Inventory", "stock_adjustment", count.LegalEntityId),
                 cancellationToken)).Value;
-
+            var instruction = new AdjustmentInstruction(
+                adjustmentId,
+                Guid.NewGuid(),
+                count.LegalEntityId,
+                line.ItemId,
+                count.WarehouseId,
+                count.StorageLocationId,
+                line.LotId,
+                line.SerialId,
+                line.StockStatus,
+                line.DifferenceQuantity,
+                line.Uom,
+                "cycle_count",
+                null,
+                null,
+                $"cycle:{cycleCountId:N}:{line.Id:N}");
             var outcome = await AdjustmentPoster.PostAsync(
                 database,
-                new AdjustmentInstruction(
-                    adjustmentId,
-                    count.LegalEntityId,
-                    line.ItemId,
-                    count.WarehouseId,
-                    count.StorageLocationId,
-                    line.LotId,
-                    line.SerialId,
-                    line.StockStatus,
-                    line.DifferenceQuantity,
-                    line.Uom,
-                    "cycle_count",
-                    cycleCountId,
-                    approvalHeld ? cycleCountId : null,
-                    null,
-                    $"cycle:{cycleCountId:N}:{line.Id:N}"),
+                instruction,
                 tenantId,
                 actorUserId,
                 correlationId,
                 adjustmentNumber,
                 now,
-                approvalHeld,
-                threshold,
                 entity.BaseCurrency,
+                null,
+                null,
+                count.ApprovalInstanceId,
                 cancellationToken);
 
-            postedLines.Add(line with { AdjustmentId = outcome.Header.Id });
             outcomes.Add(outcome);
+            database.Entry(line).CurrentValues.SetValues(line with { AdjustmentId = outcome.Header.Id });
         }
 
         var updated = count with
         {
-            Status = "posted",
+            Status = AdjustmentStatuses.Posted,
             PostedAt = now,
             Version = version + 1,
         };
 
         database.Entry(count).CurrentValues.SetValues(updated);
-
-        var trackedLines = lines.ToDictionary(x => x.Id);
-        foreach (var line in postedLines.Where(x => x.AdjustmentId is not null))
-        {
-            database.Entry(trackedLines[line.Id]).CurrentValues.SetValues(line);
-        }
-
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -428,7 +661,7 @@ internal static class CycleCounts
                 "CycleCount",
                 cycleCountId,
                 count.LegalEntityId,
-                count,
+                initial,
                 updated),
             cancellationToken);
 
@@ -439,13 +672,23 @@ internal static class CycleCounts
 
     internal static async Task<IResult> List(
         InventoryDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.StockRead);
+
+        if (legalEntityId is { } entityId)
+        {
+            await scopeAuthorizer.Demand(InventoryPermissions.StockRead, entityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(InventoryPermissions.StockRead);
+        }
+
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -485,6 +728,36 @@ internal static class CycleCounts
         return Results.Ok(new PageView<CycleCountView>(
             rows.Select(count => View(count, linesByCount.GetValueOrDefault(count.Id) ?? [])).ToList(),
             page));
+    }
+
+    private static async Task MarkRejectedAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        Guid cycleCountId,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        var locked = await database.CycleCounts
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM inventory.cycle_counts
+                WHERE tenant_id = {tenantId} AND id = {cycleCountId}
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (locked is not null && string.Equals(locked.Status, AdjustmentStatuses.PendingApproval, StringComparison.Ordinal))
+        {
+            database.Entry(locked).CurrentValues.SetValues(locked with
+            {
+                Status = AdjustmentStatuses.Rejected,
+                Version = locked.Version + 1,
+            });
+            await database.SaveChangesAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private static async Task<decimal> EnsureReconciledAsync(
@@ -616,7 +889,8 @@ internal static class CycleCounts
         count.LegalEntityId,
         count.WarehouseId,
         count.StorageLocationId,
-        count.Status == "posted" ? "closed" : "open",
+        string.Equals(count.Status, "counted", StringComparison.Ordinal) ? AdjustmentStatuses.PendingApproval : count.Status,
+        count.ApprovalInstanceId,
         count.CountedAt,
         lines.Select(line => new CycleCountLineView(
             line.ItemId,
@@ -628,4 +902,9 @@ internal static class CycleCounts
             Format.Quantity(line.DifferenceQuantity, line.Uom),
             line.AdjustmentId)).ToList(),
         count.Version);
+
+    private sealed record PendingAdjustmentDraft(
+        Guid LineId,
+        AdjustmentInstruction Instruction,
+        AdjustmentPreview Preview);
 }

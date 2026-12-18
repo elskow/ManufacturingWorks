@@ -12,6 +12,8 @@ internal static class CustomerProfileGetEndpoint
         Guid? legalEntityId,
         MasterDataDbContext database,
         HttpContext httpContext,
+        ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
@@ -23,6 +25,13 @@ internal static class CustomerProfileGetEndpoint
             tenantId,
             partnerId,
             legalEntityId,
+            cancellationToken);
+        await MasterDataSupport.AuthorizeLegalEntity(
+            legalEntities,
+            scopeAuthorizer,
+            tenantId,
+            profile.LegalEntityId,
+            MasterDataPermissions.PartnerRead,
             cancellationToken);
 
         httpContext.SetVersionHeader(profile.Version);

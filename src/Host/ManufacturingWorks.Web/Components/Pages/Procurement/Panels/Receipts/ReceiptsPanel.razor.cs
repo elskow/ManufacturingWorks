@@ -30,6 +30,7 @@ public partial class ReceiptsPanel
 
     private GoodsReceipt? _selectedReceipt;
     private Guid? _appliedReceiptDetailPreselect;
+    private Guid? _retryingReceiptId;
 
     private bool _canReceiptPost => Session.HasPermission("procurement.receipt.post");
 
@@ -171,8 +172,37 @@ public partial class ReceiptsPanel
 
     private async Task ReceiptPostedAsync(GoodsReceipt receipt)
     {
-        _success = $"Goods receipt {receipt.Number} posted.";
+        _success = receipt.Status == "posted"
+            ? $"Goods receipt {receipt.Number} posted."
+            : $"Goods receipt {receipt.Number} saved as open and awaits inventory posting.";
         await LoadAsync();
+        _selectedReceipt = _goodsReceipts.FirstOrDefault(x => x.Id == receipt.Id);
+    }
+
+    private async Task RefreshReceiptsAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task RetryReceiptAsync(GoodsReceipt receipt)
+    {
+        _pageProblem = null;
+        _success = null;
+        _retryingReceiptId = receipt.Id;
+
+        var result = await Api.PostAsync<GoodsReceipt>($"goods-receipts/{receipt.Id}/post");
+
+        _retryingReceiptId = null;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Goods receipt {result.Value.Number} posted.";
+        await LoadAsync();
+        _selectedReceipt = _goodsReceipts.FirstOrDefault(x => x.Id == receipt.Id);
     }
 
     private string OrderNumber(Guid orderId) =>
@@ -181,8 +211,8 @@ public partial class ReceiptsPanel
     private string WarehouseCode(Guid warehouseId) =>
         _warehouses.FirstOrDefault(x => x.Id == warehouseId)?.Code ?? ShortId(warehouseId);
 
-    private string LocationCode(Guid locationId) =>
-        _receiptLocations.FirstOrDefault(x => x.Id == locationId)?.Code ?? ShortId(locationId);
+    private string LocationCode(Guid? locationId) =>
+        locationId is { } id ? _receiptLocations.FirstOrDefault(x => x.Id == id)?.Code ?? ShortId(id) : "Warehouse default";
 
     private IReadOnlyList<DocumentFlow.Step> ReceiptFlow(GoodsReceipt receipt)
     {
@@ -199,7 +229,7 @@ public partial class ReceiptsPanel
             steps.Add(new("Purchase order", order.DocumentNumber, Lucide.ShoppingCart, order.Status, PurchaseOrderHref(order)));
         }
 
-        steps.Add(new("Goods receipt", receipt.Number, Lucide.Inbox, "received", Current: true));
+        steps.Add(new("Goods receipt", receipt.Number, Lucide.Inbox, receipt.Status, Current: true));
         steps.Add(new("Supplier invoice", "Payables", Lucide.Receipt, Href: "/accounting/supplier-invoices"));
         return steps;
     }

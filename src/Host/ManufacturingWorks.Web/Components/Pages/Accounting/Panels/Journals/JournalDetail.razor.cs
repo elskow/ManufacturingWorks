@@ -86,6 +86,7 @@ public partial class JournalDetail
                 "customer_invoice" => $"/accounting/customer-invoices?entity={entity}&document={id}",
                 "customer_credit_note" => $"/accounting/customer-credit-notes?entity={entity}&document={id}",
                 "supplier_invoice" => $"/accounting/supplier-invoices?entity={entity}&document={id}",
+                "supplier_credit_note" or "supplier_debit_note" or "supplier_note" => $"/accounting/supplier-notes?entity={entity}&document={id}",
                 "supplier_payment" => $"/accounting/supplier-payments?entity={entity}&document={id}",
                 "customer_receipt" => $"/accounting/customer-receipts?entity={entity}&document={id}",
                 "journal_entry" => $"/accounting/journals?entity={entity}&journal={id}",

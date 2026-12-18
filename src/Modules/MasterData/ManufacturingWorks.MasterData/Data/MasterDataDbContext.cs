@@ -11,6 +11,9 @@ public sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> op
     public DbSet<Uom> Uoms => Set<Uom>();
     public DbSet<ItemUomConversion> ItemUomConversions => Set<ItemUomConversion>();
     public DbSet<ItemCompanySetting> ItemCompanySettings => Set<ItemCompanySetting>();
+    public DbSet<PriceList> PriceLists => Set<PriceList>();
+    public DbSet<PriceListEntry> PriceListEntries => Set<PriceListEntry>();
+    public DbSet<SupplierItemPrice> SupplierItemPrices => Set<SupplierItemPrice>();
     public DbSet<Currency> Currencies => Set<Currency>();
     public DbSet<BusinessPartner> BusinessPartners => Set<BusinessPartner>();
     public DbSet<PartnerAddress> PartnerAddresses => Set<PartnerAddress>();
@@ -48,8 +51,19 @@ public sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> op
 
         modelBuilder.Entity<ItemCategory>(entity =>
         {
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "item_categories_default_tracking_policy_check",
+                    "default_tracking_policy IN ('none', 'lot', 'serial')");
+                table.HasCheckConstraint(
+                    "item_categories_default_receipt_stock_status_check",
+                    "default_receipt_stock_status IN ('available', 'quality_hold')");
+            });
             entity.Property(x => x.Code).HasMaxLength(32);
             entity.Property(x => x.Name).HasMaxLength(200);
+            entity.Property(x => x.DefaultTrackingPolicy).HasMaxLength(32).HasDefaultValue("none");
+            entity.Property(x => x.DefaultReceiptStockStatus).HasMaxLength(32).HasDefaultValue("available");
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
             entity.HasOne<ItemCategory>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
@@ -76,9 +90,67 @@ public sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> op
         modelBuilder.Entity<ItemCompanySetting>(entity =>
         {
             entity.Property(x => x.DefaultTaxCode).HasMaxLength(32);
+            entity.Property(x => x.PurchasingUomCode).HasMaxLength(32);
+            entity.Property(x => x.PurchasingTaxCode).HasMaxLength(32);
+            entity.Property(x => x.BuyerGroup).HasMaxLength(64);
+            entity.Property(x => x.SalesUomCode).HasMaxLength(32);
+            entity.Property(x => x.SalesTaxCode).HasMaxLength(32);
+            entity.Property(x => x.ReceiptStockStatus).HasMaxLength(32);
+            entity.Property(x => x.BaseSalesPrice).HasPrecision(18, 4);
+            entity.Property(x => x.BasePurchasePrice).HasPrecision(18, 4);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.ItemId, x.LegalEntityId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.PriceListId });
             entity.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PriceList>().WithMany().HasForeignKey(x => x.PriceListId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PriceList>(entity =>
+        {
+            entity.Property(x => x.Code).HasMaxLength(32);
+            entity.Property(x => x.Name).HasMaxLength(200);
+            entity.Property(x => x.CurrencyCode).HasMaxLength(3);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Code }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.IsActive });
+        });
+
+        modelBuilder.Entity<PriceListEntry>(entity =>
+        {
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "price_list_entries_date_range_check",
+                    "effective_to IS NULL OR effective_to >= effective_from");
+                table.HasCheckConstraint("price_list_entries_unit_price_check", "unit_price >= 0");
+            });
+            entity.Property(x => x.UomCode).HasMaxLength(32);
+            entity.Property(x => x.UnitPrice).HasPrecision(18, 4);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.PriceListId, x.ItemId, x.IsActive, x.EffectiveFrom });
+            entity.HasOne<PriceList>().WithMany().HasForeignKey(x => x.PriceListId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SupplierItemPrice>(entity =>
+        {
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "supplier_item_prices_date_range_check",
+                    "effective_to IS NULL OR effective_to >= effective_from");
+                table.HasCheckConstraint("supplier_item_prices_unit_price_check", "unit_price >= 0");
+            });
+            entity.Property(x => x.UomCode).HasMaxLength(32);
+            entity.Property(x => x.UnitPrice).HasPrecision(18, 4);
+            entity.Property(x => x.CurrencyCode).HasMaxLength(3);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.SupplierId, x.ItemId, x.IsActive, x.EffectiveFrom });
+            entity.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<BusinessPartner>().WithMany().HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Currency>(entity =>
@@ -113,6 +185,7 @@ public sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> op
             entity.Property(x => x.City).HasMaxLength(120);
             entity.Property(x => x.PostalCode).HasMaxLength(20);
             entity.Property(x => x.CountryCode).HasMaxLength(2);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.TenantId, x.PartnerId });
             entity.HasIndex(x => new { x.PartnerId, x.LegalEntityId, x.Role })
@@ -128,6 +201,8 @@ public sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> op
             entity.Property(x => x.Email).HasMaxLength(254);
             entity.Property(x => x.Phone).HasMaxLength(32);
             entity.Property(x => x.Role).HasMaxLength(32);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.Version).IsConcurrencyToken().HasDefaultValue(1);
             entity.HasOne<BusinessPartner>().WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -135,18 +210,25 @@ public sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> op
         {
             entity.Property(x => x.CreditLimit).HasPrecision(18, 2);
             entity.Property(x => x.TaxCode).HasMaxLength(32);
+            entity.Property(x => x.SalesCurrencyCode).HasMaxLength(3);
+            entity.Property(x => x.CreditLimitReference).HasMaxLength(64);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.PartnerId, x.LegalEntityId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.PriceListId });
             entity.HasOne<BusinessPartner>().WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<PaymentTerm>().WithMany().HasForeignKey(x => x.PaymentTermId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PriceList>().WithMany().HasForeignKey(x => x.PriceListId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SupplierProfile>(entity =>
         {
+            entity.Property(x => x.PurchasingCurrencyCode).HasMaxLength(3);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.PartnerId, x.LegalEntityId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.TaxRegistrationId });
             entity.HasOne<BusinessPartner>().WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<PaymentTerm>().WithMany().HasForeignKey(x => x.PaymentTermId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<TaxRegistration>().WithMany().HasForeignKey(x => x.TaxRegistrationId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<PaymentTerm>(entity =>
@@ -197,6 +279,9 @@ public sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> op
         modelBuilder.Entity<Item>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<PartnerContact>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<PaymentTerm>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<PriceList>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<PriceListEntry>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<SupplierItemPrice>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<TaxRegistration>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Uom>().HasIndex(x => new { x.TenantId, x.Id });
 

@@ -11,6 +11,7 @@ internal static partial class JournalEntriesEndpoints
 {
     internal static async Task<IResult> Create(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
@@ -22,11 +23,11 @@ internal static partial class JournalEntriesEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.JournalManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        await scopeAuthorizer.Demand(AccountingPermissions.JournalManage, body.LegalEntityId, cancellationToken);
 
         if (body.EntryDate == default)
         {
@@ -216,6 +217,7 @@ internal static partial class JournalEntriesEndpoints
             Description = reason,
             Reason = reason,
             Status = JournalStatuses.Draft,
+            PostingRuleVersion = JournalWriter.RulesVersion,
             Currency = currency,
             CorrelationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext),
             CreatedByUserId = session.UserId,

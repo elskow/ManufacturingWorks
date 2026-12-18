@@ -117,13 +117,22 @@ internal sealed record WorkCenterRateView(
     DateOnly EffectiveFrom,
     DateOnly? EffectiveTo);
 
+internal sealed record DefinitionRevisionIdsPayload(
+    Guid? FormulaRevisionId,
+    Guid? BomRevisionId,
+    Guid? RoutingRevisionId);
+
+internal sealed record FormulaDefinitionRevisionIdsView(Guid FormulaRevisionId);
+
+internal sealed record DiscreteDefinitionRevisionIdsView(Guid BomRevisionId, Guid RoutingRevisionId);
+
 internal sealed record CreateProductionOrderRequest(
     Guid LegalEntityId,
     Guid FacilityId,
     Guid OutputItemId,
     QuantityPayload? PlannedQuantity,
     string? ProductionModel,
-    Guid? DefinitionRevisionId,
+    DefinitionRevisionIdsPayload? DefinitionRevisionIds,
     DateOnly? PlannedStart,
     DateOnly? PlannedFinish);
 
@@ -136,6 +145,7 @@ internal sealed record ProductionOrderView(
     Guid OutputItemId,
     QuantityView PlannedQuantity,
     string ProductionModel,
+    object DefinitionRevisionIds,
     Guid DefinitionId,
     Guid DefinitionRevisionId,
     string RevisionCode,
@@ -178,7 +188,8 @@ internal sealed record ProductionOrderMaterialView(
     QuantityView ConsumedQuantity,
     QuantityView OverConsumedQuantity,
     string ScrapFactor,
-    string IssuePolicy);
+    string IssuePolicy,
+    Guid? ReservationId);
 
 internal sealed record ProductionOrderOperationView(
     Guid Id,
@@ -214,7 +225,21 @@ internal sealed record ProductionReportRequest(
     DateTimeOffset? ReportedAt,
     IReadOnlyList<ProductionOutputPayload>? Outputs,
     IReadOnlyList<ProductionScrapPayload>? Scrap,
-    IReadOnlyList<ProductionScrapPayload>? Loss);
+    IReadOnlyList<ProductionScrapPayload>? Loss,
+    IReadOnlyList<ProductionConsumptionPayload>? Consumptions);
+
+internal sealed record ProductionConsumptionPayload(
+    Guid? MaterialLineId,
+    Guid? ItemId,
+    int? OperationSequence,
+    QuantityPayload? Quantity,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    string? OverrideReason,
+    string? LotCode = null,
+    string? SerialCode = null);
 
 internal sealed record ProductionOutputPayload(
     Guid ItemId,
@@ -261,6 +286,10 @@ internal sealed record ProductionReportView(
     decimal? LaborMinutes,
     decimal? MachineMinutes,
     MoneyView? MovementValue,
+    MoneyView? ConsumptionValue,
+    MoneyView? LaborValue,
+    MoneyView? MachineValue,
+    MoneyView? OverheadValue,
     Guid ReportedBy,
     DateTimeOffset ReportedAt,
     DateTimeOffset CreatedAt,
@@ -271,6 +300,7 @@ internal sealed record ProductionReportView(
 internal sealed record ProductionReportConsumptionView(
     Guid Id,
     Guid MaterialLineId,
+    int? OperationSequence,
     Guid ItemId,
     Guid? LotId,
     QuantityView Quantity,
@@ -330,9 +360,13 @@ internal sealed record MaterialPlanView(
     string Status,
     int PlannedOrderCount,
     int PurchaseSuggestionCount,
+    string PurchaseSuggestionStatus,
+    string? PurchaseSuggestionFailureCode,
+    string? PurchaseSuggestionFailureMessage,
     IReadOnlyList<string> WarningCodes,
     DateTimeOffset StartedAt,
     DateTimeOffset CompletedAt,
+    IReadOnlyList<PlannedOrderView> PlannedOrders,
     IReadOnlyList<MaterialPlanLineView> Lines);
 
 internal sealed record MaterialPlanLineView(
@@ -345,8 +379,30 @@ internal sealed record MaterialPlanLineView(
     QuantityView NetRequirement,
     string Action,
     Guid? ProductionOrderId,
+    Guid? PlannedOrderId,
     string? SourceReference,
+    IReadOnlyList<string> DemandPegs,
+    IReadOnlyList<string> SupplyPegs,
     DateOnly NeedDate);
+
+internal sealed record PlannedOrderView(
+    Guid Id,
+    Guid MaterialPlanId,
+    Guid LegalEntityId,
+    Guid ItemId,
+    QuantityView Quantity,
+    DateOnly NeedDate,
+    string? PeggedDemandDocument,
+    string Action,
+    string Status,
+    Guid? ProductionOrderId,
+    object? DefinitionRevisionIds,
+    Guid? FacilityId,
+    DateOnly? PlannedStart,
+    DateOnly? PlannedFinish,
+    int Version,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
 
 internal sealed record ProductionDefinitionSnapshot(
     Guid DefinitionId,

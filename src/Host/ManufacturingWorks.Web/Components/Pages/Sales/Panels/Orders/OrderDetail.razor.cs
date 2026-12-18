@@ -95,8 +95,21 @@ public partial class OrderDetail
             .ToDictionary(group => group.Key, group => group.Sum(x => x.RequestedQuantity.Amount));
 
         return Order.Lines.Any(line =>
-            line.ReservedQuantity.Amount - line.DeliveredQuantity.Amount - openRequested.GetValueOrDefault(line.Id) > 0);
+            line.ReservedQuantity.Amount - openRequested.GetValueOrDefault(line.Id) > 0);
     }
+
+    private bool HasBackorder() =>
+        Order.Lines.Any(line => SalesPanelHelpers.RemainingToReserve(line) > 0);
+
+    private IReadOnlyList<DeliveryRequest> OrderDeliveries =>
+        Deliveries
+            .Where(x => x.SalesOrderId == Order.Id)
+            .OrderByDescending(x => x.ShipDate)
+            .ThenByDescending(x => x.DeliveryRequestNumber, StringComparer.Ordinal)
+            .ToArray();
+
+    private CustomerInvoiceRequest? InvoiceRequestFor(Guid deliveryId) =>
+        InvoiceRequests.FirstOrDefault(x => x.DeliveryRequestId == deliveryId);
 
     private IReadOnlyList<DocumentFlow.Step> OrderFlow(SalesOrder order)
     {

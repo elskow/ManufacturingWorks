@@ -17,6 +17,7 @@ public static class PlatformModule
         services.AddScoped<ILegalEntityDirectory, LegalEntityDirectory>();
         services.AddScoped<IFacilityDirectory, FacilityDirectory>();
         services.AddScoped<IUserDirectory, UserDirectory>();
+        services.AddScoped<IWarehouseDirectory, WarehouseDirectory>();
 
         services.AddDbContextPool<PlatformDbContext>(
             options => options.UseNpgsql(configuration.GetConnectionString("Platform")),

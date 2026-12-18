@@ -77,6 +77,7 @@ internal static class QuotationQueries
                 line.Uom,
                 Format.Money(line.UnitPrice, line.Currency),
                 line.PriceSource,
+                line.PriceReferenceId,
                 line.DiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
                 line.AppliedMaxDiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
                 line.Currency,

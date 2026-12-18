@@ -17,7 +17,8 @@ internal sealed record PurchaseRequisitionLinePayload(
     QuantityPayload? Quantity,
     MoneyPayload? EstimatedUnitPrice,
     DateOnly? NeedDate,
-    string? PeggedDemandRef);
+    string? PeggedDemandRef,
+    MoneyPayload? UnitPrice = null);
 
 internal sealed record PurchaseRequisitionDecisionRequest(string? Decision, string? Reason);
 
@@ -154,15 +155,11 @@ internal sealed record WaivePurchaseOrderLinePayload(Guid PurchaseOrderLineId, Q
 
 internal sealed record RejectPurchaseOrderRequest(string? Reason);
 
-internal sealed record OverrideMatchResultRequest(IReadOnlyList<OverrideMatchLinePayload>? Lines);
-
-internal sealed record OverrideMatchLinePayload(Guid PurchaseOrderLineId, string? Reason);
-
 internal sealed record CreateGoodsReceiptRequest(
     Guid LegalEntityId,
     Guid PurchaseOrderId,
     Guid WarehouseId,
-    Guid StorageLocationId,
+    Guid? StorageLocationId,
     DateTimeOffset? ReceivedAt,
     IReadOnlyList<CreateGoodsReceiptLinePayload>? Lines);
 
@@ -175,7 +172,8 @@ internal sealed record CreateGoodsReceiptLinePayload(
     Guid? StorageLocationId,
     string? LotCode = null,
     DateTimeOffset? LotExpiresAt = null,
-    string? SerialCode = null);
+    string? SerialCode = null,
+    QuantityPayload? RejectedQuantity = null);
 
 internal sealed record CreatePurchaseReturnRequest(
     Guid PurchaseOrderId,
@@ -200,6 +198,7 @@ internal sealed record PurchaseOrderView(
     DateOnly PromisedDate,
     MoneyView OrderedTotal,
     Guid? ApprovalInstanceId,
+    int ApprovalInstanceNumber,
     string? RejectionReason,
     DateTimeOffset? IssuedAt,
     DateTimeOffset? ClosedAt,
@@ -222,6 +221,7 @@ internal sealed record PurchaseOrderLineView(
     QuantityView RemainingQuantity,
     MoneyView UnitPrice,
     string PriceSource,
+    Guid? PriceReferenceId,
     DateOnly PromisedDate);
 
 internal sealed record GoodsReceiptView(
@@ -230,10 +230,12 @@ internal sealed record GoodsReceiptView(
     Guid LegalEntityId,
     Guid PurchaseOrderId,
     Guid WarehouseId,
-    Guid StorageLocationId,
+    Guid? StorageLocationId,
     DateTimeOffset ReceivedAt,
     Guid ActorUserId,
-    Guid StockPostingId,
+    Guid? StockPostingId,
+    string Status,
+    DateTimeOffset? PostedAt,
     DateTimeOffset CreatedAt,
     IReadOnlyList<GoodsReceiptLineView> Lines);
 
@@ -245,8 +247,9 @@ internal sealed record GoodsReceiptLineView(
     Guid? LotId,
     IReadOnlyList<Guid> SerialIds,
     QuantityView Quantity,
+    QuantityView RejectedQuantity,
     MoneyView UnitCost,
-    Guid StorageLocationId);
+    Guid? StorageLocationId);
 
 internal sealed record PurchaseReturnView(
     Guid Id,
@@ -283,18 +286,41 @@ internal sealed record DeliveryPerformanceLineView(
     int Late);
 
 internal sealed record MatchResultView(
-    Guid PurchaseOrderId,
-    Guid? SupplierInvoiceId,
+    Guid Id,
+    Guid SupplierInvoiceId,
+    string SupplierInvoiceNumber,
+    Guid LegalEntityId,
+    Guid? PurchaseOrderId,
+    Guid? GoodsReceiptId,
+    string Currency,
     string Status,
     DateTimeOffset ComparedAt,
     IReadOnlyList<MatchResultLineView> Lines);
 
+internal sealed record UpdateProcurementSettingsRequest(
+    Guid LegalEntityId,
+    decimal? PriceTolerance,
+    decimal? QuantityTolerance);
+
+internal sealed record ProcurementSettingsView(
+    Guid LegalEntityId,
+    decimal PriceTolerance,
+    decimal QuantityTolerance,
+    int Version,
+    DateTimeOffset? UpdatedAt,
+    Guid? UpdatedByUserId);
+
 internal sealed record MatchResultLineView(
-    Guid PurchaseOrderLineId,
+    Guid? SupplierInvoiceLineId,
+    Guid? PurchaseOrderLineId,
+    Guid ItemId,
+    string Uom,
     string Status,
     QuantityView OrderedQuantity,
     QuantityView ReceivedQuantity,
     QuantityView InvoicedQuantity,
+    MoneyView InvoiceUnitPrice,
+    MoneyView OrderUnitPrice,
     QuantityView QuantityVariance,
     MoneyView PriceVariance,
     MoneyView AmountVariance,

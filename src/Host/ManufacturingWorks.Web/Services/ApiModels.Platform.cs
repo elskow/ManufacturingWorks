@@ -32,6 +32,29 @@ public sealed record StorageLocation(Guid Id, int Version, Guid WarehouseId, str
 
 public sealed record DocumentRef(string Module, string DocumentType, Guid DocumentId, string? DocumentNumber, int? Version);
 
+public sealed record ApprovalConfiguration(
+    Guid Id,
+    Guid LegalEntityId,
+    string DocumentType,
+    decimal Threshold,
+    string ApproverRoleCode,
+    DateOnly EffectiveFrom,
+    bool SegregationRequired,
+    bool IsActive,
+    DateTimeOffset CreatedAt,
+    int Version);
+
+public sealed record DocumentSeries(
+    Guid Id,
+    int Version,
+    Guid LegalEntityId,
+    string Module,
+    string DocumentType,
+    string Prefix,
+    int Year,
+    int NextNumber,
+    bool Financial);
+
 public sealed record AuditRecord(
     Guid Id,
     Guid? TenantId,
@@ -48,7 +71,8 @@ public sealed record AuditRecord(
     DateTimeOffset OccurredAt,
     string? ActorEmail = null,
     string? LegalEntityCode = null,
-    string? LegalEntityName = null);
+    string? LegalEntityName = null,
+    string? Actor = null);
 
 public sealed record Membership(Guid Id, Guid UserId, string Email, string Status, IReadOnlyList<string> Roles, DateTimeOffset CreatedAt);
 

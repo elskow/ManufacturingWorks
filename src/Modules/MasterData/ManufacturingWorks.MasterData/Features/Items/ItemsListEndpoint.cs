@@ -11,6 +11,8 @@ internal static class ItemsListEndpoint
         bool? sellable,
         MasterDataDbContext database,
         HttpContext httpContext,
+        ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
@@ -31,6 +33,13 @@ internal static class ItemsListEndpoint
 
         if (legalEntityId is { } entityId)
         {
+            await MasterDataSupport.AuthorizeLegalEntity(
+                legalEntities,
+                scopeAuthorizer,
+                tenantId,
+                entityId,
+                MasterDataPermissions.ItemRead,
+                cancellationToken);
             query = query.Where(item => database.ItemCompanySettings.Any(settings =>
                 settings.TenantId == tenantId
                 && settings.ItemId == item.Id

@@ -9,7 +9,6 @@ using ManufacturingWorks.Contracts.Quality;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
@@ -31,13 +30,29 @@ internal static class ProductionReportsEndpoints
         DateTimeOffset? LotExpiresAt,
         string? SerialCode);
 
+    private sealed record ConsumptionDraft(
+        ProductionOrderMaterial Material,
+        decimal Quantity,
+        int? OperationSequence,
+        Guid WarehouseId,
+        Guid StorageLocationId,
+        Guid? LotId,
+        Guid? SerialId,
+        string? LotCode,
+        string? SerialCode,
+        string? OverrideReason,
+        string Field);
+
     internal static async Task<IResult> IssueMaterial(
         Guid productionOrderId,
         MaterialIssueRequest body,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IStockMovementPostings stockMovements,
+        IStockReservations reservations,
         IItemCatalog items,
-        IConfiguration configuration,
+        IWarehouseDirectory warehouses,
+        ITrackingDirectory tracking,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         IHttpContextAccessor httpContextAccessor,
@@ -47,7 +62,6 @@ internal static class ProductionReportsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.OrderManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = ManufacturingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -61,6 +75,13 @@ internal static class ProductionReportsEndpoints
 
         if (replay is not null)
         {
+            var replayOrder = await ProductionOrderQueries.FindAsync(database, tenantId, productionOrderId, cancellationToken);
+
+            if (replayOrder is not null)
+            {
+                await scopeAuthorizer.Demand(ManufacturingPermissions.MaterialRequest, replayOrder.LegalEntityId, cancellationToken);
+            }
+
             return Results.Ok(await ProductionReportQueries.ViewAsync(
                 database,
                 tenantId,
@@ -78,12 +99,13 @@ internal static class ProductionReportsEndpoints
         }
 
         var converter = uomConverter;
-        var tolerancePercent = ManufacturingSettings.OverConsumptionTolerancePercent(configuration);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var order = await ProductionOrderQueries.LockAsync(database, tenantId, productionOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.MaterialRequest, order.LegalEntityId, cancellationToken);
 
         if (order.Status is not (ProductionOrderStatuses.Released or ProductionOrderStatuses.InProgress))
         {
@@ -94,56 +116,17 @@ internal static class ProductionReportsEndpoints
         }
 
         var materials = await ProductionOrderQueries.LockMaterialsAsync(database, tenantId, order.Id, cancellationToken);
-        var materialById = materials.ToDictionary(x => x.Id);
-        var materialByItem = materials
-            .GroupBy(x => x.ItemId)
-            .ToDictionary(x => x.Key, x => x.ToList());
-
-        var prepared = new List<(ProductionOrderMaterial Line, decimal Quantity, Guid WarehouseId, Guid StorageLocationId, Guid? LotId, Guid? SerialId, decimal OverConsumption, string? OverrideReason, string? LotCode, string? SerialCode)>();
+        var requests = new List<(ProductionOrderMaterial Material, decimal Quantity, int Index, Guid WarehouseId, Guid StorageLocationId, Guid? LotId, Guid? SerialId, string? LotCode, string? SerialCode, string? OverrideReason)>();
         var seenLines = new HashSet<Guid>();
 
         for (var index = 0; index < body.Lines.Count; index++)
         {
             var line = body.Lines[index];
-            ProductionOrderMaterial? material;
-
-            if (line.MaterialLineId is { } materialLineId)
-            {
-                if (!materialById.TryGetValue(materialLineId, out material))
-                {
-                    throw new Rejection(
-                        RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
-                        "The material line does not belong to this production order.",
-                        new Dictionary<string, string> { [$"lines.{index}.materialLineId"] = materialLineId.ToString() });
-                }
-            }
-            else if (line.ItemId is { } itemId)
-            {
-                if (!materialByItem.TryGetValue(itemId, out var candidates) || candidates.Count == 0)
-                {
-                    throw new Rejection(
-                        RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
-                        "The item is not a material requirement of this production order.",
-                        new Dictionary<string, string> { [$"lines.{index}.itemId"] = itemId.ToString() });
-                }
-
-                if (candidates.Count > 1)
-                {
-                    throw new Rejection(
-                        RejectionCodes.MANUFACTURING_MATERIAL_LINE_AMBIGUOUS,
-                        "The item appears on more than one requirement line; name the line explicitly.",
-                        new Dictionary<string, string> { [$"lines.{index}.materialLineId"] = "Required." });
-                }
-
-                material = candidates[0];
-            }
-            else
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "Every issue line names a material line or an item.",
-                    new Dictionary<string, string> { [$"lines.{index}.materialLineId"] = "Required." });
-            }
+            var material = ProductionStockResolution.ResolveMaterialLine(
+                materials,
+                line.MaterialLineId,
+                line.ItemId,
+                $"lines.{index}");
 
             if (!seenLines.Add(material.Id))
             {
@@ -185,45 +168,54 @@ internal static class ProductionReportsEndpoints
                     new Dictionary<string, string> { [$"lines.{index}.uom"] = material.Uom });
             }
 
-            var newConsumed = Amounts.RoundQuantity(material.ConsumedQuantity + baseQuantity);
-            var threshold = Amounts.RoundQuantity(
-                material.RequiredQuantity + material.RequiredQuantity * tolerancePercent / 100m);
-            var over = Amounts.RoundQuantity(Math.Max(0m, newConsumed - material.RequiredQuantity));
-            var overrideReason = Format.Text(line.OverrideReason, $"lines.{index}.overrideReason", 200, false);
-
-            if (newConsumed > threshold)
-            {
-                if (!session.Holds(ManufacturingPermissions.OrderApprove))
-                {
-                    throw new Rejection(
-                        RejectionCodes.MANUFACTURING_OVERRIDE_FORBIDDEN,
-                        "Consuming above the planned quantity and tolerance requires manufacturing.order.approve.",
-                        new Dictionary<string, string>
-                        {
-                            [$"lines.{index}.quantity"] = $"At most {threshold.ToString("0.000000", CultureInfo.InvariantCulture)}.",
-                        });
-                }
-
-                if (overrideReason.Length == 0)
-                {
-                    throw new Rejection(
-                        RejectionCodes.MANUFACTURING_CONSUMPTION_REASON_REQUIRED,
-                        "Over-consumption requires a reason.",
-                        new Dictionary<string, string> { [$"lines.{index}.overrideReason"] = "Required." });
-                }
-            }
-
-            prepared.Add((
+            requests.Add((
                 material,
                 baseQuantity,
+                index,
                 line.WarehouseId,
                 line.StorageLocationId,
                 line.LotId,
                 line.SerialId,
-                over,
-                overrideReason.Length == 0 ? null : overrideReason,
                 string.IsNullOrWhiteSpace(line.LotCode) ? null : line.LotCode.Trim(),
-                string.IsNullOrWhiteSpace(line.SerialCode) ? null : line.SerialCode.Trim()));
+                string.IsNullOrWhiteSpace(line.SerialCode) ? null : line.SerialCode.Trim(),
+                line.OverrideReason));
+        }
+
+        var activeReservations = (await reservations.GetActiveByDemand(
+                ProductionStockResolution.OrderDemand(order),
+                cancellationToken))
+            .GroupBy(x => x.ReservationId)
+            .ToDictionary(x => x.Key, x => x.First());
+        var prepared = new List<PreparedMaterialConsumption>(requests.Count);
+
+        foreach (var entry in requests)
+        {
+            ReservationDetail? activeReservation = null;
+            if (entry.Material.ReservationId is { } reservationId
+                && activeReservations.TryGetValue(reservationId, out var detail))
+            {
+                activeReservation = detail;
+            }
+
+            prepared.Add(await ProductionStockResolution.PrepareConsumptionAsync(
+                order,
+                entry.Material,
+                entry.Quantity,
+                $"lines.{entry.Index}",
+                null,
+                entry.WarehouseId,
+                entry.StorageLocationId,
+                entry.LotId,
+                entry.SerialId,
+                entry.LotCode,
+                entry.SerialCode,
+                entry.OverrideReason,
+                activeReservation,
+                scopeAuthorizer,
+                items,
+                warehouses,
+                tracking,
+                cancellationToken));
         }
 
         var reportId = ManufacturingRequest.DeterministicId(
@@ -239,21 +231,7 @@ internal static class ProductionReportsEndpoints
                     DocumentNumber = order.OrderNumber,
                     Version = order.Version,
                 },
-                prepared
-                    .Select(x => new StockMovementLine(
-                        x.Line.ItemId,
-                        x.Quantity,
-                        x.Line.Uom,
-                        x.WarehouseId,
-                        x.StorageLocationId,
-                        null,
-                        x.LotId,
-                        x.SerialId,
-                        null,
-                        x.LotCode,
-                        null,
-                        x.SerialCode))
-                    .ToList()),
+                prepared.SelectMany(x => x.MovementLines).ToList()),
             cancellationToken);
 
         var report = new ProductionReport
@@ -274,6 +252,7 @@ internal static class ProductionReportsEndpoints
             MachineRatePerHour = null,
             OverheadPercentage = null,
             MovementValue = movement.TotalValue,
+            ConsumptionValue = null,
             Currency = movement.Currency,
             ReportedBy = session.UserId,
             ReportedAt = now,
@@ -284,7 +263,7 @@ internal static class ProductionReportsEndpoints
 
         foreach (var entry in prepared)
         {
-            var line = entry.Line;
+            var line = entry.Material;
 
             consumptions.Add(new ProductionReportConsumption
             {
@@ -293,6 +272,7 @@ internal static class ProductionReportsEndpoints
                 ReportId = report.Id,
                 ProductionOrderId = order.Id,
                 MaterialLineId = line.Id,
+                OperationSequence = null,
                 ItemId = line.ItemId,
                 LotId = entry.LotId,
                 Quantity = entry.Quantity,
@@ -438,15 +418,18 @@ internal static class ProductionReportsEndpoints
         context.SetVersionHeader(updated.Version);
         return Results.Created(
             $"/api/v1/production-orders/{order.Id}",
-            ProductionReportQueries.View(report, order.Uom, consumptions, [], []));
+            ProductionReportQueries.View(report, order.Uom, order.Currency, consumptions, [], []));
     }
 
     internal static async Task<IResult> Report(
         Guid productionOrderId,
         ProductionReportRequest body,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         IStockMovementPostings stockMovements,
+        IStockReservations reservations,
+        IWarehouseDirectory warehouses,
         ITrackingDirectory tracking,
         IAccountingPosting accounting,
         ILegalEntityDirectory legalEntities,
@@ -460,11 +443,26 @@ internal static class ProductionReportsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.OrderManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = ManufacturingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
         var idempotencyKey = request.IdempotencyKey();
+        var hasProgress = body.StartedQuantity is not null
+            || body.CompletedQuantity is not null
+            || body.RejectedQuantity is not null
+            || body.OperationSequence is not null;
+        var hasOutputs = body.Outputs is { Count: > 0 };
+        var hasScrap = body.Scrap is { Count: > 0 } || body.Loss is { Count: > 0 };
+        var consumptionPayloads = body.Consumptions ?? Array.Empty<ProductionConsumptionPayload>();
+        var hasConsumptions = consumptionPayloads.Count > 0;
+
+        if (!hasProgress && !hasOutputs && !hasScrap && !hasConsumptions)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A production report carries progress, consumption, output, scrap, or loss.",
+                new Dictionary<string, string> { ["report"] = "At least one fact." });
+        }
 
         var replay = await database.IdempotencyKeys
             .AsNoTracking()
@@ -474,6 +472,21 @@ internal static class ProductionReportsEndpoints
 
         if (replay is not null)
         {
+            var replayOrder = await ProductionOrderQueries.FindAsync(database, tenantId, productionOrderId, cancellationToken);
+
+            if (replayOrder is not null)
+            {
+                if (hasProgress)
+                {
+                    await scopeAuthorizer.Demand(ManufacturingPermissions.ProgressRecord, replayOrder.LegalEntityId, cancellationToken);
+                }
+
+                if (hasOutputs || hasScrap || hasConsumptions)
+                {
+                    await scopeAuthorizer.Demand(ManufacturingPermissions.ConsumptionRecord, replayOrder.LegalEntityId, cancellationToken);
+                }
+            }
+
             return Results.Ok(await ProductionReportQueries.ViewAsync(
                 database,
                 tenantId,
@@ -482,27 +495,22 @@ internal static class ProductionReportsEndpoints
                 cancellationToken));
         }
 
-        var hasProgress = body.StartedQuantity is not null
-            || body.CompletedQuantity is not null
-            || body.RejectedQuantity is not null
-            || body.OperationSequence is not null;
-        var hasOutputs = body.Outputs is { Count: > 0 };
-        var hasScrap = body.Scrap is { Count: > 0 } || body.Loss is { Count: > 0 };
-
-        if (!hasProgress && !hasOutputs && !hasScrap)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A production report carries progress, output, scrap, or loss.",
-                new Dictionary<string, string> { ["report"] = "At least one fact." });
-        }
-
         var reportedAt = (body.ReportedAt ?? now).ToUniversalTime();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var order = await ProductionOrderQueries.LockAsync(database, tenantId, productionOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
+
+        if (hasProgress)
+        {
+            await scopeAuthorizer.Demand(ManufacturingPermissions.ProgressRecord, order.LegalEntityId, cancellationToken);
+        }
+
+        if (hasOutputs || hasScrap || hasConsumptions)
+        {
+            await scopeAuthorizer.Demand(ManufacturingPermissions.ConsumptionRecord, order.LegalEntityId, cancellationToken);
+        }
 
         if (order.Status is not (ProductionOrderStatuses.Released or ProductionOrderStatuses.InProgress))
         {
@@ -514,6 +522,7 @@ internal static class ProductionReportsEndpoints
 
         var operations = await ProductionOrderQueries.LockOperationsAsync(database, tenantId, order.Id, cancellationToken);
         var operationBySequence = operations.ToDictionary(x => x.Sequence);
+        var materials = await ProductionOrderQueries.LockMaterialsAsync(database, tenantId, order.Id, cancellationToken);
 
         var reportId = ManufacturingRequest.DeterministicId(
             tenantId,
@@ -683,7 +692,7 @@ internal static class ProductionReportsEndpoints
 
                         if (requested != plannedPercentage)
                         {
-                            if (!session.Holds(ManufacturingPermissions.OrderApprove))
+                            if (!await scopeAuthorizer.Allows(ManufacturingPermissions.OrderApprove, order.LegalEntityId, cancellationToken))
                             {
                                 throw new Rejection(
                                     RejectionCodes.MANUFACTURING_OVERRIDE_FORBIDDEN,
@@ -790,28 +799,262 @@ internal static class ProductionReportsEndpoints
             }
         }
 
+        var consumptionDrafts = new List<ConsumptionDraft>();
+        var consumptionDraftByMaterial = new Dictionary<Guid, int>();
+
+        if (consumptionPayloads.Count > 0)
+        {
+            for (var index = 0; index < consumptionPayloads.Count; index++)
+            {
+                var payload = consumptionPayloads[index];
+                var field = $"consumptions.{index}";
+
+                if (payload.OperationSequence is not { } sequence || sequence <= 0)
+                {
+                    throw new Rejection(
+                        RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                        "Every consumption line requires an operation sequence.",
+                        new Dictionary<string, string> { [$"{field}.operationSequence"] = "Required." });
+                }
+
+                if (!operationBySequence.ContainsKey(sequence))
+                {
+                    throw new Rejection(
+                        RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                        "The consumption operation sequence does not belong to this production order.",
+                        new Dictionary<string, string> { [$"{field}.operationSequence"] = sequence.ToString(CultureInfo.InvariantCulture) });
+                }
+
+                var material = ProductionStockResolution.ResolveMaterialLine(
+                    materials,
+                    payload.MaterialLineId,
+                    payload.ItemId,
+                    field);
+
+                if (consumptionDraftByMaterial.ContainsKey(material.Id))
+                {
+                    throw new Rejection(
+                        RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                        "A material line appears twice in the consumption request.",
+                        new Dictionary<string, string> { [$"{field}.materialLineId"] = "Duplicate." });
+                }
+
+                if (payload.WarehouseId == Guid.Empty || payload.StorageLocationId == Guid.Empty)
+                {
+                    throw new Rejection(
+                        RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                        "A warehouse and a storage location are required on every consumption line.",
+                        new Dictionary<string, string>
+                        {
+                            [$"{field}.warehouseId"] = "Required.",
+                            [$"{field}.storageLocationId"] = "Required.",
+                        });
+                }
+
+                var quantity = ManufacturingFormat.ParseQuantity(payload.Quantity, $"{field}.quantity");
+                var item = await ManufacturingItems.EnsureItemAsync(items, material.ItemId, cancellationToken);
+                var baseQuantity = await ManufacturingItems.BaseQuantityAsync(
+                    uomConverter,
+                    item,
+                    quantity.Value,
+                    quantity.Uom,
+                    cancellationToken);
+
+                if (!string.Equals(item.BaseUom, material.Uom, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new Rejection(
+                        RejectionCodes.MANUFACTURING_UOM_CONVERSION_MISSING,
+                        $"The requirement is in {material.Uom} but the item base unit is {item.BaseUom}.",
+                        new Dictionary<string, string> { [$"{field}.uom"] = material.Uom });
+                }
+
+                consumptionDraftByMaterial[material.Id] = consumptionDrafts.Count;
+                consumptionDrafts.Add(new ConsumptionDraft(
+                    material,
+                    baseQuantity,
+                    sequence,
+                    payload.WarehouseId,
+                    payload.StorageLocationId,
+                    payload.LotId,
+                    payload.SerialId,
+                    string.IsNullOrWhiteSpace(payload.LotCode) ? null : payload.LotCode.Trim(),
+                    string.IsNullOrWhiteSpace(payload.SerialCode) ? null : payload.SerialCode.Trim(),
+                    payload.OverrideReason,
+                    field));
+            }
+        }
+
+        if (outputs.Count > 0)
+        {
+            var reportedOrderOutput = Amounts.RoundQuantity(outputs
+                .Where(x => x.ItemId == order.OutputItemId
+                    && string.Equals(x.Uom, order.Uom, StringComparison.OrdinalIgnoreCase))
+                .Sum(x => x.Quantity));
+            var cumulativeOutput = Amounts.RoundQuantity(order.OutputQuantity + reportedOrderOutput);
+            var backflushSequence = body.OperationSequence
+                ?? operations.OrderBy(x => x.Sequence).Select(x => (int?)x.Sequence).FirstOrDefault();
+
+            foreach (var material in materials.Where(x => string.Equals(x.IssuePolicy, IssuePolicies.Backflush, StringComparison.Ordinal)))
+            {
+                var hasExplicit = consumptionDraftByMaterial.TryGetValue(material.Id, out var explicitIndex);
+                var explicitQuantity = hasExplicit ? consumptionDrafts[explicitIndex].Quantity : 0m;
+                var currentConsumed = Amounts.RoundQuantity(material.ConsumedQuantity + explicitQuantity);
+                var target = order.PlannedQuantity > 0m
+                    ? Amounts.RoundQuantity(material.RequiredQuantity * cumulativeOutput / order.PlannedQuantity)
+                    : 0m;
+                target = Math.Min(target, material.RequiredQuantity);
+                var incremental = Amounts.RoundQuantity(target - currentConsumed);
+
+                if (incremental <= 0m)
+                {
+                    continue;
+                }
+
+                if (hasExplicit)
+                {
+                    var existing = consumptionDrafts[explicitIndex];
+                    consumptionDrafts[explicitIndex] = existing with
+                    {
+                        Quantity = Amounts.RoundQuantity(existing.Quantity + incremental),
+                    };
+                }
+                else
+                {
+                    consumptionDraftByMaterial[material.Id] = consumptionDrafts.Count;
+                    consumptionDrafts.Add(new ConsumptionDraft(
+                        material,
+                        incremental,
+                        backflushSequence,
+                        Guid.Empty,
+                        Guid.Empty,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        $"materials.{material.LineNumber}"));
+                }
+            }
+        }
+
+        var preparedConsumptions = new List<PreparedMaterialConsumption>(consumptionDrafts.Count);
+        StockMovement? consumptionMovement = null;
+
+        if (consumptionDrafts.Count > 0)
+        {
+            var activeReservations = (await reservations.GetActiveByDemand(
+                    ProductionStockResolution.OrderDemand(order),
+                    cancellationToken))
+                .GroupBy(x => x.ReservationId)
+                .ToDictionary(x => x.Key, x => x.First());
+
+            foreach (var draft in consumptionDrafts)
+            {
+                ReservationDetail? activeReservation = null;
+                if (draft.Material.ReservationId is { } reservationId
+                    && activeReservations.TryGetValue(reservationId, out var detail))
+                {
+                    activeReservation = detail;
+                }
+
+                preparedConsumptions.Add(await ProductionStockResolution.PrepareConsumptionAsync(
+                    order,
+                    draft.Material,
+                    draft.Quantity,
+                    draft.Field,
+                    draft.OperationSequence,
+                    draft.WarehouseId,
+                    draft.StorageLocationId,
+                    draft.LotId,
+                    draft.SerialId,
+                    draft.LotCode,
+                    draft.SerialCode,
+                    draft.OverrideReason,
+                    activeReservation,
+                    scopeAuthorizer,
+                    items,
+                    warehouses,
+                    tracking,
+                    cancellationToken));
+            }
+
+            consumptionMovement = await stockMovements.PostProductionIssue(
+                new StockMovementRequest(
+                    $"production-consumption:{order.Id}:{reportId}",
+                    order.LegalEntityId,
+                    new DocumentReference("Manufacturing", "production_order", order.Id)
+                    {
+                        DocumentNumber = order.OrderNumber,
+                        Version = order.Version,
+                    },
+                    preparedConsumptions.SelectMany(x => x.MovementLines).ToList()),
+                cancellationToken);
+        }
+
         StockMovement? movement = null;
 
         if (outputs.Count > 0)
         {
-            var parentLotIds = await database.ProductionReportConsumptions
+            var priorConsumptions = await database.ProductionReportConsumptions
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ProductionOrderId == order.Id && x.LotId != null)
-                .Select(x => x.LotId!.Value)
-                .Distinct()
+                .Select(x => new { LotId = x.LotId!.Value, x.Quantity, x.Uom })
                 .ToListAsync(cancellationToken);
+            var consumedByLot = new Dictionary<Guid, (decimal Quantity, string Uom)>();
+
+            void AddLotConsumption(Guid lotId, decimal quantity, string uom)
+            {
+                if (quantity <= 0m)
+                {
+                    return;
+                }
+
+                if (consumedByLot.TryGetValue(lotId, out var existing))
+                {
+                    var resolvedUom = string.Equals(existing.Uom, uom, StringComparison.OrdinalIgnoreCase) ? existing.Uom : uom;
+                    consumedByLot[lotId] = (Amounts.RoundQuantity(existing.Quantity + quantity), resolvedUom);
+                    return;
+                }
+
+                consumedByLot[lotId] = (Amounts.RoundQuantity(quantity), uom);
+            }
+
+            foreach (var prior in priorConsumptions)
+            {
+                AddLotConsumption(prior.LotId, prior.Quantity, prior.Uom);
+            }
+
+            foreach (var prepared in preparedConsumptions)
+            {
+                if (prepared.LotId is { } consumedLotId)
+                {
+                    AddLotConsumption(consumedLotId, prepared.Quantity, prepared.Material.Uom);
+                }
+            }
+
+            var parentLotConsumptions = consumedByLot.Count > 0
+                ? consumedByLot
+                    .OrderBy(x => x.Key)
+                    .Select(x => new LotConsumption(x.Key, x.Value.Quantity, x.Value.Uom))
+                    .ToList()
+                : null;
 
             var priorReports = await database.ProductionReports
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ProductionOrderId == order.Id)
                 .ToListAsync(cancellationToken);
 
-            var priorMaterialValue = priorReports
-                .Where(x => string.Equals(x.ReportType, ProductionReportTypes.MaterialIssue, StringComparison.Ordinal))
-                .Sum(x => x.MovementValue ?? 0m);
-
-            var priorConversionValue = priorReports
+            var priorProductionReports = priorReports
                 .Where(x => string.Equals(x.ReportType, ProductionReportTypes.Production, StringComparison.Ordinal))
+                .ToList();
+
+            var priorMaterialValue = Amounts.RoundMoney(
+                priorReports
+                    .Where(x => string.Equals(x.ReportType, ProductionReportTypes.MaterialIssue, StringComparison.Ordinal))
+                    .Sum(x => x.MovementValue ?? 0m)
+                + priorProductionReports.Sum(x => x.ConsumptionValue ?? 0m));
+
+            var priorConversionValue = priorProductionReports
                 .Sum(prior => ProductionCosts.Of(prior).Total);
 
             var currentConversion = ProductionCosts.Of(
@@ -822,7 +1065,10 @@ internal static class ProductionReportsEndpoints
                 overheadPercentage);
 
             var accumulatedWipValue = Amounts.RoundMoney(
-                priorMaterialValue + priorConversionValue + currentConversion.Total);
+                priorMaterialValue
+                + (consumptionMovement?.TotalValue ?? 0m)
+                + priorConversionValue
+                + currentConversion.Total);
 
             var priorOutputQuantity = await database.ProductionReportOutputs
                 .AsNoTracking()
@@ -864,7 +1110,7 @@ internal static class ProductionReportsEndpoints
                                 : null,
                             x.LotId,
                             x.SerialId,
-                            parentLotIds.Count > 0 ? parentLotIds : null,
+                            parentLotConsumptions,
                             x.LotCode,
                             x.LotExpiresAt,
                             x.SerialCode))
@@ -878,7 +1124,7 @@ internal static class ProductionReportsEndpoints
             TenantId = tenantId,
             ProductionOrderId = order.Id,
             ReportType = ProductionReportTypes.Production,
-            ReportNumber = movement?.DocumentNumber,
+            ReportNumber = movement?.DocumentNumber ?? consumptionMovement?.DocumentNumber,
             OperationSequence = body.OperationSequence,
             WorkCenterId = reportedOperation?.WorkCenterId,
             StartedQuantity = startedQuantity,
@@ -890,11 +1136,46 @@ internal static class ProductionReportsEndpoints
             MachineRatePerHour = machineRate,
             OverheadPercentage = overheadPercentage,
             MovementValue = movement?.TotalValue,
-            Currency = movement?.Currency,
+            ConsumptionValue = consumptionMovement?.TotalValue,
+            Currency = movement?.Currency ?? consumptionMovement?.Currency,
             ReportedBy = session.UserId,
             ReportedAt = reportedAt,
             CreatedAt = now,
         };
+
+        var consumptionRecords = new List<ProductionReportConsumption>(preparedConsumptions.Count);
+
+        foreach (var entry in preparedConsumptions)
+        {
+            var material = entry.Material;
+
+            consumptionRecords.Add(new ProductionReportConsumption
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                ReportId = report.Id,
+                ProductionOrderId = order.Id,
+                MaterialLineId = material.Id,
+                OperationSequence = entry.OperationSequence,
+                ItemId = material.ItemId,
+                LotId = entry.LotId,
+                Quantity = entry.Quantity,
+                Uom = material.Uom,
+                PlannedQuantity = material.RequiredQuantity,
+                OverConsumptionQuantity = entry.OverConsumption,
+                OverrideReason = entry.OverrideReason,
+                MovementReference = consumptionMovement?.DocumentNumber ?? "",
+                CreatedAt = now,
+            });
+
+            database.Entry(material).CurrentValues.SetValues(material with
+            {
+                IssuedQuantity = Amounts.RoundQuantity(material.IssuedQuantity + entry.Quantity),
+                ConsumedQuantity = Amounts.RoundQuantity(material.ConsumedQuantity + entry.Quantity),
+                OverConsumedQuantity = Amounts.RoundQuantity(
+                    Math.Max(material.OverConsumedQuantity, entry.OverConsumption)),
+            });
+        }
 
         var conversionValue = Amounts.RoundMoney(ProductionCosts.Of(report).Total);
 
@@ -1023,6 +1304,7 @@ internal static class ProductionReportsEndpoints
         }
 
         database.ProductionReports.Add(report);
+        database.ProductionReportConsumptions.AddRange(consumptionRecords);
         database.ProductionReportOutputs.AddRange(outputRecords);
         database.ScrapRecords.AddRange(scrapRecords);
         database.IdempotencyKeys.Add(new IdempotencyKey
@@ -1064,8 +1346,20 @@ internal static class ProductionReportsEndpoints
                             laborRatePerHour = laborRate,
                             machineRatePerHour = machineRate,
                             overheadPercentage,
-                            currency = movement?.Currency ?? order.Currency,
+                            currency = movement?.Currency ?? consumptionMovement?.Currency ?? order.Currency,
                         },
+                    consumptionValue = consumptionMovement?.TotalValue,
+                    consumptions = consumptionRecords.Select(x => new
+                    {
+                        x.ItemId,
+                        x.MaterialLineId,
+                        x.OperationSequence,
+                        x.LotId,
+                        x.Quantity,
+                        x.Uom,
+                        x.OverConsumptionQuantity,
+                        x.OverrideReason,
+                    }),
                     outputs = outputRecords.Select(x => new
                     {
                         x.ItemId,
@@ -1087,6 +1381,41 @@ internal static class ProductionReportsEndpoints
                 },
                 now,
                 correlationId));
+
+        if (consumptionMovement is not null)
+        {
+            var consumedEventId = Guid.NewGuid();
+
+            Outbox.Add(
+                database,
+                Outbox.Create(
+                    tenantId,
+                    consumedEventId,
+                    "MaterialConsumed",
+                    new
+                    {
+                        eventId = consumedEventId,
+                        tenantId,
+                        occurredAt = now,
+                        productionOrderId = order.Id,
+                        consumptionId = report.Id,
+                        legalEntityId = order.LegalEntityId,
+                        movementReference = consumptionMovement.DocumentNumber,
+                        valuationAmount = consumptionMovement.TotalValue,
+                        currency = consumptionMovement.Currency,
+                        lines = consumptionRecords.Select(x => new
+                        {
+                            x.ItemId,
+                            x.LotId,
+                            x.Quantity,
+                            x.Uom,
+                            x.OperationSequence,
+                            x.OverConsumptionQuantity,
+                        }),
+                    },
+                    now,
+                    correlationId));
+        }
 
         if (movement is not null)
         {
@@ -1193,15 +1522,17 @@ internal static class ProductionReportsEndpoints
                 completedQuantity,
                 rejectedQuantity,
                 outputLines = outputRecords.Count,
+                consumptionLines = consumptionRecords.Count,
                 scrapLines = scrapRecords.Count,
                 movementReference = movement?.DocumentNumber,
+                consumptionReference = consumptionMovement?.DocumentNumber,
             }),
             cancellationToken);
 
         context.SetVersionHeader(updated.Version);
         return Results.Created(
             $"/api/v1/production-orders/{order.Id}",
-            ProductionReportQueries.View(report, order.Uom, [], outputRecords, scrapRecords));
+            ProductionReportQueries.View(report, order.Uom, order.Currency, consumptionRecords, outputRecords, scrapRecords));
     }
 
     private static async Task<string> ReceiptStatusAsync(

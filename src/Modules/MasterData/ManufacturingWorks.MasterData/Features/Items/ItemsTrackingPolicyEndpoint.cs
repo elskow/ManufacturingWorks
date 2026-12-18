@@ -15,7 +15,7 @@ internal static class ItemsTrackingPolicyEndpoint
         MasterDataDbContext database,
         HttpContext httpContext,
         IAuditTrail auditTrail,
-        IStockAvailabilityReader stockAvailability,
+        IItemStockMovementReader stockMovements,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
@@ -45,7 +45,7 @@ internal static class ItemsTrackingPolicyEndpoint
             return Results.Ok(MasterDataSupport.View(item));
         }
 
-        if (await MasterDataSupport.HasStockAsync(database, stockAvailability, tenantId, itemId, cancellationToken))
+        if (await stockMovements.HasAny(tenantId, itemId, cancellationToken))
         {
             throw new Rejection(
                 MasterDataRejections.TrackingPolicyLocked,

@@ -46,7 +46,15 @@ internal static class CustomerCreditNoteWriter
 
         Format.EnsureIdentifier(command.LegalEntityId, "legalEntityId");
         Format.EnsureIdentifier(command.CustomerId, "customerId");
-        Format.EnsureIdentifier(command.CorrectsInvoiceId, "correctsInvoiceId");
+
+        if (command.CorrectsInvoiceId == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_NOTE_SOURCE_REQUIRED,
+                "A customer credit note requires the corrected invoice.",
+                new Dictionary<string, string> { ["correctsInvoiceId"] = "Required." });
+        }
+
         Subledger.EnsureDate(command.CreditDate, "creditDate");
 
         var entity = await legalEntities.Get(command.LegalEntityId, cancellationToken);
@@ -175,10 +183,45 @@ internal static class CustomerCreditNoteWriter
             creditNoteId,
             now);
 
+        var taxCodes = await TaxTransactions.LoadTaxCodesAsync(
+            database,
+            tenantId,
+            command.LegalEntityId,
+            lines.Select(x => x.TaxCode),
+            cancellationToken);
+        TaxTransactions.AddRange(
+            database,
+            tenantId,
+            command.LegalEntityId,
+            journal.Entry.Id,
+            command.CreditDate,
+            lines.Select(line =>
+            {
+                var taxCode = line.TaxCode ?? "";
+                var code = taxCodes.GetValueOrDefault(taxCode);
+                var preparedLine = prepared.Lines[line.LineNo - 1];
+
+                return new TaxTransactionDraft(
+                    taxCode,
+                    preparedLine.TaxRate,
+                    code?.Recoverable ?? false,
+                    "output",
+                    -line.NetAmount,
+                    -line.TaxAmount,
+                    line.Id,
+                    line.LineNo,
+                    SubledgerDocuments.CustomerCreditNote,
+                    creditNoteId,
+                    number);
+            }).ToList(),
+            now);
+
+        var nextOpen = Math.Max(0m, Amounts.RoundMoney(invoice.OpenAmount - prepared.GrossAmount));
         var creditedInvoice = invoice with
         {
             CreditedAmount = Amounts.RoundMoney(invoice.CreditedAmount + prepared.GrossAmount),
-            OpenAmount = Math.Max(0m, Amounts.RoundMoney(invoice.OpenAmount - prepared.GrossAmount)),
+            OpenAmount = nextOpen,
+            Status = Subledger.InvoiceStatus(invoice.GrossAmount, nextOpen),
             Version = invoice.Version + 1,
         };
 
@@ -205,6 +248,7 @@ internal static class CustomerCreditNoteWriter
                     taxAmount = creditNote.TaxAmount,
                     grossAmount = creditNote.GrossAmount,
                     currencyCode = creditNote.Currency,
+                    invoiceStatus = creditedInvoice.Status,
                     occurredAt = now,
                 },
                 now,

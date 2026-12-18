@@ -59,6 +59,9 @@
                              Orders="_orders"
                              Deliveries="_deliveries"
                              InvoiceRequests="_invoiceRequests"
+                             Busy="_busy"
+                             OnIssue="IssueQuotationAsync"
+                             OnAccept="AcceptQuotationAsync"
                              OnClose="() => _selectedQuotation = null" />
         }
 
@@ -105,13 +108,31 @@
                                         <Blazicon Svg="@(Lucide.List.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                         <span>@(isSelected ? "Hide" : "Details")</span>
                                     </button>
-                                    @if ((quotation.Status is "draft" or "confirmed") && _canOrderManage)
+                                    @if (_canOrderManage)
                                     {
-                                        <ConfirmAction Label="Accept" Variant="primary"
-                                                       Prompt="@($"Accept {quotation.QuotationNumber}?")"
-                                                       ConfirmLabel="Accept"
-                                                       Disabled="@_busy"
-                                                       OnConfirm="@(() => AcceptQuotationAsync(quotation))" />
+                                        @if (quotation.Status == "draft")
+                                        {
+                                            <ConfirmAction Label="Issue" Variant="primary"
+                                                           Prompt="@($"Issue {quotation.QuotationNumber}? It becomes confirmed and can then be accepted.")"
+                                                           ConfirmLabel="Issue quotation"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => IssueQuotationAsync(quotation))" />
+                                            <button type="button"
+                                                    class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-muted min-h-7 px-2.5 text-xs"
+                                                    disabled
+                                                    title="Issue the quotation before accepting."
+                                                    aria-label="@($"Issue {quotation.QuotationNumber} before accepting")">
+                                                Accept
+                                            </button>
+                                        }
+                                        else if (quotation.Status == "confirmed")
+                                        {
+                                            <ConfirmAction Label="Accept" Variant="primary"
+                                                           Prompt="@($"Accept {quotation.QuotationNumber}?")"
+                                                           ConfirmLabel="Accept"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => AcceptQuotationAsync(quotation))" />
+                                        }
                                     }
                                 </td>
                             </tr>
@@ -144,13 +165,31 @@
                         </div>
                         <div class="flex flex-wrap gap-1.5">
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectQuotation(quotation)" disabled="@_busy">Open details</button>
-                            @if ((quotation.Status is "draft" or "confirmed") && _canOrderManage)
+                            @if (_canOrderManage)
                             {
-                                <ConfirmAction Label="Accept" Variant="primary"
-                                               Prompt="@($"Accept {quotation.QuotationNumber}?")"
-                                               ConfirmLabel="Accept"
-                                               Disabled="@_busy"
-                                               OnConfirm="@(() => AcceptQuotationAsync(quotation))" />
+                                @if (quotation.Status == "draft")
+                                {
+                                    <ConfirmAction Label="Issue" Variant="primary"
+                                                   Prompt="@($"Issue {quotation.QuotationNumber}? It becomes confirmed and can then be accepted.")"
+                                                   ConfirmLabel="Issue quotation"
+                                                   Disabled="@_busy"
+                                                   OnConfirm="@(() => IssueQuotationAsync(quotation))" />
+                                    <button type="button"
+                                            class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-muted min-h-9 px-3 text-xs"
+                                            disabled
+                                            title="Issue the quotation before accepting."
+                                            aria-label="@($"Issue {quotation.QuotationNumber} before accepting")">
+                                        Accept
+                                    </button>
+                                }
+                                else if (quotation.Status == "confirmed")
+                                {
+                                    <ConfirmAction Label="Accept" Variant="primary"
+                                                   Prompt="@($"Accept {quotation.QuotationNumber}?")"
+                                                   ConfirmLabel="Accept"
+                                                   Disabled="@_busy"
+                                                   OnConfirm="@(() => AcceptQuotationAsync(quotation))" />
+                                }
                             }
                         </div>
                     </li>

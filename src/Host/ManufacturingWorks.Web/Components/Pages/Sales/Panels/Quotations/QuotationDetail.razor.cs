@@ -24,7 +24,13 @@ public partial class QuotationDetail
 
     [Parameter] public IReadOnlyList<CustomerInvoiceRequest> InvoiceRequests { get; set; } = [];
 
+    [Parameter] public bool Busy { get; set; }
+
     [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public EventCallback<Quotation> OnIssue { get; set; }
+
+    [Parameter] public EventCallback<Quotation> OnAccept { get; set; }
 
     private static readonly string[] QuotationProgressSteps = ["Draft", "Confirmed", "Accepted"];
 

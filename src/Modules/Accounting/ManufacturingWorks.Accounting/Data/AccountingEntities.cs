@@ -44,6 +44,8 @@ public sealed record JournalEntry
     public string SourceType { get; init; } = "";
     public Guid SourceId { get; init; }
     public string EventType { get; init; } = "";
+    public Guid? SourceDeliveryId { get; init; }
+    public Guid? MatchReferenceId { get; init; }
     public string Description { get; init; } = "";
     public string? Reason { get; init; }
     public string Status { get; init; } = "";
@@ -101,8 +103,73 @@ public sealed record TaxCode
     public string Kind { get; init; } = "";
     public Guid? AccountId { get; init; }
     public bool Recoverable { get; init; }
+    public bool IsInclusive { get; init; }
     public bool IsActive { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record TaxTransaction
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid JournalEntryId { get; init; }
+    public string TaxCode { get; init; } = "";
+    public decimal Rate { get; init; }
+    public bool Recoverable { get; init; }
+    public string Direction { get; init; } = "";
+    public decimal TaxableAmount { get; init; }
+    public decimal TaxAmount { get; init; }
+    public Guid SourceLineId { get; init; }
+    public int SourceLineNo { get; init; }
+    public string SourceDocumentType { get; init; } = "";
+    public Guid SourceDocumentId { get; init; }
+    public string? SourceReference { get; init; }
+    public DateOnly EntryDate { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record SupplierNote
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid SupplierId { get; init; }
+    public string Number { get; init; } = "";
+    public string Kind { get; init; } = "";
+    public Guid CorrectsInvoiceId { get; init; }
+    public DateOnly NoteDate { get; init; }
+    public string Currency { get; init; } = "";
+    public string Reason { get; init; } = "";
+    public string Status { get; init; } = "";
+    public decimal NetAmount { get; init; }
+    public decimal TaxAmount { get; init; }
+    public decimal GrossAmount { get; init; }
+    public Guid? JournalEntryId { get; init; }
+    public DateTimeOffset? PostedAt { get; init; }
+    public Guid? PostedByUserId { get; init; }
+    public Guid CreatedByUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record SupplierNoteLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid SupplierNoteId { get; init; }
+    public int LineNo { get; init; }
+    public Guid? ItemId { get; init; }
+    public string Description { get; init; } = "";
+    public decimal? Quantity { get; init; }
+    public string? Uom { get; init; }
+    public decimal? UnitPrice { get; init; }
+    public string? TaxCode { get; init; }
+    public decimal TaxRate { get; init; }
+    public string AccountRole { get; init; } = "";
+    public decimal NetAmount { get; init; }
+    public decimal TaxAmount { get; init; }
+    public decimal GrossAmount { get; init; }
 }
 
 public sealed record SupplierInvoice
@@ -166,6 +233,7 @@ public sealed record CustomerInvoice
     public DateOnly InvoiceDate { get; init; }
     public DateOnly DueDate { get; init; }
     public string? PaymentTermsCode { get; init; }
+    public string? TaxRegistration { get; init; }
     public string Currency { get; init; } = "";
     public string Status { get; init; } = "";
     public decimal NetAmount { get; init; }

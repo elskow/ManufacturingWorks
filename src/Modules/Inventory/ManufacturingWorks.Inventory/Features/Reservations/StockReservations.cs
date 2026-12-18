@@ -21,7 +21,8 @@ public sealed class StockReservations(
     IItemCatalog items,
     IHttpContextAccessor httpContextAccessor,
     IAuditTrail auditTrail,
-    IUomConverter uomConverter) : IStockReservations
+    IUomConverter uomConverter,
+    IWarehouseDirectory warehouseDirectory) : IStockReservations
 {
     internal const string CreatedKind = "stock_reservation";
     internal const string ReleasedKind = "reservation_release";
@@ -237,11 +238,17 @@ public sealed class StockReservations(
                 new Dictionary<string, string> { ["expiresAt"] = request.ExpiresAt.ToString("O") });
         }
 
+        var storageLocationId = await InventoryLocations.ResolveAsync(
+            warehouseDirectory,
+            request.LegalEntityId,
+            request.WarehouseId,
+            request.StorageLocationId,
+            cancellationToken);
         var reservationId = Guid.NewGuid();
         var key = new StockKey(
             request.ItemId,
             request.WarehouseId,
-            request.StorageLocationId,
+            storageLocationId,
             request.LotId,
             request.SerialId,
             StockStatuses.Available);
@@ -304,7 +311,7 @@ public sealed class StockReservations(
             LegalEntityId = request.LegalEntityId,
             ItemId = request.ItemId,
             WarehouseId = request.WarehouseId,
-            StorageLocationId = request.StorageLocationId,
+            StorageLocationId = storageLocationId,
             LotId = request.LotId,
             SerialId = request.SerialId,
             StockStatus = StockStatuses.Available,
@@ -338,7 +345,7 @@ public sealed class StockReservations(
                     reservationId,
                     request.ItemId,
                     request.WarehouseId,
-                    request.StorageLocationId,
+                    storageLocationId,
                     request.LotId,
                     request.SerialId,
                     quantity,
@@ -550,6 +557,41 @@ public sealed class StockReservations(
         return results!;
     }
 
+    public async Task<IReadOnlyList<ReservationDetail>> GetActiveByDemand(
+        DocumentReference demand,
+        CancellationToken cancellationToken)
+    {
+        if (demand is null
+            || string.IsNullOrWhiteSpace(demand.Module)
+            || string.IsNullOrWhiteSpace(demand.DocumentType)
+            || demand.DocumentId == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A demand document reference is required.",
+                new Dictionary<string, string> { ["demand"] = "module, documentType, and documentId are required." });
+        }
+
+        var tenantId = InventoryRequestContext.TenantId(httpContextAccessor);
+        var now = DateTimeOffset.UtcNow;
+        var module = demand.Module.Trim();
+        var documentType = demand.DocumentType.Trim();
+        var rows = await database.Reservations
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.DemandModule == module
+                && x.DemandType == documentType
+                && x.DemandId == demand.DocumentId
+                && x.ReleasedAt == null
+                && x.ExpiresAt > now
+                && x.Quantity > x.ReleasedQuantity + x.ConsumedQuantity)
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(Detail).ToList();
+    }
+
     private async Task<ReservationConsumption> ConsumeCore(
         ReservationConsumptionRequest request,
         decimal quantity,
@@ -719,7 +761,8 @@ public sealed class StockReservations(
                 remaining,
                 $"expiry:{reservation.Id:N}:{reservation.Version}",
                 cancellationToken,
-                "expired");
+                "expired",
+                "system:reservation-expiry-job");
             released++;
         }
 
@@ -746,6 +789,8 @@ public sealed class StockReservations(
             Format.Quantity(reservation.ConsumedQuantity, reservation.Uom),
             Format.Quantity(OpenQuantity(reservation), reservation.Uom),
             Status(reservation),
+            reservation.ReleaseReason,
+            reservation.ReleasedBy,
             new DocumentRefView(demandModule, demandType, reservation.DemandId, null, null),
             reservation.ExpiresAt,
             reservation.CreatedAt,
@@ -805,10 +850,12 @@ public sealed class StockReservations(
         decimal quantity,
         string idempotencyKey,
         CancellationToken cancellationToken,
-        string releaseReason = "requested")
+        string releaseReason = "requested",
+        string? releasedBy = null)
     {
-        var session = httpContextAccessor.HttpContext is null ? null : InventoryRequestContext.Session(httpContextAccessor);
+        SessionIdentity? session = httpContextAccessor.HttpContext is null ? null : InventoryRequestContext.Session(httpContextAccessor);
         var actorUserId = session?.UserId ?? Guid.Empty;
+        var actor = releasedBy ?? (actorUserId == Guid.Empty ? "system" : actorUserId.ToString());
         var correlationId = InventoryRequestContext.CorrelationId(httpContextAccessor.HttpContext);
         var now = DateTimeOffset.UtcNow;
         var remaining = OpenQuantity(reservation);
@@ -906,6 +953,8 @@ public sealed class StockReservations(
         {
             ReleasedQuantity = Amounts.RoundQuantity(releasedQuantity),
             ReleasedAt = fullyReleased ? now : current.ReleasedAt,
+            ReleaseReason = releaseReason,
+            ReleasedBy = actor,
             Version = current.Version + 1,
         };
 
@@ -928,6 +977,7 @@ public sealed class StockReservations(
                     current.ItemId,
                     quantity,
                     releaseReason,
+                    releasedBy = actor,
                     occurredAt = now,
                 },
                 now,
@@ -936,18 +986,25 @@ public sealed class StockReservations(
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        if (actorUserId != Guid.Empty)
-        {
-            await auditTrail.Append(
-                new AuditEntry(
-                    "released",
-                    "Reservation",
-                    current.Id,
-                    current.LegalEntityId,
-                    new { open = current.Quantity - current.ReleasedQuantity - current.ConsumedQuantity, consumed = current.ConsumedQuantity },
-                    new { released = quantity }),
-                cancellationToken);
-        }
+        await auditTrail.Append(
+            new AuditEntry(
+                "released",
+                "Reservation",
+                current.Id,
+                current.LegalEntityId,
+                new { open = remainingNow, consumed = current.ConsumedQuantity, released = current.ReleasedQuantity },
+                new
+                {
+                    released = quantity,
+                    remaining = Amounts.RoundQuantity(remainingNow - quantity),
+                    releaseReason,
+                    releasedBy = actor,
+                    status = fullyReleased ? "released" : "active",
+                },
+                current.TenantId,
+                actorUserId == Guid.Empty ? (Guid?)null : actorUserId,
+                releasedBy),
+            cancellationToken);
     }
 
     private static ReservationContract Result(ReservationEntity reservation) => new(
@@ -955,6 +1012,26 @@ public sealed class StockReservations(
         OpenQuantity(reservation),
         reservation.Uom,
         reservation.ExpiresAt);
+
+    private static ReservationDetail Detail(ReservationEntity reservation) => new(
+        reservation.Id,
+        reservation.LegalEntityId,
+        reservation.ItemId,
+        reservation.WarehouseId,
+        reservation.StorageLocationId,
+        reservation.LotId,
+        reservation.SerialId,
+        reservation.StockStatus,
+        reservation.Quantity,
+        reservation.ReleasedQuantity,
+        reservation.ConsumedQuantity,
+        OpenQuantity(reservation),
+        reservation.Uom,
+        new DocumentReference(reservation.DemandModule, reservation.DemandType, reservation.DemandId),
+        Status(reservation),
+        reservation.ExpiresAt,
+        reservation.CreatedAt,
+        reservation.Version);
 
     internal static decimal OpenQuantity(ReservationEntity reservation) =>
         Amounts.RoundQuantity(

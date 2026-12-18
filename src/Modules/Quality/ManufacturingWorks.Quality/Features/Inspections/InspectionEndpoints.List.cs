@@ -12,6 +12,9 @@ internal static partial class InspectionEndpoints
 {
     internal static async Task<IResult> List(
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IItemCatalog items,
+        IUomConverter uomConverter,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -23,7 +26,14 @@ internal static partial class InspectionEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Read);
+        if (legalEntityId is { } scopedLegalEntity)
+        {
+            await scopeAuthorizer.Demand(QualityPermissions.Read, scopedLegalEntity, cancellationToken);
+        }
+        else
+        {
+            session.Demand(QualityPermissions.Read);
+        }
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -79,10 +89,16 @@ internal static partial class InspectionEndpoints
             tenantId,
             rows.Select(x => x.Id).ToList(),
             cancellationToken);
+        var releaseContexts = await InspectionViews.ReleaseContextAsync(rows, items, uomConverter, cancellationToken);
+        var fullyReleased = releaseContexts
+            .Where(x => x.Value.FullyReleased)
+            .Select(x => x.Key)
+            .ToHashSet();
         var releases = await InspectionViews.ReleasesAsync(
             database,
             tenantId,
             rows.Select(x => x.Id).ToList(),
+            fullyReleased,
             cancellationToken);
 
         var page = new PageMetaView(
@@ -90,7 +106,11 @@ internal static partial class InspectionEndpoints
             hasMore);
 
         return Results.Ok(new PageView<InspectionView>(
-            rows.Select(x => InspectionViews.View(x, results, releases.GetValueOrDefault(x.Id))).ToList(),
+            rows.Select(x => InspectionViews.View(
+                x,
+                results,
+                releases.GetValueOrDefault(x.Id),
+                releaseContexts.GetValueOrDefault(x.Id)?.BaseUom)).ToList(),
             page));
     }
 }

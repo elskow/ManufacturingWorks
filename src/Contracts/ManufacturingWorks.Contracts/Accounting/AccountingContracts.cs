@@ -59,7 +59,8 @@ public sealed record CustomerInvoiceRequest(
     DateOnly InvoiceDate,
     string Currency,
     string? PaymentTermsCode,
-    IReadOnlyList<CustomerInvoiceLine> Lines);
+    IReadOnlyList<CustomerInvoiceLine> Lines,
+    string? TaxRegistration = null);
 
 public sealed record CustomerInvoiceResult(
     Guid InvoiceId,
@@ -134,4 +135,134 @@ public sealed record TenantAccountingProvisionRequest(
 public interface ITenantAccountingProvisioning
 {
     Task Provision(TenantAccountingProvisionRequest request, CancellationToken cancellationToken);
+}
+
+public sealed record TaxCodeSnapshot(
+    Guid Id,
+    Guid LegalEntityId,
+    string Code,
+    decimal Rate,
+    string Kind,
+    bool Recoverable,
+    bool IsActive,
+    bool IsInclusive = false);
+
+public interface ITaxCodeDirectory
+{
+    Task<TaxCodeSnapshot?> Find(
+        Guid tenantId,
+        Guid legalEntityId,
+        string code,
+        CancellationToken cancellationToken);
+}
+
+public sealed record TrialBalanceQuery(
+    Guid TenantId,
+    Guid LegalEntityId,
+    DateOnly From,
+    DateOnly To,
+    string Currency);
+
+public sealed record AccountingReportLine(
+    Guid AccountId,
+    string AccountCode,
+    string AccountName,
+    string AccountType,
+    string NormalBalance,
+    string? ControlKind,
+    decimal Debit,
+    decimal Credit,
+    decimal Balance,
+    decimal Amount,
+    bool Excluded,
+    string? ExclusionReason);
+
+public sealed record TrialBalanceResult(
+    Guid LegalEntityId,
+    DateOnly From,
+    DateOnly To,
+    string Currency,
+    IReadOnlyList<AccountingReportLine> Lines,
+    decimal TotalDebit,
+    decimal TotalCredit);
+
+public sealed record FinancialStatementQuery(
+    Guid TenantId,
+    Guid LegalEntityId,
+    string Statement,
+    DateOnly From,
+    DateOnly To,
+    string Currency);
+
+public sealed record AccountingReportSection(string Section, decimal Amount);
+
+public sealed record FinancialStatementResult(
+    Guid LegalEntityId,
+    string Statement,
+    DateOnly From,
+    DateOnly To,
+    string Basis,
+    string Currency,
+    IReadOnlyList<AccountingReportLine> Lines,
+    IReadOnlyList<AccountingReportSection> Sections,
+    decimal TotalDebit,
+    decimal TotalCredit,
+    decimal? NetAmount);
+
+public sealed record ControlBalancesQuery(
+    Guid TenantId,
+    Guid LegalEntityId,
+    DateOnly AsOfDate,
+    string Currency,
+    IReadOnlyCollection<string>? ControlKinds = null);
+
+public sealed record ControlBalance(
+    Guid AccountId,
+    string AccountCode,
+    string AccountName,
+    string NormalBalance,
+    string ControlKind,
+    decimal Balance);
+
+public sealed record ControlBalancesResult(
+    Guid LegalEntityId,
+    DateOnly AsOfDate,
+    string Currency,
+    IReadOnlyList<ControlBalance> Rows);
+
+public sealed record ArOpenItemsQuery(
+    Guid TenantId,
+    Guid LegalEntityId,
+    DateOnly AsOfDate,
+    DateOnly? InvoiceDateTo,
+    string Currency);
+
+public sealed record ArOpenItem(
+    Guid LegalEntityId,
+    Guid CustomerInvoiceId,
+    Guid CustomerId,
+    string DocumentNumber,
+    DateOnly InvoiceDate,
+    DateOnly DueDate,
+    string Currency,
+    string Status,
+    int DaysOverdue,
+    decimal GrossAmount,
+    decimal OpenAmount);
+
+public sealed record ArOpenItemsResult(
+    Guid LegalEntityId,
+    DateOnly AsOfDate,
+    string Currency,
+    IReadOnlyList<ArOpenItem> Items);
+
+public interface IAccountingReporting
+{
+    Task<TrialBalanceResult> GetTrialBalance(TrialBalanceQuery query, CancellationToken cancellationToken);
+
+    Task<FinancialStatementResult> GetFinancialStatement(FinancialStatementQuery query, CancellationToken cancellationToken);
+
+    Task<ControlBalancesResult> GetControlBalances(ControlBalancesQuery query, CancellationToken cancellationToken);
+
+    Task<ArOpenItemsResult> GetArOpenItems(ArOpenItemsQuery query, CancellationToken cancellationToken);
 }

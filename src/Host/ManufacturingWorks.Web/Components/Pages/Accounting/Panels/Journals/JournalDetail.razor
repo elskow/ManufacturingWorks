@@ -90,6 +90,36 @@
                         }
                     </dd>
                 </div>
+                <div>
+                    <dt class="m-0 text-muted">Posting rule version</dt>
+                    <dd class="m-0 mt-0.5 text-ink">@(Entry.PostingRuleVersion is { } ruleVersion ? $"v{ruleVersion}" : "Not versioned")</dd>
+                </div>
+                <div>
+                    <dt class="m-0 text-muted">Source delivery</dt>
+                    <dd class="m-0 mt-0.5 text-ink">
+                        @if (Entry.SourceDeliveryId is { } deliveryId)
+                        {
+                            <span class="font-mono text-xs font-semibold">@AccountingInputs.ShortId(deliveryId)</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">None</span>
+                        }
+                    </dd>
+                </div>
+                <div class="col-span-2">
+                    <dt class="m-0 text-muted">Match reference</dt>
+                    <dd class="m-0 mt-0.5 text-ink">
+                        @if (Entry.MatchReferenceId is { } matchId)
+                        {
+                            <span class="font-mono text-xs font-semibold">@AccountingInputs.ShortId(matchId)</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">None</span>
+                        }
+                    </dd>
+                </div>
             </dl>
         </section>
 

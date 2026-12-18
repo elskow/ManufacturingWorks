@@ -15,6 +15,8 @@ public partial class NonconformanceDetail
 
     [Parameter] public IReadOnlyList<Inspection> Inspections { get; set; } = [];
 
+    [Parameter] public IReadOnlyList<Nonconformance> Nonconformances { get; set; } = [];
+
     [Parameter] public string Timezone { get; set; } = "";
 
     [Parameter] public bool Busy { get; set; }
@@ -23,11 +25,19 @@ public partial class NonconformanceDetail
 
     [Parameter] public EventCallback<Nonconformance> OnDispose { get; set; }
 
+    [Parameter] public EventCallback<Nonconformance> OnCorrect { get; set; }
+
     [Inject] private SessionStore Session { get; set; } = default!;
 
     private static readonly string[] NonconformanceProgressSteps = ["Open", "Closed"];
 
-    private bool _canInspect => Session.HasPermission("quality.inspect");
+    private bool _canRecord => Session.HasPermission("quality.nonconformance.record");
+
+    private bool _canDecide => Session.HasPermission("quality.disposition.decide");
+
+    private string SuccessorLabel(Guid successorId) =>
+        Nonconformances.FirstOrDefault(x => x.Id == successorId)?.NonconformanceNumber
+        ?? QualitySupport.ShortId(successorId);
 
     private static int NonconformanceProgressIndex(string status) =>
         status switch
@@ -56,8 +66,16 @@ public partial class NonconformanceDetail
 
         steps.Add(new("Nonconformance", nonconformance.NonconformanceNumber, Lucide.TriangleExclamationPoint, nonconformance.Status, Current: true));
 
-        var disposed = nonconformance.RemainingQuantity.Amount <= 0;
-        steps.Add(new("Disposition", disposed ? "Applied" : "Pending", Lucide.SlidersHorizontal, Muted: !disposed));
+        if (!string.IsNullOrWhiteSpace(nonconformance.CorrectionReasonCode))
+        {
+            steps.Add(new("Correction", nonconformance.CorrectionReasonCode, Lucide.Undo2,
+                nonconformance.SuccessorNonconformanceId is null ? null : QualitySupport.ShortId(nonconformance.SuccessorNonconformanceId)));
+        }
+        else
+        {
+            var disposed = nonconformance.RemainingQuantity.Amount <= 0;
+            steps.Add(new("Disposition", disposed ? "Applied" : "Pending", Lucide.SlidersHorizontal, Muted: !disposed));
+        }
 
         var posted = nonconformance.Dispositions.Count > 0;
         steps.Add(new("Stock", posted ? "Posted" : "Pending", Lucide.Book,

@@ -20,6 +20,79 @@ public sealed record PermissionDecision(
 public interface IPermissionEvaluator
 {
     Task<PermissionDecision> Evaluate(PermissionRequest request, CancellationToken cancellationToken);
+
+    Task<PermissionDecision> EvaluateCovering(
+        string permission,
+        IReadOnlyCollection<Guid> legalEntityIds,
+        CancellationToken cancellationToken);
+}
+
+public interface IScopeAuthorizer
+{
+    Task Demand(string permission, Guid legalEntityId, CancellationToken cancellationToken);
+
+    Task DemandFacility(string permission, Guid facilityId, CancellationToken cancellationToken);
+
+    Task DemandWarehouse(string permission, Guid warehouseId, CancellationToken cancellationToken);
+
+    Task<bool> Allows(string permission, Guid legalEntityId, CancellationToken cancellationToken);
+}
+
+public sealed record ApprovalQuery(
+    Guid LegalEntityId,
+    string DocumentType,
+    decimal Amount,
+    DateOnly Date);
+
+public sealed record ApprovalDecision(
+    bool RequiresApproval,
+    Guid? ConfigurationId,
+    string? ApproverRoleCode,
+    decimal Threshold);
+
+public sealed record ApprovalInstanceSnapshot(
+    Guid InstanceId,
+    Guid TenantId,
+    Guid LegalEntityId,
+    string DocumentType,
+    Guid DocumentId,
+    decimal Amount,
+    string Currency,
+    int InstanceNumber,
+    string Status,
+    Guid RequestedByUserId,
+    Guid? DecidedByUserId,
+    string? Reason,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? DecidedAt);
+
+public interface IApprovalWorkflow
+{
+    Task<ApprovalDecision> Decide(ApprovalQuery query, CancellationToken cancellationToken);
+
+    Task<ApprovalInstanceSnapshot?> Open(
+        string documentType,
+        Guid legalEntityId,
+        Guid documentId,
+        decimal amount,
+        string currency,
+        DateOnly date,
+        CancellationToken cancellationToken);
+
+    Task<ApprovalInstanceSnapshot> OpenRequired(
+        string documentType,
+        Guid legalEntityId,
+        Guid documentId,
+        decimal amount,
+        string currency,
+        DateOnly date,
+        CancellationToken cancellationToken);
+
+    Task<ApprovalInstanceSnapshot> Approve(Guid instanceId, string? reason, CancellationToken cancellationToken);
+
+    Task<ApprovalInstanceSnapshot> Reject(Guid instanceId, string reason, CancellationToken cancellationToken);
+
+    Task<ApprovalInstanceSnapshot> Get(Guid instanceId, CancellationToken cancellationToken);
 }
 
 public sealed record DocumentNumberRequest(string Module, string DocumentType, Guid LegalEntityId);
@@ -66,7 +139,10 @@ public sealed record AuditEntry(
     Guid EntityId,
     Guid LegalEntityId,
     object? Before,
-    object? After);
+    object? After,
+    Guid? TenantId = null,
+    Guid? ActorUserId = null,
+    string? Actor = null);
 
 public interface IAuditTrail
 {
@@ -76,4 +152,42 @@ public interface IAuditTrail
 public interface IUserDirectory
 {
     Task<IReadOnlyDictionary<Guid, string>> GetEmails(Guid tenantId, IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
+}
+
+public sealed record WarehouseSnapshot(
+    Guid WarehouseId,
+    Guid TenantId,
+    Guid LegalEntityId,
+    Guid? DefaultStorageLocationId,
+    bool IsActive);
+
+public sealed record StorageLocationSnapshot(
+    Guid StorageLocationId,
+    Guid WarehouseId,
+    bool IsDefault,
+    bool IsActive);
+
+public sealed record WarehouseLocationSnapshot(
+    Guid WarehouseId,
+    Guid TenantId,
+    Guid LegalEntityId,
+    bool IsWarehouseActive,
+    Guid? DefaultStorageLocationId,
+    StorageLocationSnapshot? RequestedLocation);
+
+public interface IWarehouseDirectory
+{
+    Task<WarehouseSnapshot?> Find(Guid warehouseId, CancellationToken cancellationToken);
+
+    Task<StorageLocationSnapshot?> FindLocation(Guid storageLocationId, CancellationToken cancellationToken);
+
+    Task<WarehouseLocationSnapshot?> Resolve(
+        Guid warehouseId,
+        Guid? storageLocationId,
+        CancellationToken cancellationToken);
+
+    Task<WarehouseLocationSnapshot?> FindDefault(
+        Guid legalEntityId,
+        Guid? facilityId,
+        CancellationToken cancellationToken);
 }

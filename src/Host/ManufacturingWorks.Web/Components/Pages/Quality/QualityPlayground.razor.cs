@@ -47,11 +47,21 @@ public partial class QualityPlayground : IDisposable
     private bool _resultsDefaultPassed = true;
     private Inspection? _disposeInspection;
     private Inspection? _releaseInspection;
+    private string? _releaseQuantity;
     private string? _busyKey;
 
     private bool CanRead => Session.HasPermission("quality.read");
 
-    private bool CanInspect => Session.HasPermission("quality.inspect");
+    private bool CanRecord => Session.HasPermission("quality.inspection.record");
+
+    private bool CanDecide => Session.HasPermission("quality.disposition.decide");
+
+    private bool CanRun(string action) => action switch
+    {
+        "Record results" => CanRecord,
+        "Release stock" or "Record disposition" or "Dispose" => CanDecide,
+        _ => false,
+    };
 
     private IReadOnlyList<QualityCard> Cards
     {
@@ -164,6 +174,11 @@ public partial class QualityPlayground : IDisposable
         var quantity = inspection.Quantity is { } value
             ? $"{Display.Quantity(value)}"
             : "—";
+
+        if (inspection.Status == "passed" && inspection.ReleasedAt is null && inspection.ReleasedQuantity.Amount > 0)
+        {
+            quantity = $"{quantity} · released {Display.Quantity(inspection.ReleasedQuantity)}";
+        }
         var stage = inspection.Status switch
         {
             "passed" when inspection.ReleasedAt is not null => "released",
@@ -179,8 +194,12 @@ public partial class QualityPlayground : IDisposable
             stage);
     }
 
-    private bool CanDrag(QualityCard card) =>
-        CanInspect && card.Stage is "pending" or "in_progress" or "passed" or "failed";
+    private bool CanDrag(QualityCard card) => card.Stage switch
+    {
+        "pending" or "in_progress" => CanRecord,
+        "passed" or "failed" => CanDecide,
+        _ => false,
+    };
 
     private static string CardTone(QualityCard card) => card.Stage switch
     {
@@ -205,7 +224,11 @@ public partial class QualityPlayground : IDisposable
 
     private void CloseDispose() => _disposeInspection = null;
 
-    private void CancelRelease() => _releaseInspection = null;
+    private void CancelRelease()
+    {
+        _releaseInspection = null;
+        _releaseQuantity = null;
+    }
 
     private string ItemCode(QualityCard card) =>
         _items.FirstOrDefault(item => item.Id == card.Inspection.ItemId)?.Code ?? "";
@@ -245,11 +268,11 @@ public partial class QualityPlayground : IDisposable
             return false;
         }
 
-        return card.Stage switch
+        return (card.Stage, lane.Key) switch
         {
-            "pending" or "in_progress" => lane.Key is "passed" or "failed",
-            "passed" => lane.Key == "released",
-            "failed" => lane.Key == "disposed",
+            ("pending" or "in_progress", "passed" or "failed") => CanRecord,
+            ("passed", "released") => CanDecide,
+            ("failed", "disposed") => CanDecide,
             _ => false
         };
     }
@@ -318,6 +341,7 @@ public partial class QualityPlayground : IDisposable
 
         if (action == "Release stock")
         {
+            _releaseQuantity = null;
             _releaseInspection = card.Inspection;
             return Task.CompletedTask;
         }
@@ -334,6 +358,7 @@ public partial class QualityPlayground : IDisposable
     {
         if (laneKey == "released")
         {
+            _releaseQuantity = null;
             _releaseInspection = card.Inspection;
             return Task.CompletedTask;
         }
@@ -353,19 +378,33 @@ public partial class QualityPlayground : IDisposable
             return;
         }
 
+        var quantity = _releaseQuantity;
         _releaseInspection = null;
-        await ReleaseAsync(inspection);
+        _releaseQuantity = null;
+        await ReleaseAsync(inspection, quantity);
     }
 
-    private async Task ReleaseAsync(Inspection inspection)
+    private async Task ReleaseAsync(Inspection inspection, string? quantity)
     {
         _busyKey = $"release:{inspection.Id}";
         _actionProblem = null;
 
+        var releaseUom = inspection.Quantity?.Uom
+            ?? _items.FirstOrDefault(x => x.Id == inspection.ItemId)?.BaseUom
+            ?? "";
+        object payload = string.IsNullOrWhiteSpace(quantity)
+            ? new { decision = "accept", appliesToStockStatus = "available" }
+            : new
+            {
+                decision = "accept",
+                appliesToStockStatus = "available",
+                quantity = new { value = quantity.Trim(), uom = releaseUom },
+            };
+        var quantityKey = string.IsNullOrWhiteSpace(quantity) ? "remaining" : quantity.Trim();
         var result = await Api.PostAsync<Disposition>(
             $"inspections/{inspection.Id}/release",
-            new { decision = "accept", appliesToStockStatus = "available" },
-            idempotencyKey: $"playground:release:{inspection.Id}:{inspection.Version}:{inspection.ReleaseReversedAt?.UtcTicks ?? 0}");
+            payload,
+            idempotencyKey: $"playground:release:{inspection.Id}:{inspection.Version}:{inspection.ReleasedQuantity.Amount}:{quantityKey}");
 
         _busyKey = null;
 
@@ -387,7 +426,7 @@ public partial class QualityPlayground : IDisposable
         var result = await Api.PostAsync<Disposition>(
             $"inspections/{inspection.Id}/release/reverse",
             null,
-            idempotencyKey: $"playground:reverse-release:{inspection.Id}:{inspection.Version}:{inspection.ReleasedAt?.UtcTicks ?? 0}");
+            idempotencyKey: $"playground:reverse-release:{inspection.Id}:{inspection.Version}:{inspection.ReleasedQuantity.Amount}:{inspection.ReleaseDispositionId?.ToString("N") ?? "none"}");
 
         _busyKey = null;
 
@@ -471,8 +510,12 @@ public partial class QualityPlayground : IDisposable
 
     private sealed record QualityLane(string Key, string Label, string Tone, string EmptyHint);
 
-    private string ReleasePrompt(Inspection inspection) =>
-        $"Release {(inspection.Quantity is { } quantity ? Display.Quantity(quantity) : "the inspected quantity")} of {QualitySupport.ItemLabel(_items, inspection.ItemId)} from {inspection.InspectionNumber} to available stock? Reversing is possible only while that stock remains available.";
+    private string ReleasePrompt(Inspection inspection)
+    {
+        var inspected = inspection.Quantity is { } quantity ? Display.Quantity(quantity) : "the inspected quantity";
+        var released = Display.Quantity(inspection.ReleasedQuantity);
+        return $"Release stock from {inspection.InspectionNumber} for {QualitySupport.ItemLabel(_items, inspection.ItemId)} to available stock. Inspected: {inspected}; already released: {released}. Reversing is possible only while the stock remains available.";
+    }
 
     private string ReverseReleasePrompt(Inspection inspection) =>
         $"Return the released quantity of {QualitySupport.ItemLabel(_items, inspection.ItemId)} from {inspection.InspectionNumber} to quality hold? Only stock that is still available can be reversed.";

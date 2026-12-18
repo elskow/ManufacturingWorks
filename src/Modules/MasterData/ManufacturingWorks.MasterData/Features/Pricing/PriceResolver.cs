@@ -1,0 +1,194 @@
+using ManufacturingWorks.Contracts.MasterData;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.EntityFrameworkCore;
+
+namespace ManufacturingWorks.MasterData;
+
+public sealed class PriceResolver(
+    MasterDataDbContext database,
+    ILegalEntityDirectory legalEntities) : IPriceResolver
+{
+    public async Task<ResolvedPrice> ResolveSales(PriceQuery query, CancellationToken cancellationToken)
+    {
+        var item = await RequireItemAsync(query.TenantId, query.ItemId, cancellationToken);
+        await EnsureQueryUomAsync(query, item, cancellationToken);
+        var settings = await RequireSettingsAsync(query, cancellationToken);
+        var entity = await MasterDataSupport.RequireLegalEntity(
+            legalEntities,
+            query.TenantId,
+            query.LegalEntityId,
+            cancellationToken);
+
+        var profile = await database.CustomerProfiles
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                x => x.TenantId == query.TenantId
+                    && x.LegalEntityId == query.LegalEntityId
+                    && x.PartnerId == query.PartnerId,
+                cancellationToken);
+
+        if (profile is { IsActive: true, PriceListId: { } priceListId })
+        {
+            var priceList = await database.PriceLists
+                .AsNoTracking()
+                .SingleOrDefaultAsync(
+                    x => x.TenantId == query.TenantId
+                        && x.Id == priceListId
+                        && x.LegalEntityId == query.LegalEntityId
+                        && x.IsActive,
+                    cancellationToken);
+
+            if (priceList is not null)
+            {
+                var entry = await database.PriceListEntries
+                    .AsNoTracking()
+                    .Where(x => x.TenantId == query.TenantId
+                        && x.PriceListId == priceListId
+                        && x.ItemId == query.ItemId
+                        && x.IsActive
+                        && x.EffectiveFrom <= query.Date
+                        && (x.EffectiveTo == null || x.EffectiveTo >= query.Date))
+                    .OrderByDescending(x => x.EffectiveFrom)
+                    .ThenByDescending(x => x.Id)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (entry is not null)
+                {
+                    return new ResolvedPrice(
+                        entry.UnitPrice,
+                        priceList.CurrencyCode,
+                        PriceSources.PriceList,
+                        entry.Id);
+                }
+            }
+        }
+
+        if (settings.BaseSalesPrice is { } baseSalesPrice)
+        {
+            return new ResolvedPrice(
+                Amounts.RoundMoney(baseSalesPrice),
+                entity.BaseCurrency,
+                PriceSources.ItemBase,
+                settings.Id);
+        }
+
+        throw new Rejection(
+            RejectionCodes.SALES_PRICE_NOT_FOUND,
+            $"No sales price resolves for item {item.Code} in this legal entity.",
+            new Dictionary<string, string>
+            {
+                ["itemId"] = query.ItemId.ToString(),
+                ["legalEntityId"] = query.LegalEntityId.ToString(),
+            });
+    }
+
+    public async Task<ResolvedPrice> ResolvePurchase(PriceQuery query, CancellationToken cancellationToken)
+    {
+        var item = await RequireItemAsync(query.TenantId, query.ItemId, cancellationToken);
+        await EnsureQueryUomAsync(query, item, cancellationToken);
+        var settings = await RequireSettingsAsync(query, cancellationToken);
+        var entity = await MasterDataSupport.RequireLegalEntity(
+            legalEntities,
+            query.TenantId,
+            query.LegalEntityId,
+            cancellationToken);
+
+        var supplierPrice = await database.SupplierItemPrices
+            .AsNoTracking()
+            .Where(x => x.TenantId == query.TenantId
+                && x.LegalEntityId == query.LegalEntityId
+                && x.SupplierId == query.PartnerId
+                && x.ItemId == query.ItemId
+                && x.IsActive
+                && x.EffectiveFrom <= query.Date
+                && (x.EffectiveTo == null || x.EffectiveTo >= query.Date))
+            .OrderByDescending(x => x.EffectiveFrom)
+            .ThenByDescending(x => x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (supplierPrice is not null)
+        {
+            return new ResolvedPrice(
+                supplierPrice.UnitPrice,
+                supplierPrice.CurrencyCode,
+                PriceSources.Supplier,
+                supplierPrice.Id);
+        }
+
+        if (settings.BasePurchasePrice is { } basePurchasePrice)
+        {
+            return new ResolvedPrice(
+                Amounts.RoundMoney(basePurchasePrice),
+                entity.BaseCurrency,
+                PriceSources.ItemDefault,
+                settings.Id);
+        }
+
+        throw new Rejection(
+            RejectionCodes.PROCUREMENT_PRICE_NOT_FOUND,
+            $"No purchase price resolves for item {item.Code} in this legal entity.",
+            new Dictionary<string, string>
+            {
+                ["itemId"] = query.ItemId.ToString(),
+                ["supplierId"] = query.PartnerId.ToString(),
+                ["legalEntityId"] = query.LegalEntityId.ToString(),
+            });
+    }
+
+    private async Task<Item> RequireItemAsync(Guid tenantId, Guid itemId, CancellationToken cancellationToken)
+    {
+        return await database.Items
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == itemId && x.TenantId == tenantId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The item does not exist.");
+    }
+
+    private async Task<ItemCompanySetting> RequireSettingsAsync(PriceQuery query, CancellationToken cancellationToken)
+    {
+        return await database.ItemCompanySettings
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                x => x.TenantId == query.TenantId
+                    && x.ItemId == query.ItemId
+                    && x.LegalEntityId == query.LegalEntityId,
+                cancellationToken)
+            ?? throw new Rejection(
+                RejectionCodes.MASTERDATA_ITEM_SETTINGS_MISSING,
+                $"Item {query.ItemId} has no company settings for legal entity {query.LegalEntityId}.",
+                new Dictionary<string, string>
+                {
+                    ["itemId"] = query.ItemId.ToString(),
+                    ["legalEntityId"] = query.LegalEntityId.ToString(),
+                });
+    }
+
+    private async Task EnsureQueryUomAsync(PriceQuery query, Item item, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(query.Uom))
+        {
+            return;
+        }
+
+        var requested = query.Uom.Trim().ToUpperInvariant();
+
+        if (requested == item.BaseUomCode)
+        {
+            return;
+        }
+
+        var hasConversion = await database.ItemUomConversions
+            .AsNoTracking()
+            .AnyAsync(
+                x => x.TenantId == query.TenantId && x.ItemId == item.Id && x.UomCode == requested,
+                cancellationToken);
+
+        if (!hasConversion)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_CONVERSION_MISSING,
+                $"The unit {requested} has no conversion to the base unit {item.BaseUomCode}.",
+                new Dictionary<string, string> { ["uom"] = "Requires a conversion to the item base unit." });
+        }
+    }
+}

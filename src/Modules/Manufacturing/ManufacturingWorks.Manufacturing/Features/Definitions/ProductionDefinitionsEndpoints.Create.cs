@@ -15,6 +15,7 @@ internal static partial class ProductionDefinitionsEndpoints
     internal static async Task<IResult> Create(
         CreateProductionDefinitionRequest body,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
         IFacilityDirectory facilities,
@@ -24,7 +25,15 @@ internal static partial class ProductionDefinitionsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.DefinitionManage);
+        if (body.LegalEntityId is { } scopedLegalEntityId && scopedLegalEntityId != Guid.Empty)
+        {
+            await scopeAuthorizer.Demand(ManufacturingPermissions.DefinitionManage, scopedLegalEntityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(ManufacturingPermissions.DefinitionManage);
+        }
+
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -37,6 +46,15 @@ internal static partial class ProductionDefinitionsEndpoints
         }
 
         var item = await ManufacturingItems.EnsureItemAsync(items, body.ItemId, cancellationToken);
+
+        if (!ManufacturingItems.IsProductionItem(item))
+        {
+            throw new Rejection(
+                RejectionCodes.MANUFACTURING_TYPE_MISMATCH,
+                "Production definitions apply only to semi-finished and finished-good items.",
+                new Dictionary<string, string> { ["itemId"] = body.ItemId.ToString() });
+        }
+
         var productionModel = NormalizeProductionModel(body.ProductionModel);
 
         if (body.LegalEntityId is { } legalEntityId)

@@ -2,6 +2,9 @@ using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace ManufacturingWorks.Web.Services;
+
+public sealed record DefinitionRevisionIdsView(Guid? FormulaRevisionId, Guid? BomRevisionId, Guid? RoutingRevisionId);
+
 public sealed record ProductionDefinition(Guid Id, int Version, string Code, string Name, Guid ItemId, Guid? LegalEntityId, Guid? FacilityId, string ProductionModel, string Status, Guid? ActiveRevisionId, IReadOnlyList<ProductionDefinitionRevision>? Revisions = null);
 
 public sealed record ProductionDefinitionRevision(Guid Id, Guid DefinitionId, string RevisionCode, string Status, DateOnly EffectiveFrom, DateOnly? EffectiveTo, int Version, IReadOnlyList<ProductionDefinitionLine> Lines, IReadOnlyList<ProductionDefinitionOperation> Operations);
@@ -14,17 +17,24 @@ public sealed record WorkCenter(Guid Id, Guid LegalEntityId, Guid FacilityId, st
 
 public sealed record WorkCenterRate(Guid Id, Guid WorkCenterId, MoneyValue LaborRatePerHour, MoneyValue MachineRatePerHour, string OverheadPercentage, DateOnly EffectiveFrom, DateOnly? EffectiveTo);
 
-public sealed record MaterialPlan(Guid Id, Guid LegalEntityId, string RunKey, DateOnly HorizonStart, DateOnly HorizonEnd, int BucketCount, string Status, int PlannedOrderCount, int PurchaseSuggestionCount, IReadOnlyList<string> WarningCodes, DateTimeOffset StartedAt, DateTimeOffset CompletedAt, IReadOnlyList<MaterialPlanLine> Lines);
+public sealed record MaterialPlan(Guid Id, Guid LegalEntityId, string RunKey, DateOnly HorizonStart, DateOnly HorizonEnd, int BucketCount, string Status, int PlannedOrderCount, int PurchaseSuggestionCount, string PurchaseSuggestionStatus, string? PurchaseSuggestionFailureCode, string? PurchaseSuggestionFailureMessage, IReadOnlyList<string> WarningCodes, DateTimeOffset StartedAt, DateTimeOffset CompletedAt, IReadOnlyList<PlannedOrder> PlannedOrders, IReadOnlyList<MaterialPlanLine> Lines);
 
-public sealed record MaterialPlanLine(Guid Id, Guid ItemId, DateOnly BucketStart, DateOnly BucketEnd, QuantityValue DemandQuantity, QuantityValue SupplyQuantity, QuantityValue NetRequirement, string Action, Guid? ProductionOrderId, string? SourceReference, DateOnly NeedDate);
+public sealed record PlannedOrder(Guid Id, Guid MaterialPlanId, Guid LegalEntityId, Guid ItemId, QuantityValue Quantity, DateOnly NeedDate, string? PeggedDemandDocument, string Action, string Status, Guid? ProductionOrderId, DefinitionRevisionIdsView? DefinitionRevisionIds, Guid? FacilityId, DateOnly? PlannedStart, DateOnly? PlannedFinish, int Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
-public sealed record ProductionOrder(Guid Id, int Version, string OrderNumber, Guid LegalEntityId, Guid FacilityId, Guid OutputItemId, QuantityValue PlannedQuantity, string ProductionModel, Guid DefinitionId, Guid DefinitionRevisionId, string RevisionCode, string Status, DateOnly PlannedStart, DateOnly PlannedFinish, QuantityValue OutputQuantity, QuantityValue ScrapQuantity, QuantityValue LossQuantity, string? Yield, Guid? ParentProductionOrderId, Guid? ParentLotId, Guid? OutputLotId, Guid? MaterialPlanId, string? CancellationReason, ProductionCostFacts? CostFacts, MoneyValue? VarianceValue, string? PostingReference, DateTimeOffset? ReleasedAt, DateTimeOffset? CompletedAt, DateTimeOffset? ClosedAt, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<ProductionRequirement> MaterialRequirements, IReadOnlyList<ProductionOperation> Operations);
+public sealed record MaterialPlanLine(Guid Id, Guid ItemId, DateOnly BucketStart, DateOnly BucketEnd, QuantityValue DemandQuantity, QuantityValue SupplyQuantity, QuantityValue NetRequirement, string Action, Guid? ProductionOrderId, Guid? PlannedOrderId, string? SourceReference, IReadOnlyList<string> DemandPegs, IReadOnlyList<string> SupplyPegs, DateOnly NeedDate);
 
-public sealed record ProductionRequirement(Guid Id, int LineNumber, Guid ItemId, QuantityValue RequiredQuantity, QuantityValue IssuedQuantity, QuantityValue ConsumedQuantity, QuantityValue OverConsumedQuantity, string ScrapFactor, string IssuePolicy);
+public sealed record ProductionOrder(Guid Id, int Version, string OrderNumber, Guid LegalEntityId, Guid FacilityId, Guid OutputItemId, QuantityValue PlannedQuantity, string ProductionModel, DefinitionRevisionIdsView? DefinitionRevisionIds, Guid DefinitionId, Guid DefinitionRevisionId, string RevisionCode, string Status, DateOnly PlannedStart, DateOnly PlannedFinish, QuantityValue OutputQuantity, QuantityValue ScrapQuantity, QuantityValue LossQuantity, string? Yield, Guid? ParentProductionOrderId, Guid? ParentLotId, Guid? OutputLotId, Guid? MaterialPlanId, string? CancellationReason, ProductionCostFacts? CostFacts, MoneyValue? VarianceValue, string? PostingReference, DateTimeOffset? ReleasedAt, DateTimeOffset? CompletedAt, DateTimeOffset? ClosedAt, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<ProductionRequirement> MaterialRequirements, IReadOnlyList<ProductionOperation> Operations);
+
+public sealed record ProductionRequirement(Guid Id, int LineNumber, Guid ItemId, QuantityValue RequiredQuantity, QuantityValue IssuedQuantity, QuantityValue ConsumedQuantity, QuantityValue OverConsumedQuantity, string ScrapFactor, string IssuePolicy, Guid? ReservationId);
 
 public sealed record ProductionOperation(Guid Id, int Sequence, Guid WorkCenterId, int SetupMinutes, string RunTimeMinutesPerUnit, QuantityValue PlannedQuantity, QuantityValue StartedQuantity, QuantityValue CompletedQuantity, QuantityValue RejectedQuantity, string Status);
 
-public sealed record ProductionCostFacts(MoneyValue MaterialValue, MoneyValue LaborValue, MoneyValue MachineValue, MoneyValue OverheadValue, MoneyValue WipValue);
+public sealed record ProductionCostFacts(MoneyValue MaterialValue, MoneyValue LaborValue, MoneyValue MachineValue, MoneyValue OverheadValue, MoneyValue WipValue, Guid ProductionOrderId = default, int OrderVersion = default);
 
-public sealed record ProductionReport(Guid Id, Guid ProductionOrderId, string ReportType, string? ReportNumber, int? OperationSequence, Guid? WorkCenterId, QuantityValue? StartedQuantity, QuantityValue? CompletedQuantity, QuantityValue? RejectedQuantity, Guid ReportedBy, DateTimeOffset ReportedAt, DateTimeOffset CreatedAt);
+public sealed record ProductionReport(Guid Id, Guid ProductionOrderId, string ReportType, string? ReportNumber, int? OperationSequence, Guid? WorkCenterId, QuantityValue? StartedQuantity, QuantityValue? CompletedQuantity, QuantityValue? RejectedQuantity, string? LaborRatePerHour, string? MachineRatePerHour, string? OverheadPercentage, decimal? LaborMinutes, decimal? MachineMinutes, MoneyValue? MovementValue, MoneyValue? ConsumptionValue, MoneyValue? LaborValue, MoneyValue? MachineValue, MoneyValue? OverheadValue, Guid ReportedBy, DateTimeOffset ReportedAt, DateTimeOffset CreatedAt, IReadOnlyList<ProductionReportConsumption> Consumptions, IReadOnlyList<ProductionReportOutput> Outputs, IReadOnlyList<ProductionScrapRecord> Scrap);
 
+public sealed record ProductionReportConsumption(Guid Id, Guid MaterialLineId, int? OperationSequence, Guid ItemId, Guid? LotId, QuantityValue Quantity, QuantityValue PlannedQuantity, QuantityValue OverConsumptionQuantity, string? OverrideReason, string MovementReference);
+
+public sealed record ProductionReportOutput(Guid Id, int LineNumber, Guid ItemId, Guid? LotId, Guid? SerialId, QuantityValue Quantity, string PlannedOutputPercentage, string YieldPercentage, string QualityStatus, string MovementReference);
+
+public sealed record ProductionScrapRecord(Guid Id, int OperationSequence, Guid ItemId, QuantityValue Quantity, string Kind, string ReasonCode, string? Note);

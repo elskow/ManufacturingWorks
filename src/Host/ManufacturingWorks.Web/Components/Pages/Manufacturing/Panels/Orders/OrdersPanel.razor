@@ -100,10 +100,18 @@
                                     <td class="font-mono text-[0.82em]">@order.RevisionCode</td>
                                     <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
                                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectOrderAsync(order)" disabled="@_busy">Open</button>
-                                        @if ((order.Status is "draft" or "planned") && _canOrderManage && _canOrderApprove)
+                                        @if (order.Status == "draft" && _canOrderManage)
+                                        {
+                                            <ConfirmAction Label="Plan" Variant="primary"
+                                                           Prompt="@($"Plan {order.OrderNumber}? It becomes ready to release.")"
+                                                           ConfirmLabel="Plan order"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => PlanOrderAsync(order))" />
+                                        }
+                                        @if (order.Status == "planned" && _canOrderRelease)
                                         {
                                             <ConfirmAction Label="Release" Variant="primary"
-                                                           Prompt="@($"Release {order.OrderNumber} for {Display.Quantity(order.PlannedQuantity)}? It becomes available for material issue and reporting.")"
+                                                           Prompt="@($"Release {order.OrderNumber} for {Display.Quantity(order.PlannedQuantity)}? Materials are reserved and it becomes available for issue and reporting.")"
                                                            ConfirmLabel="Release"
                                                            Disabled="@_busy"
                                                            OnConfirm="@(() => ReleaseOrderAsync(order))" />
@@ -142,10 +150,18 @@
                             </div>
                             <div class="flex flex-wrap gap-1.5">
                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SelectOrderAsync(order)" disabled="@_busy">Open</button>
-                                @if ((order.Status is "draft" or "planned") && _canOrderManage && _canOrderApprove)
+                                @if (order.Status == "draft" && _canOrderManage)
+                                {
+                                    <ConfirmAction Label="Plan" Variant="primary"
+                                                   Prompt="@($"Plan {order.OrderNumber}? It becomes ready to release.")"
+                                                   ConfirmLabel="Plan order"
+                                                   Disabled="@_busy"
+                                                   OnConfirm="@(() => PlanOrderAsync(order))" />
+                                }
+                                @if (order.Status == "planned" && _canOrderRelease)
                                 {
                                     <ConfirmAction Label="Release" Variant="primary"
-                                                   Prompt="@($"Release {order.OrderNumber} for {Display.Quantity(order.PlannedQuantity)}? It becomes available for material issue and reporting.")"
+                                                   Prompt="@($"Release {order.OrderNumber} for {Display.Quantity(order.PlannedQuantity)}? Materials are reserved and it becomes available for issue and reporting.")"
                                                    ConfirmLabel="Release"
                                                    Disabled="@_busy"
                                                    OnConfirm="@(() => ReleaseOrderAsync(order))" />

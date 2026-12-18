@@ -16,12 +16,13 @@ internal static partial class InspectionEndpoints
         Guid itemId,
         string? sourceType,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IQualitySourceEventReader sourceEvents,
         ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Inspect);
+        await scopeAuthorizer.Demand(QualityPermissions.Read, legalEntityId, cancellationToken);
         var tenantId = session.RequiredTenantId;
 
         Format.EnsureIdentifier(legalEntityId, "legalEntityId");

@@ -26,6 +26,7 @@ public partial class NonconformancesPanel
     private List<LotView> _lots = [];
     private List<Inspection> _inspections = [];
     private List<Nonconformance> _nonconformances = [];
+    private List<QualityReasonCode> _reasonCodes = [];
     private string _nonconformanceFilter = "";
     private string? _nonconformanceStatusFilter;
     private Nonconformance? _selectedNonconformance;
@@ -36,8 +37,25 @@ public partial class NonconformancesPanel
     private Nonconformance? _dispositionNonconformance;
     private string _dispositionDecision = "accept";
     private string _dispositionQuantity = "";
+    private bool _loadingDispositionContext;
+    private string? _dispositionContextProblem;
+    private List<StockBalanceRow> _dispositionStockRows = [];
+    private Dictionary<Guid, string> _dispositionWarehouseCodes = [];
+    private Dictionary<Guid, string> _dispositionLocationCodes = [];
 
-    private bool _canInspect => Session.HasPermission("quality.inspect");
+    private Nonconformance? _correctingNonconformance;
+    private string _correctionReasonCode = "";
+    private Guid? _correctionSuccessorId;
+
+    private bool _canRecord => Session.HasPermission("quality.nonconformance.record");
+
+    private bool _canDecide => Session.HasPermission("quality.disposition.decide");
+
+    private IReadOnlyList<QualityReasonCode> ActiveReasonCodes =>
+        _reasonCodes
+            .Where(x => x.IsActive)
+            .OrderBy(x => x.Code, StringComparer.Ordinal)
+            .ToArray();
 
     protected override async Task OnParametersSetAsync()
     {
@@ -49,6 +67,7 @@ public partial class NonconformancesPanel
             _success = null;
             _selectedNonconformance = null;
             _dispositionNonconformance = null;
+            _correctingNonconformance = null;
             _appliedPreselect = null;
             _nonconformanceStatusFilter = null;
             _nonconformanceFilter = "";
@@ -59,6 +78,7 @@ public partial class NonconformancesPanel
                 _lots = [];
                 _inspections = [];
                 _nonconformances = [];
+                _reasonCodes = [];
             }
             else
             {
@@ -82,6 +102,7 @@ public partial class NonconformancesPanel
         var lots = await Api.GetAllAsync<LotView>("lots");
         var inspections = await Api.GetAllAsync<Inspection>($"inspections?legalEntityId={entityId}");
         var nonconformances = await Api.GetAllAsync<Nonconformance>($"nonconformances?legalEntityId={entityId}");
+        var reasonCodes = await Api.GetAllAsync<QualityReasonCode>("quality-reason-codes");
 
         if (EntityId != entityId)
         {
@@ -106,10 +127,17 @@ public partial class NonconformancesPanel
             return;
         }
 
+        if (!reasonCodes.Ok || reasonCodes.Value is null)
+        {
+            _pageProblem = reasonCodes.Problem;
+            return;
+        }
+
         _items = items.Value;
         _lots = lots.Ok && lots.Value is not null ? lots.Value : [];
         _inspections = inspections.Value;
         _nonconformances = nonconformances.Value;
+        _reasonCodes = reasonCodes.Value;
     }
 
     private void ApplyPreselect()
@@ -143,18 +171,213 @@ public partial class NonconformancesPanel
         await LoadAsync();
     }
 
-    private void StartDisposition(Nonconformance nonconformance)
+    private async Task StartDispositionAsync(Nonconformance nonconformance)
     {
         _actionProblem = null;
         _selectedNonconformance = null;
         _dispositionNonconformance = nonconformance;
         _dispositionDecision = "accept";
         _dispositionQuantity = nonconformance.RemainingQuantity.Amount.ToString("0.######", CultureInfo.InvariantCulture);
+        await LoadDispositionContextAsync(nonconformance);
+    }
+
+    private async Task LoadDispositionContextAsync(Nonconformance nonconformance)
+    {
+        _dispositionStockRows = [];
+        _dispositionWarehouseCodes = [];
+        _dispositionLocationCodes = [];
+        _dispositionContextProblem = null;
+
+        var lotId = nonconformance.LotId
+            ?? _inspections.FirstOrDefault(inspection => inspection.Id == nonconformance.InspectionId)?.LotId;
+
+        if (lotId is null)
+        {
+            _loadingDispositionContext = false;
+            return;
+        }
+
+        _loadingDispositionContext = true;
+
+        var balances = await Api.GetAllAsync<StockBalanceRow>(
+            $"stock-balances?legalEntityId={nonconformance.LegalEntityId}&itemId={nonconformance.ItemId}");
+
+        if (_dispositionNonconformance?.Id != nonconformance.Id)
+        {
+            return;
+        }
+
+        if (!balances.Ok || balances.Value is null)
+        {
+            _dispositionContextProblem = "Stock context unavailable.";
+            _loadingDispositionContext = false;
+            return;
+        }
+
+        var stockRows = balances.Value;
+        var warehouseCodes = new Dictionary<Guid, string>();
+        var locationCodes = new Dictionary<Guid, string>();
+        var warehouses = await Api.GetAllAsync<Warehouse>(
+            $"warehouses?legalEntityId={nonconformance.LegalEntityId}");
+
+        if (warehouses.Ok && warehouses.Value is not null)
+        {
+            warehouseCodes = warehouses.Value.ToDictionary(warehouse => warehouse.Id, warehouse => warehouse.Code);
+        }
+
+        foreach (var warehouseId in stockRows.Select(row => row.WarehouseId).Distinct())
+        {
+            var locations = await Api.GetAllAsync<StorageLocation>(
+                $"warehouses/{warehouseId}/storage-locations");
+
+            if (locations.Ok && locations.Value is not null)
+            {
+                foreach (var location in locations.Value)
+                {
+                    locationCodes[location.Id] = location.Code;
+                }
+            }
+        }
+
+        if (_dispositionNonconformance?.Id != nonconformance.Id)
+        {
+            return;
+        }
+
+        _dispositionStockRows = stockRows;
+        _dispositionWarehouseCodes = warehouseCodes;
+        _dispositionLocationCodes = locationCodes;
+        _loadingDispositionContext = false;
+    }
+
+    private IReadOnlyList<string> DispositionContextLines()
+    {
+        if (_dispositionNonconformance is not { } nonconformance)
+        {
+            return [];
+        }
+
+        var lotId = nonconformance.LotId
+            ?? _inspections.FirstOrDefault(inspection => inspection.Id == nonconformance.InspectionId)?.LotId;
+
+        if (lotId is not { } id)
+        {
+            return ["No lot recorded"];
+        }
+
+        var matching = _dispositionStockRows
+            .Where(balance => balance.ItemId == nonconformance.ItemId && balance.LotId == id)
+            .OrderBy(balance => balance.WarehouseId)
+            .ThenBy(balance => balance.StorageLocationId)
+            .ThenBy(balance => balance.StockStatus, StringComparer.Ordinal)
+            .ToList();
+
+        var lotLabel = _lots.FirstOrDefault(lot => lot.Id == id)?.Code ?? QualitySupport.ShortId(id);
+
+        if (matching.Count == 0)
+        {
+            return [$"Lot {lotLabel} · no stock on hand"];
+        }
+
+        return matching
+            .Select(balance =>
+            {
+                var warehouse = _dispositionWarehouseCodes.GetValueOrDefault(balance.WarehouseId)
+                    ?? QualitySupport.ShortId(balance.WarehouseId);
+                var location = _dispositionLocationCodes.GetValueOrDefault(balance.StorageLocationId)
+                    ?? QualitySupport.ShortId(balance.StorageLocationId);
+                return $"{lotLabel} · {warehouse} · {location} · {Display.Label(balance.StockStatus)} · on hand {Display.Quantity(balance.Quantity)}";
+            })
+            .ToList();
     }
 
     private void DispositionDecisionChanged() => _actionProblem = null;
 
-    private void CancelDisposition() => _dispositionNonconformance = null;
+    private void CancelDisposition()
+    {
+        _dispositionNonconformance = null;
+        _dispositionStockRows = [];
+        _dispositionWarehouseCodes = [];
+        _dispositionLocationCodes = [];
+        _dispositionContextProblem = null;
+        _loadingDispositionContext = false;
+    }
+
+    private IReadOnlyList<Nonconformance> SuccessorOptions(Nonconformance nonconformance) =>
+        _nonconformances
+            .Where(candidate => candidate.Id != nonconformance.Id
+                && candidate.LegalEntityId == nonconformance.LegalEntityId
+                && candidate.ItemId == nonconformance.ItemId)
+            .OrderBy(candidate => candidate.NonconformanceNumber, StringComparer.Ordinal)
+            .ToArray();
+
+    private void StartCorrection(Nonconformance nonconformance)
+    {
+        _actionProblem = null;
+        _selectedNonconformance = null;
+        _dispositionNonconformance = null;
+        _dispositionStockRows = [];
+        _dispositionWarehouseCodes = [];
+        _dispositionLocationCodes = [];
+        _dispositionContextProblem = null;
+        _loadingDispositionContext = false;
+        _correctingNonconformance = nonconformance;
+        _correctionReasonCode = "";
+        _correctionSuccessorId = null;
+    }
+
+    private void CancelCorrection()
+    {
+        _correctingNonconformance = null;
+        _correctionReasonCode = "";
+        _correctionSuccessorId = null;
+    }
+
+    private async Task CorrectNonconformanceAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_correctingNonconformance is not { } nonconformance)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_correctionReasonCode)
+            || !ActiveReasonCodes.Any(reason => string.Equals(reason.Code, _correctionReasonCode, StringComparison.OrdinalIgnoreCase)))
+        {
+            _actionProblem = QualitySupport.Missing("reasonCode", "Choose an active correction reason code.");
+            return;
+        }
+
+        if (_correctionSuccessorId is not { } successorId
+            || !SuccessorOptions(nonconformance).Any(candidate => candidate.Id == successorId))
+        {
+            _actionProblem = QualitySupport.Missing("successorNonconformanceId", "Choose a successor nonconformance for the same legal entity and item.");
+            return;
+        }
+
+        _busy = true;
+        var result = await Api.PostAsync<Nonconformance>(
+            $"nonconformances/{nonconformance.Id}/correct",
+            new
+            {
+                reasonCode = _correctionReasonCode.Trim(),
+                successorNonconformanceId = successorId,
+            },
+            ifMatch: nonconformance.Version);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Nonconformance {nonconformance.NonconformanceNumber} corrected and closed.";
+        CancelCorrection();
+        await LoadAsync();
+    }
 
     private async Task CreateDispositionAsync()
     {

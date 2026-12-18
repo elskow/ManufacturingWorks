@@ -12,12 +12,20 @@ internal sealed record JournalLineInput(
     string? Description,
     IReadOnlyDictionary<string, string>? Dimensions = null);
 
-internal sealed record JournalSource(string Module, string DocumentType, Guid DocumentId, string EventType);
+internal sealed record JournalSource(
+    string Module,
+    string DocumentType,
+    Guid DocumentId,
+    string EventType,
+    Guid? SourceDeliveryId = null,
+    Guid? MatchReferenceId = null);
 
 internal sealed record JournalPosting(JournalEntry Entry);
 
 internal static class JournalWriter
 {
+    internal const int RulesVersion = 1;
+
     internal static async Task<JournalPosting> CreateAsync(
         AccountingDbContext database,
         IDocumentNumbering numbering,
@@ -90,8 +98,11 @@ internal static class JournalWriter
             SourceType = source.DocumentType,
             SourceId = source.DocumentId,
             EventType = source.EventType,
+            SourceDeliveryId = source.SourceDeliveryId,
+            MatchReferenceId = source.MatchReferenceId,
             Description = Format.TrimTo(description, JournalEntry.DescriptionMaxLength),
             Status = JournalStatuses.Posted,
+            PostingRuleVersion = RulesVersion,
             Currency = currency,
             CorrelationId = correlationId,
             IdempotencyKey = idempotencyKey,
@@ -139,12 +150,15 @@ internal static class JournalWriter
                         module = source.Module,
                         documentType = source.DocumentType,
                         documentId = source.DocumentId,
+                        deliveryId = source.SourceDeliveryId,
                     },
                     entry.EventType,
                     entry.EntryDate,
                     entry.Currency,
+                    entry.MatchReferenceId,
                     totalDebit = prepared.TotalDebit,
                     totalCredit = prepared.TotalCredit,
+                    postingRuleVersion = entry.PostingRuleVersion,
                     occurredAt = now,
                 },
                 now,

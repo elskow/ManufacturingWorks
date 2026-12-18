@@ -6,19 +6,27 @@
                  HasNext="HasNext"
                  Position="@Position">
         <Actions>
-            @if ((Order.Status is "draft" or "planned") && _canOrderManage && _canOrderApprove)
+            @if (Order.Status == "draft" && _canOrderPlan)
+            {
+                <ConfirmAction Label="Plan" Variant="primary"
+                               Prompt="@($"Plan {Order.OrderNumber}? It becomes ready to release.")"
+                               ConfirmLabel="Plan order"
+                               Disabled="@_busy"
+                               OnConfirm="PlanOrderAsync" />
+            }
+            @if (Order.Status == "planned" && _canOrderRelease)
             {
                 <ConfirmAction Label="Release" Variant="primary"
-                               Prompt="@($"Release {Order.OrderNumber} for {Display.Quantity(Order.PlannedQuantity)}? It becomes available for material issue and reporting.")"
+                               Prompt="@($"Release {Order.OrderNumber} for {Display.Quantity(Order.PlannedQuantity)}? Materials are reserved and it becomes available for material issue and reporting.")"
                                ConfirmLabel="Release"
                                Disabled="@_busy"
                                OnConfirm="() => OnRelease.InvokeAsync(Order)" />
             }
-            @if ((Order.Status is "released" or "in_progress") && _canOrderManage)
+            @if ((Order.Status is "released" or "in_progress") && _canReport)
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OnReport.InvokeAsync(Order)" disabled="@_busy">Report</button>
             }
-            @if (_canOrderApprove && Order.Status == "in_progress")
+            @if (_canOrderComplete && Order.Status == "in_progress")
             {
                 <ConfirmAction Label="Complete" Variant="primary"
                                Prompt="@CompletionPrompt"
@@ -26,15 +34,15 @@
                                Disabled="@(_busy || CompletionBlockers.Count > 0)"
                                OnConfirm="CompleteOrderAsync" />
             }
-            @if (_canOrderApprove && (Order.Status is "draft" or "planned" or "released" or "in_progress" or "on_hold"))
+            @if (_canOrderCancel && (Order.Status is "draft" or "planned" or "released" or "in_progress" or "on_hold"))
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="BeginCancel" disabled="@_busy">Cancel order</button>
             }
-            @if (_canOrderManage && Order.OutputLotId is not null && (Order.Status is "in_progress" or "completed"))
+            @if (_canOrderCreate && Order.OutputLotId is not null && (Order.Status is "in_progress" or "completed"))
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginReworkAsync" disabled="@_busy">Create rework order</button>
             }
-            @if (_canOrderApprove && Order.Status == "completed")
+            @if (_canOrderClose && Order.Status == "completed")
             {
                 <ConfirmAction Label="Close order" Variant="secondary"
                                Prompt="@($"Close {Order.OrderNumber} and post its variance of {VarianceText} to accounting? This cannot be undone.")"
@@ -84,6 +92,13 @@
                 <div>
                     <dt class="text-[0.6875rem] font-semibold text-muted">Completed</dt>
                     <dd class="m-0 mt-0.5">@Display.Timestamp(Order.CompletedAt)</dd>
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Order.PostingReference))
+            {
+                <div>
+                    <dt class="text-[0.6875rem] font-semibold text-muted">Posting reference</dt>
+                    <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@Order.PostingReference</dd>
                 </div>
             }
         </Facts>
@@ -162,6 +177,7 @@
                         <th scope="col" class="text-right tabular-nums">Required</th>
                         <th scope="col" class="text-right tabular-nums">Issued</th>
                         <th scope="col" class="text-right tabular-nums">Consumed</th>
+                        <th scope="col">Reservation</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -182,6 +198,7 @@
                                     <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">over @Display.Quantity(requirement.OverConsumedQuantity)</span>
                                 }
                             </td>
+                            <td class="font-mono text-[0.82em]">@(requirement.ReservationId is { } reservationId ? reservationId.ToString()[..8] : "—")</td>
                         </tr>
                     }
                 </tbody>
@@ -200,13 +217,14 @@
                         <span class="tabular-nums">Required @Display.Quantity(requirement.RequiredQuantity) · issued @Display.Quantity(requirement.IssuedQuantity)</span>
                         <span class="tabular-nums">Consumed @Display.Quantity(requirement.ConsumedQuantity)@(requirement.OverConsumedQuantity.Amount > 0 ? $" · over {Display.Quantity(requirement.OverConsumedQuantity)}" : "")</span>
                         <span>@Display.Label(requirement.IssuePolicy)</span>
+                        <span class="font-mono">Reservation @(requirement.ReservationId is { } reservationId ? reservationId.ToString()[..8] : "—")</span>
                     </div>
                 </li>
             }
         </ul>
     }
 
-    @if (_canOrderManage && Order.Status is "released" or "in_progress" && _issueLines.Count > 0)
+    @if (_canMaterialRequest && Order.Status is "released" or "in_progress" && _issueLines.Count > 0)
     {
         <h4>Issue materials</h4>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">

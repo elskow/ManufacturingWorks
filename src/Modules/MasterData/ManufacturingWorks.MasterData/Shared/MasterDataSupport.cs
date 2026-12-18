@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -88,14 +89,130 @@ internal static class MasterDataSupport
         return description;
     }
 
-    internal static string? TaxCode(string? value)
+    internal static string? TaxCode(string? value, string field = "defaultTaxCode")
     {
         if (string.IsNullOrWhiteSpace(value))
         {
             return null;
         }
 
-        return Code(value, "defaultTaxCode");
+        return Code(value, field);
+    }
+
+    internal static async Task<string?> ResolveTaxCodeAsync(
+        ITaxCodeDirectory taxCodes,
+        Guid tenantId,
+        Guid legalEntityId,
+        string? value,
+        string field,
+        CancellationToken cancellationToken)
+    {
+        var code = TaxCode(value, field);
+
+        if (code is null)
+        {
+            return null;
+        }
+
+        var taxCode = await taxCodes.Find(tenantId, legalEntityId, code, cancellationToken);
+
+        if (taxCode is null || !taxCode.IsActive)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
+                "The tax code does not belong to this legal entity.",
+                new Dictionary<string, string> { [field] = "Unknown tax code for this legal entity." });
+        }
+
+        return code;
+    }
+
+    internal static string? OptionalText(string? value, int maximumLength, string field)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        var text = value.Trim();
+
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
+        if (text.Length > maximumLength)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                $"The value may not exceed {maximumLength} characters.",
+                new Dictionary<string, string> { [field] = $"At most {maximumLength} characters." });
+        }
+
+        return text;
+    }
+
+    internal static decimal Price(decimal? value, string field)
+    {
+        if (value is not { } price)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "A price is required.",
+                new Dictionary<string, string> { [field] = "Required, zero or greater." });
+        }
+
+        if (price < 0m || price >= 100_000_000_000_000m)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "A price is zero or greater with at most four decimals.",
+                new Dictionary<string, string> { [field] = "Zero or greater, at most four decimals." });
+        }
+
+        return Amounts.RoundMoney(price);
+    }
+
+    internal static decimal? OptionalPrice(decimal? value, string field) =>
+        value is null ? null : Price(value, field);
+
+    internal static DateOnly Date(DateOnly? value, string field)
+    {
+        if (value is not { } date || date == default)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                $"{field} is required.",
+                new Dictionary<string, string> { [field] = "Required." });
+        }
+
+        return date;
+    }
+
+    internal static void ValidateDateRange(DateOnly effectiveFrom, DateOnly? effectiveTo)
+    {
+        if (effectiveTo is { } end && end < effectiveFrom)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "The effective-to date cannot precede the effective-from date.",
+                new Dictionary<string, string> { ["effectiveTo"] = "Must be on or after effectiveFrom." });
+        }
+    }
+
+    internal static string ReceiptStockStatus(string? value, string field = "receiptStockStatus")
+    {
+        var status = value?.Trim().ToLowerInvariant() ?? "";
+
+        if (!ReceiptStockStatuses.All.Contains(status))
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "The receipt stock status is available or quality_hold.",
+                new Dictionary<string, string> { [field] = "available or quality_hold." });
+        }
+
+        return status;
     }
 
     internal static string CountryCode(string? value, string field = "countryCode")
@@ -279,6 +396,17 @@ internal static class MasterDataSupport
         settings.Sellable,
         settings.StockManaged,
         settings.DefaultTaxCode,
+        settings.PurchasingUomCode,
+        settings.PurchasingTaxCode,
+        settings.BuyerGroup,
+        settings.SalesUomCode,
+        settings.PriceListId,
+        settings.SalesTaxCode,
+        settings.DefaultWarehouseId,
+        settings.DefaultStorageLocationId,
+        settings.ReceiptStockStatus,
+        settings.BaseSalesPrice,
+        settings.BasePurchasePrice,
         settings.Version);
 
     internal static ItemCategoryResponse CategoryView(ItemCategory category) => new(
@@ -287,7 +415,42 @@ internal static class MasterDataSupport
         category.Code,
         category.Name,
         category.ParentId,
+        category.DefaultTrackingPolicy,
+        category.DefaultReceiptStockStatus,
         category.IsActive);
+
+    internal static PriceListResponse PriceListView(PriceList priceList) => new(
+        priceList.Id,
+        priceList.Version,
+        priceList.LegalEntityId,
+        priceList.Code,
+        priceList.Name,
+        priceList.CurrencyCode,
+        priceList.IsActive);
+
+    internal static PriceListEntryResponse PriceListEntryView(PriceListEntry entry) => new(
+        entry.Id,
+        entry.Version,
+        entry.PriceListId,
+        entry.ItemId,
+        entry.UomCode,
+        entry.UnitPrice,
+        entry.EffectiveFrom,
+        entry.EffectiveTo,
+        entry.IsActive);
+
+    internal static SupplierItemPriceResponse SupplierItemPriceView(SupplierItemPrice price) => new(
+        price.Id,
+        price.Version,
+        price.LegalEntityId,
+        price.SupplierId,
+        price.ItemId,
+        price.UomCode,
+        price.UnitPrice,
+        price.CurrencyCode,
+        price.EffectiveFrom,
+        price.EffectiveTo,
+        price.IsActive);
 
     internal static UomResponse UomView(Uom uom) => new(
         uom.Id,
@@ -333,14 +496,17 @@ internal static class MasterDataSupport
         address.CountryCode,
         address.IsDefault,
         address.IsDefault && address.Role == AddressRoles.Billing,
-        address.IsDefault && address.Role == AddressRoles.Shipping);
+        address.IsDefault && address.Role == AddressRoles.Shipping,
+        address.IsActive);
 
     internal static PartnerContactResponse ContactView(PartnerContact contact) => new(
         contact.Id,
+        contact.Version,
         contact.Name,
         contact.Email,
         contact.Phone,
-        contact.Role);
+        contact.Role,
+        contact.IsActive);
 
     internal static TaxRegistrationResponse TaxRegistrationView(TaxRegistration registration) => new(
         registration.Id,
@@ -462,26 +628,22 @@ internal static class MasterDataSupport
         }
     }
 
-    internal static async Task RequireCategory(
+    internal static async Task<ItemCategory> RequireCategory(
         MasterDataDbContext database,
         Guid tenantId,
         Guid categoryId,
         CancellationToken cancellationToken)
     {
-        var exists = await database.ItemCategories
+        return await database.ItemCategories
             .AsNoTracking()
-            .AnyAsync(x => x.Id == categoryId && x.TenantId == tenantId && x.IsActive, cancellationToken);
-
-        if (!exists)
-        {
-            throw new Rejection(
+            .SingleOrDefaultAsync(x => x.Id == categoryId && x.TenantId == tenantId && x.IsActive, cancellationToken)
+            ?? throw new Rejection(
                 RejectionCodes.MASTERDATA_CATEGORY_NOT_FOUND,
                 "The item category does not exist in the tenant catalog.",
                 new Dictionary<string, string> { ["categoryId"] = categoryId.ToString() });
-        }
     }
 
-    internal static async Task RequireLegalEntity(
+    internal static async Task<LegalEntitySnapshot> RequireLegalEntity(
         ILegalEntityDirectory legalEntities,
         Guid tenantId,
         Guid legalEntityId,
@@ -489,7 +651,7 @@ internal static class MasterDataSupport
     {
         try
         {
-            await legalEntities.GetForTenant(tenantId, legalEntityId, cancellationToken);
+            return await legalEntities.GetForTenant(tenantId, legalEntityId, cancellationToken);
         }
         catch (Rejection)
         {
@@ -500,24 +662,186 @@ internal static class MasterDataSupport
         }
     }
 
-    internal static async Task<bool> HasStockAsync(
-        MasterDataDbContext database,
-        IStockAvailabilityReader stockAvailability,
+    internal static async Task<LegalEntitySnapshot> AuthorizeLegalEntity(
+        ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         Guid tenantId,
-        Guid itemId,
+        Guid legalEntityId,
+        string permission,
         CancellationToken cancellationToken)
     {
-        foreach (var legalEntityId in await StockEntityIds(database, tenantId, itemId, cancellationToken))
+        if (legalEntityId == Guid.Empty)
         {
-            var rows = await stockAvailability.GetMany(legalEntityId, new[] { itemId }, cancellationToken);
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
+                "A legal entity is required.",
+                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+        }
 
-            if (rows.Count > 0)
+        var entity = await RequireLegalEntity(legalEntities, tenantId, legalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(permission, legalEntityId, cancellationToken);
+        return entity;
+    }
+
+    internal static async Task<PriceList?> ResolvePriceListAsync(
+        MasterDataDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        Guid? priceListId,
+        string field,
+        CancellationToken cancellationToken)
+    {
+        if (priceListId is not { } id)
+        {
+            return null;
+        }
+
+        var priceList = await database.PriceLists
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
+
+        if (priceList is null || priceList.LegalEntityId != legalEntityId || !priceList.IsActive)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
+                "The price list does not belong to this legal entity.",
+                new Dictionary<string, string> { [field] = "Unknown or inactive price list for this legal entity." });
+        }
+
+        return priceList;
+    }
+
+    internal static async Task ValidateWarehouseAndLocationAsync(
+        IWarehouseDirectory warehouses,
+        Guid legalEntityId,
+        Guid? warehouseId,
+        Guid? storageLocationId,
+        CancellationToken cancellationToken)
+    {
+        WarehouseSnapshot? warehouse = null;
+
+        if (warehouseId is { } requestedWarehouseId)
+        {
+            warehouse = await warehouses.Find(requestedWarehouseId, cancellationToken);
+
+            if (warehouse is null || warehouse.LegalEntityId != legalEntityId || !warehouse.IsActive)
             {
-                return true;
+                throw new Rejection(
+                    RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
+                    "The warehouse does not belong to this legal entity.",
+                    new Dictionary<string, string> { ["defaultWarehouseId"] = "Unknown or inactive warehouse for this legal entity." });
             }
         }
 
-        return false;
+        if (storageLocationId is not { } requestedLocationId)
+        {
+            return;
+        }
+
+        var location = await warehouses.FindLocation(requestedLocationId, cancellationToken);
+
+        if (location is null || !location.IsActive)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
+                "The storage location does not exist for this legal entity.",
+                new Dictionary<string, string> { ["defaultStorageLocationId"] = "Unknown or inactive storage location." });
+        }
+
+        if (warehouse is not null && location.WarehouseId != warehouse.WarehouseId)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
+                "The storage location does not belong to the warehouse.",
+                new Dictionary<string, string> { ["defaultStorageLocationId"] = "Must belong to the selected warehouse." });
+        }
+
+        if (warehouse is null)
+        {
+            var owningWarehouse = await warehouses.Find(location.WarehouseId, cancellationToken);
+
+            if (owningWarehouse is null || owningWarehouse.LegalEntityId != legalEntityId || !owningWarehouse.IsActive)
+            {
+                throw new Rejection(
+                    RejectionCodes.MASTERDATA_SETTINGS_SCOPE_INVALID,
+                    "The storage location does not belong to this legal entity.",
+                    new Dictionary<string, string> { ["defaultStorageLocationId"] = "Must belong to a warehouse of this legal entity." });
+            }
+        }
+    }
+
+    internal static async Task<string?> SettingsUomAsync(
+        MasterDataDbContext database,
+        Guid tenantId,
+        Item item,
+        string? value,
+        string field,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var uomCode = Code(value, field);
+        await RequireUom(database, tenantId, uomCode, cancellationToken);
+
+        if (uomCode == item.BaseUomCode)
+        {
+            return uomCode;
+        }
+
+        var hasConversion = await database.ItemUomConversions
+            .AsNoTracking()
+            .AnyAsync(
+                x => x.TenantId == tenantId && x.ItemId == item.Id && x.UomCode == uomCode,
+                cancellationToken);
+
+        if (!hasConversion)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_CONVERSION_MISSING,
+                $"The unit {uomCode} has no conversion to the base unit {item.BaseUomCode}.",
+                new Dictionary<string, string> { [field] = "Requires a conversion to the item base unit." });
+        }
+
+        return uomCode;
+    }
+
+    internal static async Task<(string UomCode, decimal UnitPrice)> NormalizePriceAsync(
+        MasterDataDbContext database,
+        Guid tenantId,
+        Item item,
+        string? requestedUom,
+        decimal unitPrice,
+        CancellationToken cancellationToken)
+    {
+        var requested = string.IsNullOrWhiteSpace(requestedUom)
+            ? item.BaseUomCode
+            : Code(requestedUom, "uomCode");
+
+        if (requested == item.BaseUomCode)
+        {
+            return (item.BaseUomCode, Amounts.RoundMoney(unitPrice));
+        }
+
+        await RequireUom(database, tenantId, requested, cancellationToken);
+
+        var factor = await database.ItemUomConversions
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ItemId == item.Id && x.UomCode == requested)
+            .Select(x => (decimal?)x.Factor)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (factor is null)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_CONVERSION_MISSING,
+                $"The unit {requested} has no conversion to the base unit {item.BaseUomCode}.",
+                new Dictionary<string, string> { ["uomCode"] = "Requires a conversion to the item base unit." });
+        }
+
+        return (item.BaseUomCode, Amounts.RoundMoney(unitPrice * factor.Value));
     }
 
     internal static async Task<bool> HasStockOnHandAsync(

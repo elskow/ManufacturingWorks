@@ -78,6 +78,48 @@ internal static class PartnerProfileWrite
         return term;
     }
 
+    internal static async Task<string?> ResolveCurrency(
+        MasterDataDbContext database,
+        Guid tenantId,
+        string? value,
+        string field,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return await CurrencyCatalog.RequireActiveAsync(database, tenantId, value, field, cancellationToken);
+    }
+
+    internal static async Task<TaxRegistration?> ResolveTaxRegistration(
+        MasterDataDbContext database,
+        Guid tenantId,
+        Guid partnerId,
+        Guid? taxRegistrationId,
+        CancellationToken cancellationToken)
+    {
+        if (taxRegistrationId is not { } id)
+        {
+            return null;
+        }
+
+        var registration = await database.TaxRegistrations
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == id && x.TenantId == tenantId, cancellationToken);
+
+        if (registration is null || registration.PartnerId != partnerId || !registration.IsActive)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_TAX_REGISTRATION_MISMATCH,
+                "The tax registration does not belong to this partner.",
+                new Dictionary<string, string> { ["taxRegistrationId"] = "An active registration of this partner is required." });
+        }
+
+        return registration;
+    }
+
     internal static decimal? CreditLimit(decimal? value)
     {
         if (value is null)
@@ -179,6 +221,9 @@ internal static class PartnerProfileWrite
         profile.PaymentTermId,
         term?.Code,
         profile.TaxCode,
+        profile.SalesCurrencyCode,
+        profile.PriceListId,
+        profile.CreditLimitReference,
         profile.IsActive,
         profile.Version,
         DueDatePreview(term));
@@ -198,6 +243,8 @@ internal static class PartnerProfileWrite
         profile.LegalEntityId,
         profile.PaymentTermId,
         term?.Code,
+        profile.PurchasingCurrencyCode,
+        profile.TaxRegistrationId,
         profile.IsActive,
         profile.Version);
 

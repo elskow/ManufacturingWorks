@@ -280,7 +280,7 @@ public sealed class AccountingPosting(
                     legalEntityId = entry.LegalEntityId,
                     journalEntryId = entry.Id,
                     documentNumber = entry.Number,
-                    source = new { module = sourceModule, documentType = sourceType, documentId = sourceId },
+                    source = new { module = sourceModule, documentType = sourceType, documentId = sourceId, deliveryId = entry.SourceDeliveryId },
                     entry.EventType,
                     entry.EntryDate,
                     entry.Currency,

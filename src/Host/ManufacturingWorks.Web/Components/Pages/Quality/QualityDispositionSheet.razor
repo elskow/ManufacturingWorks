@@ -29,6 +29,7 @@
                         <tr>
                             <th scope="col">Nonconformance</th>
                             <th scope="col">Item</th>
+                            <th scope="col">Lot context</th>
                             <th scope="col" class="text-right tabular-nums">Remaining</th>
                             <th scope="col" class="text-right tabular-nums">Dispose now</th>
                             <th scope="col">Decision</th>
@@ -41,6 +42,19 @@
                             <tr @key="row.Id">
                                 <td class="font-mono">@row.Number</td>
                                 <td>@row.Item</td>
+                                <td class="text-xs">
+                                    @if (_contextProblem is not null)
+                                    {
+                                        <span class="text-muted">@_contextProblem</span>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var line in LotContextLines(row))
+                                        {
+                                            <div class="whitespace-nowrap">@line</div>
+                                        }
+                                    }
+                                </td>
                                 <td class="text-right tabular-nums">@SheetInputs.Quantity(row.Remaining) @row.Uom</td>
                                 <td class="text-right">
                                     <input class="w-[6.5rem] text-right" inputmode="decimal" disabled="@row.Posted"
@@ -99,6 +113,10 @@
     private bool _busy;
     private ApiProblem? _problem;
     private List<DispositionRow> _rows = [];
+    private string? _contextProblem;
+    private List<StockBalanceRow> _stockRows = [];
+    private Dictionary<Guid, string> _warehouseCodes = [];
+    private Dictionary<Guid, string> _locationCodes = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -120,6 +138,8 @@
                 row.Id,
                 row.NonconformanceNumber,
                 ItemName(row.ItemId),
+                row.ItemId,
+                row.LotId ?? Inspection.LotId,
                 row.RemainingQuantity.Amount,
                 row.RemainingQuantity.Uom,
                 row.Version)
@@ -128,7 +148,96 @@
             })
             .ToList();
 
+        await LoadStockContextAsync();
         _loading = false;
+    }
+
+    private async Task LoadStockContextAsync()
+    {
+        _contextProblem = null;
+        _stockRows = [];
+        _warehouseCodes = [];
+        _locationCodes = [];
+
+        if (_rows.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var itemId in _rows.Select(row => row.ItemId).Distinct())
+            {
+                var balances = await Api.GetAllAsync<StockBalanceRow>(
+                    $"stock-balances?legalEntityId={Inspection.LegalEntityId}&itemId={itemId}");
+
+                if (!balances.Ok || balances.Value is null)
+                {
+                    _contextProblem = "Stock context unavailable.";
+                    return;
+                }
+
+                _stockRows.AddRange(balances.Value);
+            }
+
+            var warehouses = await Api.GetAllAsync<Warehouse>(
+                $"warehouses?legalEntityId={Inspection.LegalEntityId}");
+
+            if (warehouses.Ok && warehouses.Value is not null)
+            {
+                _warehouseCodes = warehouses.Value.ToDictionary(x => x.Id, x => x.Code);
+                var warehouseIds = _stockRows.Select(row => row.WarehouseId).Distinct().ToArray();
+
+                foreach (var warehouseId in warehouseIds)
+                {
+                    var locations = await Api.GetAllAsync<StorageLocation>(
+                        $"warehouses/{warehouseId}/storage-locations");
+
+                    if (locations.Ok && locations.Value is not null)
+                    {
+                        foreach (var location in locations.Value)
+                        {
+                            _locationCodes[location.Id] = location.Code;
+                        }
+                    }
+                }
+            }
+        }
+        catch
+        {
+            _contextProblem = "Stock context unavailable.";
+        }
+    }
+
+    private IReadOnlyList<string> LotContextLines(DispositionRow row)
+    {
+        if (row.LotId is not { } lotId)
+        {
+            return ["No lot recorded"];
+        }
+
+        var matching = _stockRows
+            .Where(balance => balance.ItemId == row.ItemId && balance.LotId == lotId)
+            .OrderBy(balance => balance.WarehouseId)
+            .ThenBy(balance => balance.StorageLocationId)
+            .ThenBy(balance => balance.StockStatus, StringComparer.Ordinal)
+            .ToList();
+
+        if (matching.Count == 0)
+        {
+            return [$"Lot {QualitySupport.ShortId(lotId)} · no stock on hand"];
+        }
+
+        return matching
+            .Select(balance =>
+            {
+                var warehouse = _warehouseCodes.GetValueOrDefault(balance.WarehouseId)
+                    ?? QualitySupport.ShortId(balance.WarehouseId);
+                var location = _locationCodes.GetValueOrDefault(balance.StorageLocationId)
+                    ?? QualitySupport.ShortId(balance.StorageLocationId);
+                return $"{warehouse} · {location} · {Display.Label(balance.StockStatus)} · on hand {Display.Quantity(balance.Quantity)}";
+            })
+            .ToList();
     }
 
     private string ItemName(Guid itemId) =>
@@ -210,6 +319,8 @@
         Guid id,
         string number,
         string item,
+        Guid itemId,
+        Guid? lotId,
         decimal remaining,
         string uom,
         int version)
@@ -219,6 +330,10 @@
         public string Number { get; } = number;
 
         public string Item { get; } = item;
+
+        public Guid ItemId { get; } = itemId;
+
+        public Guid? LotId { get; } = lotId;
 
         public decimal Remaining { get; } = remaining;
 

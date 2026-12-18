@@ -294,6 +294,11 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("quantity");
 
+                    b.Property<decimal>("ReleasedQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("released_quantity");
+
                     b.Property<Guid?>("SourceDocumentId")
                         .HasColumnType("uuid")
                         .HasColumnName("source_document_id");
@@ -629,6 +634,11 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("closed_at");
 
+                    b.Property<string>("CorrectionReasonCode")
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("correction_reason_code");
+
                     b.Property<string>("CorrelationId")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -686,6 +696,10 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("status");
+
+                    b.Property<Guid?>("SuccessorNonconformanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("successor_nonconformance_id");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
@@ -771,6 +785,54 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasDatabaseName("ix_outbox_messages_dispatch");
 
                     b.ToTable("outbox_messages", "quality");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Quality.QualityReasonCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quality_reason_codes");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_quality_reason_codes_code");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_quality_reason_codes_scope");
+
+                    b.ToTable("quality_reason_codes", "quality");
                 });
 #pragma warning restore 612, 618
         }

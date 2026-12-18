@@ -81,6 +81,8 @@ internal static class JournalEntryViews
                 entry.Status,
                 entry.EventType,
                 entry.PostingRuleVersion,
+                entry.SourceDeliveryId,
+                entry.MatchReferenceId,
                 new DocumentRefView(
                     entry.SourceModule,
                     entry.SourceType,
@@ -128,6 +130,16 @@ internal static class JournalEntryViews
                 case SubledgerDocuments.SupplierInvoice:
                     await AddSourceNumbersAsync(
                         database.SupplierInvoices.AsNoTracking()
+                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Select(x => new SourceNumber(x.Id, x.Number)),
+                        group.Key,
+                        numbers,
+                        cancellationToken);
+                    break;
+                case SubledgerDocuments.SupplierCreditNote:
+                case SubledgerDocuments.SupplierDebitNote:
+                    await AddSourceNumbersAsync(
+                        database.SupplierNotes.AsNoTracking()
                             .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
                             .Select(x => new SourceNumber(x.Id, x.Number)),
                         group.Key,

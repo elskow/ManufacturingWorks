@@ -14,6 +14,7 @@ internal static partial class SupplierInvoicesEndpoints
 {
     internal static async Task<IResult> Create(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IBusinessPartnerDirectory partners,
         IDocumentNumbering numbering,
@@ -25,7 +26,6 @@ internal static partial class SupplierInvoicesEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.SubledgerManage);
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
         var now = DateTimeOffset.UtcNow;
@@ -46,10 +46,13 @@ internal static partial class SupplierInvoicesEndpoints
                     cancellationToken)
                 ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No supplier invoice matches the idempotency key.");
 
+            await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, existing.LegalEntityId, cancellationToken);
+
             return Results.Ok(await ViewAsync(database, existing, true, cancellationToken));
         }
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
         Format.EnsureIdentifier(body.SupplierId, "supplierId");
         Subledger.EnsureDate(body.InvoiceDate, "invoiceDate");
         Subledger.EnsureDate(body.DueDate, "dueDate");
@@ -111,6 +114,8 @@ internal static partial class SupplierInvoicesEndpoints
                         ["documentNumber"] = duplicate.Number,
                     });
             }
+
+            await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, duplicate.LegalEntityId, cancellationToken);
 
             return Results.Ok(await ViewAsync(database, duplicate, true, cancellationToken));
         }
@@ -206,6 +211,8 @@ internal static partial class SupplierInvoicesEndpoints
 
                 if (existing is not null)
                 {
+                    await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, existing.LegalEntityId, cancellationToken);
+
                     return Results.Ok(await ViewAsync(database, existing, true, cancellationToken));
                 }
             }
@@ -220,6 +227,8 @@ internal static partial class SupplierInvoicesEndpoints
 
             if (identity is not null && identity.GrossAmount == prepared.GrossAmount)
             {
+                await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, identity.LegalEntityId, cancellationToken);
+
                 return Results.Ok(await ViewAsync(database, identity, true, cancellationToken));
             }
 

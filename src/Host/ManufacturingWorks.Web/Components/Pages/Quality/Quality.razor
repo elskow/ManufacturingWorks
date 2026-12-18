@@ -4,6 +4,7 @@
 @using ManufacturingWorks.Web.Components.Pages.Quality.Panels.Inspections
 @using ManufacturingWorks.Web.Components.Pages.Quality.Panels.Nonconformances
 @using ManufacturingWorks.Web.Components.Pages.Quality.Panels.Plans
+@using ManufacturingWorks.Web.Components.Pages.Quality.Panels.ReasonCodes
 
 <PageTitle>@(AppCatalog.TitleFor("quality", Section)) · ManufacturingWorks</PageTitle>
 
@@ -36,7 +37,11 @@ else
         <ProblemAlert Problem="@_pageProblem" />
     </div>
 
-    @if (_entityId is not { } entityId)
+    @if (IsSection("reason-codes"))
+    {
+        <QualityReasonCodesPanel />
+    }
+    else if (_entityId is not { } entityId)
     {
         <EmptyState Icon="Lucide.CircleCheck"
                     Title="Choose a legal entity"

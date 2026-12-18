@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,6 +21,7 @@ internal static class CreateLegalEntity
         Request request,
         PlatformDbContext database,
         ITenantAccountingProvisioning accounting,
+        IPermissionEvaluator evaluator,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
@@ -27,6 +29,16 @@ internal static class CreateLegalEntity
         var session = principal.Session();
         session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
+        var decision = await evaluator.Evaluate(
+            new PermissionRequest(TenancySupport.StructureManage, ScopeType.Tenant, tenantId),
+            cancellationToken);
+
+        if (!decision.Permitted)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SCOPE_FORBIDDEN,
+                "Creating a legal entity requires structure management at the tenant scope.");
+        }
 
         var organizationExists = await database.Organizations
             .AnyAsync(x => x.TenantId == tenantId && x.Id == request.OrganizationId, cancellationToken);
@@ -105,6 +117,7 @@ internal static class ListLegalEntities
 {
     internal static async Task<IResult> Handle(
         PlatformDbContext database,
+        IPermissionEvaluator evaluator,
         ClaimsPrincipal principal,
         HttpRequest request,
         CancellationToken cancellationToken)
@@ -116,7 +129,28 @@ internal static class ListLegalEntities
         var limit = request.Limit();
         var cursor = request.Cursor();
 
-        var query = database.LegalEntities.AsNoTracking().Where(x => x.TenantId == tenantId);
+        var entityIds = await database.LegalEntities
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+        var allowed = new List<Guid>();
+
+        foreach (var entityId in entityIds)
+        {
+            var decision = await evaluator.Evaluate(
+                new PermissionRequest(TenancySupport.StructureRead, ScopeType.LegalEntity, entityId),
+                cancellationToken);
+
+            if (decision.Permitted)
+            {
+                allowed.Add(entityId);
+            }
+        }
+
+        var query = database.LegalEntities
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && allowed.Contains(x.Id));
 
         if (cursor is { } after)
         {
@@ -138,12 +172,12 @@ internal static class GetLegalEntity
     internal static async Task<IResult> Handle(
         Guid legalEntityId,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureRead);
         var tenantId = session.RequiredTenantId;
 
         var legalEntity = await database.LegalEntities
@@ -155,6 +189,7 @@ internal static class GetLegalEntity
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
         }
 
+        await scopeAuthorizer.Demand(TenancySupport.StructureRead, legalEntityId, cancellationToken);
         http.SetVersionHeader(legalEntity.Version);
 
         return Results.Ok(LegalEntityView.From(legalEntity));
@@ -169,12 +204,12 @@ internal static class PatchLegalEntity
         Guid legalEntityId,
         Request request,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
 
         var legalEntity = await database.LegalEntities
@@ -185,6 +220,7 @@ internal static class PatchLegalEntity
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
         }
 
+        await scopeAuthorizer.Demand(TenancySupport.StructureManage, legalEntityId, cancellationToken);
         var version = http.Request.RequireVersion(legalEntity.Version);
         var name = request.Name is null ? legalEntity.Name : TenancySupport.Name(request.Name);
         var timeZone = request.TimeZone is null ? legalEntity.TimeZone : TenancySupport.TimeZone(request.TimeZone);
@@ -277,12 +313,12 @@ internal static class DeactivateLegalEntity
     internal static async Task<IResult> Handle(
         Guid legalEntityId,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
 
         var legalEntity = await database.LegalEntities
@@ -292,6 +328,8 @@ internal static class DeactivateLegalEntity
         {
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
         }
+
+        await scopeAuthorizer.Demand(TenancySupport.StructureManage, legalEntityId, cancellationToken);
 
         if (legalEntity.Status == PlatformStatuses.Inactive)
         {

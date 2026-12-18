@@ -11,6 +11,7 @@ internal static partial class FiscalPeriodsEndpoints
 {
     internal static async Task<IResult> Create(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         PeriodCloseService closeService,
         ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
@@ -21,12 +22,12 @@ internal static partial class FiscalPeriodsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.PeriodClose);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        await scopeAuthorizer.Demand(AccountingPermissions.PeriodClose, body.LegalEntityId, cancellationToken);
 
         var (year, month) = ParseMonth(body.PeriodMonth);
         var requestedMonth = AccountingFormat.PeriodMonth(year, month);
@@ -44,26 +45,6 @@ internal static partial class FiscalPeriodsEndpoints
             $"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))",
             cancellationToken);
 
-        var target = await database.FiscalPeriods
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId
-                    && x.LegalEntityId == body.LegalEntityId
-                    && x.Year == year
-                    && x.Month == month,
-                cancellationToken);
-
-        if (target is not null)
-        {
-            throw new Rejection(
-                target.Status == "open"
-                    ? RejectionCodes.ACCOUNTING_PERIOD_OPEN_EXISTS
-                    : RejectionCodes.ACCOUNTING_PERIOD_EXISTS,
-                target.Status == "open"
-                    ? "The fiscal period is already open."
-                    : "The fiscal period already exists for the legal entity.",
-                new Dictionary<string, string> { ["periodMonth"] = requestedMonth });
-        }
-
         var openPeriodId = await database.FiscalPeriods
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
@@ -77,22 +58,69 @@ internal static partial class FiscalPeriodsEndpoints
             ? await LockPeriodAsync(database, tenantId, id, cancellationToken)
             : null;
 
+        var anchor = openPeriod;
+
+        if (anchor is null)
+        {
+            anchor = await database.FiscalPeriods
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId
+                    && x.LegalEntityId == body.LegalEntityId
+                    && x.Status == "closed"
+                    && x.ClosedAt != null)
+                .OrderByDescending(x => x.Year)
+                .ThenByDescending(x => x.Month)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        if (anchor is not null && !IsNextMonth(anchor.Year, anchor.Month, year, month))
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_PERIOD_OPEN_EXISTS,
+                "The requested month is not immediately after the latest finalized period.",
+                new Dictionary<string, string>
+                {
+                    ["openPeriod"] = AccountingFormat.PeriodMonth(anchor.Year, anchor.Month),
+                    ["periodMonth"] = requestedMonth,
+                });
+        }
+
+        var target = await database.FiscalPeriods
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId
+                    && x.LegalEntityId == body.LegalEntityId
+                    && x.Year == year
+                    && x.Month == month,
+                cancellationToken);
+
+        if (target is not null)
+        {
+            if (target.Status == "open")
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_PERIOD_OPEN_EXISTS,
+                    "The fiscal period is already open.",
+                    new Dictionary<string, string> { ["periodMonth"] = requestedMonth });
+            }
+
+            var hasEntries = await database.JournalEntries
+                .AnyAsync(
+                    x => x.TenantId == tenantId && x.FiscalPeriodId == target.Id,
+                    cancellationToken);
+
+            if (target.ClosedAt is not null || hasEntries)
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_PERIOD_EXISTS,
+                    "The fiscal period already has posted or closed activity.",
+                    new Dictionary<string, string> { ["periodMonth"] = requestedMonth });
+            }
+        }
+
         FiscalPeriod? closedOpenPeriod = null;
 
         if (openPeriod is not null)
         {
-            if (!IsNextMonth(openPeriod.Year, openPeriod.Month, year, month))
-            {
-                throw new Rejection(
-                    RejectionCodes.ACCOUNTING_PERIOD_OPEN_EXISTS,
-                    "The legal entity already has an open fiscal period and the requested month is not the next one.",
-                    new Dictionary<string, string>
-                    {
-                        ["openPeriod"] = AccountingFormat.PeriodMonth(openPeriod.Year, openPeriod.Month),
-                        ["periodMonth"] = requestedMonth,
-                    });
-            }
-
             var report = await closeService.ReconcileAsync(tenantId, entity, openPeriod, cancellationToken);
             var evaluation = closeService.BuildChecklist(openPeriod, report);
 
@@ -127,18 +155,63 @@ internal static partial class FiscalPeriodsEndpoints
             AddPeriodClosedOutbox(database, closedOpenPeriod, session.UserId, now, correlationId);
         }
 
-        var opened = new FiscalPeriod
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            LegalEntityId = body.LegalEntityId,
-            Year = year,
-            Month = month,
-            Status = "open",
-            Version = 1,
-        };
+        FiscalPeriod opened;
 
-        database.FiscalPeriods.Add(opened);
+        if (target is not null)
+        {
+            opened = target with
+            {
+                Status = "open",
+                ClosedAt = null,
+                ClosedByUserId = null,
+                Version = target.Version + 1,
+            };
+
+            database.Entry(target).CurrentValues.SetValues(opened);
+        }
+        else
+        {
+            var existingMonths = await database.FiscalPeriods
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId
+                    && x.LegalEntityId == body.LegalEntityId
+                    && x.Year == year)
+                .Select(x => x.Month)
+                .ToListAsync(cancellationToken);
+            var existingMonthSet = existingMonths.ToHashSet();
+            FiscalPeriod? newlyOpened = null;
+
+            for (var candidate = 1; candidate <= 12; candidate++)
+            {
+                if (existingMonthSet.Contains(candidate))
+                {
+                    continue;
+                }
+
+                var row = new FiscalPeriod
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    LegalEntityId = body.LegalEntityId,
+                    Year = year,
+                    Month = candidate,
+                    Status = candidate == month ? "open" : "closed",
+                    Version = 1,
+                };
+
+                database.FiscalPeriods.Add(row);
+
+                if (candidate == month)
+                {
+                    newlyOpened = row;
+                }
+            }
+
+            opened = newlyOpened ?? throw new Rejection(
+                RejectionCodes.ACCOUNTING_PERIOD_EXISTS,
+                "The fiscal period already exists for the legal entity.",
+                new Dictionary<string, string> { ["periodMonth"] = requestedMonth });
+        }
 
         try
         {

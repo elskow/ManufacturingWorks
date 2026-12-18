@@ -7,6 +7,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 {
     public DbSet<StockLedgerEntry> StockLedgerEntries => Set<StockLedgerEntry>();
     public DbSet<StockBalance> StockBalances => Set<StockBalance>();
+    public DbSet<StockValuation> StockValuations => Set<StockValuation>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<ReservationConsumptionRecord> ReservationConsumptions => Set<ReservationConsumptionRecord>();
     public DbSet<Lot> Lots => Set<Lot>();
@@ -79,6 +80,14 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.Property(x => x.AverageCost).HasPrecision(18, 6);
         });
 
+        modelBuilder.Entity<StockValuation>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ItemId }).IsUnique();
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.Value).HasPrecision(18, 4);
+            entity.Property(x => x.AverageCost).HasPrecision(18, 4);
+        });
+
         modelBuilder.Entity<Reservation>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
@@ -90,6 +99,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.Property(x => x.DemandModule).HasMaxLength(48);
             entity.Property(x => x.DemandType).HasMaxLength(48);
             entity.Property(x => x.IdempotencyKey).HasMaxLength(Limits.IdempotencyKeyMaxLength);
+            entity.Property(x => x.ReleaseReason).HasMaxLength(32);
+            entity.Property(x => x.ReleasedBy).HasMaxLength(64);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
             entity.Property(x => x.ReleasedQuantity).HasPrecision(18, 6);
             entity.Property(x => x.ConsumedQuantity).HasPrecision(18, 6);

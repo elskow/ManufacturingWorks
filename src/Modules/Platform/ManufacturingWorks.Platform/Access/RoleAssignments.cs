@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Identity;
 using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
@@ -101,6 +102,7 @@ internal static class RoleAssignments
         internal static async Task<IResult> Handle(
             Request request,
             PlatformDbContext database,
+            IPermissionEvaluator evaluator,
             ClaimsPrincipal principal,
             HttpContext http,
             CancellationToken cancellationToken)
@@ -139,6 +141,7 @@ internal static class RoleAssignments
             var roleCode = AccessSupport.Role(request.RoleCode);
             var (scopeType, scopeId) = await AccessSupport.ResolveAssignmentScope(
                 database,
+                evaluator,
                 request.ScopeType,
                 request.ScopeId,
                 tenantId,

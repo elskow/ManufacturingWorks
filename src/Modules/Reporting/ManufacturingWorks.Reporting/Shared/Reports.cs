@@ -138,7 +138,7 @@ internal sealed record LotGenealogyLink(
 
 internal sealed record LotGenealogyReport(
     ReportEnvelope Envelope,
-    LotGenealogyLot Lot,
+    LotGenealogyLot? Lot,
     IReadOnlyList<LotGenealogyLink> Parents,
     IReadOnlyList<LotGenealogyLink> Children,
     bool Truncated,

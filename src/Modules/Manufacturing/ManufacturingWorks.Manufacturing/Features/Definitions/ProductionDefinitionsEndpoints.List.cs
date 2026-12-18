@@ -13,6 +13,7 @@ internal static partial class ProductionDefinitionsEndpoints
 {
     internal static async Task<IResult> List(
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? itemId,
@@ -22,7 +23,15 @@ internal static partial class ProductionDefinitionsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.Read);
+        if (legalEntityId is { } scopeEntityId && scopeEntityId != Guid.Empty)
+        {
+            await scopeAuthorizer.Demand(ManufacturingPermissions.Read, scopeEntityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(ManufacturingPermissions.Read);
+        }
+
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();

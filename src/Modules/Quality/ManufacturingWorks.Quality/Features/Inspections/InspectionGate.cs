@@ -22,6 +22,11 @@ public sealed class InspectionGate(
         Guid legalEntityId,
         CancellationToken cancellationToken)
     {
+        if (sourceType == InspectionSourceType.ProductionOutput)
+        {
+            return new InspectionRequirement(false);
+        }
+
         var session = QualityRequestContext.Session(httpContextAccessor);
         var tenantId = session.RequiredTenantId;
         var source = QualitySourceTypes.FromContract(sourceType);
@@ -36,13 +41,18 @@ public sealed class InspectionGate(
 
         return plan is null
             ? new InspectionRequirement(false)
-            : new InspectionRequirement(true, plan.Id);
+            : new InspectionRequirement(true, plan.Id, PlanRevisionId: plan.CurrentRevisionId);
     }
 
     public async Task<Guid?> OpenInspection(
         OpenInspectionRequest request,
         CancellationToken cancellationToken)
     {
+        if (request.SourceType == InspectionSourceType.ProductionOutput)
+        {
+            return null;
+        }
+
         var session = QualityRequestContext.Session(httpContextAccessor);
         var tenantId = session.RequiredTenantId;
         var source = QualitySourceTypes.FromContract(request.SourceType);

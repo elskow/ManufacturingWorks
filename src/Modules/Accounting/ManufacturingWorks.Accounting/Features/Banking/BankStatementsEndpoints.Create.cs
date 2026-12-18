@@ -11,6 +11,7 @@ internal static partial class BankStatementsEndpoints
 {
     internal static async Task<IResult> Create(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -19,11 +20,11 @@ internal static partial class BankStatementsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.SubledgerManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
 
@@ -118,7 +119,7 @@ internal static partial class BankStatementsEndpoints
             ClosingBalance = closingBalance,
             Status = SubledgerStatuses.Open,
             MatchedTotal = 0m,
-            Difference = Amounts.RoundMoney(closingBalance - openingBalance),
+            Difference = Amounts.RoundMoney(closingBalance),
             CreatedByUserId = session.UserId,
             CreatedAt = now,
             Version = 1,

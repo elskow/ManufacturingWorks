@@ -93,6 +93,15 @@ public partial class Items
         _typeFilter = string.Equals(_typeFilter, itemType, StringComparison.Ordinal) ? "all" : itemType;
     }
 
+    private void CategoryChanged()
+    {
+        if (_newCategoryId is { } categoryId && _categories.FirstOrDefault(x => x.Id == categoryId) is { } category)
+        {
+            _newTracking = category.DefaultTrackingPolicy;
+            _newExpiryRequired = false;
+        }
+    }
+
     private void ResetFilters()
     {
         _codeFilter = "";

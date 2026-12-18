@@ -473,7 +473,6 @@ public partial class TransferPlayground : IDisposable
                 warehouseId = dialog.Chip.WarehouseId,
                 storageLocationId = dialog.Chip.StorageLocationId,
                 quantity = new { value = Amount(quantity), uom = dialog.Chip.Uom },
-                sourceStatus = dialog.Chip.Status,
                 targetStatus = dialog.Target.Key,
                 dispositionRef = reference,
                 lotId = dialog.Chip.LotId,

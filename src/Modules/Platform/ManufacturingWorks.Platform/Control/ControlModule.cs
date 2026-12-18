@@ -15,7 +15,10 @@ public static class ControlModule
         services.AddHttpContextAccessor();
         services.AddScoped<IDocumentNumbering, DocumentNumbering>();
         services.AddScoped<IAuditTrail, AuditTrail>();
-        services.AddScoped<IPermissionEvaluator, PermissionEvaluator>();
+        services.AddScoped<PermissionEvaluator>();
+        services.AddScoped<IPermissionEvaluator>(provider => provider.GetRequiredService<PermissionEvaluator>());
+        services.AddScoped<IScopeAuthorizer>(provider => provider.GetRequiredService<PermissionEvaluator>());
+        services.AddScoped<IApprovalWorkflow, ApprovalWorkflow>();
 
         return services;
     }
@@ -28,7 +31,10 @@ public static class ControlModule
         group.MapGet("/audit-records", AuditRecordQueryEndpoint.Handle);
         group.MapGet("/audit-records/export", AuditExportEndpoint.Handle);
         group.MapGet("/document-series", DocumentSeriesListEndpoint.Handle);
+        group.MapPost("/document-series", DocumentSeriesCreateEndpoint.Handle);
         group.MapPatch("/document-series/{documentSeriesId:guid}", DocumentSeriesPatchEndpoint.Handle);
+        group.MapGet("/approval-configurations", ApprovalConfigurationEndpoints.List);
+        group.MapPost("/approval-configurations", ApprovalConfigurationEndpoints.Create);
         group.MapPost("/attachments", AttachmentEndpoints.Upload);
         group.MapGet("/attachments/{attachmentId:guid}", AttachmentEndpoints.Get);
         group.MapGet("/attachments/{attachmentId:guid}/content", AttachmentEndpoints.Content);

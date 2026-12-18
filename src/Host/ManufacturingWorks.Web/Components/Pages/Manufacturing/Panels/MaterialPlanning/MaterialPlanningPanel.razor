@@ -42,12 +42,13 @@
                 <form @onsubmit="RunPlanningAsync" @onsubmit:preventDefault>
                     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="planning-start">Horizon start</label>
-                            <input id="planning-start" type="date" value="@_planningStart" @onchange="e => _planningStart = e.Value?.ToString() ?? string.Empty" required />
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="planning-start">Horizon start <span class="font-normal text-muted">optional</span></label>
+                            <input id="planning-start" type="date" value="@_planningStart" @onchange="e => _planningStart = e.Value?.ToString() ?? string.Empty" />
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="planning-end">Horizon end</label>
-                            <input id="planning-end" type="date" value="@_planningEnd" @onchange="e => _planningEnd = e.Value?.ToString() ?? string.Empty" required />
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="planning-end">Horizon end <span class="font-normal text-muted">optional</span></label>
+                            <input id="planning-end" type="date" value="@_planningEnd" @onchange="e => _planningEnd = e.Value?.ToString() ?? string.Empty" />
+                            <span class="mt-1 block text-[0.6875rem] text-muted">Leave both blank to plan the default 90 days from today.</span>
                         </div>
                     </div>
 
@@ -146,12 +147,95 @@
                 </p>
                 <p class="m-0 mb-3 text-xs text-muted">
                     Demand is the open requirement in each weekly bucket; supply is stock on hand plus open supply. Net requirement is the shortfall after netting.
-                    Planned production creates a draft production order for each make-item shortfall, and purchase suggestions can be raised as purchase requisitions.
+                    A run records planned orders only. Confirm a planned production order to create one draft production order; ignore it to dismiss it. Buy-item shortages are sent to Procurement as draft requisitions.
                 </p>
 
                 @if (lastPlan.WarningCodes.Count > 0)
                 {
                     <p class="text-muted text-xs">Planning warnings: @string.Join(" · ", lastPlan.WarningCodes.Select(Display.Label))</p>
+                }
+
+                <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-surface-2/40 px-3 py-2 text-xs">
+                    <span class="text-muted">
+                        Purchase suggestions: <strong class="text-ink">@Display.Label(lastPlan.PurchaseSuggestionStatus)</strong>
+                        @if (!string.IsNullOrWhiteSpace(lastPlan.PurchaseSuggestionFailureCode))
+                        {
+                            <span> · failure <code>@lastPlan.PurchaseSuggestionFailureCode</code>@(string.IsNullOrWhiteSpace(lastPlan.PurchaseSuggestionFailureMessage) ? "" : $" — {lastPlan.PurchaseSuggestionFailureMessage}")</span>
+                        }
+                    </span>
+                    @if (_canOrderManage && lastPlan.PurchaseSuggestionStatus != "completed" && lastPlan.PlannedOrders.Any(order => order.Action == "purchase" && order.Status == "planned"))
+                    {
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="RetrySuggestionsAsync" disabled="@_suggestionBusy">@(_suggestionBusy ? "Retrying…" : "Retry purchase suggestions")</button>
+                    }
+                </div>
+
+                <h3>Planned orders</h3>
+                @if (lastPlan.PlannedOrders.Count == 0)
+                {
+                    <p class="text-muted">This run produced no planned orders.</p>
+                }
+                else
+                {
+                    <div class="mb-4 w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums">
+                            <caption class="sr-only">Planned orders</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Item</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Action</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Status</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Quantity</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Need date</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Pegged demand</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Output</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-3 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var order in lastPlan.PlannedOrders)
+                                {
+                                    <tr @key="order.Id">
+                                        <td class="border-b border-line px-3 py-2.5">@ItemLabel(order.ItemId)</td>
+                                        <td class="border-b border-line px-3 py-2.5">@Display.Label(order.Action)</td>
+                                        <td class="border-b border-line px-3 py-2.5">@Display.Label(order.Status)</td>
+                                        <td class="border-b border-line px-3 py-2.5 text-right">@Display.Quantity(order.Quantity)</td>
+                                        <td class="border-b border-line px-3 py-2.5">@order.NeedDate.ToString("yyyy-MM-dd")</td>
+                                        <td class="border-b border-line px-3 py-2.5 font-mono text-xs">@(string.IsNullOrWhiteSpace(order.PeggedDemandDocument) ? "—" : order.PeggedDemandDocument)</td>
+                                        <td class="border-b border-line px-3 py-2.5 font-mono text-[0.82em]">
+                                            @if (order.ProductionOrderId is { } productionOrderId)
+                                            {
+                                                <a href="@($"/manufacturing/orders?entity={EntityId}&order={productionOrderId}")">@OrderNumber(productionOrderId)</a>
+                                            }
+                                            else if (order.FacilityId is not { } facilityId)
+                                            {
+                                                <span class="text-muted">No active revision or facility</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">—</span>
+                                            }
+                                        </td>
+                                        <td class="border-b border-line px-3 py-2.5">
+                                            @if (_canOrderManage && order.Status == "planned" && order.Action != "none")
+                                            {
+                                                <div class="flex flex-wrap gap-1.5">
+                                                    @if (order.Action == "produce")
+                                                    {
+                                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover min-h-7 px-2.5 text-xs" @onclick="() => ConfirmPlannedOrderAsync(order)" disabled="@(_plannedOrderBusyId is not null)">@(_plannedOrderBusyId == order.Id ? "Confirming…" : "Confirm")</button>
+                                                    }
+                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => IgnorePlannedOrderAsync(order)" disabled="@(_plannedOrderBusyId is not null)">Ignore</button>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-xs text-muted">@Display.Label(order.Status)</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
                 }
 
                 @if (_requisitionLine is { } requisitionLine)

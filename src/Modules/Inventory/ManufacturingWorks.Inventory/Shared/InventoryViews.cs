@@ -35,7 +35,6 @@ internal sealed record CreateStockAdjustmentRequest(
     DateTimeOffset? LotExpiresAt,
     string? SerialCode,
     Guid? EvidenceAttachmentId,
-    Guid? ApprovalInstanceId,
     Guid? ReversalOf);
 
 internal sealed record CreateReservationRequest(
@@ -65,10 +64,10 @@ internal sealed record CreateStockDispositionRequest(
     string? DispositionRef,
     Guid? LotId,
     Guid? SerialId,
-    string? SourceStatus = null);
+    Guid? InspectionId = null,
+    Guid? NonconformanceId = null);
 
 internal sealed record InventorySettingsView(
-    decimal AdjustmentApprovalThreshold,
     int TransitTimeoutDays,
     int ReservationExpiryDays);
 
@@ -160,6 +159,7 @@ internal sealed record StockTransferView(
 internal sealed record StockAdjustmentView(
     Guid Id,
     string Number,
+    string Status,
     Guid LegalEntityId,
     Guid ItemId,
     Guid WarehouseId,
@@ -183,7 +183,8 @@ internal sealed record ReservationDemandView(
     string DocumentType,
     Guid DocumentId,
     string DocumentNumber,
-    string Status);
+    string Status,
+    bool Reservable);
 
 internal sealed record ReservationView(
     Guid Id,
@@ -198,6 +199,8 @@ internal sealed record ReservationView(
     QuantityView ConsumedQuantity,
     QuantityView OpenQuantity,
     string Status,
+    string? ReleaseReason,
+    string? ReleasedBy,
     DocumentRefView DemandRef,
     DateTimeOffset ExpiresAt,
     DateTimeOffset CreatedAt,
@@ -210,6 +213,7 @@ internal sealed record CycleCountView(
     Guid WarehouseId,
     Guid StorageLocationId,
     string Status,
+    Guid? ApprovalInstanceId,
     DateTimeOffset CountedAt,
     IReadOnlyList<CycleCountLineView> Lines,
     int Version);

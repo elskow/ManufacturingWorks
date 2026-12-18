@@ -14,6 +14,7 @@ internal static partial class StockTransfers
 {
     internal static async Task<IResult> List(
         InventoryDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -21,7 +22,16 @@ internal static partial class StockTransfers
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.StockRead);
+
+        if (legalEntityId is { } entityId)
+        {
+            await scopeAuthorizer.Demand(InventoryPermissions.StockRead, entityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(InventoryPermissions.StockRead);
+        }
+
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 

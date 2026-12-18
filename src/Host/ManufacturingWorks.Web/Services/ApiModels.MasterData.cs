@@ -17,7 +17,25 @@ public sealed record Item(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
 
-public sealed record ItemCompanySettings(Guid ItemId, Guid LegalEntityId, bool Purchasable, bool Sellable, bool StockManaged, string? DefaultTaxCode, int Version);
+public sealed record ItemCompanySettings(
+    Guid ItemId,
+    Guid LegalEntityId,
+    bool Purchasable,
+    bool Sellable,
+    bool StockManaged,
+    string? DefaultTaxCode,
+    string? PurchasingUomCode,
+    string? PurchasingTaxCode,
+    string? BuyerGroup,
+    string? SalesUomCode,
+    Guid? PriceListId,
+    string? SalesTaxCode,
+    Guid? DefaultWarehouseId,
+    Guid? DefaultStorageLocationId,
+    string? ReceiptStockStatus,
+    decimal? BaseSalesPrice,
+    decimal? BasePurchasePrice,
+    int Version);
 
 public sealed record ItemRead(Item Item, ItemCompanySettings? Settings);
 
@@ -25,7 +43,7 @@ public sealed record Uom(Guid Id, int Version, string Code, string Name, bool Is
 
 public sealed record UomConversion(Guid Id, Guid ItemId, string FromUom, string ToUom, string Factor, int Version);
 
-public sealed record ItemCategory(Guid Id, int Version, string Code, string Name, Guid? ParentCategoryId, bool IsActive);
+public sealed record ItemCategory(Guid Id, int Version, string Code, string Name, Guid? ParentCategoryId, string DefaultTrackingPolicy, string DefaultReceiptStockStatus, bool IsActive);
 
 public sealed record QuantityValue(string Value, string Uom)
 {
@@ -39,9 +57,15 @@ public sealed record MoneyValue(string Amount, string Currency)
 
 public sealed record BusinessPartner(Guid Id, string Code, string Name, string CountryCode, bool IsActive, bool HasCustomerProfile, bool HasSupplierProfile, int Version, bool IsCustomer, bool IsSupplier);
 
-public sealed record CustomerProfile(Guid PartnerId, Guid LegalEntityId, decimal? CreditLimit, Guid? PaymentTermId, string? PaymentTermCode, string? TaxCode, bool IsActive, int Version, DateOnly? DueDatePreview);
+public sealed record CustomerProfile(Guid PartnerId, Guid LegalEntityId, decimal? CreditLimit, Guid? PaymentTermId, string? PaymentTermCode, string? TaxCode, string? SalesCurrencyCode, Guid? PriceListId, string? CreditLimitReference, bool IsActive, int Version, DateOnly? DueDatePreview);
 
-public sealed record SupplierProfile(Guid PartnerId, Guid LegalEntityId, Guid? PaymentTermId, string? PaymentTermCode, bool IsActive, int Version);
+public sealed record SupplierProfile(Guid PartnerId, Guid LegalEntityId, Guid? PaymentTermId, string? PaymentTermCode, string? PurchasingCurrencyCode, Guid? TaxRegistrationId, bool IsActive, int Version);
+
+public sealed record PriceList(Guid Id, int Version, Guid LegalEntityId, string Code, string Name, string CurrencyCode, bool IsActive);
+
+public sealed record PriceListEntry(Guid Id, int Version, Guid PriceListId, Guid ItemId, string UomCode, decimal UnitPrice, DateOnly EffectiveFrom, DateOnly? EffectiveTo, bool IsActive);
+
+public sealed record SupplierItemPrice(Guid Id, int Version, Guid LegalEntityId, Guid SupplierId, Guid ItemId, string UomCode, decimal UnitPrice, string CurrencyCode, DateOnly EffectiveFrom, DateOnly? EffectiveTo, bool IsActive);
 
 public sealed record PartnerAddress(Guid Id, string Role, Guid LegalEntityId, string Line1, string? Line2, string City, string? PostalCode, string CountryCode, bool IsDefault, bool IsDefaultBilling, bool IsDefaultShipping);
 

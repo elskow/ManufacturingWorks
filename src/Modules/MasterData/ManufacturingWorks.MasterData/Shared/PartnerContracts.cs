@@ -71,6 +71,22 @@ public sealed class CustomerCreditSettingsReader(
                 .SingleOrDefaultAsync(cancellationToken);
         }
 
-        return new CustomerCreditSettings(profile.CreditLimit, paymentTermCode, profile.IsActive);
+        var partnerCountry = await database.BusinessPartners
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == customerId)
+            .Select(x => x.CountryCode)
+            .SingleOrDefaultAsync(cancellationToken);
+        var registrations = await database.TaxRegistrations
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.PartnerId == customerId && x.IsActive)
+            .ToListAsync(cancellationToken);
+        var taxRegistration = registrations
+            .OrderByDescending(x => string.Equals(x.CountryCode, partnerCountry, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(x => x.TaxType, StringComparer.Ordinal)
+            .ThenBy(x => x.RegistrationNumber, StringComparer.Ordinal)
+            .Select(x => x.RegistrationNumber)
+            .FirstOrDefault();
+
+        return new CustomerCreditSettings(profile.CreditLimit, paymentTermCode, profile.IsActive, taxRegistration);
     }
 }

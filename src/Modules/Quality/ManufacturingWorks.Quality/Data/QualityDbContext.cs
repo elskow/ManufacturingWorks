@@ -11,6 +11,7 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
     public DbSet<Inspection> Inspections => Set<Inspection>();
     public DbSet<InspectionResult> InspectionResults => Set<InspectionResult>();
     public DbSet<Nonconformance> Nonconformances => Set<Nonconformance>();
+    public DbSet<QualityReasonCode> QualityReasonCodes => Set<QualityReasonCode>();
     public DbSet<Disposition> Dispositions => Set<Disposition>();
     public DbSet<CorrectiveAction> CorrectiveActions => Set<CorrectiveAction>();
     public DbSet<CorrectiveActionNonconformance> CorrectiveActionNonconformances => Set<CorrectiveActionNonconformance>();
@@ -64,6 +65,7 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.Status).HasMaxLength(32);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.ReleasedQuantity).HasPrecision(18, 6);
             entity.Property(x => x.CorrelationId).HasMaxLength(128);
         });
 
@@ -91,8 +93,17 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
             entity.Property(x => x.RemainingQuantity).HasPrecision(18, 6);
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.ReasonCode).HasMaxLength(48);
+            entity.Property(x => x.CorrectionReasonCode).HasMaxLength(48);
             entity.Property(x => x.Status).HasMaxLength(32);
             entity.Property(x => x.CorrelationId).HasMaxLength(128);
+        });
+
+        modelBuilder.Entity<QualityReasonCode>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasDatabaseName("ix_quality_reason_codes_code");
+            entity.HasIndex(x => new { x.TenantId, x.Id }).HasDatabaseName("ix_quality_reason_codes_scope");
+            entity.Property(x => x.Code).HasMaxLength(48);
+            entity.Property(x => x.Description).HasMaxLength(256);
         });
 
         modelBuilder.Entity<Disposition>(entity =>
@@ -137,6 +148,7 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
         modelBuilder.Entity<InspectionPlan>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Inspection>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Nonconformance>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<QualityReasonCode>().HasIndex(x => new { x.TenantId, x.Id });
 
         SnakeCaseNaming.Apply(modelBuilder);
     }

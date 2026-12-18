@@ -46,6 +46,19 @@ public sealed record StockBalance
     public int Version { get; init; }
 }
 
+public sealed record StockValuation
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid ItemId { get; init; }
+    public decimal Quantity { get; init; }
+    public decimal Value { get; init; }
+    public decimal AverageCost { get; init; }
+    public int Version { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
 public sealed record Reservation
 {
     public Guid Id { get; init; }
@@ -67,6 +80,8 @@ public sealed record Reservation
     public string IdempotencyKey { get; init; } = "";
     public DateTimeOffset ExpiresAt { get; init; }
     public DateTimeOffset? ReleasedAt { get; init; }
+    public string? ReleaseReason { get; init; }
+    public string? ReleasedBy { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public int Version { get; init; }
 }
@@ -205,6 +220,7 @@ public sealed record CycleCount
     public Guid WarehouseId { get; init; }
     public Guid StorageLocationId { get; init; }
     public string Status { get; init; } = "";
+    public Guid? ApprovalInstanceId { get; init; }
     public DateTimeOffset CountedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? PostedAt { get; init; }

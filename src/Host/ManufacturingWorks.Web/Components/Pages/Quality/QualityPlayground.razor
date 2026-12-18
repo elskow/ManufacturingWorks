@@ -144,14 +144,14 @@ else
                                     </div>
                                     <div class="mt-0.5 flex items-center gap-1.5">
                                         <a class="mr-auto inline-flex min-h-11 items-center rounded-control px-2 text-xs font-semibold text-accent-hover hover:bg-surface-2" href="@($"/quality/inspections?entity={card.Inspection.LegalEntityId}&inspection={card.Inspection.Id}")">Open inspection</a>
-                                        @if (primary is not null && CanInspect)
+                                        @if (primary is not null && CanRun(primary))
                                         {
                                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                                                     @onclick="() => ActFromButtonAsync(card, primary)">
                                                 @primary
                                             </button>
                                         }
-                                        @if (card.Stage == "released" && CanInspect)
+                                        @if (card.Inspection.ReleaseDispositionId is not null && CanDecide)
                                         {
                                             <ConfirmAction Label="Reverse release" Variant="danger"
                                                            Prompt="@ReverseReleasePrompt(card.Inspection)"
@@ -197,6 +197,12 @@ else
         <section class="grid max-h-[calc(100vh-2rem)] w-[min(28rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="release-dialog-title" tabindex="-1" @onclick:stopPropagation>
             <h2 id="release-dialog-title" class="m-0 text-base">Release stock?</h2>
             <p class="m-0 text-[0.8125rem] text-muted">@ReleasePrompt(releaseInspection)</p>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="playground-release-quantity">Release quantity</label>
+                <input id="playground-release-quantity" type="number" min="0" step="any" inputmode="decimal"
+                       placeholder="Remaining" @bind="_releaseQuantity" disabled="@(_busyKey is not null)" />
+                <p class="m-0 mt-1 text-xs text-muted">Leave blank to release everything that remains.</p>
+            </div>
             <div class="flex flex-wrap justify-end gap-2">
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold bg-surface border-line-strong text-accent-hover hover:bg-surface-2 cursor-pointer" data-modal-dismiss @onclick="CancelRelease">Cancel</button>
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active cursor-pointer disabled:opacity-50" @onclick="ConfirmReleaseAsync" disabled="@(_busyKey is not null)">Release stock</button>

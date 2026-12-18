@@ -12,6 +12,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
     internal static async Task<IResult> Cancel(
         Guid purchaseOrderId,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -19,7 +20,6 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.OrderManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -28,13 +28,15 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         var order = await PurchaseOrderQueries.LockAsync(database, tenantId, purchaseOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
 
+        await scopeAuthorizer.Demand(ProcurementPermissions.OrderManage, order.LegalEntityId, cancellationToken);
+
         request.RequireVersion(order.Version);
         PurchaseOrderLifecycle.EnsureTransition(order.Status, PurchaseOrderStatuses.Cancelled);
 
         var lines = await PurchaseOrderQueries.LockLinesAsync(database, tenantId, order.Id, cancellationToken);
         var hasReceipts = lines.Any(x => x.ReceivedQuantity > 0);
 
-        if (hasReceipts && !session.Holds(ProcurementPermissions.OrderApprove))
+        if (hasReceipts && !await scopeAuthorizer.Allows(ProcurementPermissions.OrderApprove, order.LegalEntityId, cancellationToken))
         {
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_WAIVE_REQUIRED,

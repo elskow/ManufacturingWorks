@@ -248,6 +248,27 @@ public partial class QuotationsPanel
     private void SelectQuotation(Quotation quotation) =>
         _selectedQuotation = _selectedQuotation?.Id == quotation.Id ? null : quotation;
 
+    private async Task IssueQuotationAsync(Quotation quotation)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<Quotation>($"quotations/{quotation.Id}/issue", null, ifMatch: quotation.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Quotation {result.Value.QuotationNumber} issued and confirmed.";
+        await LoadAsync();
+        _selectedQuotation = _quotations.FirstOrDefault(x => x.Id == quotation.Id);
+    }
+
     private async Task AcceptQuotationAsync(Quotation quotation)
     {
         _actionProblem = null;

@@ -10,6 +10,7 @@
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.Periods
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.PostingRules
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.SupplierInvoices
+@using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.SupplierNotes
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.SupplierPayments
 
 <PageTitle>@(AppCatalog.TitleFor("accounting", Section)) · ManufacturingWorks</PageTitle>
@@ -82,6 +83,10 @@ else
     else if (_canRead && IsSection("supplier-invoices"))
     {
         <SupplierInvoicesPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" PreselectDocument="@DocumentPreselect" />
+    }
+    else if (_canRead && IsSection("supplier-notes"))
+    {
+        <SupplierNotesPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" PreselectDocument="@DocumentPreselect" />
     }
     else if (_canRead && IsSection("supplier-payments"))
     {

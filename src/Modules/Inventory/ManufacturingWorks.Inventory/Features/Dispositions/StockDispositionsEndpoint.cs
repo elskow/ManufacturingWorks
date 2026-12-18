@@ -13,6 +13,7 @@ internal static class StockDispositionsEndpoint
 {
     internal static async Task<IResult> Create(
         StockStatusApplier applier,
+        IScopeAuthorizer scopeAuthorizer,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -20,9 +21,19 @@ internal static class StockDispositionsEndpoint
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.StockPost);
+        await scopeAuthorizer.DemandWarehouse(InventoryPermissions.StockPost, body.WarehouseId, cancellationToken);
         var idempotencyKey = request.IdempotencyKey();
+        var inspectionId = body.InspectionId is { } requestedInspection && requestedInspection != Guid.Empty
+            ? requestedInspection
+            : (Guid?)null;
+        var nonconformanceId = body.NonconformanceId is { } requestedNonconformance && requestedNonconformance != Guid.Empty
+            ? requestedNonconformance
+            : (Guid?)null;
         var reference = (body.DispositionRef ?? "").Trim();
+        if (reference.Length == 0)
+        {
+            reference = inspectionId?.ToString() ?? nonconformanceId?.ToString() ?? "";
+        }
         var quantity = InventoryFormat.ParseQuantity(body.Quantity, "quantity");
 
         var replay = await applier.LoadByKeyAsync(session.RequiredTenantId, idempotencyKey, cancellationToken);
@@ -37,8 +48,8 @@ internal static class StockDispositionsEndpoint
             session.UserId,
             InventoryRequestContext.CorrelationId(httpContextAccessor.HttpContext),
             body.LegalEntityId,
-            null,
-            null,
+            inspectionId,
+            nonconformanceId,
             reference,
             [
                 new DispositionLine(
@@ -52,7 +63,6 @@ internal static class StockDispositionsEndpoint
                     body.SerialId),
             ],
             idempotencyKey,
-            body.SourceStatus ?? StockStatuses.QualityHold,
             cancellationToken);
 
         return Results.Created($"/api/v1/stock-dispositions/{result.Header.Id}", StockStatusApplier.View(result));

@@ -3,7 +3,7 @@ namespace ManufacturingWorks.Inventory;
 internal static class Valuation
 {
     internal static decimal RoundValue(decimal value) =>
-        Math.Round(value, 6, MidpointRounding.AwayFromZero);
+        Math.Round(value, 4, MidpointRounding.AwayFromZero);
 
     internal static decimal UnitCost(decimal quantity, decimal value) =>
         quantity == 0 ? 0 : RoundValue(value / quantity);
@@ -24,17 +24,4 @@ internal static class Valuation
 
     internal static decimal ReceiptValue(decimal quantity, decimal unitCost) =>
         RoundValue(quantity * unitCost);
-
-    internal static decimal BasisQuantity(IEnumerable<StockBalance> rows) =>
-        rows.Where(x => x.StockStatus != "in_transit").Sum(x => x.Quantity);
-
-    internal static decimal BasisValue(IEnumerable<StockBalance> rows) =>
-        rows.Where(x => x.StockStatus != "in_transit").Sum(x => x.Value);
-
-    internal static decimal CurrentUnitCost(IEnumerable<StockBalance> rows)
-    {
-        var quantity = BasisQuantity(rows);
-
-        return quantity == 0 ? 0 : UnitCost(quantity, BasisValue(rows));
-    }
 }

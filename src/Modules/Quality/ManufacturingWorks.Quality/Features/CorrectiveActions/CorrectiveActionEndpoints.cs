@@ -13,6 +13,7 @@ internal static class CorrectiveActionEndpoints
     internal static async Task<IResult> Create(
         CreateCorrectiveActionRequest body,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
@@ -21,7 +22,7 @@ internal static class CorrectiveActionEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.PlanManage);
+        await scopeAuthorizer.Demand(QualityPermissions.PlanManage, body.LegalEntityId, cancellationToken);
         var tenantId = session.RequiredTenantId;
         var actorUserId = session.UserId;
         var correlationId = QualityRequestContext.CorrelationId(context);
@@ -157,6 +158,7 @@ internal static class CorrectiveActionEndpoints
 
     internal static async Task<IResult> List(
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -165,7 +167,14 @@ internal static class CorrectiveActionEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Read);
+        if (legalEntityId is { } scopedLegalEntity)
+        {
+            await scopeAuthorizer.Demand(QualityPermissions.Read, scopedLegalEntity, cancellationToken);
+        }
+        else
+        {
+            session.Demand(QualityPermissions.Read);
+        }
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -227,6 +236,7 @@ internal static class CorrectiveActionEndpoints
         Guid correctiveActionId,
         CreateCorrectiveActionClosureRequest body,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -234,7 +244,6 @@ internal static class CorrectiveActionEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.PlanManage);
         var tenantId = session.RequiredTenantId;
         var actorUserId = session.UserId;
         var correlationId = QualityRequestContext.CorrelationId(context);
@@ -251,6 +260,7 @@ internal static class CorrectiveActionEndpoints
         var action = await CorrectiveActionViews.LockAsync(database, tenantId, correctiveActionId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No corrective action matches the identifier.");
 
+        await scopeAuthorizer.Demand(QualityPermissions.PlanManage, action.LegalEntityId, cancellationToken);
         request.RequireVersion(action.Version);
 
         if (action.OwnerId == Guid.Empty || action.DueDate == default)

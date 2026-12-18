@@ -21,6 +21,8 @@ public static class QualityModule
         services.AddHttpContextAccessor();
         services.AddScoped<InspectionGate>();
         services.AddScoped<IInspectionGate>(provider => provider.GetRequiredService<InspectionGate>());
+        services.AddScoped<QualityReferenceReader>();
+        services.AddScoped<IQualityReferenceReader>(provider => provider.GetRequiredService<QualityReferenceReader>());
         services.AddOutboxFeed<QualityDbContext, OutboxMessage>("Quality");
 
         return services;
@@ -39,6 +41,9 @@ public static class QualityModule
         group.MapPut(
             "/inspection-plans/{inspectionPlanId:guid}/revisions/{revisionId:guid}",
             InspectionPlanEndpoints.UpdateRevision);
+        group.MapPost(
+            "/inspection-plans/{inspectionPlanId:guid}/deactivate",
+            InspectionPlanEndpoints.Deactivate);
 
         group.MapGet("/inspections", InspectionEndpoints.List);
         group.MapGet("/inspections/source-events", InspectionEndpoints.ListSourceEvents);
@@ -48,8 +53,13 @@ public static class QualityModule
         group.MapPost("/inspections/{inspectionId:guid}/release", DispositionEndpoints.Release);
         group.MapPost("/inspections/{inspectionId:guid}/release/reverse", DispositionEndpoints.ReverseRelease);
 
+        group.MapGet("/quality-reason-codes", QualityReasonCodeEndpoints.List);
+        group.MapPost("/quality-reason-codes", QualityReasonCodeEndpoints.Create);
         group.MapGet("/nonconformances", NonconformanceEndpoints.List);
         group.MapPost("/nonconformances", NonconformanceEndpoints.Create);
+        group.MapPost(
+            "/nonconformances/{nonconformanceId:guid}/correct",
+            NonconformanceEndpoints.Correct);
         group.MapPost(
             "/nonconformances/{nonconformanceId:guid}/dispositions",
             DispositionEndpoints.Create);

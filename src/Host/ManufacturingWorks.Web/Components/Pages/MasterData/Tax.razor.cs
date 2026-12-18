@@ -27,6 +27,7 @@ public partial class Tax
     private IReadOnlyList<LegalEntity> _entities = [];
     private List<Account> _accounts = [];
     private List<TaxCode> _taxCodes = [];
+    private TaxCode? _selectedTaxCode;
 
     private sealed record TaxCodeRow(string Label, IReadOnlyList<DistributionBar.Segment> Segments)
     {
@@ -78,6 +79,7 @@ public partial class Tax
     private string _newKind = "output";
     private Guid? _newAccountId;
     private bool _newRecoverable;
+    private bool _newInclusive;
 
     private DateOnly _reportFrom = new(2026, 12, 1);
     private DateOnly _reportTo = new(2026, 12, 31);
@@ -126,8 +128,13 @@ public partial class Tax
         _reportProblem = null;
         _success = null;
         _report = null;
+        _selectedTaxCode = null;
         await LoadEntityAsync();
     }
+
+    private void OpenTaxCode(TaxCode taxCode) => _selectedTaxCode = taxCode;
+
+    private void CloseTaxCode() => _selectedTaxCode = null;
 
     private async Task LoadEntityAsync()
     {
@@ -212,6 +219,7 @@ public partial class Tax
                 kind = _newKind,
                 accountId,
                 recoverable = _newRecoverable,
+                isInclusive = _newInclusive,
             });
 
         _busy = false;
@@ -227,6 +235,7 @@ public partial class Tax
         _newRate = "";
         _newAccountId = null;
         _newRecoverable = false;
+        _newInclusive = false;
         await LoadTaxCodesAsync(entityId);
     }
 

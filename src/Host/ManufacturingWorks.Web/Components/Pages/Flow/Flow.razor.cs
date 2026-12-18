@@ -35,7 +35,7 @@ public partial class Flow : IDisposable
         new("confirmed", "Confirmed", "No confirmed orders waiting for stock.", "open", ["confirmed"]),
         new("reserved", "Reserved", "No reserved orders waiting for delivery.", "work", ["partially_reserved", "reserved"]),
         new("delivered", "Delivered", "No delivered orders waiting for an invoice.", "done", ["partially_delivered", "delivered"]),
-        new("invoiced", "Invoiced", "No invoiced orders yet.", "done", ["partially_invoiced", "invoiced", "completed"])
+        new("invoiced", "Invoiced", "No invoiced or completed orders yet.", "done", ["partially_invoiced", "invoiced", "completed"])
     ];
 
     private static readonly string[] SalesEndedStatuses = ["cancelled", "rejected"];
@@ -470,6 +470,13 @@ public partial class Flow : IDisposable
     {
         var moves = new List<FlowMove>();
         var canDeliverSales = Session.HasPermission("sales.delivery.manage");
+        var stage = StageKeyOf(order.Status, OrderToCashColumns, SalesEndedStatuses);
+        var hasBackorder = order.Lines.Any(line =>
+            line.OrderedQuantity.Amount
+            - line.ReservedQuantity.Amount
+            - line.DeliveredQuantity.Amount
+            - line.CancelledQuantity.Amount > 0);
+        var hasReserved = order.Lines.Any(line => line.ReservedQuantity.Amount > 0);
         var canCancel = CanCancelSales
             && order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved";
 
@@ -478,14 +485,17 @@ public partial class Flow : IDisposable
             moves.Add(new FlowMove("confirmed", "Confirm order", FlowAction.Confirm));
         }
 
-        if (CanReserveSales && order.Status is "confirmed" or "partially_reserved")
+        if (CanReserveSales
+            && hasBackorder
+            && order.Status is "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced")
         {
-            moves.Add(new FlowMove("reserved", "Reserve stock", FlowAction.Reserve));
+            var reserveTarget = order.Status is "confirmed" or "partially_reserved" ? "reserved" : stage;
+            moves.Add(new FlowMove(reserveTarget, "Reserve stock", FlowAction.Reserve));
         }
 
         if (canDeliverSales
-            && order.Status is "partially_reserved" or "reserved" or "partially_delivered"
-            && order.Lines.Any(line => line.ReservedQuantity.Amount > 0))
+            && hasReserved
+            && order.Status is "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced")
         {
             moves.Add(new FlowMove("delivered", "Ship order", FlowAction.Ship));
         }
@@ -495,7 +505,6 @@ public partial class Flow : IDisposable
             moves.Add(new FlowMove("ended", "Cancel order", FlowAction.Cancel));
         }
 
-        var stage = StageKeyOf(order.Status, OrderToCashColumns, SalesEndedStatuses);
         var totalLines = order.Lines.Count;
         var coveredLines = order.Lines.Count(line =>
             line.ReservedQuantity.Amount + line.DeliveredQuantity.Amount + line.CancelledQuantity.Amount
@@ -711,12 +720,19 @@ public partial class Flow : IDisposable
 
     private bool CanFulfilSales(SalesOrder order, bool canDeliver)
     {
+        var hasBackorder = order.Lines.Any(line =>
+            line.OrderedQuantity.Amount
+            - line.ReservedQuantity.Amount
+            - line.DeliveredQuantity.Amount
+            - line.CancelledQuantity.Amount > 0);
+        var hasReserved = order.Lines.Any(line => line.ReservedQuantity.Amount > 0);
+
         return order.Status switch
         {
             "draft" => CanConfirmSales && CanReserveSales,
-            "confirmed" or "partially_reserved" => CanReserveSales,
-            "reserved" => canDeliver && order.Lines.Any(line => line.ReservedQuantity.Amount > 0),
-            "partially_delivered" => canDeliver && order.Lines.Any(line => line.ReservedQuantity.Amount > 0),
+            "confirmed" or "partially_reserved" => CanReserveSales || (canDeliver && hasReserved),
+            "reserved" => canDeliver && hasReserved,
+            "partially_delivered" or "partially_invoiced" => (canDeliver && hasReserved) || (CanReserveSales && hasBackorder),
             _ => false
         };
     }
@@ -743,7 +759,10 @@ public partial class Flow : IDisposable
             "draft" => "Confirm the order in Sales.",
             "confirmed" => "Reserve stock from Sales or the Flow board.",
             "reserved" => "Deliver from Sales to move this order on.",
-            "delivered" or "invoiced" => "Open Sales to review this order.",
+            "partially_delivered" => "Reserve or ship the remaining quantity in Sales.",
+            "partially_invoiced" => "Finish deliveries and invoice requests in Sales.",
+            "delivered" => "Review or retry the invoice request in Sales.",
+            "invoiced" or "completed" => "Open Sales to review this order.",
             _ => null
         }
     };

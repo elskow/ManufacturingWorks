@@ -27,6 +27,8 @@ internal sealed record JournalEntryView(
     string Status,
     string EventType,
     int? PostingRuleVersion,
+    Guid? SourceDeliveryId,
+    Guid? MatchReferenceId,
     DocumentRefView Source,
     DateOnly EntryDate,
     string Currency,

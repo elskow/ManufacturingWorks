@@ -10,6 +10,8 @@ public partial class InspectionCreate
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
 
+    [Parameter] public IReadOnlyList<LotView> Lots { get; set; } = [];
+
     [Parameter] public bool Compact { get; set; }
 
     [Parameter] public EventCallback<Inspection> OnCreated { get; set; }
@@ -26,9 +28,19 @@ public partial class InspectionCreate
     private string _inspectionSourceType = "goods_receipt";
     private Guid? _selectedSourceEventId;
     private string _manualReference = "";
+    private string _manualSourceDocumentId = "";
+    private Guid? _manualLotId;
     private string _inspectionQuantity = "";
     private string _inspectionUom = "";
     private List<InspectionSourceEvent> _sourceEvents = [];
+
+    private IReadOnlyList<LotView> MatchingLots =>
+        _inspectionItemId is not { } itemId
+            ? []
+            : Lots
+                .Where(lot => lot.ItemId == itemId)
+                .OrderBy(lot => lot.Code, StringComparer.Ordinal)
+                .ToArray();
 
     private string SourceEventHint =>
         _inspectionItemId is null
@@ -53,6 +65,7 @@ public partial class InspectionCreate
         }
 
         _inspectionQuantity = "";
+        _manualLotId = null;
         await LoadSourceEventsAsync();
     }
 
@@ -108,6 +121,8 @@ public partial class InspectionCreate
         _problem = null;
         _selectedSourceEventId = null;
         _manualReference = "";
+        _manualSourceDocumentId = "";
+        _manualLotId = null;
     }
 
     private static string SourceEventLabel(InspectionSourceEvent option)
@@ -154,6 +169,8 @@ public partial class InspectionCreate
         InspectionSourceEvent? selectedSourceEvent = null;
         string sourceEventId;
 
+        Guid? manualSourceDocumentId = null;
+
         if (_manualSource)
         {
             if (string.IsNullOrWhiteSpace(_manualReference))
@@ -162,7 +179,22 @@ public partial class InspectionCreate
                 return;
             }
 
+            if (!Guid.TryParse(_manualSourceDocumentId, out var parsedSourceDocumentId)
+                || parsedSourceDocumentId == Guid.Empty)
+            {
+                _problem = QualitySupport.Missing("sourceDocumentId", "Enter the source document identifier.");
+                return;
+            }
+
+            if (_manualLotId is not { } manualLotId
+                || !MatchingLots.Any(lot => lot.Id == manualLotId))
+            {
+                _problem = QualitySupport.Missing("lotId", "Choose the lot for the legacy source.");
+                return;
+            }
+
             sourceEventId = _manualReference.Trim();
+            manualSourceDocumentId = parsedSourceDocumentId;
         }
         else
         {
@@ -211,6 +243,8 @@ public partial class InspectionCreate
                 legalEntityId = entityId,
                 sourceType = _inspectionSourceType,
                 sourceEventId,
+                sourceDocumentId = manualSourceDocumentId,
+                lotId = _manualLotId,
                 quantity,
             }
             : new
@@ -238,6 +272,8 @@ public partial class InspectionCreate
         _inspectionSourceType = "goods_receipt";
         _manualSource = false;
         _manualReference = "";
+        _manualSourceDocumentId = "";
+        _manualLotId = null;
         _selectedSourceEventId = null;
         _sourceEvents = [];
         _sourceProblem = null;

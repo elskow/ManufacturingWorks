@@ -35,7 +35,8 @@ public sealed record AuditRecordResponse(
     DateTimeOffset OccurredAt,
     string? ActorEmail,
     string? LegalEntityCode,
-    string? LegalEntityName);
+    string? LegalEntityName,
+    string? Actor);
 
 public sealed record AuditRecordPage(IReadOnlyList<AuditRecordResponse> Items, PageMetaView Page);
 
@@ -182,7 +183,8 @@ public static class AuditRecordQueryEndpoint
         record.OccurredAt,
         actorEmail,
         legalEntityCode,
-        legalEntityName);
+        legalEntityName,
+        record.Actor);
 
     private static JsonElement? Deserialize(string? json) =>
         json is null ? null : JsonSerializer.Deserialize<JsonElement>(json);

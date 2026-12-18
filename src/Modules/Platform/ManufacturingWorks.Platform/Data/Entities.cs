@@ -121,6 +121,7 @@ public sealed record AuditRecord
     public Guid? TenantId { get; init; }
     public Guid? LegalEntityId { get; init; }
     public Guid? ActorUserId { get; init; }
+    public string? Actor { get; init; }
     public string ScopeType { get; init; } = "";
     public Guid? ScopeId { get; init; }
     public string Action { get; init; } = "";
@@ -216,4 +217,38 @@ public sealed record TenantSettings
     public int RefreshTokenHours { get; init; } = 8;
     public int IdleTimeoutMinutes { get; init; } = 30;
     public string[] AttachmentMimeAllowlist { get; init; } = [];
+}
+
+public sealed record ApprovalConfiguration
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string DocumentType { get; init; } = "";
+    public decimal Threshold { get; init; }
+    public string ApproverRoleCode { get; init; } = "";
+    public DateOnly EffectiveFrom { get; init; }
+    public bool SegregationRequired { get; init; }
+    public bool IsActive { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record ApprovalInstance
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string DocumentType { get; init; } = "";
+    public Guid DocumentId { get; init; }
+    public decimal Amount { get; init; }
+    public string Currency { get; init; } = "";
+    public int InstanceNumber { get; init; }
+    public string Status { get; init; } = "";
+    public Guid RequestedByUserId { get; init; }
+    public Guid? DecidedByUserId { get; init; }
+    public string? Reason { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? DecidedAt { get; init; }
+    public int Version { get; init; }
 }

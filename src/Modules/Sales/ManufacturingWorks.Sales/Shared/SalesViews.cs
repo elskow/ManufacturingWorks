@@ -29,6 +29,7 @@ internal sealed record QuotationLineView(
     string Uom,
     MoneyView UnitPrice,
     string PriceSource,
+    Guid? PriceReferenceId,
     string DiscountPercent,
     string AppliedMaxDiscountPercent,
     string Currency,
@@ -99,6 +100,7 @@ internal sealed record SalesOrderLineView(
     MoneyView InvoicedAmount,
     MoneyView UnitPrice,
     string PriceSource,
+    Guid? PriceReferenceId,
     string DiscountPercent,
     string AppliedMaxDiscountPercent,
     string Currency,
@@ -185,6 +187,8 @@ internal sealed record CustomerInvoiceRequestView(
     Guid CustomerId,
     Guid LegalEntityId,
     string Currency,
+    string? PaymentTermsCode,
+    string? TaxRegistration,
     MoneyView NetAmount,
     MoneyView TaxAmount,
     MoneyView TotalAmount,
@@ -222,7 +226,11 @@ internal sealed record SalesReturnLineView(
     string Uom,
     QuantityView Quantity,
     MoneyView UnitPrice,
-    MoneyView LineAmount);
+    MoneyView LineAmount,
+    string? StockStatus,
+    string? DispositionReference,
+    string? LotStatus,
+    bool AwaitingQualityDisposition);
 
 internal sealed record SalesReturnView(
     Guid Id,
@@ -236,6 +244,9 @@ internal sealed record SalesReturnView(
     DateTimeOffset? AuthorizedAt,
     Guid? StockPostingId,
     string? StockPostingNumber,
+    string? StockStatus,
+    string? DispositionReference,
+    bool AwaitingQualityDisposition,
     Guid? CreditNoteId,
     string? AccountingReference,
     IReadOnlyList<SalesReturnLineView> Lines,

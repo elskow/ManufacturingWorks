@@ -71,7 +71,7 @@
                                         }
                                     </select>
                                 </td>
-                                <td><input @bind="line.UnitPrice" @bind:event="oninput" inputmode="decimal" placeholder="0.0000" aria-label="@($"Order line {index + 1} unit price")" /></td>
+                                <td><input @bind="line.UnitPrice" @bind:event="oninput" inputmode="decimal" placeholder="@(_sourceQuotationId is null ? "Auto price" : "From quotation")" readonly="@(_sourceQuotationId is not null)" title="Leave blank to resolve from the customer's price list or item base price, or enter a manual price." aria-label="@($"Order line {index + 1} unit price")" /></td>
                                 <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveOrderLine(line)" disabled="@(_lines.Count == 1)">
                                         <Blazicon Svg="@(Lucide.Trash.WithSize("13px"))" aria-hidden="true" focusable="false" />
@@ -83,6 +83,12 @@
                     </tbody>
                 </table>
             </div>
+
+            <p class="mt-2 mb-0 text-xs text-muted">
+                @(_sourceQuotationId is null
+                    ? "Leave unit price blank to resolve from the customer's price list or item base price. Enter an amount to set a manual price."
+                    : "Quotation-derived lines use the accepted quotation price; order-line discounts are not allowed.")
+            </p>
 
             <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">

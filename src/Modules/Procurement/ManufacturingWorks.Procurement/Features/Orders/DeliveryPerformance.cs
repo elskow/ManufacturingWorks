@@ -52,8 +52,10 @@ internal static class DeliveryPerformanceEndpoint
                 && receipt.TenantId == tenantId
                 && orderLine.TenantId == tenantId
                 && order.SupplierId == supplierId
-                && receipt.ReceivedAt >= utcFrom
-                && receipt.ReceivedAt < utcTo
+                && receipt.Status == GoodsReceiptStatuses.Posted
+                && receiptLine.Quantity > receiptLine.RejectedQuantity
+                && (receipt.PostedAt ?? receipt.ReceivedAt) >= utcFrom
+                && (receipt.PostedAt ?? receipt.ReceivedAt) < utcTo
                 && (legalEntityId == null || order.LegalEntityId == legalEntityId)
             select new DeliveryRow(
                 order.Id,
@@ -61,7 +63,7 @@ internal static class DeliveryPerformanceEndpoint
                 orderLine.ItemId,
                 order.LegalEntityId,
                 orderLine.PromisedDate,
-                receipt.ReceivedAt))
+                receipt.PostedAt ?? receipt.ReceivedAt))
             .ToListAsync(cancellationToken);
 
         var timeZones = new Dictionary<Guid, string>();
@@ -75,7 +77,7 @@ internal static class DeliveryPerformanceEndpoint
             .Select(row => new
             {
                 Row = row,
-                BusinessDate = Format.BusinessDate(timeZones[row.LegalEntityId], row.ReceivedAt),
+                BusinessDate = Format.BusinessDate(timeZones[row.LegalEntityId], row.PostedAt),
             })
             .Where(x => from is null || x.BusinessDate >= from)
             .Where(x => to is null || x.BusinessDate <= to)
@@ -115,5 +117,5 @@ internal static class DeliveryPerformanceEndpoint
         Guid ItemId,
         Guid LegalEntityId,
         DateOnly PromisedDate,
-        DateTimeOffset ReceivedAt);
+        DateTimeOffset PostedAt);
 }

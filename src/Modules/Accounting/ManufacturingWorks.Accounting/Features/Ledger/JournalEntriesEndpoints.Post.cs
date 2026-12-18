@@ -11,6 +11,7 @@ internal static partial class JournalEntriesEndpoints
     internal static async Task<IResult> Post(
         Guid journalEntryId,
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
         IUserDirectory users,
@@ -21,7 +22,6 @@ internal static partial class JournalEntriesEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.JournalPost);
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
         var now = DateTimeOffset.UtcNow;
@@ -42,6 +42,8 @@ internal static partial class JournalEntriesEndpoints
                     new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
             }
 
+            await scopeAuthorizer.Demand(AccountingPermissions.JournalPost, existingByKey.LegalEntityId, cancellationToken);
+
             httpContext.SetVersionHeader(existingByKey.Version);
             return Results.Ok(await JournalEntryViews.BuildOneAsync(database, users, existingByKey, cancellationToken));
         }
@@ -50,6 +52,8 @@ internal static partial class JournalEntriesEndpoints
 
         var entry = await LockEntryAsync(database, tenantId, journalEntryId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No journal entry matches the identifier.");
+
+        await scopeAuthorizer.Demand(AccountingPermissions.JournalPost, entry.LegalEntityId, cancellationToken);
 
         if (entry.Status == JournalStatuses.Posted)
         {
@@ -175,6 +179,7 @@ internal static partial class JournalEntriesEndpoints
         var posted = entry with
         {
             Status = JournalStatuses.Posted,
+            PostingRuleVersion = entry.PostingRuleVersion ?? JournalWriter.RulesVersion,
             PostedAt = now,
             PostedByUserId = session.UserId,
             IdempotencyKey = idempotencyKey,
@@ -206,6 +211,8 @@ internal static partial class JournalEntriesEndpoints
                     entry.Currency,
                     totalDebit,
                     totalCredit,
+                    postingRuleVersion = posted.PostingRuleVersion,
+                    sourceDeliveryId = entry.SourceDeliveryId,
                     occurredAt = now,
                 },
                 now,

@@ -14,7 +14,9 @@ internal static class PurchaseOrdersEndpoints
 {
     internal static async Task<IResult> Create(
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
+        IPriceResolver priceResolver,
         IBusinessPartnerDirectory partners,
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
@@ -26,7 +28,6 @@ internal static class PurchaseOrdersEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.OrderManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -38,8 +39,11 @@ internal static class PurchaseOrdersEndpoints
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
         }
 
+        await scopeAuthorizer.Demand(ProcurementPermissions.OrderManage, body.LegalEntityId, cancellationToken);
+
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         ProcurementFormat.EnsureActive(entity);
+        var pricingDate = ProcurementFormat.BusinessDate(entity.TimeZone, now);
 
         var currency = (body.Currency ?? "").Trim().ToUpperInvariant();
 
@@ -90,31 +94,41 @@ internal static class PurchaseOrdersEndpoints
         foreach (var line in body.Lines)
         {
             var quantity = ProcurementFormat.ParseQuantity(line.Quantity, "lines.quantity");
-            var (item, settings, baseQuantity) = await purchasable.EnsureAsync(
+            var (_, settings, baseQuantity) = await purchasable.EnsureAsync(
                 converter,
                 line.ItemId,
                 quantity.Value,
                 quantity.Uom,
                 cancellationToken);
 
-            (decimal UnitPrice, string Currency) price;
+            decimal unitPrice;
+            string priceSource;
+            Guid? priceReferenceId;
 
             if (line.UnitPrice is not null)
             {
-                price = ProcurementFormat.ParseMoney(line.UnitPrice, "lines.unitPrice");
-                ProcurementFormat.EnsureCurrency(price.UnitPrice, price.Currency, currency, "lines.unitPrice.currency");
-            }
-            else if (source.QuotationPrices.TryGetValue(line.ItemId, out var quoted))
-            {
-                ProcurementFormat.EnsureCurrency(quoted.UnitPrice, quoted.Currency, currency, "lines.unitPrice.currency");
-                price = quoted;
+                var parsed = ProcurementFormat.ParseMoney(line.UnitPrice, "lines.unitPrice");
+                ProcurementFormat.EnsureCurrency(parsed.Amount, parsed.Currency, currency, "lines.unitPrice.currency");
+                unitPrice = parsed.Amount;
+                priceSource = ProcurementPriceSources.Manual;
+                priceReferenceId = null;
             }
             else
             {
-                throw new Rejection(
-                    RejectionCodes.PROCUREMENT_PRICE_NOT_FOUND,
-                    $"No supplier price or item default price resolves for item {item.Code}.",
-                    new Dictionary<string, string> { ["itemId"] = line.ItemId.ToString() });
+                var resolved = await ProcurementPricing.ResolvePurchaseAsync(
+                    priceResolver,
+                    new PriceQuery(
+                        tenantId,
+                        body.LegalEntityId,
+                        body.SupplierId,
+                        line.ItemId,
+                        pricingDate,
+                        baseQuantity.Uom),
+                    cancellationToken);
+                ProcurementFormat.EnsureCurrency(resolved.UnitPrice, resolved.CurrencyCode, currency, "lines.unitPrice.currency");
+                unitPrice = resolved.UnitPrice;
+                priceSource = resolved.Source;
+                priceReferenceId = resolved.ReferenceId;
             }
 
             var taxCode = (string.IsNullOrWhiteSpace(line.TaxCode) ? settings.DefaultTaxCode : line.TaxCode)?.Trim() ?? "";
@@ -132,7 +146,9 @@ internal static class PurchaseOrdersEndpoints
                 baseQuantity.Value,
                 baseQuantity.Uom,
                 taxCode,
-                price.UnitPrice,
+                unitPrice,
+                priceSource,
+                priceReferenceId,
                 line.PromisedDate ?? headerPromised));
         }
 
@@ -150,7 +166,7 @@ internal static class PurchaseOrdersEndpoints
             TenantId = tenantId,
             Version = 1,
             DocumentNumber = allocated.Value,
-            Status = PurchaseOrderStatuses.Submitted,
+            Status = PurchaseOrderStatuses.Draft,
             LegalEntityId = body.LegalEntityId,
             SupplierId = body.SupplierId,
             Currency = currency,
@@ -163,6 +179,7 @@ internal static class PurchaseOrdersEndpoints
             PromisedDate = headerPromised,
             OrderedTotal = orderedTotal,
             ApprovalInstanceId = null,
+            ApprovalInstanceNumber = 0,
             IssuedAt = null,
             ClosedAt = null,
             CreatedAt = now,
@@ -185,7 +202,8 @@ internal static class PurchaseOrdersEndpoints
             CancelledQuantity = 0,
             WaivedQuantity = 0,
             UnitPrice = line.UnitPrice,
-            PriceSource = "supplier",
+            PriceSource = line.PriceSource,
+            PriceReferenceId = line.PriceReferenceId,
             PromisedDate = line.PromisedDate,
         }).ToList();
 
@@ -302,12 +320,12 @@ internal static class PurchaseOrdersEndpoints
     internal static async Task<IResult> Get(
         Guid purchaseOrderId,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.Read);
 
         var order = await PurchaseOrderQueries.FindAsync(
             database,
@@ -315,6 +333,8 @@ internal static class PurchaseOrdersEndpoints
             purchaseOrderId,
             cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.Read, order.LegalEntityId, cancellationToken);
 
         var lines = await PurchaseOrderQueries.LinesAsync(
             database,
@@ -333,4 +353,6 @@ internal sealed record PreparedPurchaseOrderLine(
     string Uom,
     string TaxCode,
     decimal UnitPrice,
+    string PriceSource,
+    Guid? PriceReferenceId,
     DateOnly PromisedDate);

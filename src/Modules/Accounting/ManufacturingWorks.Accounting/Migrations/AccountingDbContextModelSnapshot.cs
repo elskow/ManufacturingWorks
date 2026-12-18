@@ -551,6 +551,11 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasColumnType("numeric(19,4)")
                         .HasColumnName("tax_amount");
 
+                    b.Property<string>("TaxRegistration")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("tax_registration");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -958,6 +963,10 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("legal_entity_id");
 
+                    b.Property<Guid?>("MatchReferenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("match_reference_id");
+
                     b.Property<string>("Number")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -984,6 +993,10 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.Property<Guid?>("ReversalOfEntryId")
                         .HasColumnType("uuid")
                         .HasColumnName("reversal_of_entry_id");
+
+                    b.Property<Guid?>("SourceDeliveryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_delivery_id");
 
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid")
@@ -1039,6 +1052,10 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.HasIndex("TenantId", "LegalEntityId", "Number")
                         .IsUnique()
                         .HasDatabaseName("ix_journal_entries_tenant_id_legal_entity_id_number");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "SourceDeliveryId")
+                        .HasDatabaseName("ix_journal_entries_tenant_id_legal_entity_id_source_delivery_id")
+                        .HasFilter("source_delivery_id IS NOT NULL");
 
                     b.HasIndex("TenantId", "SourceType", "SourceId")
                         .IsUnique()
@@ -1106,82 +1123,6 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasDatabaseName("ix_journal_lines_tenant_id_journal_entry_id_line_no");
 
                     b.ToTable("journal_lines", "accounting");
-                });
-
-            modelBuilder.Entity("ManufacturingWorks.Accounting.ReconciliationDiscrepancy", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("code");
-
-                    b.Property<string>("ControlAccountCode")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
-                        .HasColumnName("control_account_code");
-
-                    b.Property<decimal>("ControlBalance")
-                        .HasPrecision(19, 4)
-                        .HasColumnType("numeric(19,4)")
-                        .HasColumnName("control_balance");
-
-                    b.Property<string>("ControlKind")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
-                        .HasColumnName("control_kind");
-
-                    b.Property<decimal>("Difference")
-                        .HasPrecision(19, 4)
-                        .HasColumnType("numeric(19,4)")
-                        .HasColumnName("difference");
-
-                    b.Property<Guid>("FiscalPeriodId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("fiscal_period_id");
-
-                    b.Property<Guid>("LegalEntityId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("legal_entity_id");
-
-                    b.Property<Guid?>("PartnerId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("partner_id");
-
-                    b.Property<DateTimeOffset>("RecordedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("recorded_at");
-
-                    b.Property<Guid>("RecordedByUserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("recorded_by_user_id");
-
-                    b.Property<decimal>("SubledgerBalance")
-                        .HasPrecision(19, 4)
-                        .HasColumnType("numeric(19,4)")
-                        .HasColumnName("subledger_balance");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("tenant_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_reconciliation_discrepancies");
-
-                    b.HasIndex("TenantId", "FiscalPeriodId")
-                        .HasDatabaseName("ix_reconciliation_discrepancies_tenant_id_fiscal_period_id");
-
-                    b.HasIndex("TenantId", "LegalEntityId", "ControlKind", "RecordedAt")
-                        .HasDatabaseName("ix_reconciliation_discrepancies_tenant_id_legal_entity_id_cont~");
-
-                    b.ToTable("reconciliation_discrepancies", "accounting");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Accounting.OutboxMessage", b =>
@@ -1301,6 +1242,82 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasDatabaseName("ix_posting_rules_tenant_id_legal_entity_id_event_type_is_active");
 
                     b.ToTable("posting_rules", "accounting");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Accounting.ReconciliationDiscrepancy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("ControlAccountCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("control_account_code");
+
+                    b.Property<decimal>("ControlBalance")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("control_balance");
+
+                    b.Property<string>("ControlKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("control_kind");
+
+                    b.Property<decimal>("Difference")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("difference");
+
+                    b.Property<Guid>("FiscalPeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("fiscal_period_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<Guid?>("PartnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_id");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid>("RecordedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by_user_id");
+
+                    b.Property<decimal>("SubledgerBalance")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("subledger_balance");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reconciliation_discrepancies");
+
+                    b.HasIndex("TenantId", "FiscalPeriodId")
+                        .HasDatabaseName("ix_reconciliation_discrepancies_tenant_id_fiscal_period_id");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "ControlKind", "RecordedAt")
+                        .HasDatabaseName("ix_reconciliation_discrepancies_tenant_id_legal_entity_id_cont~");
+
+                    b.ToTable("reconciliation_discrepancies", "accounting");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Accounting.SupplierInvoice", b =>
@@ -1537,6 +1554,216 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.ToTable("supplier_invoice_lines", "accounting");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Accounting.SupplierNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CorrectsInvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("corrects_invoice_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<decimal>("GrossAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("gross_amount");
+
+                    b.Property<Guid?>("JournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("journal_entry_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("net_amount");
+
+                    b.Property<DateOnly>("NoteDate")
+                        .HasColumnType("date")
+                        .HasColumnName("note_date");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("number");
+
+                    b.Property<DateTimeOffset?>("PostedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("posted_at");
+
+                    b.Property<Guid?>("PostedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("posted_by_user_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_supplier_notes");
+
+                    b.HasIndex("TenantId", "CorrectsInvoiceId")
+                        .HasDatabaseName("ix_supplier_notes_tenant_id_corrects_invoice_id");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_supplier_notes_tenant_id_id");
+
+                    b.HasIndex("TenantId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_supplier_notes_tenant_id_created_at_id");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_supplier_notes_tenant_id_legal_entity_id_number");
+
+                    b.HasIndex("TenantId", "SupplierId", "Status")
+                        .HasDatabaseName("ix_supplier_notes_tenant_id_supplier_id_status");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Status", "NoteDate")
+                        .HasDatabaseName("ix_supplier_notes_tenant_id_legal_entity_id_status_note_date");
+
+                    b.ToTable("supplier_notes", "accounting");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Accounting.SupplierNoteLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AccountRole")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("account_role");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("description");
+
+                    b.Property<decimal>("GrossAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("gross_amount");
+
+                    b.Property<Guid?>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_no");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("net_amount");
+
+                    b.Property<decimal?>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("SupplierNoteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_note_id");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<string>("TaxCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("tax_code");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("tax_rate");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal?>("UnitPrice")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("unit_price");
+
+                    b.Property<string>("Uom")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("uom");
+
+                    b.HasKey("Id")
+                        .HasName("pk_supplier_note_lines");
+
+                    b.HasIndex("TenantId", "ItemId")
+                        .HasDatabaseName("ix_supplier_note_lines_tenant_id_item_id");
+
+                    b.HasIndex("TenantId", "SupplierNoteId", "LineNo")
+                        .IsUnique()
+                        .HasDatabaseName("ix_supplier_note_lines_tenant_id_supplier_note_id_line_no");
+
+                    b.ToTable("supplier_note_lines", "accounting");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Accounting.SupplierPayment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1695,6 +1922,12 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
 
+                    b.Property<bool>("IsInclusive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_inclusive");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -1732,6 +1965,106 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasDatabaseName("ix_tax_codes_tenant_id_legal_entity_id_is_active");
 
                     b.ToTable("tax_codes", "accounting");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Accounting.TaxTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("direction");
+
+                    b.Property<DateOnly>("EntryDate")
+                        .HasColumnType("date")
+                        .HasColumnName("entry_date");
+
+                    b.Property<Guid>("JournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("journal_entry_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("rate");
+
+                    b.Property<bool>("Recoverable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("recoverable");
+
+                    b.Property<Guid>("SourceDocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_document_id");
+
+                    b.Property<string>("SourceDocumentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("source_document_type");
+
+                    b.Property<Guid>("SourceLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_line_id");
+
+                    b.Property<int>("SourceLineNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_line_no");
+
+                    b.Property<string>("SourceReference")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_reference");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<string>("TaxCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("tax_code");
+
+                    b.Property<decimal>("TaxableAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("taxable_amount");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tax_transactions");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_tax_transactions_tenant_id_id");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "EntryDate")
+                        .HasDatabaseName("ix_tax_transactions_tenant_id_legal_entity_id_entry_date");
+
+                    b.HasIndex("TenantId", "SourceDocumentType", "SourceDocumentId")
+                        .HasDatabaseName("ix_tax_transactions_tenant_id_source_document_type_source_docu~");
+
+                    b.HasIndex("TenantId", "JournalEntryId", "TaxCode", "SourceLineId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tax_transactions_tenant_id_journal_entry_id_tax_code_source~");
+
+                    b.ToTable("tax_transactions", "accounting");
                 });
 #pragma warning restore 612, 618
         }

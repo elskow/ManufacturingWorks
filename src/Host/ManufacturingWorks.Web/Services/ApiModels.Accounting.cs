@@ -21,7 +21,7 @@ public sealed record CloseChecklist(Guid FiscalPeriodId, Guid LegalEntityId, str
 
 public sealed record ControlReconciliation(Guid LegalEntityId, Guid FiscalPeriodId, string PeriodMonth, string Currency, DateOnly AsOfDate, string Status, IReadOnlyList<ControlReconciliationRow> Rows);
 
-public sealed record JournalEntry(Guid Id, Guid LegalEntityId, Guid FiscalPeriodId, string PeriodMonth, string DocumentNumber, string Status, string EventType, int? PostingRuleVersion, DocumentRef Source, DateOnly EntryDate, string Currency, string? Reason, IReadOnlyList<JournalLine> Lines, MoneyValue TotalDebit, MoneyValue TotalCredit, Guid? ReversesEntryId, string? CorrelationId, DateTimeOffset? PostedAt, string CreatedBy, string? PostedBy, int Version);
+public sealed record JournalEntry(Guid Id, Guid LegalEntityId, Guid FiscalPeriodId, string PeriodMonth, string DocumentNumber, string Status, string EventType, int? PostingRuleVersion, Guid? SourceDeliveryId, Guid? MatchReferenceId, DocumentRef Source, DateOnly EntryDate, string Currency, string? Reason, IReadOnlyList<JournalLine> Lines, MoneyValue TotalDebit, MoneyValue TotalCredit, Guid? ReversesEntryId, string? CorrelationId, DateTimeOffset? PostedAt, string CreatedBy, string? PostedBy, int Version);
 
 public sealed record JournalLine(string AccountCode, MoneyValue Debit, MoneyValue Credit, Dictionary<string, string> Dimensions, string? Description);
 
@@ -48,6 +48,7 @@ public sealed record CustomerInvoice(
     DateOnly InvoiceDate,
     DateOnly DueDate,
     string? PaymentTerms,
+    string? TaxRegistration,
     string Currency,
     string Status,
     MoneyValue NetAmount,
@@ -98,6 +99,7 @@ public sealed record TaxCode(
     string Kind,
     Guid? AccountId,
     bool Recoverable,
+    bool IsInclusive,
     bool Active);
 
 public sealed record TaxReportScope(
@@ -210,6 +212,38 @@ public sealed record BankStatementLine(
     string? MatchedDocumentType,
     Guid? MatchedDocumentId);
 
+public sealed record SupplierNoteLine(
+    Guid Id,
+    Guid? ItemId,
+    string Description,
+    decimal? Quantity,
+    string? Uom,
+    MoneyValue? UnitPrice,
+    string? TaxCode,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount,
+    string AccountRole);
+
+public sealed record SupplierNote(
+    Guid Id,
+    string DocumentNumber,
+    Guid LegalEntityId,
+    Guid SupplierId,
+    string Kind,
+    Guid CorrectsInvoiceId,
+    DateOnly NoteDate,
+    string Currency,
+    string Reason,
+    string Status,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount,
+    Guid? JournalEntryId,
+    DateTimeOffset? PostedAt,
+    int Version,
+    IReadOnlyList<SupplierNoteLine> Lines);
+
 public sealed record BankStatement(
     Guid Id,
     Guid LegalEntityId,
@@ -220,6 +254,7 @@ public sealed record BankStatement(
     string Status,
     MoneyValue MatchedTotal,
     int UnmatchedLineCount,
+    IReadOnlyList<BankStatementLine> UnmatchedLines,
     MoneyValue Difference,
     DateTimeOffset? ClosedAt,
     int Version,

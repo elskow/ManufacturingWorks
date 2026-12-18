@@ -11,6 +11,7 @@ internal static partial class BankStatementsEndpoints
     internal static async Task<IResult> Close(
         Guid bankStatementId,
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -18,7 +19,6 @@ internal static partial class BankStatementsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.SubledgerManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -26,6 +26,8 @@ internal static partial class BankStatementsEndpoints
 
         var statement = await Subledger.LockBankStatementAsync(database, tenantId, bankStatementId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No bank statement matches the identifier.");
+
+        await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, statement.LegalEntityId, cancellationToken);
 
         var lines = await database.BankStatementLines
             .Where(x => x.TenantId == tenantId && x.BankStatementId == statement.Id)
@@ -40,31 +42,29 @@ internal static partial class BankStatementsEndpoints
 
         request.RequireVersion(statement.Version);
 
-        if (lines.Count == 0 || lines.Any(x => x.MatchedDocumentId is null || !x.Reconciled))
+        if (lines.Count == 0)
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_BANK_STATEMENT_OPEN_LINES,
-                "Every bank statement line must be matched before the statement closes.",
-                new Dictionary<string, string>
-                {
-                    ["unmatchedLineCount"] = lines.Count(x => x.MatchedDocumentId is null || !x.Reconciled)
-                        .ToString(System.Globalization.CultureInfo.InvariantCulture),
-                });
+                "The bank statement carries no lines.");
         }
 
-        var matchedTotal = Amounts.RoundMoney(lines.Sum(x => SignedAmount(x.Direction, x.Amount)));
-        var difference = Amounts.RoundMoney(
-            statement.ClosingBalance - (statement.OpeningBalance + matchedTotal));
+        var matchedTotal = Amounts.RoundMoney(lines
+            .Where(x => x.MatchedDocumentId is not null && x.Reconciled)
+            .Sum(x => SignedAmount(x.Direction, x.Amount)));
+        var difference = Amounts.RoundMoney(statement.ClosingBalance - matchedTotal);
+        var unmatchedLineCount = lines.Count(x => x.MatchedDocumentId is null || !x.Reconciled);
 
         if (difference != 0m)
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_RECONCILIATION_DIFFERENCE,
-                "The statement closing balance differs from its opening balance plus matched movement.",
+                "The statement closing balance differs from its matched line total.",
                 new Dictionary<string, string>
                 {
                     ["difference"] = difference.ToString("0.0000"),
                     ["matchedTotal"] = matchedTotal.ToString("0.0000"),
+                    ["unmatchedLineCount"] = unmatchedLineCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 });
         }
 
@@ -97,6 +97,7 @@ internal static partial class BankStatementsEndpoints
                     statement.BankAccountCode,
                     matchedTotal,
                     difference,
+                    unmatchedLineCount,
                     closedBy = session.UserId,
                     closedAt = now,
                     occurredAt = now,
@@ -126,6 +127,7 @@ internal static partial class BankStatementsEndpoints
                     status = SubledgerStatuses.Closed,
                     matchedTotal,
                     difference,
+                    unmatchedLineCount,
                     closedBy = session.UserId,
                     closedAt = now,
                 }),

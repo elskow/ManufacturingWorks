@@ -77,6 +77,14 @@
                                         <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartEditRevision(plan)" disabled="@_busy">Edit revision</button>
                                     }
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartRevision(plan)" disabled="@_busy">Add revision</button>
+                                    @if (plan.Status == "active")
+                                    {
+                                        <ConfirmAction Label="Deactivate" Variant="danger"
+                                                       Prompt="@($"Deactivate {plan.PlanNumber}? New receipts will no longer require inspection under this plan.")"
+                                                       ConfirmLabel="Deactivate plan"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="() => DeactivatePlanAsync(plan)" />
+                                    }
                                 }
                             </td>
                         </tr>
@@ -110,6 +118,14 @@
                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => StartEditRevision(plan)" disabled="@_busy">Edit revision</button>
                             }
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-9 px-3 text-xs" @onclick="() => StartRevision(plan)" disabled="@_busy">Add revision</button>
+                            @if (plan.Status == "active")
+                            {
+                                <ConfirmAction Label="Deactivate" Variant="danger"
+                                               Prompt="@($"Deactivate {plan.PlanNumber}? New receipts will no longer require inspection under this plan.")"
+                                               ConfirmLabel="Deactivate plan"
+                                               Disabled="@_busy"
+                                               OnConfirm="() => DeactivatePlanAsync(plan)" />
+                            }
                         }
                     </div>
                 </li>
@@ -162,12 +178,13 @@
                                 <tr @key="characteristic">
                                     <td><input class="font-mono" @bind="characteristic.Code" maxlength="32" aria-label="@($"Revision characteristic {index + 1} code")" /></td>
                                     <td>
-                                        <select @bind="characteristic.CharacteristicType" aria-label="@($"Revision characteristic {index + 1} type")">
-                                            <option value="numeric">Numeric</option>
-                                            <option value="attribute">Visual / attribute</option>
-                                        </select>
-                                    </td>
-                                    @if (characteristic.IsAttribute)
+                            <select @bind="characteristic.CharacteristicType" aria-label="@($"Revision characteristic {index + 1} type")">
+                                <option value="numeric">Numeric</option>
+                                <option value="attribute">Attribute (observation)</option>
+                                <option value="visual">Visual (observation)</option>
+                            </select>
+                        </td>
+                        @if (characteristic.IsObservationOnly)
                                     {
                                         <td><input @bind="characteristic.Uom" maxlength="16" placeholder="Optional" aria-label="@($"Revision characteristic {index + 1} unit")" /></td>
                                         <td class="text-xs text-muted">Observation</td>

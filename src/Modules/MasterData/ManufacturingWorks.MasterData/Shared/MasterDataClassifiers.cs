@@ -37,6 +37,33 @@ internal static class TrackingPolicies
     internal const string None = "none";
     internal const string Lot = "lot";
     internal const string Serial = "serial";
+
+    internal static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        None,
+        Lot,
+        Serial,
+    };
+}
+
+internal static class ReceiptStockStatuses
+{
+    internal const string Available = "available";
+    internal const string QualityHold = "quality_hold";
+
+    internal static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        Available,
+        QualityHold,
+    };
+}
+
+internal static class PriceSources
+{
+    internal const string PriceList = "price_list";
+    internal const string ItemBase = "item_base";
+    internal const string Supplier = "supplier";
+    internal const string ItemDefault = "item_default";
 }
 
 internal static class AddressRoles

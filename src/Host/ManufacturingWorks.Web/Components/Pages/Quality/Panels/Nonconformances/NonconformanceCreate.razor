@@ -40,16 +40,14 @@
         </div>
         <div class="min-w-0">
             <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-reason">Reason code</label>
-            <input id="nonconformance-reason" class="font-mono" list="nonconformance-reasons" @bind="_nonconformanceReason" maxlength="48" placeholder="DAMAGED" required />
-            <datalist id="nonconformance-reasons">
-                <option value="DAMAGED"></option>
-                <option value="VISUAL_DEFECT"></option>
-                <option value="DIMENSION_OUT"></option>
-                <option value="SHORT_WEIGHT"></option>
-                <option value="WRONG_ITEM"></option>
-                <option value="TEMPERATURE_DEVIATION"></option>
-            </datalist>
-            <span class="text-muted text-xs">Choose a common code or enter one up to 48 characters.</span>
+            <select id="nonconformance-reason" @bind="_nonconformanceReason" required disabled="@(ActiveReasonCodes.Count == 0)">
+                <option value="">@(ActiveReasonCodes.Count == 0 ? "No active reason codes" : "Choose a reason code")</option>
+                @foreach (var reason in ActiveReasonCodes)
+                {
+                    <option value="@reason.Code">@reason.Code · @reason.Description</option>
+                }
+            </select>
+            <span class="text-muted text-xs">Choose an active code from the tenant quality catalog.</span>
         </div>
     </div>
     <div class="flex flex-wrap items-end gap-2">

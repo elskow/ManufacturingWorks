@@ -1,4 +1,4 @@
-    <CreatePanel Id="create-production-order" Label="Create a production order" Description="Definition, facility, quantity, and planned dates." Icon="Lucide.Factory">
+    <CreatePanel Id="create-production-order" Label="Create a production order" Description="Starts as Draft. Choose the active definition revision, explicit production model, facility, quantity, and planned dates; plan it before release." Icon="Lucide.Factory">
     <form @onsubmit="CreateOrderAsync" @onsubmit:preventDefault>
         <ProblemAlert Problem="@_problem" />
         <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">

@@ -53,6 +53,7 @@ public sealed record Inspection(
     Guid ItemId,
     Guid? LotId,
     QuantityValue? Quantity,
+    QuantityValue ReleasedQuantity,
     string Status,
     Guid? InspectorId,
     DateTimeOffset? CompletedAt,
@@ -89,7 +90,16 @@ public sealed record Nonconformance(
     DateTimeOffset DetectedAt,
     string Status,
     DateTimeOffset? ClosedAt,
+    string? CorrectionReasonCode,
+    Guid? SuccessorNonconformanceId,
     IReadOnlyList<Disposition> Dispositions,
+    int Version);
+
+public sealed record QualityReasonCode(
+    Guid Id,
+    string Code,
+    string Description,
+    bool IsActive,
     int Version);
 
 public sealed record CorrectiveAction(

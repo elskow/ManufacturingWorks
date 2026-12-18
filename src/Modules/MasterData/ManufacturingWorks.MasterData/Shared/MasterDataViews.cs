@@ -34,6 +34,17 @@ internal sealed record ItemCompanySettingsResponse(
     bool Sellable,
     bool StockManaged,
     string? DefaultTaxCode,
+    string? PurchasingUomCode,
+    string? PurchasingTaxCode,
+    string? BuyerGroup,
+    string? SalesUomCode,
+    Guid? PriceListId,
+    string? SalesTaxCode,
+    Guid? DefaultWarehouseId,
+    Guid? DefaultStorageLocationId,
+    string? ReceiptStockStatus,
+    decimal? BaseSalesPrice,
+    decimal? BasePurchasePrice,
     int Version);
 
 internal sealed record ItemReadResponse(ItemResponse Item, ItemCompanySettingsResponse? Settings);
@@ -44,6 +55,8 @@ internal sealed record ItemCategoryResponse(
     string Code,
     string Name,
     Guid? ParentCategoryId,
+    string DefaultTrackingPolicy,
+    string DefaultReceiptStockStatus,
     bool IsActive);
 
 internal sealed record ItemCategoryPageResponse(IReadOnlyList<ItemCategoryResponse> Items, PageMetaView Page);
@@ -96,7 +109,8 @@ internal sealed record PartnerAddressResponse(
     string CountryCode,
     bool IsDefault,
     bool IsDefaultBilling,
-    bool IsDefaultShipping);
+    bool IsDefaultShipping,
+    bool IsActive);
 
 internal sealed record PartnerAddressPageResponse(
     IReadOnlyList<PartnerAddressResponse> Items,
@@ -104,10 +118,12 @@ internal sealed record PartnerAddressPageResponse(
 
 internal sealed record PartnerContactResponse(
     Guid Id,
+    int Version,
     string Name,
     string? Email,
     string? Phone,
-    string? Role);
+    string? Role,
+    bool IsActive);
 
 internal sealed record PartnerContactPageResponse(
     IReadOnlyList<PartnerContactResponse> Items,
@@ -120,6 +136,9 @@ internal sealed record CustomerProfileResponse(
     Guid? PaymentTermId,
     string? PaymentTermCode,
     string? TaxCode,
+    string? SalesCurrencyCode,
+    Guid? PriceListId,
+    string? CreditLimitReference,
     bool IsActive,
     int Version,
     DateOnly? DueDatePreview);
@@ -129,8 +148,55 @@ internal sealed record SupplierProfileResponse(
     Guid LegalEntityId,
     Guid? PaymentTermId,
     string? PaymentTermCode,
+    string? PurchasingCurrencyCode,
+    Guid? TaxRegistrationId,
     bool IsActive,
     int Version);
+
+internal sealed record PriceListResponse(
+    Guid Id,
+    int Version,
+    Guid LegalEntityId,
+    string Code,
+    string Name,
+    string CurrencyCode,
+    bool IsActive);
+
+internal sealed record PriceListPageResponse(
+    IReadOnlyList<PriceListResponse> Items,
+    PageMetaView Page);
+
+internal sealed record PriceListEntryResponse(
+    Guid Id,
+    int Version,
+    Guid PriceListId,
+    Guid ItemId,
+    string UomCode,
+    decimal UnitPrice,
+    DateOnly EffectiveFrom,
+    DateOnly? EffectiveTo,
+    bool IsActive);
+
+internal sealed record PriceListEntryPageResponse(
+    IReadOnlyList<PriceListEntryResponse> Items,
+    PageMetaView Page);
+
+internal sealed record SupplierItemPriceResponse(
+    Guid Id,
+    int Version,
+    Guid LegalEntityId,
+    Guid SupplierId,
+    Guid ItemId,
+    string UomCode,
+    decimal UnitPrice,
+    string CurrencyCode,
+    DateOnly EffectiveFrom,
+    DateOnly? EffectiveTo,
+    bool IsActive);
+
+internal sealed record SupplierItemPricePageResponse(
+    IReadOnlyList<SupplierItemPriceResponse> Items,
+    PageMetaView Page);
 
 internal sealed record TaxRegistrationResponse(
     Guid Id,

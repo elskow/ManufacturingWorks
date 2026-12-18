@@ -141,6 +141,9 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.HasIndex(x => new { x.TenantId, x.DeliveryRequestId }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.SalesOrderId, x.RequestedAt });
             entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.PaymentTermsCode).HasMaxLength(32);
+            entity.Property(x => x.TaxRegistration).HasMaxLength(64);
+            entity.Property(x => x.IdempotencyKey).HasMaxLength(200).HasDefaultValue("");
             entity.Property(x => x.Status).HasMaxLength(32);
             entity.Property(x => x.FailureCode).HasMaxLength(64);
             entity.Property(x => x.InvoiceNumber).HasMaxLength(64);
@@ -174,6 +177,8 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.Property(x => x.Status).HasMaxLength(32);
             entity.Property(x => x.Reason).HasMaxLength(500);
             entity.Property(x => x.StockPostingNumber).HasMaxLength(64);
+            entity.Property(x => x.StockStatus).HasMaxLength(32).HasDefaultValue("");
+            entity.Property(x => x.DispositionReference).HasMaxLength(128);
             entity.HasOne<DeliveryRequest>().WithMany()
                 .HasForeignKey(x => x.DeliveryRequestId)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -189,6 +194,8 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
             entity.Property(x => x.DiscountPercent).HasPrecision(9, 4);
             entity.Property(x => x.LineAmount).HasPrecision(19, 4);
+            entity.Property(x => x.StockStatus).HasMaxLength(32).HasDefaultValue("");
+            entity.Property(x => x.DispositionReference).HasMaxLength(128);
             entity.HasOne<SalesReturn>().WithMany()
                 .HasForeignKey(x => x.SalesReturnId)
                 .OnDelete(DeleteBehavior.Restrict);

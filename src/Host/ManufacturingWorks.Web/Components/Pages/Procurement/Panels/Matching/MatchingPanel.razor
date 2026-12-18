@@ -1,0 +1,145 @@
+@using ManufacturingWorks.Web.Components.Shared
+
+<div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+    <ProblemAlert Problem="@_pageProblem" />
+    <ProblemAlert Problem="@_actionProblem" />
+    @if (!string.IsNullOrWhiteSpace(_info))
+    {
+        <div class="px-4 py-3 rounded-control border border-line bg-surface-2 text-[0.8125rem] text-muted" role="status">@_info</div>
+    }
+</div>
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
+        <div>
+            <h2 id="matching">Supplier invoice matching</h2>
+            <p class="m-0 text-muted">Review persisted three-way match results per supplier invoice, including per-line status, variances, and override evidence.</p>
+        </div>
+        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="RefreshAsync" disabled="@_loading">
+            <Blazicon Svg="@(Lucide.RefreshCw.WithSize("13px"))" aria-hidden="true" focusable="false" />
+            <span>@(_loading ? "Loading…" : "Refresh")</span>
+        </button>
+    </div>
+
+    <div class="mb-4 rounded-control border border-line bg-surface-2/40 px-4 py-3 text-xs leading-[1.5] text-muted">
+        <p class="m-0"><strong class="text-ink">Match exceptions block posting.</strong> To override an exception, record the supplier invoice in Accounting with a non-empty override reason before posting; this requires <code>procurement.match.override</code>. Posting evaluates the match, clears the exception, and stores the override reason, actor, and timestamp on the match line shown here.</p>
+        <a class="mt-1 inline-block font-semibold" href="@($"/accounting/supplier-invoices?entity={EntityId}")">Open supplier invoices in Accounting</a>
+    </div>
+
+    @if (!_canMatch)
+    {
+        <p class="m-0 text-muted">You do not have permission to view supplier invoice matching. It requires <code>procurement.read</code>.</p>
+    }
+    else if (_invoices.Count == 0 && _pageProblem is null && !_loading)
+    {
+        <EmptyState Icon="Lucide.Scale"
+                    Title="No supplier invoices"
+                    Description="Supplier invoices recorded in Accounting for this legal entity appear here once matching has been evaluated on posting." />
+    }
+    else
+    {
+        <h3 class="m-0 mb-2 text-sm font-semibold">Invoices</h3>
+        <div class="w-full overflow-auto rounded-panel border border-line bg-surface">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums">
+                <caption class="sr-only">Supplier invoices for matching</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Document</th>
+                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Supplier invoice</th>
+                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Status</th>
+                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Gross</th>
+                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">PO / receipt</th>
+                        <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var invoice in _invoices)
+                    {
+                        <tr @key="invoice.Id" class="cursor-pointer @(_selectedInvoiceId == invoice.Id ? "bg-accent-soft" : "")" data-row-click @onclick="() => SelectInvoiceAsync(invoice)">
+                            <td class="border-b border-line px-2.5 py-2.5 font-mono text-[0.82em]">@invoice.DocumentNumber</td>
+                            <td class="border-b border-line px-2.5 py-2.5">@invoice.SupplierInvoiceNumber</td>
+                            <td class="border-b border-line px-2.5 py-2.5">@Display.Label(invoice.Status)</td>
+                            <td class="border-b border-line px-2.5 py-2.5 text-right">@Display.Money(invoice.GrossAmount)</td>
+                            <td class="border-b border-line px-2.5 py-2.5 font-mono text-[0.82em]">@ShortId(invoice.PurchaseOrderId) · @ShortId(invoice.GoodsReceiptId)</td>
+                            <td class="border-b border-line px-2.5 py-2.5" @onclick:stopPropagation>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectInvoiceAsync(invoice)" disabled="@_loading">View match</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (_matchResult is { } match)
+        {
+            <section class="mt-4 rounded-panel border border-line bg-surface p-4">
+                <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+                    <div>
+                        <h3 class="m-0 text-sm font-semibold text-ink">Match result · @match.SupplierInvoiceNumber</h3>
+                        <p class="m-0 text-xs text-muted">Compared @Display.Timestamp(match.ComparedAt) · @match.Currency@(match.PurchaseOrderId is { } poId ? $" · PO {ShortId(poId)}" : "")@(match.GoodsReceiptId is { } grId ? $" · receipt {ShortId(grId)}" : "")</p>
+                    </div>
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @MatchBadgeClass(match.Status)">@Display.Label(match.Status)</span>
+                </div>
+
+                <div class="w-full overflow-auto rounded-control border border-line">
+                    <table class="w-full border-collapse text-[0.8125rem] tabular-nums">
+                        <caption class="sr-only">Three-way match result lines</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Item</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Status</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Ordered</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Received</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Invoiced</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Invoice / PO price</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Qty variance</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Price variance</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Amount variance</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Tolerance</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Override evidence</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in match.Lines)
+                            {
+                                <tr @key="line.ItemId">
+                                    <td class="border-b border-line px-2.5 py-2.5 align-top">@ItemLabel(line.ItemId)</td>
+                                    <td class="border-b border-line px-2.5 py-2.5 align-top">
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @MatchBadgeClass(line.Status)">@Display.Label(line.Status)</span>
+                                    </td>
+                                    <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Quantity(line.OrderedQuantity)</td>
+                                    <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Quantity(line.ReceivedQuantity)</td>
+                                    <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Quantity(line.InvoicedQuantity)</td>
+                                    <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Money(line.InvoiceUnitPrice)<span class="block text-[0.6875rem] text-muted">PO @Display.Money(line.OrderUnitPrice)</span></td>
+                                    <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Quantity(line.QuantityVariance)</td>
+                                    <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Money(line.PriceVariance)</td>
+                                    <td class="border-b border-line px-2.5 py-2.5 text-right align-top">@Display.Money(line.AmountVariance)</td>
+                                    <td class="border-b border-line px-2.5 py-2.5 align-top">@(line.WithinTolerance ? "Within tolerance" : "Outside tolerance")</td>
+                                    <td class="border-b border-line px-2.5 py-2.5 align-top">
+                                        @if (!string.IsNullOrWhiteSpace(line.OverrideReason))
+                                        {
+                                            <span class="block text-xs text-ink">@line.OverrideReason</span>
+                                            <span class="mt-0.5 block text-[0.6875rem] text-muted">@ActorLabel(line.OverrideActorUserId) · @Display.Timestamp(line.OverriddenAt)</span>
+                                        }
+                                        else if (line.Status == "exception")
+                                        {
+                                            <span class="text-xs text-muted">Open exception — supply an override reason on the invoice in Accounting before posting@(_canOverride ? "" : " (requires procurement.match.override)").</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-xs text-muted">—</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+        else if (_selectedInvoiceId is not null && _info is null && _actionProblem is null && !_loading)
+        {
+            <p class="mt-3 mb-0 text-xs text-muted">Select an invoice to view its match result.</p>
+        }
+    }
+</section>

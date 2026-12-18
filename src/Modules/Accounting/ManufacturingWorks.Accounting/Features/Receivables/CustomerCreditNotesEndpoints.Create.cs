@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -10,6 +11,7 @@ internal static partial class CustomerCreditNotesEndpoints
 {
     internal static async Task<IResult> Create(
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IBusinessPartnerDirectory partners,
         IDocumentNumbering numbering,
@@ -21,7 +23,6 @@ internal static partial class CustomerCreditNotesEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.SubledgerManage);
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
 
@@ -36,8 +37,12 @@ internal static partial class CustomerCreditNotesEndpoints
 
         if (replayed is not null)
         {
+            await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
             return replayed;
         }
+
+        Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
+        await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, body.LegalEntityId, cancellationToken);
 
         var outcome = await CustomerCreditNoteWriter.CreateAsync(
             database,

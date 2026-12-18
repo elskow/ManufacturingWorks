@@ -364,6 +364,173 @@ internal readonly record struct StockKey(
         $"{ItemId:N}|{WarehouseId:N}|{StorageLocationId:N}|{LotId?.ToString("N") ?? ""}|{SerialId?.ToString("N") ?? ""}|{StockStatus}";
 }
 
+internal static class InventoryLocations
+{
+    internal static async Task<Guid> ResolveAsync(
+        IWarehouseDirectory warehouses,
+        Guid legalEntityId,
+        Guid warehouseId,
+        Guid? storageLocationId,
+        CancellationToken cancellationToken)
+    {
+        var requestedLocationId = storageLocationId is { } requested && requested != Guid.Empty
+            ? requested
+            : (Guid?)null;
+        var snapshot = await warehouses.Resolve(warehouseId, requestedLocationId, cancellationToken);
+
+        if (snapshot is null)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_LOCATION_INVALID,
+                "No warehouse matches the identifier in this tenant.",
+                new Dictionary<string, string> { ["warehouseId"] = warehouseId.ToString() });
+        }
+
+        if (snapshot.LegalEntityId != legalEntityId)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH,
+                "The warehouse belongs to another legal entity.",
+                new Dictionary<string, string>
+                {
+                    ["warehouseId"] = warehouseId.ToString(),
+                    ["legalEntityId"] = legalEntityId.ToString(),
+                });
+        }
+
+        if (!snapshot.IsWarehouseActive)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_LOCATION_INVALID,
+                "The warehouse is not active.",
+                new Dictionary<string, string> { ["warehouseId"] = warehouseId.ToString() });
+        }
+
+        if (requestedLocationId is { } locationId)
+        {
+            if (snapshot.RequestedLocation is not { } location)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LOCATION_INVALID,
+                    "No storage location matches the identifier in this tenant.",
+                    new Dictionary<string, string> { ["storageLocationId"] = locationId.ToString() });
+            }
+
+            if (location.WarehouseId != warehouseId)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LOCATION_WAREHOUSE_MISMATCH,
+                    "The storage location belongs to another warehouse.",
+                    new Dictionary<string, string>
+                    {
+                        ["warehouseId"] = warehouseId.ToString(),
+                        ["storageLocationId"] = locationId.ToString(),
+                    });
+            }
+
+            if (!location.IsActive)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LOCATION_INVALID,
+                    "The storage location is not active.",
+                    new Dictionary<string, string> { ["storageLocationId"] = locationId.ToString() });
+            }
+
+            return locationId;
+        }
+
+        if (snapshot.DefaultStorageLocationId is not { } defaultLocationId)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_LOCATION_INVALID,
+                "The warehouse has no active default storage location.",
+                new Dictionary<string, string> { ["warehouseId"] = warehouseId.ToString() });
+        }
+
+        return defaultLocationId;
+    }
+}
+
+internal static class InventoryValuations
+{
+    internal static async Task<StockValuation> LockAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        Guid itemId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        await database.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO inventory.stock_valuations
+                (id, tenant_id, legal_entity_id, item_id, quantity, value, average_cost, version, updated_at)
+            VALUES
+                ({Guid.NewGuid()}, {tenantId}, {legalEntityId}, {itemId}, 0, 0, 0, 1, {now})
+            ON CONFLICT (tenant_id, legal_entity_id, item_id)
+            DO NOTHING
+            """,
+            cancellationToken);
+
+        return await database.StockValuations
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM inventory.stock_valuations
+                WHERE tenant_id = {tenantId}
+                  AND legal_entity_id = {legalEntityId}
+                  AND item_id = {itemId}
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .SingleAsync(cancellationToken);
+    }
+
+    internal static async Task<Dictionary<Guid, StockValuation>> LockManyAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        IEnumerable<Guid> itemIds,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var locked = new Dictionary<Guid, StockValuation>();
+
+        foreach (var itemId in itemIds.Distinct().OrderBy(x => x))
+        {
+            locked[itemId] = await LockAsync(database, tenantId, legalEntityId, itemId, now, cancellationToken);
+        }
+
+        return locked;
+    }
+
+    internal static decimal CurrentUnitCost(StockValuation valuation) =>
+        valuation.Quantity == 0 ? 0 : Valuation.UnitCost(valuation.Quantity, valuation.Value);
+
+    internal static decimal DisplayAverage(StockValuation valuation) =>
+        valuation.Quantity == 0 ? 0 : valuation.AverageCost;
+
+    internal static void Set(InventoryDbContext database, StockValuation current, StockValuation updated)
+    {
+        database.Entry(current).CurrentValues.SetValues(updated);
+    }
+
+    internal static void Commit(
+        InventoryDbContext database,
+        IReadOnlyDictionary<Guid, StockValuation> locked,
+        IReadOnlyDictionary<Guid, StockValuation> updated)
+    {
+        foreach (var (itemId, valuation) in updated)
+        {
+            var current = locked[itemId];
+
+            if (!ReferenceEquals(current, valuation))
+            {
+                Set(database, current, valuation);
+            }
+        }
+    }
+}
+
 internal static class InventoryBalances
 {
     internal static async Task UpsertAsync(
@@ -464,7 +631,8 @@ internal static class InventoryBalances
 
     internal static void Set(InventoryDbContext database, StockBalance current, StockBalance updated)
     {
-        database.Entry(current).CurrentValues.SetValues(updated);
+        var tracked = database.StockBalances.Local.FirstOrDefault(x => x.Id == current.Id) ?? current;
+        database.Entry(tracked).CurrentValues.SetValues(updated);
     }
 
     internal static StockBalance Find(List<StockBalance> rows, StockKey key) =>
@@ -513,12 +681,8 @@ internal static class InventoryPostingKeys
 
 internal static class InventorySettings
 {
-    internal const string AdjustmentApprovalThresholdKey = "Inventory:AdjustmentApprovalThreshold";
     internal const string TransitTimeoutDaysKey = "Inventory:TransitTimeoutDays";
     internal const string ReservationExpiryDaysKey = "Inventory:ReservationExpiryDays";
-
-    internal static decimal AdjustmentApprovalThreshold(IConfiguration configuration) =>
-        configuration.GetValue<decimal?>(AdjustmentApprovalThresholdKey) ?? 1000m;
 
     internal static int TransitTimeoutDays(IConfiguration configuration) =>
         configuration.GetValue<int?>(TransitTimeoutDaysKey) ?? 7;

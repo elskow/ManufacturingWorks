@@ -27,6 +27,8 @@ public static class AccountingModule
         services.AddScoped<IPurchaseReturnCrediting, PurchaseReturnCrediting>();
         services.AddScoped<ICustomerReturnCrediting, CustomerReturnCrediting>();
         services.AddScoped<ITenantAccountingProvisioning, TenantAccountingProvisioning>();
+        services.AddScoped<ITaxCodeDirectory, TaxCodeDirectory>();
+        services.AddScoped<IAccountingReporting, AccountingReporting>();
         services.AddScoped<PeriodCloseService>();
 
         return services;
@@ -65,6 +67,11 @@ public static class AccountingModule
         group.MapGet("/supplier-invoices", SupplierInvoicesEndpoints.List);
         group.MapPost("/supplier-invoices", SupplierInvoicesEndpoints.Create);
         group.MapPost("/supplier-invoices/{supplierInvoiceId:guid}/post", SupplierInvoicesEndpoints.Post);
+
+        group.MapGet("/supplier-notes", SupplierNotesEndpoints.List);
+        group.MapPost("/supplier-notes", SupplierNotesEndpoints.Create);
+        group.MapGet("/supplier-notes/{supplierNoteId:guid}", SupplierNotesEndpoints.Get);
+        group.MapPost("/supplier-notes/{supplierNoteId:guid}/post", SupplierNotesEndpoints.Post);
 
         group.MapGet("/supplier-payments", SupplierPaymentsEndpoints.List);
         group.MapPost("/supplier-payments", SupplierPaymentsEndpoints.Create);

@@ -14,6 +14,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         Guid purchaseOrderId,
         RejectPurchaseOrderRequest body,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IApprovalWorkflow approvalWorkflow,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -21,7 +23,6 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.OrderApprove);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -31,6 +32,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
 
         var order = await PurchaseOrderQueries.LockAsync(database, tenantId, purchaseOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.OrderApprove, order.LegalEntityId, cancellationToken);
 
         request.RequireVersion(order.Version);
 
@@ -42,7 +45,11 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 new Dictionary<string, string> { ["status"] = order.Status });
         }
 
-        if (order.CreatedBy == session.UserId)
+        if (order.ApprovalInstanceId is { } instanceId)
+        {
+            await approvalWorkflow.Reject(instanceId, reason, cancellationToken);
+        }
+        else if (order.CreatedBy == session.UserId)
         {
             throw new Rejection(
                 RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN,
@@ -85,7 +92,14 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 order.Id,
                 order.LegalEntityId,
                 new { status = order.Status, version = order.Version },
-                new { status = updated.Status, version = updated.Version, reason }),
+                new
+                {
+                    status = updated.Status,
+                    version = updated.Version,
+                    reason,
+                    order.ApprovalInstanceId,
+                    updated.ApprovalInstanceNumber,
+                }),
             cancellationToken);
 
         context.SetVersionHeader(updated.Version);

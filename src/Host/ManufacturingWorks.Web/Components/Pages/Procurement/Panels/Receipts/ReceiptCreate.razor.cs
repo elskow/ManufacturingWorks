@@ -20,6 +20,8 @@ public partial class ReceiptCreate
 
     [Parameter] public EventCallback<GoodsReceipt> OnCreated { get; set; }
 
+    [Parameter] public EventCallback OnRefresh { get; set; }
+
     [Inject] private ApiClient Api { get; set; } = default!;
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
@@ -32,6 +34,7 @@ public partial class ReceiptCreate
     private Guid? _receiptLocationId;
     private List<StorageLocation> _receiptLocations = [];
     private string _receiptQuantity = "";
+    private string _receiptRejectedQuantity = "0.000000";
     private string _receiptUnitCost = "";
     private string _receiptCurrency = "";
     private string _receiptLotChoice = "";
@@ -85,6 +88,7 @@ public partial class ReceiptCreate
     {
         _receiptLineId = null;
         _receiptQuantity = "";
+        _receiptRejectedQuantity = "0.000000";
         _receiptLotChoice = "";
         _receiptNewLotCode = "";
         _receiptLots = [];
@@ -137,6 +141,7 @@ public partial class ReceiptCreate
         if (line is null)
         {
             _receiptQuantity = "";
+            _receiptRejectedQuantity = "0.000000";
             _receiptUnitCost = "";
             return;
         }
@@ -177,12 +182,13 @@ public partial class ReceiptCreate
 
         if (_receiptOrderId is not { } orderId
             || _receiptLineId is not { } lineId
-            || _receiptWarehouseId is not { } warehouseId
-            || _receiptLocationId is not { } locationId)
+            || _receiptWarehouseId is not { } warehouseId)
         {
-            _actionProblem = Missing("receipt", "Choose a purchase order, line, warehouse, and storage location.");
+            _actionProblem = Missing("receipt", "Choose a purchase order, line, and warehouse.");
             return;
         }
+
+        Guid? locationId = _receiptLocationId;
 
         var line = ReceiptLines.FirstOrDefault(x => x.Id == lineId);
 
@@ -195,6 +201,18 @@ public partial class ReceiptCreate
         if (!TryQuantity(_receiptQuantity, out var quantity))
         {
             _actionProblem = Missing("quantity", "Enter a quantity greater than zero.");
+            return;
+        }
+
+        if (!TryNonNegativeQuantity(_receiptRejectedQuantity, out var rejectedQuantity))
+        {
+            _actionProblem = Missing("rejectedQuantity", "Enter a rejected quantity of zero or more.");
+            return;
+        }
+
+        if (decimal.Parse(rejectedQuantity, CultureInfo.InvariantCulture) > decimal.Parse(quantity, CultureInfo.InvariantCulture))
+        {
+            _actionProblem = Missing("rejectedQuantity", "The rejected quantity must not exceed the received quantity.");
             return;
         }
 
@@ -266,6 +284,7 @@ public partial class ReceiptCreate
                     {
                         purchaseOrderLineId = lineId,
                         quantity = new { value = quantity, uom = line.Uom },
+                        rejectedQuantity = new { value = rejectedQuantity, uom = line.Uom },
                         unitCost = new { amount = unitCost, currency = _receiptCurrency.Trim().ToUpperInvariant() },
                         lotId,
                         lotCode = newLotCode,
@@ -282,6 +301,7 @@ public partial class ReceiptCreate
         if (!result.Ok || result.Value is null)
         {
             _actionProblem = result.Problem;
+            await OnRefresh.InvokeAsync();
             return;
         }
 
@@ -313,6 +333,19 @@ public partial class ReceiptCreate
         formatted = "";
 
         if (!decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || value <= 0)
+        {
+            return false;
+        }
+
+        formatted = value.ToString("0.000000", CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    private static bool TryNonNegativeQuantity(string raw, out string formatted)
+    {
+        formatted = "";
+
+        if (!decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || value < 0)
         {
             return false;
         }

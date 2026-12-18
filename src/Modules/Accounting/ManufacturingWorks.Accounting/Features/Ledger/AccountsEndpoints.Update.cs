@@ -11,6 +11,7 @@ internal static partial class AccountsEndpoints
     internal static async Task<IResult> Update(
         Guid accountId,
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -19,12 +20,13 @@ internal static partial class AccountsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.AccountManage);
         var tenantId = session.RequiredTenantId;
 
         var account = await database.Accounts
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == accountId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No account matches the identifier.");
+
+        await scopeAuthorizer.Demand(AccountingPermissions.AccountManage, account.LegalEntityId, cancellationToken);
 
         request.RequireVersion(account.Version);
 

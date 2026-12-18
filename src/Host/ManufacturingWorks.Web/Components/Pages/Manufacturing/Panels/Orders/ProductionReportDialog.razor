@@ -49,6 +49,72 @@
                     </div>
                 </div>
 
+                @if (_consumptions.Count > 0)
+                {
+                    <h3 class="m-0 mt-5 mb-2.5 text-sm font-semibold text-ink">
+                        Material consumption
+                        <span class="font-normal text-muted">· optional; output reporting automatically backflushes backflush materials</span>
+                    </h3>
+                    <p class="m-0 mb-2 text-xs text-muted">Leave quantities blank to skip consumption. Labor, machine, and overhead cost use the operation work-center rates when progress is reported@(Order.CostFacts is { } existingCost ? $" · current WIP {Display.Money(existingCost.WipValue)}" : "").</p>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 mb-3">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="report-consumption-warehouse">Consumption warehouse</label>
+                            <select id="report-consumption-warehouse" @bind="_consumptionWarehouseId" @bind:after="ConsumptionWarehouseChangedAsync">
+                                <option value="">Choose a warehouse</option>
+                                @foreach (var warehouse in Warehouses)
+                                {
+                                    <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="report-consumption-location">Consumption storage location</label>
+                            <select id="report-consumption-location" @bind="_consumptionLocationId" disabled="@(_consumptionWarehouseId is null)">
+                                <option value="">Choose a location</option>
+                                @foreach (var location in _consumptionLocations)
+                                {
+                                    <option value="@location.Id">@location.Code · @location.Name@(location.IsDefault ? " (default)" : "")</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums">
+                            <caption class="sr-only">Material consumption lines</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Material line</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Operation</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Quantity</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Lot</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Override reason</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var line in _consumptions)
+                                {
+                                    var requirement = Order.MaterialRequirements.FirstOrDefault(x => x.Id == line.MaterialLineId);
+                                    <tr @key="line.MaterialLineId">
+                                        <td class="border-b border-line px-2.5 py-2.5 align-top text-xs">Line @requirement?.LineNumber · @(requirement is null ? line.ItemId.ToString()[..8] : $"{requirement.ItemId.ToString()[..8]}")</td>
+                                        <td class="border-b border-line px-2.5 py-2.5 align-top"><input class="w-20 tabular-nums" @bind="line.OperationSequence" inputmode="numeric" aria-label="Consumption operation sequence" /></td>
+                                        <td class="border-b border-line px-2.5 py-2.5 align-top"><input class="w-28 tabular-nums" @bind="line.Quantity" inputmode="decimal" placeholder="Blank for none" aria-label="Consumption quantity" /></td>
+                                        <td class="border-b border-line px-2.5 py-2.5 align-top">
+                                            <select @bind="line.LotId" aria-label="Consumption lot">
+                                                <option value="">No lot</option>
+                                                @foreach (var lot in LotsForItem(line.ItemId))
+                                                {
+                                                    <option value="@lot.Id">@lot.Code</option>
+                                                }
+                                            </select>
+                                        </td>
+                                        <td class="border-b border-line px-2.5 py-2.5 align-top"><input @bind="line.OverrideReason" maxlength="200" placeholder="Needed above planned quantity" aria-label="Consumption override reason" /></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
                 <h3 class="m-0 mt-5 mb-2.5 text-sm font-semibold text-ink">
                     Output to stock
                     <span class="font-normal text-muted">· optional, leave the quantity blank to record progress only</span>

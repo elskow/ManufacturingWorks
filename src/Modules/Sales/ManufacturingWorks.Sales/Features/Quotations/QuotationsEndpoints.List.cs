@@ -13,6 +13,7 @@ internal static partial class QuotationsEndpoints
 {
     internal static async Task<IResult> List(
         SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -21,7 +22,16 @@ internal static partial class QuotationsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(SalesPermissions.Read);
+
+        if (legalEntityId is { } entityId)
+        {
+            await scopeAuthorizer.Demand(SalesPermissions.Read, entityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(SalesPermissions.Read);
+        }
+
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();

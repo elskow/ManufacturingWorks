@@ -97,14 +97,21 @@ public partial class Partners
     private string _taxType = "VAT";
     private string _taxNumber = "";
 
+    private List<PriceList> _customerPriceLists = [];
+
     private Guid? _customerEntityId;
     private string _customerCreditLimit = "";
     private string _customerTermCode = "";
     private string _customerTaxCode = "";
+    private string _customerSalesCurrency = "";
+    private Guid? _customerPriceListId;
+    private string _customerCreditLimitReference = "";
     private bool _customerActive = true;
 
     private Guid? _supplierEntityId;
     private string _supplierTermCode = "";
+    private string _supplierPurchasingCurrency = "";
+    private Guid? _supplierTaxRegistrationId;
     private bool _supplierActive = true;
 
     private string _newTermCode = "";
@@ -307,11 +314,19 @@ public partial class Partners
     private async Task LoadCustomerProfileAsync()
     {
         _customerProfile = null;
+        _customerPriceLists = [];
         ResetCustomerForm();
 
         if (_selected is not { } selected || _customerEntityId is not { } entityId)
         {
             return;
+        }
+
+        var priceLists = await Api.GetAllAsync<PriceList>($"price-lists?legalEntityId={entityId}");
+
+        if (priceLists.Ok && priceLists.Value is not null)
+        {
+            _customerPriceLists = priceLists.Value.ToList();
         }
 
         var result = await Api.GetAsync<CustomerProfile>(
@@ -334,6 +349,9 @@ public partial class Partners
         _customerCreditLimit = result.Value.CreditLimit?.ToString("0.0000", CultureInfo.InvariantCulture) ?? "";
         _customerTermCode = result.Value.PaymentTermCode ?? "";
         _customerTaxCode = result.Value.TaxCode ?? "";
+        _customerSalesCurrency = result.Value.SalesCurrencyCode ?? "";
+        _customerPriceListId = result.Value.PriceListId;
+        _customerCreditLimitReference = result.Value.CreditLimitReference ?? "";
         _customerActive = result.Value.IsActive;
     }
 
@@ -365,6 +383,8 @@ public partial class Partners
         _supplierProfile = result.Value;
         _supplierEntityId = result.Value.LegalEntityId;
         _supplierTermCode = result.Value.PaymentTermCode ?? "";
+        _supplierPurchasingCurrency = result.Value.PurchasingCurrencyCode ?? "";
+        _supplierTaxRegistrationId = result.Value.TaxRegistrationId;
         _supplierActive = result.Value.IsActive;
     }
 
@@ -373,12 +393,17 @@ public partial class Partners
         _customerCreditLimit = "";
         _customerTermCode = "";
         _customerTaxCode = "";
+        _customerSalesCurrency = "";
+        _customerPriceListId = null;
+        _customerCreditLimitReference = "";
         _customerActive = true;
     }
 
     private void ResetSupplierForm()
     {
         _supplierTermCode = "";
+        _supplierPurchasingCurrency = "";
+        _supplierTaxRegistrationId = null;
         _supplierActive = true;
     }
 
@@ -710,6 +735,22 @@ public partial class Partners
             creditLimit = parsed;
         }
 
+        var salesCurrency = UppercaseOrEmpty(_customerSalesCurrency);
+
+        if (salesCurrency.Length != 0 && (salesCurrency.Length != 3 || !salesCurrency.All(char.IsAsciiLetter)))
+        {
+            _actionProblem = Missing("salesCurrencyCode", "Enter a three-letter ISO currency code, or leave it blank.");
+            return;
+        }
+
+        var creditLimitReference = _customerCreditLimitReference.Trim();
+
+        if (creditLimitReference.Length > 64)
+        {
+            _actionProblem = Missing("creditLimitReference", "Keep the credit limit reference to 64 characters or fewer.");
+            return;
+        }
+
         _busy = true;
 
         var result = await Api.PutAsync<CustomerProfile>(
@@ -720,6 +761,9 @@ public partial class Partners
                 creditLimit,
                 paymentTermCode = NullIfEmpty(_customerTermCode),
                 taxCode = NullIfEmpty(_customerTaxCode),
+                salesCurrencyCode = salesCurrency.Length == 0 ? null : salesCurrency,
+                priceListId = _customerPriceListId,
+                creditLimitReference = NullIfEmpty(creditLimitReference),
                 isActive = _customerActive,
             });
 
@@ -753,6 +797,14 @@ public partial class Partners
             return;
         }
 
+        var purchasingCurrency = UppercaseOrEmpty(_supplierPurchasingCurrency);
+
+        if (purchasingCurrency.Length != 0 && (purchasingCurrency.Length != 3 || !purchasingCurrency.All(char.IsAsciiLetter)))
+        {
+            _actionProblem = Missing("purchasingCurrencyCode", "Enter a three-letter ISO currency code, or leave it blank.");
+            return;
+        }
+
         _busy = true;
 
         var result = await Api.PutAsync<SupplierProfile>(
@@ -761,6 +813,8 @@ public partial class Partners
             {
                 legalEntityId = entityId,
                 paymentTermCode = NullIfEmpty(_supplierTermCode),
+                purchasingCurrencyCode = purchasingCurrency.Length == 0 ? null : purchasingCurrency,
+                taxRegistrationId = _supplierTaxRegistrationId,
                 isActive = _supplierActive,
             });
 
@@ -862,6 +916,23 @@ public partial class Partners
     private string EntityCode(Guid entityId) =>
         _entities.FirstOrDefault(x => x.Id == entityId)?.Code ?? entityId.ToString()[..8];
 
+    private string PriceListLabel(Guid? priceListId) =>
+        priceListId is { } id
+            ? _customerPriceLists.FirstOrDefault(x => x.Id == id) is { } list
+                ? $"{list.Code} · {list.Name}"
+                : id.ToString()[..8]
+            : "None";
+
+    private string TaxRegistrationLabel(Guid? registrationId) =>
+        registrationId is { } id
+            ? _taxes.FirstOrDefault(x => x.Id == id) is { } registration
+                ? $"{registration.CountryCode} · {registration.TaxType} · {registration.Number}"
+                : id.ToString()[..8]
+            : "None";
+
+    private static string UppercaseOrEmpty(string value) =>
+        value.Trim().ToUpperInvariant();
+
     private static string AddressDefaults(PartnerAddress address) =>
         address.IsDefaultBilling && address.IsDefaultShipping ? "Billing · Shipping"
         : address.IsDefaultBilling ? "Billing"
@@ -877,6 +948,11 @@ public partial class Partners
 
     private static bool TryMoney(string raw, out decimal value) =>
         decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value) && value >= 0;
+
+    private IEnumerable<PriceList> CustomerPriceListOptions =>
+        _customerPriceLists
+            .Where(x => x.IsActive || x.Id == _customerPriceListId)
+            .OrderBy(x => x.Code, StringComparer.Ordinal);
 
     private static ApiProblem Missing(string field, string detail) =>
         new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });

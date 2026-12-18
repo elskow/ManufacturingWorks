@@ -12,6 +12,7 @@ internal static partial class InspectionPlanEndpoints
 {
     internal static async Task<IResult> List(
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -20,7 +21,14 @@ internal static partial class InspectionPlanEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Read);
+        if (legalEntityId is { } scopedLegalEntity)
+        {
+            await scopeAuthorizer.Demand(QualityPermissions.Read, scopedLegalEntity, cancellationToken);
+        }
+        else
+        {
+            session.Demand(QualityPermissions.Read);
+        }
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();

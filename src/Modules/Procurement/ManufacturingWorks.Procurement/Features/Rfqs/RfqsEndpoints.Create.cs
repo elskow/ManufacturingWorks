@@ -11,6 +11,7 @@ internal static partial class RfqsEndpoints
 {
     internal static async Task<IResult> Create(
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         IBusinessPartnerDirectory partners,
         ILegalEntityDirectory legalEntities,
@@ -22,8 +23,8 @@ internal static partial class RfqsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.RequisitionManage);
         var tenantId = session.RequiredTenantId;
+        await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, body.LegalEntityId, cancellationToken);
         var now = DateTimeOffset.UtcNow;
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);

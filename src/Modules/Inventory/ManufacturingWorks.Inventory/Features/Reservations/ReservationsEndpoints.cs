@@ -20,9 +20,11 @@ internal static class ReservationsEndpoints
 {
     internal static async Task<IResult> Create(
         StockReservations reservations,
+        IEnumerable<IReserveDemandSource> demandSources,
         IItemCatalog items,
         ITrackingDirectory tracking,
         ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         IConfiguration configuration,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -30,7 +32,7 @@ internal static class ReservationsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.ReservationManage);
+        await scopeAuthorizer.DemandWarehouse(InventoryPermissions.ReservationManage, body.WarehouseId, cancellationToken);
         var idempotencyKey = request.IdempotencyKey();
         var tenantId = session.RequiredTenantId;
         var quantity = InventoryFormat.ParseQuantity(body.Quantity, "quantity");
@@ -63,6 +65,57 @@ internal static class ReservationsEndpoints
             body.SerialCode,
             cancellationToken);
 
+        var source = demandSources.FirstOrDefault(candidate =>
+            string.Equals(candidate.Module, demand.Module, StringComparison.OrdinalIgnoreCase));
+
+        if (source is null)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_DEMAND_INVALID,
+                "The demand document does not resolve through a registered demand source.",
+                new Dictionary<string, string> { ["demandRef"] = "Unknown demand module or document." });
+        }
+
+        var resolvedDocuments = await source.Find(
+            tenantId,
+            body.LegalEntityId,
+            [demand.DocumentId],
+            cancellationToken);
+
+        if (!resolvedDocuments.TryGetValue(demand.DocumentId, out var resolvedDemand))
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_DEMAND_INVALID,
+                "The demand document is unknown, belongs to another legal entity, or is not reservable.",
+                new Dictionary<string, string>
+                {
+                    ["demandRef"] = "Must reference a reservable demand document of the legal entity.",
+                    ["documentId"] = demand.DocumentId.ToString(),
+                });
+        }
+
+        if (resolvedDemand.LegalEntityId != body.LegalEntityId
+            || !string.Equals(resolvedDemand.Module, demand.Module, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(resolvedDemand.DocumentType, demand.DocumentType, StringComparison.OrdinalIgnoreCase)
+            || !resolvedDemand.Reservable)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_DEMAND_INVALID,
+                "The demand document is unknown, belongs to another legal entity, or is not reservable.",
+                new Dictionary<string, string>
+                {
+                    ["demandRef"] = "Must reference a reservable demand document of the legal entity.",
+                    ["documentId"] = demand.DocumentId.ToString(),
+                });
+        }
+
+        demand = demand with
+        {
+            Module = resolvedDemand.Module,
+            DocumentType = resolvedDemand.DocumentType,
+            DocumentNumber = resolvedDemand.DocumentNumber,
+        };
+
         var expiryDays = InventorySettings.ReservationExpiryDays(configuration);
 
         var result = await reservations.Reserve(
@@ -87,6 +140,7 @@ internal static class ReservationsEndpoints
 
     internal static async Task<IResult> List(
         InventoryDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IEnumerable<IReserveDemandSource> demandSources,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -95,7 +149,15 @@ internal static class ReservationsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.ReservationManage);
+
+        if (legalEntityId is { } entityId)
+        {
+            await scopeAuthorizer.Demand(InventoryPermissions.ReservationManage, entityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(InventoryPermissions.ReservationManage);
+        }
 
         var query = database.Reservations
             .AsNoTracking()
@@ -147,6 +209,8 @@ internal static class ReservationsEndpoints
                 Format.Quantity(row.ConsumedQuantity, row.Uom),
                 Format.Quantity(StockReservations.OpenQuantity(row), row.Uom),
                 StockReservations.Status(row),
+                row.ReleaseReason,
+                row.ReleasedBy,
                 new DocumentRefView(
                     row.DemandModule,
                     row.DemandType,
@@ -161,6 +225,7 @@ internal static class ReservationsEndpoints
 
     internal static async Task<IResult> Demands(
         IEnumerable<IReserveDemandSource> demandSources,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -168,7 +233,6 @@ internal static class ReservationsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.ReservationManage);
 
         if (legalEntityId is null)
         {
@@ -178,6 +242,7 @@ internal static class ReservationsEndpoints
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
         }
 
+        await scopeAuthorizer.Demand(InventoryPermissions.ReservationManage, legalEntityId.Value, cancellationToken);
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var documents = new List<ReservationDemandDocument>();
@@ -198,7 +263,8 @@ internal static class ReservationsEndpoints
                 document.DocumentType,
                 document.DocumentId,
                 document.DocumentNumber,
-                document.Status))
+                document.Status,
+                document.Reservable))
             .ToList();
 
         return Results.Ok(new PageView<ReservationDemandView>(views, new PageMetaView(null, false)));
@@ -242,17 +308,17 @@ internal static class ReservationsEndpoints
         Guid reservationId,
         StockReservations reservations,
         InventoryDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         ReleaseReservationRequest body,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.ReservationManage);
-
         var idempotencyKey = http.Request.IdempotencyKey();
         var tenantId = session.RequiredTenantId;
         var reservation = await reservations.LoadAsync(tenantId, reservationId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(InventoryPermissions.ReservationManage, reservation.WarehouseId, cancellationToken);
 
         var posted = await InventoryPostingKeys.FindAsync(
             database,
@@ -303,13 +369,13 @@ internal static class ReservationsEndpoints
     internal static async Task<IResult> Consume(
         Guid reservationId,
         StockReservations reservations,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         ConsumeReservationRequest body,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.ReservationManage);
 
         if (string.IsNullOrWhiteSpace(body.Quantity)
             || !decimal.TryParse(body.Quantity, NumberStyles.Number, CultureInfo.InvariantCulture, out var quantity))
@@ -319,6 +385,9 @@ internal static class ReservationsEndpoints
                 "A decimal quantity is required.",
                 new Dictionary<string, string> { ["quantity"] = "A decimal quantity is required." });
         }
+
+        var reservation = await reservations.LoadAsync(session.RequiredTenantId, reservationId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(InventoryPermissions.ReservationManage, reservation.WarehouseId, cancellationToken);
 
         return Results.Ok(
             await reservations.Consume(

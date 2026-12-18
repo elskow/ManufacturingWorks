@@ -292,39 +292,6 @@ internal static partial class InventoryReports
         }).ToList();
     }
 
-    private static async Task<decimal> InventoryControlBalanceAsync(
-        ReportingDbContext database,
-        Guid tenantId,
-        Guid legalEntityId,
-        DateOnly asOf,
-        CancellationToken cancellationToken)
-    {
-        const string sql =
-            """
-            SELECT COALESCE(SUM(jl.debit - jl.credit), 0)
-            FROM accounting.journal_lines jl
-            JOIN accounting.journal_entries je
-                ON je.id = jl.journal_entry_id AND je.tenant_id = jl.tenant_id
-            JOIN accounting.accounts a ON a.id = jl.account_id AND a.tenant_id = jl.tenant_id
-            WHERE jl.tenant_id = @tenantId
-              AND je.legal_entity_id = @legalEntityId
-              AND je.status = 'posted'
-              AND je.entry_date <= @asOf
-              AND a.is_control
-              AND lower(COALESCE(a.control_kind, '')) = 'inventory'
-            """;
-
-        return await ReportingQuery.ScalarAsync(
-            database,
-            sql,
-            [
-                new ReportParameter("@tenantId", tenantId),
-                new ReportParameter("@legalEntityId", legalEntityId),
-                new ReportParameter("@asOf", asOf),
-            ],
-            cancellationToken);
-    }
-
     private static async Task<LotEntry?> LotAsync(
         ReportingDbContext database,
         Guid tenantId,

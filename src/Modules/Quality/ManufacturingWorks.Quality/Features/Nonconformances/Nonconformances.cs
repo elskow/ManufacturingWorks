@@ -1,5 +1,6 @@
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -64,6 +65,8 @@ internal static class NonconformanceViews
         nonconformance.DetectedAt,
         nonconformance.Status,
         nonconformance.ClosedAt,
+        nonconformance.CorrectionReasonCode,
+        nonconformance.SuccessorNonconformanceId,
         dispositions
             .Where(x => x.NonconformanceId == nonconformance.Id)
             .Select(QualityDispositions.View)
@@ -71,13 +74,15 @@ internal static class NonconformanceViews
         nonconformance.Version);
 }
 
-internal static class NonconformanceEndpoints
+internal static partial class NonconformanceEndpoints
 {
     internal static async Task<IResult> Create(
         CreateNonconformanceRequest body,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
+        IStockAvailabilityReader stockAvailability,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -85,7 +90,7 @@ internal static class NonconformanceEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Inspect);
+        await scopeAuthorizer.Demand(QualityPermissions.NonconformanceRecord, body.LegalEntityId, cancellationToken);
         var tenantId = session.RequiredTenantId;
         var actorUserId = session.UserId;
         var correlationId = QualityRequestContext.CorrelationId(context);
@@ -135,13 +140,21 @@ internal static class NonconformanceEndpoints
             }
         }
 
+        if (body.LotId is { } lotId)
+        {
+            await QualityLots.EnsureOwnedAsync(
+                stockAvailability,
+                body.LegalEntityId,
+                body.ItemId,
+                lotId,
+                "lotId",
+                cancellationToken);
+        }
+
         var (quantity, uom) = QualityFormat.ParsePositiveQuantity(body.QuantityAffected, "quantityAffected");
-        var reasonCode = Format.Text(
-            body.ReasonCode,
-            "reasonCode",
-            48,
-            true,
-            "QUALITY_REASON_CODE_INVALID").ToUpperInvariant();
+        var reasonCode = QualityReasonCodes.NormalizeCode(body.ReasonCode, "reasonCode");
+        await QualityReasonCodes.EnsureSeededAsync(database, tenantId, cancellationToken);
+        await QualityReasonCodes.RequireActiveAsync(database, tenantId, reasonCode, cancellationToken);
         var detectedAt = body.DetectedAt == default ? now : body.DetectedAt.ToUniversalTime();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -233,6 +246,7 @@ internal static class NonconformanceEndpoints
 
     internal static async Task<IResult> List(
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -244,7 +258,14 @@ internal static class NonconformanceEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Read);
+        if (legalEntityId is { } scopedLegalEntity)
+        {
+            await scopeAuthorizer.Demand(QualityPermissions.Read, scopedLegalEntity, cancellationToken);
+        }
+        else
+        {
+            session.Demand(QualityPermissions.Read);
+        }
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();

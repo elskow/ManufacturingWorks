@@ -9,14 +9,26 @@ internal static partial class GroupReports
     internal static async Task<IResult> GroupSummary(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
         ClaimsPrincipal principal,
         HttpRequest request,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
+        var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
         var reportDate = ReportTime.Today(entities[0].TimeZone);
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                new GroupSummaryReport(
+                    ReportScope.Envelope(tenantId, entities, "Reporting", reportDate, 0),
+                    []),
+                entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
         var rows = new List<GroupSummaryRow>();
 
         foreach (var entity in entities)

@@ -56,10 +56,11 @@
                         <td>
                             <select @bind="characteristic.CharacteristicType" aria-label="@($"Plan characteristic {index + 1} type")">
                                 <option value="numeric">Numeric</option>
-                                <option value="attribute">Visual / attribute</option>
+                                <option value="attribute">Attribute (observation)</option>
+                                <option value="visual">Visual (observation)</option>
                             </select>
                         </td>
-                        @if (characteristic.IsAttribute)
+                        @if (characteristic.IsObservationOnly)
                         {
                             <td><input @bind="characteristic.Uom" maxlength="16" placeholder="Optional" aria-label="@($"Plan characteristic {index + 1} unit")" /></td>
                             <td class="text-xs text-muted">Observation</td>

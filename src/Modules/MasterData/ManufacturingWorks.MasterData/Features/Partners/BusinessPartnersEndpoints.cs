@@ -29,6 +29,8 @@ internal static class BusinessPartnersListEndpoint
         bool? supplier,
         MasterDataDbContext database,
         HttpContext httpContext,
+        ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerRead);
@@ -50,6 +52,13 @@ internal static class BusinessPartnersListEndpoint
 
         if (legalEntityId is { } entityId)
         {
+            await MasterDataSupport.AuthorizeLegalEntity(
+                legalEntities,
+                scopeAuthorizer,
+                tenantId,
+                entityId,
+                MasterDataPermissions.PartnerRead,
+                cancellationToken);
             query = query.Where(partner =>
                 (!wantsCustomer && !wantsSupplier
                     ? (database.CustomerProfiles.Any(profile =>
@@ -128,6 +137,7 @@ internal static class BusinessPartnersCreateEndpoint
         HttpContext httpContext,
         IAuditTrail auditTrail,
         ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
@@ -161,7 +171,13 @@ internal static class BusinessPartnersCreateEndpoint
         foreach (var addressRequest in request.Addresses ?? [])
         {
             var address = PartnerAddressWrite.Build(tenantId, partner.Id, addressRequest);
-            await MasterDataSupport.RequireLegalEntity(legalEntities, tenantId, address.LegalEntityId, cancellationToken);
+            await MasterDataSupport.AuthorizeLegalEntity(
+                legalEntities,
+                scopeAuthorizer,
+                tenantId,
+                address.LegalEntityId,
+                MasterDataPermissions.PartnerManage,
+                cancellationToken);
 
             if (address.IsDefault && !defaults.Add((address.LegalEntityId, address.Role)))
             {

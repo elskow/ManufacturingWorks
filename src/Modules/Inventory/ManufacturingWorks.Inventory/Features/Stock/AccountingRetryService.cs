@@ -95,10 +95,23 @@ public sealed class AccountingRetryService(
         var entity = await legalEntities.GetForTenant(tenantId, posting.LegalEntityId, cancellationToken);
         var outbox = await InventoryAccounting.FindOutboxAsync(database, tenantId, posting.Id, cancellationToken);
         var isAdjustment = posting.Kind == InventoryAccounting.AdjustmentKind;
-        var documentId = isAdjustment ? posting.SourceId : posting.Id;
+        var isScrap = string.Equals(posting.AccountingEventType, InventoryAccounting.Scrap, StringComparison.Ordinal);
+        var documentType = isAdjustment
+            ? InventoryAccounting.StockAdjustmentDocumentType
+            : isScrap
+                ? "stock_disposition"
+                : InventoryAccounting.StockPostingDocumentType;
+        var documentId = isAdjustment || isScrap ? posting.SourceId : posting.Id;
         var idempotencyKey = isAdjustment
             ? AdjustmentAccounting.Key(posting.SourceId)
-            : InventoryAccounting.StockPostingKey(posting.Id);
+            : isScrap
+                ? InventoryAccounting.ScrapKey(posting.SourceId)
+                : InventoryAccounting.StockPostingKey(posting.Id);
+        var amountCode = isAdjustment
+            ? InventoryAccounting.AdjustmentAmountCode
+            : isScrap
+                ? "scrapValue"
+                : InventoryAccounting.PostingAmountCode;
 
         await InventoryAccounting.PostAsync(
             accounting,
@@ -106,10 +119,10 @@ public sealed class AccountingRetryService(
             entity,
             posting,
             posting.AccountingEventType,
-            isAdjustment ? InventoryAccounting.StockAdjustmentDocumentType : InventoryAccounting.StockPostingDocumentType,
+            documentType,
             documentId,
             idempotencyKey,
-            isAdjustment ? InventoryAccounting.AdjustmentAmountCode : InventoryAccounting.PostingAmountCode,
+            amountCode,
             posting.TotalValue,
             outbox,
             cancellationToken);

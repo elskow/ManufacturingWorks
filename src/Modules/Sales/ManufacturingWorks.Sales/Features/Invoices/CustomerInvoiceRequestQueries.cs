@@ -54,6 +54,8 @@ internal static class CustomerInvoiceRequestQueries
         request.CustomerId,
         request.LegalEntityId,
         request.Currency,
+        request.PaymentTermsCode,
+        request.TaxRegistration,
         Format.Money(request.NetAmount, request.Currency),
         Format.Money(request.TaxAmount, request.Currency),
         Format.Money(request.TotalAmount, request.Currency),

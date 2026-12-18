@@ -2,6 +2,8 @@ using ManufacturingWorks.Contracts;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using ManufacturingWorks.Contracts.Inventory;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Quality;
 using ManufacturingWorks.SharedKernel;
@@ -16,7 +18,9 @@ internal static class QualityPermissions
 {
     internal const string Read = "quality.read";
     internal const string PlanManage = "quality.plan.manage";
-    internal const string Inspect = "quality.inspect";
+    internal const string InspectionRecord = "quality.inspection.record";
+    internal const string NonconformanceRecord = "quality.nonconformance.record";
+    internal const string DispositionDecide = "quality.disposition.decide";
 }
 
 internal static class QualitySourceTypes
@@ -68,6 +72,10 @@ internal static class QualityCharacteristicTypes
 {
     internal const string Numeric = "numeric";
     internal const string Attribute = "attribute";
+    internal const string Visual = "visual";
+
+    internal static bool IsNumeric(string characteristicType) =>
+        string.Equals(characteristicType, Numeric, StringComparison.OrdinalIgnoreCase);
 
     internal static string Ensure(string? value, string field)
     {
@@ -78,12 +86,12 @@ internal static class QualityCharacteristicTypes
             return Numeric;
         }
 
-        if (normalized is not (Numeric or Attribute))
+        if (normalized is not (Numeric or Attribute or Visual))
         {
             throw new Rejection(
                 RejectionCodes.QUALITY_PLAN_CHARACTERISTIC_REQUIRED,
-                "A characteristic type must be numeric or attribute.",
-                new Dictionary<string, string> { [$"{field}.characteristicType"] = "numeric or attribute." });
+                "A characteristic type must be numeric, attribute, or visual.",
+                new Dictionary<string, string> { [$"{field}.characteristicType"] = "numeric, attribute, or visual." });
         }
 
         return normalized;
@@ -93,6 +101,7 @@ internal static class QualityCharacteristicTypes
 internal static class QualityStatuses
 {
     internal const string PlanActive = "active";
+    internal const string PlanInactive = "inactive";
     internal const string InspectionPending = "pending";
     internal const string InspectionInProgress = "in_progress";
     internal const string InspectionPassed = "passed";
@@ -213,6 +222,58 @@ internal sealed record PreparedCharacteristic(
     decimal? UpperLimit,
     int Precision);
 
+internal static class QualityQuantity
+{
+    internal static async Task<decimal> ConvertAsync(
+        IUomConverter? converter,
+        Guid itemId,
+        decimal value,
+        string fromUom,
+        string toUom,
+        CancellationToken cancellationToken)
+    {
+        if (string.Equals(fromUom, toUom, StringComparison.OrdinalIgnoreCase))
+        {
+            return Math.Round(value, 6, MidpointRounding.AwayFromZero);
+        }
+
+        if (converter is null)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_QUANTITY_INVALID,
+                $"The quantity is expressed in {fromUom} but {toUom} is required.",
+                new Dictionary<string, string> { ["quantity.uom"] = toUom });
+        }
+
+        var converted = await converter.Convert(value, fromUom, toUom, itemId, cancellationToken);
+        return Math.Round(converted, 6, MidpointRounding.AwayFromZero);
+    }
+}
+
+internal static class QualityLots
+{
+    internal static async Task EnsureOwnedAsync(
+        IStockAvailabilityReader availability,
+        Guid legalEntityId,
+        Guid itemId,
+        Guid lotId,
+        string field,
+        CancellationToken cancellationToken)
+    {
+        var rows = await availability.Get(
+            new StockAvailabilityQuery(legalEntityId, itemId, LotId: lotId),
+            cancellationToken);
+
+        if (rows.Count == 0 || rows.Any(x => x.LotId != lotId))
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_SOURCE_INVALID,
+                "The lot is not recorded for this item and legal entity.",
+                new Dictionary<string, string> { [field] = lotId.ToString() });
+        }
+    }
+}
+
 internal sealed record PreparedRevision(string SamplingRule, IReadOnlyList<PreparedCharacteristic> Characteristics);
 
 internal static class InspectionPlanRules
@@ -252,7 +313,7 @@ internal static class InspectionPlanRules
             decimal? upper = null;
             var precision = payload.Precision;
 
-            if (characteristicType == QualityCharacteristicTypes.Attribute)
+            if (!QualityCharacteristicTypes.IsNumeric(characteristicType))
             {
                 uom = (payload.Uom ?? "").Trim();
 

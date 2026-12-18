@@ -27,6 +27,19 @@ internal static class SalesPanelHelpers
     public static string ShortId(Guid? id) =>
         id is null ? "None" : id.Value.ToString()[..8];
 
+    public static decimal RemainingToReserve(SalesOrderLine line) =>
+        Math.Max(
+            0,
+            line.OrderedQuantity.Amount
+            - line.ReservedQuantity.Amount
+            - line.DeliveredQuantity.Amount
+            - line.CancelledQuantity.Amount);
+
+    public static string PriceSourceLabel(string source, Guid? referenceId) =>
+        referenceId is null
+            ? Display.Label(source)
+            : $"{Display.Label(source)} · {ShortId(referenceId)}";
+
     public static void HandleRowKeyDown(KeyboardEventArgs e, Action select)
     {
         if (e.Key is " ")
@@ -147,6 +160,12 @@ internal static class SalesPanelHelpers
             if (invoiceRequest is { Status: "failed" })
             {
                 steps.Add(new("Invoice", invoiceRequest.FailureCode ?? "Failed", Lucide.Receipt, invoiceRequest.Status, InvoicesHref(legalEntityId)));
+                return;
+            }
+
+            if (invoiceRequest is { Status: "requested" })
+            {
+                steps.Add(new("Invoice", "Requested", Lucide.Receipt, invoiceRequest.Status, InvoicesHref(legalEntityId)));
                 return;
             }
 

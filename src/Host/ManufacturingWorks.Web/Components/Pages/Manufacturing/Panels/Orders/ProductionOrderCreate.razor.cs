@@ -74,13 +74,13 @@ public partial class ProductionOrderCreate
 
         if (SelectedDefinition is not { } definition)
         {
-            _problem = Missing("definitionRevisionId", "Choose an active production definition.");
+            _problem = Missing("definitionRevisionIds", "Choose an active production definition.");
             return;
         }
 
         if (definition.ActiveRevisionId is not { } revisionId)
         {
-            _problem = Missing("definitionRevisionId", "The definition has no active revision.");
+            _problem = Missing("definitionRevisionIds", "The definition has no active revision.");
             return;
         }
 
@@ -107,6 +107,10 @@ public partial class ProductionOrderCreate
 
         _busy = true;
 
+        Dictionary<string, object?> definitionRevisionIds = string.Equals(definition.ProductionModel, "process", StringComparison.Ordinal)
+            ? new Dictionary<string, object?> { ["formulaRevisionId"] = revisionId }
+            : new Dictionary<string, object?> { ["bomRevisionId"] = revisionId, ["routingRevisionId"] = revisionId };
+
         var result = await Api.PostAsync<ProductionOrder>(
             "production-orders",
             new
@@ -116,7 +120,7 @@ public partial class ProductionOrderCreate
                 outputItemId = definition.ItemId,
                 plannedQuantity = new { value = quantity, uom = item.BaseUom },
                 productionModel = definition.ProductionModel,
-                definitionRevisionId = revisionId,
+                definitionRevisionIds,
                 plannedStart = _newStart,
                 plannedFinish = _newFinish,
             },

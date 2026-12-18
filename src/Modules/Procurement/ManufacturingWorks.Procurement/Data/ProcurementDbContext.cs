@@ -20,6 +20,9 @@ public sealed class ProcurementDbContext(DbContextOptions<ProcurementDbContext> 
     public DbSet<PurchaseReturn> PurchaseReturns => Set<PurchaseReturn>();
     public DbSet<PurchaseReturnLine> PurchaseReturnLines => Set<PurchaseReturnLine>();
     public DbSet<ApprovalAction> ApprovalActions => Set<ApprovalAction>();
+    public DbSet<ProcurementSettings> ProcurementSettings => Set<ProcurementSettings>();
+    public DbSet<SupplierInvoiceMatch> SupplierInvoiceMatches => Set<SupplierInvoiceMatch>();
+    public DbSet<SupplierInvoiceMatchLine> SupplierInvoiceMatchLines => Set<SupplierInvoiceMatchLine>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
 
@@ -121,7 +124,6 @@ public sealed class ProcurementDbContext(DbContextOptions<ProcurementDbContext> 
             entity.Property(x => x.CancelledQuantity).HasPrecision(18, 6);
             entity.Property(x => x.WaivedQuantity).HasPrecision(18, 6);
             entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
-            entity.Property(x => x.MatchOverrideReason).HasMaxLength(500);
             entity.HasOne<PurchaseOrder>().WithMany()
                 .HasForeignKey(x => x.PurchaseOrderId)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -144,6 +146,7 @@ public sealed class ProcurementDbContext(DbContextOptions<ProcurementDbContext> 
             entity.HasIndex(x => new { x.TenantId, x.PurchaseOrderId, x.ReceivedAt });
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ReceivedAt });
             entity.Property(x => x.Number).HasMaxLength(64);
+            entity.Property(x => x.Status).HasMaxLength(32);
             entity.HasOne<PurchaseOrder>().WithMany()
                 .HasForeignKey(x => x.PurchaseOrderId)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -156,6 +159,7 @@ public sealed class ProcurementDbContext(DbContextOptions<ProcurementDbContext> 
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.Currency).HasMaxLength(3);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.RejectedQuantity).HasPrecision(18, 6);
             entity.Property(x => x.UnitCost).HasPrecision(19, 4);
             entity.Property(x => x.SerialIds).HasColumnType("uuid[]");
             entity.HasOne<GoodsReceipt>().WithMany()
@@ -189,6 +193,45 @@ public sealed class ProcurementDbContext(DbContextOptions<ProcurementDbContext> 
             entity.Property(x => x.EntityType).HasMaxLength(48);
             entity.Property(x => x.Action).HasMaxLength(32);
             entity.Property(x => x.Reason).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<ProcurementSettings>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId }).IsUnique();
+            entity.Property(x => x.PriceTolerance).HasPrecision(18, 4);
+            entity.Property(x => x.QuantityTolerance).HasPrecision(18, 6);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<SupplierInvoiceMatch>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.SupplierInvoiceId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.PurchaseOrderId });
+            entity.Property(x => x.SupplierInvoiceNumber).HasMaxLength(64);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<SupplierInvoiceMatchLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.SupplierInvoiceMatchId, x.LineNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.PurchaseOrderLineId });
+            entity.HasIndex(x => new { x.TenantId, x.ItemId });
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.OrderedQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.ReceivedQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.InvoicedQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.InvoiceUnitPrice).HasPrecision(18, 4);
+            entity.Property(x => x.OrderUnitPrice).HasPrecision(18, 4);
+            entity.Property(x => x.QuantityVariance).HasPrecision(18, 6);
+            entity.Property(x => x.PriceVariance).HasPrecision(18, 4);
+            entity.Property(x => x.AmountVariance).HasPrecision(18, 4);
+            entity.Property(x => x.OverrideReason).HasMaxLength(500);
+            entity.HasOne<SupplierInvoiceMatch>().WithMany()
+                .HasForeignKey(x => x.SupplierInvoiceMatchId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<OutboxMessage>(entity =>

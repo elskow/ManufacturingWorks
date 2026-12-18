@@ -79,14 +79,13 @@ internal static class CustomerCreditNotePosting
             if (code.Length == 0)
             {
                 throw new Rejection(
-                    RejectionCodes.ACCOUNTING_TAX_CODE_NOT_FOUND,
+                    RejectionCodes.ACCOUNTING_TAX_CODE_MISSING,
                     "A tax code is required on every credit note line.",
                     new Dictionary<string, string> { [$"lines[{index}].taxCode"] = "Required." });
             }
 
             var taxCode = taxCodes[code];
-            var net = Amounts.RoundMoney(quantity * unitPrice);
-            var tax = Amounts.RoundMoney(net * taxCode.Rate);
+            var (net, tax, lineGross) = TaxCalculation.Compute(quantity, unitPrice, taxCode);
 
             if (net <= 0m)
             {
@@ -106,9 +105,10 @@ internal static class CustomerCreditNotePosting
                 OptionalText(line.Uom, $"lines[{index}].uom", 16),
                 unitPrice,
                 taxCode.Code,
+                taxCode.Rate,
                 net,
                 tax,
-                net + tax));
+                lineGross));
         }
 
         netTotal = Amounts.RoundMoney(netTotal);

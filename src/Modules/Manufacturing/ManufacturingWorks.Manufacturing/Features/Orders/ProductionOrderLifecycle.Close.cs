@@ -17,6 +17,7 @@ internal static partial class ProductionOrderLifecycle
     internal static async Task<IResult> Close(
         Guid productionOrderId,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IAccountingPosting accounting,
         IAuditTrail auditTrail,
@@ -27,7 +28,6 @@ internal static partial class ProductionOrderLifecycle
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.OrderApprove);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = ManufacturingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -53,6 +53,7 @@ internal static partial class ProductionOrderLifecycle
 
             if (replayOrder is not null)
             {
+                await scopeAuthorizer.Demand(ManufacturingPermissions.OrderClose, replayOrder.LegalEntityId, cancellationToken);
                 context.SetVersionHeader(replayOrder.Version);
             }
 
@@ -63,6 +64,8 @@ internal static partial class ProductionOrderLifecycle
 
         var order = await ProductionOrderQueries.LockAsync(database, tenantId, productionOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.OrderClose, order.LegalEntityId, cancellationToken);
 
         request.RequireVersion(order.Version);
 
@@ -85,14 +88,15 @@ internal static partial class ProductionOrderLifecycle
             .Where(x => x.TenantId == tenantId && x.ProductionOrderId == order.Id)
             .ToListAsync(cancellationToken);
 
-        var materialValue = Amounts.RoundMoney(
-            reports
-                .Where(x => string.Equals(x.ReportType, ProductionReportTypes.MaterialIssue, StringComparison.Ordinal))
-                .Sum(x => x.MovementValue ?? 0m));
-
         var productionReports = reports
             .Where(x => string.Equals(x.ReportType, ProductionReportTypes.Production, StringComparison.Ordinal))
             .ToList();
+
+        var materialValue = Amounts.RoundMoney(
+            reports
+                .Where(x => string.Equals(x.ReportType, ProductionReportTypes.MaterialIssue, StringComparison.Ordinal))
+                .Sum(x => x.MovementValue ?? 0m)
+            + productionReports.Sum(x => x.ConsumptionValue ?? 0m));
 
         var laborValue = 0m;
         var machineValue = 0m;
@@ -111,9 +115,79 @@ internal static partial class ProductionOrderLifecycle
         overheadValue = Amounts.RoundMoney(overheadValue);
 
         var wipValue = Amounts.RoundMoney(materialValue + laborValue + machineValue + overheadValue);
-        var absorptionValue = Amounts.RoundMoney(laborValue + machineValue + overheadValue);
         var outputValue = Amounts.RoundMoney(productionReports.Sum(x => x.MovementValue ?? 0m));
         var varianceValue = Amounts.RoundMoney(wipValue - outputValue);
+        var accountingIdempotencyKey = $"manufacturing:ProductionOrder:{order.Id}:{order.Version}";
+        string? postingReference = null;
+        var absorbingReports = productionReports
+            .Where(report => Amounts.RoundMoney(ProductionCosts.Of(report).Total) > 0m)
+            .ToList();
+
+        if (absorbingReports.Count > 0 || varianceValue != 0m)
+        {
+            var entity = await legalEntities.Get(order.LegalEntityId, cancellationToken);
+            var businessDate = Format.BusinessDate(entity.TimeZone, now);
+
+            try
+            {
+                foreach (var report in absorbingReports)
+                {
+                    var result = await ProductionCosts.PostWipAbsorptionAsync(
+                        accounting,
+                        order,
+                        report,
+                        session.UserId,
+                        correlationId,
+                        Format.BusinessDate(entity.TimeZone, report.ReportedAt),
+                        cancellationToken);
+                    if (result is not null)
+                    {
+                        postingReference = result.DocumentNumber;
+                    }
+                }
+
+                if (varianceValue != 0m)
+                {
+                    var result = await accounting.Post(
+                        new PostingRequest(
+                            accountingIdempotencyKey,
+                            tenantId,
+                            session.UserId,
+                            order.LegalEntityId,
+                            new DocumentReference("Manufacturing", "production_order", order.Id)
+                            {
+                                DocumentNumber = order.OrderNumber,
+                                Version = order.Version,
+                            },
+                            varianceValue > 0m
+                                ? "manufacturing.wip_variance_loss"
+                                : "manufacturing.wip_variance_gain",
+                            businessDate,
+                            order.Currency,
+                            [new PostingAmount("productionOrderId", Math.Abs(varianceValue))]),
+                        cancellationToken);
+                    postingReference = result.DocumentNumber;
+                }
+            }
+            catch (Rejection rejection)
+            {
+                await auditTrail.Append(
+                    new AuditEntry(
+                        "close_posting_failed",
+                        "ProductionOrder",
+                        order.Id,
+                        order.LegalEntityId,
+                        new { status = order.Status, order.Version },
+                        new
+                        {
+                            code = rejection.Code,
+                            message = rejection.Message,
+                            idempotencyKey = accountingIdempotencyKey,
+                        }),
+                    cancellationToken);
+                throw;
+            }
+        }
 
         var updated = order with
         {
@@ -125,6 +199,7 @@ internal static partial class ProductionOrderLifecycle
             OverheadValue = overheadValue,
             WipValue = wipValue,
             VarianceValue = varianceValue,
+            PostingReference = postingReference,
             ClosedAt = now,
             UpdatedAt = now,
         };
@@ -141,24 +216,24 @@ internal static partial class ProductionOrderLifecycle
             CreatedAt = now,
         });
 
-        var wipEventId = Guid.NewGuid();
+        var costEventId = Guid.NewGuid();
 
         Outbox.Add(
             database,
             Outbox.Create(
                 tenantId,
-                wipEventId,
-                "ProductionWipClosed",
+                costEventId,
+                "ProductionCostFactsReady",
                 new
                 {
-                    eventId = wipEventId,
+                    eventId = costEventId,
                     tenantId,
                     occurredAt = now,
+                    legalEntityId = order.LegalEntityId,
                     productionOrderId = order.Id,
                     orderNumber = order.OrderNumber,
-                    legalEntityId = order.LegalEntityId,
                     orderVersion = order.Version,
-                    idempotencyKey = $"manufacturing:ProductionOrder:{order.Id}:{order.Version}",
+                    idempotencyKey = accountingIdempotencyKey,
                     materialValue,
                     laborValue,
                     machineValue,
@@ -167,6 +242,7 @@ internal static partial class ProductionOrderLifecycle
                     outputValue,
                     varianceValue,
                     currency = order.Currency,
+                    postingReference,
                 },
                 now,
                 correlationId));
@@ -190,72 +266,11 @@ internal static partial class ProductionOrderLifecycle
                     wipValue,
                     varianceValue,
                     currency = order.Currency,
+                    postingReference,
                     version = updated.Version,
                 },
                 now,
                 correlationId));
-
-        var absorbingReports = productionReports
-            .Where(report => Amounts.RoundMoney(ProductionCosts.Of(report).Total) > 0m)
-            .ToList();
-
-        if (absorbingReports.Count > 0 || varianceValue != 0m)
-        {
-            var entity = await legalEntities.Get(order.LegalEntityId, cancellationToken);
-            var businessDate = Format.BusinessDate(entity.TimeZone, now);
-
-            foreach (var report in absorbingReports)
-            {
-                try
-                {
-                    await ProductionCosts.PostWipAbsorptionAsync(
-                        accounting,
-                        order,
-                        report,
-                        session.UserId,
-                        correlationId,
-                        Format.BusinessDate(entity.TimeZone, report.ReportedAt),
-                        cancellationToken);
-                }
-                catch (Rejection rejection)
-                {
-                    throw new Rejection(
-                        rejection.Code,
-                        $"The production order WIP absorption could not be posted: {rejection.Message}");
-                }
-            }
-
-            if (varianceValue != 0m)
-            {
-                try
-                {
-                    await accounting.Post(
-                        new PostingRequest(
-                            $"manufacturing:ProductionOrder:{order.Id}:{updated.Version}",
-                            tenantId,
-                            session.UserId,
-                            order.LegalEntityId,
-                            new DocumentReference("Manufacturing", "production_order", order.Id)
-                            {
-                                DocumentNumber = order.OrderNumber,
-                                Version = updated.Version,
-                            },
-                            varianceValue > 0m
-                                ? "manufacturing.wip_variance_loss"
-                                : "manufacturing.wip_variance_gain",
-                            businessDate,
-                            order.Currency,
-                            new[] { new PostingAmount("productionOrderId", Math.Abs(varianceValue)) }),
-                        cancellationToken);
-                }
-                catch (Rejection rejection)
-                {
-                    throw new Rejection(
-                        rejection.Code,
-                        $"The production order WIP variance could not be posted: {rejection.Message}");
-                }
-            }
-        }
 
         try
         {
@@ -297,6 +312,7 @@ internal static partial class ProductionOrderLifecycle
                     overheadValue,
                     wipValue,
                     varianceValue,
+                    postingReference,
                 }),
             cancellationToken);
 

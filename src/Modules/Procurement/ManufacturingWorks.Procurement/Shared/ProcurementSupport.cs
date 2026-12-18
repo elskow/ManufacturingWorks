@@ -20,10 +20,10 @@ internal static class ProcurementPermissions
     internal const string RequisitionManage = "procurement.requisition.manage";
     internal const string OrderManage = "procurement.order.manage";
     internal const string OrderApprove = "procurement.order.approve";
+    internal const string OrderAmend = "procurement.po.amend";
     internal const string ReceiptPost = "procurement.receipt.post";
     internal const string ReturnManage = "procurement.return.manage";
     internal const string MatchOverride = "procurement.match.override";
-    internal const string LegacyMatchOverride = "accounting.invoice.match.override";
 
     internal const string OrdersPrefix = "procurement.order.";
     internal const string ReceiptsPrefix = "procurement.receipt.";
@@ -68,12 +68,25 @@ internal static class PurchaseReturnStatuses
     internal const string Completed = "completed";
 }
 
+internal static class GoodsReceiptStatuses
+{
+    internal const string Open = "open";
+    internal const string Posted = "posted";
+}
+
 internal static class ProcurementSources
 {
     internal const string Manual = "manual";
     internal const string PlanningSuggestion = "planning_suggestion";
     internal const string PurchaseRequisition = "purchase_requisition";
     internal const string SupplierQuotation = "supplier_quotation";
+}
+
+internal static class ProcurementPriceSources
+{
+    internal const string Supplier = "supplier";
+    internal const string ItemDefault = "item_default";
+    internal const string Manual = "manual";
 }
 
 internal static class ProcurementRequestContext
@@ -121,6 +134,39 @@ internal static class ProcurementFormat
                 RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
                 "A quantity must be greater than zero.",
                 new Dictionary<string, string> { [$"{field}.value"] = "Greater than zero." });
+        }
+
+        var uom = payload.Uom?.Trim() ?? "";
+
+        if (uom.Length is 0 or > 16)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A unit of measure is required and may not exceed 16 characters.",
+                new Dictionary<string, string> { [$"{field}.uom"] = "Required, at most 16 characters." });
+        }
+
+        return (Amounts.RoundQuantity(value), uom);
+    }
+
+    internal static (decimal Value, string Uom) ParseNonNegativeQuantity(QuantityPayload? payload, string field)
+    {
+        if (payload is null
+            || string.IsNullOrWhiteSpace(payload.Value)
+            || !decimal.TryParse(payload.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var value))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A quantity value is required.",
+                new Dictionary<string, string> { [$"{field}.value"] = "A decimal quantity is required." });
+        }
+
+        if (value < 0)
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
+                "A rejected quantity must not be negative.",
+                new Dictionary<string, string> { [$"{field}.value"] = "Not negative." });
         }
 
         var uom = payload.Uom?.Trim() ?? "";
@@ -207,6 +253,10 @@ internal static class ProcurementFormat
             ? TimeZoneInfo.ConvertTime(instant, zone).Year
             : instant.UtcDateTime.Year;
 
+    internal static DateOnly BusinessDate(string timeZone, DateTimeOffset instant) =>
+        TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var zone)
+            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, zone).DateTime)
+            : DateOnly.FromDateTime(instant.UtcDateTime);
 }
 
 internal static class ProcurementItems
@@ -236,7 +286,20 @@ internal static class ProcurementItems
         CancellationToken cancellationToken)
     {
         var ids = itemIds.Distinct().ToArray();
-        var settings = await items.GetCompanySettingsMany(ids, legalEntityId, cancellationToken);
+        IReadOnlyList<ItemCompanySettings> settings;
+
+        try
+        {
+            settings = await items.GetCompanySettingsMany(ids, legalEntityId, cancellationToken);
+        }
+        catch (Rejection rejection) when (rejection.Code == RejectionCodes.MASTERDATA_ITEM_SETTINGS_MISSING)
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_ITEM_SETTINGS_MISSING,
+                rejection.Message,
+                rejection.Fields);
+        }
+
         var snapshots = await items.GetMany(ids, cancellationToken);
 
         return new PurchasableCatalog(
@@ -255,8 +318,21 @@ internal static class ProcurementItems
             string uom,
             CancellationToken cancellationToken)
         {
-            var item = items[itemId];
-            var companySettings = settings[itemId];
+            if (!items.TryGetValue(itemId, out var item))
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_ITEM_SETTINGS_MISSING,
+                    "The item does not exist in the procurement catalog.",
+                    new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+            }
+
+            if (!settings.TryGetValue(itemId, out var companySettings))
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_ITEM_SETTINGS_MISSING,
+                    $"The item {item.Code} has no company settings for the legal entity.",
+                    new Dictionary<string, string> { ["itemId"] = itemId.ToString() });
+            }
 
             if (!item.IsActive)
             {
@@ -294,15 +370,54 @@ internal static class ProcurementItems
             cancellationToken);
 }
 
+internal static class ProcurementPricing
+{
+    internal static async Task<ResolvedPrice> ResolvePurchaseAsync(
+        IPriceResolver resolver,
+        PriceQuery query,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await resolver.ResolvePurchase(query, cancellationToken);
+        }
+        catch (Rejection rejection) when (rejection.Code == RejectionCodes.MASTERDATA_ITEM_SETTINGS_MISSING)
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_ITEM_SETTINGS_MISSING,
+                rejection.Message,
+                rejection.Fields);
+        }
+    }
+}
+
 internal readonly record struct SerialQuantity(decimal Value, string Uom);
 
-internal static class ProcurementSettings
+internal static class ProcurementTolerances
 {
-    internal const string MatchTolerancePercentKey = "Procurement:MatchTolerancePercent";
-
-    internal static decimal MatchTolerancePercent(IConfiguration configuration)
+    internal static decimal EnsurePriceTolerance(decimal value)
     {
-        var percent = configuration.GetValue<decimal?>(MatchTolerancePercentKey) ?? 0m;
-        return percent < 0 ? 0 : percent;
+        if (value < 0 || Amounts.RoundMoney(value) != value)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "The price tolerance must be a non-negative amount with at most four decimal places.",
+                new Dictionary<string, string> { ["priceTolerance"] = value.ToString(CultureInfo.InvariantCulture) });
+        }
+
+        return Amounts.RoundMoney(value);
+    }
+
+    internal static decimal EnsureQuantityTolerance(decimal value)
+    {
+        if (value < 0 || Amounts.RoundQuantity(value) != value)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "The quantity tolerance must be a non-negative quantity with at most six decimal places.",
+                new Dictionary<string, string> { ["quantityTolerance"] = value.ToString(CultureInfo.InvariantCulture) });
+        }
+
+        return Amounts.RoundQuantity(value);
     }
 }

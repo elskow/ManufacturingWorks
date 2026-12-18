@@ -1,0 +1,488 @@
+@inject ApiClient Api
+@inject SessionStore Session
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+        <h2 id="supplier-notes">Supplier note list</h2>
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@FilteredNotes.Count</span>
+            @if (_canSubledgerManage)
+            {
+                <CreatePanelLink PanelId="create-supplier-note" Label="New supplier note" Icon="Lucide.FileMinus" />
+            }
+        </div>
+    </div>
+
+    @if (_notes.Count > 0)
+    {
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+            <label class="sr-only" for="supplier-note-search">Filter supplier notes</label>
+            <input id="supplier-note-search" type="search" placeholder="Filter by number, supplier, invoice, or reason" @bind="_filter" @bind:event="oninput" class="min-w-[16rem] max-sm:min-w-0 max-sm:flex-1" />
+            <StatusChips Groups="NoteStatusGroups" Value="@_statusFilter" ValueChanged="StatusFilterChanged" Total="_notes.Count" AriaLabel="Filter supplier notes by status" />
+        </div>
+    }
+
+    @if (_notes.Count == 0)
+    {
+        <EmptyState Icon="Lucide.FileMinus"
+                    Title="No supplier notes"
+                    Description="Record a supplier credit or debit note against a posted supplier invoice to correct AP and the invoice outstanding.">
+            <Actions>
+                @if (_canSubledgerManage)
+                {
+                    <CreatePanelLink PanelId="create-supplier-note" Label="New supplier note" Icon="Lucide.FileMinus" />
+                }
+            </Actions>
+        </EmptyState>
+    }
+    else if (FilteredNotes.Count == 0)
+    {
+        <p class="m-0 py-4 text-sm text-muted">No supplier note matches the current filter.</p>
+    }
+    else
+    {
+        <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                <caption class="sr-only">Supplier notes</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Number</th>
+                        <th scope="col">Note date</th>
+                        <th scope="col">Supplier</th>
+                        <th scope="col">Kind</th>
+                        <th scope="col">Corrects invoice</th>
+                        <th scope="col" class="text-right tabular-nums">Gross</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var note in FilteredNotes)
+                    {
+                        <tr @key="note.Id" class="cursor-pointer" data-row-click @onclick="() => OpenNoteAsync(note)">
+                            <td class="font-mono text-xs font-semibold">@note.DocumentNumber</td>
+                            <td>@note.NoteDate.ToString("yyyy-MM-dd")</td>
+                            <td>@PartnerLabel(note.SupplierId)</td>
+                            <td>@KindLabel(note.Kind)</td>
+                            <td class="font-mono text-xs">@InvoiceNumber(note.CorrectsInvoiceId)</td>
+                            <td class="text-right font-semibold tabular-nums">@Display.Money(note.GrossAmount)</td>
+                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(note.Status)">@Display.Label(note.Status)</span></td>
+                            <td @onclick:stopPropagation>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenNoteAsync(note)">Details</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="grid gap-2 md:hidden">
+            @foreach (var note in FilteredNotes)
+            {
+                <article @key="note.Id" class="rounded-control border border-line bg-surface p-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="m-0 font-mono text-xs font-semibold text-ink">@note.DocumentNumber</p>
+                            <p class="m-0 mt-0.5 text-sm font-semibold text-ink">@PartnerLabel(note.SupplierId)</p>
+                        </div>
+                        <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(note.Status)">@Display.Label(note.Status)</span>
+                    </div>
+                    <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                        <div><dt class="m-0 text-muted">Note date</dt><dd class="m-0 mt-0.5 text-ink">@note.NoteDate.ToString("yyyy-MM-dd")</dd></div>
+                        <div><dt class="m-0 text-muted">Kind</dt><dd class="m-0 mt-0.5 text-ink">@KindLabel(note.Kind)</dd></div>
+                        <div><dt class="m-0 text-muted">Gross</dt><dd class="m-0 mt-0.5 font-semibold tabular-nums text-ink">@Display.Money(note.GrossAmount)</dd></div>
+                        <div><dt class="m-0 text-muted">Corrects invoice</dt><dd class="m-0 mt-0.5 font-mono text-ink">@InvoiceNumber(note.CorrectsInvoiceId)</dd></div>
+                    </dl>
+                    <div class="mt-3">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-9 px-2.5 text-xs" @onclick="() => OpenNoteAsync(note)">Details</button>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+
+    @if (_selectedNote is { } selectedNote)
+    {
+        <DetailPanel Eyebrow="Supplier note" Title="@selectedNote.DocumentNumber" Status="@selectedNote.Status" OnClose="CloseNote">
+            <Actions>
+                @if (selectedNote.Status == "draft" && _canLedgerPost)
+                {
+                    <ConfirmAction Label="Post" Variant="primary"
+                                   Prompt="@($"Post supplier {selectedNote.Kind} note {selectedNote.DocumentNumber} for {Display.Money(selectedNote.GrossAmount)}? This posts to the ledger, updates AP and the corrected invoice outstanding, and cannot be edited afterwards.")"
+                                   ConfirmLabel="Post note"
+                                   Disabled="@_busy"
+                                   OnConfirm="@(() => PostNoteAsync(selectedNote))" />
+                }
+            </Actions>
+            <Facts>
+                <div><dt>Supplier</dt><dd>@PartnerLabel(selectedNote.SupplierId)</dd></div>
+                <div><dt>Kind</dt><dd>@KindLabel(selectedNote.Kind)</dd></div>
+                <div><dt>Note date</dt><dd>@selectedNote.NoteDate.ToString("yyyy-MM-dd")</dd></div>
+                <div>
+                    <dt>Corrects invoice</dt>
+                    <dd>
+                        <a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/supplier-invoices?entity={selectedNote.LegalEntityId}&document={selectedNote.CorrectsInvoiceId}")">@InvoiceNumber(selectedNote.CorrectsInvoiceId)</a>
+                    </dd>
+                </div>
+                <div>
+                    <dt>Journal entry</dt>
+                    <dd>
+                        @if (selectedNote.JournalEntryId is { } journalId)
+                        {
+                            <a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/journals?entity={selectedNote.LegalEntityId}&journal={journalId}")">Open journal</a>
+                        }
+                        else
+                        {
+                            <span class="text-muted">Not posted</span>
+                        }
+                    </dd>
+                </div>
+                @if (selectedNote.PostedAt is { } postedAt)
+                {
+                    <div><dt>Posted at</dt><dd>@Display.Timestamp(postedAt)</dd></div>
+                }
+            </Facts>
+            <ChildContent>
+                <div class="grid grid-cols-3 gap-3 rounded-control border border-line bg-field p-3 text-xs">
+                    <div><p class="m-0 text-muted">Net</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedNote.NetAmount)</p></div>
+                    <div><p class="m-0 text-muted">Tax</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedNote.TaxAmount)</p></div>
+                    <div><p class="m-0 text-muted">Gross</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedNote.GrossAmount)</p></div>
+                </div>
+                <p class="m-0 mt-3 text-xs"><span class="font-semibold text-ink">Reason</span> · @selectedNote.Reason</p>
+
+                <p class="m-0 mt-4 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Supplier note lines</p>
+                @if (selectedNote.Lines.Count == 0)
+                {
+                    <p class="m-0 text-xs text-muted">No lines were returned for this supplier note.</p>
+                }
+                else
+                {
+                    <div class="divide-y divide-line rounded-control border border-line">
+                        @foreach (var line in selectedNote.Lines)
+                        {
+                            <div class="px-3 py-2.5">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="m-0 text-xs font-semibold text-ink">@line.Description</p>
+                                        <p class="m-0 mt-0.5 text-xs text-muted">
+                                            @(line.Quantity is { } quantity ? $"{Display.Number(quantity)} {line.Uom}".Trim() : "Line amount")
+                                            @(line.UnitPrice is { } unitPrice ? $" × {Display.Money(unitPrice)}" : "")
+                                            · tax @(line.TaxCode ?? "—") · @AccountingInputs.RoleLabel(line.AccountRole)
+                                        </p>
+                                    </div>
+                                    <div class="shrink-0 text-right text-xs tabular-nums">
+                                        <p class="m-0 font-semibold text-ink">@Display.Money(line.GrossAmount)</p>
+                                        <p class="m-0 text-muted">Net @Display.Money(line.NetAmount)</p>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </ChildContent>
+        </DetailPanel>
+    }
+
+    @if (_canSubledgerManage)
+    {
+        <SupplierNoteCreate EntityId="EntityId" Currency="@Currency" Partners="_partners" SupplierInvoices="_supplierInvoices" Items="_items" TaxCodes="_taxCodes" OnCreated="SupplierNoteCreatedAsync" />
+    }
+</section>
+
+@code {
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public string Currency { get; set; } = "";
+
+    [Parameter] public bool Active { get; set; }
+
+    [Parameter] public Guid? PreselectDocument { get; set; }
+
+    private List<SupplierNote> _notes = [];
+    private List<SupplierInvoice> _supplierInvoices = [];
+    private List<BusinessPartner> _partners = [];
+    private List<Item> _items = [];
+    private List<TaxCode> _taxCodes = [];
+    private SupplierNote? _selectedNote;
+    private bool _preselectApplied;
+    private string _filter = "";
+    private string? _statusFilter;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
+    private string? _postKey;
+    private bool _busy;
+
+    private Guid? _loadedEntityId;
+    private int _loadVersion;
+    private bool _wasActive;
+
+    private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
+
+    private bool _canLedgerPost => Session.HasPermission("accounting.ledger.post");
+
+    private IReadOnlyList<(string Status, int Count)> NoteStatusGroups =>
+        _notes
+            .GroupBy(note => note.Status, StringComparer.Ordinal)
+            .Select(group => (Status: group.Key, Count: group.Count()))
+            .OrderBy(item => item.Status, StringComparer.Ordinal)
+            .ToList();
+
+    private IReadOnlyList<SupplierNote> FilteredNotes
+    {
+        get
+        {
+            var token = _filter.Trim();
+
+            return _notes
+                .Where(note => _statusFilter is null || note.Status == _statusFilter)
+                .Where(note => token.Length == 0
+                    || note.DocumentNumber.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || PartnerLabel(note.SupplierId).Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || InvoiceNumber(note.CorrectsInvoiceId).Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || KindLabel(note.Kind).Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || note.Reason.Contains(token, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        var entityChanged = _loadedEntityId != entityId;
+
+        if (!entityChanged && !(Active && !_wasActive))
+        {
+            _wasActive = Active;
+            return;
+        }
+
+        _wasActive = Active;
+
+        if (entityChanged)
+        {
+            _loadedEntityId = entityId;
+            _actionProblem = null;
+            _success = null;
+            _notes = [];
+            _supplierInvoices = [];
+            _selectedNote = null;
+            _preselectApplied = false;
+            _filter = "";
+            _statusFilter = null;
+            _postKey = null;
+        }
+
+        await LoadAsync(entityId);
+    }
+
+    private async Task LoadAsync(Guid entityId)
+    {
+        var version = ++_loadVersion;
+        _pageProblem = null;
+
+        var notes = await Api.GetAllAsync<SupplierNote>($"supplier-notes?legalEntityId={entityId}");
+
+        if (version != _loadVersion)
+        {
+            return;
+        }
+
+        if (!notes.Ok || notes.Value is null)
+        {
+            _pageProblem = notes.Problem;
+            return;
+        }
+
+        _notes = notes.Value
+            .OrderByDescending(x => x.NoteDate)
+            .ThenByDescending(x => x.DocumentNumber, StringComparer.Ordinal)
+            .ToList();
+
+        if (_partners.Count == 0)
+        {
+            var partners = await Api.GetAllAsync<BusinessPartner>("business-partners");
+
+            if (version != _loadVersion)
+            {
+                return;
+            }
+
+            if (!partners.Ok || partners.Value is null)
+            {
+                _actionProblem = partners.Problem;
+                return;
+            }
+
+            _partners = partners.Value;
+        }
+
+        var invoices = await Api.GetAllAsync<SupplierInvoice>($"supplier-invoices?legalEntityId={entityId}");
+
+        if (version != _loadVersion)
+        {
+            return;
+        }
+
+        if (invoices.Ok && invoices.Value is not null)
+        {
+            _supplierInvoices = invoices.Value
+                .OrderByDescending(x => x.InvoiceDate)
+                .ThenByDescending(x => x.DocumentNumber, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        if (_canSubledgerManage)
+        {
+            if (_items.Count == 0)
+            {
+                var items = await Api.GetAllAsync<Item>("items");
+
+                if (version != _loadVersion)
+                {
+                    return;
+                }
+
+                if (!items.Ok || items.Value is null)
+                {
+                    _actionProblem = items.Problem;
+                    return;
+                }
+
+                _items = items.Value;
+            }
+
+            var taxCodes = await Api.GetAllAsync<TaxCode>($"tax-codes?legalEntityId={entityId}");
+
+            if (version != _loadVersion)
+            {
+                return;
+            }
+
+            if (!taxCodes.Ok || taxCodes.Value is null)
+            {
+                _actionProblem = taxCodes.Problem;
+                return;
+            }
+
+            _taxCodes = taxCodes.Value;
+        }
+
+        await ApplyPreselectAsync();
+    }
+
+    private async Task ApplyPreselectAsync()
+    {
+        if (_preselectApplied || PreselectDocument is not { } preselect)
+        {
+            return;
+        }
+
+        _preselectApplied = true;
+        var note = _notes.FirstOrDefault(candidate => candidate.Id == preselect);
+
+        if (note is not null)
+        {
+            await OpenNoteAsync(note, reportProblem: false);
+        }
+    }
+
+    private string PartnerLabel(Guid partnerId) => AccountingInputs.PartnerLabel(_partners, partnerId);
+
+    private string InvoiceNumber(Guid invoiceId) =>
+        _supplierInvoices.FirstOrDefault(invoice => invoice.Id == invoiceId)?.DocumentNumber ?? AccountingInputs.ShortId(invoiceId);
+
+    private static string KindLabel(string kind) =>
+        kind == "credit" ? "Credit note (SCN)" : "Debit note (SDN)";
+
+    private async Task OpenNoteAsync(SupplierNote note)
+    {
+        await OpenNoteAsync(note, reportProblem: true);
+    }
+
+    private async Task OpenNoteAsync(SupplierNote note, bool reportProblem)
+    {
+        _actionProblem = null;
+        _postKey = null;
+        _selectedNote = note;
+
+        var result = await Api.GetAsync<SupplierNote>($"supplier-notes/{note.Id}");
+
+        if (result.Ok && result.Value is not null)
+        {
+            _selectedNote = result.Value;
+            var index = _notes.FindIndex(x => x.Id == result.Value.Id);
+
+            if (index >= 0)
+            {
+                _notes[index] = result.Value;
+            }
+        }
+        else if (reportProblem && result.Problem is not null)
+        {
+            _actionProblem = result.Problem;
+        }
+    }
+
+    private void CloseNote()
+    {
+        _selectedNote = null;
+        _postKey = null;
+    }
+
+    private async Task StatusFilterChanged(string? status)
+    {
+        _statusFilter = status;
+        await Task.CompletedTask;
+    }
+
+    private async Task PostNoteAsync(SupplierNote note)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var key = _postKey ??= AccountingInputs.NewKey("supplier-note-post");
+
+        var result = await Api.PostAsync<SupplierNote>(
+            $"supplier-notes/{note.Id}/post",
+            new { },
+            idempotencyKey: key,
+            ifMatch: note.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        var posted = result.Value;
+        _postKey = null;
+        _success = $"Supplier {posted.Kind} note {posted.DocumentNumber} posted.";
+        _selectedNote = posted;
+        await LoadAsync(posted.LegalEntityId);
+        _selectedNote = _notes.FirstOrDefault(x => x.Id == posted.Id) ?? posted;
+    }
+
+    private async Task SupplierNoteCreatedAsync(SupplierNote note)
+    {
+        _success = $"Draft supplier {note.Kind} note {note.DocumentNumber} created.";
+        _selectedNote = null;
+        await LoadAsync(note.LegalEntityId);
+        _selectedNote = _notes.FirstOrDefault(x => x.Id == note.Id) ?? note;
+    }
+}

@@ -12,6 +12,7 @@ internal static partial class PostingRulesEndpoints
     internal static async Task<IResult> CreateVersion(
         Guid postingRuleId,
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -20,7 +21,6 @@ internal static partial class PostingRulesEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.AccountManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 
@@ -40,6 +40,8 @@ internal static partial class PostingRulesEndpoints
                     "The posting rule has no active version to supersede.")
                 : new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No posting rule matches the identifier.");
         }
+
+        await scopeAuthorizer.Demand(AccountingPermissions.AccountManage, active.LegalEntityId, cancellationToken);
 
         request.RequireVersion(active.Version);
 

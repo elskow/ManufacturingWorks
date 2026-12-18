@@ -8,6 +8,7 @@ using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using ReservationEntity = ManufacturingWorks.Inventory.Reservation;
 
 namespace ManufacturingWorks.Inventory;
 
@@ -20,7 +21,8 @@ public sealed class StockMovementPostings(
     IAuditTrail auditTrail,
     IAccountingPosting accounting,
     IInspectionGate inspectionGate,
-    IUomConverter uomConverter) : IStockMovementPostings
+    IUomConverter uomConverter,
+    IWarehouseDirectory warehouseDirectory) : IStockMovementPostings
 {
     private static readonly PostingDefinition GoodsReceipt =
         new("goods_receipt", "GoodsReceiptPosted", "goods_receipt", InspectionSourceType.GoodsReceipt, true, InventoryAccounting.GoodsReceipt);
@@ -37,6 +39,9 @@ public sealed class StockMovementPostings(
     private static readonly PostingDefinition SalesReturnReceipt =
         new("sales_return_receipt", "SalesReturnReceived", "goods_receipt", InspectionSourceType.SalesReturn, true, InventoryAccounting.SalesReturnReceipt);
 
+    private static readonly PostingDefinition PurchaseReturnIssue =
+        new("purchase_return_issue", "PurchaseReturnIssued", "goods_issue", null, false, InventoryAccounting.NotRequired);
+
     private sealed record PostingDefinition(
         string Kind,
         string EventType,
@@ -45,9 +50,15 @@ public sealed class StockMovementPostings(
         bool IsReceipt,
         string AccountingEventType);
 
+    private sealed record ResolvedLotConsumption(
+        Guid LotId,
+        decimal Quantity,
+        string Uom);
+
     private sealed record PostingLine(
         Guid ItemId,
         decimal Quantity,
+        decimal RejectedQuantity,
         decimal? UnitCost,
         string Uom,
         Guid WarehouseId,
@@ -55,7 +66,9 @@ public sealed class StockMovementPostings(
         Guid? LotId,
         Guid? SerialId,
         string StockStatus,
-        IReadOnlyList<Guid>? ParentLotIds);
+        IReadOnlyList<ResolvedLotConsumption> LotConsumptions,
+        Guid? ReservationId,
+        int LineNumber);
 
     public Task<StockMovement> PostGoodsReceipt(
         StockMovementRequest request,
@@ -82,6 +95,11 @@ public sealed class StockMovementPostings(
         CancellationToken cancellationToken) =>
         PostAsync(request, SalesReturnReceipt, cancellationToken);
 
+    public Task<StockMovement> PostPurchaseReturnIssue(
+        StockMovementRequest request,
+        CancellationToken cancellationToken) =>
+        PostAsync(request, PurchaseReturnIssue, cancellationToken);
+
     private async Task<StockMovement> PostAsync(
         StockMovementRequest request,
         PostingDefinition definition,
@@ -94,7 +112,7 @@ public sealed class StockMovementPostings(
 
         ValidateRequest(request);
 
-        var replay = await LoadReplayAsync(tenantId, definition, request.IdempotencyKey, cancellationToken);
+        var replay = await LoadReplayAsync(tenantId, definition, request.IdempotencyKey, request, cancellationToken);
 
         if (replay is not null)
         {
@@ -131,9 +149,11 @@ public sealed class StockMovementPostings(
 
         var lines = new List<PostingLine>(request.Lines.Count);
         var receiptStatuses = new Dictionary<Guid, string>();
+        var resolvedLocations = new Dictionary<(Guid WarehouseId, Guid? StorageLocationId), Guid>();
 
-        foreach (var line in request.Lines)
+        for (var lineNumber = 0; lineNumber < request.Lines.Count; lineNumber++)
         {
+            var line = request.Lines[lineNumber];
             var item = snapshots[line.ItemId];
             InventoryItems.EnsureStockManaged(item, settings[line.ItemId]);
 
@@ -151,6 +171,29 @@ public sealed class StockMovementPostings(
                     "A stock movement line requires a positive quantity.",
                     new Dictionary<string, string> { ["quantity"] = quantity.ToString() });
             }
+
+            var rejectedQuantity = line.RejectedQuantity is { } rejectedRequest
+                ? await InventoryItems.BaseQuantityAsync(
+                    uomConverter,
+                    item,
+                    rejectedRequest,
+                    line.Uom,
+                    cancellationToken)
+                : 0m;
+
+            if (rejectedQuantity < 0 || rejectedQuantity > quantity)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_QUANTITY_INVALID,
+                    "The rejected quantity must be between zero and the movement quantity.",
+                    new Dictionary<string, string>
+                    {
+                        ["quantity"] = quantity.ToString("0.000000"),
+                        ["rejectedQuantity"] = rejectedQuantity.ToString("0.000000"),
+                    });
+            }
+
+            var acceptedQuantity = Amounts.RoundQuantity(quantity - rejectedQuantity);
 
             var lotId = line.LotId;
             var serialId = line.SerialId;
@@ -244,18 +287,42 @@ public sealed class StockMovementPostings(
             var baseUnitCost = line.UnitCost is { } providedCost
                 ? Valuation.RoundValue(providedCost * line.Quantity / quantity)
                 : (decimal?)null;
+            var locationKey = (
+                line.WarehouseId,
+                line.StorageLocationId is { } requestedLocation && requestedLocation != Guid.Empty
+                    ? requestedLocation
+                    : (Guid?)null);
+
+            if (!resolvedLocations.TryGetValue(locationKey, out var storageLocationId))
+            {
+                storageLocationId = await InventoryLocations.ResolveAsync(
+                    warehouseDirectory,
+                    request.LegalEntityId,
+                    line.WarehouseId,
+                    locationKey.Item2,
+                    cancellationToken);
+                resolvedLocations[locationKey] = storageLocationId;
+            }
+
+            var reservationId = line.ReservationId is { } requestedReservation && requestedReservation != Guid.Empty
+                ? requestedReservation
+                : (Guid?)null;
+            var lotConsumptions = ResolveLotConsumptions(line, item.BaseUom, acceptedQuantity);
 
             lines.Add(new PostingLine(
                 item.ItemId,
-                quantity,
+                acceptedQuantity,
+                rejectedQuantity,
                 baseUnitCost,
                 item.BaseUom,
                 line.WarehouseId,
-                line.StorageLocationId,
+                storageLocationId,
                 lotId,
                 serialId,
                 status,
-                line.ParentLotIds));
+                lotConsumptions,
+                reservationId,
+                lineNumber));
         }
 
         var postingKey = new PostingKey
@@ -274,20 +341,74 @@ public sealed class StockMovementPostings(
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            return await LoadReplayAsync(tenantId, definition, request.IdempotencyKey, cancellationToken)
+            return await LoadReplayAsync(tenantId, definition, request.IdempotencyKey, request, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED, "The posting key exists without its posting.");
         }
 
-        var allocated = await numbering.Allocate(
-            new DocumentNumberRequest("Inventory", definition.DocumentType, request.LegalEntityId),
-            cancellationToken);
+        var lockedReservations = new Dictionary<Guid, ReservationEntity>();
+        var trackedReservations = new Dictionary<Guid, ReservationEntity>();
 
-        var documentNumber = allocated.Value;
+        if (!definition.IsReceipt)
+        {
+            var reservationIds = lines
+                .Where(x => x.ReservationId is not null)
+                .Select(x => x.ReservationId!.Value)
+                .Distinct()
+                .OrderBy(x => x)
+                .ToArray();
+
+            if (reservationIds.Length > 0)
+            {
+                var reservationRows = await database.Reservations
+                    .FromSqlInterpolated(
+                        $"""
+                        SELECT * FROM inventory.reservations
+                        WHERE tenant_id = {tenantId}
+                          AND id = ANY({reservationIds})
+                        ORDER BY id
+                        FOR UPDATE
+                        """)
+                    .AsTracking()
+                    .ToListAsync(cancellationToken);
+
+                foreach (var reservation in reservationRows)
+                {
+                    lockedReservations[reservation.Id] = reservation;
+                    trackedReservations[reservation.Id] = reservation;
+                }
+
+                var missingReservationId = reservationIds.FirstOrDefault(id => !lockedReservations.ContainsKey(id));
+
+                if (missingReservationId != Guid.Empty)
+                {
+                    throw new Rejection(
+                        RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                        "No reservation matches the identifier.",
+                        new Dictionary<string, string> { ["reservationId"] = missingReservationId.ToString() });
+                }
+            }
+        }
+
+        var documentNumber = string.IsNullOrWhiteSpace(request.DocumentNumber)
+            ? (await numbering.Allocate(
+                new DocumentNumberRequest("Inventory", definition.DocumentType, request.LegalEntityId),
+                cancellationToken)).Value
+            : request.DocumentNumber.Trim();
         var eventId = Guid.NewGuid();
         var entries = new List<StockLedgerEntry>(lines.Count);
+        var entryByLineNumber = new Dictionary<int, StockLedgerEntry>(lines.Count);
         var balances = new Dictionary<StockKey, StockBalance>();
+        var activeLines = lines.Where(x => x.Quantity > 0).ToList();
+        var lockedValuations = await InventoryValuations.LockManyAsync(
+            database,
+            tenantId,
+            request.LegalEntityId,
+            activeLines.Select(x => x.ItemId),
+            now,
+            cancellationToken);
+        var valuations = new Dictionary<Guid, StockValuation>(lockedValuations);
 
-        foreach (var group in lines
+        foreach (var group in activeLines
                      .GroupBy(x => new { x.ItemId, x.WarehouseId, x.LotId })
                      .OrderBy(x => x.Key.ItemId)
                      .ThenBy(x => x.Key.WarehouseId)
@@ -324,37 +445,114 @@ public sealed class StockMovementPostings(
                         new Dictionary<string, string> { ["itemId"] = line.ItemId.ToString() });
                 }
 
-                var groupRows = balances
-                    .Where(x => x.Key.ItemId == line.ItemId
-                        && x.Key.WarehouseId == line.WarehouseId
-                        && x.Key.LotId == line.LotId)
-                    .Select(x => x.Value)
-                    .ToList();
-
-                var priorQuantity = Valuation.BasisQuantity(groupRows);
-                var priorValue = Valuation.BasisValue(groupRows);
-                var currentUnitCost = priorQuantity == 0 ? 0 : Valuation.UnitCost(priorQuantity, priorValue);
+                var valuation = valuations[line.ItemId];
+                var currentUnitCost = InventoryValuations.CurrentUnitCost(valuation);
                 var unitCost = currentUnitCost;
                 var signedQuantity = line.Quantity;
                 var signedValue = 0m;
+                StockValuation updatedValuation;
                 StockBalance updated;
 
                 if (definition.IsReceipt)
                 {
-                    unitCost = line.UnitCost ?? currentUnitCost;
-                    signedValue = Valuation.ReceiptValue(line.Quantity, unitCost);
-                    var average = Valuation.MovingAverage(priorQuantity, priorValue, line.Quantity, signedValue);
+                    var receiptUnitCost = line.UnitCost ?? currentUnitCost;
+                    signedValue = Valuation.ReceiptValue(line.Quantity, receiptUnitCost);
+                    var average = Valuation.MovingAverage(
+                        valuation.Quantity,
+                        valuation.Value,
+                        line.Quantity,
+                        signedValue);
+                    var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + line.Quantity);
+                    updatedValuation = valuation with
+                    {
+                        Quantity = quantityAfter,
+                        Value = Valuation.RoundValue(valuation.Value + signedValue),
+                        AverageCost = average,
+                        Version = valuation.Version + 1,
+                        UpdatedAt = now,
+                    };
+                    unitCost = average;
 
                     updated = balance with
                     {
                         Quantity = Amounts.RoundQuantity(balance.Quantity + line.Quantity),
                         Value = Valuation.RoundValue(balance.Value + signedValue),
-                        AverageCost = average,
+                        AverageCost = InventoryValuations.DisplayAverage(updatedValuation),
                         Version = balance.Version + 1,
                     };
                 }
                 else
                 {
+                    ReservationEntity? reservation = null;
+                    var reservationQuantity = 0m;
+
+                    if (line.ReservationId is { } reservationId)
+                    {
+                        if (!lockedReservations.TryGetValue(reservationId, out var matched))
+                        {
+                            throw new Rejection(
+                                RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                                "No reservation matches the identifier.",
+                                new Dictionary<string, string> { ["reservationId"] = reservationId.ToString() });
+                        }
+
+                        reservation = matched;
+
+                        if (matched.TenantId != tenantId
+                            || matched.LegalEntityId != request.LegalEntityId
+                            || matched.ItemId != line.ItemId
+                            || matched.WarehouseId != line.WarehouseId
+                            || matched.StorageLocationId != line.StorageLocationId
+                            || matched.LotId != line.LotId
+                            || matched.SerialId != line.SerialId
+                            || !string.Equals(matched.StockStatus, line.StockStatus, StringComparison.Ordinal))
+                        {
+                            throw new Rejection(
+                                RejectionCodes.INVENTORY_RESERVATION_NOT_OPEN,
+                                "The reservation does not match the stock key of the issue line.",
+                                new Dictionary<string, string>
+                                {
+                                    ["reservationId"] = matched.Id.ToString(),
+                                    ["status"] = "mismatch",
+                                });
+                        }
+
+                        var openReservation = StockReservations.OpenQuantity(matched);
+
+                        if (matched.ReleasedAt is not null || matched.ExpiresAt <= now || openReservation <= 0)
+                        {
+                            throw new Rejection(
+                                RejectionCodes.INVENTORY_RESERVATION_NOT_OPEN,
+                                "The reservation is not open for consumption.",
+                                new Dictionary<string, string>
+                                {
+                                    ["reservationId"] = matched.Id.ToString(),
+                                    ["status"] = matched.ReleasedAt is not null
+                                        ? "released"
+                                        : openReservation <= 0 && matched.ConsumedQuantity > 0
+                                            ? "consumed"
+                                            : matched.ExpiresAt <= now
+                                                ? "expired"
+                                                : "closed",
+                                });
+                        }
+
+                        if (line.Quantity > openReservation)
+                        {
+                            throw new Rejection(
+                                RejectionCodes.INVENTORY_RESERVATION_EXCEEDS_OPEN,
+                                "The issue exceeds the open quantity of the reservation.",
+                                new Dictionary<string, string>
+                                {
+                                    ["open"] = openReservation.ToString("0.000000"),
+                                    ["requested"] = line.Quantity.ToString("0.000000"),
+                                    ["reservationId"] = matched.Id.ToString(),
+                                });
+                        }
+
+                        reservationQuantity = line.Quantity;
+                    }
+
                     if (balance.Quantity < line.Quantity)
                     {
                         throw new Rejection(
@@ -369,23 +567,130 @@ public sealed class StockMovementPostings(
                             });
                     }
 
+                    var reservedAfter = reservationQuantity > 0
+                        ? Math.Max(0, Amounts.RoundQuantity(balance.Reserved - reservationQuantity))
+                        : balance.Reserved;
+                    var available = Amounts.RoundQuantity(balance.Quantity - reservedAfter);
+
+                    if (available < line.Quantity)
+                    {
+                        throw new Rejection(
+                            RejectionCodes.INVENTORY_INSUFFICIENT_AVAILABLE,
+                            "The issue exceeds the eligible available quantity of the stock key.",
+                            new Dictionary<string, string>
+                            {
+                                ["itemId"] = line.ItemId.ToString(),
+                                ["warehouseId"] = line.WarehouseId.ToString(),
+                                ["available"] = available.ToString("0.000000"),
+                                ["reserved"] = reservedAfter.ToString("0.000000"),
+                                ["requested"] = line.Quantity.ToString("0.000000"),
+                            });
+                    }
+
+                    if (valuation.Quantity < line.Quantity)
+                    {
+                        throw new Rejection(
+                            RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                            "The issue exceeds the legal-entity on-hand quantity.",
+                            new Dictionary<string, string>
+                            {
+                                ["itemId"] = line.ItemId.ToString(),
+                                ["onHand"] = valuation.Quantity.ToString("0.000000"),
+                                ["requested"] = line.Quantity.ToString("0.000000"),
+                            });
+                    }
+
+                    if (reservationQuantity > 0 && reservation is not null)
+                    {
+                        var consumedQuantity = Amounts.RoundQuantity(reservation.ConsumedQuantity + reservationQuantity);
+                        var remainingOpen = Amounts.RoundQuantity(
+                            reservation.Quantity - reservation.ReleasedQuantity - consumedQuantity);
+                        var updatedReservation = reservation with
+                        {
+                            ConsumedQuantity = consumedQuantity,
+                            Version = reservation.Version + 1,
+                        };
+
+                        database.Entry(trackedReservations[reservation.Id]).CurrentValues.SetValues(updatedReservation);
+                        lockedReservations[reservation.Id] = updatedReservation;
+                        database.ReservationConsumptions.Add(new ReservationConsumptionRecord
+                        {
+                            Id = Guid.NewGuid(),
+                            TenantId = tenantId,
+                            IdempotencyKey = $"posting:{postingId:N}:{line.LineNumber}:{reservation.Id:N}",
+                            ReservationId = reservation.Id,
+                            Quantity = reservationQuantity,
+                            RemainingOpenQuantity = remainingOpen,
+                            CreatedAt = now,
+                        });
+
+                        var consumedEventId = Guid.NewGuid();
+
+                        Outbox.Add(
+                            database,
+                            Outbox.Create(
+                                tenantId,
+                                consumedEventId,
+                                "ReservationConsumed",
+                                new
+                                {
+                                    eventId = consumedEventId,
+                                    tenantId,
+                                    legalEntityId = reservation.LegalEntityId,
+                                    reservationId = reservation.Id,
+                                    reservation.ItemId,
+                                    reservation.WarehouseId,
+                                    reservation.StorageLocationId,
+                                    reservation.LotId,
+                                    reservation.SerialId,
+                                    quantity = reservationQuantity,
+                                    consumedQuantity,
+                                    remainingOpenQuantity = remainingOpen,
+                                    uom = reservation.Uom,
+                                    postingId,
+                                    demand = new
+                                    {
+                                        module = reservation.DemandModule,
+                                        documentType = reservation.DemandType,
+                                        documentId = reservation.DemandId,
+                                    },
+                                    occurredAt = now,
+                                },
+                                now,
+                                correlationId));
+                    }
+
+                    var quantityAfter = Amounts.RoundQuantity(valuation.Quantity - line.Quantity);
+                    var issueValue = quantityAfter == 0
+                        ? valuation.Value
+                        : Valuation.IssueValue(line.Quantity, currentUnitCost);
                     signedQuantity = -line.Quantity;
-                    signedValue = -Valuation.IssueValue(line.Quantity, currentUnitCost);
+                    signedValue = -issueValue;
+                    updatedValuation = valuation with
+                    {
+                        Quantity = quantityAfter,
+                        Value = Valuation.RoundValue(valuation.Value + signedValue),
+                        AverageCost = quantityAfter == 0 ? 0 : currentUnitCost,
+                        Version = valuation.Version + 1,
+                        UpdatedAt = now,
+                    };
                     var remaining = Amounts.RoundQuantity(balance.Quantity - line.Quantity);
 
                     updated = balance with
                     {
                         Quantity = remaining,
+                        Reserved = reservedAfter,
                         Value = Math.Max(0, Valuation.RoundValue(balance.Value + signedValue)),
-                        AverageCost = remaining == 0 ? 0 : currentUnitCost,
+                        AverageCost = remaining == 0 ? 0 : InventoryValuations.DisplayAverage(updatedValuation),
                         Version = balance.Version + 1,
                     };
                 }
 
+                valuations[line.ItemId] = updatedValuation;
                 InventoryBalances.Set(database, balance, updated);
                 balances[key] = updated;
 
-                entries.Add(new StockLedgerEntry
+                var entry = new StockLedgerEntry
                 {
                     Id = Guid.NewGuid(),
                     TenantId = tenantId,
@@ -409,33 +714,42 @@ public sealed class StockMovementPostings(
                     EventId = eventId,
                     CorrelationId = correlationId,
                     PostedAt = now,
-                });
+                };
+                entries.Add(entry);
+                entryByLineNumber[line.LineNumber] = entry;
             }
         }
 
-        foreach (var line in lines.Where(x => x.ParentLotIds is { Count: > 0 } && x.LotId is not null))
+        InventoryValuations.Commit(database, lockedValuations, valuations);
+
+        foreach (var line in lines.Where(x => x.LotConsumptions is { Count: > 0 } && x.LotId is not null))
         {
-            foreach (var parentLotId in line.ParentLotIds!)
+            foreach (var consumption in line.LotConsumptions)
             {
                 database.LotGenealogy.Add(new LotGenealogy
                 {
                     Id = Guid.NewGuid(),
                     TenantId = tenantId,
                     LegalEntityId = request.LegalEntityId,
-                    InputLotId = parentLotId,
+                    InputLotId = consumption.LotId,
                     OutputLotId = line.LotId!.Value,
                     ProductionOrderId = ProductionOrderId(request.Source),
                     SourceModule = request.Source.Module,
                     SourceType = request.Source.DocumentType,
                     SourceId = request.Source.DocumentId,
-                    Quantity = line.Quantity,
-                    Uom = line.Uom,
+                    Quantity = consumption.Quantity,
+                    Uom = consumption.Uom,
                     CreatedAt = now,
                 });
             }
         }
 
         var totalValue = entries.Sum(x => Math.Abs(x.Value));
+        var accountingRequired = entries.Count > 0
+            && !string.Equals(definition.AccountingEventType, InventoryAccounting.NotRequired, StringComparison.Ordinal);
+        var initialAccountingStatus = accountingRequired
+            ? InventoryAccounting.Pending
+            : InventoryAccounting.NotRequired;
         var posting = new StockPosting
         {
             Id = postingId,
@@ -454,7 +768,7 @@ public sealed class StockMovementPostings(
             CorrelationId = correlationId,
             IdempotencyKey = request.IdempotencyKey,
             AccountingEventType = definition.AccountingEventType,
-            AccountingStatus = InventoryAccounting.Pending,
+            AccountingStatus = initialAccountingStatus,
         };
 
         var outbox = Outbox.Create(
@@ -468,7 +782,7 @@ public sealed class StockMovementPostings(
                 legalEntityId = request.LegalEntityId,
                 postingId,
                 documentNumber,
-                accountingStatus = InventoryAccounting.Pending,
+                accountingStatus = initialAccountingStatus,
                 source = Source(request.Source),
                 lines = entries.Select(x => new
                 {
@@ -496,7 +810,7 @@ public sealed class StockMovementPostings(
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        await OpenInspectionsAsync(
+        var inspectionReferences = await OpenInspectionsAsync(
             entries,
             definition,
             request.LegalEntityId,
@@ -519,26 +833,47 @@ public sealed class StockMovementPostings(
                 }),
             cancellationToken);
 
-        posting = await InventoryAccounting.PostAsync(
-            accounting,
-            database,
-            entity,
-            posting,
-            definition.AccountingEventType,
-            InventoryAccounting.StockPostingDocumentType,
-            postingId,
-            InventoryAccounting.StockPostingKey(postingId),
-            InventoryAccounting.PostingAmountCode,
-            posting.TotalValue,
-            outbox,
-            cancellationToken);
+        if (accountingRequired)
+        {
+            posting = await InventoryAccounting.PostAsync(
+                accounting,
+                database,
+                entity,
+                posting,
+                definition.AccountingEventType,
+                InventoryAccounting.StockPostingDocumentType,
+                postingId,
+                InventoryAccounting.StockPostingKey(postingId),
+                InventoryAccounting.PostingAmountCode,
+                posting.TotalValue,
+                outbox,
+                cancellationToken);
+        }
 
         return new StockMovement(
             postingId,
             documentNumber,
             entries.Select(x => x.Id).ToList(),
             posting.TotalValue,
-            entity.BaseCurrency);
+            entity.BaseCurrency,
+            lines.Select(x => x.StorageLocationId).ToList(),
+            lines
+                .Select(x => new StockMovementResultLine(
+                    x.LineNumber,
+                    x.ItemId,
+                    x.Quantity,
+                    x.RejectedQuantity,
+                    x.StockStatus,
+                    x.WarehouseId,
+                    x.StorageLocationId,
+                    x.LotId,
+                    x.SerialId,
+                    x.ReservationId,
+                    entryByLineNumber.TryGetValue(x.LineNumber, out var entry)
+                        && inspectionReferences.TryGetValue(entry.Id, out var inspectionId)
+                            ? inspectionId.ToString()
+                            : null))
+                .ToList());
     }
 
     private async Task<string> ReceiptStatusAsync(
@@ -576,6 +911,7 @@ public sealed class StockMovementPostings(
         Guid tenantId,
         PostingDefinition definition,
         string idempotencyKey,
+        StockMovementRequest request,
         CancellationToken cancellationToken)
     {
         var key = await InventoryPostingKeys.FindAsync(database, tenantId, definition.Kind, idempotencyKey, cancellationToken);
@@ -616,36 +952,95 @@ public sealed class StockMovementPostings(
             .Where(x => x.TenantId == tenantId && x.PostingId == posting.Id)
             .ToListAsync(cancellationToken);
 
-        await OpenInspectionsAsync(
+        var inspectionReferences = await OpenInspectionsAsync(
             replayEntries,
             definition,
             posting.LegalEntityId,
             posting.SourceId,
             cancellationToken);
 
+        var storageLocationIds = new List<Guid>(request.Lines.Count);
+        var resultLines = new List<StockMovementResultLine>(request.Lines.Count);
+
+        for (var lineIndex = 0; lineIndex < request.Lines.Count; lineIndex++)
+        {
+            var line = request.Lines[lineIndex];
+            var resolvedLocationId = await InventoryLocations.ResolveAsync(
+                warehouseDirectory,
+                request.LegalEntityId,
+                line.WarehouseId,
+                line.StorageLocationId,
+                cancellationToken);
+            storageLocationIds.Add(resolvedLocationId);
+            var rejectedQuantity = Amounts.RoundQuantity(line.RejectedQuantity ?? 0m);
+            var acceptedQuantity = Amounts.RoundQuantity(Math.Max(0m, line.Quantity - rejectedQuantity));
+            var entry = replayEntries.FirstOrDefault(x =>
+                x.ItemId == line.ItemId
+                && x.WarehouseId == line.WarehouseId
+                && x.StorageLocationId == resolvedLocationId
+                && (line.LotId is null || x.LotId == line.LotId)
+                && (line.SerialId is null || x.SerialId == line.SerialId));
+            string stockStatus;
+            if (entry is not null)
+            {
+                stockStatus = entry.StockStatus;
+            }
+            else if (definition.IsReceipt && definition.InspectionSource is { } sourceType)
+            {
+                stockStatus = await ReceiptStatusAsync(
+                    line.ItemId,
+                    sourceType,
+                    posting.LegalEntityId,
+                    cancellationToken);
+            }
+            else
+            {
+                stockStatus = StockStatuses.Available;
+            }
+
+            resultLines.Add(new StockMovementResultLine(
+                lineIndex,
+                line.ItemId,
+                acceptedQuantity,
+                rejectedQuantity,
+                stockStatus,
+                line.WarehouseId,
+                resolvedLocationId,
+                entry?.LotId ?? line.LotId,
+                entry?.SerialId ?? line.SerialId,
+                line.ReservationId,
+                entry is not null && inspectionReferences.TryGetValue(entry.Id, out var inspectionId)
+                    ? inspectionId.ToString()
+                    : null));
+        }
+
         return new StockMovement(
             posting.Id,
             posting.DocumentNumber,
             replayEntries.Select(x => x.Id).ToList(),
             posting.TotalValue,
-            posting.Currency);
+            posting.Currency,
+            storageLocationIds,
+            resultLines);
     }
 
-    private async Task OpenInspectionsAsync(
+    private async Task<IReadOnlyDictionary<Guid, Guid>> OpenInspectionsAsync(
         IReadOnlyList<StockLedgerEntry> entries,
         PostingDefinition definition,
         Guid legalEntityId,
         Guid sourceDocumentId,
         CancellationToken cancellationToken)
     {
+        var references = new Dictionary<Guid, Guid>();
+
         if (definition.InspectionSource is not { } sourceType)
         {
-            return;
+            return references;
         }
 
         foreach (var entry in entries.Where(x => x.StockStatus == StockStatuses.QualityHold && x.Quantity > 0))
         {
-            await inspectionGate.OpenInspection(
+            var inspectionId = await inspectionGate.OpenInspection(
                 new OpenInspectionRequest(
                     legalEntityId,
                     entry.ItemId,
@@ -657,7 +1052,69 @@ public sealed class StockMovementPostings(
                     null,
                     null),
                 cancellationToken);
+
+            if (inspectionId is { } id)
+            {
+                references[entry.Id] = id;
+            }
         }
+
+        return references;
+    }
+
+    private static IReadOnlyList<ResolvedLotConsumption> ResolveLotConsumptions(
+        StockMovementLine line,
+        string baseUom,
+        decimal acceptedQuantity)
+    {
+        if (line.LotConsumptions is null || line.LotConsumptions.Count == 0 || acceptedQuantity <= 0)
+        {
+            return [];
+        }
+
+        var resolved = new List<ResolvedLotConsumption>(line.LotConsumptions.Count);
+
+        foreach (var consumption in line.LotConsumptions)
+        {
+            if (consumption.LotId == Guid.Empty || consumption.Quantity <= 0)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_QUANTITY_INVALID,
+                    "A consumed lot carries a lot identifier and a positive quantity.",
+                    new Dictionary<string, string>
+                    {
+                        ["lotId"] = consumption.LotId.ToString(),
+                        ["quantity"] = consumption.Quantity.ToString("0.000000"),
+                    });
+            }
+
+            var requestedUom = string.IsNullOrWhiteSpace(consumption.Uom) ? line.Uom : consumption.Uom;
+            decimal quantity;
+            string uom;
+
+            if (string.Equals(requestedUom, line.Uom, StringComparison.OrdinalIgnoreCase))
+            {
+                quantity = Amounts.RoundQuantity(consumption.Quantity * acceptedQuantity / line.Quantity);
+                uom = baseUom;
+            }
+            else
+            {
+                quantity = Amounts.RoundQuantity(consumption.Quantity);
+                uom = consumption.Uom!;
+            }
+
+            if (quantity <= 0)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_QUANTITY_INVALID,
+                    "A consumed lot quantity must be positive after unit conversion.",
+                    new Dictionary<string, string> { ["lotId"] = consumption.LotId.ToString() });
+            }
+
+            resolved.Add(new ResolvedLotConsumption(consumption.LotId, quantity, uom));
+        }
+
+        return resolved;
     }
 
     private static void ValidateRequest(StockMovementRequest request)
@@ -697,11 +1154,18 @@ public sealed class StockMovementPostings(
                 new Dictionary<string, string> { ["lines"] = "At least one line is required." });
         }
 
+        if (request.DocumentNumber is { Length: > 64 })
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A document number may not exceed 64 characters.",
+                new Dictionary<string, string> { ["documentNumber"] = "At most 64 characters." });
+        }
+
         foreach (var line in request.Lines)
         {
             Format.EnsureIdentifier(line.ItemId, "itemId");
             Format.EnsureIdentifier(line.WarehouseId, "warehouseId");
-            Format.EnsureIdentifier(line.StorageLocationId, "storageLocationId");
         }
     }
 

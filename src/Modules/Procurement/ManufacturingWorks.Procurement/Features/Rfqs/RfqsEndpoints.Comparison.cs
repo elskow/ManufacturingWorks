@@ -13,16 +13,18 @@ internal static partial class RfqsEndpoints
     internal static async Task<IResult> Comparison(
         Guid rfqId,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.Read);
         var tenantId = session.RequiredTenantId;
 
         var rfq = await RfqQueries.FindAsync(database, tenantId, rfqId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No RFQ matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.Read, rfq.LegalEntityId, cancellationToken);
 
         var entity = await legalEntities.Get(rfq.LegalEntityId, cancellationToken);
         var lines = await RfqQueries.LinesAsync(database, tenantId, rfq.Id, cancellationToken);

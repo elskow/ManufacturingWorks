@@ -18,6 +18,8 @@ internal static partial class StockTransfers
         IItemCatalog items,
         ITrackingDirectory tracking,
         ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
+        IWarehouseDirectory warehouseDirectory,
         IDocumentNumbering numbering,
         IConfiguration configuration,
         IAuditTrail auditTrail,
@@ -29,7 +31,8 @@ internal static partial class StockTransfers
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.TransferManage);
+        await scopeAuthorizer.DemandWarehouse(InventoryPermissions.TransferManage, body.FromWarehouseId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(InventoryPermissions.TransferManage, body.ToWarehouseId, cancellationToken);
         var tenantId = session.RequiredTenantId;
         var actorUserId = session.UserId;
         var correlationId = InventoryRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -41,17 +44,7 @@ internal static partial class StockTransfers
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
         Format.EnsureIdentifier(body.ItemId, "itemId");
         Format.EnsureIdentifier(body.FromWarehouseId, "fromWarehouseId");
-        Format.EnsureIdentifier(body.FromStorageLocationId, "fromStorageLocationId");
         Format.EnsureIdentifier(body.ToWarehouseId, "toWarehouseId");
-        Format.EnsureIdentifier(body.ToStorageLocationId, "toStorageLocationId");
-
-        if (body.FromWarehouseId == body.ToWarehouseId && body.FromStorageLocationId == body.ToStorageLocationId)
-        {
-            throw new Rejection(
-                RejectionCodes.INVENTORY_TRANSFER_INVALID,
-                "A transfer requires a different source or destination.",
-                new Dictionary<string, string> { ["toStorageLocationId"] = body.ToStorageLocationId.ToString() });
-        }
 
         if (quantity <= 0)
         {
@@ -59,14 +52,6 @@ internal static partial class StockTransfers
                 RejectionCodes.INVENTORY_QUANTITY_INVALID,
                 "A transfer requires a positive quantity.",
                 new Dictionary<string, string> { ["quantity"] = quantity.ToString("0.000000") });
-        }
-
-        if (body.FromStorageLocationId == body.ToStorageLocationId && body.FromWarehouseId != body.ToWarehouseId)
-        {
-            throw new Rejection(
-                RejectionCodes.INVENTORY_LOCATION_WAREHOUSE_MISMATCH,
-                "One storage location cannot belong to two warehouses.",
-                new Dictionary<string, string> { ["storageLocationId"] = body.FromStorageLocationId.ToString() });
         }
 
         var existingKey = await InventoryPostingKeys.FindAsync(
@@ -84,6 +69,26 @@ internal static partial class StockTransfers
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         InventoryFormat.EnsureActive(entity);
+        var fromStorageLocationId = await InventoryLocations.ResolveAsync(
+            warehouseDirectory,
+            body.LegalEntityId,
+            body.FromWarehouseId,
+            body.FromStorageLocationId,
+            cancellationToken);
+        var toStorageLocationId = await InventoryLocations.ResolveAsync(
+            warehouseDirectory,
+            body.LegalEntityId,
+            body.ToWarehouseId,
+            body.ToStorageLocationId,
+            cancellationToken);
+
+        if (body.FromWarehouseId == body.ToWarehouseId && fromStorageLocationId == toStorageLocationId)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_TRANSFER_INVALID,
+                "A transfer requires a different source or destination.",
+                new Dictionary<string, string> { ["toStorageLocationId"] = toStorageLocationId.ToString() });
+        }
 
         var snapshot = await items.Get(body.ItemId, cancellationToken);
         var settings = await items.GetCompanySettings(body.ItemId, body.LegalEntityId, cancellationToken);
@@ -143,10 +148,17 @@ internal static partial class StockTransfers
             return Results.Ok(View(replay));
         }
 
+        var valuation = await InventoryValuations.LockAsync(
+            database,
+            tenantId,
+            body.LegalEntityId,
+            body.ItemId,
+            now,
+            cancellationToken);
         var sourceKey = new StockKey(
             body.ItemId,
             body.FromWarehouseId,
-            body.FromStorageLocationId,
+            fromStorageLocationId,
             resolved.LotId,
             resolved.SerialId,
             StockStatuses.Available);
@@ -181,14 +193,40 @@ internal static partial class StockTransfers
                 });
         }
 
-        var unitCost = Valuation.CurrentUnitCost(rows);
-        var value = Valuation.IssueValue(baseQuantity, unitCost);
+        if (valuation.Quantity < baseQuantity)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                "The transfer exceeds the legal-entity quantity.",
+                new Dictionary<string, string>
+                {
+                    ["itemId"] = body.ItemId.ToString(),
+                    ["onHand"] = valuation.Quantity.ToString("0.000000"),
+                    ["requested"] = baseQuantity.ToString("0.000000"),
+                });
+        }
+
+        var unitCost = InventoryValuations.CurrentUnitCost(valuation);
+        var quantityAfter = Amounts.RoundQuantity(valuation.Quantity - baseQuantity);
+        var value = quantityAfter == 0
+            ? valuation.Value
+            : Valuation.IssueValue(baseQuantity, unitCost);
+        var updatedValuation = valuation with
+        {
+            Quantity = quantityAfter,
+            Value = quantityAfter == 0 ? 0 : Math.Max(0, Valuation.RoundValue(valuation.Value - value)),
+            AverageCost = quantityAfter == 0 ? 0 : unitCost,
+            Version = valuation.Version + 1,
+            UpdatedAt = now,
+        };
+        InventoryValuations.Set(database, valuation, updatedValuation);
+        var displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
 
         var updatedSource = source with
         {
             Quantity = Amounts.RoundQuantity(source.Quantity - baseQuantity),
             Value = Math.Max(0, Valuation.RoundValue(source.Value - value)),
-            AverageCost = source.Quantity == baseQuantity ? 0 : unitCost,
+            AverageCost = source.Quantity == baseQuantity ? 0 : displayAverage,
             Version = source.Version + 1,
         };
 
@@ -196,9 +234,7 @@ internal static partial class StockTransfers
         {
             Quantity = Amounts.RoundQuantity(transit.Quantity + baseQuantity),
             Value = Valuation.RoundValue(transit.Value + value),
-            AverageCost = transit.Quantity + baseQuantity == 0
-                ? 0
-                : Valuation.MovingAverage(transit.Quantity, transit.Value, baseQuantity, value),
+            AverageCost = displayAverage,
             Version = transit.Version + 1,
         };
 
@@ -214,9 +250,9 @@ internal static partial class StockTransfers
             Reference = reference,
             Status = "in_transit",
             FromWarehouseId = body.FromWarehouseId,
-            FromStorageLocationId = body.FromStorageLocationId,
+            FromStorageLocationId = fromStorageLocationId,
             ToWarehouseId = body.ToWarehouseId,
-            ToStorageLocationId = body.ToStorageLocationId,
+            ToStorageLocationId = toStorageLocationId,
             IssuedAt = now,
             ShippedAt = now,
             PlannedArrivalAt = now.AddDays(InventorySettings.TransitTimeoutDays(configuration)),
@@ -245,11 +281,11 @@ internal static partial class StockTransfers
         var entries = new[]
         {
             Entry(tenantId, body.LegalEntityId, issuePostingId, transferId, reference, body.ItemId,
-                body.FromWarehouseId, body.FromStorageLocationId, resolved.LotId, resolved.SerialId,
+                body.FromWarehouseId, fromStorageLocationId, resolved.LotId, resolved.SerialId,
                 StockStatuses.Available, -baseQuantity, unitCost, -value, entity.BaseCurrency,
                 actorUserId, eventId, correlationId, now),
             Entry(tenantId, body.LegalEntityId, issuePostingId, transferId, reference, body.ItemId,
-                body.FromWarehouseId, body.FromStorageLocationId, resolved.LotId, resolved.SerialId,
+                body.FromWarehouseId, fromStorageLocationId, resolved.LotId, resolved.SerialId,
                 StockStatuses.InTransit, baseQuantity, unitCost, value, entity.BaseCurrency,
                 actorUserId, eventId, correlationId, now),
         };

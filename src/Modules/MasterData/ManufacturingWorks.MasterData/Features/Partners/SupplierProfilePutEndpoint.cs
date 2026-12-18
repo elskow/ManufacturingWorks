@@ -9,6 +9,8 @@ internal sealed record SupplierProfileWriteRequest(
     Guid? LegalEntityId,
     Guid? PaymentTermId,
     string? PaymentTermCode,
+    string? PurchasingCurrencyCode,
+    Guid? TaxRegistrationId,
     bool? IsActive);
 
 internal static class SupplierProfilePutEndpoint
@@ -21,6 +23,7 @@ internal static class SupplierProfilePutEndpoint
         HttpContext httpContext,
         IAuditTrail auditTrail,
         ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
@@ -36,12 +39,30 @@ internal static class SupplierProfilePutEndpoint
         }
 
         var entityId = PartnerProfileWrite.ResolveLegalEntity(legalEntityId, request.LegalEntityId);
-        await MasterDataSupport.RequireLegalEntity(legalEntities, tenantId, entityId, cancellationToken);
+        await MasterDataSupport.AuthorizeLegalEntity(
+            legalEntities,
+            scopeAuthorizer,
+            tenantId,
+            entityId,
+            MasterDataPermissions.PartnerManage,
+            cancellationToken);
         var paymentTerm = await PartnerProfileWrite.ResolvePaymentTerm(
             database,
             tenantId,
             request.PaymentTermId,
             request.PaymentTermCode,
+            cancellationToken);
+        var purchasingCurrencyCode = await PartnerProfileWrite.ResolveCurrency(
+            database,
+            tenantId,
+            request.PurchasingCurrencyCode,
+            "purchasingCurrencyCode",
+            cancellationToken);
+        var taxRegistration = await PartnerProfileWrite.ResolveTaxRegistration(
+            database,
+            tenantId,
+            partnerId,
+            request.TaxRegistrationId,
             cancellationToken);
 
         var existing = await database.SupplierProfiles
@@ -67,6 +88,8 @@ internal static class SupplierProfilePutEndpoint
                 PartnerId = partnerId,
                 LegalEntityId = entityId,
                 PaymentTermId = paymentTerm?.Id,
+                PurchasingCurrencyCode = purchasingCurrencyCode,
+                TaxRegistrationId = taxRegistration?.Id,
                 IsActive = isActive,
                 Version = 1,
             };
@@ -90,6 +113,8 @@ internal static class SupplierProfilePutEndpoint
             profile = existing with
             {
                 PaymentTermId = paymentTerm?.Id,
+                PurchasingCurrencyCode = purchasingCurrencyCode,
+                TaxRegistrationId = taxRegistration?.Id,
                 IsActive = isActive,
                 Version = existing.Version + 1,
             };
@@ -99,6 +124,8 @@ internal static class SupplierProfilePutEndpoint
                 .ExecuteUpdateAsync(
                     setters => setters
                         .SetProperty(x => x.PaymentTermId, profile.PaymentTermId)
+                        .SetProperty(x => x.PurchasingCurrencyCode, profile.PurchasingCurrencyCode)
+                        .SetProperty(x => x.TaxRegistrationId, profile.TaxRegistrationId)
                         .SetProperty(x => x.IsActive, profile.IsActive)
                         .SetProperty(x => x.Version, profile.Version),
                     cancellationToken);

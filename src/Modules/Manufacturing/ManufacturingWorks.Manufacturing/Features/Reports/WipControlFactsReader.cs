@@ -37,13 +37,14 @@ public sealed class WipControlFactsReader(ManufacturingDbContext database) : IWi
 
         foreach (var group in reports.GroupBy(x => x.ProductionOrderId))
         {
-            var materialValue = Amounts.RoundMoney(group
-                .Where(x => string.Equals(x.ReportType, ProductionReportTypes.MaterialIssue, StringComparison.Ordinal))
-                .Sum(x => x.MovementValue ?? 0m));
-
             var productionReports = group
                 .Where(x => string.Equals(x.ReportType, ProductionReportTypes.Production, StringComparison.Ordinal))
                 .ToList();
+
+            var materialValue = Amounts.RoundMoney(group
+                .Where(x => string.Equals(x.ReportType, ProductionReportTypes.MaterialIssue, StringComparison.Ordinal))
+                .Sum(x => x.MovementValue ?? 0m)
+                + productionReports.Sum(x => x.ConsumptionValue ?? 0m));
 
             var laborValue = 0m;
             var machineValue = 0m;

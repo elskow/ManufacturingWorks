@@ -11,13 +11,13 @@ internal static partial class FiscalPeriodsEndpoints
     internal static async Task<IResult> CloseChecklist(
         Guid fiscalPeriodId,
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         PeriodCloseService closeService,
         ILegalEntityDirectory legalEntities,
         ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.Read);
         var tenantId = session.RequiredTenantId;
         var period = await database.FiscalPeriods
             .AsNoTracking()
@@ -25,6 +25,8 @@ internal static partial class FiscalPeriodsEndpoints
                 x => x.TenantId == tenantId && x.Id == fiscalPeriodId,
                 cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No fiscal period matches the identifier.");
+
+        await scopeAuthorizer.Demand(AccountingPermissions.Read, period.LegalEntityId, cancellationToken);
 
         var entity = await legalEntities.GetForTenant(tenantId, period.LegalEntityId, cancellationToken);
         var report = await closeService.ReconcileAsync(tenantId, entity, period, cancellationToken);

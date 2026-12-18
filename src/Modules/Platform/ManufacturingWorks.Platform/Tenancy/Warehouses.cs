@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,12 +13,12 @@ internal static class CreateWarehouse
     internal static async Task<IResult> Handle(
         Request request,
         PlatformDbContext database,
+        IPermissionEvaluator evaluator,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
 
         var facility = await database.Facilities
@@ -34,6 +35,31 @@ internal static class CreateWarehouse
                     ["facilityId"] = request.FacilityId.ToString(),
                     ["legalEntityId"] = request.LegalEntityId.ToString(),
                 });
+        }
+
+        if (!session.Holds(TenancySupport.StructureManage))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_PERMISSION_DENIED,
+                $"The session does not hold {TenancySupport.StructureManage}.");
+        }
+
+        var permitted = (await evaluator.Evaluate(
+            new PermissionRequest(TenancySupport.StructureManage, ScopeType.LegalEntity, request.LegalEntityId),
+            cancellationToken)).Permitted;
+
+        if (!permitted)
+        {
+            permitted = (await evaluator.Evaluate(
+                new PermissionRequest(TenancySupport.StructureManage, ScopeType.Facility, request.FacilityId),
+                cancellationToken)).Permitted;
+        }
+
+        if (!permitted)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SCOPE_FORBIDDEN,
+                "The assignment does not cover the legal entity or facility for warehouse management.");
         }
 
         var code = TenancySupport.Code(request.Code);
@@ -100,6 +126,8 @@ internal static class ListWarehouses
 {
     internal static async Task<IResult> Handle(
         PlatformDbContext database,
+        IPermissionEvaluator evaluator,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -116,7 +144,40 @@ internal static class ListWarehouses
 
         if (legalEntityId is { } entity)
         {
+            var entityExists = await database.LegalEntities
+                .AsNoTracking()
+                .AnyAsync(x => x.TenantId == tenantId && x.Id == entity, cancellationToken);
+
+            if (!entityExists)
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No legal entity matches the identifier.");
+            }
+
+            await scopeAuthorizer.Demand(TenancySupport.StructureRead, entity, cancellationToken);
             query = query.Where(x => x.LegalEntityId == entity);
+        }
+        else
+        {
+            var warehouseIds = await database.Warehouses
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId)
+                .Select(x => x.Id)
+                .ToListAsync(cancellationToken);
+            var allowed = new List<Guid>();
+
+            foreach (var warehouseId in warehouseIds)
+            {
+                var decision = await evaluator.Evaluate(
+                    new PermissionRequest(TenancySupport.StructureRead, ScopeType.Warehouse, warehouseId),
+                    cancellationToken);
+
+                if (decision.Permitted)
+                {
+                    allowed.Add(warehouseId);
+                }
+            }
+
+            query = query.Where(x => allowed.Contains(x.Id));
         }
 
         if (cursor is { } after)
@@ -160,12 +221,12 @@ internal static class GetWarehouse
     internal static async Task<IResult> Handle(
         Guid warehouseId,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureRead);
         var tenantId = session.RequiredTenantId;
 
         var warehouse = await database.Warehouses
@@ -177,6 +238,7 @@ internal static class GetWarehouse
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No warehouse matches the identifier.");
         }
 
+        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureRead, warehouseId, cancellationToken);
         var defaultLocationId = await database.StorageLocations
             .AsNoTracking()
             .Where(x => x.WarehouseId == warehouseId && x.IsDefault)
@@ -197,12 +259,12 @@ internal static class PatchWarehouse
         Guid warehouseId,
         Request request,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
 
         var warehouse = await database.Warehouses
@@ -213,6 +275,7 @@ internal static class PatchWarehouse
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No warehouse matches the identifier.");
         }
 
+        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureManage, warehouseId, cancellationToken);
         var version = http.Request.RequireVersion(warehouse.Version);
         var name = request.Name is null ? warehouse.Name : TenancySupport.Name(request.Name);
         var status = request.Status is null ? warehouse.Status : WarehouseStatus(request.Status);
@@ -311,12 +374,12 @@ internal static class DeactivateWarehouse
     internal static async Task<IResult> Handle(
         Guid warehouseId,
         PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
 
         var warehouse = await database.Warehouses
@@ -327,6 +390,7 @@ internal static class DeactivateWarehouse
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No warehouse matches the identifier.");
         }
 
+        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureManage, warehouseId, cancellationToken);
         var locations = await database.StorageLocations
             .Where(x => x.WarehouseId == warehouseId)
             .ToListAsync(cancellationToken);

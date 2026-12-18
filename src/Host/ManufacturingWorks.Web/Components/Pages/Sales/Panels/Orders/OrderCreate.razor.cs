@@ -187,13 +187,26 @@ public partial class OrderCreate
                 return;
             }
 
-            lines.Add(new
+            var linePayload = new Dictionary<string, object?>
             {
-                itemId = item.Id,
-                quantity = new { value = line.Quantity, uom = item.BaseUom },
-                warehouseId = lineWarehouseId,
-                unitPrice = new { amount = line.UnitPrice, currency = Currency },
-            });
+                ["itemId"] = item.Id,
+                ["quantity"] = new { value = line.Quantity, uom = item.BaseUom },
+                ["warehouseId"] = lineWarehouseId,
+            };
+            var priceText = line.UnitPrice.Trim();
+
+            if (_sourceQuotationId is null && priceText.Length > 0)
+            {
+                if (!SalesPanelHelpers.TryPositive(priceText, out _))
+                {
+                    _problem = SalesPanelHelpers.Missing("lines.unitPrice", "Enter a price greater than zero or leave it blank to resolve automatically.");
+                    return;
+                }
+
+                linePayload["unitPrice"] = new { amount = priceText, currency = Currency };
+            }
+
+            lines.Add(linePayload);
         }
 
         _busy = true;
@@ -224,6 +237,6 @@ public partial class OrderCreate
         public Guid? ItemId { get; set; }
         public string Quantity { get; set; } = "1";
         public Guid? WarehouseId { get; set; }
-        public string UnitPrice { get; set; } = "0";
+        public string UnitPrice { get; set; } = "";
     }
 }

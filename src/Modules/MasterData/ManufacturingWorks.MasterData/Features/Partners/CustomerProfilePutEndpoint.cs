@@ -1,3 +1,4 @@
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -11,6 +12,9 @@ internal sealed record CustomerProfileWriteRequest(
     Guid? PaymentTermId,
     string? PaymentTermCode,
     string? TaxCode,
+    string? SalesCurrencyCode,
+    Guid? PriceListId,
+    string? CreditLimitReference,
     bool? IsActive);
 
 internal static class CustomerProfilePutEndpoint
@@ -23,6 +27,8 @@ internal static class CustomerProfilePutEndpoint
         HttpContext httpContext,
         IAuditTrail auditTrail,
         ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
+        ITaxCodeDirectory taxCodes,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
@@ -38,7 +44,13 @@ internal static class CustomerProfilePutEndpoint
         }
 
         var entityId = PartnerProfileWrite.ResolveLegalEntity(legalEntityId, request.LegalEntityId);
-        await MasterDataSupport.RequireLegalEntity(legalEntities, tenantId, entityId, cancellationToken);
+        await MasterDataSupport.AuthorizeLegalEntity(
+            legalEntities,
+            scopeAuthorizer,
+            tenantId,
+            entityId,
+            MasterDataPermissions.PartnerManage,
+            cancellationToken);
         var paymentTerm = await PartnerProfileWrite.ResolvePaymentTerm(
             database,
             tenantId,
@@ -46,7 +58,30 @@ internal static class CustomerProfilePutEndpoint
             request.PaymentTermCode,
             cancellationToken);
         var creditLimit = PartnerProfileWrite.CreditLimit(request.CreditLimit);
-        var taxCode = MasterDataSupport.TaxCode(request.TaxCode);
+        var taxCode = await MasterDataSupport.ResolveTaxCodeAsync(
+            taxCodes,
+            tenantId,
+            entityId,
+            request.TaxCode,
+            "taxCode",
+            cancellationToken);
+        var salesCurrencyCode = await PartnerProfileWrite.ResolveCurrency(
+            database,
+            tenantId,
+            request.SalesCurrencyCode,
+            "salesCurrencyCode",
+            cancellationToken);
+        var priceList = await MasterDataSupport.ResolvePriceListAsync(
+            database,
+            tenantId,
+            entityId,
+            request.PriceListId,
+            "priceListId",
+            cancellationToken);
+        var creditLimitReference = MasterDataSupport.OptionalText(
+            request.CreditLimitReference,
+            64,
+            "creditLimitReference");
 
         var existing = await database.CustomerProfiles
             .AsNoTracking()
@@ -73,6 +108,9 @@ internal static class CustomerProfilePutEndpoint
                 CreditLimit = creditLimit,
                 PaymentTermId = paymentTerm?.Id,
                 TaxCode = taxCode,
+                SalesCurrencyCode = salesCurrencyCode,
+                PriceListId = priceList?.Id,
+                CreditLimitReference = creditLimitReference,
                 IsActive = isActive,
                 Version = 1,
             };
@@ -98,6 +136,9 @@ internal static class CustomerProfilePutEndpoint
                 CreditLimit = creditLimit,
                 PaymentTermId = paymentTerm?.Id,
                 TaxCode = taxCode,
+                SalesCurrencyCode = salesCurrencyCode,
+                PriceListId = priceList?.Id,
+                CreditLimitReference = creditLimitReference,
                 IsActive = isActive,
                 Version = existing.Version + 1,
             };
@@ -109,6 +150,9 @@ internal static class CustomerProfilePutEndpoint
                         .SetProperty(x => x.CreditLimit, profile.CreditLimit)
                         .SetProperty(x => x.PaymentTermId, profile.PaymentTermId)
                         .SetProperty(x => x.TaxCode, profile.TaxCode)
+                        .SetProperty(x => x.SalesCurrencyCode, profile.SalesCurrencyCode)
+                        .SetProperty(x => x.PriceListId, profile.PriceListId)
+                        .SetProperty(x => x.CreditLimitReference, profile.CreditLimitReference)
                         .SetProperty(x => x.IsActive, profile.IsActive)
                         .SetProperty(x => x.Version, profile.Version),
                     cancellationToken);

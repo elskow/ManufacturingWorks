@@ -7,6 +7,8 @@ namespace ManufacturingWorks.MasterData;
 
 internal sealed record ContactCreateRequest(string? Name, string? Email, string? Phone, string? Role);
 
+internal sealed record ContactUpdateRequest(string? Name, string? Email, string? Phone, string? Role, bool? IsActive);
+
 internal static class PartnerContactsListEndpoint
 {
     internal static async Task<IResult> Handle(
@@ -77,9 +79,198 @@ internal static class PartnerContactsCreateEndpoint
 
         await transaction.CommitAsync(cancellationToken);
 
+        httpContext.SetVersionHeader(contact.Version);
         return Results.Created(
             $"/api/v1/business-partners/{partnerId}/contacts/{contact.Id}",
             MasterDataSupport.ContactView(contact));
+    }
+}
+
+internal static class PartnerContactsUpdateEndpoint
+{
+    internal static async Task<IResult> Handle(
+        Guid partnerId,
+        Guid contactId,
+        ContactUpdateRequest request,
+        MasterDataDbContext database,
+        HttpContext httpContext,
+        IAuditTrail auditTrail,
+        CancellationToken cancellationToken)
+    {
+        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
+        var existing = await database.PartnerContacts
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                x => x.Id == contactId && x.TenantId == tenantId && x.PartnerId == partnerId,
+                cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The partner contact does not exist.");
+
+        if (request.Name is null
+            && request.Email is null
+            && request.Phone is null
+            && request.Role is null
+            && request.IsActive is null)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "The update must change at least one field.",
+                new Dictionary<string, string> { ["name"] = "Provide a field to update." });
+        }
+
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
+        var name = request.Name is null ? existing.Name : MasterDataSupport.Name(request.Name, 120);
+        var email = request.Email is null ? existing.Email : PartnerContactWrite.Email(request.Email);
+        var phone = request.Phone is null ? existing.Phone : PartnerContactWrite.Phone(request.Phone);
+        var role = request.Role is null ? existing.Role : PartnerContactWrite.Role(request.Role);
+        var isActive = request.IsActive ?? existing.IsActive;
+
+        if (email is null && phone is null)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "A contact needs an email address or a telephone number.",
+                new Dictionary<string, string>
+                {
+                    ["email"] = "Provide an email address or a telephone number.",
+                    ["phone"] = "Provide an email address or a telephone number.",
+                });
+        }
+
+        if (name == existing.Name
+            && email == existing.Email
+            && phone == existing.Phone
+            && role == existing.Role
+            && isActive == existing.IsActive)
+        {
+            httpContext.SetVersionHeader(existing.Version);
+            return Results.Ok(MasterDataSupport.ContactView(existing));
+        }
+
+        var after = existing with
+        {
+            Name = name,
+            Email = email,
+            Phone = phone,
+            Role = role,
+            IsActive = isActive,
+            Version = existing.Version + 1,
+        };
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var updated = await database.PartnerContacts
+            .Where(x => x.Id == contactId && x.TenantId == tenantId && x.Version == expectedVersion)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.Name, name)
+                    .SetProperty(x => x.Email, email)
+                    .SetProperty(x => x.Phone, phone)
+                    .SetProperty(x => x.Role, role)
+                    .SetProperty(x => x.IsActive, isActive)
+                    .SetProperty(x => x.Version, after.Version),
+                cancellationToken);
+
+        if (updated == 0)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
+                $"The record is at version {existing.Version}.",
+                new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+        }
+
+        var eventId = Guid.NewGuid();
+        MasterDataSupport.EnqueuePartnerUpdated(database, eventId, tenantId, partner, now);
+        await database.SaveChangesAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "business-partner.contact.update",
+                "partner_contact",
+                contactId,
+                Guid.Empty,
+                MasterDataSupport.ContactView(existing),
+                MasterDataSupport.ContactView(after)),
+            cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        httpContext.SetVersionHeader(after.Version);
+        return Results.Ok(MasterDataSupport.ContactView(after));
+    }
+}
+
+internal static class PartnerContactsDeactivateEndpoint
+{
+    internal static async Task<IResult> Handle(
+        Guid partnerId,
+        Guid contactId,
+        MasterDataDbContext database,
+        HttpContext httpContext,
+        IAuditTrail auditTrail,
+        CancellationToken cancellationToken)
+    {
+        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
+        var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
+        var existing = await database.PartnerContacts
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                x => x.Id == contactId && x.TenantId == tenantId && x.PartnerId == partnerId,
+                cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The partner contact does not exist.");
+
+        var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, existing.Version);
+
+        if (!existing.IsActive)
+        {
+            httpContext.SetVersionHeader(existing.Version);
+            return Results.Ok(MasterDataSupport.ContactView(existing));
+        }
+
+        var after = existing with
+        {
+            IsActive = false,
+            Version = existing.Version + 1,
+        };
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var updated = await database.PartnerContacts
+            .Where(x => x.Id == contactId && x.TenantId == tenantId && x.Version == expectedVersion)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.IsActive, false)
+                    .SetProperty(x => x.Version, after.Version),
+                cancellationToken);
+
+        if (updated == 0)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
+                $"The record is at version {existing.Version}.",
+                new Dictionary<string, string> { ["version"] = existing.Version.ToString() });
+        }
+
+        var eventId = Guid.NewGuid();
+        MasterDataSupport.EnqueuePartnerUpdated(database, eventId, tenantId, partner, now);
+        await database.SaveChangesAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "business-partner.contact.deactivate",
+                "partner_contact",
+                contactId,
+                Guid.Empty,
+                MasterDataSupport.ContactView(existing),
+                MasterDataSupport.ContactView(after)),
+            cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        httpContext.SetVersionHeader(after.Version);
+        return Results.Ok(MasterDataSupport.ContactView(after));
     }
 }
 
@@ -108,15 +299,17 @@ internal static class PartnerContactWrite
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
+            Version = 1,
             PartnerId = partnerId,
             Name = name,
             Email = email,
             Phone = phone,
             Role = role,
+            IsActive = true,
         };
     }
 
-    private static string? Email(string? value)
+    internal static string? Email(string? value)
     {
         if (value is null)
         {
@@ -146,7 +339,7 @@ internal static class PartnerContactWrite
         return email;
     }
 
-    private static string? Phone(string? value)
+    internal static string? Phone(string? value)
     {
         if (value is null)
         {
@@ -173,7 +366,7 @@ internal static class PartnerContactWrite
         return phone;
     }
 
-    private static string? Role(string? value)
+    internal static string? Role(string? value)
     {
         if (value is null)
         {

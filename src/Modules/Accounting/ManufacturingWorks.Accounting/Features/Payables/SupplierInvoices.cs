@@ -135,8 +135,7 @@ internal static partial class SupplierInvoicesEndpoints
             Subledger.EnsureAmountCurrency(line.UnitPrice, currency, $"lines[{index}].unitPrice");
             var taxCode = taxCodes[NormalizeTaxCode(line.TaxCode)];
 
-            var net = Amounts.RoundMoney(quantity * unitPrice);
-            var tax = Amounts.RoundMoney(net * taxCode.Rate);
+            var (net, tax, grossLine) = TaxCalculation.Compute(quantity, unitPrice, taxCode);
             var role = NormalizeAccountRole(line.AccountRole, index);
 
             netTotal += net;
@@ -152,7 +151,7 @@ internal static partial class SupplierInvoicesEndpoints
                 taxCode.Code,
                 taxCode.Rate,
                 tax,
-                net + tax,
+                grossLine,
                 role));
         }
 
@@ -177,7 +176,7 @@ internal static partial class SupplierInvoicesEndpoints
         if (code.Length == 0)
         {
             throw new Rejection(
-                RejectionCodes.ACCOUNTING_TAX_CODE_NOT_FOUND,
+                RejectionCodes.ACCOUNTING_TAX_CODE_MISSING,
                 "A tax code is required on every invoice line.",
                 new Dictionary<string, string> { ["taxCode"] = "Required." });
         }

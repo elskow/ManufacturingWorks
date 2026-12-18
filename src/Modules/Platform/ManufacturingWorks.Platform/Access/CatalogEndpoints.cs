@@ -15,7 +15,7 @@ internal sealed record PermissionCatalogView(string CatalogVersion, IReadOnlyLis
 
 internal static class CatalogEndpoints
 {
-    private const string CatalogVersion = "1";
+    private const string CatalogVersion = "24.1";
 
     internal static class ListRoles
     {

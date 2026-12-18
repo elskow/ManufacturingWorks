@@ -28,7 +28,7 @@ public partial class Accounting
     private static readonly string[] KnownSections =
     [
         "accounts", "posting-rules", "periods", "journals",
-        "customer-invoices", "customer-credit-notes", "supplier-invoices", "supplier-payments",
+        "customer-invoices", "customer-credit-notes", "supplier-invoices", "supplier-notes", "supplier-payments",
         "customer-receipts", "bank-statements",
     ];
 

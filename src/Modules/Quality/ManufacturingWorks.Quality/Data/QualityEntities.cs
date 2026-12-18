@@ -57,6 +57,7 @@ public sealed record Inspection
     public Guid? LotId { get; init; }
     public decimal? Quantity { get; init; }
     public string Uom { get; init; } = "";
+    public decimal ReleasedQuantity { get; init; }
     public string Status { get; init; } = "";
     public Guid? InspectorId { get; init; }
     public DateTimeOffset OpenedAt { get; init; }
@@ -99,9 +100,22 @@ public sealed record Nonconformance
     public DateTimeOffset DetectedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? ClosedAt { get; init; }
+    public string? CorrectionReasonCode { get; init; }
+    public Guid? SuccessorNonconformanceId { get; init; }
     public int Version { get; init; }
     public Guid ActorUserId { get; init; }
     public string CorrelationId { get; init; } = "";
+}
+
+public sealed record QualityReasonCode
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string Code { get; init; } = "";
+    public string Description { get; init; } = "";
+    public bool IsActive { get; init; }
+    public int Version { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
 }
 
 public sealed record Disposition

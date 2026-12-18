@@ -14,6 +14,7 @@ internal static partial class InspectionPlanEndpoints
     internal static async Task<IResult> Create(
         CreateInspectionPlanRequest body,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
@@ -23,7 +24,7 @@ internal static partial class InspectionPlanEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.PlanManage);
+        await scopeAuthorizer.Demand(QualityPermissions.PlanManage, body.LegalEntityId, cancellationToken);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
 

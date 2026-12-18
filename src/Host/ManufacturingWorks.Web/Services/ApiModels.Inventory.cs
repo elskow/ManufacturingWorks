@@ -56,7 +56,6 @@ public sealed record StockLedgerEntry(
     Guid? ReversalOf);
 
 public sealed record InventorySettings(
-    decimal AdjustmentApprovalThreshold,
     int TransitTimeoutDays,
     int ReservationExpiryDays);
 
@@ -82,6 +81,7 @@ public sealed record StockTransfer(
 public sealed record StockAdjustment(
     Guid Id,
     string Number,
+    string Status,
     Guid LegalEntityId,
     Guid ItemId,
     Guid WarehouseId,
@@ -144,6 +144,7 @@ public sealed record CycleCount(
     Guid WarehouseId,
     Guid StorageLocationId,
     string Status,
+    Guid? ApprovalInstanceId,
     DateTimeOffset CountedAt,
     IReadOnlyList<CycleCountLine> Lines,
     int Version);

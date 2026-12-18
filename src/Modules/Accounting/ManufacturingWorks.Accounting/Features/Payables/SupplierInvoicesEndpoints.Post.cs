@@ -14,9 +14,11 @@ internal static partial class SupplierInvoicesEndpoints
     internal static async Task<IResult> Post(
         Guid supplierInvoiceId,
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
         IPurchaseOrderInvoicing purchaseOrderInvoicing,
+        IProcurementMatching procurementMatching,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -25,7 +27,6 @@ internal static partial class SupplierInvoicesEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.LedgerPost);
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
         var correlationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -58,6 +59,8 @@ internal static partial class SupplierInvoicesEndpoints
 
             if (alreadyPosted.Status != SubledgerStatuses.Draft)
             {
+                await scopeAuthorizer.Demand(AccountingPermissions.LedgerPost, alreadyPosted.LegalEntityId, cancellationToken);
+
                 var postedLines = await database.SupplierInvoiceLines
                     .AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.SupplierInvoiceId == alreadyPosted.Id)
@@ -74,6 +77,8 @@ internal static partial class SupplierInvoicesEndpoints
 
         var invoice = await Subledger.LockSupplierInvoiceAsync(database, tenantId, supplierInvoiceId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No supplier invoice matches the identifier.");
+
+        await scopeAuthorizer.Demand(AccountingPermissions.LedgerPost, invoice.LegalEntityId, cancellationToken);
 
         if (invoice.Status != SubledgerStatuses.Draft)
         {
@@ -117,22 +122,57 @@ internal static partial class SupplierInvoicesEndpoints
             throw new Rejection(RejectionCodes.ACCOUNTING_UNBALANCED, "The supplier invoice carries no lines.");
         }
 
-        var matched = invoice.MatchReferenceId is not null
-            || invoice.PurchaseOrderId is not null
-            || invoice.GoodsReceiptId is not null;
+        var matchRequest = new SupplierInvoiceMatchRequest(
+            tenantId,
+            invoice.Id,
+            invoice.SupplierInvoiceNumber,
+            invoice.LegalEntityId,
+            invoice.PurchaseOrderId,
+            invoice.GoodsReceiptId,
+            lines
+                .Select(x => new SupplierInvoiceLineMatch(x.ItemId, x.Quantity, x.UnitPrice, x.Uom, x.Id))
+                .ToList(),
+            invoice.Currency);
+        var matchResult = await procurementMatching.Evaluate(matchRequest, cancellationToken);
 
-        if (!matched
-            && (string.IsNullOrWhiteSpace(invoice.OverrideReason)
-                || !session.Holds(AccountingPermissions.MatchOverride)))
+        if (matchResult.Status == "exception")
         {
-            throw new Rejection(
-                RejectionCodes.ACCOUNTING_MATCH_REFERENCE_REQUIRED,
-                "A supplier invoice needs a three-way match reference, or the match override permission with a reason.",
-                new Dictionary<string, string>
+            var overrideReason = string.IsNullOrWhiteSpace(invoice.OverrideReason)
+                ? null
+                : invoice.OverrideReason.Trim();
+
+            if (overrideReason is null)
+            {
+                throw MatchExceptionOpen(matchResult);
+            }
+
+            if (!await scopeAuthorizer.Allows(
+                    AccountingPermissions.ProcurementMatchOverride,
+                    invoice.LegalEntityId,
+                    cancellationToken))
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN,
+                    "Clearing a three-way match exception requires the procurement.match.override permission.",
+                    new Dictionary<string, string>
+                    {
+                        ["matchResultId"] = matchResult.Id.ToString(),
+                        ["supplierInvoiceId"] = invoice.Id.ToString(),
+                    });
+            }
+
+            matchResult = await procurementMatching.Evaluate(
+                matchRequest with
                 {
-                    ["matchReferenceId"] = "Required without an override.",
-                    ["overrideReason"] = "Required when posting without a match reference.",
-                });
+                    OverrideReason = overrideReason,
+                    OverrideActorUserId = session.UserId,
+                },
+                cancellationToken);
+
+            if (matchResult.Status == "exception")
+            {
+                throw MatchExceptionOpen(matchResult);
+            }
         }
 
         var roles = new List<string> { ControlRoles.Ap };
@@ -195,7 +235,8 @@ internal static partial class SupplierInvoicesEndpoints
                     "Accounting",
                     SubledgerDocuments.SupplierInvoice,
                     invoice.Id,
-                    SubledgerEvents.SupplierInvoicePosted),
+                    SubledgerEvents.SupplierInvoicePosted,
+                    MatchReferenceId: matchResult.Id),
                 journalLines,
                 idempotencyKey,
                 session.UserId,
@@ -207,6 +248,7 @@ internal static partial class SupplierInvoicesEndpoints
         {
             Status = SubledgerStatuses.Posted,
             OpenAmount = invoice.GrossAmount,
+            MatchReferenceId = matchResult.Id,
             JournalEntryId = journal.Entry.Id,
             PostedAt = now,
             PostedByUserId = session.UserId,
@@ -214,6 +256,32 @@ internal static partial class SupplierInvoicesEndpoints
         };
 
         database.Entry(invoice).CurrentValues.SetValues(postedInvoice);
+
+        var taxCodes = await TaxTransactions.LoadTaxCodesAsync(
+            database,
+            tenantId,
+            invoice.LegalEntityId,
+            lines.Select(x => x.TaxCode),
+            cancellationToken);
+        TaxTransactions.AddRange(
+            database,
+            tenantId,
+            invoice.LegalEntityId,
+            journal.Entry.Id,
+            invoice.InvoiceDate,
+            lines.Select(line => new TaxTransactionDraft(
+                line.TaxCode,
+                line.TaxRate,
+                taxCodes.GetValueOrDefault(line.TaxCode)?.Recoverable ?? false,
+                "input",
+                line.NetAmount,
+                line.TaxAmount,
+                line.Id,
+                line.LineNo,
+                SubledgerDocuments.SupplierInvoice,
+                invoice.Id,
+                invoice.Number)).ToList(),
+            now);
 
         var eventId = Guid.NewGuid();
 
@@ -314,7 +382,28 @@ internal static partial class SupplierInvoicesEndpoints
                 invoice.LegalEntityId,
                 invoice.PurchaseOrderId,
                 invoice.GoodsReceiptId,
-                lines.Select(x => new SupplierInvoiceLineMatch(x.ItemId, x.Quantity, x.UnitPrice)).ToList()),
+                lines
+                    .Select(x => new SupplierInvoiceLineMatch(x.ItemId, x.Quantity, x.UnitPrice, x.Uom, x.Id))
+                    .ToList(),
+                invoice.Currency),
             cancellationToken);
+    }
+
+    private static Rejection MatchExceptionOpen(MatchResult matchResult)
+    {
+        var exceptionLines = matchResult.Lines
+            .Where(x => x.Status == "exception")
+            .Select(x => x.PurchaseOrderLineId?.ToString() ?? x.ItemId.ToString())
+            .ToList();
+
+        return new Rejection(
+            RejectionCodes.PROCUREMENT_MATCH_EXCEPTION_OPEN,
+            "The supplier invoice has an open three-way match exception.",
+            new Dictionary<string, string>
+            {
+                ["matchResultId"] = matchResult.Id.ToString(),
+                ["supplierInvoiceId"] = matchResult.SupplierInvoiceId.ToString(),
+                ["exceptionLines"] = string.Join(",", exceptionLines),
+            });
     }
 }

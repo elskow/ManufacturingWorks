@@ -12,6 +12,7 @@ internal static partial class SupplierPaymentsEndpoints
     internal static async Task<IResult> Post(
         Guid supplierPaymentId,
         AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
@@ -22,7 +23,6 @@ internal static partial class SupplierPaymentsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(AccountingPermissions.LedgerPost);
         var tenantId = session.RequiredTenantId;
         var idempotencyKey = request.IdempotencyKey();
         var correlationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -55,6 +55,8 @@ internal static partial class SupplierPaymentsEndpoints
 
             if (postedPayment.Status != SubledgerStatuses.Draft)
             {
+                await scopeAuthorizer.Demand(AccountingPermissions.LedgerPost, postedPayment.LegalEntityId, cancellationToken);
+
                 return Results.Ok(await ViewAsync(database, postedPayment, cancellationToken));
             }
         }
@@ -63,6 +65,8 @@ internal static partial class SupplierPaymentsEndpoints
 
         var payment = await Subledger.LockSupplierPaymentAsync(database, tenantId, supplierPaymentId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No supplier payment matches the identifier.");
+
+        await scopeAuthorizer.Demand(AccountingPermissions.LedgerPost, payment.LegalEntityId, cancellationToken);
 
         if (payment.Status != SubledgerStatuses.Draft)
         {

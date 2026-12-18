@@ -15,6 +15,7 @@ internal static class PurchaseReturnsEndpoints
 {
     internal static async Task<IResult> Create(
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
@@ -29,23 +30,9 @@ internal static class PurchaseReturnsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.ReturnManage);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = ProcurementRequestContext.CorrelationId(httpContextAccessor.HttpContext);
-
-        var idempotencyKey = request.IdempotencyKey();
-
-        var replay = await database.IdempotencyKeys
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Operation == "purchase_return" && x.Key == idempotencyKey,
-                cancellationToken);
-
-        if (replay is not null)
-        {
-            return Results.Ok(await PurchaseReturnQueries.ViewAsync(database, tenantId, replay.ResourceId, cancellationToken));
-        }
 
         var quantity = ProcurementFormat.ParseQuantity(body.Quantity, "quantity");
         var reasonCode = Format.Text(body.ReasonCode, "reasonCode", 48, true);
@@ -76,6 +63,21 @@ internal static class PurchaseReturnsEndpoints
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "A source storage location is required.",
                 new Dictionary<string, string> { ["storageLocationId"] = "Required." });
+        }
+
+        await scopeAuthorizer.DemandWarehouse(ProcurementPermissions.ReturnManage, body.WarehouseId, cancellationToken);
+
+        var idempotencyKey = request.IdempotencyKey();
+
+        var replay = await database.IdempotencyKeys
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.Operation == "purchase_return" && x.Key == idempotencyKey,
+                cancellationToken);
+
+        if (replay is not null)
+        {
+            return Results.Ok(await PurchaseReturnQueries.ViewAsync(database, tenantId, replay.ResourceId, cancellationToken));
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -184,7 +186,7 @@ internal static class PurchaseReturnsEndpoints
 
         var purchaseReturnId = Guid.NewGuid();
 
-        var movement = await stockMovements.PostGoodsIssue(
+        var movement = await stockMovements.PostPurchaseReturnIssue(
             new StockMovementRequest(
                 $"purchase-return:{idempotencyKey}",
                 order.LegalEntityId,
@@ -401,12 +403,12 @@ internal static class PurchaseReturnsEndpoints
     internal static async Task<IResult> Get(
         Guid purchaseReturnId,
         ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ProcurementPermissions.Read);
 
         var purchaseReturn = await PurchaseReturnQueries.FindAsync(
             database,
@@ -414,6 +416,8 @@ internal static class PurchaseReturnsEndpoints
             purchaseReturnId,
             cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase return matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.Read, purchaseReturn.LegalEntityId, cancellationToken);
 
         var lines = await PurchaseReturnQueries.LinesAsync(
             database,

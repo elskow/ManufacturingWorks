@@ -104,6 +104,7 @@ public sealed record ProductionOrder
     public string ProductionModel { get; init; } = "";
     public Guid DefinitionId { get; init; }
     public Guid DefinitionRevisionId { get; init; }
+    public Guid? RoutingRevisionId { get; init; }
     public string RevisionCode { get; init; } = "";
     public string? DefinitionSnapshot { get; init; }
     public string Status { get; init; } = "";
@@ -149,6 +150,7 @@ public sealed record ProductionOrderMaterial
     public string Uom { get; init; } = "";
     public decimal ScrapFactor { get; init; }
     public string IssuePolicy { get; init; } = "";
+    public Guid? ReservationId { get; init; }
 }
 
 public sealed record ProductionOrderOperation
@@ -185,6 +187,7 @@ public sealed record ProductionReport
     public decimal? MachineRatePerHour { get; init; }
     public decimal? OverheadPercentage { get; init; }
     public decimal? MovementValue { get; init; }
+    public decimal? ConsumptionValue { get; init; }
     public string? Currency { get; init; }
     public Guid ReportedBy { get; init; }
     public DateTimeOffset ReportedAt { get; init; }
@@ -198,6 +201,7 @@ public sealed record ProductionReportConsumption
     public Guid ReportId { get; init; }
     public Guid ProductionOrderId { get; init; }
     public Guid MaterialLineId { get; init; }
+    public int? OperationSequence { get; init; }
     public Guid ItemId { get; init; }
     public Guid? LotId { get; init; }
     public decimal Quantity { get; init; }
@@ -255,6 +259,9 @@ public sealed record MaterialPlan
     public string Status { get; init; } = "";
     public int PlannedOrderCount { get; init; }
     public int PurchaseSuggestionCount { get; init; }
+    public string PurchaseSuggestionStatus { get; init; } = "completed";
+    public string? PurchaseSuggestionFailureCode { get; init; }
+    public string? PurchaseSuggestionFailureMessage { get; init; }
     public string[] WarningCodes { get; init; } = [];
     public Guid CreatedBy { get; init; }
     public DateTimeOffset StartedAt { get; init; }
@@ -275,8 +282,37 @@ public sealed record MaterialPlanLine
     public string Uom { get; init; } = "";
     public string Action { get; init; } = "";
     public Guid? ProductionOrderId { get; init; }
+    public Guid? PlannedOrderId { get; init; }
     public string? SourceReference { get; init; }
+    public string[] DemandPegs { get; init; } = [];
+    public string[] SupplyPegs { get; init; } = [];
     public DateOnly NeedDate { get; init; }
+}
+
+public sealed record PlannedOrder
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid MaterialPlanId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid ItemId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public DateOnly NeedDate { get; init; }
+    public string? PeggedDemandDocument { get; init; }
+    public string Action { get; init; } = "";
+    public string Status { get; init; } = "";
+    public string ProductionModel { get; init; } = "";
+    public Guid? ProductionOrderId { get; init; }
+    public Guid? DefinitionId { get; init; }
+    public Guid? DefinitionRevisionId { get; init; }
+    public Guid? FacilityId { get; init; }
+    public DateOnly? PlannedStart { get; init; }
+    public DateOnly? PlannedFinish { get; init; }
+    public int Version { get; init; }
+    public Guid CreatedBy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
 }
 
 public sealed record OutboxMessage : IOutboxMessage

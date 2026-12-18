@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -18,6 +19,8 @@ internal static partial class ProductionOrderLifecycle
         Guid productionOrderId,
         CancelProductionOrderRequest body,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IStockReservations reservations,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         IHttpContextAccessor httpContextAccessor,
@@ -26,7 +29,6 @@ internal static partial class ProductionOrderLifecycle
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.OrderApprove);
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = ManufacturingRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -37,6 +39,8 @@ internal static partial class ProductionOrderLifecycle
 
         var order = await ProductionOrderQueries.LockAsync(database, tenantId, productionOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.OrderCancel, order.LegalEntityId, cancellationToken);
 
         request.RequireVersion(order.Version);
 
@@ -55,7 +59,7 @@ internal static partial class ProductionOrderLifecycle
         if (executed)
         {
             throw new Rejection(
-                RejectionCodes.MANUFACTURING_CANCEL_TOO_LATE,
+                RejectionCodes.MANUFACTURING_CANCELLATION_NOT_PERMITTED,
                 "A production order cannot be cancelled after consumption or output.",
                 new Dictionary<string, string> { ["productionOrderId"] = order.Id.ToString() });
         }
@@ -66,6 +70,19 @@ internal static partial class ProductionOrderLifecycle
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 $"A production order in {order.Status} cannot be cancelled.",
                 new Dictionary<string, string> { ["status"] = order.Status });
+        }
+
+        var activeReservations = await reservations.GetActiveByDemand(
+            ProductionStockResolution.OrderDemand(order),
+            cancellationToken);
+        var releasedReservationIds = new List<Guid>(activeReservations.Count);
+
+        foreach (var reservation in activeReservations
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.ReservationId))
+        {
+            await reservations.Release(reservation.ReservationId, cancellationToken);
+            releasedReservationIds.Add(reservation.ReservationId);
         }
 
         var updated = order with
@@ -95,13 +112,22 @@ internal static partial class ProductionOrderLifecycle
                     orderNumber = order.OrderNumber,
                     legalEntityId = order.LegalEntityId,
                     cancellationReason = reason,
+                    releasedReservationIds,
                     version = updated.Version,
                 },
                 now,
                 correlationId));
 
-        await database.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
 
         await auditTrail.Append(
             new AuditEntry(
@@ -110,7 +136,13 @@ internal static partial class ProductionOrderLifecycle
                 order.Id,
                 order.LegalEntityId,
                 new { status = order.Status, order.Version },
-                new { status = updated.Status, updated.Version, reason }),
+                new
+                {
+                    status = updated.Status,
+                    updated.Version,
+                    reason,
+                    releasedReservations = releasedReservationIds.Count,
+                }),
             cancellationToken);
 
         context.SetVersionHeader(updated.Version);

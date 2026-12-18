@@ -119,11 +119,6 @@ public sealed class PurchaseOrderInvoicing(ProcurementDbContext database) : IPur
                     remaining = Amounts.RoundQuantity(remaining - applied);
                 }
 
-                if (remaining > 0m)
-                {
-                    var last = itemLines[^1];
-                    Apply(last.Id, remaining, invoiceLine.UnitPrice ?? last.UnitPrice);
-                }
             }
         }
 
@@ -139,9 +134,6 @@ public sealed class PurchaseOrderInvoicing(ProcurementDbContext database) : IPur
             {
                 InvoicedQuantity = next.Quantity,
                 InvoicedUnitPrice = Amounts.RoundMoney(next.UnitPrice),
-                MatchOverrideReason = null,
-                MatchOverrideActorUserId = null,
-                MatchOverriddenAt = null,
             });
         }
 

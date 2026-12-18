@@ -101,7 +101,18 @@ public sealed class ItemCatalog(MasterDataDbContext database, IHttpContextAccess
                 settings.Purchasable,
                 settings.Sellable,
                 settings.StockManaged,
-                settings.DefaultTaxCode);
+                settings.DefaultTaxCode,
+                settings.PurchasingUomCode,
+                settings.PurchasingTaxCode,
+                settings.BuyerGroup,
+                settings.SalesUomCode,
+                settings.PriceListId,
+                settings.SalesTaxCode,
+                settings.DefaultWarehouseId,
+                settings.DefaultStorageLocationId,
+                settings.ReceiptStockStatus,
+                settings.BaseSalesPrice,
+                settings.BasePurchasePrice);
         }).ToList();
     }
 

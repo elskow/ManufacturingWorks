@@ -34,10 +34,12 @@ public partial class MaterialPlanningPanel
     private bool _requisitionBusy;
 
     private string _planningRunKey = NewRunKey();
-    private string _planningStart = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
-    private string _planningEnd = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(90)).ToString("yyyy-MM-dd");
+    private string _planningStart = "";
+    private string _planningEnd = "";
     private List<DemandLineDraft> _demandLines = [new()];
     private string? _planningKey;
+    private Guid? _plannedOrderBusyId;
+    private bool _suggestionBusy;
 
     private bool _canOrderManage => Session.HasPermission("manufacturing.order.manage");
     private bool _canRequisitionManage => Session.HasPermission("procurement.requisition.manage");
@@ -230,10 +232,15 @@ public partial class MaterialPlanningPanel
             return;
         }
 
-        if (!DateOnly.TryParse(_planningStart, CultureInfo.InvariantCulture, out _)
-            || !DateOnly.TryParse(_planningEnd, CultureInfo.InvariantCulture, out _))
+        var hasStart = !string.IsNullOrWhiteSpace(_planningStart);
+        var hasEnd = !string.IsNullOrWhiteSpace(_planningEnd);
+
+        if (hasStart != hasEnd
+            || (hasStart && (!DateOnly.TryParse(_planningStart, CultureInfo.InvariantCulture, out var parsedStart)
+                || !DateOnly.TryParse(_planningEnd, CultureInfo.InvariantCulture, out var parsedEnd)
+                || parsedEnd < parsedStart)))
         {
-            _actionProblem = Missing("horizon", "Enter horizon dates as yyyy-MM-dd.");
+            _actionProblem = Missing("horizon", "Enter both horizon dates as yyyy-MM-dd with the end on or after the start, or leave both blank for the default 90 days.");
             return;
         }
 
@@ -279,16 +286,22 @@ public partial class MaterialPlanningPanel
         _busy = true;
         _planningKey ??= NewKey("material_plan");
 
+        var body = new Dictionary<string, object?>
+        {
+            ["legalEntityId"] = entityId,
+            ["runKey"] = _planningRunKey.Trim(),
+            ["demand"] = demand,
+        };
+
+        if (hasStart)
+        {
+            body["horizonStart"] = _planningStart;
+            body["horizonEnd"] = _planningEnd;
+        }
+
         var result = await Api.PostAsync<MaterialPlan>(
             "material-plans",
-            new
-            {
-                legalEntityId = entityId,
-                runKey = _planningRunKey.Trim(),
-                horizonStart = _planningStart,
-                horizonEnd = _planningEnd,
-                demand,
-            },
+            body,
             idempotencyKey: _planningKey);
 
         _busy = false;
@@ -317,6 +330,105 @@ public partial class MaterialPlanningPanel
 
     private List<MaterialPlanLine> PlanLines(string action) =>
         _lastPlan?.Lines.Where(x => x.Action == action).ToList() ?? [];
+
+    private async Task ConfirmPlannedOrderAsync(PlannedOrder order)
+    {
+        if (_lastPlan is not { } plan)
+        {
+            return;
+        }
+
+        _actionProblem = null;
+        _success = null;
+        _plannedOrderBusyId = order.Id;
+
+        var result = await Api.PostAsync<PlannedOrder>(
+            $"material-plans/{plan.Id}/planned-orders/{order.Id}/confirm",
+            ifMatch: order.Version);
+
+        _plannedOrderBusyId = null;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _success = result.Value.ProductionOrderId is { } productionOrderId
+            ? $"Planned order confirmed as production order {OrderNumber(productionOrderId)}."
+            : "Planned order confirmed.";
+        await ReloadPlanAsync(plan.Id);
+        await RefreshOrdersAsync();
+    }
+
+    private async Task IgnorePlannedOrderAsync(PlannedOrder order)
+    {
+        if (_lastPlan is not { } plan)
+        {
+            return;
+        }
+
+        _actionProblem = null;
+        _success = null;
+        _plannedOrderBusyId = order.Id;
+
+        var result = await Api.PostAsync<PlannedOrder>(
+            $"material-plans/{plan.Id}/planned-orders/{order.Id}/ignore",
+            ifMatch: order.Version);
+
+        _plannedOrderBusyId = null;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _success = "Planned order ignored.";
+        await ReloadPlanAsync(plan.Id);
+    }
+
+    private async Task RetrySuggestionsAsync()
+    {
+        if (_lastPlan is not { } plan)
+        {
+            return;
+        }
+
+        _actionProblem = null;
+        _success = null;
+        _suggestionBusy = true;
+
+        var result = await Api.PostAsync<MaterialPlan>($"material-plans/{plan.Id}/purchase-suggestions");
+
+        _suggestionBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _success = $"Purchase suggestions retried: {result.Value.PurchaseSuggestionStatus}.";
+        await ReloadPlanAsync(plan.Id);
+    }
+
+    private async Task ReloadPlanAsync(Guid planId)
+    {
+        var result = await Api.GetAsync<MaterialPlan>($"material-plans/{planId}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _lastPlan = result.Value;
+        _plans = _plans
+            .Select(existing => existing.Id == result.Value.Id ? result.Value : existing)
+            .OrderByDescending(existing => existing.StartedAt)
+            .ToList();
+    }
 
     private void BeginRequisition(MaterialPlanLine line)
     {

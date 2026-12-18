@@ -1,3 +1,4 @@
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,13 @@ internal static class CurrencyCatalog
         Guid tenantId,
         CancellationToken cancellationToken)
     {
+        if (await database.Currencies
+                .AsNoTracking()
+                .AnyAsync(x => x.TenantId == tenantId, cancellationToken))
+        {
+            return;
+        }
+
         foreach (var (code, minorUnits) in Seeded)
         {
             var id = Guid.NewGuid();
@@ -31,6 +39,40 @@ internal static class CurrencyCatalog
                 $"INSERT INTO masterdata.currencies (id, tenant_id, code, minor_units, is_active) VALUES ({id}, {tenantId}, {code}, {minorUnits}, TRUE) ON CONFLICT (tenant_id, code) DO NOTHING",
                 cancellationToken);
         }
+    }
+
+    internal static async Task<string> RequireActiveAsync(
+        MasterDataDbContext database,
+        Guid tenantId,
+        string? value,
+        string field,
+        CancellationToken cancellationToken)
+    {
+        var code = value?.Trim().ToUpperInvariant() ?? "";
+
+        if (code.Length != 3 || !code.All(char.IsAsciiLetter))
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_CURRENCY_UNKNOWN,
+                "The currency is not part of the tenant currency catalog.",
+                new Dictionary<string, string> { [field] = "A three-letter active currency code." });
+        }
+
+        await SeedAsync(database, tenantId, cancellationToken);
+
+        var exists = await database.Currencies
+            .AsNoTracking()
+            .AnyAsync(x => x.TenantId == tenantId && x.Code == code && x.IsActive, cancellationToken);
+
+        if (!exists)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_CURRENCY_UNKNOWN,
+                "The currency is not part of the tenant currency catalog.",
+                new Dictionary<string, string> { [field] = "A three-letter active currency code." });
+        }
+
+        return code;
     }
 }
 
@@ -42,6 +84,7 @@ internal static class CurrenciesListEndpoint
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemRead);
+        await CurrencyCatalog.SeedAsync(database, tenantId, cancellationToken);
         var limit = httpContext.Request.Limit();
 
         var query = database.Currencies
@@ -64,5 +107,123 @@ internal static class CurrenciesListEndpoint
         var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
 
         return Results.Ok(new CurrencyPageResponse(items, new PageMetaView(nextCursor, hasMore)));
+    }
+}
+
+internal sealed record CurrencyUpdateRequest(int? MinorUnits, bool? IsActive);
+
+internal static class CurrenciesUpdateEndpoint
+{
+    internal static async Task<IResult> Handle(
+        string code,
+        CurrencyUpdateRequest request,
+        MasterDataDbContext database,
+        HttpContext httpContext,
+        IAuditTrail auditTrail,
+        CancellationToken cancellationToken)
+    {
+        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var normalized = code.Trim().ToUpperInvariant();
+        await CurrencyCatalog.SeedAsync(database, tenantId, cancellationToken);
+
+        var currency = await database.Currencies
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Code == normalized, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The currency does not exist.");
+
+        if (request.MinorUnits is null && request.IsActive is null)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "A currency update carries minorUnits or isActive.",
+                new Dictionary<string, string> { ["minorUnits"] = "Provide minorUnits or isActive." });
+        }
+
+        if (request.MinorUnits is { } minorUnits && minorUnits is < 0 or > 4)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "Minor units are between 0 and 4.",
+                new Dictionary<string, string> { ["minorUnits"] = "0 to 4." });
+        }
+
+        var nextMinorUnits = request.MinorUnits ?? currency.MinorUnits;
+        var nextIsActive = request.IsActive ?? currency.IsActive;
+
+        if (nextMinorUnits == currency.MinorUnits && nextIsActive == currency.IsActive)
+        {
+            return Results.Ok(new CurrencyResponse(currency.Code, currency.MinorUnits, currency.IsActive));
+        }
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        await database.Currencies
+            .Where(x => x.Id == currency.Id && x.TenantId == tenantId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(x => x.MinorUnits, nextMinorUnits)
+                    .SetProperty(x => x.IsActive, nextIsActive),
+                cancellationToken);
+
+        var after = new CurrencyResponse(currency.Code, nextMinorUnits, nextIsActive);
+        await auditTrail.Append(
+            new AuditEntry(
+                "currency.update",
+                "currency",
+                currency.Id,
+                Guid.Empty,
+                new CurrencyResponse(currency.Code, currency.MinorUnits, currency.IsActive),
+                after),
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Results.Ok(after);
+    }
+}
+
+internal static class CurrenciesDeactivateEndpoint
+{
+    internal static async Task<IResult> Handle(
+        string code,
+        MasterDataDbContext database,
+        HttpContext httpContext,
+        IAuditTrail auditTrail,
+        CancellationToken cancellationToken)
+    {
+        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var normalized = code.Trim().ToUpperInvariant();
+        await CurrencyCatalog.SeedAsync(database, tenantId, cancellationToken);
+
+        var currency = await database.Currencies
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Code == normalized, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The currency does not exist.");
+
+        if (!currency.IsActive)
+        {
+            return Results.Ok(new CurrencyResponse(currency.Code, currency.MinorUnits, currency.IsActive));
+        }
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        await database.Currencies
+            .Where(x => x.Id == currency.Id && x.TenantId == tenantId)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(x => x.IsActive, false),
+                cancellationToken);
+
+        var after = new CurrencyResponse(currency.Code, currency.MinorUnits, false);
+        await auditTrail.Append(
+            new AuditEntry(
+                "currency.deactivate",
+                "currency",
+                currency.Id,
+                Guid.Empty,
+                new CurrencyResponse(currency.Code, currency.MinorUnits, currency.IsActive),
+                after),
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Results.Ok(after);
     }
 }

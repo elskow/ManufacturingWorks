@@ -1,9 +1,10 @@
-using ManufacturingWorks.Contracts;
 using System.Security.Claims;
+using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Contracts.Quality;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +16,9 @@ public sealed class StockStatusApplier(
     InventoryDbContext database,
     IItemCatalog items,
     ILegalEntityDirectory legalEntities,
+    IWarehouseDirectory warehouseDirectory,
     IAccountingPosting accounting,
+    IQualityReferenceReader qualityReferences,
     IHttpContextAccessor httpContextAccessor,
     IAuditTrail auditTrail,
     IUomConverter uomConverter) : IStockStatusApplier
@@ -35,9 +38,9 @@ public sealed class StockStatusApplier(
             : (Guid?)null;
         var nonconformanceId = request.NonconformanceId is { } requestedNonconformance && requestedNonconformance != Guid.Empty
             ? requestedNonconformance
-            : Guid.Empty;
+            : (Guid?)null;
 
-        if (inspectionId is null && nonconformanceId == Guid.Empty)
+        if (inspectionId is null && nonconformanceId is null)
         {
             throw new Rejection(
                 RejectionCodes.INVENTORY_DISPOSITION_REFERENCE_REQUIRED,
@@ -49,20 +52,18 @@ public sealed class StockStatusApplier(
                 });
         }
 
-        var qualityReference = inspectionId ?? nonconformanceId;
+        var qualityReference = inspectionId ?? nonconformanceId!.Value;
         var reference = qualityReference.ToString();
-
         var result = await ApplyCoreAsync(
             tenantId,
             actorUserId,
             correlationId,
             request.LegalEntityId,
             inspectionId,
-            nonconformanceId == Guid.Empty ? null : nonconformanceId,
+            nonconformanceId,
             reference,
             request.Lines,
             request.IdempotencyKey,
-            request.SourceStatus ?? StockStatuses.QualityHold,
             cancellationToken);
 
         return Reference(result);
@@ -78,7 +79,6 @@ public sealed class StockStatusApplier(
         string reference,
         IReadOnlyList<DispositionLine> lines,
         string idempotencyKey,
-        string sourceStatus,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > Limits.IdempotencyKeyMaxLength)
@@ -122,7 +122,6 @@ public sealed class StockStatusApplier(
 
         var entity = await legalEntities.Get(legalEntityId, cancellationToken);
         InventoryFormat.EnsureActive(entity);
-        var fromStatus = StockStatusTransitions.EnsureKnown(sourceStatus);
 
         var dispositionId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
@@ -132,12 +131,12 @@ public sealed class StockStatusApplier(
         var serials = await InventoryItems.SerialsAsync(database, tenantId, lines.Select(x => x.SerialId), cancellationToken);
 
         var resolved = new List<ResolvedDispositionLine>(lines.Count);
+        var resolvedLocations = new Dictionary<(Guid WarehouseId, Guid? StorageLocationId), Guid>();
 
         foreach (var line in lines)
         {
             Format.EnsureIdentifier(line.ItemId, "itemId");
             Format.EnsureIdentifier(line.WarehouseId, "warehouseId");
-            Format.EnsureIdentifier(line.StorageLocationId, "storageLocationId");
 
             var item = snapshots[line.ItemId];
 
@@ -148,7 +147,6 @@ public sealed class StockStatusApplier(
 
             InventoryItems.EnsureStockManaged(item, company);
             var target = StockStatusTransitions.EnsureKnown(line.TargetStatus);
-            StockStatusTransitions.EnsureAllowed(fromStatus, target);
 
             var quantity = await InventoryItems.BaseQuantityAsync(
                 uomConverter,
@@ -217,15 +215,76 @@ public sealed class StockStatusApplier(
                 throw new Rejection(RejectionCodes.INVENTORY_SERIAL_LOT_MISMATCH, "The serial number belongs to another lot.");
             }
 
+            var locationKey = (
+                line.WarehouseId,
+                line.StorageLocationId != Guid.Empty
+                    ? line.StorageLocationId
+                    : (Guid?)null);
+
+            if (!resolvedLocations.TryGetValue(locationKey, out var storageLocationId))
+            {
+                storageLocationId = await InventoryLocations.ResolveAsync(
+                    warehouseDirectory,
+                    legalEntityId,
+                    line.WarehouseId,
+                    locationKey.Item2,
+                    cancellationToken);
+                resolvedLocations[locationKey] = storageLocationId;
+            }
+
             resolved.Add(new ResolvedDispositionLine(
                 line.ItemId,
                 line.WarehouseId,
-                line.StorageLocationId,
+                storageLocationId,
                 line.LotId,
                 line.SerialId,
                 quantity,
                 item.BaseUom,
                 target));
+        }
+
+        var hasQualityReference = inspectionId is not null || nonconformanceId is not null;
+
+        if (!hasQualityReference && Guid.TryParse(reference, out var candidateReference))
+        {
+            var first = resolved[0];
+
+            if (await qualityReferences.VerifyDisposition(
+                    new QualityDispositionReference(legalEntityId, candidateReference, null, first.ItemId, first.LotId),
+                    cancellationToken))
+            {
+                inspectionId = candidateReference;
+                hasQualityReference = true;
+            }
+            else if (await qualityReferences.VerifyDisposition(
+                         new QualityDispositionReference(legalEntityId, null, candidateReference, first.ItemId, first.LotId),
+                         cancellationToken))
+            {
+                nonconformanceId = candidateReference;
+                hasQualityReference = true;
+            }
+        }
+
+        if (hasQualityReference)
+        {
+            foreach (var line in resolved)
+            {
+                var verified = await qualityReferences.VerifyDisposition(
+                    new QualityDispositionReference(legalEntityId, inspectionId, nonconformanceId, line.ItemId, line.LotId),
+                    cancellationToken);
+
+                if (!verified)
+                {
+                    throw new Rejection(
+                        RejectionCodes.INVENTORY_DISPOSITION_REFERENCE_REQUIRED,
+                        "The disposition reference is not a valid Quality inspection or nonconformance for the affected stock.",
+                        new Dictionary<string, string>
+                        {
+                            ["inspectionId"] = inspectionId?.ToString() ?? "",
+                            ["nonconformanceId"] = nonconformanceId?.ToString() ?? "",
+                        });
+                }
+            }
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -248,11 +307,20 @@ public sealed class StockStatusApplier(
                 ?? throw new Rejection(RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED, "The disposition key exists without its disposition.");
         }
 
+        var lockedValuations = await InventoryValuations.LockManyAsync(
+            database,
+            tenantId,
+            legalEntityId,
+            resolved.Select(x => x.ItemId),
+            now,
+            cancellationToken);
+        var valuations = new Dictionary<Guid, StockValuation>(lockedValuations);
         var postingId = Guid.NewGuid();
         var eventId = Guid.NewGuid();
         var entries = new List<StockLedgerEntry>(resolved.Count * 2);
         var linesOut = new List<StockDispositionLine>(resolved.Count);
         var scrapValue = 0m;
+        var hasScrap = false;
         var qualitySource = inspectionId is not null || nonconformanceId is not null;
         var sourceModule = qualitySource ? "Quality" : "Inventory";
         var sourceType = inspectionId is not null
@@ -268,19 +336,10 @@ public sealed class StockStatusApplier(
                      .ThenBy(x => x.Key.WarehouseId)
                      .ThenBy(x => x.Key.LotId?.ToString("N") ?? ""))
         {
-            var sourceKeys = group
-                .Select(x => new StockKey(x.ItemId, x.WarehouseId, x.StorageLocationId, x.LotId, x.SerialId, fromStatus))
-                .Distinct()
-                .ToList();
-
-            var targetKeys = group
-                .Select(x => new StockKey(x.ItemId, x.WarehouseId, x.StorageLocationId, x.LotId, x.SerialId, x.TargetStatus))
-                .Distinct()
-                .ToList();
-
-            foreach (var key in sourceKeys.Concat(targetKeys).OrderBy(x => x.Order))
+            foreach (var line in group)
             {
-                await InventoryBalances.UpsertAsync(database, tenantId, legalEntityId, key, cancellationToken);
+                var targetKey = new StockKey(line.ItemId, line.WarehouseId, line.StorageLocationId, line.LotId, line.SerialId, line.TargetStatus);
+                await InventoryBalances.UpsertAsync(database, tenantId, legalEntityId, targetKey, cancellationToken);
             }
 
             var rows = await InventoryBalances.LockGroupAsync(
@@ -294,43 +353,155 @@ public sealed class StockStatusApplier(
 
             foreach (var line in group)
             {
-                var sourceKey = new StockKey(line.ItemId, line.WarehouseId, line.StorageLocationId, line.LotId, line.SerialId, fromStatus);
-                var targetKey = new StockKey(line.ItemId, line.WarehouseId, line.StorageLocationId, line.LotId, line.SerialId, line.TargetStatus);
-                var source = InventoryBalances.Find(rows, sourceKey);
-                var target = InventoryBalances.Find(rows, targetKey);
+                var matching = rows
+                    .Where(x => x.StorageLocationId == line.StorageLocationId
+                        && x.SerialId == line.SerialId)
+                    .ToList();
+                var allowedRows = matching
+                    .Where(x => !string.Equals(x.StockStatus, line.TargetStatus, StringComparison.Ordinal)
+                        && StockStatusTransitions.IsAllowed(x.StockStatus, line.TargetStatus))
+                    .ToList();
 
-                if (source.Quantity < line.Quantity)
+                if (allowedRows.Count == 0)
                 {
+                    if (matching.Any(x => x.StockStatus != line.TargetStatus && x.Quantity > 0))
+                    {
+                        var actualSourceStatus = matching.First(x => x.StockStatus != line.TargetStatus && x.Quantity > 0).StockStatus;
+                        StockStatusTransitions.EnsureAllowed(actualSourceStatus, line.TargetStatus);
+                    }
+
+                    if (matching.Any(x => x.StockStatus == line.TargetStatus && x.Quantity > 0))
+                    {
+                        throw new Rejection(
+                            RejectionCodes.INVENTORY_STATUS_TRANSITION_INVALID,
+                            $"The transition from {line.TargetStatus} to {line.TargetStatus} is not permitted.",
+                            new Dictionary<string, string> { ["from"] = line.TargetStatus, ["to"] = line.TargetStatus });
+                    }
+
                     throw new Rejection(
                         RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
-                        "The disposition exceeds the quality-held quantity.",
+                        "The disposition exceeds the on-hand quantity of the stock key.",
                         new Dictionary<string, string>
                         {
-                            ["held"] = source.Quantity.ToString("0.000000"),
+                            ["onHand"] = "0.000000",
                             ["requested"] = line.Quantity.ToString("0.000000"),
                         });
                 }
 
-                var unitCost = Valuation.CurrentUnitCost(rows);
-                var value = Valuation.IssueValue(line.Quantity, unitCost);
+                var candidates = allowedRows
+                    .Where(x => x.Quantity >= line.Quantity)
+                    .ToList();
 
-                if (string.Equals(line.TargetStatus, StockStatuses.Scrap, StringComparison.Ordinal))
+                if (candidates.Count == 0)
                 {
-                    scrapValue += value;
+                    throw new Rejection(
+                        RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                        "The disposition exceeds the on-hand quantity of the stock key.",
+                        new Dictionary<string, string>
+                        {
+                            ["onHand"] = allowedRows.Max(x => x.Quantity).ToString("0.000000"),
+                            ["requested"] = line.Quantity.ToString("0.000000"),
+                        });
                 }
+
+                if (!hasQualityReference)
+                {
+                    candidates = candidates
+                        .Where(x => !string.Equals(x.StockStatus, StockStatuses.QualityHold, StringComparison.Ordinal))
+                        .ToList();
+
+                    if (candidates.Count == 0)
+                    {
+                        throw new Rejection(
+                            RejectionCodes.INVENTORY_DISPOSITION_REFERENCE_REQUIRED,
+                            "Releasing quality-held stock requires a valid Quality inspection or nonconformance reference.",
+                            new Dictionary<string, string>
+                            {
+                                ["inspectionId"] = "Required when releasing quality-held stock.",
+                                ["nonconformanceId"] = "Required when releasing quality-held stock.",
+                            });
+                    }
+                }
+
+                var source = hasQualityReference
+                    ? candidates.FirstOrDefault(x => string.Equals(x.StockStatus, StockStatuses.QualityHold, StringComparison.Ordinal))
+                        ?? candidates.OrderByDescending(x => x.Quantity).ThenBy(x => x.StockStatus, StringComparer.Ordinal).First()
+                    : candidates.OrderByDescending(x => x.Quantity).ThenBy(x => x.StockStatus, StringComparer.Ordinal).First();
+                var sourceStatus = source.StockStatus;
+                var targetKey = new StockKey(line.ItemId, line.WarehouseId, line.StorageLocationId, line.LotId, line.SerialId, line.TargetStatus);
+                var target = InventoryBalances.Find(rows, targetKey);
+                var valuation = valuations[line.ItemId];
+                var currentUnitCost = InventoryValuations.CurrentUnitCost(valuation);
+                var unitCost = currentUnitCost;
+                var targetIsScrap = string.Equals(line.TargetStatus, StockStatuses.Scrap, StringComparison.Ordinal);
+                var sourceIsTransit = string.Equals(sourceStatus, StockStatuses.InTransit, StringComparison.Ordinal);
+                var scrapQuantityAfter = targetIsScrap
+                    ? Amounts.RoundQuantity(valuation.Quantity - line.Quantity)
+                    : 0;
+                var value = targetIsScrap && scrapQuantityAfter == 0
+                    ? valuation.Value
+                    : Valuation.IssueValue(line.Quantity, unitCost);
+
+                if (targetIsScrap)
+                {
+                    hasScrap = true;
+
+                    if (valuation.Quantity < line.Quantity)
+                    {
+                        throw new Rejection(
+                            RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                            "The scrap quantity exceeds the legal-entity quantity.",
+                            new Dictionary<string, string>
+                            {
+                                ["itemId"] = line.ItemId.ToString(),
+                                ["onHand"] = valuation.Quantity.ToString("0.000000"),
+                                ["requested"] = line.Quantity.ToString("0.000000"),
+                            });
+                    }
+
+                    scrapValue += value;
+                    valuations[line.ItemId] = valuation with
+                    {
+                        Quantity = scrapQuantityAfter,
+                        Value = scrapQuantityAfter == 0
+                            ? 0
+                            : Math.Max(0, Valuation.RoundValue(valuation.Value - value)),
+                        AverageCost = scrapQuantityAfter == 0 ? 0 : currentUnitCost,
+                        Version = valuation.Version + 1,
+                        UpdatedAt = now,
+                    };
+                }
+                else if (sourceIsTransit)
+                {
+                    var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + line.Quantity);
+                    valuations[line.ItemId] = valuation with
+                    {
+                        Quantity = quantityAfter,
+                        Value = Valuation.RoundValue(valuation.Value + value),
+                        AverageCost = Valuation.MovingAverage(
+                            valuation.Quantity,
+                            valuation.Value,
+                            line.Quantity,
+                            value),
+                        Version = valuation.Version + 1,
+                        UpdatedAt = now,
+                    };
+                }
+
+                var currentValuation = valuations[line.ItemId];
+                var displayAverage = currentValuation.Quantity == 0 ? 0 : currentValuation.AverageCost;
                 var updatedSource = source with
                 {
                     Quantity = Amounts.RoundQuantity(source.Quantity - line.Quantity),
                     Value = Math.Max(0, Valuation.RoundValue(source.Value - value)),
-                    AverageCost = source.Quantity == line.Quantity ? 0 : unitCost,
+                    AverageCost = source.Quantity == line.Quantity ? 0 : displayAverage,
                     Version = source.Version + 1,
                 };
-
                 var updatedTarget = target with
                 {
                     Quantity = Amounts.RoundQuantity(target.Quantity + line.Quantity),
                     Value = Valuation.RoundValue(target.Value + value),
-                    AverageCost = unitCost,
+                    AverageCost = displayAverage,
                     Version = target.Version + 1,
                 };
 
@@ -341,7 +512,7 @@ public sealed class StockStatusApplier(
 
                 entries.Add(Entry(tenantId, legalEntityId, postingId, dispositionId, reference, line,
                     sourceModule, sourceType, sourceId,
-                    fromStatus, -line.Quantity, unitCost, -value, entity.BaseCurrency,
+                    sourceStatus, -line.Quantity, unitCost, -value, entity.BaseCurrency,
                     actorUserId, eventId, correlationId, now));
                 entries.Add(Entry(tenantId, legalEntityId, postingId, dispositionId, reference, line,
                     sourceModule, sourceType, sourceId,
@@ -360,12 +531,14 @@ public sealed class StockStatusApplier(
                     SerialId = line.SerialId,
                     Quantity = line.Quantity,
                     Uom = line.Uom,
-                    PriorStatus = fromStatus,
+                    PriorStatus = sourceStatus,
                     NewStatus = line.TargetStatus,
                     PostingId = postingId,
                 });
             }
         }
+
+        InventoryValuations.Commit(database, lockedValuations, valuations);
 
         var header = new StockDisposition
         {
@@ -391,72 +564,51 @@ public sealed class StockStatusApplier(
             LegalEntityId = legalEntityId,
             Kind = "stock_disposition",
             DocumentNumber = reference,
-            SourceModule = sourceModule,
-            SourceType = sourceType,
-            SourceId = sourceId,
+            SourceModule = "Inventory",
+            SourceType = "stock_disposition",
+            SourceId = dispositionId,
             TotalValue = entries.Where(x => x.Quantity > 0).Sum(x => x.Value),
             Currency = entity.BaseCurrency,
             PostedAt = now,
             ActorUserId = actorUserId,
             CorrelationId = correlationId,
             IdempotencyKey = idempotencyKey,
+            AccountingEventType = hasScrap ? InventoryAccounting.Scrap : "",
+            AccountingStatus = hasScrap ? InventoryAccounting.Pending : InventoryAccounting.NotRequired,
         };
 
         database.StockPostings.Add(stockPosting);
 
-        if (scrapValue > 0m)
-        {
-            try
+        var outbox = Outbox.Create(
+            tenantId,
+            eventId,
+            "StockStatusChanged",
+            new
             {
-                stockPosting = await InventoryAccounting.PostAsync(
-                    accounting,
-                    database,
-                    entity,
-                    stockPosting,
-                    "inventory.scrap",
-                    "stock_disposition",
-                    dispositionId,
-                    $"inventory:scrap:{dispositionId}",
-                    "scrapValue",
-                    scrapValue,
-                    null,
-                    cancellationToken);
-            }
-            catch (Rejection rejection) when (rejection.Code == RejectionCodes.INVENTORY_ACCOUNTING_PENDING)
-            {
-            }
-        }
-
-        Outbox.Add(
-            database,
-            Outbox.Create(
-                tenantId,
                 eventId,
-                "StockStatusChanged",
-                new
+                tenantId,
+                legalEntityId,
+                dispositionId,
+                inspectionId,
+                nonconformanceId,
+                reference,
+                accountingStatus = hasScrap ? InventoryAccounting.Pending : InventoryAccounting.NotRequired,
+                lines = linesOut.Select(x => new
                 {
-                    eventId,
-                    tenantId,
-                    legalEntityId,
-                    dispositionId,
-                    inspectionId,
-                    nonconformanceId,
-                    reference,
-                    lines = linesOut.Select(x => new
-                    {
-                        x.ItemId,
-                        x.WarehouseId,
-                        x.StorageLocationId,
-                        x.LotId,
-                        x.SerialId,
-                        x.Quantity,
-                        x.PriorStatus,
-                        x.NewStatus,
-                    }),
-                    occurredAt = now,
-                },
-                now,
-                correlationId));
+                    x.ItemId,
+                    x.WarehouseId,
+                    x.StorageLocationId,
+                    x.LotId,
+                    x.SerialId,
+                    x.Quantity,
+                    x.PriorStatus,
+                    x.NewStatus,
+                }),
+                occurredAt = now,
+            },
+            now,
+            correlationId);
+        Outbox.Add(database, outbox);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -470,6 +622,23 @@ public sealed class StockStatusApplier(
                 null,
                 new { reference, lines = linesOut.Count }),
             cancellationToken);
+
+        if (hasScrap)
+        {
+            await InventoryAccounting.PostAsync(
+                accounting,
+                database,
+                entity,
+                stockPosting,
+                InventoryAccounting.Scrap,
+                "stock_disposition",
+                dispositionId,
+                InventoryAccounting.ScrapKey(dispositionId),
+                "scrapValue",
+                scrapValue,
+                outbox,
+                cancellationToken);
+        }
 
         return new DispositionResult(header, linesOut, entity.BaseCurrency);
     }
@@ -486,7 +655,38 @@ public sealed class StockStatusApplier(
             return null;
         }
 
-        return await LoadAsync(database, legalEntities, tenantId, key.PostingId, cancellationToken);
+        var result = await LoadAsync(database, legalEntities, tenantId, key.PostingId, cancellationToken);
+        var scrapPosting = await database.StockPostings
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId
+                    && x.Kind == Kind
+                    && x.SourceId == key.PostingId
+                    && x.AccountingEventType == InventoryAccounting.Scrap
+                    && (x.AccountingStatus == InventoryAccounting.Pending
+                        || x.AccountingStatus == InventoryAccounting.Failed),
+                cancellationToken);
+
+        if (scrapPosting is not null)
+        {
+            var entity = await legalEntities.Get(scrapPosting.LegalEntityId, cancellationToken);
+            var outbox = await InventoryAccounting.FindOutboxAsync(database, tenantId, scrapPosting.Id, cancellationToken);
+
+            await InventoryAccounting.PostAsync(
+                accounting,
+                database,
+                entity,
+                scrapPosting,
+                InventoryAccounting.Scrap,
+                "stock_disposition",
+                key.PostingId,
+                InventoryAccounting.ScrapKey(key.PostingId),
+                "scrapValue",
+                scrapPosting.TotalValue,
+                outbox,
+                cancellationToken);
+        }
+
+        return result;
     }
 
     internal static async Task<DispositionResult> LoadAsync(

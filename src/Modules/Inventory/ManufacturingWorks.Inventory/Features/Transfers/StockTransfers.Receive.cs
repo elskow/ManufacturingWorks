@@ -16,6 +16,8 @@ internal static partial class StockTransfers
         Guid stockTransferId,
         InventoryDbContext database,
         ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
+        IWarehouseDirectory warehouseDirectory,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -23,7 +25,6 @@ internal static partial class StockTransfers
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(InventoryPermissions.TransferManage);
         var tenantId = session.RequiredTenantId;
         var actorUserId = session.UserId;
         var correlationId = InventoryRequestContext.CorrelationId(httpContextAccessor.HttpContext);
@@ -31,6 +32,8 @@ internal static partial class StockTransfers
         var now = DateTimeOffset.UtcNow;
 
         var document = await LoadAsync(database, tenantId, stockTransferId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(InventoryPermissions.TransferManage, document.Header.FromWarehouseId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(InventoryPermissions.TransferManage, document.Header.ToWarehouseId, cancellationToken);
 
         var existingKey = await InventoryPostingKeys.FindAsync(
             database,
@@ -64,10 +67,22 @@ internal static partial class StockTransfers
         }
 
         var entity = await legalEntities.Get(document.Header.LegalEntityId, cancellationToken);
+        var fromStorageLocationId = await InventoryLocations.ResolveAsync(
+            warehouseDirectory,
+            document.Header.LegalEntityId,
+            document.Header.FromWarehouseId,
+            document.Header.FromStorageLocationId,
+            cancellationToken);
+        var toStorageLocationId = await InventoryLocations.ResolveAsync(
+            warehouseDirectory,
+            document.Header.LegalEntityId,
+            document.Header.ToWarehouseId,
+            document.Header.ToStorageLocationId,
+            cancellationToken);
         var sourceKey = new StockKey(
             document.Line.ItemId,
             document.Header.FromWarehouseId,
-            document.Header.FromStorageLocationId,
+            fromStorageLocationId,
             document.Line.LotId,
             document.Line.SerialId,
             StockStatuses.InTransit);
@@ -75,7 +90,7 @@ internal static partial class StockTransfers
         var destinationKey = new StockKey(
             document.Line.ItemId,
             document.Header.ToWarehouseId,
-            document.Header.ToStorageLocationId,
+            toStorageLocationId,
             document.Line.LotId,
             document.Line.SerialId,
             StockStatuses.Available);
@@ -100,6 +115,14 @@ internal static partial class StockTransfers
             http.SetVersionHeader(version);
             return Results.Ok(View(document));
         }
+
+        var valuation = await InventoryValuations.LockAsync(
+            database,
+            tenantId,
+            document.Header.LegalEntityId,
+            document.Line.ItemId,
+            now,
+            cancellationToken);
 
         await InventoryBalances.UpsertAsync(database, tenantId, document.Header.LegalEntityId, sourceKey, cancellationToken);
         await InventoryBalances.UpsertAsync(database, tenantId, document.Header.LegalEntityId, destinationKey, cancellationToken);
@@ -139,22 +162,32 @@ internal static partial class StockTransfers
         var destination = InventoryBalances.Find(destinationRows, destinationKey);
         var unitCost = document.Line.UnitCost;
         var value = document.Line.Value;
+        var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + document.Line.Quantity);
+        var average = Valuation.MovingAverage(valuation.Quantity, valuation.Value, document.Line.Quantity, value);
+        var updatedValuation = valuation with
+        {
+            Quantity = quantityAfter,
+            Value = Valuation.RoundValue(valuation.Value + value),
+            AverageCost = average,
+            Version = valuation.Version + 1,
+            UpdatedAt = now,
+        };
+        InventoryValuations.Set(database, valuation, updatedValuation);
+        var displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
 
         var updatedTransit = transit with
         {
             Quantity = Amounts.RoundQuantity(transit.Quantity - document.Line.Quantity),
             Value = Math.Max(0, Valuation.RoundValue(transit.Value - value)),
-            AverageCost = transit.Quantity == document.Line.Quantity ? 0 : transit.AverageCost,
+            AverageCost = transit.Quantity == document.Line.Quantity ? 0 : displayAverage,
             Version = transit.Version + 1,
         };
 
-        var destinationQuantity = Valuation.BasisQuantity(destinationRows);
-        var destinationValue = Valuation.BasisValue(destinationRows);
         var updatedDestination = destination with
         {
             Quantity = Amounts.RoundQuantity(destination.Quantity + document.Line.Quantity),
             Value = Valuation.RoundValue(destination.Value + value),
-            AverageCost = Valuation.MovingAverage(destinationQuantity, destinationValue, document.Line.Quantity, value),
+            AverageCost = displayAverage,
             Version = destination.Version + 1,
         };
 
@@ -165,11 +198,11 @@ internal static partial class StockTransfers
         var entries = new[]
         {
             Entry(tenantId, document.Header.LegalEntityId, receiptPostingId, stockTransferId, document.Header.Reference,
-                document.Line.ItemId, document.Header.FromWarehouseId, document.Header.FromStorageLocationId,
+                document.Line.ItemId, document.Header.FromWarehouseId, fromStorageLocationId,
                 document.Line.LotId, document.Line.SerialId, StockStatuses.InTransit,
                 -document.Line.Quantity, unitCost, -value, entity.BaseCurrency, actorUserId, eventId, correlationId, now),
             Entry(tenantId, document.Header.LegalEntityId, receiptPostingId, stockTransferId, document.Header.Reference,
-                document.Line.ItemId, document.Header.ToWarehouseId, document.Header.ToStorageLocationId,
+                document.Line.ItemId, document.Header.ToWarehouseId, toStorageLocationId,
                 document.Line.LotId, document.Line.SerialId, StockStatuses.Available,
                 document.Line.Quantity, unitCost, value, entity.BaseCurrency, actorUserId, eventId, correlationId, now),
         };

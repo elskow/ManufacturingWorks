@@ -14,12 +14,12 @@ internal static partial class ProductionDefinitionsEndpoints
     internal static async Task<IResult> Get(
         Guid productionDefinitionId,
         ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(ManufacturingPermissions.Read);
 
         var definition = await ProductionDefinitionQueries.FindAsync(
             database,
@@ -27,6 +27,15 @@ internal static partial class ProductionDefinitionsEndpoints
             productionDefinitionId,
             cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production definition matches the identifier.");
+
+        if (definition.LegalEntityId is { } legalEntityId)
+        {
+            await scopeAuthorizer.Demand(ManufacturingPermissions.Read, legalEntityId, cancellationToken);
+        }
+        else
+        {
+            session.Demand(ManufacturingPermissions.Read);
+        }
 
         context.SetVersionHeader(definition.Version);
         return Results.Ok(await ProductionDefinitionQueries.ViewAsync(

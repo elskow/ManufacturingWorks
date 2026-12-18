@@ -124,9 +124,9 @@
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => ConfirmOrderAsync(order))" />
                                     }
-                                    @if ((order.Status is "confirmed" or "partially_reserved" or "reserved")
+                                    @if ((order.Status is "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced")
                                          && _canOrderManage
-                                         && order.Lines.Any(line => line.OrderedQuantity.Amount - line.ReservedQuantity.Amount > 0))
+                                         && order.Lines.Any(line => SalesPanelHelpers.RemainingToReserve(line) > 0))
                                     {
                                         <ConfirmAction Label="Reserve" Variant="secondary"
                                                        Prompt="@($"Reserve all remaining stock for {order.OrderNumber}?")"
@@ -181,9 +181,9 @@
                                                Disabled="@_busy"
                                                OnConfirm="@(() => ConfirmOrderAsync(order))" />
                             }
-                            @if ((order.Status is "confirmed" or "partially_reserved" or "reserved")
+                            @if ((order.Status is "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced")
                                  && _canOrderManage
-                                 && order.Lines.Any(line => line.OrderedQuantity.Amount - line.ReservedQuantity.Amount > 0))
+                                 && order.Lines.Any(line => SalesPanelHelpers.RemainingToReserve(line) > 0))
                             {
                                 <ConfirmAction Label="Reserve" Variant="secondary"
                                                Prompt="@($"Reserve all remaining stock for {order.OrderNumber}?")"

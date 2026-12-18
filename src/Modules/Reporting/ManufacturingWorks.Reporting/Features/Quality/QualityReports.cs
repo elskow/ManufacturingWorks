@@ -10,6 +10,7 @@ internal static class QualityReports
     internal static async Task<IResult> QualityMetrics(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
         ClaimsPrincipal principal,
         HttpRequest request,
         DateOnly? from,
@@ -17,8 +18,26 @@ internal static class QualityReports
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entities = await ReportScope.Entities(legalEntities, request, cancellationToken);
+        var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var (fromDate, toDate) = ReportScope.Period(from, to);
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                new QualityMetricsReport(
+                    ReportScope.Envelope(
+                        session.RequiredTenantId,
+                        scope.Entities,
+                        "Quality",
+                        toDate,
+                        0),
+                    fromDate,
+                    toDate,
+                    []),
+                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
+        var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
         var entries = new Dictionary<Guid, QualityEntry>();
 

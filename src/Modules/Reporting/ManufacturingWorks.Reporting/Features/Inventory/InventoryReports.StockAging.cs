@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using System.Text;
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -11,14 +11,52 @@ internal static partial class InventoryReports
     internal static async Task<IResult> StockAging(
         ReportingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
+        IAccountingReporting accounting,
         ClaimsPrincipal principal,
         Guid? legalEntityId,
         DateOnly? asOf,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
-        var entity = await ReportScope.Entity(legalEntities, legalEntityId, cancellationToken);
+        var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
+        var entity = scope.Entity;
         var reportDate = ReportScope.AsOf(asOf, entity.TimeZone);
+        var currency = entity.BaseCurrency;
+
+        StockAgingReport Build(
+            IReadOnlyList<StockAgingRow> rows,
+            IReadOnlyList<StockAgingBucket> buckets,
+            decimal valuationTotal,
+            decimal controlBalance)
+        {
+            var difference = Amounts.RoundMoney(valuationTotal - controlBalance);
+            var reconciled = difference == 0m;
+
+            return new StockAgingReport(
+                ReportScope.Envelope(
+                    session.RequiredTenantId,
+                    [entity],
+                    "Inventory",
+                    reportDate,
+                    rows.Count),
+                reportDate,
+                rows,
+                buckets,
+                new StockAgingReconciliation(
+                    ReportFormat.Money(valuationTotal, currency),
+                    ReportFormat.Money(controlBalance, currency),
+                    ReportFormat.Money(difference, currency),
+                    reconciled,
+                    reconciled ? null : "REPORTING_RECONCILIATION_MISMATCH",
+                    "Accounting"));
+        }
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(Build([], [], 0m, 0m), [entity.LegalEntityId]);
+        }
+
         var (_, asOfExclusive) = ReportTime.UtcDay(reportDate, entity.TimeZone);
         var entries = await AgingAsync(
             database,
@@ -28,8 +66,6 @@ internal static partial class InventoryReports
             asOfExclusive,
             entity.TimeZone,
             cancellationToken);
-
-        var currency = entity.BaseCurrency;
         var rows = entries
             .Select(entry => new StockAgingRow(
                 entry.LegalEntityId,
@@ -68,32 +104,33 @@ internal static partial class InventoryReports
             .ToList();
 
         var valuationTotal = Amounts.RoundMoney(entries.Sum(entry => entry.Value));
-        var controlBalance = Amounts.RoundMoney(await InventoryControlBalanceAsync(
-            database,
-            session.RequiredTenantId,
-            entity.LegalEntityId,
-            reportDate,
-            cancellationToken));
-        var difference = Amounts.RoundMoney(valuationTotal - controlBalance);
-        var reconciled = difference == 0m;
+        var read = await AccountingSource.ReadAsync(
+            token => accounting.GetControlBalances(
+                new ControlBalancesQuery(
+                    session.RequiredTenantId,
+                    entity.LegalEntityId,
+                    reportDate,
+                    currency,
+                    ["inventory"]),
+                token),
+            cancellationToken);
 
-        return Results.Ok(new StockAgingReport(
-            ReportScope.Envelope(
-                session.RequiredTenantId,
-                [entity],
-                "Inventory",
-                reportDate,
-                rows.Count),
-            reportDate,
-            rows,
-            buckets,
-            new StockAgingReconciliation(
-                ReportFormat.Money(valuationTotal, currency),
-                ReportFormat.Money(controlBalance, currency),
-                ReportFormat.Money(difference, currency),
-                reconciled,
-                reconciled ? null : "REPORTING_RECONCILIATION_MISMATCH",
-                "Accounting")));
+        if (!read.Available)
+        {
+            return ReportFailures.SourceUnavailable(Build([], [], 0m, 0m));
+        }
+
+        var controls = read.Value;
+        if (controls is null)
+        {
+            return ReportFailures.SourceUnavailable(Build([], [], 0m, 0m));
+        }
+
+        var controlBalance = Amounts.RoundMoney(controls.Rows
+            .Where(row => string.Equals(row.ControlKind, "inventory", StringComparison.OrdinalIgnoreCase))
+            .Sum(row => row.Balance));
+
+        return Results.Ok(Build(rows, buckets, valuationTotal, controlBalance));
     }
 
 }

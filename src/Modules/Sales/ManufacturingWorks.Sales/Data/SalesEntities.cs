@@ -79,6 +79,7 @@ public sealed record SalesOrderLine
     public Guid WarehouseId { get; init; }
     public Guid? StorageLocationId { get; init; }
     public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
     public string Uom { get; init; } = "";
     public DateOnly RequiredDate { get; init; }
     public decimal OrderedQuantity { get; init; }
@@ -108,6 +109,8 @@ public sealed record SalesOrderLineReservation
     public Guid SalesOrderLineId { get; init; }
     public Guid ReservationId { get; init; }
     public decimal Quantity { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 }
 
@@ -141,6 +144,7 @@ public sealed record DeliveryRequestLine
     public Guid SalesOrderLineId { get; init; }
     public Guid ItemId { get; init; }
     public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
     public Guid StorageLocationId { get; init; }
     public decimal RequestedQuantity { get; init; }
     public decimal DeliveredQuantity { get; init; }
@@ -226,6 +230,7 @@ public sealed record SalesReturnLine
     public Guid WarehouseId { get; init; }
     public Guid StorageLocationId { get; init; }
     public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
     public string Uom { get; init; } = "";
     public decimal Quantity { get; init; }
     public decimal UnitPrice { get; init; }

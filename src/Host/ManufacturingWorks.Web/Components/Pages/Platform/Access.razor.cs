@@ -96,7 +96,6 @@ public partial class Access
             ["sales.credit.override"] = "Override sales credit blocks",
             ["sales.delivery.manage"] = "Manage deliveries",
             ["sales.discount.override"] = "Override sales discounts",
-            ["sales.order.approve"] = "Approve sales orders",
             ["sales.order.manage"] = "Manage sales orders",
             ["sales.read"] = "View sales",
             ["sales.return.manage"] = "Manage sales returns",

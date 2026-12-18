@@ -448,7 +448,7 @@ public partial class Flow : IDisposable
         _ => "sales.read"
     };
 
-    private bool CanConfirmSales => Session.HasPermission("sales.order.approve");
+    private bool CanConfirmSales => Session.HasPermission("sales.order.manage");
 
     private bool CanReserveSales => Session.HasPermission("sales.order.manage");
 

@@ -34,6 +34,7 @@
                                 <th scope="col" class="text-right tabular-nums">Delivered</th>
                                 <th scope="col" class="text-right tabular-nums">Returned</th>
                                 <th scope="col" class="text-right tabular-nums">Returnable</th>
+                                <th scope="col">Lot / serial</th>
                                 <th scope="col">Return quantity</th>
                             </tr>
                         </thead>
@@ -47,7 +48,34 @@
                                     <td class="text-right tabular-nums">@line.Returned</td>
                                     <td class="text-right tabular-nums">@line.Returnable</td>
                                     <td>
-                                        <input @bind="line.Quantity" inputmode="decimal" placeholder="0" max="@line.Returnable" aria-label="@($"Return line {index + 1} quantity")" />
+                                        @if (line.LotTracked)
+                                        {
+                                            <span class="font-mono text-xs">@(line.LotCode ?? SalesPanelHelpers.ShortId(line.LotId))</span>
+                                        }
+                                        else if (line.SerialTracked)
+                                        {
+                                            @if (line.SerialOptions.Count == 0)
+                                            {
+                                                <span class="text-[0.6875rem] text-muted">No serial numbers available</span>
+                                            }
+                                            else
+                                            {
+                                                <select @bind="line.SerialId" aria-label="@($"Return line {index + 1} serial number")">
+                                                    <option value="">Choose a serial number</option>
+                                                    @foreach (var option in line.SerialOptions)
+                                                    {
+                                                        <option value="@option.Id">@option.Code</option>
+                                                    }
+                                                </select>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="text-[0.6875rem] text-muted">—</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <input @bind="line.Quantity" inputmode="decimal" placeholder="0" aria-label="@($"Return line {index + 1} quantity. Leave blank or zero to omit this line.")" />
                                         <span class="block text-[0.6875rem] text-muted">Max @line.Returnable @line.Uom</span>
                                     </td>
                                 </tr>
@@ -55,6 +83,7 @@
                         </tbody>
                     </table>
                 </div>
+                <p class="mt-2 mb-0 text-xs text-muted">Leave a quantity blank or zero to omit that line. At least one line must be positive.</p>
             }
 
             <div class="mt-3 flex flex-wrap items-end gap-2">

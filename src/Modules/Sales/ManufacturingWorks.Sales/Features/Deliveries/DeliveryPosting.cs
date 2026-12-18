@@ -55,14 +55,68 @@ internal static class DeliveryPosting
             if (delivery.Status == DeliveryRequestStatuses.Confirmed)
             {
                 await transaction.RollbackAsync(cancellationToken);
+                var pendingRequest = await CustomerInvoiceRequestQueries.FindByDeliveryAsync(
+                    database,
+                    tenantId,
+                    deliveryRequestId,
+                    cancellationToken);
+
+                if (pendingRequest is { Status: CustomerInvoiceRequestStatuses.Requested })
+                {
+                    var pendingLines = await CustomerInvoiceRequestQueries.LinesAsync(
+                        database,
+                        tenantId,
+                        pendingRequest.Id,
+                        cancellationToken);
+                    var resumeAttempt = await CustomerInvoiceWorkflow.AttemptAsync(
+                        invoicing,
+                        pendingRequest,
+                        pendingLines,
+                        delivery,
+                        pendingRequest.FailureCode,
+                        cancellationToken);
+                    var resumeOutcome = await CustomerInvoiceWorkflow.ApplyAsync(
+                        database,
+                        tenantId,
+                        pendingRequest.Id,
+                        resumeAttempt,
+                        pendingLines,
+                        bumpOrderVersion: true,
+                        bumpDeliveryVersion: true,
+                        correlationId,
+                        cancellationToken);
+
+                    await auditTrail.Append(
+                        new AuditEntry(
+                            resumeOutcome.Posted ? "requested" : "failed",
+                            "CustomerInvoiceRequest",
+                            pendingRequest.Id,
+                            pendingRequest.LegalEntityId,
+                            null,
+                            new
+                            {
+                                resumeOutcome.Request.InvoiceNumber,
+                                resumeOutcome.Request.TotalAmount,
+                                resumeOutcome.Request.Status,
+                                resumeOutcome.Request.FailureCode,
+                                deliveryRequestId = delivery.Id,
+                            }),
+                        cancellationToken);
+                }
+
+                var confirmed = await DeliveryRequestQueries.FindAsync(
+                    database,
+                    tenantId,
+                    deliveryRequestId,
+                    cancellationToken) ?? delivery;
                 var confirmedLines = await DeliveryRequestQueries.LinesAsync(
                     database,
                     tenantId,
                     deliveryRequestId,
                     cancellationToken);
 
-                context.SetVersionHeader(delivery.Version);
-                return Results.Ok(DeliveryRequestQueries.View(delivery, confirmedLines));
+                context.SetVersionHeader(confirmed.Version);
+                return Results.Ok(DeliveryRequestQueries.View(confirmed, confirmedLines));
             }
 
             request.RequireVersion(delivery.Version);
@@ -130,6 +184,38 @@ internal static class DeliveryPosting
             var requestedByOrderLine = deliveryLines
                 .GroupBy(x => x.SalesOrderLineId)
                 .ToDictionary(x => x.Key, x => Amounts.RoundQuantity(x.Sum(y => y.RequestedQuantity)));
+            var itemSnapshots = (await items.GetMany(
+                    deliveryLines.Select(x => x.ItemId).Distinct().ToArray(),
+                    cancellationToken))
+                .ToDictionary(x => x.ItemId);
+
+            for (var index = 0; index < deliveryLines.Count; index++)
+            {
+                var line = deliveryLines[index];
+
+                if (!itemSnapshots.TryGetValue(line.ItemId, out var itemSnapshot))
+                {
+                    throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No item matches the identifier.");
+                }
+
+                SalesItems.EnsureTracking(
+                    itemSnapshot,
+                    line.RequestedQuantity,
+                    line.LotId,
+                    line.SerialId,
+                    $"lines[{index}]");
+
+                if (line.SerialId is { } serialId
+                    && orderLineById.TryGetValue(line.SalesOrderLineId, out var orderLineForLine)
+                    && orderLineForLine.SerialId is { } reservedSerialId
+                    && serialId != reservedSerialId)
+                {
+                    throw new Rejection(
+                        RejectionCodes.INVENTORY_SERIAL_MISMATCH,
+                        "The delivery serial number does not match the serial reserved for the sales order line.",
+                        new Dictionary<string, string> { [$"lines[{index}].serialId"] = "Must match the reserved serial number." });
+                }
+            }
 
             foreach (var (orderLineId, requested) in requestedByOrderLine)
             {
@@ -178,7 +264,8 @@ internal static class DeliveryPosting
                     .Where(reservation => reservation.ItemId == line.ItemId
                         && reservation.WarehouseId == delivery.WarehouseId
                         && reservation.StorageLocationId == line.StorageLocationId
-                        && reservation.LotId == line.LotId);
+                        && reservation.LotId == line.LotId
+                        && reservation.SerialId == line.SerialId);
 
                 foreach (var reservation in candidates)
                 {
@@ -202,6 +289,7 @@ internal static class DeliveryPosting
                         WarehouseId: delivery.WarehouseId,
                         StorageLocationId: line.StorageLocationId,
                         LotId: line.LotId,
+                        SerialId: line.SerialId,
                         ReservationId: reservation.ReservationId));
                     movementSources.Add(line.Id);
                     remainingByReservation[reservation.ReservationId] = Amounts.RoundQuantity(reservedLeft - take);

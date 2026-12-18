@@ -153,11 +153,11 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (current.Status == "draft")
         {
-            if (!session.HasPermission("sales.order.approve"))
+            if (!session.HasPermission("sales.order.manage"))
             {
                 return await StopAsync(log, ConfirmKey, Problem(
                     "FLOW_PERMISSION_DENIED",
-                    "An approver has to confirm this order before stock can be reserved.",
+                    "The sales order must be confirmed by a user with sales.order.manage before stock can be reserved.",
                     403));
             }
 

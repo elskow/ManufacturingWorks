@@ -304,7 +304,8 @@ internal static class StockAvailabilityEndpoint
         return Results.Ok(new PageView<StockAvailabilityRowView>(
             rows.Select(entry =>
             {
-                var lotCode = entry.LotId is { } lotId && lots.TryGetValue(lotId, out var lot) ? lot.Code : null;
+                var lot = entry.LotId is { } lotId && lots.TryGetValue(lotId, out var lotRow) ? lotRow : null;
+                var lotCode = lot?.Code;
                 var serialCode = entry.SerialId is { } serialId && serials.TryGetValue(serialId, out var serial) ? serial.Code : null;
 
                 return new StockAvailabilityRowView(
@@ -315,6 +316,7 @@ internal static class StockAvailabilityEndpoint
                     entry.LotId,
                     entry.SerialId,
                     lotCode,
+                    lot?.ExpiresAt,
                     serialCode,
                     Format.Quantity(entry.OnHand, entry.Uom),
                     Format.Quantity(entry.Reserved, entry.Uom),

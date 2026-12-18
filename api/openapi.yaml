@@ -6431,7 +6431,7 @@ paths:
           x-error-codes: [SALES_QUOTATION_NOT_ACCEPTED]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [SALES_PRICE_NOT_FOUND, MASTERDATA_ITEM_SETTINGS_MISSING, SALES_QUOTATION_MISMATCH, SALES_DISCOUNT_INVALID, SALES_QUANTITY_INVALID, ACCOUNTING_CURRENCY_UNSUPPORTED, SALES_DISCOUNT_OVERRIDE_REQUIRED, SALES_CUSTOMER_INELIGIBLE]
+          x-error-codes: [SALES_PRICE_NOT_FOUND, MASTERDATA_ITEM_SETTINGS_MISSING, SALES_QUOTATION_MISMATCH, SALES_DISCOUNT_INVALID, SALES_QUANTITY_INVALID, ACCOUNTING_CURRENCY_UNSUPPORTED, SALES_DISCOUNT_OVERRIDE_REQUIRED, SALES_CUSTOMER_INELIGIBLE, INVENTORY_SERIAL_QUANTITY_INVALID, INVENTORY_LOT_NOT_APPLICABLE, INVENTORY_SERIAL_NOT_APPLICABLE]
   /sales-orders/{salesOrderId}:
     get:
       tags: [Sales]
@@ -6458,6 +6458,7 @@ paths:
     post:
       tags: [Sales]
       summary: Confirm a sales order after credit and eligibility checks
+      description: Requires sales.order.manage at the order's legal entity for every order. sales.credit.override is consulted only when the credit check blocks the order and must be accompanied by a non-empty overrideReason stored with the override actor on the order; a non-blocked order is confirmed without consulting sales.credit.override.
       operationId: sales.confirmSalesOrder
       x-requirement: [REQ-SLS-001, REQ-SLS-004, REQ-SLS-005, REQ-SLS-013]
       parameters:
@@ -6509,6 +6510,11 @@ paths:
           required: true
           schema: {type: string, format: uuid}
         - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReserveSalesOrderRequest'}
       responses:
         '200':
           description: The sales order with its reservation projection reconciled from Inventory GetActiveByDemand before reserving; partially delivered orders may reserve their remaining backorder.
@@ -6525,7 +6531,7 @@ paths:
           x-error-codes: [SALES_ORDER_TRANSITION_INVALID]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [SALES_STORAGE_LOCATION_REQUIRED, PLATFORM_SETTING_VALUE_INVALID]
+          x-error-codes: [SALES_STORAGE_LOCATION_REQUIRED, PLATFORM_SETTING_VALUE_INVALID, INVENTORY_LOT_REQUIRED, INVENTORY_LOT_NOT_APPLICABLE, INVENTORY_LOT_ITEM_MISMATCH, INVENTORY_SERIAL_REQUIRED, INVENTORY_SERIAL_NOT_APPLICABLE, INVENTORY_SERIAL_QUANTITY_INVALID, INVENTORY_SERIAL_ITEM_MISMATCH, INVENTORY_SERIAL_LOT_MISMATCH]
   /sales-orders/{salesOrderId}/cancel:
     post:
       tags: [Sales]
@@ -6579,6 +6585,7 @@ paths:
     post:
       tags: [Sales]
       summary: Create a delivery request against reserved quantity
+      description: Persists only the supplied positive lines; callers may omit lines they are not shipping. Lot-tracked and serial-tracked lines require the matching lotId or serialId, and serial-tracked lines carry quantity exactly one.
       operationId: sales.createDeliveryRequest
       x-requirement: [REQ-SLS-007]
       requestBody:
@@ -6603,6 +6610,7 @@ paths:
           x-error-codes: [SALES_DELIVERY_EXCEEDS_RESERVATION]
         '422':
           $ref: '#/components/responses/Problem'
+          x-error-codes: [INVENTORY_LOT_REQUIRED, INVENTORY_LOT_MISMATCH, INVENTORY_LOT_NOT_APPLICABLE, INVENTORY_LOT_ITEM_MISMATCH, INVENTORY_SERIAL_REQUIRED, INVENTORY_SERIAL_MISMATCH, INVENTORY_SERIAL_NOT_APPLICABLE, INVENTORY_SERIAL_QUANTITY_INVALID, INVENTORY_SERIAL_ITEM_MISMATCH, INVENTORY_SERIAL_LOT_MISMATCH]
   /delivery-requests/{deliveryRequestId}:
     get:
       tags: [Sales]
@@ -6629,6 +6637,7 @@ paths:
     post:
       tags: [Sales]
       summary: Confirm a delivery request for goods issue and report invoice failure
+      description: Confirms an open delivery, issues stock through Inventory citing open reservations, and attempts its single customer invoice request. Reconfirming an already confirmed delivery resumes the Accounting attempt when its invoice request is still requested, reusing the stored Accounting idempotency key and never creating a second request or invoice.
       operationId: sales.confirmDeliveryRequest
       x-requirement: [REQ-SLS-007, REQ-SLS-016]
       parameters:
@@ -6653,7 +6662,7 @@ paths:
           x-error-codes: [INVENTORY_RESERVATION_EXCEEDS_OPEN, INVENTORY_RESERVATION_NOT_OPEN, INVENTORY_LEDGER_PROJECTION_MISMATCH, SALES_DELIVERY_EXCEEDS_RESERVATION, SALES_DELIVERY_TRANSITION_INVALID, SALES_ORDER_TRANSITION_INVALID, SALES_RESERVATION_MISSING]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [INVENTORY_INSUFFICIENT_AVAILABLE, INVENTORY_INSUFFICIENT_ON_HAND]
+          x-error-codes: [INVENTORY_INSUFFICIENT_AVAILABLE, INVENTORY_INSUFFICIENT_ON_HAND, INVENTORY_LOT_REQUIRED, INVENTORY_LOT_NOT_APPLICABLE, INVENTORY_LOT_ITEM_MISMATCH, INVENTORY_SERIAL_REQUIRED, INVENTORY_SERIAL_NOT_APPLICABLE, INVENTORY_SERIAL_QUANTITY_INVALID, INVENTORY_SERIAL_ITEM_MISMATCH, INVENTORY_SERIAL_LOT_MISMATCH]
   /customer-invoice-requests:
     get:
       tags: [Sales]
@@ -6750,6 +6759,7 @@ paths:
     post:
       tags: [Sales]
       summary: Create a sales return against a delivery
+      description: Persists only the supplied positive lines; callers may omit lines they are not returning. Serial-tracked and lot-tracked lines must carry the delivered serialId or lotId, and serial-tracked lines carry quantity exactly one.
       operationId: sales.createSalesReturn
       x-requirement: [REQ-SLS-011, REQ-SLS-012]
       requestBody:
@@ -6774,6 +6784,7 @@ paths:
           x-error-codes: [SALES_RETURN_DELIVERY_REQUIRED, SALES_RETURN_EXCEEDS_DELIVERED]
         '422':
           $ref: '#/components/responses/Problem'
+          x-error-codes: [INVENTORY_LOT_REQUIRED, INVENTORY_LOT_MISMATCH, INVENTORY_LOT_NOT_APPLICABLE, INVENTORY_LOT_ITEM_MISMATCH, INVENTORY_SERIAL_REQUIRED, INVENTORY_SERIAL_MISMATCH, INVENTORY_SERIAL_NOT_APPLICABLE, INVENTORY_SERIAL_QUANTITY_INVALID, INVENTORY_SERIAL_ITEM_MISMATCH, INVENTORY_SERIAL_LOT_MISMATCH]
   /sales-returns/{salesReturnId}:
     get:
       tags: [Sales]
@@ -6825,6 +6836,7 @@ paths:
           x-error-codes: [INVENTORY_LEDGER_PROJECTION_MISMATCH, SALES_RETURN_TRANSITION_INVALID, SALES_RETURN_DELIVERY_REQUIRED, SALES_RETURN_EXCEEDS_DELIVERED]
         '422':
           $ref: '#/components/responses/Problem'
+          x-error-codes: [INVENTORY_LOT_REQUIRED, INVENTORY_LOT_MISMATCH, INVENTORY_LOT_NOT_APPLICABLE, INVENTORY_LOT_ITEM_MISMATCH, INVENTORY_SERIAL_REQUIRED, INVENTORY_SERIAL_MISMATCH, INVENTORY_SERIAL_NOT_APPLICABLE, INVENTORY_SERIAL_QUANTITY_INVALID, INVENTORY_SERIAL_ITEM_MISMATCH, INVENTORY_SERIAL_LOT_MISMATCH]
   /inspection-plans:
     get:
       tags: [Quality]
@@ -11069,6 +11081,7 @@ components:
         lotId: {type: string, format: uuid}
         serialId: {type: string, format: uuid}
         lotCode: {type: string, maxLength: 64}
+        lotExpiresAt: {type: [string, 'null'], format: date-time}
         serialCode: {type: string, maxLength: 64}
         onHand: {$ref: '#/components/schemas/Quantity'}
         reserved: {$ref: '#/components/schemas/Quantity'}
@@ -12867,6 +12880,8 @@ components:
         currency: {type: string, minLength: 3, maxLength: 3}
         discountPercent: {type: string, pattern: '^\d{1,3}\.\d{4}$'}
         appliedMaxDiscountPercent: {type: string, pattern: '^\d{1,3}\.\d{4}$'}
+        discountOverrideActorId: {type: [string, 'null'], format: uuid}
+        discountOverrideReason: {type: [string, 'null'], maxLength: 500}
         lineAmount: {$ref: '#/components/schemas/Money'}
     Quotation:
       type: object
@@ -12932,6 +12947,7 @@ components:
         warehouseId: {type: string, format: uuid}
         storageLocationId: {type: string, format: uuid}
         lotId: {type: string, format: uuid}
+        serialId: {type: string, format: uuid}
         requiredDate: {type: string, format: date}
         orderedQuantity: {$ref: '#/components/schemas/Quantity'}
         reservedQuantity: {$ref: '#/components/schemas/Quantity'}
@@ -12946,6 +12962,8 @@ components:
         currency: {type: string, minLength: 3, maxLength: 3}
         discountPercent: {type: string, pattern: '^\d{1,3}\.\d{4}$'}
         appliedMaxDiscountPercent: {type: string, pattern: '^\d{1,3}\.\d{4}$'}
+        discountOverrideActorId: {type: [string, 'null'], format: uuid}
+        discountOverrideReason: {type: [string, 'null'], maxLength: 500}
         lineAmount: {$ref: '#/components/schemas/Money'}
     SalesOrder:
       type: object
@@ -12994,6 +13012,7 @@ components:
         warehouseId: {type: string, format: uuid}
         storageLocationId: {type: string, format: uuid}
         lotId: {type: string, format: uuid}
+        serialId: {type: string, format: uuid}
         requiredDate: {type: string, format: date}
         unitPrice: {$ref: '#/components/schemas/Money'}
         discountPercent: {type: string, pattern: '^\d{1,3}\.\d{4}$'}
@@ -13017,6 +13036,22 @@ components:
       additionalProperties: false
       properties:
         overrideReason: {type: [string, 'null'], maxLength: 500}
+    ReserveSalesOrderLine:
+      type: object
+      additionalProperties: false
+      required: [salesOrderLineId]
+      properties:
+        salesOrderLineId: {type: string, format: uuid}
+        storageLocationId: {type: string, format: uuid}
+        lotId: {type: string, format: uuid}
+        serialId: {type: string, format: uuid}
+    ReserveSalesOrderRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        lines:
+          type: array
+          items: {$ref: '#/components/schemas/ReserveSalesOrderLine'}
     DeliveryRequestLine:
       type: object
       additionalProperties: false
@@ -13027,6 +13062,7 @@ components:
         salesOrderLineId: {type: string, format: uuid}
         itemId: {type: string, format: uuid}
         lotId: {type: string, format: uuid}
+        serialId: {type: string, format: uuid}
         storageLocationId: {type: string, format: uuid}
         requestedQuantity: {$ref: '#/components/schemas/Quantity'}
         deliveredQuantity: {$ref: '#/components/schemas/Quantity'}
@@ -13070,6 +13106,7 @@ components:
         salesOrderLineId: {type: string, format: uuid}
         quantity: {$ref: '#/components/schemas/Quantity'}
         lotId: {type: string, format: uuid}
+        serialId: {type: string, format: uuid}
         storageLocationId: {type: string, format: uuid}
     CreateDeliveryRequest:
       type: object
@@ -13150,6 +13187,7 @@ components:
         storageLocationId: {type: string, format: uuid}
         uom: {type: string}
         lotId: {type: [string, 'null'], format: uuid}
+        serialId: {type: [string, 'null'], format: uuid}
         quantity: {$ref: '#/components/schemas/Quantity'}
         unitPrice: {$ref: '#/components/schemas/Money'}
         lineAmount: {$ref: '#/components/schemas/Money'}
@@ -13201,6 +13239,7 @@ components:
         itemId: {type: string, format: uuid}
         uom: {type: string}
         lotId: {type: string, format: uuid}
+        serialId: {type: string, format: uuid}
         storageLocationId: {type: string, format: uuid}
         quantity: {$ref: '#/components/schemas/Quantity'}
     CreateSalesReturn:

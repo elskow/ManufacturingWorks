@@ -320,7 +320,14 @@
                                 <span class="mt-0.5 block text-[0.6875rem] text-muted">@SalesPanelHelpers.PriceSourceLabel(line.PriceSource, line.PriceReferenceId)</span>
                             </td>
                             <td class="text-right tabular-nums whitespace-nowrap text-muted">
-                                @DiscountLabel(line.DiscountPercent)
+                                <span class="block">@DiscountLabel(line.DiscountPercent)</span>
+                                <span class="block text-[0.6875rem]">Max @SalesPanelHelpers.MaxDiscountLabel(line.AppliedMaxDiscountPercent)</span>
+                                @if (!string.IsNullOrWhiteSpace(line.DiscountOverrideReason) || line.DiscountOverrideActorId is not null)
+                                {
+                                    <span class="mt-0.5 block text-[0.6875rem] text-ink">
+                                        Override by @SalesPanelHelpers.ShortId(line.DiscountOverrideActorId) · @line.DiscountOverrideReason
+                                    </span>
+                                }
                             </td>
                             <td class="text-right tabular-nums whitespace-nowrap font-semibold text-ink">@Display.Money(line.LineAmount)</td>
                         </tr>

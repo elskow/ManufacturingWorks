@@ -45,6 +45,7 @@
                         <th scope="col">Line</th>
                         <th scope="col" class="min-w-56">Item</th>
                         <th scope="col">Location</th>
+                        <th scope="col">Lot / serial</th>
                         <th scope="col" class="text-right tabular-nums">Quantity</th>
                         <th scope="col" class="text-right tabular-nums">Unit price</th>
                         <th scope="col" class="text-right tabular-nums">Line amount</th>
@@ -60,6 +61,21 @@
                             <td>@line.LineNumber</td>
                             <td>@ItemLabel(line.ItemId)</td>
                             <td class="font-mono text-[0.82em] whitespace-nowrap">@LocationLabel(line.StorageLocationId)</td>
+                            <td class="whitespace-nowrap font-mono text-[0.75rem] text-muted">
+                                @if (line.LotId is { } lotId)
+                                {
+                                    <span>Lot @SalesPanelHelpers.ShortId(lotId)</span>
+                                }
+                                @if (line.SerialId is { } serialId)
+                                {
+                                    @(line.LotId is null ? "" : " · ")
+                                    <span>Serial @SalesPanelHelpers.ShortId(serialId)</span>
+                                }
+                                @if (line.LotId is null && line.SerialId is null)
+                                {
+                                    <span>—</span>
+                                }
+                            </td>
                             <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(line.Quantity)</td>
                             <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(line.UnitPrice)</td>
                             <td class="text-right tabular-nums whitespace-nowrap font-medium">@Display.Money(line.LineAmount)</td>

@@ -45,7 +45,6 @@ public partial class OrdersPanel
     private bool _loaded;
 
     private bool _canOrderManage => Session.HasPermission("sales.order.manage");
-    private bool _canOrderApprove => Session.HasPermission("sales.order.approve");
 
     private string CustomerLabel(Guid customerId) => SalesPanelHelpers.CustomerLabel(_partners, customerId);
 
@@ -355,8 +354,53 @@ public partial class OrdersPanel
                 return;
             }
 
-            lines.Add(new { salesOrderLineId = line.Id, storageLocationId = locationId });
+            lines.Add(new
+            {
+                salesOrderLineId = line.Id,
+                storageLocationId = locationId,
+                lotId = line.LotId,
+                serialId = line.SerialId,
+            });
         }
+
+        var result = await Api.PostAsync<SalesOrder>(
+            $"sales-orders/{order.Id}/reserve",
+            new { lines },
+            ifMatch: order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Sales order {result.Value.OrderNumber} is {Display.Label(result.Value.Status)}.";
+        await LoadAsync();
+        _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
+    }
+
+    private async Task ReserveOrderWithSelectionsAsync(IReadOnlyList<ReserveSelection> selections)
+    {
+        if (_selectedOrder is not { } order)
+        {
+            return;
+        }
+
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var lines = selections
+            .Select(selection => new
+            {
+                salesOrderLineId = selection.SalesOrderLineId,
+                storageLocationId = selection.StorageLocationId,
+                lotId = selection.LotId,
+                serialId = selection.SerialId,
+            })
+            .ToList();
 
         var result = await Api.PostAsync<SalesOrder>(
             $"sales-orders/{order.Id}/reserve",

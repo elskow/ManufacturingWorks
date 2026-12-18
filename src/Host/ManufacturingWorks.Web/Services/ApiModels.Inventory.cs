@@ -10,6 +10,7 @@ public sealed record StockAvailabilityRow(
     Guid? LotId,
     Guid? SerialId,
     string? LotCode,
+    DateTimeOffset? LotExpiresAt,
     string? SerialCode,
     QuantityValue OnHand,
     QuantityValue Reserved,

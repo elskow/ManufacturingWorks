@@ -153,6 +153,7 @@ internal static class SalesOrderQueries
                 line.WarehouseId,
                 line.StorageLocationId,
                 line.LotId,
+                line.SerialId,
                 line.Uom,
                 line.RequiredDate,
                 Format.Quantity(line.OrderedQuantity, line.Uom),
@@ -168,6 +169,8 @@ internal static class SalesOrderQueries
                 line.PriceReferenceId,
                 line.DiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
                 line.AppliedMaxDiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
+                line.DiscountOverrideActorId,
+                line.DiscountOverrideReason,
                 line.Currency,
                 Format.Money(line.LineAmount, line.Currency)))
             .ToList(),

@@ -31,8 +31,11 @@
                     <thead>
                         <tr>
                             <th scope="col">Item</th>
+                            <th scope="col">UOM</th>
                             <th scope="col" class="text-right tabular-nums">Quantity</th>
                             <th scope="col" class="text-right tabular-nums">Unit price</th>
+                            <th scope="col" class="text-right tabular-nums">Discount %</th>
+                            <th scope="col">Override reason</th>
                             <th scope="col">Actions</th>
                         </tr>
                     </thead>
@@ -42,7 +45,7 @@
                             var line = _lines[index];
                             <tr @key="line">
                                 <td>
-                                    <select @bind="line.ItemId" aria-label="@($"Quotation line {index + 1} item")">
+                                    <select value="@line.ItemId" @onchange="e => ItemChangedAsync(line, e.Value?.ToString())" aria-label="@($"Quotation line {index + 1} item")">
                                         <option value="">Choose an item</option>
                                         @foreach (var item in SellableItems)
                                         {
@@ -50,8 +53,35 @@
                                         }
                                     </select>
                                 </td>
+                                <td>
+                                    <select @bind="line.Uom" aria-label="@($"Quotation line {index + 1} unit of measure")" disabled="@(line.UomOptions.Count == 0)">
+                                        @if (line.UomOptions.Count == 0)
+                                        {
+                                            <option value="">Base UOM</option>
+                                        }
+                                        @foreach (var uom in line.UomOptions)
+                                        {
+                                            <option value="@uom">@uom</option>
+                                        }
+                                    </select>
+                                </td>
                                 <td><input @bind="line.Quantity" @bind:event="oninput" inputmode="decimal" placeholder="1.000000" aria-label="@($"Quotation line {index + 1} quantity")" /></td>
                                 <td><input @bind="line.UnitPrice" @bind:event="oninput" inputmode="decimal" placeholder="Auto price" title="Leave blank to resolve from the customer's price list or item base price, or enter a manual price." aria-label="@($"Quotation line {index + 1} unit price")" /></td>
+                                <td><input @bind="line.DiscountPercent" @bind:event="oninput" inputmode="decimal" placeholder="0" title="Optional discount percentage." aria-label="@($"Quotation line {index + 1} discount percent")" /></td>
+                                <td>
+                                    @if (CanDiscountOverride && SalesPanelHelpers.TryPositive(line.DiscountPercent, out _))
+                                    {
+                                        <input @bind="line.DiscountOverrideReason" @bind:event="oninput" placeholder="Required above maximum" aria-label="@($"Quotation line {index + 1} discount override reason")" />
+                                    }
+                                    else if (SalesPanelHelpers.TryPositive(line.DiscountPercent, out _))
+                                    {
+                                        <span class="text-[0.6875rem] text-muted">Requires sales.discount.override above maximum</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-[0.6875rem] text-muted">—</span>
+                                    }
+                                </td>
                                 <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveQuoteLine(line)" disabled="@(_lines.Count == 1)">Remove</button>
                                 </td>
@@ -61,7 +91,15 @@
                 </table>
             </div>
 
-            <p class="mt-2 mb-0 text-xs text-muted">Leave unit price blank to resolve from the customer's price list or item base price. Enter an amount to set a manual price.</p>
+            <p class="mt-2 mb-0 text-xs text-muted">Leave unit price blank to resolve from the customer's price list or item base price. Enter an amount to set a manual price. A discount above the configured maximum requires <code>sales.discount.override</code> and an override reason.</p>
+            @if (_problem?.Code == "SALES_DISCOUNT_OVERRIDE_REQUIRED")
+            {
+                <p class="mt-1 mb-0 text-xs font-medium text-danger-text">
+                    @(CanDiscountOverride
+                        ? "Supply a discount override reason on each discounted line that exceeds the configured maximum."
+                        : "A discounted line exceeds the configured maximum; your role requires sales.discount.override to override it.")
+                </p>
+            }
 
             <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">

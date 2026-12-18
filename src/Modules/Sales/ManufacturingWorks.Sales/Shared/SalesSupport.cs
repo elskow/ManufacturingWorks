@@ -19,7 +19,6 @@ internal static class SalesPermissions
 {
     internal const string Read = "sales.read";
     internal const string OrderManage = "sales.order.manage";
-    internal const string OrderApprove = "sales.order.approve";
     internal const string DiscountOverride = "sales.discount.override";
     internal const string CreditOverride = "sales.credit.override";
     internal const string DeliveryManage = "sales.delivery.manage";
@@ -399,6 +398,64 @@ internal static class SalesItems
         baseQuantity == inputQuantity
             ? unitPrice
             : Amounts.RoundMoney(unitPrice * inputQuantity / baseQuantity);
+
+    internal static void EnsureTrackingShape(
+        ItemSnapshot item,
+        decimal baseQuantity,
+        Guid? lotId,
+        Guid? serialId,
+        string field)
+    {
+        if (!item.Tracking.LotTracked && lotId is not null)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_LOT_NOT_APPLICABLE,
+                $"The item {item.Code} is not lot-tracked.",
+                new Dictionary<string, string> { [$"{field}.lotId"] = "The item is not lot-tracked." });
+        }
+
+        if (!item.Tracking.SerialTracked && serialId is not null)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_SERIAL_NOT_APPLICABLE,
+                $"The item {item.Code} is not serial-tracked.",
+                new Dictionary<string, string> { [$"{field}.serialId"] = "The item is not serial-tracked." });
+        }
+
+        if (item.Tracking.SerialTracked && baseQuantity != 1m)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_SERIAL_QUANTITY_INVALID,
+                "A serial-tracked line carries a quantity of exactly one.",
+                new Dictionary<string, string> { [$"{field}.quantity"] = Amounts.RoundQuantity(baseQuantity).ToString(CultureInfo.InvariantCulture) });
+        }
+    }
+
+    internal static void EnsureTracking(
+        ItemSnapshot item,
+        decimal baseQuantity,
+        Guid? lotId,
+        Guid? serialId,
+        string field)
+    {
+        if (item.Tracking.LotTracked && lotId is null)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_LOT_REQUIRED,
+                $"The item {item.Code} requires a lot.",
+                new Dictionary<string, string> { [$"{field}.lotId"] = "Required for a lot-tracked item." });
+        }
+
+        if (item.Tracking.SerialTracked && serialId is null)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_SERIAL_REQUIRED,
+                $"The item {item.Code} requires a serial number.",
+                new Dictionary<string, string> { [$"{field}.serialId"] = "Required for a serial-tracked item." });
+        }
+
+        EnsureTrackingShape(item, baseQuantity, lotId, serialId, field);
+    }
 
     internal static async Task EnsureSellableAsync(
         IItemCatalog items,

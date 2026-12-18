@@ -156,6 +156,7 @@ internal sealed record StockAvailabilityRowView(
     Guid? LotId,
     Guid? SerialId,
     string? LotCode,
+    DateTimeOffset? LotExpiresAt,
     string? SerialCode,
     QuantityView OnHand,
     QuantityView Reserved,

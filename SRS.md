@@ -578,6 +578,8 @@ Order confirmation, stock reservation, delivery, and invoicing are separate even
 
 A quotation-derived sales order carries no line discount of its own. When an order is created from an accepted quotation, each line takes the quotation's effective unit price — the line amount divided by the quoted quantity — regardless of any unit price supplied in the order request, every quotation line must be present, any order-line discount is rejected with `SALES_DISCOUNT_INVALID`, and the order total must equal the quotation total or creation is rejected with `SALES_QUOTATION_MISMATCH`. A manual sales order may supply an explicit unit price with source `manual` or resolve its price through `IPriceResolver.ResolveSales` when `unitPrice` is omitted; its line discounts follow REQ-SLS-003. Quotation and sales-order lines normalize quantity and unit price to the item's base unit of measure; a missing conversion is rejected with `MASTERDATA_CONVERSION_NOT_FOUND`, an invalid converted quantity with `SALES_QUANTITY_INVALID`, and a unit price in any currency other than the legal entity's base currency with `ACCOUNTING_CURRENCY_UNSUPPORTED`. Delivery request and sales return collections accept an optional `legalEntityId` filter.
 
+Sales order lines, line reservations, delivery request lines, and sales return lines carry optional `lotId` and `serialId` tracking references. A serial-tracked item carries a quantity of exactly one on order, reservation, delivery, and return lines, and Inventory rejects a missing, non-applicable, item-mismatched, or lot-mismatched lot or serial with its existing `INVENTORY_LOT_*` and `INVENTORY_SERIAL_*` problem codes; Sales validates the same rules before calling Inventory. The Web order, reservation, delivery, and return forms load eligible lots and serial numbers from Inventory stock availability for the selected item, warehouse, and storage location, list lots in FEFO order (expiry ascending, then code), surface a clear no-eligible-lots or no-eligible-serials state, and preselect the active reservation lot and serial on deliveries. Delivery and return forms submit only the lines with positive quantities, omitting blank or zero lines while requiring at least one included line, and keep the reserved, remaining, delivered, returned, and returnable quantities visible; server reservation and returnable rules remain authoritative.
+
 ### 9.3 Credit control
 
 Customer credit limits and credit holds should be configured per legal entity. Sales may request a credit check, but the applicable credit policy and receivable balance should be sourced from Accounting.
@@ -4876,19 +4878,20 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 **Preconditions.**
 - The order exists in status `Draft` and every line has a resolved price.
 - The representative is authorized for the order's legal entity.
+- The actor holds `sales.order.manage` at the order's legal entity; `sales.credit.override` alone does not authorize confirmation.
 
 **Main flow.**
 1. The representative opens the draft order, optionally converted from an accepted quotation. A quotation-derived order derives every line price from the accepted quotation, rejects order-line discounts with `SALES_DISCOUNT_INVALID`, and validates total parity with `SALES_QUOTATION_MISMATCH`; a manual order resolves omitted unit prices through `IPriceResolver.ResolveSales` or keeps explicit `manual` prices.
 2. The representative submits the order for confirmation, optionally supplying `overrideReason` of at most 500 characters.
-3. The system reads `GetItem` and `GetBusinessPartner` and validates that each line's item has company settings in the order's legal entity and that the customer is active in that entity.
-4. The system runs the credit check against Accounting exposure including open confirmed sales-order commitments.
+3. The system requires `sales.order.manage` at the order's legal entity for every confirmation, reads `GetItem` and `GetBusinessPartner`, and validates that each line's item has company settings in the order's legal entity and that the customer is active in that entity.
+4. The system runs the credit check against Accounting exposure including open confirmed sales-order commitments and consults `sales.credit.override` only when that check blocks the order.
 5. The system applies the confirmed state to the order, stores the price source and reference, currency, quantity, and base unit of measure per line, stores the override actor and reason when a blocked confirmation is overridden, and publishes `SalesOrderConfirmed`.
 6. The system presents the confirmed order with its order number from the document series.
 
 **Alternate flows.**
 - 1a. The order's source quotation passed its validity end date: confirmation is rejected with `SALES_QUOTATION_EXPIRED`.
 - 3a. A line's item has no company settings in the legal entity, or the customer is inactive: confirmation is rejected with `SALES_CUSTOMER_INELIGIBLE` and the order stays `Draft`.
-- 4a. Accounting reports exposure above the limit, including a configured zero limit with positive exposure: confirmation is blocked with `SALES_CREDIT_BLOCKED` unless the caller holds `sales.credit.override` and supplies a non-empty `overrideReason` on the confirmation request; a missing or empty reason on a blocked confirmation rejects with `SALES_CREDIT_BLOCKED`, and an override reason longer than 500 characters is rejected with `PLATFORM_SETTING_VALUE_INVALID`.
+- 4a. Accounting reports exposure above the limit, including a configured zero limit with positive exposure: confirmation is blocked with `SALES_CREDIT_BLOCKED` unless the caller holds `sales.credit.override` and supplies a non-empty `overrideReason` on the confirmation request; a missing or empty reason on a blocked confirmation rejects with `SALES_CREDIT_BLOCKED`, and an override reason longer than 500 characters is rejected with `PLATFORM_SETTING_VALUE_INVALID`. An actor without `sales.order.manage` is rejected with `PLATFORM_PERMISSION_DENIED` for both blocked and non-blocked orders even when holding `sales.credit.override` or supplying a reason.
 
 **Postconditions.**
 - The order is `Confirmed`, `SalesOrderConfirmed` is published in the same transaction, and the order's line prices are frozen against later catalogue changes.
@@ -4929,9 +4932,9 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 - The warehouse belongs to the order's legal entity.
 
 **Main flow.**
-1. The representative requests reservation for the order lines, optionally grouped by required date.
+1. The representative requests reservation for the order lines, optionally grouped by required date and supplying per-line storage location, `lotId`, and `serialId` for tracked lines.
 2. The system recomputes each line's reserved and backorder quantities from Inventory `GetActiveByDemand` before reserving so expired or externally released reservations cannot remain in the local projection.
-3. The system calls Inventory `GetAvailability` for each unreserved line stock key to obtain the eligible available quantity and calls Inventory `RequestReservation` for the quantity each line is able to cover, recording the returned reservation references.
+3. The system validates lot and serial applicability and requires a lot or serial for tracked items (serial quantity exactly one), calls Inventory `GetAvailability` for each unreserved line stock key to obtain the eligible available quantity, and calls Inventory `RequestReservation` with the storage location, lot, and serial identifiers for the quantity each line is able to cover, recording the returned reservation references.
 4. The system reports each line as fully or partially reserved and records the uncovered quantity as backorder on the line.
 5. The system keeps the order in status `Confirmed` or moves it to `PartiallyReserved` or `Reserved` when reservations cover part or all of the ordered quantity; a `PartiallyDelivered` order remains `PartiallyDelivered` while its remaining backorder is reserved.
 
@@ -4940,6 +4943,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 - 2a. A reservation expired and was released by Inventory, or was released outside Sales: its row is dropped from the order projection, reserved quantity decreases, and backorder increases before the reservation attempt proceeds.
 - 3a. Inventory reports insufficient eligible available quantity for a line: the reservation for that line is partial or absent and the shortfall becomes backorder without changing the order's lifecycle state beyond the reservation projection.
 - 3b. Inventory returns `INVENTORY_CONCURRENCY_CONFLICT`: the system retries the reservation once and, on a second conflict, reports the line as unreserved with the conflict code.
+- 3c. A serial- or lot-tracked line omits its tracking identifier or supplies one that is not applicable, belongs to another item, or does not match the reservation: the request is rejected with the corresponding Inventory `INVENTORY_LOT_*` or `INVENTORY_SERIAL_*` problem code and no reservation is created for the line.
 
 **Postconditions.**
 - Reservation references exist per line for the reserved quantity, backorder quantity is recorded per line, and the order's reservation projection matches the active Inventory reservations returned by `GetActiveByDemand`.
@@ -4955,9 +4959,9 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 - The representative is authorized for the order's legal entity.
 
 **Main flow.**
-1. The representative selects the order and the lines to ship, with the delivery warehouse and requested ship date.
-2. The system recomputes the line reservation projection from Inventory `GetActiveByDemand`, then validates each requested quantity against the line's active reserved quantity minus the quantities already held by open delivery requests for that line.
-3. The system creates a delivery request, publishes `DeliveryRequested`, and calls Inventory `RequestDelivery` with the validated quantities.
+1. The representative selects the order, the delivery warehouse, the requested ship date, and only the lines to ship, omitting blank or zero lines and requiring at least one positive line; the form shows reserved, remaining, and requested quantities and selects the active reservation lot or eligible serial for tracked lines.
+2. The system recomputes the line reservation projection from Inventory `GetActiveByDemand`, validates each requested quantity against the line's active reserved quantity minus the quantities already held by open delivery requests for that line, and requires the matching `lotId` or `serialId` on tracked delivery lines with serial quantity exactly one.
+3. The system creates a delivery request storing each line's `lotId` and `serialId`, publishes `DeliveryRequested`, and calls Inventory `RequestDelivery` with the validated quantities, storage location, lot, and serial identifiers.
 4. The warehouse operator executes the physical issue in Inventory citing the open reservation identifiers for the issued quantities. Inventory consumes each cited reservation in the issue transaction and refreshes the order projection from active reservations. On confirmation, the system attempts the customer invoice and stores a failed invoice request when Accounting rejects or cannot be reached.
 5. The system increases the delivered quantity of each line from the accepted quantity returned by the Inventory issue posting result, not from the requested quantity, and recomputes the line's backorder quantity from the refreshed active reservations.
 6. The system sets the order status to `PartiallyDelivered` or `Delivered` based on the delivered quantity, leaves remaining quantity as open when partial, and allows the remaining backorder to be reserved and delivered afterward.
@@ -4966,6 +4970,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 - 2a. A requested quantity exceeds the active reserved quantity minus open delivery request quantities for its line: the delivery request is rejected with `SALES_DELIVERY_EXCEEDS_RESERVATION` and no request is created.
 - 4a. Inventory rejects the issue for insufficient on-hand or available quantity: nothing posts, the delivery request stays open, and the line's reserved quantity is unchanged.
 - 4b. The invoice attempt fails during confirmation: the delivery confirms with HTTP 200, the customer invoice request was already stored in `Requested` before Accounting was called, it becomes `Failed` with `failureCode`, invoiced quantity is not incremented, and a fresh HTTP idempotency key retries the same stored Accounting idempotency key.
+- 4d. An already confirmed delivery is confirmed again while its single invoice request is still `Requested`: the system resumes the Accounting attempt with the stored idempotency key, preserves the one request per delivery, and never duplicates an invoice.
 - 4c. A cited reservation is released, expired, mismatched, or has insufficient open quantity: Inventory rejects the issue with `INVENTORY_RESERVATION_NOT_OPEN` or `INVENTORY_RESERVATION_EXCEEDS_OPEN`, nothing posts, and the delivery request stays open.
 - 5a. A `GoodsIssuePosted` event arrives twice for the same event ID: the duplicate is discarded without changing delivered quantity.
 
@@ -4992,7 +4997,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 
 **Alternate flows.**
 - 2a. An invoice request already exists for the delivery identifier and is `Posted`: no second Accounting call is made and the existing request is returned with HTTP 200.
-- 2b. An invoice request already exists in `Failed` or `Requested`: a retry with a fresh HTTP idempotency key updates and re-persists it in `Requested` before calling Accounting with the same stored Accounting idempotency key.
+- 2b. An invoice request already exists in `Failed` or `Requested`: a retry from the Invoices panel or with a fresh HTTP idempotency key updates and re-persists it in `Requested` before calling Accounting with the same stored Accounting idempotency key; both `Requested` and `Failed` requests are retryable.
 - 3a. Accounting rejects the request with a problem code or is unavailable: the request is stored as `Failed` with that code (or `SALES_INVOICE_UNAVAILABLE`), and invoiced quantity is not incremented.
 - 3b. A line has no sales or default tax code: the request is persisted and marked `Failed` with `SALES_TAX_CODE_MISSING` without incrementing invoiced quantity.
 - 4a. A partial delivery has occurred: the invoice request carries exactly the delivered quantity and the order becomes `PartiallyInvoiced`.
@@ -5012,10 +5017,10 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 - The manager is authorized for the order's legal entity.
 
 **Main flow.**
-1. The manager selects the original delivery and the lines to return with the return quantity and reason. Only confirmed deliveries with quantity still returnable are offered, and each line shows its delivered, already returned (including draft returns), and returnable quantity.
-2. The system validates each return quantity against the delivered quantity minus already returned quantity.
-3. The system creates a sales return authorization referencing the original delivery and its returned quantities.
-4. The system calls Inventory `RequestReturnReceipt` for the authorized quantities with movement lines carrying the original delivery-lot consumptions.
+1. The manager selects the original delivery and only the lines to return with the return quantity, lot or serial selection, and reason, omitting blank or zero lines and requiring at least one positive line. Only confirmed deliveries with quantity still returnable are offered, and each line shows its delivered, already returned (including draft returns), and returnable quantity plus the delivered serial number when serial-tracked.
+2. The system validates each return quantity against the delivered quantity minus already returned quantity, requires the matching delivered `lotId` or `serialId` on tracked lines with serial quantity exactly one, and rejects mismatched or missing tracking identifiers with the corresponding Inventory `INVENTORY_LOT_*` or `INVENTORY_SERIAL_*` code.
+3. The system creates a sales return authorization referencing the original delivery, its returned quantities, and each line's `lotId` and `serialId`.
+4. The system calls Inventory `RequestReturnReceipt` for the authorized quantities with movement lines carrying the lot or serial identifiers and the original delivery-lot consumptions.
 5. Inventory posts the return receipt, records `quality_hold` when Quality requires inspection for the item and source and `available` otherwise, opens a held inspection automatically, writes the returned-lot genealogy link to the original delivery lot, and returns each line's stock status and Quality disposition reference.
 6. Sales stores the returned stock status and disposition reference on the return and its lines. When the stock is `quality_hold` and the lot remains held, return detail and list show `awaiting Quality disposition`; return detail reads the current lot status from Inventory `GetLotContext`.
 7. Sales credits the customer only through Accounting `CreditReturn` for the returned quantity against a posted invoice, reducing the invoice open amount and linking the credit note to the return. When no posted invoice exists, the return completes without a credit note. The system publishes `SalesReturnAuthorized` with the stock posting, returned stock status, disposition reference, and credit reference.
@@ -5087,7 +5092,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 
 #### REQ-SLS-003 — Discounts above the maximum require an override and store the applied maximum
 
-**Requirement.** The system shall reject a line discount above the configured maximum percentage unless the actor holds `sales.discount.override` and records a reason.
+**Requirement.** The system shall reject a line discount above the configured maximum percentage unless the actor holds `sales.discount.override` and records a reason, and shall expose each quotation and sales-order line's `priceSource`, `priceReferenceId`, `discountPercent`, `appliedMaxDiscountPercent`, `discountOverrideActorId`, and `discountOverrideReason` in its view.
 
 **Priority.** MVP
 **Verification.** Test
@@ -5100,7 +5105,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 
 #### REQ-SLS-004 — Credit exposure above the limit blocks order confirmation
 
-**Requirement.** The system shall block sales order confirmation when the customer's net Accounts Receivable exposure plus open confirmed sales-order commitments plus the order total exceeds the credit limit for the legal entity, treating a configured limit of 0 as zero and never falling back to unlimited exposure, unless the caller holds `sales.credit.override` and supplies a non-empty `overrideReason` of at most 500 characters, storing the override actor identifier and reason on the order.
+**Requirement.** The system shall require `sales.order.manage` at the order's legal entity to confirm any sales order, shall block confirmation when the customer's net Accounts Receivable exposure plus open confirmed sales-order commitments plus the order total exceeds the credit limit for the legal entity, treating a configured limit of 0 as zero and never falling back to unlimited exposure, and shall consult `sales.credit.override` only when that check blocks the order, allowing the blocked confirmation only when the caller holds `sales.credit.override` and supplies a non-empty `overrideReason` of at most 500 characters and storing the override actor identifier and reason on the order.
 
 **Priority.** MVP
 **Verification.** Test
@@ -5203,6 +5208,7 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 - A return for a delivery line whose returned quantity already equals its delivered quantity is rejected with `SALES_RETURN_EXCEEDS_DELIVERED` even when the requested quantity is 0.000001.
 - Draft return lines reserve their quantity: a new return is rejected with `SALES_RETURN_EXCEEDS_DELIVERED` when the requested quantity exceeds delivered minus authorized returns minus draft return lines for the sales order line.
 - A return authorization with no delivery reference is rejected with `SALES_RETURN_DELIVERY_REQUIRED` and no authorization row is written.
+- A serial-tracked return line of quantity 1 with the delivered serial succeeds and stores that serial on the return line, while a missing or different serial is rejected with `INVENTORY_SERIAL_REQUIRED` or `INVENTORY_SERIAL_MISMATCH` and no return authorization is written.
 **Source.** §9.4; §6.4; IV-INV-01
 
 #### REQ-SLS-012 — A sales return posts only through Inventory and the quality gate
@@ -5278,6 +5284,8 @@ Stock on hand, stock status, and lot identity remain Inventory facts per §6.2 a
 - A sales return credits the customer only through Accounting; return detail reads current lot status through `GetLotContext` and shows `awaiting Quality disposition` while the lot remains in `quality_hold`.
 - Customer invoice requests exist in `Requested` before Accounting is called and become `Posted` or `Failed`; invoiced quantity and amount are updated only from a `Posted` Accounting result, never on failure or directly from delivered quantity.
 - An order reaches `Completed` only when every line has delivered and invoiced quantities equal to its ordered quantity with nothing cancelled; `PartiallyInvoiced` is used while any line is invoiced and fulfillment is incomplete.
+- No lot- or serial-tracked order, reservation, delivery, or return line loses its tracking identifier when present; a serial-tracked line always carries quantity 1.
+- Reconfirming a confirmed delivery whose invoice request is `Requested` resumes the same request with its stored idempotency key, keeps exactly one customer invoice request per delivery, and never creates a duplicate Accounting invoice.
 
 #### 31.6 Published integration events
 

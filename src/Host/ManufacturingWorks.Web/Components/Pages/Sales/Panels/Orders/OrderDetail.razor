@@ -13,7 +13,7 @@
                 </button>
             </div>
         }
-        @if (Order.Status == "draft" && _canOrderApprove)
+        @if (Order.Status == "draft" && _canOrderManage)
         {
             <ConfirmAction Label="Confirm" Variant="primary"
                            Prompt="Confirm this sales order and run the credit check?"
@@ -21,7 +21,7 @@
                            Disabled="@Busy"
                            OnConfirm="@(() => OnConfirm.InvokeAsync(Order))" />
         }
-        @if (Order.Status == "draft" && _canCreditOverride)
+        @if (Order.Status == "draft" && _canOrderManage && _canCreditOverride)
         {
             <div class="inline-flex flex-wrap items-center gap-1.5">
                 <input type="text"
@@ -38,16 +38,6 @@
                     Override &amp; confirm
                 </button>
             </div>
-        }
-        @if ((Order.Status is "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced")
-             && _canOrderManage
-             && HasBackorder())
-        {
-            <ConfirmAction Label="@(Order.Lines.Any(line => line.DeliveredQuantity.Amount > 0) ? "Reserve backorder" : "Reserve stock")" Variant="primary"
-                           Prompt="@($"Reserve all remaining stock for {Order.OrderNumber}?")"
-                           ConfirmLabel="Reserve stock"
-                           Disabled="@Busy"
-                           OnConfirm="@(() => OnReserve.InvokeAsync(Order))" />
         }
         @if (_canDelivery
              && (Order.Status is "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced")
@@ -151,6 +141,110 @@
 
         <DocumentFlow Steps="OrderFlow(Order)" AriaLabel="Sales order document flow" />
 
+        @if (_canOrderManage && IsReservableStatus(Order.Status) && _reserveStates.Count > 0)
+        {
+            <section class="mt-4 rounded-panel border border-line bg-surface p-4" aria-label="Reserve stock">
+                <div class="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+                    <div>
+                        <h3 class="m-0 text-sm font-semibold text-ink">Reserve stock</h3>
+                        <p class="m-0 mt-1 text-xs text-muted">Choose the storage location and any tracked lot or serial number for each remaining line. Lots are ordered earliest expiry first (FEFO).</p>
+                    </div>
+                </div>
+                @if (_reserveProblem is not null)
+                {
+                    <ProblemAlert Problem="@_reserveProblem" />
+                }
+                <div class="grid gap-3">
+                    @foreach (var state in _reserveStates.Values)
+                    {
+                        <div @key="state.Line.Id" class="rounded-control border border-line bg-surface-2/40 p-3">
+                            <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                                <span class="font-medium text-ink">@ItemLabel(state.Line.ItemId)</span>
+                                <span class="text-muted">Remaining <span class="font-mono tabular-nums text-ink">@Display.Quantity(new QuantityValue(SalesPanelHelpers.RemainingToReserve(state.Line).ToString("0.######", CultureInfo.InvariantCulture), state.Line.Uom))</span></span>
+                            </div>
+                            <div class="mt-2 grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-2">
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-[0.6875rem] font-semibold text-muted" for="@($"reserve-location-{state.Line.Id}")">Storage location</label>
+                                    <select id="@($"reserve-location-{state.Line.Id}")" value="@state.StorageLocationId" @onchange="e => ReserveLocationChangedAsync(state, e.Value?.ToString())">
+                                        <option value="">Choose a location</option>
+                                        @foreach (var location in state.Locations)
+                                        {
+                                            <option value="@location.Id">@location.Code</option>
+                                        }
+                                    </select>
+                                </div>
+                                @if (IsLotLine(state))
+                                {
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-[0.6875rem] font-semibold text-muted" for="@($"reserve-lot-{state.Line.Id}")">Lot (FEFO)</label>
+                                        @if (state.Loading)
+                                        {
+                                            <span class="text-xs text-muted">Loading lots…</span>
+                                        }
+                                        else if (state.Problem is not null)
+                                        {
+                                            <span class="text-xs text-danger-text">@state.Problem</span>
+                                        }
+                                        else if (state.LotOptions.Count == 0)
+                                        {
+                                            <span class="text-xs text-muted">No eligible lots in this location.</span>
+                                        }
+                                        else
+                                        {
+                                            <select id="@($"reserve-lot-{state.Line.Id}")" @bind="state.LotId">
+                                                <option value="">Choose a lot</option>
+                                                @foreach (var option in state.LotOptions)
+                                                {
+                                                    <option value="@option.Id">@SalesPanelHelpers.StockOptionLabel(option)</option>
+                                                }
+                                            </select>
+                                        }
+                                    </div>
+                                }
+                                else if (IsSerialLine(state))
+                                {
+                                    <div class="min-w-0">
+                                        <label class="block mb-1 text-[0.6875rem] font-semibold text-muted" for="@($"reserve-serial-{state.Line.Id}")">Serial number</label>
+                                        @if (state.Loading)
+                                        {
+                                            <span class="text-xs text-muted">Loading serial numbers…</span>
+                                        }
+                                        else if (state.Problem is not null)
+                                        {
+                                            <span class="text-xs text-danger-text">@state.Problem</span>
+                                        }
+                                        else if (state.SerialOptions.Count == 0)
+                                        {
+                                            <span class="text-xs text-muted">No eligible serial numbers in this location.</span>
+                                        }
+                                        else
+                                        {
+                                            <select id="@($"reserve-serial-{state.Line.Id}")" @bind="state.SerialId">
+                                                <option value="">Choose a serial number</option>
+                                                @foreach (var option in state.SerialOptions)
+                                                {
+                                                    <option value="@option.Id">@SalesPanelHelpers.SerialOptionLabel(option)</option>
+                                                }
+                                            </select>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div class="mt-3 flex flex-wrap items-center gap-2">
+                    <button type="button"
+                            class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                            disabled="@(Busy || _reserveStates.Values.Any(state => state.Loading))"
+                            @onclick="ReserveSelectionsAsync">
+                        <Blazicon Svg="@(Lucide.Package.WithSize("14px"))" aria-hidden="true" focusable="false" />
+                        <span>@(Busy ? "Reserving…" : "Reserve selected stock")</span>
+                    </button>
+                </div>
+            </section>
+        }
+
         @if (OrderDeliveries.Count > 0)
         {
             <section class="mt-4" aria-label="Deliveries and invoices">
@@ -218,7 +312,17 @@
                                     <div class="font-medium leading-snug text-ink">
                                         <span class="mr-1.5 text-xs tabular-nums text-muted">@line.LineNumber</span>@ItemLabel(line.ItemId)
                                     </div>
-                                    <span class="mt-1 inline-flex items-center rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted">@WarehouseLabel(line.WarehouseId)</span>
+                                    <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                                        <span class="inline-flex items-center rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted">@WarehouseLabel(line.WarehouseId)</span>
+                                        @if (line.LotId is { } lotId)
+                                        {
+                                            <span class="inline-flex items-center rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted">Lot @SalesPanelHelpers.ShortId(lotId)</span>
+                                        }
+                                        @if (line.SerialId is { } serialId)
+                                        {
+                                            <span class="inline-flex items-center rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted">Serial @SalesPanelHelpers.ShortId(serialId)</span>
+                                        }
+                                    </div>
                                 </td>
                                 <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top tabular-nums max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-2 max-sm:text-left max-sm:whitespace-normal">
                                     <span class="text-[0.6875rem] text-muted sm:hidden">Ordered </span>@Display.Quantity(line.OrderedQuantity)
@@ -235,6 +339,15 @@
                                     <span class="block font-semibold tabular-nums">@Display.Money(line.LineAmount)</span>
                                     <span class="mt-0.5 block text-[0.6875rem] tabular-nums text-muted">@Display.Money(line.UnitPrice) each</span>
                                     <span class="block text-[0.6875rem] text-muted">@SalesPanelHelpers.PriceSourceLabel(line.PriceSource, line.PriceReferenceId)</span>
+                                    <span class="block text-[0.6875rem] text-muted">
+                                        Discount @SalesPanelHelpers.DiscountLabel(line.DiscountPercent) · max @SalesPanelHelpers.MaxDiscountLabel(line.AppliedMaxDiscountPercent)
+                                    </span>
+                                    @if (!string.IsNullOrWhiteSpace(line.DiscountOverrideReason) || line.DiscountOverrideActorId is not null)
+                                    {
+                                        <span class="block text-[0.6875rem] text-ink">
+                                            Override by @SalesPanelHelpers.ShortId(line.DiscountOverrideActorId) · @line.DiscountOverrideReason
+                                        </span>
+                                    }
                                 </td>
                             </tr>
                         }

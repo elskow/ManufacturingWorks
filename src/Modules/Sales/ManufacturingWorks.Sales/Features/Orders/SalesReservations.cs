@@ -54,6 +54,8 @@ internal static class SalesReservations
                 SalesOrderLineId = line.Id,
                 ReservationId = legacyReservationId,
                 Quantity = Amounts.RoundQuantity(activeById[legacyReservationId].RemainingQuantity),
+                LotId = activeById[legacyReservationId].LotId,
+                SerialId = activeById[legacyReservationId].SerialId,
                 CreatedAt = DateTimeOffset.UtcNow,
             };
 
@@ -105,10 +107,24 @@ internal static class SalesReservations
                 Amounts.RoundQuantity(
                     line.OrderedQuantity - reservedQuantity - line.DeliveredQuantity - line.CancelledQuantity));
             Guid? reservationId = lineRows.Count == 0 ? null : lineRows[0].ReservationId;
+            var lotId = line.LotId;
+            var serialId = line.SerialId;
+
+            if (line.LotId is null || line.SerialId is null)
+            {
+                foreach (var row in lineRows)
+                {
+                    var activeReservation = activeById[row.ReservationId];
+                    lotId ??= row.LotId ?? activeReservation.LotId;
+                    serialId ??= row.SerialId ?? activeReservation.SerialId;
+                }
+            }
 
             if (line.ReservedQuantity == reservedQuantity
                 && line.BackorderQuantity == backorderQuantity
-                && line.ReservationId == reservationId)
+                && line.ReservationId == reservationId
+                && line.LotId == lotId
+                && line.SerialId == serialId)
             {
                 updatedLines.Add(line);
                 continue;
@@ -119,6 +135,8 @@ internal static class SalesReservations
                 ReservedQuantity = reservedQuantity,
                 BackorderQuantity = backorderQuantity,
                 ReservationId = reservationId,
+                LotId = lotId,
+                SerialId = serialId,
             };
 
             UpdateLine(database, updatedLine);

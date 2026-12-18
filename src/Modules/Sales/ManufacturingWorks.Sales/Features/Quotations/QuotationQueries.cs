@@ -80,6 +80,8 @@ internal static class QuotationQueries
                 line.PriceReferenceId,
                 line.DiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
                 line.AppliedMaxDiscountPercent.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
+                line.DiscountOverrideActorId,
+                line.DiscountOverrideReason,
                 line.Currency,
                 Format.Money(line.LineAmount, line.Currency)))
             .ToList(),

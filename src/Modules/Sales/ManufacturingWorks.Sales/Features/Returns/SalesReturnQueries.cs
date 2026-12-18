@@ -156,6 +156,7 @@ internal static class SalesReturnQueries
                     line.WarehouseId,
                     line.StorageLocationId,
                     line.LotId,
+                    line.SerialId,
                     line.Uom,
                     Format.Quantity(line.Quantity, line.Uom),
                     Format.Money(line.UnitPrice, line.Currency),

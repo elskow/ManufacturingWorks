@@ -213,13 +213,19 @@ internal static class SalesOrdersEndpoints
             }
 
             var quantity = SalesFormat.ParseQuantity(payload.Quantity, payload.Uom, $"{field}.quantity");
-            var (_, baseQuantity, baseUom) = await SalesItems.BaseAsync(
+            var (itemSnapshot, baseQuantity, baseUom) = await SalesItems.BaseAsync(
                 items,
                 uomConverter,
                 payload.ItemId,
                 quantity.Value,
                 quantity.Uom,
                 cancellationToken);
+            SalesItems.EnsureTrackingShape(
+                itemSnapshot,
+                baseQuantity,
+                payload.LotId,
+                payload.SerialId,
+                field);
             var requiredDate = Format.EnsureDate(
                 payload.RequiredDate ?? body.RequestedDeliveryDate,
                 $"{field}.requiredDate");
@@ -340,6 +346,7 @@ internal static class SalesOrdersEndpoints
                 WarehouseId = payload.WarehouseId,
                 StorageLocationId = payload.StorageLocationId,
                 LotId = payload.LotId,
+                SerialId = payload.SerialId,
                 Uom = baseUom,
                 RequiredDate = requiredDate,
                 OrderedQuantity = baseQuantity,
@@ -433,6 +440,8 @@ internal static class SalesOrdersEndpoints
                         x.ItemId,
                         x.WarehouseId,
                         quantity = x.OrderedQuantity,
+                        x.LotId,
+                        x.SerialId,
                         x.Uom,
                         x.UnitPrice,
                         x.PriceSource,

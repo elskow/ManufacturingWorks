@@ -150,7 +150,6 @@ public static class RoleCatalog
             [
                 "sales.read",
                 "sales.order.manage",
-                "sales.order.approve",
                 "sales.discount.override",
                 "sales.credit.override",
                 "sales.delivery.manage",

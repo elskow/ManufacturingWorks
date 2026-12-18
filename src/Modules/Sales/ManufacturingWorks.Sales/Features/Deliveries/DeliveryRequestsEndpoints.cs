@@ -1,6 +1,7 @@
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Inventory;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -99,6 +100,7 @@ internal static class DeliveryRequestsEndpoints
         SalesDbContext database,
         IStockReservations reservations,
         IScopeAuthorizer scopeAuthorizer,
+        IItemCatalog items,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -164,6 +166,10 @@ internal static class DeliveryRequestsEndpoints
         orderLines = projection.Lines.ToList();
 
         var orderLineById = orderLines.ToDictionary(x => x.Id);
+        var itemSnapshots = (await items.GetMany(
+                orderLines.Select(x => x.ItemId).Distinct().ToArray(),
+                cancellationToken))
+            .ToDictionary(x => x.ItemId);
         var orderLineIds = orderLines.Select(x => x.Id).ToList();
         var openDeliveryRows = await (
                 from openLine in database.DeliveryRequestLines.AsNoTracking()
@@ -207,6 +213,37 @@ internal static class DeliveryRequestsEndpoints
             }
 
             var quantity = SalesFormat.ParseQuantity(payload.Quantity, orderLine.Uom, $"{field}.quantity");
+            var lotId = payload.LotId ?? orderLine.LotId;
+            var serialId = payload.SerialId ?? orderLine.SerialId;
+
+            if (payload.LotId is not null && orderLine.LotId is not null && payload.LotId != orderLine.LotId)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LOT_MISMATCH,
+                    "The delivery lot does not match the lot reserved for the sales order line.",
+                    new Dictionary<string, string> { [$"{field}.lotId"] = "Must match the reserved lot." });
+            }
+
+            if (payload.SerialId is not null && orderLine.SerialId is not null && payload.SerialId != orderLine.SerialId)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_SERIAL_MISMATCH,
+                    "The delivery serial number does not match the serial reserved for the sales order line.",
+                    new Dictionary<string, string> { [$"{field}.serialId"] = "Must match the reserved serial number." });
+            }
+
+            if (!itemSnapshots.TryGetValue(orderLine.ItemId, out var itemSnapshot))
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No item matches the identifier.");
+            }
+
+            SalesItems.EnsureTracking(
+                itemSnapshot,
+                quantity.Value,
+                lotId,
+                serialId,
+                field);
+
             var requested = Amounts.RoundQuantity(requestedByLine.GetValueOrDefault(orderLine.Id) + quantity.Value);
             var alreadyRequested = openRequestedByLine.GetValueOrDefault(orderLine.Id);
             var deliverable = Math.Max(
@@ -247,7 +284,8 @@ internal static class DeliveryRequestsEndpoints
                 LineNumber = index + 1,
                 SalesOrderLineId = orderLine.Id,
                 ItemId = orderLine.ItemId,
-                LotId = payload.LotId ?? orderLine.LotId,
+                LotId = lotId,
+                SerialId = serialId,
                 StorageLocationId = storageLocationId.Value,
                 RequestedQuantity = quantity.Value,
                 DeliveredQuantity = 0,
@@ -309,6 +347,7 @@ internal static class DeliveryRequestsEndpoints
                         quantity = x.RequestedQuantity,
                         x.Uom,
                         x.LotId,
+                        x.SerialId,
                         x.StorageLocationId,
                     }),
                 },

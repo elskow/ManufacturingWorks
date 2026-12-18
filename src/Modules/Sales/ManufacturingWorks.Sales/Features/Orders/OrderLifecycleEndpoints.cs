@@ -37,13 +37,8 @@ internal static class OrderLifecycleEndpoints
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var order = await SalesOrderQueries.LockAsync(database, tenantId, salesOrderId, cancellationToken);
-        var canApprove = await scopeAuthorizer.Allows(SalesPermissions.OrderApprove, order.LegalEntityId, cancellationToken);
-        var canCreditOverride = await scopeAuthorizer.Allows(SalesPermissions.CreditOverride, order.LegalEntityId, cancellationToken);
 
-        if (!canApprove && !canCreditOverride)
-        {
-            await scopeAuthorizer.Demand(SalesPermissions.OrderApprove, order.LegalEntityId, cancellationToken);
-        }
+        await scopeAuthorizer.Demand(SalesPermissions.OrderManage, order.LegalEntityId, cancellationToken);
 
         request.RequireVersion(order.Version);
 
@@ -108,6 +103,7 @@ internal static class OrderLifecycleEndpoints
 
         if (creditBlocked)
         {
+            var canCreditOverride = await scopeAuthorizer.Allows(SalesPermissions.CreditOverride, order.LegalEntityId, cancellationToken);
             var reason = canCreditOverride
                 ? Format.Text(body?.OverrideReason, "overrideReason", 500, false)
                 : "";
@@ -181,6 +177,8 @@ internal static class OrderLifecycleEndpoints
                     {
                         x.ItemId,
                         quantity = x.OrderedQuantity,
+                        x.LotId,
+                        x.SerialId,
                         x.Uom,
                         x.RequiredDate,
                         x.UnitPrice,
@@ -273,7 +271,7 @@ internal static class OrderLifecycleEndpoints
         var converter = uomConverter;
         var expiryDays = (await inventorySettings.Get(tenantId, order.LegalEntityId, cancellationToken)).ReservationExpiryDays;
         var changed = projection.Changed;
-        var candidates = new List<(SalesOrderLine Line, Guid StorageLocationId, Guid? LotId, decimal Quantity)>();
+        var candidates = new List<(SalesOrderLine Line, Guid StorageLocationId, Guid? LotId, Guid? SerialId, decimal Quantity)>();
 
         foreach (var line in lines)
         {
@@ -288,6 +286,7 @@ internal static class OrderLifecycleEndpoints
             requested.TryGetValue(line.Id, out var overrideLine);
             var storageLocationId = overrideLine?.StorageLocationId ?? line.StorageLocationId;
             var lotId = overrideLine?.LotId ?? line.LotId;
+            var serialId = overrideLine?.SerialId ?? line.SerialId;
 
             if (storageLocationId is null || storageLocationId == Guid.Empty)
             {
@@ -297,7 +296,7 @@ internal static class OrderLifecycleEndpoints
                     new Dictionary<string, string> { ["salesOrderLineId"] = line.Id.ToString() });
             }
 
-            candidates.Add((line, storageLocationId.Value, lotId, remaining));
+            candidates.Add((line, storageLocationId.Value, lotId, serialId, remaining));
         }
 
         var candidateItemIds = candidates.Select(x => x.Line.ItemId).Distinct().ToArray();
@@ -327,22 +326,39 @@ internal static class OrderLifecycleEndpoints
                 throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No item matches the identifier.");
             }
 
-            var rows = availabilityByItem.GetValueOrDefault(candidate.Line.ItemId) ?? [];
-            var available = Amounts.RoundQuantity(rows
-                .Where(x => x.WarehouseId == candidate.Line.WarehouseId
-                    && x.StorageLocationId == candidate.StorageLocationId
-                    && x.LotId == candidate.LotId)
-                .Sum(x => x.Available));
+            SalesItems.EnsureTracking(
+                item,
+                candidate.Line.OrderedQuantity,
+                candidate.LotId,
+                candidate.SerialId,
+                $"lines[{candidate.Line.LineNumber - 1}]");
 
-            if (!string.Equals(item.BaseUom, candidate.Line.Uom, StringComparison.OrdinalIgnoreCase))
+            decimal quantity;
+
+            if (item.Tracking.SerialTracked)
             {
-                available = converter is null
-                    ? candidate.Quantity
-                    : Amounts.RoundQuantity(
-                        await converter.Convert(available, item.BaseUom, candidate.Line.Uom, item.ItemId, cancellationToken));
+                quantity = candidate.Quantity;
             }
+            else
+            {
+                var rows = availabilityByItem.GetValueOrDefault(candidate.Line.ItemId) ?? [];
+                var available = Amounts.RoundQuantity(rows
+                    .Where(x => x.WarehouseId == candidate.Line.WarehouseId
+                        && x.StorageLocationId == candidate.StorageLocationId
+                        && x.LotId == candidate.LotId
+                        && x.SerialId == candidate.SerialId)
+                    .Sum(x => x.Available));
 
-            var quantity = Math.Min(candidate.Quantity, available);
+                if (!string.Equals(item.BaseUom, candidate.Line.Uom, StringComparison.OrdinalIgnoreCase))
+                {
+                    available = converter is null
+                        ? candidate.Quantity
+                        : Amounts.RoundQuantity(
+                            await converter.Convert(available, item.BaseUom, candidate.Line.Uom, item.ItemId, cancellationToken));
+                }
+
+                quantity = Math.Min(candidate.Quantity, available);
+            }
 
             if (quantity <= 0)
             {
@@ -366,7 +382,8 @@ internal static class OrderLifecycleEndpoints
                     Version = order.Version,
                 },
                 now.AddDays(expiryDays),
-                candidate.LotId));
+                candidate.LotId,
+                candidate.SerialId));
         }
 
         var outcomes = await reservations.ReserveMany(reservationRequests, cancellationToken);
@@ -389,6 +406,8 @@ internal static class OrderLifecycleEndpoints
                 SalesOrderLineId = line.Id,
                 ReservationId = reservation.ReservationId,
                 Quantity = Amounts.RoundQuantity(reservation.Quantity),
+                LotId = requestLine.LotId,
+                SerialId = requestLine.SerialId,
                 CreatedAt = now,
             };
 
@@ -400,6 +419,7 @@ internal static class OrderLifecycleEndpoints
                 ReservationId = reservation.ReservationId,
                 StorageLocationId = requestLine.StorageLocationId,
                 LotId = requestLine.LotId,
+                SerialId = requestLine.SerialId,
                 ReservedQuantity = Amounts.RoundQuantity(line.ReservedQuantity + reservation.Quantity),
                 BackorderQuantity = Math.Max(
                     0,
@@ -465,6 +485,8 @@ internal static class OrderLifecycleEndpoints
                     {
                         salesOrderLineId = x.Id,
                         reservationId = x.ReservationId,
+                        x.LotId,
+                        x.SerialId,
                         x.OrderedQuantity,
                         x.ReservedQuantity,
                         x.BackorderQuantity,

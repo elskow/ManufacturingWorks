@@ -2,6 +2,7 @@ using System.Security.Claims;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -139,6 +140,7 @@ internal static class SalesReturnsEndpoints
         CreateSalesReturnRequest body,
         SalesDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IItemCatalog items,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -205,6 +207,10 @@ internal static class SalesReturnsEndpoints
 
         var deliveryLineById = deliveryLines.ToDictionary(x => x.Id);
         var deliveryLineIds = deliveryLines.Select(x => x.Id).ToList();
+        var itemSnapshots = (await items.GetMany(
+                deliveryLines.Select(x => x.ItemId).Distinct().ToArray(),
+                cancellationToken))
+            .ToDictionary(x => x.ItemId);
         var returnLineRows = await (
                 from line in database.SalesReturnLines.AsNoTracking()
                 join header in database.SalesReturns.AsNoTracking() on line.SalesReturnId equals header.Id
@@ -260,6 +266,37 @@ internal static class SalesReturnsEndpoints
             }
 
             var quantity = SalesFormat.ParseQuantity(payload.Quantity, orderLine.Uom, $"{field}.quantity");
+            var lotId = payload.LotId ?? deliveryLine.LotId;
+            var serialId = payload.SerialId ?? deliveryLine.SerialId;
+
+            if (payload.LotId is not null && deliveryLine.LotId is not null && payload.LotId != deliveryLine.LotId)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LOT_MISMATCH,
+                    "The return lot does not match the delivered lot.",
+                    new Dictionary<string, string> { [$"{field}.lotId"] = "Must match the delivered lot." });
+            }
+
+            if (payload.SerialId is not null && deliveryLine.SerialId is not null && payload.SerialId != deliveryLine.SerialId)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_SERIAL_MISMATCH,
+                    "The return serial number does not match the delivered serial number.",
+                    new Dictionary<string, string> { [$"{field}.serialId"] = "Must match the delivered serial number." });
+            }
+
+            if (!itemSnapshots.TryGetValue(deliveryLine.ItemId, out var itemSnapshot))
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No item matches the identifier.");
+            }
+
+            SalesItems.EnsureTracking(
+                itemSnapshot,
+                quantity.Value,
+                lotId,
+                serialId,
+                field);
+
             var requested = Amounts.RoundQuantity(
                 requestedByDeliveryLine.GetValueOrDefault(deliveryLine.Id) + quantity.Value);
             var returnable = Amounts.RoundQuantity(
@@ -293,7 +330,8 @@ internal static class SalesReturnsEndpoints
                 ItemId = deliveryLine.ItemId,
                 WarehouseId = orderLine.WarehouseId,
                 StorageLocationId = payload.StorageLocationId ?? orderLine.StorageLocationId ?? deliveryLine.StorageLocationId,
-                LotId = payload.LotId ?? deliveryLine.LotId,
+                LotId = lotId,
+                SerialId = serialId,
                 Uom = quantity.Uom,
                 Quantity = quantity.Value,
                 UnitPrice = orderLine.UnitPrice,
@@ -355,6 +393,7 @@ internal static class SalesReturnsEndpoints
                         x.Quantity,
                         x.Uom,
                         x.LotId,
+                        x.SerialId,
                     }),
                 },
                 now,
@@ -542,6 +581,7 @@ internal static class SalesReturnsEndpoints
                             WarehouseId: line.WarehouseId,
                             StorageLocationId: line.StorageLocationId,
                             LotId: line.LotId,
+                            SerialId: line.SerialId,
                             LotConsumptions: lotConsumptions);
                     })
                     .ToList()),
@@ -688,6 +728,7 @@ internal static class SalesReturnsEndpoints
                         x.Quantity,
                         x.Uom,
                         x.LotId,
+                        x.SerialId,
                         x.StockStatus,
                         x.DispositionReference,
                     }),

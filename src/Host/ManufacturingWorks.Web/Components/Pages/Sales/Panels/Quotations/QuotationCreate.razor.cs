@@ -7,6 +7,8 @@ public partial class QuotationCreate
 {
     [Inject] private ApiClient Api { get; set; } = default!;
 
+    [Inject] private SessionStore Session { get; set; } = default!;
+
     [Parameter] public Guid? EntityId { get; set; }
 
     [Parameter] public string Currency { get; set; } = "USD";
@@ -21,8 +23,11 @@ public partial class QuotationCreate
     private string _date = SalesPanelHelpers.Today();
     private string _deliveryDate = SalesPanelHelpers.Today(14);
     private List<QuoteLineDraft> _lines = [new()];
+    private Dictionary<string, List<UomConversion>> _conversionCache = [];
     private bool _busy;
     private ApiProblem? _problem;
+
+    private bool CanDiscountOverride => Session.HasPermission("sales.discount.override");
 
     private IEnumerable<BusinessPartner> Customers =>
         Partners.Where(x => x.IsActive && x.IsCustomer).OrderBy(x => x.Code);
@@ -32,13 +37,36 @@ public partial class QuotationCreate
 
     private decimal QuoteDraftTotal =>
         _lines.Sum(line =>
-            SalesPanelHelpers.TryPositive(line.Quantity, out var qty) && SalesPanelHelpers.TryNonNegative(line.UnitPrice, out var price)
+            SalesPanelHelpers.TryPositive(line.Quantity, out var qty)
+            && SalesPanelHelpers.TryNonNegative(line.UnitPrice, out var price)
                 ? qty * price
                 : 0m);
 
     private void AddQuoteLine() => _lines.Add(new QuoteLineDraft());
 
     private void RemoveQuoteLine(QuoteLineDraft line) => _lines.Remove(line);
+
+    private async Task ItemChangedAsync(QuoteLineDraft line, string? value)
+    {
+        line.ItemId = Guid.TryParse(value, out var itemId) ? itemId : null;
+        line.Uom = "";
+        line.UomOptions = [];
+
+        if (line.ItemId is not { } selectedId)
+        {
+            return;
+        }
+
+        var item = Items.FirstOrDefault(x => x.Id == selectedId);
+
+        if (item is null)
+        {
+            return;
+        }
+
+        line.UomOptions = await SalesPanelHelpers.UomOptionsAsync(Api, _conversionCache, item);
+        line.Uom = item.BaseUom;
+    }
 
     private async Task CreateQuotationAsync()
     {
@@ -85,10 +113,12 @@ public partial class QuotationCreate
                 return;
             }
 
+            var uom = string.IsNullOrWhiteSpace(line.Uom) ? item.BaseUom : line.Uom;
             var linePayload = new Dictionary<string, object?>
             {
                 ["itemId"] = item.Id,
-                ["quantity"] = new { value = line.Quantity, uom = item.BaseUom },
+                ["quantity"] = new { value = line.Quantity, uom },
+                ["uom"] = uom,
             };
             var priceText = line.UnitPrice.Trim();
 
@@ -101,6 +131,25 @@ public partial class QuotationCreate
                 }
 
                 linePayload["unitPrice"] = new { amount = priceText, currency = Currency };
+            }
+
+            var discountText = line.DiscountPercent.Trim();
+
+            if (discountText.Length > 0)
+            {
+                if (!SalesPanelHelpers.TryDiscount(discountText, out _))
+                {
+                    _problem = SalesPanelHelpers.Missing("lines.discountPercent", "Enter a discount between 0 and 100 percent, or leave it blank.");
+                    return;
+                }
+
+                linePayload["discountPercent"] = discountText;
+                var reasonText = line.DiscountOverrideReason.Trim();
+
+                if (reasonText.Length > 0)
+                {
+                    linePayload["discountOverrideReason"] = reasonText;
+                }
             }
 
             lines.Add(linePayload);
@@ -130,7 +179,11 @@ public partial class QuotationCreate
     private sealed class QuoteLineDraft
     {
         public Guid? ItemId { get; set; }
+        public string Uom { get; set; } = "";
+        public List<string> UomOptions { get; set; } = [];
         public string Quantity { get; set; } = "1";
         public string UnitPrice { get; set; } = "";
+        public string DiscountPercent { get; set; } = "";
+        public string DiscountOverrideReason { get; set; } = "";
     }
 }

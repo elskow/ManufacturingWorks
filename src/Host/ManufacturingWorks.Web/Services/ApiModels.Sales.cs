@@ -15,6 +15,8 @@ public sealed record QuotationLine(
     Guid? PriceReferenceId,
     string DiscountPercent,
     string AppliedMaxDiscountPercent,
+    Guid? DiscountOverrideActorId,
+    string? DiscountOverrideReason,
     string Currency,
     MoneyValue LineAmount);
 
@@ -40,6 +42,7 @@ public sealed record SalesOrderLine(
     Guid WarehouseId,
     Guid? StorageLocationId,
     Guid? LotId,
+    Guid? SerialId,
     string Uom,
     DateOnly RequiredDate,
     QuantityValue OrderedQuantity,
@@ -55,6 +58,8 @@ public sealed record SalesOrderLine(
     Guid? PriceReferenceId,
     string DiscountPercent,
     string AppliedMaxDiscountPercent,
+    Guid? DiscountOverrideActorId,
+    string? DiscountOverrideReason,
     string Currency,
     MoneyValue LineAmount);
 
@@ -84,6 +89,7 @@ public sealed record DeliveryRequestLine(
     Guid SalesOrderLineId,
     Guid ItemId,
     Guid? LotId,
+    Guid? SerialId,
     Guid StorageLocationId,
     QuantityValue RequestedQuantity,
     QuantityValue DeliveredQuantity,
@@ -144,6 +150,7 @@ public sealed record SalesReturnLine(
     Guid WarehouseId,
     Guid StorageLocationId,
     Guid? LotId,
+    Guid? SerialId,
     string Uom,
     QuantityValue Quantity,
     MoneyValue UnitPrice,

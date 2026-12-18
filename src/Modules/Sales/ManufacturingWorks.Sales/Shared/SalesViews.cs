@@ -32,6 +32,8 @@ internal sealed record QuotationLineView(
     Guid? PriceReferenceId,
     string DiscountPercent,
     string AppliedMaxDiscountPercent,
+    Guid? DiscountOverrideActorId,
+    string? DiscountOverrideReason,
     string Currency,
     MoneyView LineAmount);
 
@@ -57,6 +59,7 @@ internal sealed record CreateSalesOrderLinePayload(
     Guid WarehouseId,
     Guid? StorageLocationId,
     Guid? LotId,
+    Guid? SerialId,
     DateOnly? RequiredDate,
     MoneyPayload? UnitPrice,
     string? DiscountPercent,
@@ -75,7 +78,8 @@ internal sealed record ConfirmSalesOrderRequest(string? OverrideReason);
 internal sealed record ReserveSalesOrderLinePayload(
     Guid SalesOrderLineId,
     Guid? StorageLocationId,
-    Guid? LotId);
+    Guid? LotId,
+    Guid? SerialId);
 
 internal sealed record ReserveSalesOrderRequest(IReadOnlyList<ReserveSalesOrderLinePayload>? Lines);
 
@@ -88,6 +92,7 @@ internal sealed record SalesOrderLineView(
     Guid WarehouseId,
     Guid? StorageLocationId,
     Guid? LotId,
+    Guid? SerialId,
     string Uom,
     DateOnly RequiredDate,
     QuantityView OrderedQuantity,
@@ -103,6 +108,8 @@ internal sealed record SalesOrderLineView(
     Guid? PriceReferenceId,
     string DiscountPercent,
     string AppliedMaxDiscountPercent,
+    Guid? DiscountOverrideActorId,
+    string? DiscountOverrideReason,
     string Currency,
     MoneyView LineAmount);
 
@@ -130,6 +137,7 @@ internal sealed record CreateDeliveryRequestLinePayload(
     Guid SalesOrderLineId,
     QuantityPayload? Quantity,
     Guid? LotId,
+    Guid? SerialId,
     Guid? StorageLocationId);
 
 internal sealed record CreateDeliveryRequestRequest(
@@ -144,6 +152,7 @@ internal sealed record DeliveryRequestLineView(
     Guid SalesOrderLineId,
     Guid ItemId,
     Guid? LotId,
+    Guid? SerialId,
     Guid StorageLocationId,
     QuantityView RequestedQuantity,
     QuantityView DeliveredQuantity,
@@ -205,6 +214,7 @@ internal sealed record CreateSalesReturnLinePayload(
     QuantityPayload? Quantity,
     string? Uom,
     Guid? LotId,
+    Guid? SerialId,
     Guid? DeliveryRequestLineId,
     Guid? StorageLocationId);
 
@@ -223,6 +233,7 @@ internal sealed record SalesReturnLineView(
     Guid WarehouseId,
     Guid StorageLocationId,
     Guid? LotId,
+    Guid? SerialId,
     string Uom,
     QuantityView Quantity,
     MoneyView UnitPrice,

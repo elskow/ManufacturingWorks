@@ -95,6 +95,7 @@ internal static class DeliveryRequestQueries
                 line.SalesOrderLineId,
                 line.ItemId,
                 line.LotId,
+                line.SerialId,
                 line.StorageLocationId,
                 Format.Quantity(line.RequestedQuantity, line.Uom),
                 Format.Quantity(line.DeliveredQuantity, line.Uom),

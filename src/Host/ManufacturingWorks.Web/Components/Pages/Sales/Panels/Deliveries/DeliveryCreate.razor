@@ -15,7 +15,7 @@
                 </div>
                 <div class="min-w-0">
                     <label class="block mb-1 text-xs font-semibold text-ink" for="delivery-warehouse">Warehouse</label>
-                    <select id="delivery-warehouse" @bind="_deliveryWarehouseId" @bind:after="DeliveryWarehouseChanged">
+                    <select id="delivery-warehouse" @bind="_deliveryWarehouseId" @bind:after="DeliveryWarehouseChangedAsync">
                         <option value="">Choose a warehouse</option>
                         @foreach (var warehouse in DeliveryWarehouses)
                         {
@@ -43,7 +43,9 @@
                             <tr>
                                 <th scope="col">Item</th>
                                 <th scope="col" class="text-right tabular-nums">Reserved</th>
+                                <th scope="col" class="text-right tabular-nums">Remaining</th>
                                 <th scope="col" class="text-right tabular-nums">Quantity</th>
+                                <th scope="col">Lot / serial</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -53,12 +55,70 @@
                                 <tr @key="line.SalesOrderLineId">
                                     <td>@ItemLabel(line.ItemId)</td>
                                     <td class="text-right tabular-nums">@Display.Quantity(line.Reserved)</td>
-                                    <td><input @bind="line.Quantity" inputmode="decimal" aria-label="@($"Delivery line {index + 1} quantity")" /></td>
+                                    <td class="text-right tabular-nums">@Display.Quantity(line.Remaining)</td>
+                                    <td><input @bind="line.Quantity" inputmode="decimal" placeholder="0" aria-label="@($"Delivery line {index + 1} quantity. Leave blank or zero to omit this line.")" /></td>
+                                    <td>
+                                        @if (line.LotTracked)
+                                        {
+                                            @if (line.Loading)
+                                            {
+                                                <span class="text-[0.6875rem] text-muted">Loading lots…</span>
+                                            }
+                                            else if (line.Problem is not null)
+                                            {
+                                                <span class="text-[0.6875rem] text-danger-text">@line.Problem</span>
+                                            }
+                                            else if (line.LotOptions.Count == 0)
+                                            {
+                                                <span class="text-[0.6875rem] text-muted">No eligible lots</span>
+                                            }
+                                            else
+                                            {
+                                                <select @bind="line.LotId" aria-label="@($"Delivery line {index + 1} lot")">
+                                                    <option value="">Choose a lot (FEFO)</option>
+                                                    @foreach (var option in line.LotOptions)
+                                                    {
+                                                        <option value="@option.Id">@SalesPanelHelpers.StockOptionLabel(option)</option>
+                                                    }
+                                                </select>
+                                            }
+                                        }
+                                        else if (line.SerialTracked)
+                                        {
+                                            @if (line.Loading)
+                                            {
+                                                <span class="text-[0.6875rem] text-muted">Loading serial numbers…</span>
+                                            }
+                                            else if (line.Problem is not null)
+                                            {
+                                                <span class="text-[0.6875rem] text-danger-text">@line.Problem</span>
+                                            }
+                                            else if (line.SerialOptions.Count == 0)
+                                            {
+                                                <span class="text-[0.6875rem] text-muted">No eligible serial numbers</span>
+                                            }
+                                            else
+                                            {
+                                                <select @bind="line.SerialId" aria-label="@($"Delivery line {index + 1} serial number")">
+                                                    <option value="">Choose a serial number</option>
+                                                    @foreach (var option in line.SerialOptions)
+                                                    {
+                                                        <option value="@option.Id">@SalesPanelHelpers.SerialOptionLabel(option)</option>
+                                                    }
+                                                </select>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="text-[0.6875rem] text-muted">—</span>
+                                        }
+                                    </td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
+                <p class="mt-2 mb-0 text-xs text-muted">Leave a quantity blank or zero to omit that line. At least one line must be positive. Lots are ordered earliest expiry first (FEFO).</p>
             }
 
             <div class="mt-3 flex flex-wrap items-end gap-2">

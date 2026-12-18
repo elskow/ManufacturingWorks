@@ -548,6 +548,7 @@ internal static class CustomerInvoiceWorkflow
                         requestedQuantity = x.RequestedQuantity,
                         x.Uom,
                         x.LotId,
+                        x.SerialId,
                         x.StorageLocationId,
                     }),
                 },

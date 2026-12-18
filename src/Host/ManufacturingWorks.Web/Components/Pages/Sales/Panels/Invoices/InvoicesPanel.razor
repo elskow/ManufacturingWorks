@@ -50,7 +50,7 @@
         else
         {
             var showFailure = filteredInvoices.Any(request => !string.IsNullOrWhiteSpace(request.FailureCode));
-            var showRetry = _canDelivery && filteredInvoices.Any(request => request.Status == "failed");
+            var showRetry = _canDelivery && filteredInvoices.Any(request => request.Status is "failed" or "requested");
             <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
                 <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_th:first-child]:min-w-36 [&_td:first-child]:min-w-36 max-sm:[&_td:first-child]:sticky max-sm:[&_td:first-child]:left-0 max-sm:[&_td:first-child]:z-1 max-sm:[&_td:first-child]:bg-surface max-sm:[&_td:first-child]:shadow-[1px_0_0_var(--color-line)] max-sm:[&_th:first-child]:z-2 max-sm:[&_th:first-child]:bg-surface">
                     <caption class="sr-only">Invoice request list</caption>
@@ -106,7 +106,7 @@
                                 @if (showRetry)
                                 {
                                     <td>
-                                        @if (request.Status == "failed")
+                                        @if (request.Status is "failed" or "requested")
                                         {
                                             <button type="button" class="inline-flex items-center justify-center rounded-control border border-line-strong bg-surface px-2.5 min-h-7 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" disabled="@_busy" @onclick="() => RetryInvoiceRequestAsync(request)">Retry</button>
                                         }
@@ -147,7 +147,7 @@
                         {
                             <p class="m-0 font-mono text-xs font-semibold text-danger-text">@request.FailureCode</p>
                         }
-                        @if (_canDelivery && request.Status == "failed")
+                        @if (_canDelivery && request.Status is "failed" or "requested")
                         {
                             <button type="button" class="inline-flex items-center justify-center rounded-control border border-line-strong bg-surface px-3 min-h-9 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" disabled="@_busy" @onclick="() => RetryInvoiceRequestAsync(request)">Retry invoice request</button>
                         }

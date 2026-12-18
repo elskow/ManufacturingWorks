@@ -9,6 +9,14 @@
                            Disabled="@Busy"
                            OnConfirm="@(() => OnConfirm.InvokeAsync(Delivery))" />
         }
+        else if (Delivery.Status == "confirmed" && _canDelivery && InvoiceRequestFor(Delivery.Id) is { Status: "requested" })
+        {
+            <ConfirmAction Label="Retry invoice" Variant="primary"
+                           Prompt="Reconfirm this delivery to resume its pending customer invoice with the stored idempotency key?"
+                           ConfirmLabel="Retry invoice"
+                           Disabled="@Busy"
+                           OnConfirm="@(() => OnConfirm.InvokeAsync(Delivery))" />
+        }
     </Actions>
     <ChildContent>
         @{
@@ -72,6 +80,7 @@
                         <th scope="col">Line</th>
                         <th scope="col" class="min-w-56">Item</th>
                         <th scope="col">Location</th>
+                        <th scope="col">Lot / serial</th>
                         <th scope="col" class="text-right tabular-nums">Requested</th>
                         <th scope="col" class="text-right tabular-nums">Delivered</th>
                         <th scope="col" class="text-right tabular-nums">Unit price</th>
@@ -85,6 +94,21 @@
                             <td>@line.LineNumber</td>
                             <td>@ItemLabel(line.ItemId)</td>
                             <td class="font-mono text-[0.82em] whitespace-nowrap">@LocationLabel(line.StorageLocationId)</td>
+                            <td class="whitespace-nowrap font-mono text-[0.75rem] text-muted">
+                                @if (line.LotId is { } lotId)
+                                {
+                                    <span>Lot @SalesPanelHelpers.ShortId(lotId)</span>
+                                }
+                                @if (line.SerialId is { } serialId)
+                                {
+                                    @(line.LotId is null ? "" : " · ")
+                                    <span>Serial @SalesPanelHelpers.ShortId(serialId)</span>
+                                }
+                                @if (line.LotId is null && line.SerialId is null)
+                                {
+                                    <span>—</span>
+                                }
+                            </td>
                             <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(line.RequestedQuantity)</td>
                             <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(line.DeliveredQuantity)</td>
                             <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(line.UnitPrice)</td>

@@ -40,6 +40,9 @@ public partial class DeliveryDetail
 
     private string LocationLabel(Guid locationId) => SalesPanelHelpers.LocationLabel(Locations, locationId);
 
+    private CustomerInvoiceRequest? InvoiceRequestFor(Guid deliveryId) =>
+        InvoiceRequests.FirstOrDefault(x => x.DeliveryRequestId == deliveryId);
+
     private IReadOnlyList<DocumentFlow.Step> DeliveryFlow(DeliveryRequest delivery)
     {
         var steps = new List<DocumentFlow.Step>();

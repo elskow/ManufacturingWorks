@@ -114,11 +114,10 @@ public partial class DeliveryCreate
         }
 
         _deliveryWarehouseId = warehouseId;
-        BuildDeliveryLines(order, warehouseId);
-        await Task.CompletedTask;
+        await BuildDeliveryLinesAsync(order, warehouseId);
     }
 
-    private void DeliveryWarehouseChanged()
+    private async Task DeliveryWarehouseChangedAsync()
     {
         _problem = null;
         _deliveryLines = [];
@@ -130,10 +129,10 @@ public partial class DeliveryCreate
             return;
         }
 
-        BuildDeliveryLines(order, warehouseId);
+        await BuildDeliveryLinesAsync(order, warehouseId);
     }
 
-    private void BuildDeliveryLines(SalesOrder order, Guid warehouseId)
+    private async Task BuildDeliveryLinesAsync(SalesOrder order, Guid warehouseId)
     {
         var openRequestedByLine = Deliveries
             .Where(x => x.SalesOrderId == order.Id && x.Status == "open")
@@ -141,24 +140,72 @@ public partial class DeliveryCreate
             .GroupBy(x => x.SalesOrderLineId)
             .ToDictionary(group => group.Key, group => group.Sum(x => x.RequestedQuantity.Amount));
 
-        _deliveryLines = order.Lines
-            .Where(x => x.WarehouseId == warehouseId)
-            .Select(x => new
+        var drafts = new List<DeliveryLineDraft>();
+
+        foreach (var line in order.Lines.Where(x => x.WarehouseId == warehouseId))
+        {
+            var remaining = line.ReservedQuantity.Amount - openRequestedByLine.GetValueOrDefault(line.Id);
+
+            if (remaining <= 0)
             {
-                Line = x,
-                Available = x.ReservedQuantity.Amount
-                    - openRequestedByLine.GetValueOrDefault(x.Id),
-            })
-            .Where(x => x.Available > 0)
-            .Select(x => new DeliveryLineDraft
+                continue;
+            }
+
+            var item = Items.FirstOrDefault(x => x.Id == line.ItemId);
+            var locationId = line.StorageLocationId ?? DefaultLocation(warehouseId);
+            var draft = new DeliveryLineDraft
             {
-                SalesOrderLineId = x.Line.Id,
-                ItemId = x.Line.ItemId,
-                Reserved = x.Line.ReservedQuantity,
-                Uom = x.Line.Uom,
-                Quantity = x.Available.ToString("0.######", CultureInfo.InvariantCulture),
-            })
-            .ToList();
+                SalesOrderLineId = line.Id,
+                ItemId = line.ItemId,
+                Reserved = line.ReservedQuantity,
+                Remaining = new QuantityValue(remaining.ToString("0.######", CultureInfo.InvariantCulture), line.Uom),
+                Uom = line.Uom,
+                Quantity = remaining.ToString("0.######", CultureInfo.InvariantCulture),
+                StorageLocationId = locationId,
+                LotId = line.LotId,
+                SerialId = line.SerialId,
+                LotTracked = SalesPanelHelpers.IsLotTracked(item),
+                SerialTracked = SalesPanelHelpers.IsSerialTracked(item),
+            };
+
+            if ((draft.LotTracked || draft.SerialTracked) && item is not null)
+            {
+                if (EntityId is not { } entityId || locationId is null)
+                {
+                    draft.Problem = "Choose a warehouse with a storage location to load eligible stock.";
+                }
+                else
+                {
+                    draft.Loading = true;
+                    var options = await SalesPanelHelpers.LoadStockOptionsAsync(
+                        Api,
+                        entityId,
+                        item,
+                        warehouseId,
+                        locationId.Value,
+                        line.LotId,
+                        line.SerialId);
+                    draft.Loading = false;
+                    draft.LotOptions = options.Lots.ToList();
+                    draft.SerialOptions = options.Serials.ToList();
+                    draft.Problem = options.Problem;
+
+                    if (draft.LotId is { } lotId && draft.LotOptions.All(option => option.Id != lotId))
+                    {
+                        draft.LotId = null;
+                    }
+
+                    if (draft.SerialId is { } serialId && draft.SerialOptions.All(option => option.Id != serialId))
+                    {
+                        draft.SerialId = null;
+                    }
+                }
+            }
+
+            drafts.Add(draft);
+        }
+
+        _deliveryLines = drafts;
     }
 
     private Guid? DefaultLocation(Guid warehouseId)
@@ -204,15 +251,34 @@ public partial class DeliveryCreate
 
         foreach (var draft in _deliveryLines)
         {
-            var orderLine = order.Lines.FirstOrDefault(x => x.Id == draft.SalesOrderLineId);
+            var quantityText = draft.Quantity.Trim();
 
-            if (orderLine is null || !SalesPanelHelpers.TryPositive(draft.Quantity, out _))
+            if (quantityText.Length == 0)
             {
-                _problem = SalesPanelHelpers.Missing("lines.quantity", "Enter a quantity greater than zero on every delivery line.");
+                continue;
+            }
+
+            if (!decimal.TryParse(quantityText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
+                || quantity < 0m)
+            {
+                _problem = SalesPanelHelpers.Missing("lines.quantity", "Enter a positive quantity or leave a line blank to omit it.");
                 return;
             }
 
-            var locationId = orderLine.StorageLocationId ?? DefaultLocation(warehouseId);
+            if (quantity == 0m)
+            {
+                continue;
+            }
+
+            var orderLine = order.Lines.FirstOrDefault(x => x.Id == draft.SalesOrderLineId);
+
+            if (orderLine is null)
+            {
+                _problem = SalesPanelHelpers.Missing("lines.salesOrderLineId", "A delivery line no longer matches the sales order.");
+                return;
+            }
+
+            var locationId = draft.StorageLocationId ?? orderLine.StorageLocationId ?? DefaultLocation(warehouseId);
 
             if (locationId is null)
             {
@@ -220,12 +286,42 @@ public partial class DeliveryCreate
                 return;
             }
 
-            lines.Add(new
+            if (draft.LotTracked && draft.LotId is null)
             {
-                salesOrderLineId = draft.SalesOrderLineId,
-                quantity = new { value = draft.Quantity, uom = draft.Uom },
-                storageLocationId = locationId,
-            });
+                _problem = SalesPanelHelpers.Missing("lines.lotId", "Choose a lot for every included lot-tracked line.");
+                return;
+            }
+
+            if (draft.SerialTracked && draft.SerialId is null)
+            {
+                _problem = SalesPanelHelpers.Missing("lines.serialId", "Choose a serial number for every included serial-tracked line.");
+                return;
+            }
+
+            var linePayload = new Dictionary<string, object?>
+            {
+                ["salesOrderLineId"] = draft.SalesOrderLineId,
+                ["quantity"] = new { value = quantityText, uom = draft.Uom },
+                ["storageLocationId"] = locationId,
+            };
+
+            if (draft.LotId is { } lotId)
+            {
+                linePayload["lotId"] = lotId;
+            }
+
+            if (draft.SerialId is { } serialId)
+            {
+                linePayload["serialId"] = serialId;
+            }
+
+            lines.Add(linePayload);
+        }
+
+        if (lines.Count == 0)
+        {
+            _problem = SalesPanelHelpers.Missing("lines", "Enter a positive quantity on at least one delivery line.");
+            return;
         }
 
         _busy = true;
@@ -253,7 +349,17 @@ public partial class DeliveryCreate
         public Guid SalesOrderLineId { get; set; }
         public Guid ItemId { get; set; }
         public QuantityValue Reserved { get; set; } = new("0", "");
+        public QuantityValue Remaining { get; set; } = new("0", "");
         public string Uom { get; set; } = "";
         public string Quantity { get; set; } = "";
+        public Guid? StorageLocationId { get; set; }
+        public Guid? LotId { get; set; }
+        public Guid? SerialId { get; set; }
+        public bool LotTracked { get; set; }
+        public bool SerialTracked { get; set; }
+        public List<StockOption> LotOptions { get; set; } = [];
+        public List<StockOption> SerialOptions { get; set; } = [];
+        public bool Loading { get; set; }
+        public string? Problem { get; set; }
     }
 }

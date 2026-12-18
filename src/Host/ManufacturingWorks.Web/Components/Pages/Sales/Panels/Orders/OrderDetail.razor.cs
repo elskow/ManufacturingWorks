@@ -8,6 +8,8 @@ namespace ManufacturingWorks.Web.Components.Pages.Sales.Panels.Orders;
 
 public partial class OrderDetail
 {
+    [Inject] private ApiClient Api { get; set; } = default!;
+
     [Inject] private SessionStore Session { get; set; } = default!;
 
     [Parameter, EditorRequired] public SalesOrder Order { get; set; } = default!;
@@ -44,26 +46,212 @@ public partial class OrderDetail
 
     [Parameter] public EventCallback<(SalesOrder Order, string? OverrideReason)> OnConfirmWithOverride { get; set; }
 
-    [Parameter] public EventCallback<SalesOrder> OnReserve { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<ReserveSelection>> OnReserveLines { get; set; }
 
     [Parameter] public EventCallback<SalesOrder> OnCancel { get; set; }
 
+    private readonly Dictionary<Guid, ReserveLineState> _reserveStates = [];
+    private readonly Dictionary<Guid, List<StorageLocation>> _locations = [];
+
     private bool _canOrderManage => Session.HasPermission("sales.order.manage");
-    private bool _canOrderApprove => Session.HasPermission("sales.order.approve");
     private bool _canCreditOverride => Session.HasPermission("sales.credit.override");
     private bool _canDelivery => Session.HasPermission("sales.delivery.manage");
 
     private Guid? _overrideOrderId;
     private string _overrideReason = "";
+    private Guid? _loadedReserveOrderId;
+    private int _loadedReserveVersion;
+    private ApiProblem? _reserveProblem;
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
         if (_overrideOrderId != Order.Id)
         {
             _overrideOrderId = Order.Id;
             _overrideReason = "";
         }
+
+        if (_loadedReserveOrderId == Order.Id && _loadedReserveVersion == Order.Version)
+        {
+            return;
+        }
+
+        _loadedReserveOrderId = Order.Id;
+        _loadedReserveVersion = Order.Version;
+        await LoadReserveStatesAsync();
     }
+
+    private static bool IsReservableStatus(string status) =>
+        status is "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced";
+
+    private async Task LoadReserveStatesAsync()
+    {
+        _reserveStates.Clear();
+        _reserveProblem = null;
+
+        if (!_canOrderManage || !IsReservableStatus(Order.Status))
+        {
+            return;
+        }
+
+        var orderId = Order.Id;
+
+        foreach (var line in Order.Lines.Where(line => SalesPanelHelpers.RemainingToReserve(line) > 0))
+        {
+            var item = Items.FirstOrDefault(x => x.Id == line.ItemId);
+            var state = new ReserveLineState
+            {
+                Line = line,
+                LotId = line.LotId,
+                SerialId = line.SerialId,
+            };
+
+            var locations = await SalesPanelHelpers.EnsureLocationsAsync(Api, _locations, line.WarehouseId);
+            state.Locations = locations
+                .Where(x => x.Status == "active")
+                .OrderBy(x => x.Code, StringComparer.Ordinal)
+                .ToList();
+
+            if (line.StorageLocationId is { } lineLocation && state.Locations.Any(x => x.Id == lineLocation))
+            {
+                state.StorageLocationId = lineLocation;
+            }
+            else
+            {
+                var warehouse = Warehouses.FirstOrDefault(x => x.Id == line.WarehouseId);
+                state.StorageLocationId = warehouse?.DefaultStorageLocationId is { } defaultId && state.Locations.Any(x => x.Id == defaultId)
+                    ? defaultId
+                    : state.Locations.FirstOrDefault(x => x.IsDefault)?.Id ?? state.Locations.FirstOrDefault()?.Id;
+            }
+
+            _reserveStates[line.Id] = state;
+
+            if (orderId != Order.Id)
+            {
+                return;
+            }
+
+            await LoadReserveStockAsync(state);
+        }
+    }
+
+    private async Task LoadReserveStockAsync(ReserveLineState state)
+    {
+        state.LotOptions = [];
+        state.SerialOptions = [];
+        state.Problem = null;
+
+        if (state.ItemId is not { } itemId)
+        {
+            return;
+        }
+
+        var item = Items.FirstOrDefault(x => x.Id == itemId);
+
+        if (item is null || (!SalesPanelHelpers.IsLotTracked(item) && !SalesPanelHelpers.IsSerialTracked(item)))
+        {
+            state.LotId = null;
+            state.SerialId = null;
+            return;
+        }
+
+        if (state.StorageLocationId is not { } locationId)
+        {
+            state.Problem = "Choose a storage location.";
+            return;
+        }
+
+        state.Loading = true;
+        var result = await SalesPanelHelpers.LoadStockOptionsAsync(
+            Api,
+            Order.LegalEntityId,
+            item,
+            state.Line.WarehouseId,
+            locationId);
+        state.Loading = false;
+        state.LotOptions = result.Lots.ToList();
+        state.SerialOptions = result.Serials.ToList();
+        state.Problem = result.Problem;
+
+        if (state.LotId is { } lotId && state.LotOptions.All(option => option.Id != lotId))
+        {
+            state.LotId = null;
+        }
+
+        if (state.SerialId is { } serialId && state.SerialOptions.All(option => option.Id != serialId))
+        {
+            state.SerialId = null;
+        }
+    }
+
+    private async Task ReserveLocationChangedAsync(ReserveLineState state, string? value)
+    {
+        state.StorageLocationId = Guid.TryParse(value, out var locationId) ? locationId : null;
+        state.LotId = null;
+        state.SerialId = null;
+        await LoadReserveStockAsync(state);
+    }
+
+    private async Task ReserveSelectionsAsync()
+    {
+        _reserveProblem = null;
+
+        if (_reserveStates.Count == 0)
+        {
+            return;
+        }
+
+        var selections = new List<ReserveSelection>();
+
+        foreach (var state in _reserveStates.Values)
+        {
+            if (state.StorageLocationId is not { } locationId)
+            {
+                _reserveProblem = SalesPanelHelpers.Missing("storageLocationId", "Choose a storage location for every remaining line.");
+                return;
+            }
+
+            if (IsLotLine(state))
+            {
+                if (state.LotOptions.Count == 0)
+                {
+                    _reserveProblem = SalesPanelHelpers.Missing("lotId", "No eligible lots are available for a lot-tracked line in the selected location.");
+                    return;
+                }
+
+                if (state.LotId is null)
+                {
+                    _reserveProblem = SalesPanelHelpers.Missing("lotId", "Choose a lot for every lot-tracked line.");
+                    return;
+                }
+            }
+
+            if (IsSerialLine(state))
+            {
+                if (state.SerialOptions.Count == 0)
+                {
+                    _reserveProblem = SalesPanelHelpers.Missing("serialId", "No eligible serial numbers are available for a serial-tracked line in the selected location.");
+                    return;
+                }
+
+                if (state.SerialId is null)
+                {
+                    _reserveProblem = SalesPanelHelpers.Missing("serialId", "Choose a serial number for every serial-tracked line.");
+                    return;
+                }
+            }
+
+            selections.Add(new ReserveSelection(state.Line.Id, locationId, state.LotId, state.SerialId));
+        }
+
+        await OnReserveLines.InvokeAsync(selections);
+    }
+
+    private bool IsLotLine(ReserveLineState state) => SalesPanelHelpers.IsLotTracked(ItemFor(state.Line.ItemId));
+
+    private bool IsSerialLine(ReserveLineState state) => SalesPanelHelpers.IsSerialTracked(ItemFor(state.Line.ItemId));
+
+    private Item? ItemFor(Guid itemId) => Items.FirstOrDefault(x => x.Id == itemId);
 
     private async Task ConfirmWithOverrideAsync()
     {
@@ -98,9 +286,6 @@ public partial class OrderDetail
             line.ReservedQuantity.Amount - openRequested.GetValueOrDefault(line.Id) > 0);
     }
 
-    private bool HasBackorder() =>
-        Order.Lines.Any(line => SalesPanelHelpers.RemainingToReserve(line) > 0);
-
     private IReadOnlyList<DeliveryRequest> OrderDeliveries =>
         Deliveries
             .Where(x => x.SalesOrderId == Order.Id)
@@ -125,4 +310,17 @@ public partial class OrderDetail
         return steps;
     }
 
+    private sealed class ReserveLineState
+    {
+        public SalesOrderLine Line { get; set; } = default!;
+        public Guid? ItemId => Line.ItemId;
+        public List<StorageLocation> Locations { get; set; } = [];
+        public Guid? StorageLocationId { get; set; }
+        public List<StockOption> LotOptions { get; set; } = [];
+        public List<StockOption> SerialOptions { get; set; } = [];
+        public Guid? LotId { get; set; }
+        public Guid? SerialId { get; set; }
+        public bool Loading { get; set; }
+        public string? Problem { get; set; }
+    }
 }

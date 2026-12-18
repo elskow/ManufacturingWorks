@@ -21,6 +21,59 @@ internal static class SalesPanelHelpers
     public static bool TryNonNegative(string raw, out decimal value) =>
         decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value) && value >= 0;
 
+    public static bool TryDiscount(string raw, out decimal value) =>
+        TryNonNegative(raw, out value) && value <= 100m;
+
+    public static string DiscountLabel(string value) =>
+        decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed) && parsed > 0
+            ? $"{parsed:0.##}%"
+            : "—";
+
+    public static string MaxDiscountLabel(string value) =>
+        decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed)
+            ? $"{parsed:0.####}%"
+            : value;
+
+    public static async Task<List<string>> UomOptionsAsync(
+        ApiClient api,
+        Dictionary<string, List<UomConversion>> cache,
+        Item item)
+    {
+        var options = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(item.BaseUom))
+        {
+            options.Add(item.BaseUom);
+        }
+
+        if (string.IsNullOrWhiteSpace(item.BaseUom))
+        {
+            return options;
+        }
+
+        if (!cache.TryGetValue(item.BaseUom, out var conversions))
+        {
+            var result = await api.GetAllAsync<UomConversion>($"uoms/{Uri.EscapeDataString(item.BaseUom)}/conversions");
+            conversions = result.Ok && result.Value is not null ? result.Value : [];
+            cache[item.BaseUom] = conversions;
+        }
+
+        foreach (var conversion in conversions.Where(x => x.ItemId == item.Id))
+        {
+            if (options.Contains(conversion.ToUom, StringComparer.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(conversion.ToUom))
+            {
+                options.Add(conversion.ToUom);
+            }
+        }
+
+        return options;
+    }
+
     public static ApiProblem Missing(string field, string detail) =>
         new("WEB_VALIDATION_FAILED", detail, 0, new Dictionary<string, string> { [field] = detail });
 
@@ -46,6 +99,114 @@ internal static class SalesPanelHelpers
         {
             select();
         }
+    }
+
+    public static bool IsLotTracked(Item? item) =>
+        string.Equals(item?.TrackingPolicy, "lot", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsSerialTracked(Item? item) =>
+        string.Equals(item?.TrackingPolicy, "serial", StringComparison.OrdinalIgnoreCase);
+
+    public static string StockOptionLabel(StockOption option)
+    {
+        var expiry = option.ExpiresAt is { } expiresAt
+            ? expiresAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : "No expiry";
+        var suffix = option.IsReserved ? "reserved" : $"available {Display.Number(option.Available)}";
+        return $"{option.Code} · {expiry} · {suffix}";
+    }
+
+    public static string SerialOptionLabel(StockOption option)
+    {
+        var suffix = option.IsReserved ? "reserved" : $"available {Display.Number(option.Available)}";
+        return $"{option.Code} · {suffix}";
+    }
+
+    public static async Task<StockOptionResult> LoadStockOptionsAsync(
+        ApiClient api,
+        Guid legalEntityId,
+        Item item,
+        Guid warehouseId,
+        Guid storageLocationId,
+        Guid? reservedLotId = null,
+        Guid? reservedSerialId = null)
+    {
+        var lotTracked = IsLotTracked(item);
+        var serialTracked = IsSerialTracked(item);
+
+        if (!lotTracked && !serialTracked)
+        {
+            return new StockOptionResult([], [], null);
+        }
+
+        var path = $"stock-availability?legalEntityId={legalEntityId}&itemId={item.Id}"
+            + $"&warehouseId={warehouseId}&storageLocationId={storageLocationId}";
+        var result = await api.GetAllAsync<StockAvailabilityRow>(path);
+
+        if (!result.Ok || result.Value is null)
+        {
+            return new StockOptionResult([], [], result.Problem?.Message ?? "Stock availability could not be loaded.");
+        }
+
+        if (lotTracked)
+        {
+            var lots = result.Value
+                .Where(row => row.LotId is not null && row.Available.Amount > 0)
+                .GroupBy(row => row.LotId!.Value)
+                .Select(group =>
+                {
+                    var first = group.First();
+                    return new StockOption(
+                        first.LotId!.Value,
+                        string.IsNullOrWhiteSpace(first.LotCode) ? first.LotId.Value.ToString()[..8] : first.LotCode!,
+                        first.LotExpiresAt,
+                        group.Sum(row => row.Available.Amount),
+                        false);
+                })
+                .OrderBy(option => option.ExpiresAt ?? DateTimeOffset.MaxValue)
+                .ThenBy(option => option.Code, StringComparer.Ordinal)
+                .ToList();
+
+            if (reservedLotId is { } reserved && lots.All(option => option.Id != reserved))
+            {
+                var known = (await api.GetLotsAsync(item.Id)).FirstOrDefault(lot => lot.Id == reserved);
+
+                if (known is not null)
+                {
+                    lots.Insert(0, new StockOption(known.Id, known.Code, known.ExpiresAt, 0m, true));
+                }
+            }
+
+            return new StockOptionResult(lots, [], null);
+        }
+
+        var serials = result.Value
+            .Where(row => row.SerialId is not null && row.Available.Amount > 0)
+            .GroupBy(row => row.SerialId!.Value)
+            .Select(group =>
+            {
+                var first = group.First();
+                return new StockOption(
+                    first.SerialId!.Value,
+                    string.IsNullOrWhiteSpace(first.SerialCode) ? first.SerialId.Value.ToString()[..8] : first.SerialCode!,
+                    null,
+                    group.Sum(row => row.Available.Amount),
+                    false);
+            })
+            .OrderBy(option => option.Code, StringComparer.Ordinal)
+            .ToList();
+
+        if (reservedSerialId is { } reservedSerial && serials.All(option => option.Id != reservedSerial))
+        {
+            var known = (await api.GetSerialsAsync(item.Id)).FirstOrDefault(serial => serial.Id == reservedSerial);
+
+            if (known is not null)
+            {
+                serials.Insert(0, new StockOption(known.Id, known.Code, null, 0m, true));
+            }
+        }
+
+        return new StockOptionResult([], serials, null);
     }
 
     public static async Task<List<StorageLocation>> EnsureLocationsAsync(
@@ -184,3 +345,21 @@ internal static class SalesPanelHelpers
         steps.Add(new("Invoice", "Not issued", Lucide.Receipt, Muted: true));
     }
 }
+
+internal sealed record StockOption(
+    Guid Id,
+    string Code,
+    DateTimeOffset? ExpiresAt,
+    decimal Available,
+    bool IsReserved);
+
+internal sealed record StockOptionResult(
+    IReadOnlyList<StockOption> Lots,
+    IReadOnlyList<StockOption> Serials,
+    string? Problem);
+
+public sealed record ReserveSelection(
+    Guid SalesOrderLineId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId);

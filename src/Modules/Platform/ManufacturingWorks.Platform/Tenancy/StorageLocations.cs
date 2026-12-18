@@ -125,6 +125,7 @@ internal static class DeactivateStorageLocation
         Guid storageLocationId,
         PlatformDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IEnumerable<IOpenScopeTransactionReader> openScopeReaders,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
@@ -162,6 +163,8 @@ internal static class DeactivateStorageLocation
         {
             return Results.Ok(StorageLocationView.From(location));
         }
+
+        await ScopeUsage.EnsureUnusedAsync(openScopeReaders, tenantId, ScopeType.StorageLocation, storageLocationId, cancellationToken);
 
         var warehouse = await database.Warehouses
             .AsNoTracking()

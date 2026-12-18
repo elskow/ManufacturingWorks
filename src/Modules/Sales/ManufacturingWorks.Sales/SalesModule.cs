@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.Inventory;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Sales;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
@@ -25,6 +26,7 @@ public static class SalesModule
         services.AddScoped<ISalesOrderCommitmentReader, SalesOrderCommitmentReader>();
         services.AddScoped<IOpenSalesOrderLineReader, OpenSalesOrderLineReader>();
         services.AddScoped<ISalesDemandReader, SalesDemandReader>();
+        services.AddScoped<IOpenScopeTransactionReader, SalesScopeTransactionReader>();
 
         return services;
     }

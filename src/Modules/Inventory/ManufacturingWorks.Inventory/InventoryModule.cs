@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.Inventory;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -19,6 +20,7 @@ public static class InventoryModule
 
         services.AddDbContextPool<InventoryDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
         services.AddOutboxFeed<InventoryDbContext, OutboxMessage>("Inventory");
+        services.AddScoped<IOpenScopeTransactionReader, InventoryScopeTransactionReader>();
 
         services.AddHttpContextAccessor();
         services.AddScoped<StockAvailabilityReader>();

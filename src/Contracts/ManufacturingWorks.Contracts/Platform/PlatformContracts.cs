@@ -7,6 +7,23 @@ public enum ScopeType
     LegalEntity,
     Facility,
     Warehouse,
+    StorageLocation,
+}
+
+public sealed record OpenScopeDocument(
+    string Module,
+    string DocumentType,
+    Guid DocumentId,
+    string DocumentNumber,
+    string Status);
+
+public interface IOpenScopeTransactionReader
+{
+    Task<IReadOnlyList<OpenScopeDocument>> FindOpenAsync(
+        Guid tenantId,
+        ScopeType scopeType,
+        Guid scopeId,
+        CancellationToken cancellationToken);
 }
 
 public sealed record PermissionRequest(string Permission, ScopeType ScopeType, Guid ScopeId);

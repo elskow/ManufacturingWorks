@@ -190,6 +190,7 @@ internal static class PatchFacility
         Request request,
         PlatformDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IEnumerable<IOpenScopeTransactionReader> openScopeReaders,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
@@ -220,6 +221,7 @@ internal static class PatchFacility
         if (status == PlatformStatuses.Inactive && facility.Status != PlatformStatuses.Inactive)
         {
             await EnsureUnusedAsync(database, tenantId, facilityId, cancellationToken);
+            await ScopeUsage.EnsureUnusedAsync(openScopeReaders, tenantId, ScopeType.Facility, facilityId, cancellationToken);
         }
 
         if (name == facility.Name
@@ -298,6 +300,7 @@ internal static class DeactivateFacility
         Guid facilityId,
         PlatformDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IEnumerable<IOpenScopeTransactionReader> openScopeReaders,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
@@ -321,6 +324,7 @@ internal static class DeactivateFacility
         }
 
         await PatchFacility.EnsureUnusedAsync(database, tenantId, facilityId, cancellationToken);
+        await ScopeUsage.EnsureUnusedAsync(openScopeReaders, tenantId, ScopeType.Facility, facilityId, cancellationToken);
 
         var updated = facility with
         {

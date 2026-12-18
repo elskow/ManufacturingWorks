@@ -263,6 +263,7 @@ internal static class PatchWarehouse
         Request request,
         PlatformDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IEnumerable<IOpenScopeTransactionReader> openScopeReaders,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
@@ -295,6 +296,11 @@ internal static class PatchWarehouse
         if (name == warehouse.Name && status == warehouse.Status)
         {
             return Results.Ok(WarehouseView.From(warehouse, defaultLocationId));
+        }
+
+        if (status == PlatformStatuses.Inactive && warehouse.Status != PlatformStatuses.Inactive)
+        {
+            await ScopeUsage.EnsureUnusedAsync(openScopeReaders, tenantId, ScopeType.Warehouse, warehouseId, cancellationToken);
         }
 
         var updated = warehouse with
@@ -385,6 +391,7 @@ internal static class DeactivateWarehouse
         Guid warehouseId,
         PlatformDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IEnumerable<IOpenScopeTransactionReader> openScopeReaders,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
@@ -411,6 +418,11 @@ internal static class DeactivateWarehouse
         if (warehouse.Status == PlatformStatuses.Inactive && activeLocations.Count == 0)
         {
             return Results.Ok(WarehouseView.From(warehouse, defaultLocationId));
+        }
+
+        if (warehouse.Status != PlatformStatuses.Inactive)
+        {
+            await ScopeUsage.EnsureUnusedAsync(openScopeReaders, tenantId, ScopeType.Warehouse, warehouseId, cancellationToken);
         }
 
         var now = DateTimeOffset.UtcNow;

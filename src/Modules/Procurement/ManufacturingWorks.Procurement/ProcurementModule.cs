@@ -1,3 +1,4 @@
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Procurement;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
@@ -24,6 +25,7 @@ public static class ProcurementModule
         services.AddScoped<IOpenPurchaseOrderLineReader, OpenPurchaseOrderLineReader>();
         services.AddScoped<IProcurementSupplyReader, PurchaseOrderSupplyReader>();
         services.AddScoped<IPurchaseRequisitionSuggester, PurchaseRequisitionSuggester>();
+        services.AddScoped<IOpenScopeTransactionReader, ProcurementScopeTransactionReader>();
         services.AddOutboxFeed<ProcurementDbContext, OutboxMessage>("Procurement");
 
         return services;

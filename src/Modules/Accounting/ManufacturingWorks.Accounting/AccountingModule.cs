@@ -32,6 +32,7 @@ public static class AccountingModule
         services.AddScoped<ITaxCodeDirectory, TaxCodeDirectory>();
         services.AddScoped<IAccountingReporting, AccountingReporting>();
         services.AddScoped<PeriodCloseService>();
+        services.AddScoped<IOpenScopeTransactionReader, AccountingScopeTransactionReader>();
 
         return services;
     }

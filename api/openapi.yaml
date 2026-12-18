@@ -624,6 +624,9 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SCOPE_IN_USE]
   /warehouses/{warehouseId}/storage-locations:
     get:
       tags: [Platform]
@@ -714,6 +717,9 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SCOPE_IN_USE]
   /departments:
     get:
       tags: [Platform]
@@ -9610,6 +9616,7 @@ components:
           pattern: '^[A-Z][A-Z0-9_]+$'
         fields:
           type: object
+          description: Validation or conflict details keyed by field name; PLATFORM_SCOPE_IN_USE carries documents as a comma-separated Module:Type:Number list.
           additionalProperties:
             type: string
         traceId:
@@ -10161,16 +10168,17 @@ components:
       properties:
         userId: {type: string, format: uuid}
         permission: {type: string, pattern: '^[a-z0-9-]+\.[a-z0-9-]+$'}
-        scopeType: {type: string, enum: [organization, legal_entity, facility, warehouse]}
+        scopeType: {type: string, enum: [tenant, organization, legal_entity, facility, warehouse, storage_location]}
         scopeId: {type: string, format: uuid}
     AuthorizationDecision:
       type: object
       additionalProperties: false
-      required: [permitted, decidingScope]
+      required: [permitted]
       properties:
         permitted: {type: boolean}
-        decidingScope: {$ref: '#/components/schemas/Scope'}
-        decisionCode: {type: string, enum: [PLATFORM_ACCESS_DENIED]}
+        decidingScopeType: {type: [string, 'null'], enum: [tenant, organization, legal_entity, facility, warehouse, storage_location, null]}
+        decidingScopeId: {type: [string, 'null'], format: uuid}
+        reasonCode: {type: [string, 'null'], enum: [PLATFORM_ACCESS_DENIED, null]}
     CurrentSession:
       type: object
       additionalProperties: false

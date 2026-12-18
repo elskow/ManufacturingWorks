@@ -1887,7 +1887,7 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 - 1a. The administrator selects a parent whose node type is not permitted at that depth: the creation is rejected with `PLATFORM_HIERARCHY_DEPTH_INVALID`.
 - 2a. The warehouse is submitted with a legal entity other than the facility's legal entity: the creation is rejected with `PLATFORM_HIERARCHY_INVALID`.
 - 4a. Deactivating a department without `If-Match` is rejected with `PLATFORM_PRECONDITION_REQUIRED`; a stale version is rejected with `PLATFORM_CONCURRENCY_CONFLICT`.
-- 5a. The administrator deactivates a warehouse holding three open documents: the deactivation is rejected with `PLATFORM_SCOPE_IN_USE` and the three document identifiers are returned.
+- 5a. The administrator deactivates a warehouse holding three open documents: the deactivation is rejected with `PLATFORM_SCOPE_IN_USE` and `fields["documents"]` lists the three `Module:Type:Number` identifiers.
 
 **Postconditions.**
 - Facility, warehouse, and default storage location exist with depth 4, 5, and 6 and one legal-entity reference each.
@@ -2145,12 +2145,13 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 
 #### REQ-PLT-003 — Deactivation blocked by open transactions
 
-**Requirement.** The system shall reject the deactivation of a legal entity, facility, warehouse, or storage location while at least one open transaction references that scope.
+**Requirement.** The system shall reject the deactivation of a legal entity, facility, warehouse, or storage location while at least one open transaction references that scope and return the identifiers of every blocking document.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- Deactivating warehouse W-1 that holds one unposted goods receipt returns 409 `PLATFORM_SCOPE_IN_USE` and names the receipt identifier.
+- Deactivating warehouse W-1 that holds one unposted goods receipt returns 409 `PLATFORM_SCOPE_IN_USE` with `fields.documents` containing `Procurement:goods_receipt:<number>`.
+- Deactivating a scope with open inventory, procurement, manufacturing, sales, accounting, or quality documents returns every blocking `Module:Type:Number` identifier in `fields.documents`; posted, completed, closed, cancelled, and rejected history does not block.
 - After that receipt posts and 0 open documents remain, the same deactivation succeeds, stores `deactivated_at`, and reports status `inactive` on the next read.
 - Deactivation writes 1 audit record and leaves every dependent row in place with its identifier unchanged.
 
@@ -2389,6 +2390,8 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 - No permission string exists outside the catalog shipped with the release, and a permission decision names exactly one deciding scope.
 - A membership exists in exactly one tenant, and a session carries exactly one tenant claim.
 - Deactivation preserves every row and every identifier; no deactivation deletes a record or cascades a delete to a dependent scope.
+- Permission evaluation and open-transaction guards address the six scope levels tenant, organization, legal entity, facility, warehouse, and storage location; role assignments remain limitable to organization, legal entity, facility, and warehouse only.
+- Open documents blocking deactivation are: Inventory in-transit stock transfers, pending-approval stock adjustments and cycle counts, active reservations, and non-zero stock balances at the warehouse or storage location; Procurement draft or submitted purchase requisitions, purchase orders not closed, rejected, or cancelled, open goods receipts, and draft purchase returns; Manufacturing production orders not completed, closed, or cancelled and open material plans; Sales sales orders not completed, cancelled, or rejected, open delivery requests, draft sales returns, and unposted customer invoice requests; Accounting draft journal entries and draft supplier or customer invoices, notes, payments, and receipts plus open bank statements; Quality pending or in-progress inspections, open nonconformances, and open corrective actions. Posted history and an open fiscal period alone do not block deactivation, and storage locations cascaded by warehouse deactivation do not re-enter the guard.
 - Provisioning creates the default facility `MAIN` before its default warehouse, every warehouse carries a facility of its legal entity, and existing warehouses without a facility are backfilled to an existing facility or a new `MAIN` facility by migration.
 - A legal entity's base currency can change only while the entity has no posted journal entry; the first posted journal entry locks it, and draft entries do not.
 - Every settings change, role assignment change, deactivation, and invitation acceptance appends an audit record with actor, tenant, before value, after value, and correlation ID.
@@ -2416,6 +2419,7 @@ Platform emits every event in this table from its transactional outbox in the sa
 | `WebhookDeliveryEnqueued` (in-process) | Procurement, Inventory, Manufacturing, Sales, Quality, Accounting | Each module's outbox dispatcher pushes a published event to the Platform delivery queue. Platform reads no module outbox and subscribes to no module event, so the dependency direction stays module → Platform. |
 | `AuthorizationCheck` (`POST /api/v1/platform/authorization/check`) | Every module | Published by Platform for the single permission decision of REQ-PLT-006, over HTTP outside a transaction and in-process inside one. |
 | `IPostedJournalReader.HasPostedJournal(tenantId, legalEntityId)` | Accounting | Answers whether the legal entity holds at least one posted `JournalEntry`; Platform calls it before allowing a base-currency change, and draft entries do not lock the currency. |
+| `IOpenScopeTransactionReader.FindOpenAsync(tenantId, scopeType, scopeId, ct)` | Inventory, Procurement, Manufacturing, Sales, Accounting, Quality | Returns every open document of the calling module that references the target legal entity, facility, warehouse, or storage location so Platform rejects deactivation with `PLATFORM_SCOPE_IN_USE` before mutating scope state. |
 | The eight events of 26.6 | Every module | Published by Platform so consumers keep local projections of tenant, scope, series, and approval configuration; each event is replayable by event ID. |
 
 #### 26.8 Outbound integration hub

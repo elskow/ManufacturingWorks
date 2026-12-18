@@ -428,6 +428,47 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
                 return new ScopeResolution(warehouse.TenantId, chain);
             }
 
+            case ScopeType.StorageLocation:
+            {
+                var location = await (
+                    from storageLocation in database.StorageLocations.AsNoTracking()
+                    join warehouse in database.Warehouses.AsNoTracking() on storageLocation.WarehouseId equals warehouse.Id
+                    join entity in database.LegalEntities.AsNoTracking() on warehouse.LegalEntityId equals entity.Id
+                    where storageLocation.Id == scopeId
+                    select new
+                    {
+                        storageLocation.Id,
+                        storageLocation.WarehouseId,
+                        warehouse.TenantId,
+                        warehouse.LegalEntityId,
+                        warehouse.FacilityId,
+                        entity.OrganizationId,
+                    })
+                    .SingleOrDefaultAsync(cancellationToken);
+
+                if (location is null)
+                {
+                    return null;
+                }
+
+                var chain = new List<ScopeNode>
+                {
+                    new(ScopeType.Tenant, location.TenantId),
+                    new(ScopeType.Organization, location.OrganizationId),
+                    new(ScopeType.LegalEntity, location.LegalEntityId),
+                };
+
+                if (location.FacilityId is { } facilityId)
+                {
+                    chain.Add(new ScopeNode(ScopeType.Facility, facilityId));
+                }
+
+                chain.Add(new ScopeNode(ScopeType.Warehouse, location.WarehouseId));
+                chain.Add(new ScopeNode(ScopeType.StorageLocation, location.Id));
+
+                return new ScopeResolution(location.TenantId, chain);
+            }
+
             default:
                 return null;
         }
@@ -440,6 +481,7 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
         "legal_entity" or "legalentity" => ScopeType.LegalEntity,
         "facility" => ScopeType.Facility,
         "warehouse" => ScopeType.Warehouse,
+        "storage_location" or "storagelocation" => ScopeType.StorageLocation,
         _ => null,
     };
 

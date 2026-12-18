@@ -213,6 +213,7 @@ internal static class PatchLegalEntity
         PlatformDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         IPostedJournalReader postedJournals,
+        IEnumerable<IOpenScopeTransactionReader> openScopeReaders,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
@@ -252,6 +253,7 @@ internal static class PatchLegalEntity
         if (status == PlatformStatuses.Inactive && legalEntity.Status != PlatformStatuses.Inactive)
         {
             await EnsureUnusedAsync(database, tenantId, legalEntityId, cancellationToken);
+            await ScopeUsage.EnsureUnusedAsync(openScopeReaders, tenantId, ScopeType.LegalEntity, legalEntityId, cancellationToken);
         }
 
         if (name == legalEntity.Name
@@ -328,6 +330,7 @@ internal static class DeactivateLegalEntity
         Guid legalEntityId,
         PlatformDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IEnumerable<IOpenScopeTransactionReader> openScopeReaders,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
@@ -363,6 +366,8 @@ internal static class DeactivateLegalEntity
                 "An active facility or warehouse still references the legal entity.",
                 new Dictionary<string, string> { ["legalEntityId"] = legalEntityId.ToString() });
         }
+
+        await ScopeUsage.EnsureUnusedAsync(openScopeReaders, tenantId, ScopeType.LegalEntity, legalEntityId, cancellationToken);
 
         var updated = legalEntity with
         {

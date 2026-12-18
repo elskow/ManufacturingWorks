@@ -46,6 +46,7 @@ public static class AuthorizationCheckEndpoint
         "legal_entity" or "legalentity" => ScopeType.LegalEntity,
         "facility" => ScopeType.Facility,
         "warehouse" => ScopeType.Warehouse,
+        "storage_location" or "storagelocation" => ScopeType.StorageLocation,
         _ => throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The scope type is not recognized."),
     };
 
@@ -56,6 +57,7 @@ public static class AuthorizationCheckEndpoint
         ScopeType.LegalEntity => "legal_entity",
         ScopeType.Facility => "facility",
         ScopeType.Warehouse => "warehouse",
+        ScopeType.StorageLocation => "storage_location",
         _ => throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The scope type is not recognized."),
     };
 }

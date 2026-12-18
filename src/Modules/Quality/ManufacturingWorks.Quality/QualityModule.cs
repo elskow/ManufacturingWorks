@@ -1,3 +1,4 @@
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Quality;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
@@ -23,6 +24,7 @@ public static class QualityModule
         services.AddScoped<IInspectionGate>(provider => provider.GetRequiredService<InspectionGate>());
         services.AddScoped<QualityReferenceReader>();
         services.AddScoped<IQualityReferenceReader>(provider => provider.GetRequiredService<QualityReferenceReader>());
+        services.AddScoped<IOpenScopeTransactionReader, QualityScopeTransactionReader>();
         services.AddOutboxFeed<QualityDbContext, OutboxMessage>("Quality");
 
         return services;

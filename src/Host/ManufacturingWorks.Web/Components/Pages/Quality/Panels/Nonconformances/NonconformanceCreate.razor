@@ -14,7 +14,7 @@
         </div>
         <div class="min-w-0">
             <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-inspection">Inspection</label>
-            <select id="nonconformance-inspection" @bind="_nonconformanceInspectionId">
+            <select id="nonconformance-inspection" @bind="_nonconformanceInspectionId" @bind:after="NonconformanceInspectionChanged">
                 <option value="">No inspection</option>
                 @foreach (var inspection in MatchingInspections)
                 {
@@ -25,18 +25,22 @@
         </div>
         <div class="min-w-0">
             <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-lot">Lot</label>
-            <select id="nonconformance-lot" @bind="_nonconformanceLotId">
+            <select id="nonconformance-lot" @bind="_nonconformanceLotId" disabled="@(SelectedInspectionLotId is not null)">
                 <option value="">No lot</option>
                 @foreach (var lot in MatchingLots)
                 {
                     <option value="@lot.Id">@lot.Code</option>
                 }
             </select>
-            <span class="text-muted text-xs">@MatchingLotsHint</span>
+            <span class="text-muted text-xs">@(string.IsNullOrEmpty(SelectedInspectionLotHint) ? MatchingLotsHint : SelectedInspectionLotHint)</span>
         </div>
         <div class="min-w-0">
             <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-quantity">Quantity affected</label>
             <input id="nonconformance-quantity" @bind="_nonconformanceQuantity" inputmode="decimal" required />
+        </div>
+        <div class="min-w-0">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-detected">Detected at (UTC)</label>
+            <input id="nonconformance-detected" type="datetime-local" step="1" value="@_detectedAt" @onchange="e => _detectedAt = e.Value?.ToString() ?? string.Empty" required />
         </div>
         <div class="min-w-0">
             <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-reason">Reason code</label>

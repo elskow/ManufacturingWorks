@@ -249,15 +249,35 @@ public sealed class StockStatusApplier(
         {
             var first = resolved[0];
 
+            var expectedCurrentStatus = string.Equals(first.TargetStatus, StockStatuses.QualityHold, StringComparison.Ordinal)
+                ? StockStatuses.Available
+                : StockStatuses.QualityHold;
+
             if (await qualityReferences.VerifyDisposition(
-                    new QualityDispositionReference(legalEntityId, candidateReference, null, first.ItemId, first.LotId),
+                    new QualityDispositionReference(
+                        legalEntityId,
+                        candidateReference,
+                        null,
+                        first.ItemId,
+                        first.LotId,
+                        first.Quantity,
+                        first.TargetStatus,
+                        expectedCurrentStatus),
                     cancellationToken))
             {
                 inspectionId = candidateReference;
                 hasQualityReference = true;
             }
             else if (await qualityReferences.VerifyDisposition(
-                         new QualityDispositionReference(legalEntityId, null, candidateReference, first.ItemId, first.LotId),
+                         new QualityDispositionReference(
+                             legalEntityId,
+                             null,
+                             candidateReference,
+                             first.ItemId,
+                             first.LotId,
+                             first.Quantity,
+                             first.TargetStatus,
+                             expectedCurrentStatus),
                          cancellationToken))
             {
                 nonconformanceId = candidateReference;
@@ -269,8 +289,19 @@ public sealed class StockStatusApplier(
         {
             foreach (var line in resolved)
             {
+                var expectedCurrentStatus = string.Equals(line.TargetStatus, StockStatuses.QualityHold, StringComparison.Ordinal)
+                    ? StockStatuses.Available
+                    : StockStatuses.QualityHold;
                 var verified = await qualityReferences.VerifyDisposition(
-                    new QualityDispositionReference(legalEntityId, inspectionId, nonconformanceId, line.ItemId, line.LotId),
+                    new QualityDispositionReference(
+                        legalEntityId,
+                        inspectionId,
+                        nonconformanceId,
+                        line.ItemId,
+                        line.LotId,
+                        line.Quantity,
+                        line.TargetStatus,
+                        expectedCurrentStatus),
                     cancellationToken);
 
                 if (!verified)

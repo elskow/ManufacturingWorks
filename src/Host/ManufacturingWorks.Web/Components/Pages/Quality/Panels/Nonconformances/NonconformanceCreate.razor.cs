@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
@@ -30,6 +31,7 @@ public partial class NonconformanceCreate
     private Guid? _nonconformanceLotId;
     private string _nonconformanceQuantity = "";
     private string _nonconformanceReason = "";
+    private string _detectedAt = DefaultDetectedAt();
 
     private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code);
 
@@ -69,11 +71,59 @@ public partial class NonconformanceCreate
 
     public void Close() => _panel?.Close();
 
+    private Guid? SelectedInspectionLotId =>
+        _nonconformanceInspectionId is { } inspectionId
+            ? Inspections.FirstOrDefault(x => x.Id == inspectionId)?.LotId
+            : null;
+
+    private string SelectedInspectionLotHint =>
+        _nonconformanceInspectionId is null
+            ? ""
+            : SelectedInspectionLotId is { } lotId
+                ? $"Inspection lot: {Lots.FirstOrDefault(x => x.Id == lotId)?.Code ?? QualitySupport.ShortId(lotId)}"
+                : "The selected inspection has no lot.";
+
+    private static string DefaultDetectedAt() =>
+        DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+
     private void NonconformanceItemChanged()
     {
         _nonconformanceInspectionId = null;
         _nonconformanceLotId = null;
         _problem = null;
+    }
+
+    private void NonconformanceInspectionChanged()
+    {
+        _problem = null;
+
+        if (_nonconformanceInspectionId is { } inspectionId
+            && Inspections.FirstOrDefault(x => x.Id == inspectionId)?.LotId is { } lotId)
+        {
+            _nonconformanceLotId = lotId;
+        }
+    }
+
+    private static bool TryDetectedAt(string value, out DateTimeOffset detectedAt)
+    {
+        detectedAt = default;
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        if (!DateTimeOffset.TryParse(
+                value.Trim(),
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out var parsed))
+        {
+            return false;
+        }
+
+        detectedAt = parsed.ToUniversalTime();
+        return true;
     }
 
     private async Task CreateNonconformanceAsync()
@@ -100,14 +150,27 @@ public partial class NonconformanceCreate
             return;
         }
 
-        if (_nonconformanceInspectionId is { } inspectionId
-            && !Inspections.Any(inspection => inspection.Id == inspectionId && inspection.ItemId == itemId))
+        var selectedInspection = _nonconformanceInspectionId is { } inspectionId
+            ? Inspections.FirstOrDefault(inspection => inspection.Id == inspectionId && inspection.ItemId == itemId)
+            : null;
+
+        if (_nonconformanceInspectionId is not null && selectedInspection is null)
         {
             _problem = QualitySupport.Missing("inspectionId", "The inspection must belong to the selected item.");
             return;
         }
 
-        if (_nonconformanceLotId is { } lotId
+        if (selectedInspection?.LotId is { } inspectionLotId
+            && _nonconformanceLotId is { } chosenLot
+            && chosenLot != inspectionLotId)
+        {
+            _problem = QualitySupport.Missing("lotId", "The lot must match the selected inspection.");
+            return;
+        }
+
+        var effectiveLotId = selectedInspection?.LotId ?? _nonconformanceLotId;
+
+        if (effectiveLotId is { } lotId
             && !Lots.Any(lot => lot.Id == lotId && lot.ItemId == itemId))
         {
             _problem = QualitySupport.Missing("lotId", "The lot must belong to the selected item.");
@@ -129,15 +192,22 @@ public partial class NonconformanceCreate
             return;
         }
 
+        if (!TryDetectedAt(_detectedAt, out var detectedAtValue))
+        {
+            _problem = QualitySupport.Missing("detectedAt", "Enter a valid detected-at date and time.");
+            return;
+        }
+
         _busy = true;
         var result = await Api.PostAsync<Nonconformance>("nonconformances", new
         {
             itemId,
             legalEntityId = entityId,
             inspectionId = _nonconformanceInspectionId,
-            lotId = _nonconformanceLotId,
+            lotId = effectiveLotId,
             quantityAffected = new { value = _nonconformanceQuantity, uom = item.BaseUom },
             reasonCode = _nonconformanceReason.Trim(),
+            detectedAt = detectedAtValue,
         });
         _busy = false;
 
@@ -152,6 +222,7 @@ public partial class NonconformanceCreate
         _nonconformanceLotId = null;
         _nonconformanceQuantity = "";
         _nonconformanceReason = "";
+        _detectedAt = DefaultDetectedAt();
         await OnCreated.InvokeAsync(result.Value);
     }
 }

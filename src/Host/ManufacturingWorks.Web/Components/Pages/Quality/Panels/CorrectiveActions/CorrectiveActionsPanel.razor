@@ -11,7 +11,7 @@
         <h2 id="corrective-actions">Corrective actions</h2>
         <div class="flex items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_correctiveActions.Count</span>
-            @if (_canPlanManage)
+            @if (_canCapaManage)
             {
                 <CreatePanelLink PanelId="create-corrective-action" Label="New corrective action" />
             }
@@ -109,7 +109,7 @@
         <CorrectiveActionDetail Action="actionDetail" Members="_members" Nonconformances="_nonconformances" Items="_items" Timezone="@Timezone" Busy="_busy" OnClose="() => _selectedAction = null" OnCloseAction="StartClose" />
     }
 
-    @if (_closingAction is { } closingAction && _canPlanManage)
+    @if (_closingAction is { } closingAction && _canCapaManage)
     {
         <DetailPanel Eyebrow="Corrective action" Title="@($"Close corrective action · {closingAction.ActionNumber}")" OnClose="CancelClose" Problem="@_actionProblem">
             <form @onsubmit="CloseCorrectiveActionAsync" @onsubmit:preventDefault>
@@ -130,7 +130,7 @@
         </DetailPanel>
     }
 
-    @if (_canPlanManage)
+    @if (_canCapaManage)
     {
         <CorrectiveActionCreate @ref="_correctiveActionCreate" EntityId="EntityId" Members="_members" Nonconformances="_nonconformances" Items="_items" DefaultOwnerId="_defaultOwnerId" Timezone="@Timezone" Compact="true" OnCreated="CorrectiveActionCreatedAsync" />
     }

@@ -18,6 +18,188 @@
         </div>
     </div>
 
+    @if (_canHistory && EntityId is not null)
+    {
+        <section class="mb-4 rounded-control border border-line bg-surface p-3">
+            <div class="mb-2 flex flex-wrap items-start justify-between gap-2">
+                <div>
+                    <h3 class="m-0 text-sm font-semibold">Inspection history</h3>
+                    <p class="m-0 mt-0.5 text-xs text-muted">Filter by item, lot, source document, or date range, open linked records, or export the same columns as CSV.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="LoadHistoryAsync" disabled="@_historyBusy">@(_historyBusy ? "Working…" : "Load history")</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ExportHistoryAsync" disabled="@_historyBusy">Export CSV</button>
+                </div>
+            </div>
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-2">
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-item">Item</label>
+                    <select id="history-item" @bind="_historyItemId">
+                        <option value="">All items</option>
+                        @foreach (var item in _items.OrderBy(x => x.Code))
+                        {
+                            <option value="@item.Id">@item.Code · @item.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-lot">Lot</label>
+                    <select id="history-lot" @bind="_historyLotId">
+                        <option value="">All lots</option>
+                        @foreach (var lot in _lots.OrderBy(x => x.Code))
+                        {
+                            <option value="@lot.Id">@lot.Code</option>
+                        }
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-source-document">Source document</label>
+                    <select id="history-source-document" @bind="_historySourceDocumentId">
+                        <option value="">All source documents</option>
+                        @foreach (var documentId in HistorySourceDocumentIds)
+                        {
+                            <option value="@documentId">@QualitySupport.ShortId(documentId)</option>
+                        }
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-from">From date</label>
+                    <input id="history-from" type="date" value="@_historyFrom" @onchange="e => _historyFrom = e.Value?.ToString() ?? string.Empty" />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="history-to">To date</label>
+                    <input id="history-to" type="date" value="@_historyTo" @onchange="e => _historyTo = e.Value?.ToString() ?? string.Empty" />
+                </div>
+            </div>
+            @if (_historyProblem is not null)
+            {
+                <div class="mt-2"><ProblemAlert Problem="@_historyProblem" /></div>
+            }
+            @if (_historyLoaded)
+            {
+                @if (_history.Count == 0)
+                {
+                    <p class="m-0 mt-3 text-sm text-muted">No inspections match the history filters.</p>
+                }
+                else
+                {
+                    <div class="mt-3 w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums">
+                            <caption class="sr-only">Inspection history</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Inspection</th>
+                                    <th scope="col">Plan revision</th>
+                                    <th scope="col">Item</th>
+                                    <th scope="col">Lot</th>
+                                    <th scope="col">Source</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Results</th>
+                                    <th scope="col">Nonconformances</th>
+                                    <th scope="col">Dispositions</th>
+                                    <th scope="col">Corrective actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var entry in _history)
+                                {
+                                    <tr @key="entry.InspectionId" class="cursor-pointer" @onclick="() => SelectHistory(entry)">
+                                        <td class="px-2 py-1 font-mono">@entry.InspectionNumber</td>
+                                        <td class="px-2 py-1">Rev @entry.PlanRevisionNumber</td>
+                                        <td class="px-2 py-1">@QualitySupport.ItemLabel(_items, entry.ItemId)</td>
+                                        <td class="px-2 py-1">@QualitySupport.LotLabel(_lots, entry.LotId)</td>
+                                        <td class="px-2 py-1">@Display.Label(entry.SourceType) · @QualitySupport.SourceReference(entry.SourceEventId)</td>
+                                        <td class="px-2 py-1">@Display.Label(entry.Status)</td>
+                                        <td class="px-2 py-1">@entry.Results.Count</td>
+                                        <td class="px-2 py-1">@entry.Nonconformances.Count</td>
+                                        <td class="px-2 py-1">@entry.Dispositions.Count</td>
+                                        <td class="px-2 py-1">@entry.CorrectiveActions.Count</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (_selectedHistory is { } historyDetail)
+                    {
+                        <div class="mt-3 rounded-control border border-line bg-surface-2 p-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <h4 class="m-0 text-sm font-semibold">@historyDetail.InspectionNumber · plan revision @historyDetail.PlanRevisionNumber</h4>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => _selectedHistory = null">Close</button>
+                            </div>
+                            <p class="m-0 mt-1 text-xs text-muted">Revision @historyDetail.PlanRevisionId · Sampling @QualitySupport.Text(historyDetail.SamplingRule) · @Display.Label(historyDetail.Status) · Opened @QualitySupport.Timestamp(historyDetail.OpenedAt, Timezone) · Completed @QualitySupport.Timestamp(historyDetail.CompletedAt, Timezone)</p>
+                            <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                                <section class="rounded-control border border-line bg-surface p-2">
+                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Results</h5>
+                                    @if (historyDetail.Results.Count == 0)
+                                    {
+                                        <p class="m-0 text-xs text-muted">No results recorded.</p>
+                                    }
+                                    else
+                                    {
+                                        <ul class="m-0 grid list-none gap-1 p-0 text-xs">
+                                            @foreach (var result in historyDetail.Results)
+                                            {
+                                                <li><span class="font-mono">@result.CharacteristicCode</span> · @(string.IsNullOrWhiteSpace(result.MeasuredValue) ? result.Observation : $"{result.MeasuredValue} {result.Uom}") · @(result.Passed ? "Passed" : "Failed")</li>
+                                            }
+                                        </ul>
+                                    }
+                                </section>
+                                <section class="rounded-control border border-line bg-surface p-2">
+                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Linked nonconformances</h5>
+                                    @if (historyDetail.Nonconformances.Count == 0)
+                                    {
+                                        <p class="m-0 text-xs text-muted">No nonconformances linked.</p>
+                                    }
+                                    else
+                                    {
+                                        <ul class="m-0 grid list-none gap-1 p-0 text-xs">
+                                            @foreach (var nonconformance in historyDetail.Nonconformances)
+                                            {
+                                                <li><span class="font-mono">@nonconformance.NonconformanceNumber</span> · @Display.Label(nonconformance.Status) · @nonconformance.ReasonCode · @Display.Quantity(nonconformance.QuantityAffected)</li>
+                                            }
+                                        </ul>
+                                    }
+                                </section>
+                                <section class="rounded-control border border-line bg-surface p-2">
+                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Dispositions</h5>
+                                    @if (historyDetail.Dispositions.Count == 0)
+                                    {
+                                        <p class="m-0 text-xs text-muted">No dispositions recorded.</p>
+                                    }
+                                    else
+                                    {
+                                        <ul class="m-0 grid list-none gap-1 p-0 text-xs">
+                                            @foreach (var disposition in historyDetail.Dispositions)
+                                            {
+                                                <li>@Display.Label(disposition.Decision) · @Display.Quantity(disposition.Quantity) → @Display.Label(disposition.AppliesToStockStatus) · @QualitySupport.Timestamp(disposition.DecidedAt, Timezone)</li>
+                                            }
+                                        </ul>
+                                    }
+                                </section>
+                                <section class="rounded-control border border-line bg-surface p-2">
+                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Corrective actions</h5>
+                                    @if (historyDetail.CorrectiveActions.Count == 0)
+                                    {
+                                        <p class="m-0 text-xs text-muted">No corrective actions linked.</p>
+                                    }
+                                    else
+                                    {
+                                        <ul class="m-0 grid list-none gap-1 p-0 text-xs">
+                                            @foreach (var action in historyDetail.CorrectiveActions)
+                                            {
+                                                <li><span class="font-mono">@action.ActionNumber</span> · @Display.Label(action.Status) · due @action.DueDate.ToString("yyyy-MM-dd")</li>
+                                            }
+                                        </ul>
+                                    }
+                                </section>
+                            </div>
+                        </div>
+                    }
+                }
+            }
+        </section>
+    }
+
     @if (_inspections.Count > 0)
     {
         <DistributionBar Segments="InspectionOutcomes" AriaLabel="Inspection outcomes" />

@@ -46,6 +46,8 @@ public static class QualityModule
             InspectionPlanEndpoints.Deactivate);
 
         group.MapGet("/inspections", InspectionEndpoints.List);
+        group.MapGet("/inspections/history", InspectionEndpoints.HistoryList);
+        group.MapGet("/inspections/history/export", InspectionEndpoints.HistoryExport);
         group.MapGet("/inspections/source-events", InspectionEndpoints.ListSourceEvents);
         group.MapPost("/inspections", InspectionEndpoints.Create);
         group.MapGet("/inspections/{inspectionId:guid}", InspectionEndpoints.Get);

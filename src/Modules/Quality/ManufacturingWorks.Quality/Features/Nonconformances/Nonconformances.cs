@@ -126,6 +126,8 @@ internal static partial class NonconformanceEndpoints
                 });
         }
 
+        var effectiveLotId = body.LotId;
+
         if (body.InspectionId is { } inspectionId)
         {
             var inspection = await InspectionViews.FindAsync(database, tenantId, inspectionId, cancellationToken)
@@ -138,15 +140,31 @@ internal static partial class NonconformanceEndpoints
                     "The inspection belongs to another item or legal entity.",
                     new Dictionary<string, string> { ["inspectionId"] = inspectionId.ToString() });
             }
+
+            if (body.LotId is { } providedLot
+                && inspection.LotId is { } inspectionLot
+                && providedLot != inspectionLot)
+            {
+                throw new Rejection(
+                    RejectionCodes.QUALITY_SOURCE_INVALID,
+                    "The nonconformance lot does not match the inspection lot.",
+                    new Dictionary<string, string>
+                    {
+                        ["lotId"] = providedLot.ToString(),
+                        ["inspectionLotId"] = inspectionLot.ToString(),
+                    });
+            }
+
+            effectiveLotId ??= inspection.LotId;
         }
 
-        if (body.LotId is { } lotId)
+        if (effectiveLotId is { } effectiveLot)
         {
             await QualityLots.EnsureOwnedAsync(
                 stockAvailability,
                 body.LegalEntityId,
                 body.ItemId,
-                lotId,
+                effectiveLot,
                 "lotId",
                 cancellationToken);
         }
@@ -155,7 +173,16 @@ internal static partial class NonconformanceEndpoints
         var reasonCode = QualityReasonCodes.NormalizeCode(body.ReasonCode, "reasonCode");
         await QualityReasonCodes.EnsureSeededAsync(database, tenantId, cancellationToken);
         await QualityReasonCodes.RequireActiveAsync(database, tenantId, reasonCode, cancellationToken);
-        var detectedAt = body.DetectedAt == default ? now : body.DetectedAt.ToUniversalTime();
+
+        if (body.DetectedAt is not { } suppliedDetectedAt || suppliedDetectedAt == default)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_DETECTED_AT_INVALID,
+                "A valid detected-at timestamp is required.",
+                new Dictionary<string, string> { ["detectedAt"] = "Required ISO-8601 timestamp." });
+        }
+
+        var detectedAt = suppliedDetectedAt.ToUniversalTime();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -170,7 +197,7 @@ internal static partial class NonconformanceEndpoints
             LegalEntityId = body.LegalEntityId,
             ItemId = body.ItemId,
             InspectionId = body.InspectionId,
-            LotId = body.LotId,
+            LotId = effectiveLotId,
             CharacteristicId = null,
             NonconformanceNumber = number,
             QuantityAffected = quantity,
@@ -195,7 +222,7 @@ internal static partial class NonconformanceEndpoints
             Outbox.Create(
                 tenantId,
                 eventId,
-                "NonconformanceOpened",
+                "NonconformanceRecorded",
                 new
                 {
                     eventId,

@@ -24,7 +24,7 @@ public partial class CorrectiveActionDetail
 
     [Inject] private SessionStore Session { get; set; } = default!;
 
-    private bool _canPlanManage => Session.HasPermission("quality.plan.manage");
+    private bool _canCapaManage => Session.HasPermission("quality.capa.manage");
 
     private bool IsOverdue =>
         Action.Status == "open"

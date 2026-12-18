@@ -153,7 +153,7 @@ internal static partial class InspectionEndpoints
                 Outbox.Create(
                     tenantId,
                     nonconformanceEvent,
-                    "NonconformanceOpened",
+                    "NonconformanceRecorded",
                     new
                     {
                         eventId = nonconformanceEvent,
@@ -175,16 +175,20 @@ internal static partial class InspectionEndpoints
                     correlationId));
         }
 
+        var failedCharacteristicCodes = existing
+            .Where(x => !x.Passed)
+            .Select(x => x.CharacteristicCode)
+            .Concat(failed ? [characteristic.Code] : [])
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToList();
+
         Outbox.Add(
             database,
             Outbox.Create(
                 tenantId,
                 eventId,
-                completed
-                    ? anyFailed
-                        ? "InspectionFailed"
-                        : "InspectionCompleted"
-                    : "InspectionResultRecorded",
+                completed ? "InspectionCompleted" : "InspectionResultRecorded",
                 new
                 {
                     eventId,
@@ -200,12 +204,14 @@ internal static partial class InspectionEndpoints
                     inspection.LotId,
                     inspection.PlanRevisionId,
                     status,
+                    failedCharacteristicCodes,
                     characteristicCode = characteristic.Code,
                     measuredValue,
                     uom,
                     observation,
                     passed = !failed,
                     inspectorId = actorUserId,
+                    completedAt = updated.CompletedAt,
                     nonconformanceId = failureNonconformance?.Id,
                 },
                 now,

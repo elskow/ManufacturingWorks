@@ -42,7 +42,10 @@ public sealed record QualityDispositionReference(
     Guid? InspectionId,
     Guid? NonconformanceId,
     Guid ItemId,
-    Guid? LotId);
+    Guid? LotId,
+    decimal RequestedQuantity,
+    string? TargetStatus,
+    string? CurrentStatus);
 
 public interface IQualityReferenceReader
 {

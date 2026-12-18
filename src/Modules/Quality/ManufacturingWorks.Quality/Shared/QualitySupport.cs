@@ -21,6 +21,8 @@ internal static class QualityPermissions
     internal const string InspectionRecord = "quality.inspection.record";
     internal const string NonconformanceRecord = "quality.nonconformance.record";
     internal const string DispositionDecide = "quality.disposition.decide";
+    internal const string CapaManage = "quality.capa.manage";
+    internal const string HistoryRead = "quality.history.read";
 }
 
 internal static class QualitySourceTypes

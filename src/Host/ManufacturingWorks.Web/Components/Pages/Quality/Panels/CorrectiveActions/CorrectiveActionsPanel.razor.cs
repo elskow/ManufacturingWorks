@@ -32,7 +32,7 @@ public partial class CorrectiveActionsPanel
     private Guid? _defaultOwnerId;
     private Guid? _loadedEntityId;
 
-    private bool _canPlanManage => Session.HasPermission("quality.plan.manage");
+    private bool _canCapaManage => Session.HasPermission("quality.capa.manage");
 
     protected override async Task OnParametersSetAsync()
     {

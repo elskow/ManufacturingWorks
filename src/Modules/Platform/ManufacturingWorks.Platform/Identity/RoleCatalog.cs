@@ -129,6 +129,7 @@ public static class RoleCatalog
                 "quality.inspect",
                 "quality.inspection.record",
                 "quality.nonconformance.record",
+                "quality.history.read",
             ],
             ["quality-manager"] =
             [
@@ -138,6 +139,8 @@ public static class RoleCatalog
                 "quality.nonconformance.record",
                 "quality.plan.manage",
                 "quality.disposition.decide",
+                "quality.capa.manage",
+                "quality.history.read",
             ],
             ["sales-representative"] =
             [

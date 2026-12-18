@@ -1,4 +1,6 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 
@@ -18,6 +20,8 @@ public partial class InspectionsPanel
 
     [Inject] private SessionStore Session { get; set; } = default!;
 
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
     private bool _busy;
     private ApiProblem? _pageProblem;
     private ApiProblem? _actionProblem;
@@ -35,8 +39,20 @@ public partial class InspectionsPanel
     private InspectionCreate? _inspectionCreate;
     private Guid? _appliedPreselect;
     private Guid? _loadedEntityId;
+    private List<InspectionHistory> _history = [];
+    private bool _historyLoaded;
+    private bool _historyBusy;
+    private ApiProblem? _historyProblem;
+    private Guid? _historyItemId;
+    private Guid? _historyLotId;
+    private Guid? _historySourceDocumentId;
+    private string _historyFrom = "";
+    private string _historyTo = "";
+    private InspectionHistory? _selectedHistory;
 
     private bool _canRecord => Session.HasPermission("quality.inspection.record");
+
+    private bool _canHistory => Session.HasPermission("quality.history.read");
 
     private IReadOnlyList<DistributionBar.Segment> InspectionOutcomes =>
     [
@@ -59,6 +75,16 @@ public partial class InspectionsPanel
             _appliedPreselect = null;
             _inspectionStatusFilter = null;
             _inspectionFilter = "";
+            _history = [];
+            _historyLoaded = false;
+            _historyBusy = false;
+            _historyProblem = null;
+            _historyItemId = null;
+            _historyLotId = null;
+            _historySourceDocumentId = null;
+            _historyFrom = "";
+            _historyTo = "";
+            _selectedHistory = null;
 
             if (EntityId is null)
             {
@@ -237,6 +263,181 @@ public partial class InspectionsPanel
         _success = $"Inspection {inspection.InspectionNumber} opened.";
         await LoadAsync();
     }
+
+    private IReadOnlyList<Guid> HistorySourceDocumentIds =>
+        _inspections
+            .Where(x => x.SourceDocumentId is not null)
+            .Select(x => x.SourceDocumentId!.Value)
+            .Distinct()
+            .OrderBy(x => x)
+            .ToList();
+
+    private string HistoryQuery()
+    {
+        var parts = new List<string>();
+
+        if (EntityId is { } entityId)
+        {
+            parts.Add($"legalEntityId={entityId}");
+        }
+
+        if (_historyItemId is { } itemId)
+        {
+            parts.Add($"itemId={itemId}");
+        }
+
+        if (_historyLotId is { } lotId)
+        {
+            parts.Add($"lotId={lotId}");
+        }
+
+        if (_historySourceDocumentId is { } sourceDocumentId)
+        {
+            parts.Add($"sourceDocumentId={sourceDocumentId}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(_historyFrom))
+        {
+            parts.Add($"fromDate={Uri.EscapeDataString(_historyFrom.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(_historyTo))
+        {
+            parts.Add($"toDate={Uri.EscapeDataString(_historyTo.Trim())}");
+        }
+
+        return string.Join("&", parts);
+    }
+
+    private async Task<List<InspectionHistory>?> FetchHistoryAsync()
+    {
+        _historyProblem = null;
+        var result = await Api.GetAllAsync<InspectionHistory>($"inspections/history?{HistoryQuery()}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _historyProblem = result.Problem;
+            return null;
+        }
+
+        return result.Value;
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        if (!_canHistory || EntityId is null || _historyBusy)
+        {
+            return;
+        }
+
+        _historyBusy = true;
+        _selectedHistory = null;
+
+        try
+        {
+            var result = await FetchHistoryAsync();
+
+            if (result is null)
+            {
+                return;
+            }
+
+            _history = result;
+            _historyLoaded = true;
+        }
+        finally
+        {
+            _historyBusy = false;
+        }
+    }
+
+    private async Task ExportHistoryAsync()
+    {
+        if (!_canHistory || EntityId is null || _historyBusy)
+        {
+            return;
+        }
+
+        _historyBusy = true;
+
+        try
+        {
+            var result = await FetchHistoryAsync();
+
+            if (result is null)
+            {
+                return;
+            }
+
+            _history = result;
+            _historyLoaded = true;
+            var headers = new[]
+            {
+                "inspectionNumber",
+                "legalEntityId",
+                "itemId",
+                "lotId",
+                "sourceType",
+                "sourceEventId",
+                "sourceDocumentId",
+                "inspectionPlanId",
+                "planRevisionId",
+                "planRevisionNumber",
+                "samplingRule",
+                "status",
+                "inspectorId",
+                "openedAt",
+                "completedAt",
+                "inspectedQuantity",
+                "releasedQuantity",
+                "results",
+                "nonconformances",
+                "dispositions",
+                "correctiveActions",
+            };
+            var rows = _history.Select(HistoryCsvRow).ToList();
+            await CsvExport.DownloadAsync(JS, "inspection-history", headers, rows);
+        }
+        finally
+        {
+            _historyBusy = false;
+        }
+    }
+
+    private static IReadOnlyList<string> HistoryCsvRow(InspectionHistory row) =>
+    [
+        row.InspectionNumber,
+        row.LegalEntityId.ToString(),
+        row.ItemId.ToString(),
+        row.LotId?.ToString() ?? "",
+        row.SourceType,
+        row.SourceEventId,
+        row.SourceDocumentId?.ToString() ?? "",
+        row.InspectionPlanId.ToString(),
+        row.PlanRevisionId.ToString(),
+        row.PlanRevisionNumber.ToString(CultureInfo.InvariantCulture),
+        row.SamplingRule,
+        row.Status,
+        row.InspectorId?.ToString() ?? "",
+        row.OpenedAt.ToString("O", CultureInfo.InvariantCulture),
+        row.CompletedAt?.ToString("O", CultureInfo.InvariantCulture) ?? "",
+        HistoryQuantity(row.Quantity),
+        HistoryQuantity(row.ReleasedQuantity),
+        string.Join("; ", row.Results.Select(x =>
+            $"{x.CharacteristicCode}={x.MeasuredValue ?? ""} {x.Uom} {(x.Passed ? "passed" : "failed")}")),
+        string.Join("; ", row.Nonconformances.Select(x =>
+            $"{x.NonconformanceNumber}:{x.Status}:{x.ReasonCode}:{HistoryQuantity(x.QuantityAffected)}")),
+        string.Join("; ", row.Dispositions.Select(x =>
+            $"{x.Decision}:{HistoryQuantity(x.Quantity)}:{x.AppliesToStockStatus}")),
+        string.Join("; ", row.CorrectiveActions.Select(x =>
+            $"{x.ActionNumber}:{x.Status}:{x.OwnerId}")),
+    ];
+
+    private static string HistoryQuantity(QuantityValue? quantity) =>
+        quantity is null ? "" : $"{quantity.Value} {quantity.Uom}";
+
+    private void SelectHistory(InspectionHistory history) =>
+        _selectedHistory = _selectedHistory?.InspectionId == history.InspectionId ? null : history;
 
     private List<(string Status, int Count)> InspectionStatusGroups =>
         _inspections.GroupBy(inspection => inspection.Status)

@@ -77,6 +77,43 @@ public sealed record InspectionSourceEvent(
     Guid? ExistingInspectionId,
     string? ExistingInspectionNumber);
 
+public sealed record InspectionHistoryNonconformance(
+    Guid Id,
+    string NonconformanceNumber,
+    string Status,
+    string ReasonCode,
+    QuantityValue QuantityAffected,
+    QuantityValue RemainingQuantity,
+    Guid? LotId,
+    DateTimeOffset DetectedAt,
+    string? CorrectionReasonCode,
+    Guid? SuccessorNonconformanceId);
+
+public sealed record InspectionHistory(
+    Guid InspectionId,
+    string InspectionNumber,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid? LotId,
+    string SourceType,
+    string SourceEventId,
+    Guid? SourceDocumentId,
+    Guid InspectionPlanId,
+    Guid PlanRevisionId,
+    int PlanRevisionNumber,
+    string SamplingRule,
+    string Status,
+    Guid? InspectorId,
+    DateTimeOffset OpenedAt,
+    DateTimeOffset? CompletedAt,
+    QuantityValue? Quantity,
+    QuantityValue ReleasedQuantity,
+    IReadOnlyList<InspectionResult> Results,
+    IReadOnlyList<InspectionHistoryNonconformance> Nonconformances,
+    IReadOnlyList<Disposition> Dispositions,
+    IReadOnlyList<CorrectiveAction> CorrectiveActions,
+    int Version);
+
 public sealed record Nonconformance(
     Guid Id,
     string NonconformanceNumber,

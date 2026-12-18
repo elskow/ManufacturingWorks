@@ -98,22 +98,48 @@ internal static class DispositionEndpoints
                 new Dictionary<string, string> { ["inspectionId"] = pinnedInspection.ToString() });
         }
 
+        Inspection? linkedInspection = null;
+
         if (inspectionId is { } presentInspectionId)
         {
-            var inspection = await InspectionViews.FindAsync(database, tenantId, presentInspectionId, cancellationToken)
+            linkedInspection = await InspectionViews.FindAsync(database, tenantId, presentInspectionId, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection matches the identifier.");
 
-            if (inspection.ItemId != nonconformance.ItemId
-                || inspection.LegalEntityId != nonconformance.LegalEntityId)
+            if (linkedInspection.ItemId != nonconformance.ItemId
+                || linkedInspection.LegalEntityId != nonconformance.LegalEntityId)
             {
                 throw new Rejection(
                     RejectionCodes.QUALITY_DISPOSITION_REJECTED,
                     "The inspection belongs to another item or legal entity.",
-                    new Dictionary<string, string> { ["inspectionId"] = inspection.Id.ToString() });
+                    new Dictionary<string, string> { ["inspectionId"] = linkedInspection.Id.ToString() });
+            }
+
+            if (nonconformance.LotId is { } nonconformanceLot
+                && linkedInspection.LotId is { } inspectionLot
+                && nonconformanceLot != inspectionLot)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_DISPOSITION_REFERENCE_REQUIRED,
+                    "The inspection lot does not match the nonconformance lot.",
+                    new Dictionary<string, string>
+                    {
+                        ["lotId"] = nonconformanceLot.ToString(),
+                        ["inspectionLotId"] = inspectionLot.ToString(),
+                    });
             }
         }
 
         var item = await items.Get(nonconformance.ItemId, cancellationToken);
+
+        if (item.Tracking.LotTracked
+            && (nonconformance.LotId is null
+                || (linkedInspection is not null && linkedInspection.LotId != nonconformance.LotId)))
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_DISPOSITION_REFERENCE_REQUIRED,
+                "A disposition of lot-tracked stock requires the matching nonconformance lot.",
+                new Dictionary<string, string> { ["lotId"] = nonconformance.LotId?.ToString() ?? "missing" });
+        }
         var converter = uomConverter;
         var baseQuantity = await QualityQuantity.ConvertAsync(converter, item.ItemId, quantity, uom, item.BaseUom, cancellationToken);
         var deduction = await QualityQuantity.ConvertAsync(converter, item.ItemId, baseQuantity, item.BaseUom, nonconformance.Uom, cancellationToken);
@@ -205,25 +231,26 @@ internal static class DispositionEndpoints
             Outbox.Create(
                 tenantId,
                 eventId,
-                "DispositionApplied",
+                "DispositionDecided",
                 new
                 {
                     eventId,
                     tenantId,
                     occurredAt = now,
                     dispositionId = disposition.Id,
-                    disposition.NonconformanceId,
+                    nonconformanceId = disposition.NonconformanceId,
                     inspectionId = disposition.InspectionId,
-                    disposition.Decision,
-                    disposition.TargetStatus,
+                    dispositionType = disposition.Decision,
                     disposition.Quantity,
                     disposition.Uom,
+                    targetStockStatus = disposition.TargetStatus,
+                    decidedBy = actorUserId,
+                    decidedAt = now,
                     nonconformance.ItemId,
                     nonconformance.LegalEntityId,
                     nonconformance.LotId,
                     remainingQuantity = remaining,
                     nonconformanceStatus = updated.Status,
-                    determinedBy = actorUserId,
                 },
                 now,
                 correlationId));
@@ -341,6 +368,14 @@ internal static class DispositionEndpoints
         }
 
         var item = await items.Get(inspection.ItemId, cancellationToken);
+
+        if (item.Tracking.LotTracked && inspection.LotId is null)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_DISPOSITION_REFERENCE_REQUIRED,
+                "A release of lot-tracked stock requires the inspection lot.",
+                new Dictionary<string, string> { ["lotId"] = "missing" });
+        }
 
         if (inspection.Quantity is not { } inspectedQuantity)
         {
@@ -568,6 +603,15 @@ internal static class DispositionEndpoints
                 new Dictionary<string, string> { ["inspectionId"] = inspection.Id.ToString() });
 
         var item = await items.Get(inspection.ItemId, cancellationToken);
+
+        if (item.Tracking.LotTracked && inspection.LotId is null)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_DISPOSITION_REFERENCE_REQUIRED,
+                "A release reversal of lot-tracked stock requires the inspection lot.",
+                new Dictionary<string, string> { ["lotId"] = "missing" });
+        }
+
         var releasedBase = await QualityQuantity.ConvertAsync(
             uomConverter,
             item.ItemId,

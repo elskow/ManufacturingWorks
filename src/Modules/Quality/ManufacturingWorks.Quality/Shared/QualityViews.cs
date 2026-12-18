@@ -71,6 +71,43 @@ internal sealed record InspectionSourceEventView(
     Guid? ExistingInspectionId,
     string? ExistingInspectionNumber);
 
+internal sealed record InspectionHistoryNonconformanceView(
+    Guid Id,
+    string NonconformanceNumber,
+    string Status,
+    string ReasonCode,
+    QuantityView QuantityAffected,
+    QuantityView RemainingQuantity,
+    Guid? LotId,
+    DateTimeOffset DetectedAt,
+    string? CorrectionReasonCode,
+    Guid? SuccessorNonconformanceId);
+
+internal sealed record InspectionHistoryView(
+    Guid InspectionId,
+    string InspectionNumber,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid? LotId,
+    string SourceType,
+    string SourceEventId,
+    Guid? SourceDocumentId,
+    Guid InspectionPlanId,
+    Guid PlanRevisionId,
+    int PlanRevisionNumber,
+    string SamplingRule,
+    string Status,
+    Guid? InspectorId,
+    DateTimeOffset OpenedAt,
+    DateTimeOffset? CompletedAt,
+    QuantityView? Quantity,
+    QuantityView ReleasedQuantity,
+    IReadOnlyList<InspectionResultView> Results,
+    IReadOnlyList<InspectionHistoryNonconformanceView> Nonconformances,
+    IReadOnlyList<DispositionView> Dispositions,
+    IReadOnlyList<CorrectiveActionView> CorrectiveActions,
+    int Version);
+
 internal sealed record InspectionView(
     Guid Id,
     string InspectionNumber,
@@ -162,7 +199,7 @@ internal sealed record CreateNonconformanceRequest(
     Guid? LotId,
     QuantityPayload? QuantityAffected,
     string? ReasonCode,
-    DateTimeOffset DetectedAt);
+    DateTimeOffset? DetectedAt);
 
 internal sealed record CreateDispositionRequest(
     string? Decision,

@@ -22,7 +22,7 @@ internal static class CorrectiveActionEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        await scopeAuthorizer.Demand(QualityPermissions.PlanManage, body.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(QualityPermissions.CapaManage, body.LegalEntityId, cancellationToken);
         var tenantId = session.RequiredTenantId;
         var actorUserId = session.UserId;
         var correlationId = QualityRequestContext.CorrelationId(context);
@@ -260,7 +260,7 @@ internal static class CorrectiveActionEndpoints
         var action = await CorrectiveActionViews.LockAsync(database, tenantId, correctiveActionId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No corrective action matches the identifier.");
 
-        await scopeAuthorizer.Demand(QualityPermissions.PlanManage, action.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(QualityPermissions.CapaManage, action.LegalEntityId, cancellationToken);
         request.RequireVersion(action.Version);
 
         if (action.OwnerId == Guid.Empty || action.DueDate == default)
@@ -318,7 +318,7 @@ internal static class CorrectiveActionEndpoints
                     action.OwnerId,
                     action.DueDate,
                     nonconformanceIds = links,
-                    verificationNote,
+                    verificationNoteRef = verificationNote,
                     closedBy = actorUserId,
                     closedAt = now,
                 },

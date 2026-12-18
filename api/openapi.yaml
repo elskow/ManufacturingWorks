@@ -4378,7 +4378,7 @@ paths:
           x-error-codes: [INVENTORY_CONCURRENCY_CONFLICT, INVENTORY_STATUS_TRANSITION_INVALID, INVENTORY_ACCOUNTING_PENDING]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [INVENTORY_DISPOSITION_REFERENCE_REQUIRED, INVENTORY_LOCATION_INVALID, INVENTORY_LOCATION_WAREHOUSE_MISMATCH, INVENTORY_WAREHOUSE_ENTITY_MISMATCH]
+          x-error-codes: [INVENTORY_DISPOSITION_REFERENCE_REQUIRED, INVENTORY_INSUFFICIENT_ON_HAND, INVENTORY_LOT_REQUIRED, INVENTORY_LOCATION_INVALID, INVENTORY_LOCATION_WAREHOUSE_MISMATCH, INVENTORY_WAREHOUSE_ENTITY_MISMATCH]
   /cycle-counts:
     get:
       tags: [Inventory]
@@ -7041,6 +7041,78 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [QUALITY_SOURCE_INVALID]
+  /inspections/history:
+    get:
+      tags: [Quality]
+      summary: Query inspection history with linked records
+      description: Requires quality.history.read in the requested legal-entity scope. Unauthorized legal entities are omitted and the authorized subset is returned. Rows carry the pinned plan revision, results, linked nonconformances, dispositions, and corrective actions.
+      operationId: quality.listInspectionHistory
+      x-requirement: [REQ-QLT-012]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: legalEntityId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: itemId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: lotId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: sourceDocumentId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: fromDate
+          in: query
+          schema: {type: string, format: date}
+        - name: toDate
+          in: query
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: One page of inspection history with pinned plan revision, results, linked nonconformances, dispositions, and corrective actions.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InspectionHistoryPage'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [QUALITY_HISTORY_RANGE_INVALID]
+  /inspections/history/export:
+    get:
+      tags: [Quality]
+      summary: Export inspection history as CSV
+      description: Requires quality.history.read in the requested legal-entity scope. Unauthorized legal entities are omitted and the authorized subset is returned. The CSV columns match the inspection history rows, including pinned plan revision, results, linked nonconformances, dispositions, and corrective actions.
+      operationId: quality.exportInspectionHistory
+      x-requirement: [REQ-QLT-012]
+      parameters:
+        - name: legalEntityId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: itemId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: lotId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: sourceDocumentId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: fromDate
+          in: query
+          schema: {type: string, format: date}
+        - name: toDate
+          in: query
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: CSV rows with pinned plan revision, results, nonconformances, dispositions, and corrective actions.
+          content:
+            text/csv:
+              schema: {type: string}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [QUALITY_HISTORY_RANGE_INVALID]
   /inspections:
     get:
       tags: [Quality]
@@ -7189,7 +7261,7 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [QUALITY_INSPECTION_NOT_PASSED, QUALITY_INSPECTION_ALREADY_RELEASED, QUALITY_DISPOSITION_INVALID, QUALITY_DISPOSITION_TRANSITION_INVALID, QUALITY_DISPOSITION_REJECTED, QUALITY_DISPOSITION_EXCEEDS_QUANTITY, QUALITY_QUANTITY_INVALID]
+          x-error-codes: [QUALITY_INSPECTION_NOT_PASSED, QUALITY_INSPECTION_ALREADY_RELEASED, QUALITY_DISPOSITION_INVALID, QUALITY_DISPOSITION_TRANSITION_INVALID, QUALITY_DISPOSITION_REJECTED, QUALITY_DISPOSITION_EXCEEDS_QUANTITY, QUALITY_QUANTITY_INVALID, INVENTORY_DISPOSITION_REFERENCE_REQUIRED]
   /inspections/{inspectionId}/release/reverse:
     post:
       tags: [Quality]
@@ -7216,7 +7288,7 @@ paths:
           x-error-codes: [QUALITY_DISPOSITION_REJECTED]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [QUALITY_INSPECTION_NOT_PASSED, QUALITY_INSPECTION_NOT_RELEASED, QUALITY_DISPOSITION_TRANSITION_INVALID, QUALITY_DISPOSITION_REJECTED, QUALITY_DISPOSITION_EXCEEDS_QUANTITY, QUALITY_QUANTITY_INVALID]
+          x-error-codes: [QUALITY_INSPECTION_NOT_PASSED, QUALITY_INSPECTION_NOT_RELEASED, QUALITY_DISPOSITION_TRANSITION_INVALID, QUALITY_DISPOSITION_REJECTED, QUALITY_DISPOSITION_EXCEEDS_QUANTITY, QUALITY_QUANTITY_INVALID, INVENTORY_DISPOSITION_REFERENCE_REQUIRED]
   /quality-reason-codes:
     get:
       tags: [Quality]
@@ -7296,6 +7368,7 @@ paths:
     post:
       tags: [Quality]
       summary: Record a nonconformance
+      description: Requires item, legal entity, quantity affected, active reason code, and a valid detected-at timestamp. When inspectionId is supplied, an omitted lot inherits the inspection lot and a conflicting supplied lot is rejected with QUALITY_SOURCE_INVALID.
       operationId: quality.createNonconformance
       x-requirement: [REQ-QLT-006, REQ-QLT-008]
       requestBody:
@@ -7317,7 +7390,7 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [QUALITY_NONCONFORMANCE_SOURCE_REQUIRED, QUALITY_QUANTITY_INVALID, QUALITY_REASON_CODE_INVALID, QUALITY_SOURCE_INVALID]
+          x-error-codes: [QUALITY_NONCONFORMANCE_SOURCE_REQUIRED, QUALITY_QUANTITY_INVALID, QUALITY_REASON_CODE_INVALID, QUALITY_SOURCE_INVALID, QUALITY_DETECTED_AT_INVALID]
   /nonconformances/{nonconformanceId}/correct:
     post:
       tags: [Quality]
@@ -7389,7 +7462,7 @@ paths:
           x-error-codes: [QUALITY_DISPOSITION_TRANSITION_INVALID]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [QUALITY_DISPOSITION_INVALID, QUALITY_DISPOSITION_EXCEEDS_QUANTITY, QUALITY_DISPOSITION_REFERENCE_REQUIRED, QUALITY_STOCK_WRITE_FORBIDDEN]
+          x-error-codes: [QUALITY_DISPOSITION_INVALID, QUALITY_DISPOSITION_EXCEEDS_QUANTITY, QUALITY_DISPOSITION_REFERENCE_REQUIRED, QUALITY_STOCK_WRITE_FORBIDDEN, INVENTORY_DISPOSITION_REFERENCE_REQUIRED]
   /corrective-actions:
     get:
       tags: [Quality]
@@ -7417,6 +7490,7 @@ paths:
     post:
       tags: [Quality]
       summary: Open a corrective action
+      description: Requires quality.capa.manage in the legal-entity scope.
       operationId: quality.createCorrectiveAction
       x-requirement: [REQ-QLT-011]
       requestBody:
@@ -7443,6 +7517,7 @@ paths:
     post:
       tags: [Quality]
       summary: Close a corrective action with its verification note
+      description: Requires quality.capa.manage in the legal-entity scope.
       operationId: quality.closeCorrectiveAction
       x-requirement: [REQ-QLT-011]
       parameters:
@@ -13440,6 +13515,69 @@ components:
           type: array
           items: {$ref: '#/components/schemas/Inspection'}
         page: {$ref: '#/components/schemas/PageMeta'}
+    InspectionHistoryNonconformance:
+      type: object
+      additionalProperties: false
+      required: [id, nonconformanceNumber, status, reasonCode, quantityAffected, remainingQuantity, detectedAt]
+      properties:
+        id: {type: string, format: uuid}
+        nonconformanceNumber: {type: string}
+        status: {type: string, enum: [open, closed]}
+        reasonCode: {type: string}
+        quantityAffected: {$ref: '#/components/schemas/Quantity'}
+        remainingQuantity: {$ref: '#/components/schemas/Quantity'}
+        lotId: {type: [string, 'null'], format: uuid}
+        detectedAt: {type: string, format: date-time}
+        correctionReasonCode: {type: [string, 'null']}
+        successorNonconformanceId: {type: [string, 'null'], format: uuid}
+    InspectionHistory:
+      type: object
+      additionalProperties: false
+      required: [inspectionId, inspectionNumber, legalEntityId, itemId, sourceType, sourceEventId, inspectionPlanId, planRevisionId, planRevisionNumber, samplingRule, status, openedAt, releasedQuantity, results, nonconformances, dispositions, correctiveActions, version]
+      properties:
+        inspectionId: {type: string, format: uuid}
+        inspectionNumber: {type: string}
+        legalEntityId: {type: string, format: uuid}
+        itemId: {type: string, format: uuid}
+        lotId: {type: [string, 'null'], format: uuid}
+        sourceType: {type: string, enum: [goods_receipt, production_output, sales_return]}
+        sourceEventId: {type: string}
+        sourceDocumentId: {type: [string, 'null'], format: uuid}
+        inspectionPlanId: {type: string, format: uuid}
+        planRevisionId: {type: string, format: uuid}
+        planRevisionNumber: {type: integer, minimum: 0}
+        samplingRule: {type: string}
+        status: {type: string, enum: [pending, in_progress, passed, failed]}
+        inspectorId: {type: [string, 'null'], format: uuid}
+        openedAt: {type: string, format: date-time}
+        completedAt: {type: [string, 'null'], format: date-time}
+        quantity:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
+        releasedQuantity: {$ref: '#/components/schemas/Quantity'}
+        results:
+          type: array
+          items: {$ref: '#/components/schemas/InspectionResult'}
+        nonconformances:
+          type: array
+          items: {$ref: '#/components/schemas/InspectionHistoryNonconformance'}
+        dispositions:
+          type: array
+          items: {$ref: '#/components/schemas/Disposition'}
+        correctiveActions:
+          type: array
+          items: {$ref: '#/components/schemas/CorrectiveAction'}
+        version: {type: integer, minimum: 1}
+    InspectionHistoryPage:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/InspectionHistory'}
+        page: {$ref: '#/components/schemas/PageMeta'}
     CreateInspectionResult:
       type: object
       additionalProperties: false
@@ -13506,10 +13644,16 @@ components:
         itemId: {type: string, format: uuid}
         legalEntityId: {type: string, format: uuid}
         inspectionId: {type: [string, 'null'], format: uuid}
-        lotId: {type: string, format: uuid}
+        lotId:
+          type: string
+          format: uuid
+          description: Effective lot; when inspectionId is supplied, an omitted lot inherits the inspection lot and a supplied lot that differs from the inspection lot is rejected with QUALITY_SOURCE_INVALID.
         quantityAffected: {$ref: '#/components/schemas/Quantity'}
         reasonCode: {type: string}
-        detectedAt: {type: string, format: date-time}
+        detectedAt:
+          type: string
+          format: date-time
+          description: Required detected-at timestamp stored unchanged in UTC; missing or invalid values are rejected with QUALITY_DETECTED_AT_INVALID.
     CreateInspectionRelease:
       type: object
       additionalProperties: false

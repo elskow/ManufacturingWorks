@@ -3501,13 +3501,14 @@ The module does not own purchase orders, sales orders, production orders, inspec
 
 #### REQ-INV-019 — Disposition is the only release path
 
-**Requirement.** The system shall clear `quality_hold` only through `ApplyDisposition` or the public `POST /stock-dispositions` path that shares the same stock-status applier, validating the permitted transition and requiring at least one real Quality inspection or nonconformance reference verified through `IQualityReferenceReader.VerifyDisposition` for the tenant, legal entity, item, and lot. A direct quality-held release with an absent or unknown reference is rejected with `INVENTORY_DISPOSITION_REFERENCE_REQUIRED`. The public request carries no caller-controlled source-status override.
+**Requirement.** The system shall clear `quality_hold` only through `ApplyDisposition` or the public `POST /stock-dispositions` path that shares the same stock-status applier, validating the permitted transition and requiring at least one real Quality inspection or nonconformance reference verified through `IQualityReferenceReader.VerifyDisposition` for the tenant, legal entity, item, lot, requested quantity, target status, and current status. An inspection reference must be Passed with sufficient unreleased eligible quantity (or released quantity for a reversal), a nonconformance reference must be Open with remaining quantity at least the requested disposition, the referenced item, legal entity, and lot must match, and lot-tracked stock with an absent or mismatched lot is rejected; all mismatches are rejected with `INVENTORY_DISPOSITION_REFERENCE_REQUIRED` before any stock change. A direct quality-held release with an absent or unknown reference is rejected with `INVENTORY_DISPOSITION_REFERENCE_REQUIRED`. The public request carries no caller-controlled source-status override.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - A disposition with target `available` and a verified inspection reference moves 50.000000 from `quality_hold` to `available` and publishes 1 `StockStatusChanged`.
 - `POST /stock-dispositions` releasing `quality_hold` stock with an absent, unknown, cross-entity, or wrong-item/lot quality reference is rejected with `INVENTORY_DISPOSITION_REFERENCE_REQUIRED` and 50.000000 stays in `quality_hold`.
+- A pending or failed inspection reference, an exhausted or closed nonconformance reference, a disposition requesting more than the eligible or remaining quantity, or a lot-tracked disposition with an absent or mismatched lot is rejected with `INVENTORY_DISPOSITION_REFERENCE_REQUIRED` and no stock changes.
 - A direct status write against a `quality_hold` key outside the stock-status applier modifies 0 rows.
 - A disposition linked to a nonconformance with a null inspection reference applies the transition and returns the movement reference.
 - A request attempting to override the source status is ignored and the server derives the actual source status from the affected balance.
@@ -5444,11 +5445,13 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 **Alternate flows.**
 - 1a. Neither an inspection nor a lot is selected: creation is rejected with `QUALITY_NONCONFORMANCE_SOURCE_REQUIRED`.
 - 1b. The selected lot is not owned by the item and legal entity: creation is rejected with `QUALITY_SOURCE_INVALID`.
+- 1c. The selected inspection supplies a lot and a different lot is supplied in the request: creation is rejected with `QUALITY_SOURCE_INVALID`; when the request omits the lot, the stored nonconformance inherits the inspection lot.
 - 2a. The quantity affected is 0 or negative: creation is rejected with `QUALITY_QUANTITY_INVALID`.
 - 2b. The reason code is absent from or inactive in the tenant catalog: creation is rejected with `QUALITY_REASON_CODE_INVALID`.
 - 2c. A tenant reason code catalog entry is requested with a code that already exists: creation is rejected with `PLATFORM_CODE_CONFLICT`.
 - 2d. An incorrect nonconformance is corrected with `POST /api/v1/nonconformances/{nonconformanceId}/correct`, carrying `If-Match`, a catalog reason code, and a successor nonconformance in the same tenant, legal entity, and item; the original closes with `correctionReasonCode` and `successorNonconformanceId` and is never deleted.
 - 2e. The correction successor is the nonconformance itself or covers another legal entity or item: creation is rejected with `QUALITY_NONCONFORMANCE_CORRECTION_INVALID`; a successor outside the tenant returns 404.
+- 2f. The detected-at timestamp is missing or invalid: creation is rejected with `QUALITY_DETECTED_AT_INVALID`, and a supplied timestamp is stored unchanged in UTC.
 **Postconditions.**
 - One nonconformance exists in status Open with a permanent identifier and its source references, or a corrected nonconformance exists in status Closed with its correction reason and successor reference.
 **Requirements.** REQ-QLT-006, REQ-QLT-008
@@ -5462,7 +5465,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 **Main flow.**
 1. The manager reviews the nonconformance, the inspection results, and the lot context returned by `GetLotContext`.
 2. The manager selects one disposition type and enters the quantity it covers.
-3. The system validates that accumulated dispositions do not exceed the nonconformance quantity.
+3. The system validates that accumulated dispositions do not exceed the nonconformance quantity; Inventory verification also requires an inspection reference to be Passed with sufficient unreleased eligible quantity, a nonconformance reference to be Open with sufficient remaining quantity, and a lot-tracked disposition to match the lot.
 4. The disposition carries an inspection reference or relies on the nonconformance reference alone; at least one of an inspection or nonconformance reference is required and a missing reference is rejected with `QUALITY_DISPOSITION_REFERENCE_REQUIRED`.
 5. The system publishes `DispositionDecided` and calls Inventory `ApplyDisposition` with the reference, the target status, and the quantity.
 6. Inventory validates the DEC-12 transition, applies the status change, and returns the movement references.
@@ -5470,6 +5473,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 **Alternate flows.**
 - 2a. The selected type is outside accept, reject, rework, return to supplier, and scrap: the decision is rejected with `QUALITY_DISPOSITION_INVALID`.
 - 3a. The requested quantity exceeds the remaining quantity, for example 51 against 50: rejected with `QUALITY_DISPOSITION_EXCEEDS_QUANTITY` and nothing is applied.
+- 3b. An inventory verification rejects a pending or failed inspection reference, a closed or exhausted nonconformance reference, or an absent or mismatched lot for lot-tracked stock with `INVENTORY_DISPOSITION_REFERENCE_REQUIRED`, and no stock changes.
 - 5a. Inventory rejects the transition, for example `scrap` to `available`: the decision fails with `QUALITY_DISPOSITION_TRANSITION_INVALID` and the disposition is not stored as applied.
 **Postconditions.**
 - The disposition is applied to stock exactly once and the nonconformance remaining quantity is reduced by the disposed quantity.
@@ -5503,8 +5507,8 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - The user holds `quality.history.read` for every legal entity included in the requested scope.
 **Main flow.**
 1. The user selects an item, a lot, a source document, or a date range.
-2. The system returns inspections with plan revision, results, nonconformances, dispositions, and corrective actions.
-3. The user exports the result set as CSV with the same columns as the screen.
+2. The system returns inspections from `GET /api/v1/inspections/history` with plan revision, results, nonconformances, dispositions, and corrective actions, omitting legal entities the user is not authorized to read.
+3. The user exports the result set from `GET /api/v1/inspections/history/export` as CSV with the same columns as the screen.
 **Alternate flows.**
 - 1a. The from-date is later than the to-date: the query is rejected with `QUALITY_HISTORY_RANGE_INVALID`.
 - 1b. The user is not authorized for one legal entity in the requested scope: that entity is omitted and the authorized subset is returned.
@@ -5638,7 +5642,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 
 #### REQ-QLT-008 — A nonconformance references a source and records the affected quantity
 
-**Requirement.** The system shall require at least one inspection or lot reference, validate that a referenced lot is owned by the item and legal entity, validate the reason code against an active entry in the tenant quality reason code catalog, and record the item, legal entity, quantity affected, detected-at timestamp, and reason code on every nonconformance. The tenant reason code catalog seeds a default set on first use and exposes list and create endpoints under `/api/v1/quality-reason-codes`; creation requires a unique code and `quality.plan.manage`, while listing requires `quality.read`. A nonconformance is never deleted; a correction at `POST /api/v1/nonconformances/{nonconformanceId}/correct` with `If-Match`, a catalog reason code, and a successor nonconformance in the same tenant, legal entity, and item closes the original with the correction reason and successor reference while preserving it.
+**Requirement.** The system shall require at least one inspection or lot reference, resolve the effective lot from the request or the referenced inspection and reject a conflicting supplied lot with `QUALITY_SOURCE_INVALID`, validate that the effective lot is owned by the item and legal entity, validate the reason code against an active entry in the tenant quality reason code catalog, require a valid detected-at timestamp (rejecting a missing or invalid value with `QUALITY_DETECTED_AT_INVALID` and storing a supplied timestamp unchanged in UTC), and record the item, legal entity, effective lot, quantity affected, detected-at timestamp, and reason code on every nonconformance. The tenant reason code catalog seeds a default set on first use and exposes list and create endpoints under `/api/v1/quality-reason-codes`; creation requires a unique code and `quality.plan.manage`, while listing requires `quality.read`. A nonconformance is never deleted; a correction at `POST /api/v1/nonconformances/{nonconformanceId}/correct` with `If-Match`, a catalog reason code, and a successor nonconformance in the same tenant, legal entity, and item closes the original with the correction reason and successor reference while preserving it.
 
 **Priority.** MVP
 **Verification.** Test
@@ -5647,7 +5651,8 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - A nonconformance with neither an inspection nor a lot reference is rejected with `QUALITY_NONCONFORMANCE_SOURCE_REQUIRED`.
 - A nonconformance lot not owned by the item and legal entity is rejected with `QUALITY_SOURCE_INVALID`.
 - A nonconformance reason code absent from or inactive in the tenant catalog is rejected with `QUALITY_REASON_CODE_INVALID`.
-- A detected-at of 2026-11-02T08:15:00Z is stored unchanged in UTC.
+- A nonconformance created from a lot inspection without a supplied lot stores the inspection lot; supplying a different lot is rejected with `QUALITY_SOURCE_INVALID`.
+- A nonconformance with a missing or invalid detected-at is rejected with `QUALITY_DETECTED_AT_INVALID`; a detected-at of 2026-11-02T08:15:00Z is stored unchanged in UTC.
 - Correcting an open nonconformance with a catalog reason code and a successor in the same tenant, legal entity, and item closes the original with status closed, stores `correctionReasonCode` and `successorNonconformanceId`, and leaves the original row in place; a stale version returns 409, a self or mismatched successor is rejected with `QUALITY_NONCONFORMANCE_CORRECTION_INVALID`, and a successor in another tenant returns 404.
 **Source.** §10.2; DEC-25; UC-QLT-05
 
@@ -5682,7 +5687,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 
 #### REQ-QLT-011 — A corrective action needs an owner, a due date, and a verification note before closure
 
-**Requirement.** The system shall block closure of a corrective action that has no assigned owner, no due date, or no verification note.
+**Requirement.** The system shall require `quality.capa.manage` at the legal-entity scope to create or close a corrective action, while `quality.plan.manage` remains required for inspection plans and the reason-code catalog, and shall block closure of a corrective action that has no assigned owner, no due date, or no verification note.
 
 **Priority.** MVP
 **Verification.** Test
@@ -5690,11 +5695,12 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - Closure of a corrective action with owner `u-4412` and due date 2026-12-31 but no verification note is rejected with `QUALITY_CAPA_VERIFICATION_REQUIRED`.
 - Closure with owner `u-4412`, due date 2026-12-31, and a verification note stores status Closed with the closure timestamp.
 - A corrective action saved without an owner is rejected with `QUALITY_CAPA_OWNER_REQUIRED`.
+- A role with `quality.capa.manage` can create and close a corrective action, while a role holding only `quality.plan.manage` is rejected for corrective-action create and close.
 **Source.** §10.2; UC-QLT-07
 
 #### REQ-QLT-012 — Quality writes no stock and history is queryable
 
-**Requirement.** The system shall reject any Quality-originated write of stock quantity, stock status, or valuation and expose inspection history filtered by item, lot, source document, and date range.
+**Requirement.** The system shall reject any Quality-originated write of stock quantity, stock status, or valuation and expose inspection history at `GET /api/v1/inspections/history` and CSV export at `GET /api/v1/inspections/history/export`, each requiring `quality.history.read` in the authorized legal-entity scope, filtered by item, lot, source document, and date range, rejecting a from-date later than the to-date with `QUALITY_HISTORY_RANGE_INVALID`, omitting unauthorized legal entities and returning the authorized subset. Each row or CSV record carries the pinned plan revision, results, linked nonconformances, dispositions, and corrective actions with the same columns.
 
 **Priority.** MVP
 **Verification.** Demonstration
@@ -5702,7 +5708,9 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - A Quality API request that attempts to set stock quantity or stock status returns `QUALITY_STOCK_WRITE_FORBIDDEN` and changes 0 records.
 - A history query for lot `L-2026-0042` returns 3 inspections with plan revision, results, and dispositions.
 - A query whose from-date follows its to-date returns `QUALITY_HISTORY_RANGE_INVALID`.
-- A history query scoped to legal entity `LE-02` returns only records of `LE-02`.
+- A history query scoped to legal entity `LE-02` returns only records of `LE-02`, and a user unauthorized for one legal entity receives the authorized subset without that entity's rows.
+- A CSV export returns the same columns and linked records as the history query.
+- A user without `quality.history.read` in scope cannot query or export history.
 **Source.** §10.2; DEC-14; §15.5
 
 #### 32.5 Module invariants

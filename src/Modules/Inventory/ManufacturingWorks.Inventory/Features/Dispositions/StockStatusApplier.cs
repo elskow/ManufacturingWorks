@@ -463,15 +463,22 @@ public sealed class StockStatusApplier(
                 var target = InventoryBalances.Find(rows, targetKey);
                 var valuation = valuations[line.ItemId];
                 var currentUnitCost = InventoryValuations.CurrentUnitCost(valuation);
-                var unitCost = currentUnitCost;
                 var targetIsScrap = string.Equals(line.TargetStatus, StockStatuses.Scrap, StringComparison.Ordinal);
                 var sourceIsTransit = string.Equals(sourceStatus, StockStatuses.InTransit, StringComparison.Ordinal);
+                var transfersAtCost = !targetIsScrap && !sourceIsTransit;
                 var scrapQuantityAfter = targetIsScrap
                     ? Amounts.RoundQuantity(valuation.Quantity - line.Quantity)
                     : 0;
                 var value = targetIsScrap && scrapQuantityAfter == 0
                     ? valuation.Value
-                    : Valuation.IssueValue(line.Quantity, unitCost);
+                    : transfersAtCost
+                        ? line.Quantity == source.Quantity
+                            ? source.Value
+                            : Valuation.RoundValue(source.Value * line.Quantity / source.Quantity)
+                        : Valuation.IssueValue(line.Quantity, currentUnitCost);
+                var unitCost = transfersAtCost
+                    ? Valuation.UnitCost(line.Quantity, value)
+                    : currentUnitCost;
 
                 if (targetIsScrap)
                 {

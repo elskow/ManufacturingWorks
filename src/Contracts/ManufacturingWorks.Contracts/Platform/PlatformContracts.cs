@@ -149,6 +149,11 @@ public interface IAuditTrail
     Task Append(AuditEntry entry, CancellationToken cancellationToken);
 }
 
+public interface IPostedJournalReader
+{
+    Task<bool> HasPostedJournal(Guid tenantId, Guid legalEntityId, CancellationToken cancellationToken);
+}
+
 public interface IUserDirectory
 {
     Task<IReadOnlyDictionary<Guid, string>> GetEmails(Guid tenantId, IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);

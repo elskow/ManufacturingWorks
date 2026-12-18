@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -27,6 +28,7 @@ public static class AccountingModule
         services.AddScoped<IPurchaseReturnCrediting, PurchaseReturnCrediting>();
         services.AddScoped<ICustomerReturnCrediting, CustomerReturnCrediting>();
         services.AddScoped<ITenantAccountingProvisioning, TenantAccountingProvisioning>();
+        services.AddScoped<IPostedJournalReader, PostedJournalReader>();
         services.AddScoped<ITaxCodeDirectory, TaxCodeDirectory>();
         services.AddScoped<IAccountingReporting, AccountingReporting>();
         services.AddScoped<PeriodCloseService>();

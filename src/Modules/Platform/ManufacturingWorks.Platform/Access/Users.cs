@@ -154,7 +154,23 @@ internal static class Users
                 await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
                 database.Entry(user).CurrentValues.SetValues(deactivated);
-                await AccessSupport.RevokeUserSessions(database, user.Id, now, cancellationToken);
+                var revokedSessionIds = await AccessSupport.RevokeUserSessions(database, user.Id, now, cancellationToken);
+                var eventId = Guid.NewGuid();
+                PlatformOutbox.Add(database, PlatformOutbox.Create(
+                    tenantId,
+                    eventId,
+                    "UserDeactivated",
+                    new
+                    {
+                        eventId,
+                        tenantId,
+                        userId = user.Id,
+                        deactivatedAt = now,
+                        revokedSessionIds,
+                        actorId = session.UserId,
+                    },
+                    now,
+                    http.TraceIdentifier));
                 await TenancySupport.AuditAsync(
                     database,
                     http,

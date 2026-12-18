@@ -16,6 +16,7 @@ public partial class Integrations
         "Inventory",
         "Manufacturing",
         "MasterData",
+        "Platform",
         "Procurement",
         "Quality",
         "Sales"

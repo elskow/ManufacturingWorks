@@ -65,6 +65,7 @@ internal static class CreateStorageLocation
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         database.StorageLocations.Add(location);
+        TenancySupport.AddStructureEvent(database, http, tenantId, "storage_location", location.Id, location.WarehouseId, "created", warehouse.LegalEntityId, location.CreatedAt);
         await TenancySupport.SaveCodesAsync(database, code, "code", cancellationToken);
         await TenancySupport.AuditAsync(database, http, tenantId, warehouse.LegalEntityId, TenancySupport.Actor(principal), "storage-location", location.Id, "created", "StorageLocation", location.Id, null, location, cancellationToken);
         await database.SaveChangesAsync(cancellationToken);
@@ -175,6 +176,7 @@ internal static class DeactivateStorageLocation
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
+        TenancySupport.AddStructureEvent(database, http, tenantId, "storage_location", location.Id, location.WarehouseId, "deactivated", warehouse.LegalEntityId, updated.DeactivatedAt ?? DateTimeOffset.UtcNow);
         await TenancySupport.AuditAsync(database, http, tenantId, warehouse.LegalEntityId, TenancySupport.Actor(principal), "storage-location", location.Id, "deactivated", "StorageLocation", location.Id, location, updated, cancellationToken);
         database.Entry(location).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);

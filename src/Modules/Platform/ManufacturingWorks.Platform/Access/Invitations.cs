@@ -350,6 +350,7 @@ internal static class Invitations
                 CorrelationId = http.TraceIdentifier,
                 OccurredAt = now,
             });
+            AccessSupport.AddRoleAssignmentChangedEvent(database, http, invitation.TenantId, user.Id, assignment.RoleCode, assignment.ScopeType, assignment.ScopeId, "created", now);
 
             try
             {

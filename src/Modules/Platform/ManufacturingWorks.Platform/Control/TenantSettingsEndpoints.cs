@@ -172,6 +172,8 @@ internal static class TenantSettingsEndpoints
             changes.Add(("attachmentMimeAllowlist", settings.AttachmentMimeAllowlist, allowlist));
         }
 
+        var occurredAt = DateTimeOffset.UtcNow;
+
         foreach (var change in changes)
         {
             database.AuditRecords.Add(TenancySupport.Record(
@@ -186,6 +188,24 @@ internal static class TenantSettingsEndpoints
                 tenantId,
                 new { key = change.Key, value = change.Before },
                 new { key = change.Key, value = change.After }));
+
+            var eventId = Guid.NewGuid();
+            PlatformOutbox.Add(database, PlatformOutbox.Create(
+                tenantId,
+                eventId,
+                "TenantSettingsChanged",
+                new
+                {
+                    eventId,
+                    tenantId,
+                    settingKey = change.Key,
+                    previousValue = change.Before,
+                    newValue = change.After,
+                    actorId = session.UserId,
+                    occurredAt,
+                },
+                occurredAt,
+                http.TraceIdentifier));
         }
 
         database.Entry(settings).CurrentValues.SetValues(updated);

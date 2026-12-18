@@ -45,6 +45,7 @@ internal static class CreateOrganization
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         database.Organizations.Add(organization);
+        TenancySupport.AddStructureEvent(database, http, tenantId, "organization", organization.Id, tenantId, "created", null, organization.CreatedAt);
         await TenancySupport.SaveCodesAsync(database, code, "code", cancellationToken);
         await TenancySupport.AuditAsync(database, http, tenantId, null, TenancySupport.Actor(principal), "organization", organization.Id, "created", "Organization", organization.Id, null, organization, cancellationToken);
         await database.SaveChangesAsync(cancellationToken);

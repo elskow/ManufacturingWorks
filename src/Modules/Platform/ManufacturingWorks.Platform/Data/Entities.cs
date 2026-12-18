@@ -1,3 +1,5 @@
+using ManufacturingWorks.SharedKernel;
+
 namespace ManufacturingWorks.Platform;
 
 public sealed record Tenant
@@ -232,6 +234,17 @@ public sealed record ApprovalConfiguration
     public bool IsActive { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public int Version { get; init; }
+}
+
+public sealed record OutboxMessage : IOutboxMessage
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public string Type { get; set; } = "";
+    public string Payload { get; set; } = "";
+    public DateTimeOffset OccurredAt { get; set; }
+    public DateTimeOffset? DispatchedAt { get; set; }
+    public string CorrelationId { get; set; } = "";
 }
 
 public sealed record ApprovalInstance

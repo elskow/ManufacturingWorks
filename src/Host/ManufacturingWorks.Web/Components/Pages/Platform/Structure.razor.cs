@@ -22,7 +22,7 @@ public partial class Structure
 
     private static readonly string[] KnownSections =
     [
-        "entities", "facilities", "warehouses", "locations",
+        "entities", "facilities", "warehouses", "locations", "departments",
     ];
 
     private string? CurrentSection => Section is null
@@ -37,7 +37,8 @@ public partial class Structure
         "facilities" => "Plants and operational sites belonging to a legal entity.",
         "warehouses" => "Stocking points, their facilities, and default location policies.",
         "locations" => "Bins, staging, and receiving areas across every warehouse.",
-        _ => "Set up the legal entities, facilities, warehouses, and storage locations that scope every operational document.",
+        "departments" => "Departments and cost centers that scope requisitions, production, and reporting.",
+        _ => "Set up the legal entities, facilities, warehouses, storage locations, and departments that scope every operational document.",
     };
 
     private bool _loading = true;
@@ -50,6 +51,9 @@ public partial class Structure
     private string _facilityFilter = "";
     private string _warehouseFilter = "";
     private string _locationFilter = "";
+    private string _departmentFilter = "";
+    private Guid? _departmentEntityFilter;
+    private Guid? _departmentFacilityFilter;
 
     private List<Organization> _organizations = [];
     private List<LegalEntity> _entities = [];
@@ -57,6 +61,7 @@ public partial class Structure
     private List<Warehouse> _warehouses = [];
     private Dictionary<Guid, List<StorageLocation>> _locationsByWarehouse = [];
     private int _locationTotal;
+    private List<Department> _departments = [];
 
     private Guid? _newEntityOrganizationId;
     private string _newEntityCode = "";
@@ -87,6 +92,13 @@ public partial class Structure
     private string _newLocationName = "";
     private ApiProblem? _locationFormProblem;
 
+    private Guid? _newDepartmentEntityId;
+    private Guid? _newDepartmentFacilityId;
+    private string _newDepartmentCode = "";
+    private string _newDepartmentName = "";
+    private string _newDepartmentCostCenter = "";
+    private ApiProblem? _departmentFormProblem;
+
     private LegalEntity? _editingEntity;
     private Facility? _editingFacility;
     private Warehouse? _editingWarehouse;
@@ -96,6 +108,7 @@ public partial class Structure
 
     private string _editEntityName = "";
     private string _editEntityTimeZone = "";
+    private string _editEntityCurrency = "";
 
     private string _editFacilityName = "";
     private string _editFacilityLine1 = "";
@@ -135,6 +148,7 @@ public partial class Structure
                 new("Facilities", "/structure/facilities", _facilities.Count, _facilities.Count(x => x.Status == "active"), _facilities.Count(x => x.Status != "active"), "Plants and operational sites"),
                 new("Warehouses", "/structure/warehouses", _warehouses.Count, _warehouses.Count(x => x.Status == "active"), _warehouses.Count(x => x.Status != "active"), "Stocking points and their policies"),
                 new("Storage locations", "/structure/locations", _locationTotal, activeLocations, _locationTotal - activeLocations, "Bins, staging, and receiving areas"),
+                new("Departments", "/structure/departments", _departments.Count, _departments.Count(x => x.Status == "active"), _departments.Count(x => x.Status != "active"), "Departments, cost centers, and ownership"),
             ];
         }
     }
@@ -173,7 +187,12 @@ public partial class Structure
                 return new("All warehouses are inactive. Reactivate one to restore its default storage location.", "Open warehouses", "/structure/warehouses");
             }
 
-            return new("Every area has at least one active record. Review or add storage locations for your active warehouses.", "Open storage locations", "/structure/locations");
+            if (_departments.Count == 0)
+            {
+                return new("Add a department and cost center so requisitions and production orders can route to an owner.", "Open departments", "/structure/departments");
+            }
+
+            return new("Every area has at least one active record. Review storage locations or add departments for routing.", "Open departments", "/structure/departments");
         }
     }
 
@@ -283,6 +302,30 @@ public partial class Structure
             ? locations
             : [];
 
+    private IReadOnlyList<Department> FilteredDepartments
+    {
+        get
+        {
+            var token = _departmentFilter.Trim();
+
+            return _departments
+                .Where(department => _departmentEntityFilter is null || department.LegalEntityId == _departmentEntityFilter)
+                .Where(department => _departmentFacilityFilter is null || department.FacilityId == _departmentFacilityFilter)
+                .Where(department => token.Length == 0 || Contains(token, department.Code, department.Name, department.CostCenterCode, EntityLabel(department.LegalEntityId), DepartmentFacilityLabel(department.FacilityId), Display.Label(department.Status)))
+                .ToList();
+        }
+    }
+
+    private IReadOnlyList<Facility> DepartmentFilterFacilities =>
+        _departmentEntityFilter is { } entityId
+            ? _facilities.Where(facility => facility.LegalEntityId == entityId).ToList()
+            : _facilities;
+
+    private IReadOnlyList<Facility> NewDepartmentFacilities =>
+        _newDepartmentEntityId is { } entityId
+            ? _facilities.Where(facility => facility.Status == "active" && facility.LegalEntityId == entityId).ToList()
+            : [];
+
     private IReadOnlyList<StorageLocation> FilteredLocations
     {
         get
@@ -319,7 +362,8 @@ public partial class Structure
         if (!await LoadOrganizationsAsync()
             || !await LoadEntitiesAsync()
             || !await LoadFacilitiesAsync()
-            || !await LoadWarehousesAsync())
+            || !await LoadWarehousesAsync()
+            || !await LoadDepartmentsAsync())
         {
             return;
         }
@@ -395,6 +439,20 @@ public partial class Structure
                 : _warehouses.FirstOrDefault(x => x.Status == "active")?.Id;
         }
 
+        return true;
+    }
+
+    private async Task<bool> LoadDepartmentsAsync()
+    {
+        var result = await Api.GetAllAsync<Department>("departments");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return false;
+        }
+
+        _departments = result.Value.OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToList();
         return true;
     }
 
@@ -615,6 +673,7 @@ public partial class Structure
         _editingEntity = entity;
         _editEntityName = entity.Name;
         _editEntityTimeZone = entity.TimeZone;
+        _editEntityCurrency = entity.BaseCurrency;
         _actionProblem = null;
         _success = null;
     }
@@ -676,7 +735,7 @@ public partial class Structure
 
         var result = await Api.PatchAsync<LegalEntity>(
             $"legal-entities/{entity.Id}",
-            new { name = _editEntityName.Trim(), timeZone = _editEntityTimeZone.Trim() },
+            new { name = _editEntityName.Trim(), timeZone = _editEntityTimeZone.Trim(), baseCurrency = _editEntityCurrency.Trim() },
             entity.Version);
 
         _busy = false;
@@ -817,6 +876,45 @@ public partial class Structure
         await LoadAllAsync();
     }
 
+    private async Task CreateDepartmentAsync()
+    {
+        _busy = true;
+        _departmentFormProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        if (_newDepartmentEntityId is not { } entityId)
+        {
+            _departmentFormProblem = Missing("legalEntityId", "Choose a legal entity.");
+            _busy = false;
+            return;
+        }
+
+        var result = await Api.PostAsync<Department>("departments", new
+        {
+            legalEntityId = entityId,
+            facilityId = _newDepartmentFacilityId,
+            code = _newDepartmentCode.Trim(),
+            name = _newDepartmentName.Trim(),
+            costCenterCode = NullIfEmpty(_newDepartmentCostCenter),
+        });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _departmentFormProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Department {result.Value.Code} created.";
+        _newDepartmentCode = "";
+        _newDepartmentName = "";
+        _newDepartmentCostCenter = "";
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-department");
+        await LoadDepartmentsAsync();
+    }
+
     private async Task DeactivateLocationAsync(StorageLocation location)
     {
         _actionProblem = null;
@@ -833,6 +931,24 @@ public partial class Structure
 
         _success = $"Storage location {location.Code} deactivated.";
         await LoadLocationsAsync();
+    }
+
+    private async Task DeactivateDepartmentAsync(Department department)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+        var result = await Api.PostAsync<Department>($"departments/{department.Id}/deactivate", ifMatch: department.Version);
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Department {department.Code} deactivated.";
+        await LoadDepartmentsAsync();
     }
 
     private async Task ReactivateEntityAsync(LegalEntity entity)
@@ -909,6 +1025,27 @@ public partial class Structure
     private string WarehouseLabel(Guid id) =>
         _warehouses.FirstOrDefault(x => x.Id == id) is { } warehouse ? $"{warehouse.Code} · {warehouse.Name}" : "Unassigned";
 
+    private string DepartmentFacilityLabel(Guid? id) =>
+        id is { } facilityId ? FacilityLabel(facilityId) : "Legal entity-wide";
+
+    private void DepartmentEntityFilterChanged()
+    {
+        if (_departmentFacilityFilter is { } facilityId
+            && _facilities.FirstOrDefault(x => x.Id == facilityId)?.LegalEntityId != _departmentEntityFilter)
+        {
+            _departmentFacilityFilter = null;
+        }
+    }
+
+    private void NewDepartmentEntityChanged()
+    {
+        if (_newDepartmentFacilityId is { } facilityId
+            && _facilities.FirstOrDefault(x => x.Id == facilityId)?.LegalEntityId != _newDepartmentEntityId)
+        {
+            _newDepartmentFacilityId = null;
+        }
+    }
+
     private int LocationCount(Guid warehouseId) =>
         _locationsByWarehouse.TryGetValue(warehouseId, out var locations) ? locations.Count : 0;
 
@@ -929,6 +1066,9 @@ public partial class Structure
 
     private string DeactivateLocationPrompt(StorageLocation location) =>
         $"Deactivate storage location {location.Code} · {location.Name} in warehouse {WarehouseLabel(location.WarehouseId)}? It will no longer be available for stock movements; the default location of an active warehouse cannot be deactivated.";
+
+    private static string DeactivateDepartmentPrompt(Department department) =>
+        $"Deactivate department {department.Code} · {department.Name}? It stays in history and inactive departments cannot be selected on new documents.";
 
     private static string AddressText(Address? address)
     {

@@ -55,6 +55,7 @@ internal static partial class ProvisionTenant
         var tenantId = Guid.NewGuid();
         var organizationId = Guid.NewGuid();
         var legalEntityId = Guid.NewGuid();
+        var facilityId = Guid.NewGuid();
         var warehouseId = Guid.NewGuid();
         var storageLocationId = Guid.NewGuid();
 
@@ -97,12 +98,29 @@ internal static partial class ProvisionTenant
             CreatedAt = now,
         };
 
+        var facility = new Facility
+        {
+            Id = facilityId,
+            TenantId = tenantId,
+            LegalEntityId = legalEntityId,
+            Version = 1,
+            Code = "MAIN",
+            Name = "Main Facility",
+            AddressLine1 = legalName,
+            AddressLine2 = null,
+            City = "Headquarters",
+            PostalCode = null,
+            CountryCode = countryCode,
+            Status = PlatformStatuses.Active,
+            CreatedAt = now,
+        };
+
         var warehouse = new Warehouse
         {
             Id = warehouseId,
             TenantId = tenantId,
             LegalEntityId = legalEntityId,
-            FacilityId = null,
+            FacilityId = facilityId,
             Version = 1,
             Code = "MAIN",
             Name = "Main Warehouse",
@@ -132,6 +150,7 @@ internal static partial class ProvisionTenant
             database.Tenants.Add(tenant);
             database.Organizations.Add(organization);
             database.LegalEntities.Add(legalEntity);
+            database.Facilities.Add(facility);
             database.Warehouses.Add(warehouse);
             database.StorageLocations.Add(storageLocation);
             database.TenantSettings.Add(new TenantSettings
@@ -146,6 +165,35 @@ internal static partial class ProvisionTenant
                 AttachmentMimeAllowlist = ["application/pdf", "image/png", "image/jpeg"],
             });
             database.DocumentSeries.AddRange(series);
+
+            var tenantProvisionedEventId = Guid.NewGuid();
+            PlatformOutbox.Add(database, PlatformOutbox.Create(
+                tenantId,
+                tenantProvisionedEventId,
+                "TenantProvisioned",
+                new
+                {
+                    eventId = tenantProvisionedEventId,
+                    tenantId,
+                    organizationId,
+                    legalEntityId,
+                    defaultWarehouseId = warehouseId,
+                    baseCurrency,
+                    fiscalCalendarId = "",
+                    occurredAt = now,
+                },
+                now,
+                http.TraceIdentifier));
+            TenancySupport.AddStructureEvent(database, http, tenantId, "organization", organizationId, tenantId, "created", null, now);
+            TenancySupport.AddStructureEvent(database, http, tenantId, "legal_entity", legalEntityId, organizationId, "created", legalEntityId, now);
+            TenancySupport.AddStructureEvent(database, http, tenantId, "facility", facilityId, legalEntityId, "created", legalEntityId, now);
+            TenancySupport.AddStructureEvent(database, http, tenantId, "warehouse", warehouseId, facilityId, "created", legalEntityId, now);
+            TenancySupport.AddStructureEvent(database, http, tenantId, "storage_location", storageLocationId, warehouseId, "created", legalEntityId, now);
+
+            foreach (var documentSeries in series)
+            {
+                TenancySupport.AddDocumentSeriesConfiguredEvent(database, http, documentSeries);
+            }
 
             await database.SaveChangesAsync(cancellationToken);
         }
@@ -172,6 +220,7 @@ internal static partial class ProvisionTenant
         database.AuditRecords.Add(TenancySupport.Record(http, tenantId, legalEntityId, actorUserId, "tenant", tenantId, "provisioned", "Tenant", tenantId, null, tenant));
         database.AuditRecords.Add(TenancySupport.Record(http, tenantId, legalEntityId, actorUserId, "organization", organizationId, "created", "Organization", organizationId, null, organization));
         database.AuditRecords.Add(TenancySupport.Record(http, tenantId, legalEntityId, actorUserId, "legal-entity", legalEntityId, "created", "LegalEntity", legalEntityId, null, legalEntity));
+        database.AuditRecords.Add(TenancySupport.Record(http, tenantId, legalEntityId, actorUserId, "facility", facilityId, "created", "Facility", facilityId, null, facility));
         database.AuditRecords.Add(TenancySupport.Record(http, tenantId, legalEntityId, actorUserId, "warehouse", warehouseId, "created", "Warehouse", warehouseId, null, warehouse));
 
         foreach (var documentSeries in series)
@@ -184,6 +233,6 @@ internal static partial class ProvisionTenant
 
         return Results.Created(
             $"/api/v1/tenants/{tenant.Id}",
-            new ProvisioningResult(tenantId, organizationId, legalEntityId, warehouseId, storageLocationId));
+            new ProvisioningResult(tenantId, organizationId, legalEntityId, facilityId, warehouseId, storageLocationId));
     }
 }

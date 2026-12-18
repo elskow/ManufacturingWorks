@@ -67,6 +67,17 @@ public static class WebhookCatalog
             "PaymentTermsChanged",
             "UomConversionChanged",
         ]),
+        new("Platform",
+        [
+            "TenantProvisioned",
+            "OrganizationStructureChanged",
+            "UserDeactivated",
+            "MembershipSuspended",
+            "RoleAssignmentChanged",
+            "DocumentSeriesConfigured",
+            "ApprovalConfigurationChanged",
+            "TenantSettingsChanged",
+        ]),
         new("Procurement",
         [
             "GoodsReceiptPosted",

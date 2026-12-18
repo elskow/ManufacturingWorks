@@ -78,7 +78,7 @@
             <h2>Create a tenant</h2>
         </div>
     </div>
-    <p class="text-muted">One operation creates the tenant, organization, first legal entity, default warehouse and storage location, chart of accounts, fiscal calendar, and document series. Reusing a request key with the same payload returns the original identifiers.</p>
+    <p class="text-muted">One operation creates the tenant, organization, first legal entity, default facility, default warehouse and storage location, chart of accounts, fiscal calendar, and document series. Reusing a request key with the same payload returns the original identifiers.</p>
 
     <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="ProvisionAsync" @onsubmit:preventDefault>
         <div class="min-w-0">
@@ -115,6 +115,7 @@
             <div><dt>Tenant</dt><dd class="font-mono text-[0.82em]">@_result.TenantId</dd></div>
             <div><dt>Organization</dt><dd class="font-mono text-[0.82em]">@_result.OrganizationId</dd></div>
             <div><dt>Legal entity</dt><dd class="font-mono text-[0.82em]">@_result.LegalEntityId</dd></div>
+            <div><dt>Facility</dt><dd class="font-mono text-[0.82em]">@_result.FacilityId</dd></div>
             <div><dt>Warehouse</dt><dd class="font-mono text-[0.82em]">@_result.WarehouseId</dd></div>
             <div><dt>Storage location</dt><dd class="font-mono text-[0.82em]">@_result.StorageLocationId</dd></div>
         </dl>

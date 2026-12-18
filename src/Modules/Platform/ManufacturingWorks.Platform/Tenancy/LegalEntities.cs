@@ -88,6 +88,13 @@ internal static class CreateLegalEntity
 
         database.LegalEntities.Add(legalEntity);
         database.DocumentSeries.AddRange(series);
+        TenancySupport.AddStructureEvent(database, http, tenantId, "legal_entity", legalEntity.Id, legalEntity.OrganizationId, "created", legalEntity.Id, legalEntity.CreatedAt);
+
+        foreach (var documentSeries in series)
+        {
+            TenancySupport.AddDocumentSeriesConfiguredEvent(database, http, documentSeries);
+        }
+
         await TenancySupport.SaveCodesAsync(database, code, "code", cancellationToken);
         await TenancySupport.AuditAsync(database, http, tenantId, legalEntity.Id, TenancySupport.Actor(principal), "legal-entity", legalEntity.Id, "created", "LegalEntity", legalEntity.Id, null, legalEntity, cancellationToken);
 
@@ -205,6 +212,7 @@ internal static class PatchLegalEntity
         Request request,
         PlatformDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IPostedJournalReader postedJournals,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
@@ -226,17 +234,19 @@ internal static class PatchLegalEntity
         var timeZone = request.TimeZone is null ? legalEntity.TimeZone : TenancySupport.TimeZone(request.TimeZone);
         var baseCurrency = request.BaseCurrency is null ? legalEntity.BaseCurrency : TenancySupport.Currency(request.BaseCurrency);
 
-        if (baseCurrency != legalEntity.BaseCurrency)
+        if (baseCurrency != legalEntity.BaseCurrency
+            && await postedJournals.HasPostedJournal(tenantId, legalEntityId, cancellationToken))
         {
             throw new Rejection(
                 RejectionCodes.PLATFORM_BASE_CURRENCY_LOCKED,
-                "The base currency of a legal entity is fixed once the entity exists.",
+                "The base currency cannot change after the legal entity has posted journal entries.",
                 new Dictionary<string, string> { ["baseCurrency"] = legalEntity.BaseCurrency });
         }
 
+        var now = DateTimeOffset.UtcNow;
         var status = request.Status is null ? legalEntity.Status : LegalEntityStatus(request.Status);
         var deactivatedAt = status == PlatformStatuses.Inactive
-            ? legalEntity.Status == PlatformStatuses.Inactive ? legalEntity.DeactivatedAt : DateTimeOffset.UtcNow
+            ? legalEntity.Status == PlatformStatuses.Inactive ? legalEntity.DeactivatedAt : now
             : null;
 
         if (status == PlatformStatuses.Inactive && legalEntity.Status != PlatformStatuses.Inactive)
@@ -266,6 +276,10 @@ internal static class PatchLegalEntity
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
+        var changeType = status == legalEntity.Status
+            ? "updated"
+            : status == PlatformStatuses.Active ? "reactivated" : "deactivated";
+        TenancySupport.AddStructureEvent(database, http, tenantId, "legal_entity", legalEntityId, legalEntity.OrganizationId, changeType, legalEntityId, now);
         await TenancySupport.AuditAsync(database, http, tenantId, legalEntityId, TenancySupport.Actor(principal), "legal-entity", legalEntityId, "updated", "LegalEntity", legalEntityId, legalEntity, updated, cancellationToken);
         database.Entry(legalEntity).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);
@@ -359,6 +373,7 @@ internal static class DeactivateLegalEntity
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
+        TenancySupport.AddStructureEvent(database, http, tenantId, "legal_entity", legalEntityId, legalEntity.OrganizationId, "deactivated", legalEntityId, updated.DeactivatedAt ?? DateTimeOffset.UtcNow);
         await TenancySupport.AuditAsync(database, http, tenantId, legalEntityId, TenancySupport.Actor(principal), "legal-entity", legalEntityId, "deactivated", "LegalEntity", legalEntityId, legalEntity, updated, cancellationToken);
         database.Entry(legalEntity).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);

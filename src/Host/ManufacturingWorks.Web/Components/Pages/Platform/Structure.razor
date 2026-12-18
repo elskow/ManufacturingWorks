@@ -34,9 +34,9 @@ else
                         <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Administration</p>
                         <h2>Choose an area</h2>
                     </div>
-                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">4 areas</span>
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@Areas.Count areas</span>
                 </div>
-                <p class="text-muted">Set up the legal entities, facilities, warehouses, and storage locations that scope every operational document.</p>
+                <p class="text-muted">Set up the legal entities, facilities, warehouses, storage locations, and departments that scope every operational document.</p>
                 <div class="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
                     @foreach (var area in Areas)
                     {
@@ -686,6 +686,145 @@ else
                 }
             }
         </section>
+
+        <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("departments"))">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
+                <div>
+                    <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Organisation</p>
+                    <h2>Departments</h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_departments.Count</span>
+                    <CreatePanelLink PanelId="create-department" Label="New department" />
+                </div>
+            </div>
+
+            @if (_departments.Count == 0)
+            {
+                <EmptyState Icon="Lucide.Users"
+                            Title="No departments yet"
+                            Description="Create departments and cost centers so requisitions and production orders can route to an owner.">
+                    <Actions>
+                        <CreatePanelLink PanelId="create-department" Label="Create department" />
+                    </Actions>
+                </EmptyState>
+            }
+            else
+            {
+                <div class="mb-3 flex flex-wrap items-end gap-2">
+                    <div class="min-w-[12rem]">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="department-filter-entity">Legal entity</label>
+                        <select id="department-filter-entity" @bind="_departmentEntityFilter" @bind:after="DepartmentEntityFilterChanged">
+                            <option value="">All legal entities</option>
+                            @foreach (var entity in _entities)
+                            {
+                                <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="min-w-[12rem]">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="department-filter-facility">Facility</label>
+                        <select id="department-filter-facility" @bind="_departmentFacilityFilter">
+                            <option value="">All facilities</option>
+                            @foreach (var facility in DepartmentFilterFacilities)
+                            {
+                                <option value="@facility.Id">@facility.Code · @facility.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+                        <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"><Blazicon Svg="@(Lucide.Search.WithSize("14px"))" aria-hidden="true" focusable="false" /></span>
+                        <input class="pl-8" type="search" placeholder="Filter by code, name, cost center, or status" @bind="_departmentFilter" @bind:event="oninput" aria-label="Filter departments" />
+                    </div>
+                    <span class="text-muted text-xs">@FilteredDepartments.Count of @_departments.Count</span>
+                </div>
+
+                @if (FilteredDepartments.Count == 0)
+                {
+                    <p class="m-0 py-4 text-sm text-muted">No department matches the current filter.</p>
+                }
+                else
+                {
+                    <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                            <caption class="sr-only">Departments</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Code</th>
+                                    <th scope="col">Name</th>
+                                    <th scope="col">Legal entity</th>
+                                    <th scope="col">Facility</th>
+                                    <th scope="col">Cost center</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var department in FilteredDepartments)
+                                {
+                                    <tr @key="department.Id">
+                                        <td class="font-mono text-xs">@department.Code</td>
+                                        <td>@department.Name</td>
+                                        <td>@EntityLabel(department.LegalEntityId)</td>
+                                        <td>@DepartmentFacilityLabel(department.FacilityId)</td>
+                                        <td>@(department.CostCenterCode ?? "—")</td>
+                                        <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(department.Status)">@Display.Label(department.Status)</span></td>
+                                        <td>
+                                            @if (department.Status == "active")
+                                            {
+                                                <ConfirmAction Label="Deactivate"
+                                                               Prompt="@DeactivateDepartmentPrompt(department)"
+                                                               ConfirmLabel="Deactivate department"
+                                                               Disabled="@_busy"
+                                                               OnConfirm="@(() => DeactivateDepartmentAsync(department))" />
+                                            }
+                                            else
+                                            {
+                                                <span class="text-xs text-muted">Inactive</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="grid gap-2 md:hidden">
+                        @foreach (var department in FilteredDepartments)
+                        {
+                            <article @key="department.Id" class="rounded-control border border-line bg-surface p-3">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="m-0 font-mono text-xs font-semibold text-ink">@department.Code</p>
+                                        <p class="m-0 mt-0.5 break-words text-sm font-semibold text-ink">@department.Name</p>
+                                    </div>
+                                    <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(department.Status)">@Display.Label(department.Status)</span>
+                                </div>
+                                <dl class="mt-3 grid grid-cols-1 gap-x-3 gap-y-2 text-xs">
+                                    <div class="min-w-0"><dt class="m-0 text-muted">Legal entity</dt><dd class="m-0 mt-0.5 break-words text-ink">@EntityLabel(department.LegalEntityId)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">Facility</dt><dd class="m-0 mt-0.5 break-words text-ink">@DepartmentFacilityLabel(department.FacilityId)</dd></div>
+                                    <div class="min-w-0"><dt class="m-0 text-muted">Cost center</dt><dd class="m-0 mt-0.5 break-words text-ink">@(department.CostCenterCode ?? "—")</dd></div>
+                                </dl>
+                                <div class="mt-3 flex flex-wrap gap-2">
+                                    @if (department.Status == "active")
+                                    {
+                                        <ConfirmAction Label="Deactivate"
+                                                       Prompt="@DeactivateDepartmentPrompt(department)"
+                                                       ConfirmLabel="Deactivate department"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => DeactivateDepartmentAsync(department))" />
+                                    }
+                                    else
+                                    {
+                                        <span class="text-xs text-muted">Inactive</span>
+                                    }
+                                </div>
+                            </article>
+                        }
+                    </div>
+                }
+            }
+        </section>
     </div>
 
     <CreatePanel Id="create-legal-entity" Label="Create a legal entity" Description="Define the legal entity that owns facilities, warehouses, and accounting books." Icon="Lucide.Building" Compact="true">
@@ -766,7 +905,7 @@ else
                 {
                     <p id="le-currency-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@currencyError</p>
                 }
-                <p id="le-currency-hint" class="m-0 mt-1 text-xs text-muted">3-letter ISO 4217 currency code, e.g. IDR. Locked after creation.</p>
+                <p id="le-currency-hint" class="m-0 mt-1 text-xs text-muted">3-letter ISO 4217 currency code, e.g. IDR. Can be changed until the first journal entry is posted.</p>
             </div>
             <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
@@ -984,6 +1123,86 @@ else
         </form>
     </CreatePanel>
 
+    <CreatePanel Id="create-department" Label="Create a department" Description="Add a department and optional cost center under an active legal entity or facility." Icon="Lucide.Users" Compact="true">
+        <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="CreateDepartmentAsync" @onsubmit:preventDefault novalidate>
+            @if (_departmentFormProblem is not null)
+            {
+                <div class="col-span-full"><ProblemAlert Problem="@_departmentFormProblem" /></div>
+            }
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="department-entity">Legal entity <span class="text-danger-text">*</span></label>
+                <select id="department-entity" @bind="_newDepartmentEntityId" @bind:after="NewDepartmentEntityChanged" required
+                        aria-invalid="@Invalid(_departmentFormProblem, "legalEntityId")"
+                        aria-describedby="@DescribedBy("department-entity-hint", "department-entity-error", _departmentFormProblem, "legalEntityId")">
+                    <option value="">Choose a legal entity</option>
+                    @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                    {
+                        <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                    }
+                </select>
+                @if (FieldMessage(_departmentFormProblem, "legalEntityId") is { } departmentEntityError)
+                {
+                    <p id="department-entity-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@departmentEntityError</p>
+                }
+                <p id="department-entity-hint" class="m-0 mt-1 text-xs text-muted">@(HasActiveEntity ? "Only active legal entities can receive new departments." : "No active legal entity exists. Create or reactivate one first.")</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="department-facility">Facility</label>
+                <select id="department-facility" @bind="_newDepartmentFacilityId"
+                        aria-invalid="@Invalid(_departmentFormProblem, "facilityId")"
+                        aria-describedby="@DescribedBy("department-facility-hint", "department-facility-error", _departmentFormProblem, "facilityId")">
+                    <option value="">Legal entity-wide</option>
+                    @foreach (var facility in NewDepartmentFacilities)
+                    {
+                        <option value="@facility.Id">@facility.Code · @facility.Name</option>
+                    }
+                </select>
+                @if (FieldMessage(_departmentFormProblem, "facilityId") is { } departmentFacilityError)
+                {
+                    <p id="department-facility-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@departmentFacilityError</p>
+                }
+                <p id="department-facility-hint" class="m-0 mt-1 text-xs text-muted">Optional; choose a facility to scope the department to one site.</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="department-code">Code <span class="text-danger-text">*</span></label>
+                <input id="department-code" @bind="_newDepartmentCode" maxlength="32" required
+                       aria-invalid="@Invalid(_departmentFormProblem, "code")"
+                       aria-describedby="@DescribedBy("department-code-hint", "department-code-error", _departmentFormProblem, "code")" />
+                @if (FieldMessage(_departmentFormProblem, "code") is { } departmentCodeError)
+                {
+                    <p id="department-code-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@departmentCodeError</p>
+                }
+                <p id="department-code-hint" class="m-0 mt-1 text-xs text-muted">Required, up to 32 characters; saved in uppercase. Must be unique within the legal entity.</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="department-name">Name <span class="text-danger-text">*</span></label>
+                <input id="department-name" @bind="_newDepartmentName" maxlength="200" required
+                       aria-invalid="@Invalid(_departmentFormProblem, "name")"
+                       aria-describedby="@DescribedBy(null, "department-name-error", _departmentFormProblem, "name")" />
+                @if (FieldMessage(_departmentFormProblem, "name") is { } departmentNameError)
+                {
+                    <p id="department-name-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@departmentNameError</p>
+                }
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="department-cost-center">Cost center code</label>
+                <input id="department-cost-center" @bind="_newDepartmentCostCenter" maxlength="32"
+                       aria-invalid="@Invalid(_departmentFormProblem, "costCenterCode")"
+                       aria-describedby="@DescribedBy("department-cost-center-hint", "department-cost-center-error", _departmentFormProblem, "costCenterCode")" />
+                @if (FieldMessage(_departmentFormProblem, "costCenterCode") is { } costCenterError)
+                {
+                    <p id="department-cost-center-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@costCenterError</p>
+                }
+                <p id="department-cost-center-hint" class="m-0 mt-1 text-xs text-muted">Optional; up to 32 characters, saved in uppercase.</p>
+            </div>
+            <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
+                <button class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@(_busy || !HasActiveEntity)">
+                    @(_busy ? "Working…" : "Create department")
+                </button>
+            </div>
+        </form>
+    </CreatePanel>
+
     @if (EditOpen)
     {
         <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px] max-sm:items-end max-sm:p-0"
@@ -1059,9 +1278,15 @@ else
                                 <p id="edit-entity-timezone-hint" class="m-0 mt-1 text-xs text-muted">IANA time zone identifier, e.g. Asia/Jakarta.</p>
                             </div>
                             <div class="min-w-0">
-                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-currency">Base currency</label>
-                                <input id="edit-entity-currency" value="@entity.BaseCurrency" readonly aria-describedby="edit-entity-currency-hint" />
-                                <p id="edit-entity-currency-hint" class="m-0 mt-1 text-xs text-muted">Locked after creation; base currency cannot be changed.</p>
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="edit-entity-currency">Base currency <span class="text-danger-text">*</span></label>
+                                <input id="edit-entity-currency" @bind="_editEntityCurrency" maxlength="3" required
+                                       aria-invalid="@Invalid(_editEntityProblem, "baseCurrency")"
+                                       aria-describedby="@DescribedBy("edit-entity-currency-hint", "edit-entity-currency-error", _editEntityProblem, "baseCurrency")" />
+                                @if (FieldMessage(_editEntityProblem, "baseCurrency") is { } currencyError)
+                                {
+                                    <p id="edit-entity-currency-error" class="m-0 mt-1 text-xs text-danger-text" role="alert">@currencyError</p>
+                                }
+                                <p id="edit-entity-currency-hint" class="m-0 mt-1 text-xs text-muted">Allowed only while the legal entity has no posted journal entries; the first posting locks it.</p>
                             </div>
                             <div class="col-span-full flex flex-wrap items-center justify-end gap-2">
                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control max-sm:min-h-11 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" data-modal-dismiss @onclick="CloseEdit" disabled="@_busy">Cancel</button>

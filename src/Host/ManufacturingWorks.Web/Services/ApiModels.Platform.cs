@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace ManufacturingWorks.Web.Services;
 public sealed record Tenant(Guid Id, int Version, string LegalName, string CountryCode, string TimeZone, string BaseCurrency, string Status, DateTimeOffset ProvisionedAt);
 
-public sealed record ProvisionedTenant(Guid TenantId, Guid OrganizationId, Guid LegalEntityId, Guid WarehouseId, Guid StorageLocationId);
+public sealed record ProvisionedTenant(Guid TenantId, Guid OrganizationId, Guid LegalEntityId, Guid FacilityId, Guid WarehouseId, Guid StorageLocationId);
 
 public sealed record Attachment(
     Guid Id,

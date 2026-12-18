@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Platform.Access;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -65,8 +66,7 @@ internal static partial class ProvisionTenant
                 CreatedAt = now,
             };
 
-            database.Memberships.Add(membership);
-            database.RoleAssignments.Add(new RoleAssignment
+            var assignment = new RoleAssignment
             {
                 Id = Guid.NewGuid(),
                 MembershipId = membership.Id,
@@ -75,7 +75,20 @@ internal static partial class ProvisionTenant
                 ScopeType = "tenant",
                 ScopeId = null,
                 CreatedAt = now,
-            });
+            };
+
+            database.Memberships.Add(membership);
+            database.RoleAssignments.Add(assignment);
+            AccessSupport.AddRoleAssignmentChangedEvent(
+                database,
+                http,
+                tenant.Id,
+                actorUserId,
+                assignment.RoleCode,
+                assignment.ScopeType,
+                assignment.ScopeId,
+                "created",
+                now);
 
             await database.SaveChangesAsync(cancellationToken);
 
@@ -112,6 +125,7 @@ internal static partial class ProvisionTenant
         Guid TenantId,
         Guid OrganizationId,
         Guid LegalEntityId,
+        Guid FacilityId,
         Guid WarehouseId,
         Guid StorageLocationId);
 
@@ -156,12 +170,25 @@ internal static partial class ProvisionTenant
             .Select(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
-        var warehouseId = await database.Warehouses
+        var warehouse = await database.Warehouses
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.Code == "MAIN")
             .OrderBy(x => x.Id)
-            .Select(x => x.Id)
+            .Select(x => new { x.Id, x.FacilityId })
             .FirstOrDefaultAsync(cancellationToken);
+
+        var warehouseId = warehouse?.Id ?? Guid.Empty;
+        var facilityId = warehouse?.FacilityId ?? Guid.Empty;
+
+        if (facilityId == Guid.Empty && legalEntityId != Guid.Empty)
+        {
+            facilityId = await database.Facilities
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId)
+                .OrderBy(x => x.CreatedAt)
+                .Select(x => x.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
 
         var storageLocationId = await database.StorageLocations
             .AsNoTracking()
@@ -171,6 +198,7 @@ internal static partial class ProvisionTenant
 
         if (organizationId == Guid.Empty
             || legalEntityId == Guid.Empty
+            || facilityId == Guid.Empty
             || warehouseId == Guid.Empty
             || storageLocationId == Guid.Empty)
         {
@@ -179,7 +207,7 @@ internal static partial class ProvisionTenant
                 "The tenant lacks one of the scope identifiers created by provisioning.");
         }
 
-        return new ProvisioningResult(tenantId, organizationId, legalEntityId, warehouseId, storageLocationId);
+        return new ProvisioningResult(tenantId, organizationId, legalEntityId, facilityId, warehouseId, storageLocationId);
     }
 
 }

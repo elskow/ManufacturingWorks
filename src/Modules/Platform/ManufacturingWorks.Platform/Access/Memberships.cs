@@ -146,6 +146,7 @@ internal static class Memberships
 
             database.Memberships.Add(membership);
             database.RoleAssignments.Add(assignment);
+            AccessSupport.AddRoleAssignmentChangedEvent(database, http, tenantId, user.Id, assignment.RoleCode, assignment.ScopeType, assignment.ScopeId, "created", now);
 
             try
             {
@@ -225,6 +226,22 @@ internal static class Memberships
 
                 database.Entry(membership).CurrentValues.SetValues(suspended);
                 await AccessSupport.RevokeMembershipSessions(database, membership.Id, now, cancellationToken);
+                var eventId = Guid.NewGuid();
+                PlatformOutbox.Add(database, PlatformOutbox.Create(
+                    tenantId,
+                    eventId,
+                    "MembershipSuspended",
+                    new
+                    {
+                        eventId,
+                        tenantId,
+                        userId = suspended.UserId,
+                        membershipId = suspended.Id,
+                        suspendedAt = now,
+                        reasonCode = request?.ReasonCode,
+                    },
+                    now,
+                    http.TraceIdentifier));
                 await TenancySupport.AuditAsync(
                     database,
                     http,

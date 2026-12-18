@@ -27,6 +27,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
     public DbSet<ApprovalConfiguration> ApprovalConfigurations => Set<ApprovalConfiguration>();
     public DbSet<ApprovalInstance> ApprovalInstances => Set<ApprovalInstance>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -163,6 +164,14 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.Property(x => x.DocumentType).HasMaxLength(64);
             entity.Property(x => x.ApproverRoleCode).HasMaxLength(64);
             entity.Property(x => x.Threshold).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<OutboxMessage>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.DispatchedAt, x.OccurredAt });
+            entity.HasIndex(x => new { x.DispatchedAt, x.OccurredAt });
+            entity.Property(x => x.Type).HasMaxLength(64);
+            entity.Property(x => x.CorrelationId).HasMaxLength(128);
         });
 
         modelBuilder.Entity<ApprovalInstance>(entity =>

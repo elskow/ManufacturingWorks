@@ -184,6 +184,7 @@ internal static class RoleAssignments
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
             database.RoleAssignments.Add(assignment);
+            AccessSupport.AddRoleAssignmentChangedEvent(database, http, tenantId, membership.UserId, assignment.RoleCode, assignment.ScopeType, assignment.ScopeId, "created", assignment.CreatedAt);
             await TenancySupport.AuditAsync(
                 database,
                 http,
@@ -256,9 +257,17 @@ internal static class RoleAssignments
                 }
             }
 
+            var now = DateTimeOffset.UtcNow;
+            var userId = assignment.UserId ?? await database.Memberships
+                .AsNoTracking()
+                .Where(x => x.Id == assignment.MembershipId)
+                .Select(x => x.UserId)
+                .FirstAsync(cancellationToken);
+
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
             database.RoleAssignments.Remove(assignment);
+            AccessSupport.AddRoleAssignmentChangedEvent(database, http, tenantId, userId, assignment.RoleCode, assignment.ScopeType, assignment.ScopeId, "deleted", now);
             await TenancySupport.AuditAsync(
                 database,
                 http,

@@ -69,6 +69,7 @@ internal static class CreateFacility
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         database.Facilities.Add(facility);
+        TenancySupport.AddStructureEvent(database, http, tenantId, "facility", facility.Id, facility.LegalEntityId, "created", facility.LegalEntityId, facility.CreatedAt);
         await TenancySupport.SaveCodesAsync(database, code, "code", cancellationToken);
         await TenancySupport.AuditAsync(database, http, tenantId, facility.LegalEntityId, TenancySupport.Actor(principal), "facility", facility.Id, "created", "Facility", facility.Id, null, facility, cancellationToken);
         await database.SaveChangesAsync(cancellationToken);
@@ -210,9 +211,10 @@ internal static class PatchFacility
         var address = request.Address is null
             ? new AddressView(facility.AddressLine1, facility.AddressLine2, facility.City, facility.PostalCode, facility.CountryCode)
             : AddressNormalization.Normalize(request.Address);
+        var now = DateTimeOffset.UtcNow;
         var status = request.Status is null ? facility.Status : FacilityStatus(request.Status);
         var deactivatedAt = status == PlatformStatuses.Inactive
-            ? facility.Status == PlatformStatuses.Inactive ? facility.DeactivatedAt : DateTimeOffset.UtcNow
+            ? facility.Status == PlatformStatuses.Inactive ? facility.DeactivatedAt : now
             : null;
 
         if (status == PlatformStatuses.Inactive && facility.Status != PlatformStatuses.Inactive)
@@ -247,6 +249,10 @@ internal static class PatchFacility
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
+        var changeType = status == facility.Status
+            ? "updated"
+            : status == PlatformStatuses.Active ? "reactivated" : "deactivated";
+        TenancySupport.AddStructureEvent(database, http, tenantId, "facility", facilityId, facility.LegalEntityId, changeType, facility.LegalEntityId, now);
         await TenancySupport.AuditAsync(database, http, tenantId, facility.LegalEntityId, TenancySupport.Actor(principal), "facility", facilityId, "updated", "Facility", facilityId, facility, updated, cancellationToken);
         database.Entry(facility).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);
@@ -325,6 +331,7 @@ internal static class DeactivateFacility
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
+        TenancySupport.AddStructureEvent(database, http, tenantId, "facility", facilityId, facility.LegalEntityId, "deactivated", facility.LegalEntityId, updated.DeactivatedAt ?? DateTimeOffset.UtcNow);
         await TenancySupport.AuditAsync(database, http, tenantId, facility.LegalEntityId, TenancySupport.Actor(principal), "facility", facilityId, "deactivated", "Facility", facilityId, facility, updated, cancellationToken);
         database.Entry(facility).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);

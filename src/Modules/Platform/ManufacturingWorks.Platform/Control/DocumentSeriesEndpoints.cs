@@ -209,6 +209,7 @@ public static class DocumentSeriesCreateEndpoint
         };
 
         database.DocumentSeries.Add(series);
+        TenancySupport.AddDocumentSeriesConfiguredEvent(database, httpContext, series);
 
         try
         {
@@ -322,6 +323,8 @@ public static class DocumentSeriesPatchEndpoint
             NextNumber = number,
             Version = expectedVersion + 1,
         };
+
+        TenancySupport.AddDocumentSeriesConfiguredEvent(database, httpContext, result);
 
         await auditTrail.Append(
             new AuditEntry("document-series.update", "document_series", series.Id, series.LegalEntityId, before, ToResponse(result)),

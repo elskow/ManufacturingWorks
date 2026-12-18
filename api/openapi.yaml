@@ -88,7 +88,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ProvisionedTenant'}
         '201':
-          description: The provisioned tenant and the scope identifiers created with it.
+          description: The provisioned tenant and the scope identifiers created with it, including the default facility.
           headers:
             Location: {$ref: '#/components/headers/Location'}
           content:
@@ -261,6 +261,7 @@ paths:
     patch:
       tags: [Platform]
       summary: Update a legal entity
+      description: Updates name, time zone, status, or base currency. A base-currency change succeeds only while the legal entity has no posted journal entries and is rejected with PLATFORM_BASE_CURRENCY_LOCKED once one posts; draft journals do not lock it.
       operationId: platform.patchLegalEntity
       x-requirement: [REQ-PLT-003, REQ-PLT-010]
       parameters:
@@ -716,10 +717,18 @@ paths:
   /departments:
     get:
       tags: [Platform]
-      summary: List departments
+      summary: List departments filtered by legal entity or facility
       operationId: platform.listDepartments
-      x-requirement: [REQ-PLT-012]
+      x-requirement: [REQ-PLT-001, REQ-PLT-012]
       parameters:
+        - name: legalEntityId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+        - name: facilityId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:
@@ -734,6 +743,12 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
           x-error-codes: [PLATFORM_SESSION_EXPIRED, PLATFORM_SESSION_REVOKED]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_ACCESS_DENIED, PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
     post:
       tags: [Platform]
       summary: Create a department
@@ -766,13 +781,14 @@ paths:
       tags: [Platform]
       summary: Deactivate a department
       operationId: platform.deactivateDepartment
-      x-requirement: [REQ-PLT-010]
+      x-requirement: [REQ-PLT-001]
       x-permission: platform.structure.manage
       parameters:
         - name: departmentId
           in: path
           required: true
           schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
           description: The deactivated department.
@@ -790,6 +806,12 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
   /user-invitations:
     get:
       tags: [Platform]
@@ -1723,6 +1745,7 @@ paths:
     get:
       tags: [Platform]
       summary: List the webhook event catalog grouped by module
+      description: Includes the Platform module events TenantProvisioned, OrganizationStructureChanged, UserDeactivated, MembershipSuspended, RoleAssignmentChanged, DocumentSeriesConfigured, ApprovalConfigurationChanged, and TenantSettingsChanged.
       operationId: platform.listWebhookEvents
       x-requirement: [REQ-PLT-018]
       responses:
@@ -9186,11 +9209,13 @@ components:
     ProvisionedTenant:
       type: object
       additionalProperties: false
-      required: [tenantId, organizationId, legalEntityId, warehouseId, storageLocationId]
+      description: Scope identifiers created by provisioning, including the default MAIN facility that owns the default MAIN warehouse.
+      required: [tenantId, organizationId, legalEntityId, facilityId, warehouseId, storageLocationId]
       properties:
         tenantId: {type: string, format: uuid}
         organizationId: {type: string, format: uuid}
         legalEntityId: {type: string, format: uuid}
+        facilityId: {type: string, format: uuid}
         warehouseId: {type: string, format: uuid}
         storageLocationId: {type: string, format: uuid}
     TenantCreate:
@@ -9273,7 +9298,10 @@ components:
       properties:
         name: {type: string, minLength: 1, maxLength: 200}
         timeZone: {type: string, pattern: '^[A-Z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)+$'}
-        baseCurrency: {type: string, pattern: '^[A-Z]{3}$'}
+        baseCurrency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: May change while the legal entity has no posted journal entries; the first posted journal locks it.
         status: {type: string, enum: [active, inactive]}
     LegalEntityPage:
       type: object
@@ -9444,10 +9472,10 @@ components:
       required: [legalEntityId, code, name]
       properties:
         legalEntityId: {type: string, format: uuid}
-        facilityId: {type: string, format: uuid}
+        facilityId: {type: [string, 'null'], format: uuid}
         code: {type: string, minLength: 1, maxLength: 32}
         name: {type: string, minLength: 1, maxLength: 200}
-        costCenterCode: {type: string, maxLength: 32}
+        costCenterCode: {type: [string, 'null'], maxLength: 32}
     DepartmentPage:
       type: object
       additionalProperties: false

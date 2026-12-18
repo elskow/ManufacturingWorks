@@ -108,6 +108,7 @@ internal static class CreateDepartment
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         database.Departments.Add(department);
+        TenancySupport.AddStructureEvent(database, http, tenantId, "department", department.Id, department.FacilityId ?? department.LegalEntityId, "created", department.LegalEntityId, department.CreatedAt);
         await TenancySupport.SaveCodesAsync(database, code, "code", cancellationToken);
         await TenancySupport.AuditAsync(database, http, tenantId, department.LegalEntityId, TenancySupport.Actor(principal), "department", department.Id, "created", "Department", department.Id, null, department, cancellationToken);
         await database.SaveChangesAsync(cancellationToken);
@@ -146,6 +147,7 @@ internal static class ListDepartments
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
+        Guid? facilityId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -196,6 +198,20 @@ internal static class ListDepartments
             query = query.Where(x => allowed.Contains(x.LegalEntityId));
         }
 
+        if (facilityId is { } filterFacilityId)
+        {
+            var facilityExists = await database.Facilities
+                .AsNoTracking()
+                .AnyAsync(x => x.TenantId == tenantId && x.Id == filterFacilityId, cancellationToken);
+
+            if (!facilityExists)
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No facility matches the identifier.");
+            }
+
+            query = query.Where(x => x.FacilityId == filterFacilityId);
+        }
+
         if (cursor is { } after)
         {
             query = query.Where(x => x.Id > after);
@@ -233,6 +249,7 @@ internal static class DeactivateDepartment
         }
 
         await scopeAuthorizer.Demand(TenancySupport.StructureManage, department.LegalEntityId, cancellationToken);
+        var version = http.Request.RequireVersion(department.Version);
 
         if (department.Status == PlatformStatuses.Inactive)
         {
@@ -243,11 +260,12 @@ internal static class DeactivateDepartment
         {
             Status = PlatformStatuses.Inactive,
             DeactivatedAt = DateTimeOffset.UtcNow,
-            Version = department.Version + 1,
+            Version = version + 1,
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
+        TenancySupport.AddStructureEvent(database, http, tenantId, "department", departmentId, department.FacilityId ?? department.LegalEntityId, "deactivated", department.LegalEntityId, updated.DeactivatedAt ?? DateTimeOffset.UtcNow);
         await TenancySupport.AuditAsync(database, http, tenantId, department.LegalEntityId, TenancySupport.Actor(principal), "department", departmentId, "deactivated", "Department", departmentId, department, updated, cancellationToken);
         database.Entry(department).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);

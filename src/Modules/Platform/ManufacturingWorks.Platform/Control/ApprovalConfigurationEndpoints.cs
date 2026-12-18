@@ -258,6 +258,24 @@ public static class ApprovalConfigurationEndpoints
 
         database.ApprovalConfigurations.Add(configuration);
 
+        var configurationEventId = Guid.NewGuid();
+        PlatformOutbox.Add(database, PlatformOutbox.Create(
+            tenantId,
+            configurationEventId,
+            "ApprovalConfigurationChanged",
+            new
+            {
+                eventId = configurationEventId,
+                tenantId,
+                legalEntityId = configuration.LegalEntityId,
+                docType = configuration.DocumentType,
+                threshold = configuration.Threshold,
+                approverRole = configuration.ApproverRoleCode,
+                effectiveFrom = configuration.EffectiveFrom,
+            },
+            now,
+            httpContext.TraceIdentifier));
+
         try
         {
             await database.SaveChangesAsync(cancellationToken);

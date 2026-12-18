@@ -3,6 +3,7 @@ using System.Text;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Identity;
 using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 
@@ -330,7 +331,7 @@ internal static class AccessSupport
         }
     }
 
-    internal static async Task RevokeUserSessions(
+    internal static async Task<List<Guid>> RevokeUserSessions(
         PlatformDbContext database,
         Guid userId,
         DateTimeOffset now,
@@ -339,11 +340,47 @@ internal static class AccessSupport
         var sessions = await database.Sessions
             .Where(x => x.UserId == userId && x.RevokedAt == null)
             .ToListAsync(cancellationToken);
+        var revokedSessionIds = new List<Guid>(sessions.Count);
 
         foreach (var session in sessions)
         {
             database.Entry(session).CurrentValues.SetValues(session with { RevokedAt = now });
+            revokedSessionIds.Add(session.Id);
         }
+
+        return revokedSessionIds;
+    }
+
+    internal static void AddRoleAssignmentChangedEvent(
+        PlatformDbContext database,
+        HttpContext http,
+        Guid tenantId,
+        Guid userId,
+        string roleCode,
+        string scopeType,
+        Guid? scopeId,
+        string changeType,
+        DateTimeOffset effectiveFrom)
+    {
+        var eventId = Guid.NewGuid();
+
+        PlatformOutbox.Add(database, PlatformOutbox.Create(
+            tenantId,
+            eventId,
+            "RoleAssignmentChanged",
+            new
+            {
+                eventId,
+                tenantId,
+                userId,
+                roleCode,
+                scopeType,
+                scopeId,
+                changeType,
+                effectiveFrom,
+            },
+            effectiveFrom,
+            http.TraceIdentifier));
     }
 
     private static string? NormalizeScopeType(string? value)

@@ -2,6 +2,7 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Access;
 using ManufacturingWorks.Platform.Integrations;
 using ManufacturingWorks.Platform.Tenancy;
+using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,7 @@ public static class PlatformModule
         services.AddDbContextPool<PlatformDbContext>(
             options => options.UseNpgsql(configuration.GetConnectionString("Platform")),
             poolSize: 64);
+        services.AddOutboxFeed<PlatformDbContext, OutboxMessage>("Platform");
 
         services
             .AddHttpClient(WebhookOutbound.ClientName, client =>

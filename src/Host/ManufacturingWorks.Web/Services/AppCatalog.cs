@@ -228,7 +228,8 @@ public static class AppCatalog
                     new("Legal entities", "/structure/entities", "platform.structure.manage"),
                     new("Facilities", "/structure/facilities", "platform.structure.manage"),
                     new("Warehouses", "/structure/warehouses", "platform.structure.manage"),
-                    new("Storage locations", "/structure/locations", "platform.structure.manage")
+                    new("Storage locations", "/structure/locations", "platform.structure.manage"),
+                    new("Departments", "/structure/departments", "platform.structure.manage")
                 ]),
                 new("Governance", [
                     new("Approval configurations", "/platform/approvals", "platform.approval.configure"),
@@ -461,6 +462,7 @@ public static class AppCatalog
         "/structure/facilities" => Lucide.Factory,
         "/structure/warehouses" => Lucide.Warehouse,
         "/structure/locations" => Lucide.MapPin,
+        "/structure/departments" => Lucide.Users,
         "/platform/approvals" => Lucide.Shield,
         "/platform/document-series" => Lucide.FileText,
         "/access" => Lucide.Users,

@@ -76,6 +76,7 @@ internal static class CreateWarehouse
                 new Dictionary<string, string> { ["code"] = code });
         }
 
+        var now = DateTimeOffset.UtcNow;
         var warehouse = new Warehouse
         {
             Id = Guid.NewGuid(),
@@ -86,7 +87,7 @@ internal static class CreateWarehouse
             Code = code,
             Name = name,
             Status = PlatformStatuses.Active,
-            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedAt = now,
         };
 
         var defaultLocation = new StorageLocation
@@ -99,13 +100,15 @@ internal static class CreateWarehouse
             Name = "Default",
             IsDefault = true,
             Status = PlatformStatuses.Active,
-            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedAt = now,
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         database.Warehouses.Add(warehouse);
         database.StorageLocations.Add(defaultLocation);
+        TenancySupport.AddStructureEvent(database, http, tenantId, "warehouse", warehouse.Id, warehouse.FacilityId, "created", warehouse.LegalEntityId, warehouse.CreatedAt);
+        TenancySupport.AddStructureEvent(database, http, tenantId, "storage_location", defaultLocation.Id, defaultLocation.WarehouseId, "created", warehouse.LegalEntityId, defaultLocation.CreatedAt);
 
         await TenancySupport.SaveCodesAsync(database, code, "code", cancellationToken);
 
@@ -304,6 +307,11 @@ internal static class PatchWarehouse
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
+        var changeType = status == warehouse.Status
+            ? "updated"
+            : status == PlatformStatuses.Active ? "reactivated" : "deactivated";
+        TenancySupport.AddStructureEvent(database, http, tenantId, "warehouse", warehouseId, warehouse.FacilityId, changeType, warehouse.LegalEntityId, now);
+
         if (status == PlatformStatuses.Inactive && warehouse.Status != PlatformStatuses.Inactive)
         {
             var locations = await database.StorageLocations
@@ -331,6 +339,7 @@ internal static class PatchWarehouse
 
                 database.StorageLocations.Add(createdDefault);
                 defaultLocationId = createdDefault.Id;
+                TenancySupport.AddStructureEvent(database, http, tenantId, "storage_location", createdDefault.Id, createdDefault.WarehouseId, "created", warehouse.LegalEntityId, now);
 
                 await TenancySupport.AuditAsync(database, http, tenantId, warehouse.LegalEntityId, TenancySupport.Actor(principal), "storage-location", createdDefault.Id, "created", "StorageLocation", createdDefault.Id, null, createdDefault, cancellationToken);
             }
@@ -343,6 +352,7 @@ internal static class PatchWarehouse
                     Version = defaultLocation.Version + 1,
                 };
 
+                TenancySupport.AddStructureEvent(database, http, tenantId, "storage_location", defaultLocation.Id, defaultLocation.WarehouseId, "reactivated", warehouse.LegalEntityId, now);
                 await TenancySupport.AuditAsync(database, http, tenantId, warehouse.LegalEntityId, TenancySupport.Actor(principal), "storage-location", defaultLocation.Id, "updated", "StorageLocation", defaultLocation.Id, defaultLocation, reactivated, cancellationToken);
                 database.Entry(defaultLocation).CurrentValues.SetValues(reactivated);
             }
@@ -410,6 +420,11 @@ internal static class DeactivateWarehouse
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
+        if (warehouse.Status != PlatformStatuses.Inactive)
+        {
+            TenancySupport.AddStructureEvent(database, http, tenantId, "warehouse", warehouseId, warehouse.FacilityId, "deactivated", warehouse.LegalEntityId, now);
+        }
+
         await WarehouseDeactivation.CascadeAsync(database, http, principal, tenantId, warehouse.LegalEntityId, activeLocations, now, cancellationToken);
 
         if (warehouse.Status != PlatformStatuses.Inactive)
@@ -448,6 +463,7 @@ internal static class WarehouseDeactivation
                 Version = location.Version + 1,
             };
 
+            TenancySupport.AddStructureEvent(database, http, tenantId, "storage_location", location.Id, location.WarehouseId, "deactivated", legalEntityId, now);
             await TenancySupport.AuditAsync(database, http, tenantId, legalEntityId, TenancySupport.Actor(principal), "storage-location", location.Id, "deactivated", "StorageLocation", location.Id, location, deactivatedLocation, cancellationToken);
             database.Entry(location).CurrentValues.SetValues(deactivatedLocation);
         }

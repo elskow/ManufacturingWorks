@@ -1844,8 +1844,8 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 **Main flow.**
 1. The operator submits the provisioning request with legal name, country, IANA timezone, base currency, and request key.
 2. The system validates the request key against prior attempts and the currency against the ISO 4217 list.
-3. The system creates the tenant, organization, first legal entity, default warehouse, default storage location, chart-of-accounts template, monthly fiscal calendar, and default document series in one transaction.
-4. The system writes the provisioning audit record and returns the tenant identifier with the created scope identifiers.
+3. The system creates the tenant, organization, first legal entity, default facility `MAIN` (Main Facility, the legal entity's country, the legal name as address line 1, and Headquarters as city), default warehouse `MAIN` under that facility, default storage location, chart-of-accounts template, monthly fiscal calendar, and default document series in one transaction, and enqueues the corresponding Platform integration events in the same transaction.
+4. The system writes the provisioning audit records including the facility and returns the tenant identifier with the created organization, legal entity, facility, warehouse, and storage location identifiers.
 5. The operator attaches the signed order document to the tenant record.
 
 **Alternate flows.**
@@ -1855,8 +1855,8 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 - 5a. The uploaded order document exceeds 25 MB: the attachment is rejected with `PLATFORM_ATTACHMENT_TOO_LARGE` and the tenant record stands unchanged.
 
 **Postconditions.**
-- The tenant has one organization, one legal entity, one default warehouse with one default storage location, one chart-of-accounts template, twelve fiscal periods, and default document series.
-- Replaying the request key returns the same identifiers.
+- The tenant has one organization, one legal entity, one default facility `MAIN` with one default warehouse referencing it, one default storage location, one chart-of-accounts template, twelve fiscal periods, and default document series.
+- Replaying the request key returns the same identifiers, including the facility identifier.
 
 **Requirements.** REQ-SYS-008, REQ-PLT-001, REQ-PLT-002, REQ-PLT-014
 
@@ -1872,17 +1872,20 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 1. The administrator selects the legal entity and creates the facility with code, name, and address.
 2. The administrator creates the warehouse under that facility with code and name.
 3. The system creates the default storage location of the new warehouse and returns its code.
-4. The administrator creates the departments and the cost-center reference for the facility.
+4. The administrator opens Structure → Departments, filters by legal entity or facility, and creates a department with code, name, optional facility, and cost-center code.
 5. The administrator reviews the structure tree and confirms the change.
 
 **Alternate flows.**
 - 1a. The administrator selects a parent whose node type is not permitted at that depth: the creation is rejected with `PLATFORM_HIERARCHY_DEPTH_INVALID`.
 - 2a. The warehouse is submitted with a legal entity other than the facility's legal entity: the creation is rejected with `PLATFORM_HIERARCHY_INVALID`.
+- 4a. Deactivating a department without `If-Match` is rejected with `PLATFORM_PRECONDITION_REQUIRED`; a stale version is rejected with `PLATFORM_CONCURRENCY_CONFLICT`.
 - 5a. The administrator deactivates a warehouse holding three open documents: the deactivation is rejected with `PLATFORM_SCOPE_IN_USE` and the three document identifiers are returned.
 
 **Postconditions.**
 - Facility, warehouse, and default storage location exist with depth 4, 5, and 6 and one legal-entity reference each.
 - One audit record exists per created node.
+- Departments carry an optional facility and cost center code and are selectable by requisition and manufacturing department selectors within the caller's legal-entity scope.
+- Every created, updated, deactivated, or reactivated node publishes `OrganizationStructureChanged` from the Platform transactional outbox in the same transaction as its audit record.
 
 **Requirements.** REQ-PLT-001, REQ-PLT-002, REQ-PLT-003, REQ-PLT-011
 
@@ -2048,7 +2051,7 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 **Main flow.**
 1. The administrator opens tenant settings: MFA policy, default timezone, session limits, and attachment MIME allowlist.
 2. The administrator sets MFA to required, the default timezone to `Asia/Jakarta`, and adds `application/pdf` to the allowlist.
-3. The system validates the timezone against the IANA database and stores the new values with one audit record per changed key.
+3. The system validates the timezone against the IANA database and stores the new values with one audit record and one `TenantSettingsChanged` event per changed key.
 4. The administrator opens the legal entity and changes the base currency from USD to EUR while the entity has zero posted journal entries.
 5. The system applies the new currency to the next posting request and reports the entity currency as EUR.
 
@@ -2059,7 +2062,8 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 
 **Postconditions.**
 - The settings version increments once, and the next authenticated request observes the new values.
-- Two audit records exist with before and after values and the actor identifier.
+- Two audit records exist with before and after values and the actor identifier; the base-currency change also records before and after values.
+- Each changed setting key has one `TenantSettingsChanged` event in the same transaction, carrying the previous value, new value, actor identifier, and timestamp.
 
 **Requirements.** REQ-PLT-009, REQ-PLT-010
 
@@ -2370,7 +2374,10 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 - No permission string exists outside the catalog shipped with the release, and a permission decision names exactly one deciding scope.
 - A membership exists in exactly one tenant, and a session carries exactly one tenant claim.
 - Deactivation preserves every row and every identifier; no deactivation deletes a record or cascades a delete to a dependent scope.
+- Provisioning creates the default facility `MAIN` before its default warehouse, every warehouse carries a facility of its legal entity, and existing warehouses without a facility are backfilled to an existing facility or a new `MAIN` facility by migration.
+- A legal entity's base currency can change only while the entity has no posted journal entry; the first posted journal entry locks it, and draft entries do not.
 - Every settings change, role assignment change, deactivation, and invitation acceptance appends an audit record with actor, tenant, before value, after value, and correlation ID.
+- Platform writes each §26.6 integration event to its transactional outbox in the same database transaction as the state change and uses the request trace identifier as `correlationId`.
 
 #### 26.6 Published integration events
 
@@ -2385,17 +2392,20 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 | `ApprovalConfigurationChanged` | Outbound | Procurement, Sales, Manufacturing, Accounting | tenantId, legalEntityId, docType, threshold, approverRole, effectiveFrom, eventId |
 | `TenantSettingsChanged` | Outbound | All modules | tenantId, settingKey, previousValue, newValue, actorId, eventId, occurredAt |
 
+Platform emits every event in this table from its transactional outbox in the same database transaction as the mutation, with the request trace identifier as `correlationId` and the event identifier in both the outbox row and the payload `eventId`. `TenantProvisioned` fires once on first provisioning; `fiscalCalendarId` is an empty string because provisioning creates twelve fiscal periods without a separate calendar identifier, and the provisioning response also returns the default facility identifier. `OrganizationStructureChanged` fires for every organization, legal-entity, facility, warehouse, storage-location, and department creation, update, deactivation, and reactivation, including the nodes created by provisioning; `nodeType` is one of `organization`, `legal_entity`, `facility`, `warehouse`, `storage_location`, or `department`, `changeType` is one of `created`, `updated`, `deactivated`, or `reactivated`, and `parentId` is the parent node in the hierarchy (for an organization, its tenant; for a department, its facility when set, otherwise its legal entity). `UserDeactivated` carries the identifiers of the sessions revoked in the same transaction. `MembershipSuspended` carries `suspendedAt` and `reasonCode`. `RoleAssignmentChanged` fires on provisioning membership bootstrap, membership creation, invitation acceptance, role-assignment create, and role-assignment delete, with `changeType` `created` or `deleted`. `DocumentSeriesConfigured` fires for every series created by provisioning or legal-entity creation and on series create and update. `ApprovalConfigurationChanged` fires once for each saved approval configuration and covers deactivation of prior active rows in the same transaction. `TenantSettingsChanged` fires once per changed setting key with a unique `eventId`.
+
 #### 26.7 Consumed contracts and events
 
 | Contract | Counterpart | Purpose |
 | --- | --- | --- |
 | `WebhookDeliveryEnqueued` (in-process) | Procurement, Inventory, Manufacturing, Sales, Quality, Accounting | Each module's outbox dispatcher pushes a published event to the Platform delivery queue. Platform reads no module outbox and subscribes to no module event, so the dependency direction stays module → Platform. |
 | `AuthorizationCheck` (`POST /api/v1/platform/authorization/check`) | Every module | Published by Platform for the single permission decision of REQ-PLT-006, over HTTP outside a transaction and in-process inside one. |
+| `IPostedJournalReader.HasPostedJournal(tenantId, legalEntityId)` | Accounting | Answers whether the legal entity holds at least one posted `JournalEntry`; Platform calls it before allowing a base-currency change, and draft entries do not lock the currency. |
 | The eight events of 26.6 | Every module | Published by Platform so consumers keep local projections of tenant, scope, series, and approval configuration; each event is replayable by event ID. |
 
 #### 26.8 Outbound integration hub
 
-Platform publishes the outbound integration hub: authenticated management of tenant-scoped webhook subscriptions over published events that each business module pushes from its transactional outbox to the Platform delivery queue. The hub reads no module outbox table. A subscription carries a name, an endpoint that is an absolute HTTPS URL with no userinfo or fragment (HTTP is accepted only for loopback and private addresses in development), a non-empty set of event types from the published catalog or exactly `*`, a signing secret, an active flag, and a version. A tenant holds at most 20 subscriptions. The catalog groups the events of §26.6 and of the module clauses by module and returns each event type by its published name, for example `GoodsReceiptPosted`; a type outside the catalog, or `*` combined with any other type, answers `PLATFORM_WEBHOOK_EVENT_INVALID`. Saving a subscription validates its name, URL, and event types: the name answers `PLATFORM_WEBHOOK_NAME_INVALID`, the URL answers `PLATFORM_WEBHOOK_URL_INVALID`, and the twenty-first subscription in a tenant answers `PLATFORM_WEBHOOK_LIMIT_REACHED`.
+Platform publishes the outbound integration hub: authenticated management of tenant-scoped webhook subscriptions over published events that each business module pushes from its transactional outbox to the Platform delivery queue. The hub reads no module outbox table. A subscription carries a name, an endpoint that is an absolute HTTPS URL with no userinfo or fragment (HTTP is accepted only for loopback and private addresses in development), a non-empty set of event types from the published catalog or exactly `*`, a signing secret, an active flag, and a version. A tenant holds at most 20 subscriptions. The catalog groups the events of §26.6 and of the module clauses by module and returns each event type by its published name, for example `GoodsReceiptPosted`; the eight Platform events of §26.6 appear under the `Platform` module, and a type outside the catalog, or `*` combined with any other type, answers `PLATFORM_WEBHOOK_EVENT_INVALID`. Saving a subscription validates its name, URL, and event types: the name answers `PLATFORM_WEBHOOK_NAME_INVALID`, the URL answers `PLATFORM_WEBHOOK_URL_INVALID`, and the twenty-first subscription in a tenant answers `PLATFORM_WEBHOOK_LIMIT_REACHED`.
 
 A delivery posts JSON `{ id, type, module, occurredAt, correlationId, data }`, where `id` is the event identifier, `type` the catalog type, `module` the owning module, `occurredAt` the source timestamp, `correlationId` the correlation ID of the source transaction, and `data` the event payload. `X-ManufacturingWorks-Signature` carries `sha256=<hex HMAC-SHA256 of the exact body bytes>` under the subscription secret; `X-ManufacturingWorks-Event`, `X-ManufacturingWorks-Event-Id`, `X-ManufacturingWorks-Delivery`, and `X-ManufacturingWorks-Timestamp` carry the event type, event ID, delivery ID, and delivery attempt timestamp. A receiver verifies the signature before parsing the body.
 
@@ -6249,6 +6259,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 | `PeriodClosed` | Published | Reporting, Platform | `tenantId`, `legalEntityId`, `periodId`, `periodMonth`, `closedBy`, `closedAt`, `eventId` |
 | `PeriodReopened` | Published | Reporting, Platform | `tenantId`, `legalEntityId`, `periodId`, `periodMonth`, `reopenedBy`, `reopenedAt`, `eventId` |
 | `ControlMismatchDetected` | Published | Reporting, Platform | `tenantId`, `legalEntityId`, `periodMonth`, `controlKind`, `controlAccountCode`, `partnerId`, `controlBalance`, `subledgerBalance`, `difference`, `eventId` |
+| `IPostedJournalReader.HasPostedJournal(tenantId, legalEntityId)` | Published contract | Platform | Returns true when the legal entity has at least one posted journal entry; draft entries do not count |
 
 #### 33.7 Consumed contracts and events
 

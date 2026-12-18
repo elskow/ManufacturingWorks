@@ -177,6 +177,65 @@ internal static class TenancySupport
 
         await database.SaveChangesAsync(cancellationToken);
     }
+
+    internal static void AddStructureEvent(
+        PlatformDbContext database,
+        HttpContext http,
+        Guid tenantId,
+        string nodeType,
+        Guid nodeId,
+        Guid? parentId,
+        string changeType,
+        Guid? legalEntityId,
+        DateTimeOffset effectiveFrom)
+    {
+        var eventId = Guid.NewGuid();
+
+        PlatformOutbox.Add(database, PlatformOutbox.Create(
+            tenantId,
+            eventId,
+            "OrganizationStructureChanged",
+            new
+            {
+                eventId,
+                tenantId,
+                nodeType,
+                nodeId,
+                parentId,
+                changeType,
+                legalEntityId,
+                effectiveFrom,
+            },
+            effectiveFrom,
+            http.TraceIdentifier));
+    }
+
+    internal static void AddDocumentSeriesConfiguredEvent(
+        PlatformDbContext database,
+        HttpContext http,
+        DocumentSeries series)
+    {
+        var eventId = Guid.NewGuid();
+        var occurredAt = DateTimeOffset.UtcNow;
+
+        PlatformOutbox.Add(database, PlatformOutbox.Create(
+            series.TenantId,
+            eventId,
+            "DocumentSeriesConfigured",
+            new
+            {
+                eventId,
+                tenantId = series.TenantId,
+                legalEntityId = series.LegalEntityId,
+                module = series.Module,
+                docType = series.DocumentType,
+                prefix = series.Prefix,
+                isFinancial = series.Financial,
+                seriesYear = series.Year,
+            },
+            occurredAt,
+            http.TraceIdentifier));
+    }
 }
 
 internal sealed record AddressRequest(string? Line1, string? Line2, string? City, string? PostalCode, string? CountryCode);

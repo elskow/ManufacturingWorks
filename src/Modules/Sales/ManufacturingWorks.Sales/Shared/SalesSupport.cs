@@ -299,7 +299,6 @@ internal static class SalesSettings
 {
     internal const string MaxDiscountPercentKey = "Sales:MaxDiscountPercent";
     internal const string QuotationValidityDaysKey = "Sales:QuotationValidityDays";
-    internal const string ReservationExpiryDaysKey = "Sales:ReservationExpiryDays";
 
     internal static decimal MaxDiscountPercent(IConfiguration configuration)
     {
@@ -313,11 +312,6 @@ internal static class SalesSettings
         return days < 0 ? 0 : days;
     }
 
-    internal static int ReservationExpiryDays(IConfiguration configuration)
-    {
-        var days = configuration.GetValue<int?>(ReservationExpiryDaysKey) ?? 7;
-        return days < 1 ? 1 : days;
-    }
 }
 
 internal static class SalesPartners

@@ -117,16 +117,6 @@ public interface IReserveDemandSource
         CancellationToken cancellationToken);
 }
 
-public sealed record ReservationConsumptionRequest(
-    string IdempotencyKey,
-    Guid ReservationId,
-    decimal Quantity);
-
-public sealed record ReservationConsumption(
-    Guid ReservationId,
-    decimal ConsumedQuantity,
-    decimal RemainingQuantity);
-
 public sealed record ReservationOutcome(
     Reservation? Reservation,
     string? RejectionCode);
@@ -140,12 +130,6 @@ public interface IStockReservations
         CancellationToken cancellationToken);
 
     Task Release(Guid reservationId, CancellationToken cancellationToken);
-
-    Task<ReservationConsumption> Consume(ReservationConsumptionRequest request, CancellationToken cancellationToken);
-
-    Task<IReadOnlyList<ReservationConsumption>> ConsumeMany(
-        IReadOnlyList<ReservationConsumptionRequest> requests,
-        CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ReservationDetail>> GetActiveByDemand(
         DocumentReference demand,
@@ -321,6 +305,17 @@ public interface ILotGenealogyReader
         Guid legalEntityId,
         GenealogyDirection direction,
         CancellationToken cancellationToken);
+}
+
+public sealed record InventorySettingsSnapshot(
+    Guid LegalEntityId,
+    int TransitTimeoutDays,
+    int ReservationExpiryDays,
+    int Version);
+
+public interface IInventorySettingsReader
+{
+    Task<InventorySettingsSnapshot> Get(Guid tenantId, Guid legalEntityId, CancellationToken cancellationToken);
 }
 
 public sealed record InventoryControlFacts(decimal Valuation, int PendingPostingCount);

@@ -24,6 +24,8 @@ public static class InventoryModule
         services.AddScoped<StockAvailabilityReader>();
         services.AddScoped<IStockAvailabilityReader>(provider => provider.GetRequiredService<StockAvailabilityReader>());
         services.AddScoped<IItemStockMovementReader, ItemStockMovementReader>();
+        services.AddScoped<IInventorySettingsReader, InventorySettingsReader>();
+        services.AddScoped<StockReconciliationReader>();
         services.AddScoped<StockReservations>();
         services.AddScoped<IStockReservations>(provider => provider.GetRequiredService<StockReservations>());
         services.AddScoped<StockMovementPostings>();
@@ -41,6 +43,7 @@ public static class InventoryModule
         services.AddScoped<ILotContextReader>(provider => provider.GetRequiredService<LotContextReader>());
         services.AddHostedService<ReservationExpiryService>();
         services.AddHostedService<AccountingRetryService>();
+        services.AddHostedService<InventoryReconciliationService>();
 
         return services;
     }
@@ -52,7 +55,9 @@ public static class InventoryModule
         group.MapGet("/stock-availability", StockAvailabilityEndpoint.Handle);
         group.MapGet("/stock-balances", StockBalancesEndpoint.Handle);
         group.MapGet("/stock-ledger-entries", StockLedgerEntriesEndpoint.Handle);
-        group.MapGet("/inventory-settings", InventorySettingsEndpoint.Handle);
+        group.MapGet("/stock-reconciliation", StockReconciliationEndpoint.Handle);
+        group.MapGet("/inventory-settings", InventorySettingsEndpoint.Get);
+        group.MapPut("/inventory-settings", InventorySettingsEndpoint.Update);
         group.MapGet("/lots", LotsEndpoint.List);
         group.MapGet("/serials", LotsEndpoint.ListSerials);
 

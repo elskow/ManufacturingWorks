@@ -5,7 +5,6 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Inventory;
@@ -15,6 +14,7 @@ internal static partial class StockTransfers
     internal static async Task<IResult> List(
         InventoryDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IInventorySettingsReader inventorySettings,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
@@ -44,22 +44,47 @@ internal static partial class StockTransfers
             query = query.Where(x => x.LegalEntityId == entity);
         }
 
-        if (overdue == true)
-        {
-            query = query.Where(x => x.Status == "in_transit" && x.PlannedArrivalAt < now);
-        }
-
         var limit = request.Limit();
         var cursor = request.Cursor();
+        List<StockTransfer> rows;
+        bool hasMore;
 
-        if (cursor is { } after)
+        if (overdue == true)
         {
-            query = query.Where(x => x.Id > after);
-        }
+            var candidates = await query
+                .Where(x => x.Status == "in_transit")
+                .OrderBy(x => x.Id)
+                .ToListAsync(cancellationToken);
+            var timeoutDays = new Dictionary<Guid, int>();
 
-        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
-        limit,
-        cancellationToken);
+            foreach (var settingEntityId in candidates.Select(x => x.LegalEntityId).Distinct())
+            {
+                timeoutDays[settingEntityId] = (await inventorySettings.Get(tenantId, settingEntityId, cancellationToken)).TransitTimeoutDays;
+            }
+
+            if (cursor is { } overdueAfter)
+            {
+                candidates = candidates.Where(x => x.Id > overdueAfter).ToList();
+            }
+
+            var filtered = candidates
+                .Where(x => x.IssuedAt.AddDays(timeoutDays[x.LegalEntityId]) < now)
+                .OrderBy(x => x.Id)
+                .ToList();
+            hasMore = filtered.Count > limit;
+            rows = filtered.Take(limit).ToList();
+        }
+        else
+        {
+            if (cursor is { } after)
+            {
+                query = query.Where(x => x.Id > after);
+            }
+
+            (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id),
+                limit,
+                cancellationToken);
+        }
 
         var page = new PageMetaView(
             hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,

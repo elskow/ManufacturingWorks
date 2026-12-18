@@ -616,5 +616,6 @@ internal static class StockAdjustmentsEndpoints
         line.ReversalOfEntryId,
         header.PostedAt,
         header.ActorUserId,
-        line.PostingId);
+        line.PostingId,
+        header.Version);
 }

@@ -682,7 +682,7 @@ The MVP posting contract is synchronous and in-process (DEC-15), but the transac
 - Sales, Procurement, Manufacturing, Quality, and Platform call Accounting inside their own database transaction. When Accounting rejects the request the source operation fails and no source document is posted.
 - A goods receipt acquires the fiscal period lock before the purchase order row lock, and supplier invoice posting acquires the same two locks in that same order, so the two paths cannot deadlock each other.
 - Inventory posts the stock effect first. The stock posting, its ledger entries, and its outbox message commit together with `accounting_status = pending`; Accounting is then called in a follow-up transaction with the posting's stored idempotency key. A successful call flips the status to `posted` and records the journal entry reference. A failure marks the posting `failed` and the caller receives `409 INVENTORY_ACCOUNTING_PENDING` carrying the accounting code, because the stock movement is already durable.
-- Scrap follows the same follow-up accounting pattern. A disposition whose target status is `scrap` reduces the legal-entity valuation, writes the ledger entries, and stores a stock posting with event type `inventory.scrap`, status `pending`, and idempotency key `inventory:scrap:<dispositionId>` before committing the stock effect. Accounting is then called in a follow-up transaction; failure leaves the scrap durable, returns `409 INVENTORY_ACCOUNTING_PENDING`, and both an idempotency replay and the sweeper retry the same key so retries never duplicate stock or GL effects.
+- Scrap follows the same follow-up accounting pattern. A disposition whose target status is `scrap` debits the source balance and ledger by the issued cost computed from the legal-entity valuation, credits the scrap target with the quantity at `0.0000` value and unit cost, reduces the legal-entity valuation by the same issued cost, and stores a stock posting with event type `inventory.scrap`, status `pending`, and idempotency key `inventory:scrap:<dispositionId>` before committing the stock effect. The ledger net value then equals the valuation and the Accounting control amount; reporting and stock-balance reads treat scrap-target stock as zero value. Accounting is then called in a follow-up transaction; failure leaves the scrap durable, returns `409 INVENTORY_ACCOUNTING_PENDING`, and both an idempotency replay and the sweeper retry the same key so retries never duplicate stock or GL effects.
 - A background sweeper (`Inventory:AccountingRetryMinutes`, default 2) retries every `pending` or `failed` posting in posting order using the stored event type, document reference, amount, and idempotency key, so a repeated attempt can never create a second journal entry. Failures are logged and retried on the next sweep.
 - The idempotency key is derived from the source document and stored on the posting; a repeated key returns the original result without creating a second entry.
 
@@ -2995,7 +2995,7 @@ Inventory & Warehouse is the single authority for stock quantity, stock status, 
 
 #### 28.1 Purpose and scope
 
-The module owns warehouses and storage locations as stock dimensions, the stock ledger, the balance projection per stock key, the availability computation, reservations and their expiry, the stock-status machine, moving weighted average valuation per legal entity and item, tracking policies at posting time, and lot genealogy. It also owns the posting operations that convert an approved commercial or production document into a stock fact, and the outbox events that announce those facts.
+The module owns warehouses and storage locations as stock dimensions, the stock ledger, the balance projection per stock key, the availability computation, reservations and their expiry, the stock-status machine, moving weighted average valuation per legal entity and item, legal-entity inventory timing settings, tracking policies at posting time, and lot genealogy. It also owns the posting operations that convert an approved commercial or production document into a stock fact, and the outbox events that announce those facts.
 
 The module does not own purchase orders, sales orders, production orders, inspection plans, or journal entries. It does not decide whether stock is acceptable: Quality decides, and Inventory applies the decision as a status transition. It does not compute production cost or WIP: Manufacturing supplies actuals, and Inventory values material at its own valuation. Every stock effect in the MVP passes through a posting operation defined in 28.4, and the module exposes no direct table write path to another module.
 
@@ -3085,7 +3085,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 **Alternate flows.**
 - 1a. The destination location belongs to another warehouse: the transfer is rejected with `INVENTORY_LOCATION_WAREHOUSE_MISMATCH` and 0 entries are written.
 - 2a. The destination warehouse belongs to another legal entity: the transfer is rejected with `INVENTORY_WAREHOUSE_ENTITY_MISMATCH`.
-- 4a. Arrival is not confirmed within 7 days: the transfer appears on the overdue in-transit report with age 7 days, and the report writes no ledger entry and changes no status.
+- 4a. Arrival is not confirmed within the legal-entity transit timeout (7 days by default): the transfer appears on the overdue in-transit report with age equal to the timeout, and the report writes no ledger entry and changes no status.
 **Postconditions.**
 - Two legs share `TR-2026-000045`, source in-transit is 0.000000 after receipt, and destination available equals the transferred quantity.
 - `StockTransferred` is in the outbox with the transfer reference and both legal-entity and warehouse identifiers.
@@ -3127,7 +3127,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 **Main flow.**
 1. The system lists eligible demand documents for the legal entity with their status, owning-module document number, and reservability; the operator searches by document number and selects the demand document and its requirement lines.
 2. The system computes the available quantity per stock key with the single server-side formula.
-3. The system validates the legal entity, the resolved demand document, and the item, warehouse, and storage location ownership, then locks the balance row and records the reservation with its expiry.
+3. The system validates the legal entity, the resolved demand document, and the item, warehouse, and storage location ownership, resolves the expiry days from the legal-entity inventory settings (`GET /api/v1/inventory-settings?legalEntityId=`), then locks the balance row and records the reservation with its expiry.
 4. Repeating a reservation with an existing `Idempotency-Key` returns the original reservation with HTTP 200 before identifier, status, or version checks apply.
 5. The system returns the reservation references and the available quantity after the reservation.
 **Alternate flows.**
@@ -3138,8 +3138,10 @@ The module does not own purchase orders, sales orders, production orders, inspec
 - 3c. No legal-entity expiry setting exists: the reservation is created with a 30-day expiry.
 - 3d. The legal entity identifier is absent, or an item, warehouse, or storage location identifier is invalid: the reservation is rejected with `PLATFORM_SETTING_VALUE_INVALID` and writes 0 reservations.
 - 3e. The warehouse belongs to another legal entity or the storage location belongs to another warehouse: the reservation is rejected with `INVENTORY_WAREHOUSE_ENTITY_MISMATCH` or `INVENTORY_LOCATION_WAREHOUSE_MISMATCH` and writes 0 reservations.
+- 3f. Consuming an open reservation requires the issue warehouse, storage location, positive quantity, optional unit, and source document through `POST /api/v1/reservations/{reservationId}/consume` with `Idempotency-Key`; the system posts the goods issue and consumes the reservation in one transaction so on-hand, value, ledger, and reservation consumption change together, and repeats the same key returning the original movement. Callers that only release stock call `/release`.
 **Postconditions.**
 - The reservation exists with expiry `2027-01-07`, reserved quantity 100.000000, available 0.000000, and `ReservationCreated` is in the outbox.
+- The legal-entity inventory settings endpoint returns the transit timeout and reservation expiry applied to new documents, defaulting to 7 and 30 days when no custom row exists.
 **Requirements.** REQ-INV-004, REQ-INV-005, REQ-INV-015, REQ-INV-016, REQ-INV-022, REQ-INV-024, REQ-INV-025
 
 #### UC-INV-06 — Release a reservation
@@ -3180,6 +3182,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 - 5a. The output lot is missing: the receipt is rejected with `INVENTORY_LOT_REQUIRED` and 0 ledger entries are written.
 **Postconditions.**
 - One ledger entry exists for the output lot, the unit cost is stored on the movement, and one genealogy row exists per consumed input lot.
+- The legal-entity valuation and ledger net value agree after the receipt, and the daily reconciliation and query report 0 discrepancies for the affected stock key.
 - `ProductionOutputRecorded` is in the outbox with the production order and output lot references.
 **Requirements.** REQ-INV-002, REQ-INV-010, REQ-INV-011, REQ-INV-012, REQ-INV-018, REQ-INV-022
 
@@ -3199,7 +3202,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 - 3a. The returned lot carries expiry `2026-11-01` and the receipt date is `2026-12-08`: the receipt is rejected with `INVENTORY_LOT_EXPIRED` and 0 entries are written.
 - 4a. `RequiresInspection` answers false: the line posts in `available` and the genealogy link is still written.
 **Postconditions.**
-- The received quantity is in `quality_hold` when the gate requires inspection and in `available` otherwise, one genealogy row exists per returned lot, and `SalesReturnReceived` is in the outbox.
+- The received quantity is in `quality_hold` when the gate requires inspection and in `available` otherwise, one genealogy row exists per returned lot, the legal-entity valuation and ledger net value agree after the receipt, and `SalesReturnReceived` is in the outbox.
 **Requirements.** REQ-INV-006, REQ-INV-010, REQ-INV-011, REQ-INV-018, REQ-INV-022
 
 #### UC-INV-09 — Apply a quality disposition to held stock
@@ -3217,10 +3220,10 @@ The module does not own purchase orders, sales orders, production orders, inspec
 - 2a. The target status `available` is requested for a key in `scrap`: the call is rejected with `INVENTORY_STATUS_TRANSITION_INVALID`.
 - 3a. A `quality_hold` release has no real verified Quality inspection or nonconformance reference: the call is rejected with `INVENTORY_DISPOSITION_REFERENCE_REQUIRED` and the quantity stays 50.000000 in `quality_hold`.
 - 4a. A partial disposition of 30.000000 from 50.000000 moves 30.000000 to `available` and leaves 20.000000 in `quality_hold`.
-- 4b. A disposition to `scrap` commits the legal-entity valuation reduction and a pending `inventory.scrap` stock posting; if Accounting rejects the follow-up call, the stock effect remains and the caller receives `409 INVENTORY_ACCOUNTING_PENDING` for the sweeper to retry.
+- 4b. A disposition to `scrap` debits the source balance and ledger by the issued cost computed from the legal-entity valuation, credits the scrap target with the quantity at `0.0000` value and unit cost, reduces the legal-entity valuation by the issued cost, and commits a pending `inventory.scrap` stock posting; if Accounting rejects the follow-up call, the stock effect remains and the caller receives `409 INVENTORY_ACCOUNTING_PENDING` for the sweeper to retry.
 **Postconditions.**
-- The target status quantities are correct, the transition carries actor, timestamp, reason, and verified disposition reference, the legal-entity valuation reflects scrap, and `StockStatusChanged` is in the outbox.
-**Requirements.** REQ-INV-006, REQ-INV-019, REQ-INV-022
+- The target status quantities are correct, the transition carries actor, timestamp, reason, and verified disposition reference, the scrap target carries zero value and zero unit cost, the legal-entity valuation reflects scrap, the ledger net value equals the valuation and GL scrap amount, reporting treats scrap-target stock as zero value, and `StockStatusChanged` is in the outbox.
+**Requirements.** REQ-INV-006, REQ-INV-019, REQ-INV-022, REQ-INV-026
 
 #### UC-INV-10 — Record a cycle count and post its differences
 
@@ -3366,7 +3369,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 
 #### REQ-INV-009 — Overdue in-transit transfers are reported
 
-**Requirement.** The system shall list every transfer whose receipt leg has not posted within the configured transit timeout, defaulting to 7 days, on a query that writes no ledger entry and changes no status.
+**Requirement.** The system shall list every transfer whose receipt leg has not posted within the legal-entity transit timeout configured through `GET/PUT /api/v1/inventory-settings`, defaulting to 7 days when no setting row exists and evaluating the query against the current legal-entity timeout, on a query that writes no ledger entry and changes no status. A new transfer stores its planned arrival as issue timestamp plus that timeout.
 
 **Priority.** MVP
 **Verification.** Demonstration
@@ -3431,24 +3434,26 @@ The module does not own purchase orders, sales orders, production orders, inspec
 
 #### REQ-INV-014 — Valuation and balance reconcile to the ledger
 
-**Requirement.** The system shall provide a reconciliation query that returns the difference between ledger-derived quantity and value and the stored balance and valuation for every stock key, and report a non-zero difference on the daily job with `INVENTORY_LEDGER_PROJECTION_MISMATCH`.
+**Requirement.** The system shall provide `GET /api/v1/stock-reconciliation?legalEntityId={id}&itemId={id}` scoped to an authorized legal entity, returning `balanced`, `discrepancyCount`, ledger-derived versus stored `stock_balances` rows per stock key, and ledger-derived versus stored `stock_valuations` rows per item with quantities, values, differences, and a `matches` flag; the ledger-derived valuation excludes `in_transit` and `scrap` entries, and the query writes no ledger entry, balance, valuation, or audit row. A daily job evaluates every tenant and legal entity and logs each mismatch with `INVENTORY_LEDGER_PROJECTION_MISMATCH` without mutating stock.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - After 1,000 postings across 40 stock keys, the reconciliation query returns 0 rows with a non-zero difference.
-- A deleted balance row for `WH-01/LOC-A/ITEM-0042` produces 1 discrepancy row with ledger quantity 25.000000 and projected quantity 0.000000 and raises `INVENTORY_LEDGER_PROJECTION_MISMATCH`.
-- The reconciliation query writes 0 ledger rows and 0 audit records.
+- A deleted balance row for `WH-01/LOC-A/ITEM-0042` produces 1 discrepancy row with ledger quantity 25.000000 and balance quantity 0.000000 and raises `INVENTORY_LEDGER_PROJECTION_MISMATCH`.
+- The reconciliation query returns `balanced = true` and `discrepancyCount = 0` when balances and valuations match the ledger, and writes 0 ledger rows, 0 balance rows, 0 valuation rows, and 0 audit records.
+- Removing a stock valuation row leaves the valuation reconciliation row with the ledger value, valuation value 0.0000, a non-zero difference, and `matches = false`.
 **Source.** §6.4 rule 8; DEC-14; IV-INV-06
 
 #### REQ-INV-015 — Reservations expire and are released by the scheduler
 
-**Requirement.** The system shall derive each reservation expiry from the legal-entity configuration, defaulting to 30 days, and release open expired reservations in a scheduled job that persists release reason `expired` and releasing actor `system:reservation-expiry-job` on the reservation and on its audit record, restoring the reserved balance.
+**Requirement.** The system shall store per-legal-entity inventory settings through `GET /api/v1/inventory-settings?legalEntityId={id}` and `PUT /api/v1/inventory-settings`, with `transitTimeoutDays` and `reservationExpiryDays` between 1 and 365 days, defaulting to 7 and 30 days, incrementing `version` and `updatedAt` on every save, requiring `inventory.adjust.manage` at the entity for both routes, and exposing `IInventorySettingsReader` so Inventory, Sales, and Manufacturing resolve reservation expiry from the entity setting instead of global or module-local defaults. A scheduled job releases open expired reservations, persisting release reason `expired` and releasing actor `system:reservation-expiry-job` on the reservation and on its audit record and restoring the reserved balance.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- A reservation created on `2026-12-08` under the 30-day default expires on `2027-01-07`.
+- A reservation created on `2026-12-08` under the 30-day default expires on `2027-01-07`; after setting the legal entity to 3-day expiry, a reservation created on `2026-12-08` expires on `2026-12-11`.
+- `GET /api/v1/inventory-settings?legalEntityId=` returns `legalEntityId`, `transitTimeoutDays`, `reservationExpiryDays`, `version`, and `updatedAt`; `PUT` saves and increments `version`; a caller without `inventory.adjust.manage` at the entity receives `PLATFORM_PERMISSION_DENIED`, and a caller outside legal-entity scope on either route receives `PLATFORM_SCOPE_FORBIDDEN`.
 - The job releases an open reservation that expired 1 day earlier, sets reserved to 0.000000, restores 40.000000 to available, and records `releaseReason = expired` and `releasedBy = system:reservation-expiry-job` on the reservation and on the released audit row with detail carrying the reason and actor.
 - A reservation expiring on `2027-01-07` keeps reserved 40.000000 after the job run on `2026-12-08`.
 - An expired reservation is excluded from active reservation queries and no longer contributes to a demand's reserved projection.
@@ -3522,7 +3527,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 
 #### REQ-INV-021 — Adjustment above the threshold requires approval
 
-**Requirement.** The system shall compare the absolute value delta of a stock adjustment with 1 percent of the on-hand value of the affected stock key, open a Platform approval instance for `stock_adjustment` and leave the adjustment `pending_approval` when that threshold is exceeded, and otherwise post immediately. A pending adjustment posts only through `POST /stock-adjustments/{stockAdjustmentId}/post` with `If-Match` and `Idempotency-Key`, requires the `inventory.adjust.approve` permission, records the approval decision on the Platform instance when it is still pending, requires a deciding user different from the creator, and posts once with no duplicate stock or accounting effect. The global `Inventory:AdjustmentApprovalThreshold` setting is not used.
+**Requirement.** The system shall compare the absolute value delta of a stock adjustment with 1 percent of the on-hand value of the affected stock key, open a Platform approval instance for `stock_adjustment` and leave the adjustment `pending_approval` when that threshold is exceeded, and otherwise post immediately. A pending adjustment posts only through `POST /stock-adjustments/{stockAdjustmentId}/post` with `If-Match` and `Idempotency-Key`, requires the `inventory.adjust.approve` permission, records the approval decision on the Platform instance when it is still pending, requires a deciding user different from the creator, and posts once with no duplicate stock or accounting effect. The adjustment view exposes `version` for `If-Match`, and the Inventory operations UI shows `status` (`pending_approval`, `posted`, or `rejected`) in the adjustments status column, displays adjustment status separately from stock status, and renders Post for pending adjustments and pending cycle counts only to holders of `inventory.adjust.approve`. The global `Inventory:AdjustmentApprovalThreshold` setting is not used.
 
 **Priority.** MVP
 **Verification.** Test
@@ -3530,6 +3535,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 - An adjustment of 140.0000 on an on-hand value of 10,000.0000 returns `pending_approval` with an `approvalInstanceId` and posts 0 entries; a below-threshold adjustment of 90.0000 posts immediately with 0 approvals.
 - Posting the pending adjustment by the creator is rejected with `WORKFLOW_SELF_APPROVAL_FORBIDDEN`; posting by an approver without `inventory.adjust.approve` is rejected with `PLATFORM_PERMISSION_DENIED`; posting by another user holding `inventory.adjust.approve` posts once, increments the version, and writes one ledger and GL effect.
 - Repeating the post with the same idempotency key or posting an already posted adjustment returns the existing adjustment and writes 0 new entries.
+- The adjustment response includes `version`; a stale `If-Match` is rejected with `PLATFORM_CONCURRENCY_CONFLICT`, and the UI hides Post from users without `inventory.adjust.approve` while showing pending, posted, and rejected outcomes.
 - A pending adjustment posted with a missing or rejected approval instance is rejected with `INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED`.
 **Source.** §6.4 rule 2; DEC-17; IV-WF-03
 
@@ -3585,12 +3591,13 @@ The module does not own purchase orders, sales orders, production orders, inspec
 
 #### REQ-INV-026 — Scrap posts accounting after the stock commit
 
-**Requirement.** The system shall reduce the legal-entity valuation on a scrap disposition, write the stock ledger entries and a stock posting with `AccountingEventType = inventory.scrap`, `AccountingStatus = pending`, and a stable idempotency key, commit the stock effect, and only then call Accounting in a follow-up transaction. When Accounting rejects or is unavailable, the caller receives `409 INVENTORY_ACCOUNTING_PENDING`; the stock effect remains committed and `AccountingRetryService` retries the pending posting with the same key.
+**Requirement.** The system shall compute the issued cost from the legal-entity valuation on a scrap disposition, debit the source balance and ledger by that cost, credit the scrap target with the quantity at `0.0000` value and unit cost, reduce the legal-entity valuation by that cost, write the stock ledger entries and a stock posting with `AccountingEventType = inventory.scrap`, `AccountingStatus = pending`, and a stable idempotency key, commit the stock effect, and only then call Accounting in a follow-up transaction with the issued cost. The ledger net value equals the reduced valuation and the GL scrap amount, and balance and reporting reads treat scrap-target stock as zero value and zero unit cost. When Accounting rejects or is unavailable, the caller receives `409 INVENTORY_ACCOUNTING_PENDING`; the stock effect remains committed and `AccountingRetryService` retries the pending posting with the same key.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- Scrapping 10.000000 of an item valued at 12.0000 reduces the legal-entity valuation by 120.0000, writes the scrap ledger entries and stock posting with event type `inventory.scrap` and status `pending`, and posts the Accounting request only after the stock transaction commits.
+- Scrapping 10.000000 of an item valued at 12.0000 debits the source balance and ledger by 120.0000, credits the scrap target with 10.000000 at value 0.0000 and unit cost 0.0000, reduces the legal-entity valuation by 120.0000, writes the scrap ledger entries and stock posting with event type `inventory.scrap` and status `pending`, and posts the Accounting request only after the stock transaction commits.
+- The ledger net value equals the legal-entity valuation and GL scrap amount after scrap, the stock-balances query reports the scrap target at value 0.0000 and unit cost 0.0000, and the reconciliation query reports 0 discrepancies for the affected keys.
 - With Accounting unavailable, the scrap call returns `409 INVENTORY_ACCOUNTING_PENDING` and the stock valuation and ledger remain committed.
 - A retry by `AccountingRetryService` posts the same idempotency key once; repeating the sweep or the request creates no second journal entry and no second stock movement.
 **Source.** §11.4; DEC-15; DEC-30
@@ -3642,7 +3649,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 | `GetLotContext(lotId, legalEntityId)` | Sales, Quality, Manufacturing | Return the lot's item, legal entity, warehouse, storage location, stock status, on-hand quantity, and unit of measure within the tenant and legal entity. |
 | `GetItemTrackingPolicy(itemId)` | Master Data | Resolve lot, serial, and expiry enforcement at posting. |
 | Authorization and scope check `<resource>.<action>` | Platform | Authorize the actor for the legal entity, warehouse, and action. |
-| Inventory settings | Platform | Resolve reservation expiry and transit timeout; stock adjustment and cycle count approval uses the fixed 1 percent of on-hand value threshold. |
+| `IInventorySettingsReader` and `/api/v1/inventory-settings` | Inventory (published to Sales and Manufacturing) | Resolve reservation expiry (default 30 days) and transit timeout (default 7 days) from the legal-entity inventory settings row; stock adjustment and cycle count approval uses the fixed 1 percent of on-hand value threshold. |
 
 The module consumes the following events as posting context; none of them creates a stock effect on its own.
 

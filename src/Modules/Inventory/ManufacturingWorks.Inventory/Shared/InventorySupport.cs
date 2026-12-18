@@ -6,7 +6,6 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -160,6 +159,30 @@ internal static class InventoryItems
         foreach (var missing in distinct.Where(id => !map.ContainsKey(id)).ToList())
         {
             map[missing] = await catalog.Get(missing, cancellationToken);
+        }
+
+        return map;
+    }
+
+    internal static async Task<Dictionary<Guid, ItemSnapshot>> SnapshotsForTenantAsync(
+        IItemCatalog catalog,
+        Guid tenantId,
+        IEnumerable<Guid> itemIds,
+        CancellationToken cancellationToken)
+    {
+        var distinct = itemIds.Distinct().ToList();
+
+        if (distinct.Count == 0)
+        {
+            return [];
+        }
+
+        var snapshots = await catalog.GetManyForTenant(tenantId, distinct, cancellationToken);
+        var map = snapshots.ToDictionary(x => x.ItemId);
+
+        foreach (var missing in distinct.Where(id => !map.ContainsKey(id)).ToList())
+        {
+            map[missing] = await catalog.GetForTenant(tenantId, missing, cancellationToken);
         }
 
         return map;
@@ -679,14 +702,10 @@ internal static class InventoryPostingKeys
                 cancellationToken);
 }
 
-internal static class InventorySettings
+internal static class InventorySettingDefaults
 {
-    internal const string TransitTimeoutDaysKey = "Inventory:TransitTimeoutDays";
-    internal const string ReservationExpiryDaysKey = "Inventory:ReservationExpiryDays";
-
-    internal static int TransitTimeoutDays(IConfiguration configuration) =>
-        configuration.GetValue<int?>(TransitTimeoutDaysKey) ?? 7;
-
-    internal static int ReservationExpiryDays(IConfiguration configuration) =>
-        configuration.GetValue<int?>(ReservationExpiryDaysKey) ?? 30;
+    internal const int TransitTimeoutDays = 7;
+    internal const int ReservationExpiryDays = 30;
+    internal const int MinimumDays = 1;
+    internal const int MaximumDays = 365;
 }

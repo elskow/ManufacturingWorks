@@ -52,7 +52,12 @@ internal sealed record CreateReservationRequest(
 
 internal sealed record ReleaseReservationRequest(QuantityPayload? Quantity);
 
-internal sealed record ConsumeReservationRequest(string? Quantity);
+internal sealed record ConsumeReservationRequest(
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    string? Quantity,
+    string? Uom,
+    DocumentRefPayload? Source);
 
 internal sealed record CreateStockDispositionRequest(
     Guid LegalEntityId,
@@ -68,8 +73,49 @@ internal sealed record CreateStockDispositionRequest(
     Guid? NonconformanceId = null);
 
 internal sealed record InventorySettingsView(
+    Guid LegalEntityId,
     int TransitTimeoutDays,
-    int ReservationExpiryDays);
+    int ReservationExpiryDays,
+    int Version,
+    DateTimeOffset? UpdatedAt);
+
+internal sealed record UpdateInventorySettingsRequest(
+    Guid LegalEntityId,
+    int? TransitTimeoutDays,
+    int? ReservationExpiryDays);
+
+internal sealed record StockReconciliationView(
+    Guid LegalEntityId,
+    DateTimeOffset GeneratedAt,
+    bool Balanced,
+    int DiscrepancyCount,
+    IReadOnlyList<StockReconciliationBalanceRow> Balances,
+    IReadOnlyList<StockReconciliationValuationRow> Valuations);
+
+internal sealed record StockReconciliationBalanceRow(
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    string StockStatus,
+    QuantityView LedgerQuantity,
+    QuantityView BalanceQuantity,
+    QuantityView QuantityDifference,
+    MoneyView LedgerValue,
+    MoneyView BalanceValue,
+    MoneyView ValueDifference,
+    bool Matches);
+
+internal sealed record StockReconciliationValuationRow(
+    Guid ItemId,
+    QuantityView LedgerQuantity,
+    QuantityView ValuationQuantity,
+    QuantityView QuantityDifference,
+    MoneyView LedgerValue,
+    MoneyView ValuationValue,
+    MoneyView ValueDifference,
+    bool Matches);
 
 internal sealed record CreateCycleCountRequest(
     Guid LegalEntityId,
@@ -175,7 +221,8 @@ internal sealed record StockAdjustmentView(
     Guid? ReversalOf,
     DateTimeOffset? PostedAt,
     Guid ActorUserId,
-    Guid MovementId);
+    Guid MovementId,
+    int Version);
 
 internal sealed record ReservationDemandView(
     Guid LegalEntityId,

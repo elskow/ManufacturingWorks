@@ -7,10 +7,7 @@ using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using ReservationEntity = ManufacturingWorks.Inventory.Reservation;
 using ReservationContract = ManufacturingWorks.Contracts.Inventory.Reservation;
 
@@ -25,7 +22,7 @@ internal static class ReservationsEndpoints
         ITrackingDirectory tracking,
         ILegalEntityDirectory legalEntities,
         IScopeAuthorizer scopeAuthorizer,
-        IConfiguration configuration,
+        IInventorySettingsReader inventorySettings,
         ClaimsPrincipal principal,
         HttpRequest request,
         CreateReservationRequest body,
@@ -116,7 +113,7 @@ internal static class ReservationsEndpoints
             DocumentNumber = resolvedDemand.DocumentNumber,
         };
 
-        var expiryDays = InventorySettings.ReservationExpiryDays(configuration);
+        var settings = await inventorySettings.Get(tenantId, body.LegalEntityId, cancellationToken);
 
         var result = await reservations.Reserve(
             new ReservationRequest(
@@ -128,7 +125,7 @@ internal static class ReservationsEndpoints
                 quantity.Value,
                 quantity.Uom,
                 demand,
-                now.AddDays(expiryDays),
+                now.AddDays(settings.ReservationExpiryDays),
                 resolved.LotId,
                 resolved.SerialId),
             cancellationToken);
@@ -369,16 +366,31 @@ internal static class ReservationsEndpoints
     internal static async Task<IResult> Consume(
         Guid reservationId,
         StockReservations reservations,
+        IStockMovementPostings stockPostings,
         IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         ConsumeReservationRequest body,
         CancellationToken cancellationToken)
     {
+        if (body is null)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "An issue body is required to consume a reservation.",
+                new Dictionary<string, string> { ["body"] = "Required." });
+        }
+
         var session = principal.Session();
+        var idempotencyKey = request.IdempotencyKey();
+        var reservation = await reservations.LoadAsync(session.RequiredTenantId, reservationId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(InventoryPermissions.ReservationManage, reservation.WarehouseId, cancellationToken);
+
+        Format.EnsureIdentifier(body.WarehouseId, "warehouseId");
+        Format.EnsureIdentifier(body.StorageLocationId, "storageLocationId");
 
         if (string.IsNullOrWhiteSpace(body.Quantity)
-            || !decimal.TryParse(body.Quantity, NumberStyles.Number, CultureInfo.InvariantCulture, out var quantity))
+            || !decimal.TryParse(body.Quantity, NumberStyles.Number, CultureInfo.InvariantCulture, out var rawQuantity))
         {
             throw new Rejection(
                 RejectionCodes.INVENTORY_QUANTITY_INVALID,
@@ -386,15 +398,50 @@ internal static class ReservationsEndpoints
                 new Dictionary<string, string> { ["quantity"] = "A decimal quantity is required." });
         }
 
-        var reservation = await reservations.LoadAsync(session.RequiredTenantId, reservationId, cancellationToken);
-        await scopeAuthorizer.DemandWarehouse(InventoryPermissions.ReservationManage, reservation.WarehouseId, cancellationToken);
+        var quantity = Amounts.RoundQuantity(rawQuantity);
 
-        return Results.Ok(
-            await reservations.Consume(
-                new ReservationConsumptionRequest(
-                    request.IdempotencyKey(),
-                    reservationId,
-                    quantity),
-                cancellationToken));
+        if (quantity <= 0)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_QUANTITY_INVALID,
+                "A reservation consumption requires a positive quantity.",
+                new Dictionary<string, string> { ["quantity"] = quantity.ToString("0.000000", CultureInfo.InvariantCulture) });
+        }
+
+        var uom = string.IsNullOrWhiteSpace(body.Uom) ? reservation.Uom : body.Uom.Trim();
+
+        if (uom.Length > 16)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A unit of measure may not exceed 16 characters.",
+                new Dictionary<string, string> { ["uom"] = "At most 16 characters." });
+        }
+
+        var source = InventoryFormat.ParseDocument(body.Source, "source");
+        var movement = await stockPostings.PostGoodsIssue(
+            new StockMovementRequest(
+                idempotencyKey,
+                reservation.LegalEntityId,
+                source,
+                [
+                    new StockMovementLine(
+                        reservation.ItemId,
+                        quantity,
+                        uom,
+                        body.WarehouseId,
+                        body.StorageLocationId,
+                        null,
+                        reservation.LotId,
+                        reservation.SerialId,
+                        null,
+                        null,
+                        null,
+                        null,
+                        reservationId),
+                ]),
+            cancellationToken);
+
+        return Results.Ok(movement);
     }
 }

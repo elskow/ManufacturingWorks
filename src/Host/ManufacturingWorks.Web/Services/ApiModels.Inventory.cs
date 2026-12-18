@@ -56,8 +56,11 @@ public sealed record StockLedgerEntry(
     Guid? ReversalOf);
 
 public sealed record InventorySettings(
+    Guid LegalEntityId,
     int TransitTimeoutDays,
-    int ReservationExpiryDays);
+    int ReservationExpiryDays,
+    int Version,
+    DateTimeOffset? UpdatedAt);
 
 public sealed record StockTransfer(
     Guid Id,
@@ -97,7 +100,8 @@ public sealed record StockAdjustment(
     Guid? ReversalOf,
     DateTimeOffset? PostedAt,
     Guid ActorUserId,
-    Guid MovementId);
+    Guid MovementId,
+    int Version);
 
 public sealed record Reservation(
     Guid Id,

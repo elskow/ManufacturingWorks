@@ -9,7 +9,6 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -418,13 +417,4 @@ internal static class ManufacturingItems
             cancellationToken);
 }
 
-internal static class ManufacturingSettings
-{
-    internal const string ReservationExpiryDaysKey = "Manufacturing:ReservationExpiryDays";
 
-    internal static int ReservationExpiryDays(IConfiguration configuration)
-    {
-        var days = configuration.GetValue<int?>(ReservationExpiryDaysKey) ?? 30;
-        return days < 1 ? 1 : days;
-    }
-}

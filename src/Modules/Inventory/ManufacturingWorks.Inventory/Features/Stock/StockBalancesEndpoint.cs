@@ -1,5 +1,6 @@
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -87,9 +88,13 @@ internal static class StockBalancesEndpoint
                 var uom = catalog.GetValueOrDefault(row.ItemId)?.BaseUom ?? "";
                 var lotCode = row.LotId is { } lotId && lots.TryGetValue(lotId, out var lot) ? lot.Code : null;
                 var serialCode = row.SerialId is { } serialId && serials.TryGetValue(serialId, out var serial) ? serial.Code : null;
-                var unitCost = valuations.TryGetValue(row.ItemId, out var valuation)
-                    ? InventoryValuations.DisplayAverage(valuation)
-                    : 0m;
+                var scrap = string.Equals(row.StockStatus, StockStatuses.Scrap, StringComparison.Ordinal);
+                var unitCost = scrap
+                    ? 0m
+                    : valuations.TryGetValue(row.ItemId, out var valuation)
+                        ? InventoryValuations.DisplayAverage(valuation)
+                        : 0m;
+                var value = scrap ? 0m : row.Value;
 
                 return new StockBalanceView(
                     row.LegalEntityId,
@@ -103,7 +108,7 @@ internal static class StockBalancesEndpoint
                     row.StockStatus,
                     Format.Quantity(row.Quantity, uom),
                     Format.Money(unitCost, entity.BaseCurrency),
-                    Format.Money(row.Value, entity.BaseCurrency));
+                    Format.Money(value, entity.BaseCurrency));
             }).ToList(),
             page));
     }

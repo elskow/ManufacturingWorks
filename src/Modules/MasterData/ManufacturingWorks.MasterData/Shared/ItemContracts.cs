@@ -7,10 +7,11 @@ namespace ManufacturingWorks.MasterData;
 
 public sealed class ItemCatalog(MasterDataDbContext database, IHttpContextAccessor httpContextAccessor) : IItemCatalog
 {
-    public async Task<ItemSnapshot> Get(Guid itemId, CancellationToken cancellationToken)
-    {
-        var tenantId = MasterDataSupport.RequiredTenant(httpContextAccessor);
+    public Task<ItemSnapshot> Get(Guid itemId, CancellationToken cancellationToken) =>
+        GetForTenant(MasterDataSupport.RequiredTenant(httpContextAccessor), itemId, cancellationToken);
 
+    public async Task<ItemSnapshot> GetForTenant(Guid tenantId, Guid itemId, CancellationToken cancellationToken)
+    {
         var item = await database.Items
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == itemId && x.TenantId == tenantId, cancellationToken)
@@ -19,12 +20,16 @@ public sealed class ItemCatalog(MasterDataDbContext database, IHttpContextAccess
         return Snapshot(item);
     }
 
-    public async Task<IReadOnlyList<ItemSnapshot>> GetMany(
+    public Task<IReadOnlyList<ItemSnapshot>> GetMany(
+        IReadOnlyCollection<Guid> itemIds,
+        CancellationToken cancellationToken) =>
+        GetManyForTenant(MasterDataSupport.RequiredTenant(httpContextAccessor), itemIds, cancellationToken);
+
+    public async Task<IReadOnlyList<ItemSnapshot>> GetManyForTenant(
+        Guid tenantId,
         IReadOnlyCollection<Guid> itemIds,
         CancellationToken cancellationToken)
     {
-        var tenantId = MasterDataSupport.RequiredTenant(httpContextAccessor);
-
         if (itemIds.Count == 0)
         {
             return [];

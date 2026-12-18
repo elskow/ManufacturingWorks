@@ -41,7 +41,7 @@ public partial class Stock : IDisposable
     private static readonly string[] KnownSections =
     [
         "availability", "balances", "ledger", "adjustments",
-        "cycle-counts", "transfers", "reservations",
+        "cycle-counts", "transfers", "reservations", "settings",
     ];
 
     private static readonly string[] StockStatuses =
@@ -127,6 +127,10 @@ public partial class Stock : IDisposable
     private bool _balanceSortDescending;
     private bool _scopeBusy;
     private InventorySettings? _inventorySettings;
+    private bool _settingsLoading;
+    private bool _savingSettings;
+    private string _settingsTransitDays = "";
+    private string _settingsReservationDays = "";
     private readonly Dictionary<string, string> _fieldErrors = new(StringComparer.Ordinal);
     private List<Reservation> _reservations = [];
     private List<StockTransfer> _transfers = [];
@@ -192,6 +196,8 @@ public partial class Stock : IDisposable
     private readonly Dictionary<Guid, string> _genealogyLotCodes = [];
 
     private bool CanAdjust => Session.HasPermission("inventory.adjust.manage");
+
+    private bool CanApproveAdjustments => Session.HasPermission("inventory.adjust.approve");
 
     private bool CanTransfer => Session.HasPermission("inventory.transfer.manage");
 
@@ -529,13 +535,6 @@ public partial class Stock : IDisposable
         _entities = entities.Value.OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToList();
         _warehouses = warehouses.Value.OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToList();
         _items = items.Value.OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToList();
-
-        var settings = await Api.GetAsync<InventorySettings>("inventory-settings");
-
-        if (settings.Ok && settings.Value is not null)
-        {
-            _inventorySettings = settings.Value;
-        }
     }
 
     private async Task ApplyParametersAsync()
@@ -551,6 +550,17 @@ public partial class Stock : IDisposable
         var entityChanged = targetEntity != _entityId;
         _entityId = targetEntity;
         Scope.Remember(_entityId);
+
+        if (CanAdjust && (entityChanged || _inventorySettings?.LegalEntityId != _entityId))
+        {
+            await LoadInventorySettingsAsync();
+        }
+        else if (!CanAdjust)
+        {
+            _inventorySettings = null;
+            _settingsTransitDays = "";
+            _settingsReservationDays = "";
+        }
 
         if (entityChanged || _entityLocationCodes.Count == 0)
         {
@@ -1218,6 +1228,81 @@ public partial class Stock : IDisposable
         await LoadAdjustmentTrackingCodesAsync(_adjustments);
     }
 
+    private async Task LoadInventorySettingsAsync()
+    {
+        _inventorySettings = null;
+        _settingsTransitDays = "";
+        _settingsReservationDays = "";
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        _settingsLoading = true;
+        var result = await Api.GetAsync<InventorySettings>($"inventory-settings?legalEntityId={entityId}");
+        _settingsLoading = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        ApplyInventorySettings(result.Value);
+    }
+
+    private void ApplyInventorySettings(InventorySettings settings)
+    {
+        _inventorySettings = settings;
+        _settingsTransitDays = settings.TransitTimeoutDays.ToString(CultureInfo.InvariantCulture);
+        _settingsReservationDays = settings.ReservationExpiryDays.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private async Task SaveInventorySettingsAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+        ClearFieldErrors();
+
+        if (_entityId is not { } entityId || _inventorySettings is null || !CanAdjust)
+        {
+            return;
+        }
+
+        if (!int.TryParse(_settingsTransitDays.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var transit)
+            || transit < 1 || transit > 365)
+        {
+            await ShowFieldErrorAsync("settings-transit", "Enter a transit timeout between 1 and 365 days.");
+            return;
+        }
+
+        if (!int.TryParse(_settingsReservationDays.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var reservationExpiry)
+            || reservationExpiry < 1 || reservationExpiry > 365)
+        {
+            await ShowFieldErrorAsync("settings-reservation", "Enter a reservation expiry between 1 and 365 days.");
+            return;
+        }
+
+        _savingSettings = true;
+        var result = await Api.PutAsync<InventorySettings>("inventory-settings", new
+        {
+            legalEntityId = entityId,
+            transitTimeoutDays = transit,
+            reservationExpiryDays = reservationExpiry,
+        });
+        _savingSettings = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        ApplyInventorySettings(result.Value);
+        _success = $"Inventory settings saved for {EntityLabel} (version {result.Value.Version}).";
+    }
+
     private async Task LoadAdjustmentTrackingCodesAsync(IReadOnlyList<StockAdjustment> adjustments)
     {
         var itemIds = adjustments
@@ -1365,6 +1450,18 @@ public partial class Stock : IDisposable
         _success = null;
         _actionProblem = null;
         ResetTransientFormState();
+
+        if (CanAdjust)
+        {
+            await LoadInventorySettingsAsync();
+        }
+        else
+        {
+            _inventorySettings = null;
+            _settingsTransitDays = "";
+            _settingsReservationDays = "";
+        }
+
         await LoadEntityLocationsAsync();
         _warehouseId = WarehousesForEntity.FirstOrDefault()?.Id;
         _toWarehouseId = WarehousesForEntity.FirstOrDefault(x => x.Id != _warehouseId)?.Id;
@@ -1932,7 +2029,12 @@ public partial class Stock : IDisposable
             return;
         }
 
-        _success = $"Cycle count {result.Value.Number} recorded. Post it to apply the difference.";
+        _success = result.Value.Status switch
+        {
+            "posted" => $"Cycle count {result.Value.Number} posted.",
+            "pending_approval" => $"Cycle count {result.Value.Number} recorded and awaits approval.",
+            _ => $"Cycle count {result.Value.Number} recorded as {Display.Label(result.Value.Status)}.",
+        };
         ResetCountForm();
         _countPanel?.Close();
         await LoadViewsAsync();
@@ -1963,10 +2065,36 @@ public partial class Stock : IDisposable
         if (!result.Ok || result.Value is null)
         {
             _actionProblem = result.Problem;
+            await LoadCycleCountsAsync();
             return;
         }
 
         _success = $"Cycle count {result.Value.Number} posted.";
+        await LoadViewsAsync();
+    }
+
+    private async Task PostAdjustmentAsync(StockAdjustment adjustment)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<StockAdjustment>(
+            $"stock-adjustments/{adjustment.Id}/post",
+            new { },
+            idempotencyKey: NewKey("stock_adjustment_post"),
+            ifMatch: adjustment.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            await LoadAdjustmentsAsync();
+            return;
+        }
+
+        _success = $"Adjustment {result.Value.Number} posted.";
         await LoadViewsAsync();
     }
 

@@ -6,7 +6,6 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Inventory;
@@ -21,7 +20,7 @@ internal static partial class StockTransfers
         IScopeAuthorizer scopeAuthorizer,
         IWarehouseDirectory warehouseDirectory,
         IDocumentNumbering numbering,
-        IConfiguration configuration,
+        IInventorySettingsReader inventorySettings,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -91,8 +90,9 @@ internal static partial class StockTransfers
         }
 
         var snapshot = await items.Get(body.ItemId, cancellationToken);
-        var settings = await items.GetCompanySettings(body.ItemId, body.LegalEntityId, cancellationToken);
-        InventoryItems.EnsureStockManaged(snapshot, settings);
+        var itemSettings = await items.GetCompanySettings(body.ItemId, body.LegalEntityId, cancellationToken);
+        InventoryItems.EnsureStockManaged(snapshot, itemSettings);
+        var transferTimeoutDays = (await inventorySettings.Get(tenantId, body.LegalEntityId, cancellationToken)).TransitTimeoutDays;
 
         var baseQuantity = await InventoryItems.BaseQuantityAsync(
             uomConverter,
@@ -255,7 +255,7 @@ internal static partial class StockTransfers
             ToStorageLocationId = toStorageLocationId,
             IssuedAt = now,
             ShippedAt = now,
-            PlannedArrivalAt = now.AddDays(InventorySettings.TransitTimeoutDays(configuration)),
+            PlannedArrivalAt = now.AddDays(transferTimeoutDays),
             Version = 1,
             IdempotencyKey = idempotencyKey,
             CreatedAt = now,

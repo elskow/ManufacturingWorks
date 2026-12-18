@@ -94,7 +94,7 @@ internal static partial class GroupReports
                     FROM inventory.stock_balances sb
                     WHERE sb.tenant_id = @tenantId
                       AND sb.legal_entity_id = le.id
-                      AND sb.stock_status <> 'in_transit') AS inventory_value
+                      AND sb.stock_status NOT IN ('in_transit', 'scrap')) AS inventory_value
             FROM platform.legal_entities le
             WHERE le.tenant_id = @tenantId AND le.id = @legalEntityId
             """;

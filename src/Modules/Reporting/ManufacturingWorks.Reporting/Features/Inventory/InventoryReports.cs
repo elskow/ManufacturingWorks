@@ -23,7 +23,9 @@ internal static partial class InventoryReports
                    COALESCE(i.base_uom_code, ''), b.warehouse_id, COALESCE(w.code, ''),
                    COALESCE(w.name, ''), b.storage_location_id, COALESCE(sl.code, ''),
                    COALESCE(sl.name, ''), b.lot_id, l.code, b.serial_id, b.stock_status,
-                   b.quantity, b.average_cost, b.value
+                   b.quantity,
+                   CASE WHEN b.stock_status = 'scrap' THEN 0::numeric ELSE b.average_cost END,
+                   CASE WHEN b.stock_status = 'scrap' THEN 0::numeric ELSE b.value END
             FROM inventory.stock_balances b
             LEFT JOIN masterdata.items i ON i.id = b.item_id AND i.tenant_id = b.tenant_id
             LEFT JOIN platform.warehouses w ON w.id = b.warehouse_id AND w.tenant_id = b.tenant_id
@@ -213,7 +215,9 @@ internal static partial class InventoryReports
             SELECT b.item_id, COALESCE(i.code, ''), COALESCE(i.name, ''), COALESCE(i.base_uom_code, ''),
                    b.warehouse_id, COALESCE(w.code, ''), COALESCE(w.name, ''), b.storage_location_id,
                    COALESCE(sl.code, ''), COALESCE(sl.name, ''), b.lot_id, l.code, b.serial_id,
-                   b.stock_status, b.quantity, b.average_cost, r.last_receipt_at
+                    b.stock_status, b.quantity,
+                    CASE WHEN b.stock_status = 'scrap' THEN 0::numeric ELSE b.average_cost END,
+                    r.last_receipt_at
             FROM on_hand b
             LEFT JOIN receipts r ON r.item_id = b.item_id
                 AND r.warehouse_id = b.warehouse_id

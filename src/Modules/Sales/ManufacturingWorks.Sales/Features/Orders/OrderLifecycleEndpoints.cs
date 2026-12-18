@@ -7,7 +7,6 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
@@ -222,12 +221,12 @@ internal static class OrderLifecycleEndpoints
         IItemCatalog items,
         IStockReservations reservations,
         IStockAvailabilityReader availability,
+        IInventorySettingsReader inventorySettings,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
         HttpRequest request,
         HttpContext context,
-        IConfiguration configuration,
         IUomConverter uomConverter,
         CancellationToken cancellationToken)
     {
@@ -272,7 +271,7 @@ internal static class OrderLifecycleEndpoints
             .ToDictionary(x => x.Key, x => x.Last());
 
         var converter = uomConverter;
-        var expiryDays = SalesSettings.ReservationExpiryDays(configuration);
+        var expiryDays = (await inventorySettings.Get(tenantId, order.LegalEntityId, cancellationToken)).ReservationExpiryDays;
         var changed = projection.Changed;
         var candidates = new List<(SalesOrderLine Line, Guid StorageLocationId, Guid? LotId, decimal Quantity)>();
 

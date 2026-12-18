@@ -8,6 +8,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<StockLedgerEntry> StockLedgerEntries => Set<StockLedgerEntry>();
     public DbSet<StockBalance> StockBalances => Set<StockBalance>();
     public DbSet<StockValuation> StockValuations => Set<StockValuation>();
+    public DbSet<InventorySetting> InventorySettings => Set<InventorySetting>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<ReservationConsumptionRecord> ReservationConsumptions => Set<ReservationConsumptionRecord>();
     public DbSet<Lot> Lots => Set<Lot>();
@@ -86,6 +87,14 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
             entity.Property(x => x.Value).HasPrecision(18, 4);
             entity.Property(x => x.AverageCost).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<InventorySetting>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId }).IsUnique();
+            entity.Property(x => x.TransitTimeoutDays).HasDefaultValue(7);
+            entity.Property(x => x.ReservationExpiryDays).HasDefaultValue(30);
+            entity.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<Reservation>(entity =>

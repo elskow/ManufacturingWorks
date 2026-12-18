@@ -40,7 +40,14 @@ public interface IItemCatalog
 {
     Task<ItemSnapshot> Get(Guid itemId, CancellationToken cancellationToken);
 
+    Task<ItemSnapshot> GetForTenant(Guid tenantId, Guid itemId, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<ItemSnapshot>> GetMany(
+        IReadOnlyCollection<Guid> itemIds,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ItemSnapshot>> GetManyForTenant(
+        Guid tenantId,
         IReadOnlyCollection<Guid> itemIds,
         CancellationToken cancellationToken);
 

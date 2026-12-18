@@ -46,6 +46,18 @@ public sealed record StockBalance
     public int Version { get; init; }
 }
 
+public sealed record InventorySetting
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public int TransitTimeoutDays { get; init; }
+    public int ReservationExpiryDays { get; init; }
+    public int Version { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
 public sealed record StockValuation
 {
     public Guid Id { get; init; }

@@ -3629,15 +3629,59 @@ paths:
   /inventory-settings:
     get:
       tags: [Inventory]
-      summary: Fetch inventory policy settings
+      summary: Fetch legal-entity inventory timing settings
+      description: 'Returns the legal-entity transit timeout and reservation expiry, defaulting to 7 and 30 days when no row exists. Requires `inventory.adjust.manage` at the legal entity.'
       operationId: inventory.getInventorySettings
-      x-requirement: [REQ-INV-016, REQ-INV-020]
+      x-requirement: [REQ-INV-009, REQ-INV-015]
+      parameters:
+        - name: legalEntityId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
       responses:
         '200':
-          description: The configured inventory timing values.
+          description: The configured inventory timing values with their concurrency version.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/InventorySettings'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [INVENTORY_STOCK_KEY_INCOMPLETE]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+    put:
+      tags: [Inventory]
+      summary: Update legal-entity inventory timing settings
+      description: 'Creates or replaces the legal-entity transit timeout and reservation expiry. Requires `inventory.adjust.manage` at the legal entity. Every successful update increments `version` and records `updatedAt` in UTC.'
+      operationId: inventory.updateInventorySettings
+      x-requirement: [REQ-INV-009, REQ-INV-015]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateInventorySettingsRequest'}
+      responses:
+        '200':
+          description: The saved legal-entity inventory settings with the new version.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InventorySettings'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [INVENTORY_LEGAL_ENTITY_INACTIVE, PLATFORM_CONCURRENCY_CONFLICT]
   /stock-availability:
     get:
       tags: [Inventory]
@@ -3703,7 +3747,7 @@ paths:
         - $ref: '#/components/parameters/Limit'
       responses:
         '200':
-          description: Balance projection rows per stock key with the legal-entity moving-average unit cost.
+          description: Balance projection rows per stock key with the legal-entity moving-average unit cost. Scrap-target stock is reported at zero unit cost and zero value.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/StockBalancePage'}
@@ -3750,6 +3794,37 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/StockLedgerEntryPage'}
+  /stock-reconciliation:
+    get:
+      tags: [Inventory]
+      summary: Compare ledger-derived stock quantities and values with the projections
+      description: 'Compares ledger-derived quantity and value with `stock_balances` per stock key and with `stock_valuations` per item for the legal entity. The query writes no ledger entry, balance, valuation, or audit record.'
+      operationId: inventory.getStockReconciliation
+      x-requirement: [REQ-INV-014]
+      parameters:
+        - name: legalEntityId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+        - name: itemId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Balance and valuation reconciliation rows with zero differences when projections match the ledger.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StockReconciliation'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [INVENTORY_STOCK_KEY_INCOMPLETE]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
   /lots:
     get:
       tags: [Inventory]
@@ -3915,6 +3990,7 @@ paths:
         - name: overdue
           in: query
           required: false
+          description: When true, returns only in-transit transfers whose age exceeds the current legal-entity transit timeout.
           schema: {type: boolean}
       responses:
         '200':
@@ -4235,9 +4311,10 @@ paths:
   /reservations/{reservationId}/consume:
     post:
       tags: [Inventory]
-      summary: Consume a stock reservation
+      summary: Consume a stock reservation by posting its stock issue
+      description: 'Posts a goods issue against the reservation in one transaction: on-hand quantity and value fall, the negative ledger entry is written, the reservation consumed quantity rises and the balance reserved quantity falls. The issue warehouse, storage location, quantity, optional unit, and source document are required. A repeated `Idempotency-Key` returns the original movement without consuming the reservation twice; callers that only release stock use `/reservations/{reservationId}/release`.'
       operationId: inventory.consumeReservation
-      x-requirement: [REQ-INV-004, REQ-INV-005, REQ-INV-015, REQ-INV-022]
+      x-requirement: [REQ-INV-003, REQ-INV-005, REQ-INV-014, REQ-INV-015, REQ-INV-017, REQ-INV-022]
       parameters:
         - name: reservationId
           in: path
@@ -4251,10 +4328,10 @@ paths:
             schema: {$ref: '#/components/schemas/ConsumeReservationRequest'}
       responses:
         '200':
-          description: The consumed quantity and the remaining open quantity.
+          description: The goods issue movement that consumed the reservation; a repeated idempotency key returns the original movement.
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ReservationConsumption'}
+              schema: {$ref: '#/components/schemas/StockMovement'}
         '400':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
@@ -4263,10 +4340,10 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [INVENTORY_IDEMPOTENCY_KEY_REUSED, INVENTORY_RESERVATION_EXCEEDS_OPEN, INVENTORY_RESERVATION_NOT_OPEN]
+          x-error-codes: [INVENTORY_ACCOUNTING_PENDING, INVENTORY_IDEMPOTENCY_KEY_REUSED, INVENTORY_RESERVATION_EXCEEDS_OPEN, INVENTORY_RESERVATION_NOT_OPEN]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [INVENTORY_QUANTITY_INVALID]
+          x-error-codes: [INVENTORY_INSUFFICIENT_AVAILABLE, INVENTORY_INSUFFICIENT_ON_HAND, INVENTORY_LOCATION_INVALID, INVENTORY_LOCATION_WAREHOUSE_MISMATCH, INVENTORY_LOT_EXPIRED, INVENTORY_LOT_MISMATCH, INVENTORY_LOT_REQUIRED, INVENTORY_QUANTITY_INVALID, INVENTORY_SERIAL_MISMATCH, INVENTORY_SERIAL_QUANTITY_INVALID, INVENTORY_SERIAL_REQUIRED, INVENTORY_WAREHOUSE_ENTITY_MISMATCH]
   /stock-dispositions:
     post:
       tags: [Inventory]
@@ -10844,10 +10921,67 @@ components:
     InventorySettings:
       type: object
       additionalProperties: false
-      required: [transitTimeoutDays, reservationExpiryDays]
+      required: [legalEntityId, transitTimeoutDays, reservationExpiryDays, version]
       properties:
-        transitTimeoutDays: {type: integer, minimum: 1}
-        reservationExpiryDays: {type: integer, minimum: 1}
+        legalEntityId: {type: string, format: uuid}
+        transitTimeoutDays: {type: integer, minimum: 1, maximum: 365}
+        reservationExpiryDays: {type: integer, minimum: 1, maximum: 365}
+        version: {type: integer, minimum: 0}
+        updatedAt: {type: [string, 'null'], format: date-time}
+    UpdateInventorySettingsRequest:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, transitTimeoutDays, reservationExpiryDays]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        transitTimeoutDays: {type: integer, minimum: 1, maximum: 365}
+        reservationExpiryDays: {type: integer, minimum: 1, maximum: 365}
+    StockReconciliation:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, generatedAt, balanced, discrepancyCount, balances, valuations]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        generatedAt: {type: string, format: date-time}
+        balanced: {type: boolean}
+        discrepancyCount: {type: integer, minimum: 0}
+        balances:
+          type: array
+          items: {$ref: '#/components/schemas/StockReconciliationBalanceRow'}
+        valuations:
+          type: array
+          items: {$ref: '#/components/schemas/StockReconciliationValuationRow'}
+    StockReconciliationBalanceRow:
+      type: object
+      additionalProperties: false
+      required: [itemId, warehouseId, storageLocationId, stockStatus, ledgerQuantity, balanceQuantity, quantityDifference, ledgerValue, balanceValue, valueDifference, matches]
+      properties:
+        itemId: {type: string, format: uuid}
+        warehouseId: {type: string, format: uuid}
+        storageLocationId: {type: string, format: uuid}
+        lotId: {type: string, format: uuid}
+        serialId: {type: string, format: uuid}
+        stockStatus: {type: string, enum: [available, quality_hold, blocked, in_transit, scrap]}
+        ledgerQuantity: {$ref: '#/components/schemas/Quantity'}
+        balanceQuantity: {$ref: '#/components/schemas/Quantity'}
+        quantityDifference: {$ref: '#/components/schemas/Quantity'}
+        ledgerValue: {$ref: '#/components/schemas/Money'}
+        balanceValue: {$ref: '#/components/schemas/Money'}
+        valueDifference: {$ref: '#/components/schemas/Money'}
+        matches: {type: boolean}
+    StockReconciliationValuationRow:
+      type: object
+      additionalProperties: false
+      required: [itemId, ledgerQuantity, valuationQuantity, quantityDifference, ledgerValue, valuationValue, valueDifference, matches]
+      properties:
+        itemId: {type: string, format: uuid}
+        ledgerQuantity: {$ref: '#/components/schemas/Quantity'}
+        valuationQuantity: {$ref: '#/components/schemas/Quantity'}
+        quantityDifference: {$ref: '#/components/schemas/Quantity'}
+        ledgerValue: {$ref: '#/components/schemas/Money'}
+        valuationValue: {$ref: '#/components/schemas/Money'}
+        valueDifference: {$ref: '#/components/schemas/Money'}
+        matches: {type: boolean}
     StockLedgerEntry:
       type: object
       additionalProperties: false
@@ -11068,7 +11202,7 @@ components:
     StockAdjustment:
       type: object
       additionalProperties: false
-      required: [id, number, status, legalEntityId, itemId, warehouseId, storageLocationId, stockStatus, quantityDelta, valueDelta, reasonCode, actorUserId, movementId]
+      required: [id, number, status, legalEntityId, itemId, warehouseId, storageLocationId, stockStatus, quantityDelta, valueDelta, reasonCode, actorUserId, movementId, version]
       properties:
         id: {type: string, format: uuid}
         number: {type: string, pattern: '^ADJ-[0-9]{4}-[0-9]{6}$'}
@@ -11089,6 +11223,7 @@ components:
         postedAt: {type: string, format: date-time}
         actorUserId: {type: string, format: uuid}
         movementId: {type: string, format: uuid}
+        version: {type: integer, minimum: 1}
     StockAdjustmentPage:
       type: object
       additionalProperties: false
@@ -11198,17 +11333,50 @@ components:
     ConsumeReservationRequest:
       type: object
       additionalProperties: false
-      required: [quantity]
+      required: [warehouseId, storageLocationId, quantity, source]
       properties:
-        quantity: {type: string, pattern: '^-?\d{1,12}\.\d{6}$'}
-    ReservationConsumption:
+        warehouseId: {type: string, format: uuid}
+        storageLocationId: {type: string, format: uuid}
+        quantity:
+          type: string
+          pattern: '^[0-9]{1,12}\.[0-9]{6}$'
+          description: Positive issue quantity in the optional unit or the reservation unit when omitted.
+        uom: {type: string, maxLength: 16}
+        source: {$ref: '#/components/schemas/DocumentRef'}
+    StockMovement:
       type: object
       additionalProperties: false
-      required: [reservationId, consumedQuantity, remainingQuantity]
+      required: [postingId, documentNumber, ledgerEntryIds, totalValue, currency, storageLocationIds, lines]
       properties:
+        postingId: {type: string, format: uuid}
+        documentNumber: {type: string, maxLength: 64}
+        ledgerEntryIds:
+          type: array
+          items: {type: string, format: uuid}
+        totalValue: {type: number, multipleOf: 0.0001}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        storageLocationIds:
+          type: array
+          items: {type: string, format: uuid}
+        lines:
+          type: array
+          items: {$ref: '#/components/schemas/StockMovementResultLine'}
+    StockMovementResultLine:
+      type: object
+      additionalProperties: false
+      required: [lineIndex, itemId, acceptedQuantity, rejectedQuantity, stockStatus, warehouseId, storageLocationId]
+      properties:
+        lineIndex: {type: integer, minimum: 0}
+        itemId: {type: string, format: uuid}
+        acceptedQuantity: {type: number, multipleOf: 0.000001}
+        rejectedQuantity: {type: number, multipleOf: 0.000001}
+        stockStatus: {type: string, enum: [available, quality_hold, blocked, in_transit, scrap]}
+        warehouseId: {type: string, format: uuid}
+        storageLocationId: {type: string, format: uuid}
+        lotId: {type: string, format: uuid}
+        serialId: {type: string, format: uuid}
         reservationId: {type: string, format: uuid}
-        consumedQuantity: {type: number}
-        remainingQuantity: {type: number}
+        dispositionReference: {type: [string, 'null']}
     StockDisposition:
       type: object
       additionalProperties: false

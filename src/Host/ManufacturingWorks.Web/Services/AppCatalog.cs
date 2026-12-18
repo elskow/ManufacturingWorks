@@ -87,7 +87,8 @@ public static class AppCatalog
                     new("Cycle counts", "/stock/cycle-counts"),
                     new("Transfers", "/stock/transfers"),
                     new("Stock moves", "/stock/moves"),
-                    new("Reservations", "/stock/reservations")
+                    new("Reservations", "/stock/reservations"),
+                    new("Inventory settings", "/stock/settings")
                 ])
             ]),
 
@@ -422,6 +423,7 @@ public static class AppCatalog
         "/stock/playground" => Lucide.Move,
         "/stock/moves" => Lucide.Move,
         "/stock/reservations" => Lucide.Lock,
+        "/stock/settings" => Lucide.Settings,
         "/procurement" => Lucide.ShoppingCart,
         "/procurement/requisitions" => Lucide.Clipboard,
         "/procurement/rfqs" => Lucide.FileText,

@@ -670,7 +670,7 @@ else
         <p class="text-muted text-xs">An adjustment whose absolute value is above @ApprovalThresholdLabel is recorded as pending approval and needs a second approver before it posts.</p>
 
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h3 class="m-0 text-sm font-semibold text-ink">Posted adjustments</h3>
+            <h3 class="m-0 text-sm font-semibold text-ink">Stock adjustments</h3>
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@DisplayedAdjustments.Count rows</span>
         </div>
 
@@ -678,13 +678,13 @@ else
         {
             <EmptyState Icon="Lucide.SlidersHorizontal"
                         Title="No adjustments in this scope"
-                        Description="@("No adjustment has been posted for " + EntityLabel + " at " + WarehouseCode(_warehouseId) + " · " + (_locationId is { } adjustmentLocation ? LocationCode(adjustmentLocation) : "—") + ".")" />
+                        Description="@("No adjustment has been recorded for " + EntityLabel + " at " + WarehouseCode(_warehouseId) + " · " + (_locationId is { } adjustmentLocation ? LocationCode(adjustmentLocation) : "—") + ".")" />
         }
         else
         {
             <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
                 <table class="@TableClass">
-                    <caption class="sr-only">Posted stock adjustments</caption>
+                    <caption class="sr-only">Stock adjustments</caption>
                     <thead>
                         <tr>
                             <th scope="col" class="text-left">Number</th>
@@ -696,6 +696,7 @@ else
                             <th scope="col" class="text-right tabular-nums">Value</th>
                             <th scope="col" class="text-left">Reason</th>
                             <th scope="col" class="text-left">Reversal</th>
+                            <th scope="col" class="text-left">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -705,7 +706,7 @@ else
                                 <td class="font-mono text-[0.82em]">@adjustment.Number</td>
                                 <td class="whitespace-nowrap"><time datetime="@(adjustment.PostedAt?.ToString("O", CultureInfo.InvariantCulture))" title="@(adjustment.PostedAt is { } postedAt ? Display.Timestamp(postedAt) : "")">@(adjustment.PostedAt is { } adjustmentPostedAt ? TimestampZone(adjustmentPostedAt, EntityTimeZone) : "—")</time></td>
                                 <td>@ItemLabel(adjustment.ItemId)</td>
-                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(adjustment.StockStatus)">@Display.Label(adjustment.StockStatus)</span></td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(adjustment.Status)">@Display.Label(adjustment.Status)</span></td>
                                 <td class="font-mono text-[0.82em]">@LotCodeById(adjustment.LotId) · @SerialCodeById(adjustment.SerialId)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(adjustment.QuantityDelta)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(adjustment.ValueDelta)</td>
@@ -718,6 +719,24 @@ else
                                 {
                                     <span class="text-muted text-xs">—</span>
                                 }</td>
+                                <td>
+                                    @if (adjustment.Status == "pending_approval" && CanApproveAdjustments)
+                                    {
+                                        <ConfirmAction Label="Post" Variant="primary"
+                                                       Prompt="Approve and post this stock adjustment?"
+                                                       ConfirmLabel="Post adjustment"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => PostAdjustmentAsync(adjustment))" />
+                                    }
+                                    else if (adjustment.Status == "pending_approval")
+                                    {
+                                        <span class="text-muted text-xs">Awaiting approval</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted text-xs">—</span>
+                                    }
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -730,7 +749,7 @@ else
                     <li class="rounded-control border border-line bg-surface p-3" @key="@($"m:{adjustment.Id}")">
                         <div class="flex items-start justify-between gap-2">
                             <p class="m-0 font-mono text-xs font-semibold text-ink">@adjustment.Number</p>
-                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(adjustment.StockStatus)">@Display.Label(adjustment.StockStatus)</span>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(adjustment.Status)">@Display.Label(adjustment.Status)</span>
                         </div>
                         <p class="m-0 mt-1 text-sm font-semibold text-ink">@ItemLabel(adjustment.ItemId)</p>
                         <p class="m-0 mt-1 text-xs text-muted">@(adjustment.PostedAt is { } mobilePostedAt ? TimestampZone(mobilePostedAt, EntityTimeZone) : "—") · @ReasonLabel(adjustment.ReasonCode)</p>
@@ -738,6 +757,20 @@ else
                             <div><dt class="text-muted">Delta</dt><dd class="m-0 text-ink">@Display.Quantity(adjustment.QuantityDelta)</dd></div>
                             <div><dt class="text-muted">Value</dt><dd class="m-0 text-ink">@Display.Money(adjustment.ValueDelta)</dd></div>
                         </dl>
+                        @if (adjustment.Status == "pending_approval" && CanApproveAdjustments)
+                        {
+                            <div class="mt-2">
+                                <ConfirmAction Label="Post" Variant="primary"
+                                               Prompt="Approve and post this stock adjustment?"
+                                               ConfirmLabel="Post adjustment"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => PostAdjustmentAsync(adjustment))" />
+                            </div>
+                        }
+                        else if (adjustment.Status == "pending_approval")
+                        {
+                            <p class="m-0 mt-2 text-xs text-muted">Awaiting approval by a user with inventory.adjust.approve.</p>
+                        }
                     </li>
                 }
             </ul>
@@ -948,13 +981,17 @@ else
                                 <td class="text-right tabular-nums whitespace-nowrap">@(line is null ? "—" : Display.Quantity(line.DifferenceQuantity))</td>
                                 <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(count.Status)">@Display.Label(count.Status)</span></td>
                                 <td>
-                                    @if (count.Status == "open" && CanAdjust)
+                                    @if (count.Status == "pending_approval" && CanApproveAdjustments)
                                     {
                                         <ConfirmAction Label="Post" Variant="primary"
                                                        Prompt="Post this cycle count and its difference?"
                                                        ConfirmLabel="Post count"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => PostCycleCountAsync(count))" />
+                                    }
+                                    else if (count.Status == "pending_approval")
+                                    {
+                                        <span class="text-muted text-xs">Awaiting approval</span>
                                     }
                                 </td>
                             </tr>
@@ -982,7 +1019,7 @@ else
                                 <div><dt class="text-muted">Difference</dt><dd class="m-0 text-ink">@Display.Quantity(line.DifferenceQuantity)</dd></div>
                             </dl>
                         }
-                        @if (count.Status == "open" && CanAdjust)
+                        @if (count.Status == "pending_approval" && CanApproveAdjustments)
                         {
                             <div class="mt-2">
                                 <ConfirmAction Label="Post" Variant="primary"
@@ -991,6 +1028,10 @@ else
                                                Disabled="@_busy"
                                                OnConfirm="@(() => PostCycleCountAsync(count))" />
                             </div>
+                        }
+                        else if (count.Status == "pending_approval")
+                        {
+                            <p class="m-0 mt-2 text-xs text-muted">Awaiting approval by a user with inventory.adjust.approve.</p>
                         }
                     </li>
                 }
@@ -1564,6 +1605,72 @@ else
                     </div>
                 </form>
             </CreatePanel>
+        }
+    </section>
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("settings"))">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="settings">Inventory settings</h2>
+            @if (_inventorySettings is not null)
+            {
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">Version @_inventorySettings.Version</span>
+            }
+        </div>
+        <p class="text-muted">Reservation expiry controls how long a new reservation stays open. Transfer transit timeout controls when an in-transit transfer becomes overdue. Each legal entity has its own settings, defaulting to 30-day reservation expiry and 7-day transit timeout.</p>
+        @if (_entityId is null)
+        {
+            <p class="text-muted mt-3 mb-0">Choose a legal entity to view its inventory settings.</p>
+        }
+        else if (!CanAdjust)
+        {
+            <p class="text-muted text-sm">Viewing and changing inventory settings requires <code>inventory.adjust.manage</code> for the legal entity.</p>
+        }
+        else if (_settingsLoading)
+        {
+            <LoadingState Label="Loading inventory settings…" />
+        }
+        else if (_inventorySettings is { } settings)
+        {
+            <form @onsubmit="SaveInventorySettingsAsync" @onsubmit:preventDefault novalidate>
+                <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4">
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-transit">Transit timeout (days)</label>
+                        <input id="settings-transit" @bind="_settingsTransitDays" @bind:event="oninput" inputmode="numeric" disabled="@(!CanAdjust)"
+                               aria-invalid="@FieldAriaInvalid("settings-transit")" aria-describedby="@FieldAriaDescribedBy("settings-transit")" />
+                        <p class="mt-1 mb-0 text-xs text-muted">Days after issue before an unreceived transfer is overdue. Range 1–365.</p>
+                        @if (FieldError("settings-transit") is { } transitError)
+                        {
+                            <p id="settings-transit-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@transitError</p>
+                        }
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-reservation">Reservation expiry (days)</label>
+                        <input id="settings-reservation" @bind="_settingsReservationDays" @bind:event="oninput" inputmode="numeric" disabled="@(!CanAdjust)"
+                               aria-invalid="@FieldAriaInvalid("settings-reservation")" aria-describedby="@FieldAriaDescribedBy("settings-reservation")" />
+                        <p class="mt-1 mb-0 text-xs text-muted">Days a new reservation stays open before the expiry job releases it. Range 1–365.</p>
+                        @if (FieldError("settings-reservation") is { } reservationError)
+                        {
+                            <p id="settings-reservation-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@reservationError</p>
+                        }
+                    </div>
+                </div>
+                <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+                    <p class="m-0 text-xs text-muted">@(settings.UpdatedAt is { } updatedAt ? $"Last updated {TimestampZone(updatedAt, EntityTimeZone)}" : "Using the default rules; no custom settings saved yet.")</p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="LoadInventorySettingsAsync" disabled="@(_settingsLoading || _savingSettings)">Reload</button>
+                        @if (CanAdjust)
+                        {
+                            <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_savingSettings">
+                                @(_savingSettings ? "Saving…" : "Save settings")
+                            </button>
+                        }
+                    </div>
+                </div>
+            </form>
+        }
+        else
+        {
+            <p class="text-muted mt-3 mb-0">Inventory settings could not be loaded for this legal entity.</p>
         }
     </section>
 }

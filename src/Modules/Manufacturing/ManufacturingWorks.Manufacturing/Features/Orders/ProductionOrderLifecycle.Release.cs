@@ -9,7 +9,6 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Manufacturing;
@@ -24,8 +23,8 @@ internal static partial class ProductionOrderLifecycle
         IItemCatalog items,
         IStockReservations reservations,
         IStockAvailabilityReader availability,
+        IInventorySettingsReader inventorySettings,
         IWarehouseDirectory warehouses,
-        IConfiguration configuration,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         IHttpContextAccessor httpContextAccessor,
@@ -375,7 +374,8 @@ internal static partial class ProductionOrderLifecycle
             order.LegalEntityId,
             materials.Select(x => x.ItemId).Distinct().ToList(),
             cancellationToken);
-        var expiresAt = now.AddDays(ManufacturingSettings.ReservationExpiryDays(configuration));
+        var expiresAt = now.AddDays(
+            (await inventorySettings.Get(tenantId, order.LegalEntityId, cancellationToken)).ReservationExpiryDays);
         var demand = ProductionStockResolution.OrderDemand(order) with { Version = order.Version + 1 };
         var reservationPlans = new List<(ProductionOrderMaterial Material, ReservationRequest Request, decimal Available)>();
 

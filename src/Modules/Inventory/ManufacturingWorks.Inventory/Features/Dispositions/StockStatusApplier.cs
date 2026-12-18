@@ -500,8 +500,8 @@ public sealed class StockStatusApplier(
                 var updatedTarget = target with
                 {
                     Quantity = Amounts.RoundQuantity(target.Quantity + line.Quantity),
-                    Value = Valuation.RoundValue(target.Value + value),
-                    AverageCost = displayAverage,
+                    Value = targetIsScrap ? 0m : Valuation.RoundValue(target.Value + value),
+                    AverageCost = targetIsScrap ? 0m : displayAverage,
                     Version = target.Version + 1,
                 };
 
@@ -516,8 +516,15 @@ public sealed class StockStatusApplier(
                     actorUserId, eventId, correlationId, now));
                 entries.Add(Entry(tenantId, legalEntityId, postingId, dispositionId, reference, line,
                     sourceModule, sourceType, sourceId,
-                    line.TargetStatus, line.Quantity, unitCost, value, entity.BaseCurrency,
-                    actorUserId, eventId, correlationId, now));
+                    line.TargetStatus,
+                    line.Quantity,
+                    targetIsScrap ? 0m : unitCost,
+                    targetIsScrap ? 0m : value,
+                    entity.BaseCurrency,
+                    actorUserId,
+                    eventId,
+                    correlationId,
+                    now));
 
                 linesOut.Add(new StockDispositionLine
                 {
@@ -567,7 +574,9 @@ public sealed class StockStatusApplier(
             SourceModule = "Inventory",
             SourceType = "stock_disposition",
             SourceId = dispositionId,
-            TotalValue = entries.Where(x => x.Quantity > 0).Sum(x => x.Value),
+            TotalValue = hasScrap
+                ? scrapValue
+                : entries.Where(x => x.Quantity > 0).Sum(x => x.Value),
             Currency = entity.BaseCurrency,
             PostedAt = now,
             ActorUserId = actorUserId,

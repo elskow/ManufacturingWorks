@@ -36,7 +36,7 @@ internal static class CurrencyCatalog
             var id = Guid.NewGuid();
 
             await database.Database.ExecuteSqlInterpolatedAsync(
-                $"INSERT INTO masterdata.currencies (id, tenant_id, code, minor_units, is_active) VALUES ({id}, {tenantId}, {code}, {minorUnits}, TRUE) ON CONFLICT (tenant_id, code) DO NOTHING",
+                $"INSERT INTO masterdata.currencies (id, tenant_id, code, minor_units, is_active, version) VALUES ({id}, {tenantId}, {code}, {minorUnits}, TRUE, 1) ON CONFLICT (tenant_id, code) DO NOTHING",
                 cancellationToken);
         }
     }
@@ -101,7 +101,7 @@ internal static class CurrenciesListEndpoint
         cancellationToken);
 
         var items = rows
-            .Select(x => new CurrencyResponse(x.Code, x.MinorUnits, x.IsActive))
+            .Select(x => new CurrencyResponse(x.Code, x.MinorUnits, x.IsActive, x.Version))
             .ToList();
 
         var nextCursor = hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null;
@@ -147,36 +147,49 @@ internal static class CurrenciesUpdateEndpoint
                 new Dictionary<string, string> { ["minorUnits"] = "0 to 4." });
         }
 
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, currency.Version);
         var nextMinorUnits = request.MinorUnits ?? currency.MinorUnits;
         var nextIsActive = request.IsActive ?? currency.IsActive;
 
         if (nextMinorUnits == currency.MinorUnits && nextIsActive == currency.IsActive)
         {
-            return Results.Ok(new CurrencyResponse(currency.Code, currency.MinorUnits, currency.IsActive));
+            httpContext.SetVersionHeader(currency.Version);
+            return Results.Ok(new CurrencyResponse(currency.Code, currency.MinorUnits, currency.IsActive, currency.Version));
         }
 
+        var nextVersion = currency.Version + 1;
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        await database.Currencies
-            .Where(x => x.Id == currency.Id && x.TenantId == tenantId)
+        var updated = await database.Currencies
+            .Where(x => x.Id == currency.Id && x.TenantId == tenantId && x.Version == expectedVersion)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(x => x.MinorUnits, nextMinorUnits)
-                    .SetProperty(x => x.IsActive, nextIsActive),
+                    .SetProperty(x => x.IsActive, nextIsActive)
+                    .SetProperty(x => x.Version, nextVersion),
                 cancellationToken);
 
-        var after = new CurrencyResponse(currency.Code, nextMinorUnits, nextIsActive);
+        if (updated == 0)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
+                $"The record is at version {currency.Version}.",
+                new Dictionary<string, string> { ["version"] = currency.Version.ToString() });
+        }
+
+        var after = new CurrencyResponse(currency.Code, nextMinorUnits, nextIsActive, nextVersion);
         await auditTrail.Append(
             new AuditEntry(
                 "currency.update",
                 "currency",
                 currency.Id,
                 Guid.Empty,
-                new CurrencyResponse(currency.Code, currency.MinorUnits, currency.IsActive),
+                new CurrencyResponse(currency.Code, currency.MinorUnits, currency.IsActive, currency.Version),
                 after),
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
+        httpContext.SetVersionHeader(after.Version);
         return Results.Ok(after);
     }
 }
@@ -199,31 +212,46 @@ internal static class CurrenciesDeactivateEndpoint
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Code == normalized, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The currency does not exist.");
 
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, currency.Version);
+
         if (!currency.IsActive)
         {
-            return Results.Ok(new CurrencyResponse(currency.Code, currency.MinorUnits, currency.IsActive));
+            httpContext.SetVersionHeader(currency.Version);
+            return Results.Ok(new CurrencyResponse(currency.Code, currency.MinorUnits, currency.IsActive, currency.Version));
         }
 
+        var nextVersion = currency.Version + 1;
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-        await database.Currencies
-            .Where(x => x.Id == currency.Id && x.TenantId == tenantId)
+        var updated = await database.Currencies
+            .Where(x => x.Id == currency.Id && x.TenantId == tenantId && x.Version == expectedVersion)
             .ExecuteUpdateAsync(
-                setters => setters.SetProperty(x => x.IsActive, false),
+                setters => setters
+                    .SetProperty(x => x.IsActive, false)
+                    .SetProperty(x => x.Version, nextVersion),
                 cancellationToken);
 
-        var after = new CurrencyResponse(currency.Code, currency.MinorUnits, false);
+        if (updated == 0)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
+                $"The record is at version {currency.Version}.",
+                new Dictionary<string, string> { ["version"] = currency.Version.ToString() });
+        }
+
+        var after = new CurrencyResponse(currency.Code, currency.MinorUnits, false, nextVersion);
         await auditTrail.Append(
             new AuditEntry(
                 "currency.deactivate",
                 "currency",
                 currency.Id,
                 Guid.Empty,
-                new CurrencyResponse(currency.Code, currency.MinorUnits, currency.IsActive),
+                new CurrencyResponse(currency.Code, currency.MinorUnits, currency.IsActive, currency.Version),
                 after),
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
+        httpContext.SetVersionHeader(after.Version);
         return Results.Ok(after);
     }
 }

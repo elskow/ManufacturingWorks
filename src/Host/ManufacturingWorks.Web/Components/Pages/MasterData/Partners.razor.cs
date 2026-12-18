@@ -88,14 +88,42 @@ public partial class Partners
     private bool _addressBilling;
     private bool _addressShipping;
 
+    private bool _showInactiveAddresses;
+    private Guid? _editingAddressId;
+    private string _editAddressRole = "billing";
+    private Guid? _editAddressEntityId;
+    private string _editAddressLine1 = "";
+    private string _editAddressLine2 = "";
+    private string _editAddressCity = "";
+    private string _editAddressPostal = "";
+    private string _editAddressCountry = "";
+    private bool _editAddressBilling;
+    private bool _editAddressShipping;
+    private bool _editAddressActive = true;
+
     private string _contactName = "";
     private string _contactEmail = "";
     private string _contactPhone = "";
     private string _contactRole = "";
 
+    private bool _showInactiveContacts;
+    private Guid? _editingContactId;
+    private string _editContactName = "";
+    private string _editContactEmail = "";
+    private string _editContactPhone = "";
+    private string _editContactRole = "";
+    private bool _editContactActive = true;
+
     private string _taxCountry = "";
     private string _taxType = "VAT";
     private string _taxNumber = "";
+
+    private bool _showInactiveTaxes;
+    private Guid? _editingTaxId;
+    private string _editTaxCountry = "";
+    private string _editTaxType = "VAT";
+    private string _editTaxNumber = "";
+    private bool _editTaxActive = true;
 
     private List<PriceList> _customerPriceLists = [];
 
@@ -121,9 +149,32 @@ public partial class Partners
     private string _newTermDiscountDays = "";
     private string _newTermDiscountPercent = "";
 
+    private bool _showInactiveTerms;
+    private Guid? _editingTermId;
+    private string _editTermName = "";
+    private int _editTermNetDays = 30;
+    private string _editTermRule = "invoice_date";
+    private string _editTermDiscountDays = "";
+    private string _editTermDiscountPercent = "";
+
     private bool _canManage => Session.HasPermission("masterdata.partner.manage");
 
     private bool _canManageTerms => Session.HasPermission("masterdata.payment-term.manage");
+
+    private IEnumerable<PartnerAddress> VisibleAddresses =>
+        _addresses.Where(x => _showInactiveAddresses || x.IsActive);
+
+    private IEnumerable<PartnerContact> VisibleContacts =>
+        _contacts.Where(x => _showInactiveContacts || x.IsActive);
+
+    private IEnumerable<TaxRegistration> VisibleTaxes =>
+        _taxes.Where(x => _showInactiveTaxes || x.IsActive);
+
+    private IEnumerable<PaymentTerms> VisibleTerms =>
+        _terms.Where(x => _showInactiveTerms || x.IsActive);
+
+    private IEnumerable<TaxRegistration> SelectableTaxRegistrations =>
+        _taxes.Where(x => x.IsActive || x.Id == _supplierTaxRegistrationId);
 
     private bool HasPartnerFilters =>
         _roleFilter != "all"
@@ -168,6 +219,9 @@ public partial class Partners
         _selected = null;
         _selectedPartnerId = null;
         _actionProblem = null;
+        _editingAddressId = null;
+        _editingContactId = null;
+        _editingTaxId = null;
     }
 
     private async Task HandleRowKeyDownAsync(KeyboardEventArgs e, BusinessPartner partner)
@@ -226,6 +280,11 @@ public partial class Partners
 
         _entities = entities.Value;
 
+        await LoadTermsAsync();
+    }
+
+    private async Task LoadTermsAsync()
+    {
         if (!_canManageTerms)
         {
             return;
@@ -236,6 +295,7 @@ public partial class Partners
         if (terms.Ok && terms.Value is not null)
         {
             _terms = terms.Value.OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+            _termsProblem = null;
         }
         else
         {
@@ -268,6 +328,9 @@ public partial class Partners
         _editIsCustomer = partner.IsCustomer;
         _editIsSupplier = partner.IsSupplier;
         _editIsActive = partner.IsActive;
+        _editingAddressId = null;
+        _editingContactId = null;
+        _editingTaxId = null;
 
         if (resetTab)
         {
@@ -554,6 +617,19 @@ public partial class Partners
 
     private async Task SupplierEntityChangedAsync() => await LoadSupplierProfileAsync();
 
+    private void OnAddressRoleChanged()
+    {
+        if (_addressRole != "billing")
+        {
+            _addressBilling = false;
+        }
+
+        if (_addressRole != "shipping")
+        {
+            _addressShipping = false;
+        }
+    }
+
     private async Task AddAddressAsync()
     {
         _actionProblem = null;
@@ -573,6 +649,9 @@ public partial class Partners
             return;
         }
 
+        var isDefaultBilling = _addressRole == "billing" && _addressBilling;
+        var isDefaultShipping = _addressRole == "shipping" && _addressShipping;
+
         _busy = true;
 
         var result = await Api.PostAsync<PartnerAddress>(
@@ -586,9 +665,9 @@ public partial class Partners
                 city = _addressCity.Trim(),
                 postalCode = NullIfEmpty(_addressPostal),
                 countryCode = _addressCountry.Trim().ToUpperInvariant(),
-                isDefault = _addressBilling || _addressShipping,
-                isDefaultBilling = _addressBilling,
-                isDefaultShipping = _addressShipping,
+                isDefault = isDefaultBilling || isDefaultShipping,
+                isDefaultBilling,
+                isDefaultShipping,
             },
             idempotencyKey: NewKey("partner_address"));
 
@@ -904,13 +983,554 @@ public partial class Partners
         _newTermDiscountDays = "";
         _newTermDiscountPercent = "";
 
-        var terms = await Api.GetAllAsync<PaymentTerms>("payment-terms");
+        await LoadTermsAsync();
+    }
 
-        if (terms.Ok && terms.Value is not null)
+    private void ResetAddressEdit()
+    {
+        _editingAddressId = null;
+        _editAddressRole = "billing";
+        _editAddressEntityId = null;
+        _editAddressLine1 = "";
+        _editAddressLine2 = "";
+        _editAddressCity = "";
+        _editAddressPostal = "";
+        _editAddressCountry = "";
+        _editAddressBilling = false;
+        _editAddressShipping = false;
+        _editAddressActive = true;
+    }
+
+    private void StartEditAddress(PartnerAddress address)
+    {
+        _actionProblem = null;
+        _success = null;
+        _editingAddressId = address.Id;
+        _editAddressRole = address.Role;
+        _editAddressEntityId = address.LegalEntityId;
+        _editAddressLine1 = address.Line1;
+        _editAddressLine2 = address.Line2 ?? "";
+        _editAddressCity = address.City;
+        _editAddressPostal = address.PostalCode ?? "";
+        _editAddressCountry = address.CountryCode;
+        _editAddressBilling = address.IsDefaultBilling;
+        _editAddressShipping = address.IsDefaultShipping;
+        _editAddressActive = address.IsActive;
+    }
+
+    private void CancelEditAddress()
+    {
+        ResetAddressEdit();
+        _actionProblem = null;
+    }
+
+    private void OnEditAddressRoleChanged()
+    {
+        if (_editAddressRole != "billing")
         {
-            _terms = terms.Value.OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
-            _termsProblem = null;
+            _editAddressBilling = false;
         }
+
+        if (_editAddressRole != "shipping")
+        {
+            _editAddressShipping = false;
+        }
+    }
+
+    private async Task SaveAddressAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected || _editingAddressId is not { } addressId)
+        {
+            return;
+        }
+
+        var existing = _addresses.FirstOrDefault(x => x.Id == addressId);
+
+        if (existing is null)
+        {
+            ResetAddressEdit();
+            return;
+        }
+
+        if (_editAddressEntityId is not { } legalEntityId)
+        {
+            _actionProblem = Missing("legalEntityId", "Choose a legal entity for the address.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_editAddressLine1)
+            || string.IsNullOrWhiteSpace(_editAddressCity)
+            || _editAddressCountry.Trim().Length != 2)
+        {
+            _actionProblem = Missing("addresses", "An address needs line 1, city, and a two-letter country code.");
+            return;
+        }
+
+        var isDefaultBilling = _editAddressRole == "billing" && _editAddressBilling;
+        var isDefaultShipping = _editAddressRole == "shipping" && _editAddressShipping;
+
+        _busy = true;
+
+        var result = await Api.PatchAsync<PartnerAddress>(
+            $"business-partners/{selected.Id}/addresses/{addressId}",
+            new
+            {
+                role = _editAddressRole,
+                legalEntityId,
+                line1 = _editAddressLine1.Trim(),
+                line2 = NullIfEmpty(_editAddressLine2),
+                city = _editAddressCity.Trim(),
+                postalCode = NullIfEmpty(_editAddressPostal),
+                countryCode = _editAddressCountry.Trim().ToUpperInvariant(),
+                isDefault = isDefaultBilling || isDefaultShipping,
+                isDefaultBilling,
+                isDefaultShipping,
+                isActive = _editAddressActive,
+            },
+            existing.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Address updated.";
+        ResetAddressEdit();
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private async Task DeactivateAddressAsync(PartnerAddress address)
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<PartnerAddress>(
+            $"business-partners/{selected.Id}/addresses/{address.Id}/deactivate",
+            new { },
+            ifMatch: address.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Address deactivated.";
+
+        if (_editingAddressId == address.Id)
+        {
+            ResetAddressEdit();
+        }
+
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private void ResetContactEdit()
+    {
+        _editingContactId = null;
+        _editContactName = "";
+        _editContactEmail = "";
+        _editContactPhone = "";
+        _editContactRole = "";
+        _editContactActive = true;
+    }
+
+    private void StartEditContact(PartnerContact contact)
+    {
+        _actionProblem = null;
+        _success = null;
+        _editingContactId = contact.Id;
+        _editContactName = contact.Name;
+        _editContactEmail = contact.Email ?? "";
+        _editContactPhone = contact.Phone ?? "";
+        _editContactRole = contact.Role ?? "";
+        _editContactActive = contact.IsActive;
+    }
+
+    private void CancelEditContact()
+    {
+        ResetContactEdit();
+        _actionProblem = null;
+    }
+
+    private async Task SaveContactAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected || _editingContactId is not { } contactId)
+        {
+            return;
+        }
+
+        var existing = _contacts.FirstOrDefault(x => x.Id == contactId);
+
+        if (existing is null)
+        {
+            ResetContactEdit();
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_editContactName))
+        {
+            _actionProblem = Missing("name", "Enter a contact name.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_editContactEmail) && string.IsNullOrWhiteSpace(_editContactPhone))
+        {
+            _actionProblem = Missing("contacts", "A contact needs an email or a phone.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PatchAsync<PartnerContact>(
+            $"business-partners/{selected.Id}/contacts/{contactId}",
+            new
+            {
+                name = _editContactName.Trim(),
+                email = NullIfEmpty(_editContactEmail),
+                phone = NullIfEmpty(_editContactPhone),
+                role = NullIfEmpty(_editContactRole),
+                isActive = _editContactActive,
+            },
+            existing.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Contact updated.";
+        ResetContactEdit();
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private async Task DeactivateContactAsync(PartnerContact contact)
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<PartnerContact>(
+            $"business-partners/{selected.Id}/contacts/{contact.Id}/deactivate",
+            new { },
+            ifMatch: contact.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Contact deactivated.";
+
+        if (_editingContactId == contact.Id)
+        {
+            ResetContactEdit();
+        }
+
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private void ResetTaxEdit()
+    {
+        _editingTaxId = null;
+        _editTaxCountry = "";
+        _editTaxType = "VAT";
+        _editTaxNumber = "";
+        _editTaxActive = true;
+    }
+
+    private void StartEditTax(TaxRegistration tax)
+    {
+        _actionProblem = null;
+        _success = null;
+        _editingTaxId = tax.Id;
+        _editTaxCountry = tax.CountryCode;
+        _editTaxType = tax.TaxType;
+        _editTaxNumber = tax.Number;
+        _editTaxActive = tax.IsActive;
+    }
+
+    private void CancelEditTax()
+    {
+        ResetTaxEdit();
+        _actionProblem = null;
+    }
+
+    private async Task SaveTaxRegistrationAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected || _editingTaxId is not { } registrationId)
+        {
+            return;
+        }
+
+        var existing = _taxes.FirstOrDefault(x => x.Id == registrationId);
+
+        if (existing is null)
+        {
+            ResetTaxEdit();
+            return;
+        }
+
+        if (_editTaxCountry.Trim().Length != 2
+            || string.IsNullOrWhiteSpace(_editTaxType)
+            || string.IsNullOrWhiteSpace(_editTaxNumber))
+        {
+            _actionProblem = Missing("tax", "A tax registration needs a two-letter country code, tax type, and number.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PatchAsync<TaxRegistration>(
+            $"business-partners/{selected.Id}/tax-registrations/{registrationId}",
+            new
+            {
+                countryCode = _editTaxCountry.Trim().ToUpperInvariant(),
+                taxType = _editTaxType,
+                number = _editTaxNumber.Trim().ToUpperInvariant(),
+                isActive = _editTaxActive,
+            },
+            existing.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Tax registration updated.";
+        ResetTaxEdit();
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private async Task DeactivateTaxRegistrationAsync(TaxRegistration tax)
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<TaxRegistration>(
+            $"business-partners/{selected.Id}/tax-registrations/{tax.Id}/deactivate",
+            new { },
+            ifMatch: tax.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Tax registration deactivated.";
+
+        if (_editingTaxId == tax.Id)
+        {
+            ResetTaxEdit();
+        }
+
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private void StartEditTerm(PaymentTerms term)
+    {
+        _actionProblem = null;
+        _success = null;
+        _editingTermId = term.Id;
+        _editTermName = term.Name;
+        _editTermNetDays = term.NetDays;
+        _editTermRule = term.DueDateRule;
+        _editTermDiscountDays = term.DiscountDays?.ToString(CultureInfo.InvariantCulture) ?? "";
+        _editTermDiscountPercent = term.DiscountPercent?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
+    }
+
+    private void CancelEditTerm()
+    {
+        _editingTermId = null;
+        _actionProblem = null;
+    }
+
+    private async Task SaveTermAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_editingTermId is not { } termId)
+        {
+            return;
+        }
+
+        var existing = _terms.FirstOrDefault(x => x.Id == termId);
+
+        if (existing is null)
+        {
+            _editingTermId = null;
+            return;
+        }
+
+        var name = _editTermName.Trim();
+
+        if (name.Length == 0)
+        {
+            _actionProblem = Missing("name", "Enter a payment terms name.");
+            return;
+        }
+
+        if (_editTermNetDays is < 1 or > 365)
+        {
+            _actionProblem = Missing("netDays", "Net days must be between 1 and 365.");
+            return;
+        }
+
+        int? discountDays = null;
+        decimal? discountPercent = null;
+        var hasDays = !string.IsNullOrWhiteSpace(_editTermDiscountDays);
+        var hasPercent = !string.IsNullOrWhiteSpace(_editTermDiscountPercent);
+
+        if (hasDays != hasPercent)
+        {
+            _actionProblem = Missing("discount", "Set both discount days and discount percent, or neither.");
+            return;
+        }
+
+        if (hasDays)
+        {
+            if (!int.TryParse(_editTermDiscountDays, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days)
+                || days < 1 || days >= _editTermNetDays)
+            {
+                _actionProblem = Missing("discountDays", "Discount days must be at least one and shorter than net days.");
+                return;
+            }
+
+            if (!decimal.TryParse(_editTermDiscountPercent, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent)
+                || percent <= 0 || percent >= 100)
+            {
+                _actionProblem = Missing("discountPercent", "Discount percent must be between zero and 100.");
+                return;
+            }
+
+            discountDays = days;
+            discountPercent = percent;
+        }
+        else if (existing.DiscountDays is not null || existing.DiscountPercent is not null)
+        {
+            _actionProblem = Missing("discount", "Keep or replace the existing discount values; clearing a discount is not supported.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PatchAsync<PaymentTerms>(
+            $"payment-terms/{existing.Id}",
+            new
+            {
+                name,
+                netDays = _editTermNetDays,
+                dueDateRule = _editTermRule,
+                discountDays,
+                discountPercent,
+            },
+            existing.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Payment terms {result.Value.Code} updated.";
+        _editingTermId = null;
+        await LoadTermsAsync();
+    }
+
+    private async Task DeactivateTermAsync(PaymentTerms term)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<PaymentTerms>(
+            $"payment-terms/{term.Id}/deactivate",
+            new { },
+            ifMatch: term.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Payment terms {result.Value.Code} deactivated.";
+
+        if (_editingTermId == term.Id)
+        {
+            _editingTermId = null;
+        }
+
+        await LoadTermsAsync();
+    }
+
+    private IEnumerable<(string Code, string Name, bool IsActive)> TermOptions(string? currentCode)
+    {
+        var current = currentCode?.Trim().ToUpperInvariant();
+        var options = _terms
+            .Where(x => x.IsActive || string.Equals(x.Code, current, StringComparison.Ordinal))
+            .OrderBy(x => x.Code, StringComparer.Ordinal)
+            .Select(x => (x.Code, x.Name, x.IsActive))
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(current)
+            && options.All(x => !string.Equals(x.Code, current, StringComparison.Ordinal)))
+        {
+            options.Add((current, "Current payment term", false));
+        }
+
+        return options;
     }
 
     private string EntityCode(Guid entityId) =>

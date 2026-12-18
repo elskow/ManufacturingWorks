@@ -156,6 +156,7 @@ public sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> op
         modelBuilder.Entity<Currency>(entity =>
         {
             entity.Property(x => x.Code).HasMaxLength(3);
+            entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
         });
 

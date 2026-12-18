@@ -178,10 +178,10 @@ public partial class Categories
         _success = null;
         _busy = true;
 
-        var result = await Api.PatchAsync<ItemCategory>(
+        var result = await Api.PostAsync<ItemCategory>(
             $"item-categories/{category.Id}/deactivate",
             new { },
-            category.Version);
+            ifMatch: category.Version);
 
         _busy = false;
 

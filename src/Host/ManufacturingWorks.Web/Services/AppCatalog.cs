@@ -58,6 +58,8 @@ public static class AppCatalog
                     new("Items", "/items", "masterdata.item.read"),
                     new("Item categories", "/categories", "masterdata.item.read"),
                     new("Price lists", "/price-lists", "masterdata.item.read"),
+                    new("Supplier item prices", "/supplier-prices", "masterdata.item.read"),
+                    new("Currencies", "/currencies", "masterdata.item.read"),
                     new("Units of measure", "/units", "masterdata.uom.manage"),
                     new("Conversions", "/units/conversions", "masterdata.uom.manage")
                 ]),
@@ -405,6 +407,8 @@ public static class AppCatalog
         "/items" => Lucide.Package,
         "/categories" => Lucide.Layers,
         "/price-lists" => Lucide.Tag,
+        "/supplier-prices" => Lucide.Receipt,
+        "/currencies" => Lucide.Banknote,
         "/units" => Lucide.Ruler,
         "/units/conversions" => Lucide.ArrowLeftRight,
         "/partners" => Lucide.Users,

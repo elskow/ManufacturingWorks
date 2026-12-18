@@ -1,0 +1,158 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Components;
+using ManufacturingWorks.Web.Services;
+
+namespace ManufacturingWorks.Web.Components.Pages.MasterData;
+
+public partial class Currencies
+{
+    [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Inject] private SessionStore Session { get; set; } = default!;
+
+    private bool _loading = true;
+    private bool _busy;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
+
+    private List<Currency> _currencies = [];
+
+    private string? _editingCode;
+    private string _editMinorUnits = "";
+    private bool _editIsActive;
+
+    private bool _canManage => Session.HasPermission("masterdata.item.manage");
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            _loading = false;
+            return;
+        }
+
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        _pageProblem = null;
+
+        var currencies = await Api.GetAllAsync<Currency>("currencies");
+
+        if (!currencies.Ok || currencies.Value is null)
+        {
+            _pageProblem = currencies.Problem;
+            return;
+        }
+
+        _currencies = currencies.Value.OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+    }
+
+    private void StartEdit(Currency currency)
+    {
+        _actionProblem = null;
+        _success = null;
+        _editingCode = currency.Code;
+        _editMinorUnits = currency.MinorUnits.ToString(CultureInfo.InvariantCulture);
+        _editIsActive = currency.IsActive;
+    }
+
+    private void CancelEdit()
+    {
+        _editingCode = null;
+        _actionProblem = null;
+    }
+
+    private async Task SaveEditAsync(Currency currency)
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (!int.TryParse(_editMinorUnits.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var minorUnits)
+            || minorUnits is < 0 or > 4)
+        {
+            _actionProblem = FieldProblem("minorUnits", "Minor units are an integer between 0 and 4.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PatchAsync<Currency>(
+            $"currencies/{currency.Code}",
+            new
+            {
+                minorUnits,
+                isActive = _editIsActive,
+            },
+            currency.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Currency {result.Value.Code} updated.";
+        _editingCode = null;
+        await LoadAsync();
+    }
+
+    private async Task DeactivateAsync(Currency currency)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<Currency>(
+            $"currencies/{currency.Code}/deactivate",
+            new { },
+            ifMatch: currency.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Currency {result.Value.Code} deactivated.";
+        await LoadAsync();
+    }
+
+    private async Task ActivateAsync(Currency currency)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PatchAsync<Currency>(
+            $"currencies/{currency.Code}",
+            new { isActive = true },
+            currency.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Currency {result.Value.Code} activated.";
+        await LoadAsync();
+    }
+
+    private static string StatusClass(bool active) =>
+        active
+            ? "inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-success-line bg-success-bg text-success"
+            : "inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted";
+
+    private static ApiProblem FieldProblem(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+}

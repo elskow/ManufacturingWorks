@@ -2601,6 +2601,7 @@ paths:
     post:
       tags: [MasterData]
       summary: Create a supplier item price
+      description: Normalizes `unitPrice` from `uomCode` to the item base unit, validates the supplier has an active profile in the legal entity, requires `currencyCode` to be active in the tenant catalog and equal to the legal entity base currency, and rejects an active date range that overlaps an existing active supplier price for the same supplier, item, and legal entity.
       operationId: masterData.createSupplierItemPrice
       x-requirement: [REQ-MDM-013, REQ-MDM-015]
       requestBody:
@@ -2894,8 +2895,9 @@ paths:
     patch:
       tags: [MasterData]
       summary: Update a business partner identity
+      description: Requires `If-Match` with the current version. Clearing `isCustomer` while the partner still holds a customer profile, or clearing `isSupplier` while it still holds a supplier profile, is rejected with `MASTERDATA_PARTNER_PROFILE_REQUIRED`.
       operationId: masterData.updateBusinessPartner
-      x-requirement: [REQ-MDM-012]
+      x-requirement: [REQ-MDM-012, REQ-MDM-017]
       parameters:
         - name: partnerId
           in: path
@@ -2924,6 +2926,9 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [MASTERDATA_VALUE_INVALID, MASTERDATA_PARTNER_PROFILE_REQUIRED]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
   /business-partners/{partnerId}/customer-profile:
     get:
       tags: [MasterData]
@@ -3147,6 +3152,9 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [MASTERDATA_ADDRESS_DEFAULT_CONFLICT, MASTERDATA_ADDRESS_ROLE_INVALID, MASTERDATA_SETTINGS_SCOPE_INVALID, MASTERDATA_VALUE_INVALID]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
   /business-partners/{partnerId}/addresses/{addressId}/deactivate:
     post:
       tags: [MasterData]
@@ -3269,6 +3277,9 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [MASTERDATA_VALUE_INVALID]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
   /business-partners/{partnerId}/contacts/{contactId}/deactivate:
     post:
       tags: [MasterData]
@@ -3397,6 +3408,9 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [MASTERDATA_TAX_TYPE_INVALID, MASTERDATA_VALUE_INVALID]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
   /business-partners/{partnerId}/tax-registrations/{registrationId}/deactivate:
     post:
       tags: [MasterData]
@@ -3500,6 +3514,9 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [MASTERDATA_PAYMENT_TERMS_INVALID, MASTERDATA_VALUE_INVALID]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
   /payment-terms/{paymentTermId}/deactivate:
     post:
       tags: [MasterData]
@@ -3544,7 +3561,8 @@ paths:
   /currencies/{code}:
     patch:
       tags: [MasterData]
-      summary: Update a tenant catalog currency
+      summary: Update or reactivate a tenant catalog currency
+      description: Updates `minorUnits` and/or `isActive` under `If-Match`. Setting `isActive` to `true` reactivates a deactivated currency. Missing `If-Match` is rejected with `PLATFORM_PRECONDITION_REQUIRED`; a stale version with `PLATFORM_CONCURRENCY_CONFLICT`. A request that changes no field returns the current row and version.
       operationId: masterData.updateCurrency
       x-requirement: [REQ-MDM-013, REQ-MDM-017]
       parameters:
@@ -3552,6 +3570,7 @@ paths:
           in: path
           required: true
           schema: {type: string, pattern: '^[A-Z]{3}$'}
+        - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: true
         content:
@@ -3559,20 +3578,29 @@ paths:
             schema: {$ref: '#/components/schemas/CurrencyUpdate'}
       responses:
         '200':
-          description: The updated currency.
+          description: The updated currency with its incremented version, or the unchanged currency when no field changed.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Currency'}
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [MASTERDATA_VALUE_INVALID]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
   /currencies/{code}/deactivate:
     post:
       tags: [MasterData]
       summary: Deactivate a tenant catalog currency
+      description: 'Requires `If-Match` with the current version. Deactivation stores `isActive: false` and increments `version`; repeating the request with the current version of an already inactive currency returns the unchanged row. Missing `If-Match` is rejected with `PLATFORM_PRECONDITION_REQUIRED`; a stale version with `PLATFORM_CONCURRENCY_CONFLICT`.'
       operationId: masterData.deactivateCurrency
       x-requirement: [REQ-MDM-013, REQ-MDM-017]
       parameters:
@@ -3580,15 +3608,24 @@ paths:
           in: path
           required: true
           schema: {type: string, pattern: '^[A-Z]{3}$'}
+        - $ref: '#/components/parameters/IfMatch'
       responses:
         '200':
-          description: The deactivated currency.
+          description: The deactivated or already inactive currency.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Currency'}
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
   /inventory-settings:
     get:
       tags: [Inventory]
@@ -10266,15 +10303,19 @@ components:
     BusinessPartner:
       type: object
       additionalProperties: false
-      required: [id, code, name, countryCode, isActive, hasCustomerProfile, hasSupplierProfile, version]
+      required: [id, code, name, countryCode, isActive, isCustomer, isSupplier, hasCustomerProfile, hasSupplierProfile, createdAt, updatedAt, version]
       properties:
         id: {type: string, format: uuid}
         code: {type: string, pattern: '^[A-Za-z0-9._-]{1,48}$'}
         name: {type: string, minLength: 1, maxLength: 200}
         countryCode: {type: string, pattern: '^[A-Z]{2}$'}
         isActive: {type: boolean}
+        isCustomer: {type: boolean, description: Whether the partner identity carries the customer role.}
+        isSupplier: {type: boolean, description: Whether the partner identity carries the supplier role.}
         hasCustomerProfile: {type: boolean}
         hasSupplierProfile: {type: boolean}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
         version: {type: integer, minimum: 1}
     BusinessPartnerCreate:
       type: object
@@ -10284,6 +10325,8 @@ components:
         code: {type: string, pattern: '^[A-Za-z0-9._-]{1,48}$'}
         name: {type: string, minLength: 1, maxLength: 200}
         countryCode: {type: string, pattern: '^[A-Z]{2}$'}
+        isCustomer: {type: boolean, default: false, description: Marks the partner identity as a customer; a customer profile can be added only when set.}
+        isSupplier: {type: boolean, default: false, description: Marks the partner identity as a supplier; a supplier profile can be added only when set.}
         addresses:
           type: array
           items: {$ref: '#/components/schemas/AddressCreate'}
@@ -10298,6 +10341,13 @@ components:
       properties:
         name: {type: string, minLength: 1, maxLength: 200}
         countryCode: {type: string, pattern: '^[A-Z]{2}$'}
+        isCustomer:
+          type: boolean
+          description: Cannot be cleared while the partner still holds a customer profile; rejected with `MASTERDATA_PARTNER_PROFILE_REQUIRED`.
+        isSupplier:
+          type: boolean
+          description: Cannot be cleared while the partner still holds a supplier profile; rejected with `MASTERDATA_PARTNER_PROFILE_REQUIRED`.
+        isActive: {type: boolean, description: Deactivates or reactivates the partner identity without deleting its profiles or subresources.}
     CustomerProfile:
       type: object
       additionalProperties: false
@@ -10528,11 +10578,12 @@ components:
     Currency:
       type: object
       additionalProperties: false
-      required: [code, minorUnits, isActive]
+      required: [code, minorUnits, isActive, version]
       properties:
         code: {type: string, pattern: '^[A-Z]{3}$'}
         minorUnits: {type: integer, minimum: 0, maximum: 4}
         isActive: {type: boolean}
+        version: {type: integer, minimum: 1, description: Optimistic concurrency version sent back in `If-Match` on updates and deactivation.}
     CurrencyUpdate:
       type: object
       additionalProperties: false

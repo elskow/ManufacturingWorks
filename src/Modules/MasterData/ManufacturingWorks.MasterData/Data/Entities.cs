@@ -123,6 +123,7 @@ public sealed record Currency
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
+    public int Version { get; init; }
     public string Code { get; init; } = "";
     public int MinorUnits { get; init; }
     public bool IsActive { get; init; }

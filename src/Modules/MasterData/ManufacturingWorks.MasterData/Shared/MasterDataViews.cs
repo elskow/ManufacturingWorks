@@ -75,7 +75,7 @@ internal sealed record UomConversionResponse(
 
 internal sealed record UomConversionPageResponse(IReadOnlyList<UomConversionResponse> Items, PageMetaView Page);
 
-internal sealed record CurrencyResponse(string Code, int MinorUnits, bool IsActive);
+internal sealed record CurrencyResponse(string Code, int MinorUnits, bool IsActive, int Version);
 
 internal sealed record CurrencyPageResponse(IReadOnlyList<CurrencyResponse> Items, PageMetaView Page);
 

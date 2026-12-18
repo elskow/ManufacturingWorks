@@ -45,10 +45,10 @@ internal static class PartnerProfileWrite
         {
             term = await database.PaymentTerms
                 .AsNoTracking()
-                .SingleOrDefaultAsync(x => x.Id == id && x.TenantId == tenantId, cancellationToken)
+                .SingleOrDefaultAsync(x => x.Id == id && x.TenantId == tenantId && x.IsActive, cancellationToken)
                 ?? throw new Rejection(
                     RejectionCodes.MASTERDATA_PAYMENT_TERM_UNKNOWN,
-                    "The payment terms do not exist in the tenant catalog.",
+                    "The payment terms do not exist as active entries in the tenant catalog.",
                     new Dictionary<string, string> { ["paymentTermId"] = id.ToString() });
         }
 
@@ -58,10 +58,10 @@ internal static class PartnerProfileWrite
 
             var byCode = await database.PaymentTerms
                 .AsNoTracking()
-                .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Code == code, cancellationToken)
+                .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Code == code && x.IsActive, cancellationToken)
                 ?? throw new Rejection(
                     RejectionCodes.MASTERDATA_PAYMENT_TERM_UNKNOWN,
-                    "The payment terms do not exist in the tenant catalog.",
+                    "The payment terms do not exist as active entries in the tenant catalog.",
                     new Dictionary<string, string> { ["paymentTermCode"] = code });
 
             if (term is not null && term.Id != byCode.Id)

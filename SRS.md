@@ -2585,15 +2585,18 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 3. The administrator adds billing, shipping, and registered addresses for a legal entity, and updates or deactivates them through `PATCH /api/v1/business-partners/{partnerId}/addresses/{addressId}` and `POST /api/v1/business-partners/{partnerId}/addresses/{addressId}/deactivate`.
 4. The administrator optionally marks one billing address and one shipping address as default.
 5. The administrator adds contacts with name, email address, and telephone number, and updates or deactivates them through `PATCH /api/v1/business-partners/{partnerId}/contacts/{contactId}` and `POST /api/v1/business-partners/{partnerId}/contacts/{contactId}/deactivate`.
-6. The system authorizes every read and write against the address legal entity scope, stores the partner, its addresses, and its contacts, then publishes `BusinessPartnerUpdated`.
+6. The administrator updates the partner identity through `PATCH /api/v1/business-partners/{partnerId}` with `If-Match`, changing name, country, customer or supplier role flags, or active flag; the response carries `isCustomer`, `isSupplier`, `createdAt`, and `updatedAt`.
+7. The system authorizes every read and write against the address legal entity scope, stores the partner, its addresses, and its contacts, then publishes `BusinessPartnerUpdated`.
 **Alternate flows.**
 - 1a. The trimmed code matches an existing partner of the tenant: the save is rejected with `MASTERDATA_CODE_DUPLICATE`.
 - 3a. An address legal entity lies outside the tenant: the save is rejected with `MASTERDATA_SETTINGS_SCOPE_INVALID`; the caller's assignment does not cover the legal entity: the save is rejected with `PLATFORM_SCOPE_FORBIDDEN`.
 - 4a. A second default billing address is set for the same partner and legal entity: the save is rejected with `MASTERDATA_ADDRESS_DEFAULT_CONFLICT`.
 - 5a. A contact carries neither an email address nor a telephone number: the save is rejected with `MASTERDATA_VALUE_INVALID`.
+- 6a. The partner holds a customer or supplier profile and the update clears the matching `isCustomer` or `isSupplier` flag: the save is rejected with `MASTERDATA_PARTNER_PROFILE_REQUIRED`.
+- 6b. `If-Match` is absent or stale: the save is rejected with `PLATFORM_PRECONDITION_REQUIRED` or `PLATFORM_CONCURRENCY_CONFLICT`.
 **Postconditions.**
 - The partner identity row, its addresses, and its contacts are stored, and consumers project the code, legal name, and active flag.
-**Requirements.** REQ-MDM-001, REQ-MDM-009, REQ-MDM-012
+**Requirements.** REQ-MDM-001, REQ-MDM-008, REQ-MDM-009, REQ-MDM-012, REQ-MDM-017
 
 #### UC-MDM-07 — Maintain a customer profile
 
@@ -2612,6 +2615,7 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 - 1a. The legal entity does not belong to the tenant: the save is rejected with `MASTERDATA_SETTINGS_SCOPE_INVALID`; the caller's assignment does not cover the legal entity: the save is rejected with `PLATFORM_SCOPE_FORBIDDEN`.
 - 2a. The tax code or price list belongs to another legal entity: the save is rejected with `MASTERDATA_SETTINGS_SCOPE_INVALID`.
 - 2b. The currency code is absent or inactive in the tenant catalog: the save is rejected with `MASTERDATA_CURRENCY_UNKNOWN`.
+- 4a. The selected payment term id or code is absent or inactive in the tenant catalog: the save is rejected with `MASTERDATA_PAYMENT_TERM_UNKNOWN` and an inactive term is never attached to the profile.
 **Postconditions.**
 - The partner holds a customer profile carrying price list, sales currency, and credit limit reference, with one partner row in the partner table.
 **Requirements.** REQ-MDM-008, REQ-MDM-012, REQ-MDM-013
@@ -2632,6 +2636,7 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 **Alternate flows.**
 - 1a. The legal entity does not belong to the tenant: the save is rejected with `MASTERDATA_SETTINGS_SCOPE_INVALID`; the caller's assignment does not cover the legal entity: the save is rejected with `PLATFORM_SCOPE_FORBIDDEN`.
 - 2a. The currency code is absent or inactive in the tenant catalog: the save is rejected with `MASTERDATA_CURRENCY_UNKNOWN`.
+- 2b. The selected payment term id or code is absent or inactive in the tenant catalog: the save is rejected with `MASTERDATA_PAYMENT_TERM_UNKNOWN` and an inactive term is never attached to the profile.
 - 3a. The tax registration belongs to another partner or is inactive: the save is rejected with `MASTERDATA_TAX_REGISTRATION_MISMATCH`.
 **Postconditions.**
 - The partner holds a supplier profile with payment terms and purchasing currency, and purchase order defaults resolve from it.
@@ -2648,11 +2653,12 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 2. The actor selects the due-date rule of invoice date or end of month.
 3. The actor adds an early-payment discount percentage with its discount days.
 4. The system validates net days between 1 and 365 and discount days below net days.
-5. The actor may update or deactivate the terms through `PATCH /api/v1/payment-terms/{paymentTermId}` and `POST /api/v1/payment-terms/{paymentTermId}/deactivate`.
+5. The actor may update or deactivate the terms through `PATCH /api/v1/payment-terms/{paymentTermId}` and `POST /api/v1/payment-terms/{paymentTermId}/deactivate`, carrying the current version in `If-Match`; inactive terms remain readable for existing profiles but are not selectable for new profile assignments.
 6. The system stores the terms change, increments the version, and publishes `PaymentTermsChanged`.
 **Alternate flows.**
 - 1a. The trimmed terms code matches an existing terms row of the tenant: the save is rejected with `MASTERDATA_CODE_DUPLICATE`.
 - 3a. Discount days equal or exceed net days: the save is rejected with `MASTERDATA_PAYMENT_TERMS_INVALID`.
+- 5a. A profile saves a deactivated payment term by id or code: the save is rejected with `MASTERDATA_PAYMENT_TERM_UNKNOWN`.
 **Postconditions.**
 - The terms are selectable on partner profiles, and each invoice request that uses them stores the computed due date.
 **Requirements.** REQ-MDM-001, REQ-MDM-010
@@ -2690,7 +2696,7 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 3. The system normalizes the price to the item base unit; when the request unit is not the item base unit it requires an item conversion and stores the base unit code on the entry.
 4. The system rejects an active entry whose date range overlaps another active entry for the same price list and item.
 5. The administrator records a supplier item price through `POST /api/v1/supplier-item-prices` with legal entity, supplier, item, unit, price, currency, and effective dates; the supplier must hold an active profile in that legal entity.
-6. The administrator deactivates a price list, entry, or supplier item price through its `PATCH .../deactivate` route; reads and writes are authorized against the owning legal entity.
+6. The administrator deactivates a price list, entry, or supplier item price through its `PATCH .../deactivate` route carrying the current version in `If-Match`; reads and writes are authorized against the owning legal entity.
 **Alternate flows.**
 - 1a. The currency is absent or inactive in the tenant currency catalog: the request is rejected with `MASTERDATA_CURRENCY_UNKNOWN`.
 - 1b. The currency does not equal the legal entity base currency: the request is rejected with `MASTERDATA_VALUE_INVALID`.
@@ -2816,14 +2822,15 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 
 #### REQ-MDM-008 — One partner row carries both commercial profiles
 
-**Requirement.** The system shall store a customer profile and a supplier profile on the same business-partner identity row without creating a second partner record.
+**Requirement.** The system shall store a customer profile and a supplier profile on the same business-partner identity row without creating a second partner record, shall return `isCustomer`, `isSupplier`, `createdAt`, and `updatedAt` on every partner response, and shall reject clearing `isCustomer` or `isSupplier` through `PATCH /api/v1/business-partners/{partnerId}` while the partner still holds the corresponding profile with `MASTERDATA_PARTNER_PROFILE_REQUIRED`.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - Enabling both profiles on partner `BP-0042` leaves exactly 1 row for that code in the partner table.
 - A partner with 0 profiles used on a document line is rejected with `MASTERDATA_PARTNER_PROFILE_REQUIRED`.
-- The partner read response returns the customer object and the supplier object with the identical `partnerId` value.
+- The partner read response returns the customer object and the supplier object with the identical `partnerId` value, together with `isCustomer`, `isSupplier`, `createdAt`, and `updatedAt`.
+- Patching a partner that holds a customer profile to `isCustomer: false` is rejected with `MASTERDATA_PARTNER_PROFILE_REQUIRED`; after the profile is removed the same patch succeeds.
 **Source.** §5.3; §17; DEC-05
 
 #### REQ-MDM-009 — Address roles and per-entity defaults
@@ -2840,7 +2847,7 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 
 #### REQ-MDM-010 — Payment terms compute a stored due date
 
-**Requirement.** The system shall compute an invoice due date from the payment terms' net days and due-date rule and store that date on the invoice request.
+**Requirement.** The system shall compute an invoice due date from the payment terms' net days and due-date rule and store that date on the invoice request, and shall reject saving a customer or supplier profile that references an absent or inactive payment term by id or code with `MASTERDATA_PAYMENT_TERM_UNKNOWN`.
 
 **Priority.** MVP
 **Verification.** Test
@@ -2848,6 +2855,7 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 - 30 net days on rule invoice date, applied to invoice date 2027-03-04, stores a due date of 2027-04-03.
 - 30 net days on rule end of month, applied to invoice date 2027-03-04, stores a due date of 2027-04-30.
 - Terms of 45 net days with 60 discount days are rejected with `MASTERDATA_PAYMENT_TERMS_INVALID`.
+- Saving a customer or supplier profile with an inactive payment term id or code is rejected with `MASTERDATA_PAYMENT_TERM_UNKNOWN`, while reading an existing profile still returns its stored inactive term code for identification.
 **Source.** §9.3; DEC-08; UC-MDM-09
 
 #### REQ-MDM-011 — Tax registrations are unique and format-checked
@@ -2877,7 +2885,7 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 
 #### REQ-MDM-013 — Currency values come from the tenant catalog
 
-**Requirement.** The system shall restrict item, partner, price-list, and ledger currency values to codes present in the tenant currency catalog carrying an ISO 4217 code, minor units, and an active flag.
+**Requirement.** The system shall restrict item, partner, price-list, and ledger currency values to codes present in the tenant currency catalog carrying an ISO 4217 code, minor units, an active flag, and a version; currency updates and deactivations require `If-Match` with the current version, reject a missing header with `PLATFORM_PRECONDITION_REQUIRED`, and reject a stale version with `PLATFORM_CONCURRENCY_CONFLICT`.
 
 **Priority.** MVP
 **Verification.** Test
@@ -2885,7 +2893,9 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 - A customer profile set to `IDR`, where the catalog holds `IDR` with 2 minor units, stores the code with 2 minor units.
 - A customer profile set to `XYZ` is rejected with `MASTERDATA_CURRENCY_UNKNOWN`.
 - A price list, price-list entry, or supplier item price whose stored or requested currency does not equal the legal entity base currency is rejected with `MASTERDATA_VALUE_INVALID`.
-- Currencies are updated and deactivated through `PATCH /api/v1/currencies/{code}` and `POST /api/v1/currencies/{code}/deactivate`; deactivating a catalog currency blocks new assignments while 14 existing documents keep their stored code.
+- Currencies are updated and deactivated through `PATCH /api/v1/currencies/{code}` and `POST /api/v1/currencies/{code}/deactivate`; deactivating a catalog currency blocks new assignments while existing documents keep their stored code.
+- `PATCH /api/v1/currencies/{code}` updates `minorUnits` and/or `isActive` and increments `version`; sending a stale `If-Match` returns 409 `PLATFORM_CONCURRENCY_CONFLICT` and leaves the row unchanged, while omitting `If-Match` returns `PLATFORM_PRECONDITION_REQUIRED`.
+- `POST /api/v1/currencies/{code}/deactivate` stores `isActive: false` and increments `version`; repeating deactivation at the current version returns the unchanged inactive row, and `PATCH /api/v1/currencies/{code}` with `{"isActive": true}` reactivates it under the current `If-Match`.
 **Source.** §5.3; §22; DEC-06; DEC-07
 
 #### REQ-MDM-014 — A read returns one entity's settings only
@@ -2929,15 +2939,17 @@ Master Data defines what an item, a partner, a unit, a term, and a tax registrat
 
 #### REQ-MDM-017 — Master-data categories and reference records support update and deactivation
 
-**Requirement.** The system shall enforce category default tracking policy and receipt stock status, reject category cycles with `MASTERDATA_CATEGORY_CYCLE`, and provide update and deactivation routes for categories, payment terms, tax registrations, partner addresses, partner contacts, and currencies while preserving scope authorization and legal-entity ownership validation.
+**Requirement.** The system shall enforce category default tracking policy and receipt stock status, reject category cycles with `MASTERDATA_CATEGORY_CYCLE`, and provide update and deactivation routes for categories, payment terms, tax registrations, partner addresses, partner contacts, and currencies with optimistic concurrency through `If-Match` for versioned rows while preserving scope authorization and legal-entity ownership validation.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - Setting a category as its own or a descendant's parent is rejected with `MASTERDATA_CATEGORY_CYCLE`.
 - Creating an item without a tracking policy inherits the category `defaultTrackingPolicy`; saving item company settings without `receiptStockStatus` inherits the category `defaultReceiptStockStatus`.
-- Each of categories, payment terms, tax registrations, partner addresses, partner contacts, and currencies can be updated and deactivated through its documented route, with inactive records retained and version incremented.
+- Each of categories, payment terms, tax registrations, partner addresses, partner contacts, and currencies can be updated and deactivated through its documented route, with inactive records retained and version incremented; partner subresource updates and deactivations carry the current `If-Match` and stale versions are rejected with `PLATFORM_CONCURRENCY_CONFLICT`.
 - Address reads and writes outside the caller's legal-entity scope are rejected with `PLATFORM_SCOPE_FORBIDDEN` or hidden from the list.
+- The currency catalog supports `PATCH /api/v1/currencies/{code}` for `minorUnits` and `isActive`, including reactivation with `isActive: true` under `If-Match`, and `POST /api/v1/currencies/{code}/deactivate` for deactivation; business partner updates clear a customer or supplier role only after its profile is gone.
+- Every `PATCH /api/v1/business-partners/{partnerId}`, partner-address, partner-contact, tax-registration, payment-term, and currency update without `If-Match` is rejected with `PLATFORM_PRECONDITION_REQUIRED`.
 **Source.** §5.3; UC-MDM-05, UC-MDM-06, UC-MDM-09, UC-MDM-10
 
 #### 27.5 Module invariants

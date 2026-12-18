@@ -356,6 +356,10 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("sales_order_line_id");
 
+                    b.Property<Guid?>("SerialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("serial_id");
+
                     b.Property<Guid>("StorageLocationId")
                         .HasColumnType("uuid")
                         .HasColumnName("storage_location_id");
@@ -912,6 +916,10 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("sales_order_id");
 
+                    b.Property<Guid?>("SerialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("serial_id");
+
                     b.Property<Guid?>("StorageLocationId")
                         .HasColumnType("uuid")
                         .HasColumnName("storage_location_id");
@@ -962,6 +970,10 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<Guid?>("LotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lot_id");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
@@ -974,6 +986,10 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.Property<Guid>("SalesOrderLineId")
                         .HasColumnType("uuid")
                         .HasColumnName("sales_order_line_id");
+
+                    b.Property<Guid?>("SerialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("serial_id");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
@@ -1165,6 +1181,10 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.Property<Guid>("SalesReturnId")
                         .HasColumnType("uuid")
                         .HasColumnName("sales_return_id");
+
+                    b.Property<Guid?>("SerialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("serial_id");
 
                     b.Property<string>("StockStatus")
                         .IsRequired()

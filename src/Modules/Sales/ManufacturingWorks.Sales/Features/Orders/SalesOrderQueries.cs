@@ -142,8 +142,10 @@ internal static class SalesOrderQueries
         order.CreditOverrideActorId,
         order.CreditOverrideReason,
         order.CancellationReason,
+        order.RejectionReason,
         order.ConfirmedAt,
         order.CancelledAt,
+        order.RejectedAt,
         lines
             .OrderBy(x => x.LineNumber)
             .Select(line => new SalesOrderLineView(

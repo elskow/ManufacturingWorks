@@ -85,6 +85,10 @@ internal sealed record ReserveSalesOrderRequest(IReadOnlyList<ReserveSalesOrderL
 
 internal sealed record CancelSalesOrderRequest(string? Reason);
 
+internal sealed record RejectSalesOrderRequest(string? Reason);
+
+internal sealed record CancelSalesOrderLineRequest(string? Quantity, string? Reason);
+
 internal sealed record SalesOrderLineView(
     Guid Id,
     int LineNumber,
@@ -128,8 +132,10 @@ internal sealed record SalesOrderView(
     Guid? CreditOverrideActorId,
     string? CreditOverrideReason,
     string? CancellationReason,
+    string? RejectionReason,
     DateTimeOffset? ConfirmedAt,
     DateTimeOffset? CancelledAt,
+    DateTimeOffset? RejectedAt,
     IReadOnlyList<SalesOrderLineView> Lines,
     int Version);
 

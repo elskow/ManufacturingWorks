@@ -6892,6 +6892,84 @@ paths:
         '409':
           $ref: '#/components/responses/Problem'
           x-error-codes: [SALES_ORDER_TRANSITION_INVALID, SALES_ORDER_HAS_DELIVERIES]
+  /sales-orders/{salesOrderId}/reject:
+    post:
+      tags: [Sales]
+      summary: Reject a confirmed sales order and release open reservations
+      operationId: sales.rejectSalesOrder
+      x-requirement: [REQ-SLS-001]
+      parameters:
+        - name: salesOrderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: {type: [string, 'null'], maxLength: 500}
+      responses:
+        '200':
+          description: The rejected sales order.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SalesOrder'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [SALES_ORDER_TRANSITION_INVALID]
+  /sales-orders/{salesOrderId}/lines/{lineId}/cancel:
+    post:
+      tags: [Sales]
+      summary: Cancel the remaining quantity on one sales order line
+      operationId: sales.cancelSalesOrderLine
+      x-requirement: [REQ-SLS-001, REQ-SLS-006]
+      parameters:
+        - name: salesOrderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: lineId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                quantity: {type: [string, 'null']}
+                reason: {type: [string, 'null'], maxLength: 500}
+      responses:
+        '200':
+          description: The sales order with the cancelled line quantity.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SalesOrder'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [SALES_ORDER_TRANSITION_INVALID]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [SALES_QUANTITY_INVALID]
   /delivery-requests:
     get:
       tags: [Sales]
@@ -13540,8 +13618,10 @@ components:
         creditOverrideActorId: {type: string, format: uuid}
         creditOverrideReason: {type: string, minLength: 1}
         cancellationReason: {type: string}
+        rejectionReason: {type: string}
         confirmedAt: {type: string, format: date-time}
         cancelledAt: {type: string, format: date-time}
+        rejectedAt: {type: string, format: date-time}
         lines:
           type: array
           items: {$ref: '#/components/schemas/SalesOrderLine'}

@@ -62,8 +62,10 @@ public sealed record SalesOrder
     public Guid? CreditOverrideActorId { get; init; }
     public string? CreditOverrideReason { get; init; }
     public string? CancellationReason { get; init; }
+    public string? RejectionReason { get; init; }
     public DateTimeOffset? ConfirmedAt { get; init; }
     public DateTimeOffset? CancelledAt { get; init; }
+    public DateTimeOffset? RejectedAt { get; init; }
     public Guid CreatedBy { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }

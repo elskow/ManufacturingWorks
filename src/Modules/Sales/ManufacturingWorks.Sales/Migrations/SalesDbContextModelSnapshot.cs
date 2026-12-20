@@ -805,6 +805,14 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("date")
                         .HasColumnName("order_date");
 
+                    b.Property<DateTimeOffset?>("RejectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rejected_at");
+
+                    b.Property<string>("RejectionReason")
+                        .HasColumnType("text")
+                        .HasColumnName("rejection_reason");
+
                     b.Property<DateOnly>("RequestedDeliveryDate")
                         .HasColumnType("date")
                         .HasColumnName("requested_delivery_date");

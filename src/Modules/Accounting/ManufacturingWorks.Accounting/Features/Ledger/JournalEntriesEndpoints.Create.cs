@@ -198,7 +198,7 @@ internal static partial class JournalEntriesEndpoints
                 });
         }
 
-        var number = (await numbering.Allocate(
+        var number = (await FinancialNumbering.AllocateAsync(database, numbering,
             new DocumentNumberRequest("Accounting", "journal_entry", body.LegalEntityId),
             cancellationToken)).Value;
 

@@ -148,7 +148,7 @@ internal static partial class JournalEntriesEndpoints
             throw new Rejection(RejectionCodes.ACCOUNTING_UNBALANCED, "The original entry carries no lines.");
         }
 
-        var number = (await numbering.Allocate(
+        var number = (await FinancialNumbering.AllocateAsync(database, numbering,
             new DocumentNumberRequest("Accounting", "journal_entry", original.LegalEntityId),
             cancellationToken)).Value;
 

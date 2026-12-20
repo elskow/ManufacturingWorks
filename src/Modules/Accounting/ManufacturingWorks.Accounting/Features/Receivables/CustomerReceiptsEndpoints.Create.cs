@@ -96,7 +96,7 @@ internal static partial class CustomerReceiptsEndpoints
         var unapplied = Amounts.RoundMoney(amount - allocated);
 
         var receiptId = Guid.NewGuid();
-        var number = await Subledger.NumberAsync(numbering, "receipt", body.LegalEntityId, cancellationToken);
+        var number = await Subledger.NumberAsync(database, numbering, "receipt", body.LegalEntityId, cancellationToken);
 
         var receipt = new CustomerReceipt
         {

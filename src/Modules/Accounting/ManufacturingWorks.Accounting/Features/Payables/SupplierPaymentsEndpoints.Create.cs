@@ -93,7 +93,7 @@ internal static partial class SupplierPaymentsEndpoints
             cancellationToken);
 
         var paymentId = Guid.NewGuid();
-        var number = await Subledger.NumberAsync(numbering, "payment", body.LegalEntityId, cancellationToken);
+        var number = await Subledger.NumberAsync(database, numbering, "payment", body.LegalEntityId, cancellationToken);
 
         var payment = new SupplierPayment
         {

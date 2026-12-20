@@ -122,6 +122,7 @@ internal static partial class SupplierInvoicesEndpoints
 
         var invoiceId = Guid.NewGuid();
         var number = await Subledger.NumberAsync(
+            database,
             numbering,
             SubledgerDocuments.SupplierInvoice,
             body.LegalEntityId,

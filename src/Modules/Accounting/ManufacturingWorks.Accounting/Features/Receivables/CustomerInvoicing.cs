@@ -167,6 +167,7 @@ public sealed class CustomerInvoicing(
 
         var invoiceId = Guid.NewGuid();
         var number = await Subledger.NumberAsync(
+            database,
             numbering,
             SubledgerDocuments.CustomerInvoice,
             request.LegalEntityId,

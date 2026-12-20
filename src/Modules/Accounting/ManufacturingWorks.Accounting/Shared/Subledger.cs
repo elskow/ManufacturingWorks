@@ -251,11 +251,14 @@ internal static class Subledger
             cancellationToken);
 
     internal static async Task<string> NumberAsync(
+        AccountingDbContext database,
         IDocumentNumbering numbering,
         string documentType,
         Guid legalEntityId,
         CancellationToken cancellationToken) =>
-        (await numbering.Allocate(
+        (await FinancialNumbering.AllocateAsync(
+            database,
+            numbering,
             new DocumentNumberRequest("Accounting", documentType, legalEntityId),
             cancellationToken)).Value;
 

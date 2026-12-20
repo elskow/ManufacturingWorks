@@ -126,6 +126,7 @@ internal static partial class SupplierNotesEndpoints
 
         var noteId = Guid.NewGuid();
         var number = await Subledger.NumberAsync(
+            database,
             numbering,
             SupplierNotes.DocumentType(kind),
             body.LegalEntityId,

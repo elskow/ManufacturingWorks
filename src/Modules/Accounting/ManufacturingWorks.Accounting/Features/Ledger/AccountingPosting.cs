@@ -231,7 +231,7 @@ public sealed class AccountingPosting(
                 new Dictionary<string, string> { ["effectiveDate"] = request.EffectiveDate.ToString("yyyy-MM-dd") });
         }
 
-        var number = (await numbering.Allocate(
+        var number = (await FinancialNumbering.AllocateAsync(database, numbering,
             new DocumentNumberRequest("Accounting", "journal_entry", request.LegalEntityId),
             cancellationToken)).Value;
 

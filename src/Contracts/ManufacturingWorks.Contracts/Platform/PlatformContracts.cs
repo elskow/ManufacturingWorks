@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace ManufacturingWorks.Contracts.Platform;
 
 public enum ScopeType
@@ -139,6 +141,12 @@ public sealed record DocumentNumber(string Value, int Sequence);
 public interface IDocumentNumbering
 {
     Task<DocumentNumber> Allocate(DocumentNumberRequest request, CancellationToken cancellationToken);
+
+    Task<DocumentNumber> AllocateWithinTransaction(
+        DocumentNumberRequest request,
+        DbConnection connection,
+        DbTransaction transaction,
+        CancellationToken cancellationToken);
 }
 
 public sealed record LegalEntitySnapshot(

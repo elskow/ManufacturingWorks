@@ -127,6 +127,7 @@ internal static class CustomerCreditNoteWriter
         }
 
         var number = await Subledger.NumberAsync(
+            database,
             numbering,
             SubledgerDocuments.CustomerCreditNote,
             command.LegalEntityId,

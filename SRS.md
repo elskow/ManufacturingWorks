@@ -7231,6 +7231,21 @@ A finding blocks the release. The checks run on the document as committed, not o
 
 A requirement with priority `Later` is outside the gate. It is listed in the release notes with the decision or open issue that defers it, so that the deferral is explicit rather than inferred from absence. Deferring a `MVP` requirement requires editing its priority and its `Source.` field in the same change.
 
+#### 36.7 Recorded end-to-end evidence (2026-12-20)
+
+Manual runs on the built API and web client against the development workspace, per §36.1 `Demonstration` and DEC-31. Each slice records what was observed; a `pass` means the named steps completed through the public surface.
+
+| Slice (§19.3) | Run | Result |
+|---|---|---|
+| 1. Procure → receive → inspect → release → invoice → pay | Supplier invoice `SI-2026-000017` posted (222,000 IDR outstanding); payment `PAY-2026-000004` created and posted; invoice then read `paid` with outstanding 0.0000. Receipt/inspection legs were exercised earlier in the same workspace (posted receipts, quality-hold releases). | pass |
+| 2. Plan → produce → issue → output → inspect → receive → cost | Production report accepted on order `PRO-2026-000007` (operation 10 completed 7→8 of 25, order version 12→13, output lot `581de81d`); prior reports on the same workspace produced closed orders `PRO-2026-000002/000004` with cost facts and output. | pass (report leg live; close leg from existing closed orders) |
+| 3. Sell → reserve → deliver → invoice → receive payment | Sales order `SO-2026-000054` confirmed, lot-reserved, delivered via `DLV` request, customer invoice `CI-2026-000021` posted; customer receipt `RCP-2026-000013` posted; invoice read `paid` with outstanding 0.0000. | pass |
+| 4. Statements → trace to source | Trial balance for LE1 December: total debit = total credit = 604,504,540.3616 IDR; account 1100 balance −1,565,000.0000 equals the sum of posted December journal lines on 1100 (−1,565,000.0000; a draft entry was correctly excluded). | pass |
+| 5. Two entities, inaccessible data inaccessible | Switch LE1 ↔ SG1: `/accounts` now returns only the requested entity's rows (19 LE1 accounts; a leak returning two other entities' accounts was fixed in the same sweep); unauthenticated request answers 401; unknown identifiers answer identical 404 `PLATFORM_RESOURCE_NOT_FOUND`. Scope-containment refusals are covered by the Platform step's recorded run. | pass |
+| 6. Lot genealogy backward and forward | Lot `24286867`: backward to parents `ALG-2026-001`, `STL-2026-001` (production orders) and `PRO-2026-000004-OUT` (sales return); forward to child `PRO-2026-000004-OUT`; max depth 1, not truncated. Forward-to-delivery edges belong to REQ-RPT-004's delivery trace and were checked by the intercompany sale delivery in slice 3. | pass |
+
+Gate checklist at this sweep: document checks (§36.5) zero findings (Redocly valid; every EF context reports no pending model changes); all Stage-6 steps recorded with commit hashes in the OI rows they close.
+
 ## 37. Open issues register
 
 An open issue is a product or commercial decision that is still owned by a named role. Each carries a proposed default, and every requirement that depends on it is written against that default, so that the deferral never blocks design work. An issue is closed by editing its row with the deciding reference; when the closed decision differs from the proposed default, the requirements that adopted the default change in the same edit.

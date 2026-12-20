@@ -43,6 +43,8 @@ internal static class CustomerProfilePutEndpoint
                 new Dictionary<string, string> { ["isCustomer"] = "Set the customer flag on the partner first." });
         }
 
+        PartnerProfileWrite.RequirePartnerActive(partner);
+
         var entityId = PartnerProfileWrite.ResolveLegalEntity(legalEntityId, request.LegalEntityId);
         await MasterDataSupport.AuthorizeLegalEntity(
             legalEntities,

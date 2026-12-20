@@ -60,6 +60,7 @@ internal static class TaxRegistrationsCreateEndpoint
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
 
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
+        PartnerProfileWrite.RequirePartnerActive(partner);
         var registration = TaxRegistrationWrite.Build(tenantId, partnerId, request);
         var now = DateTimeOffset.UtcNow;
 

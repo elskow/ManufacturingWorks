@@ -93,10 +93,22 @@ internal static class PartnerProfileWrite
         return await CurrencyCatalog.RequireActiveAsync(database, tenantId, value, field, cancellationToken);
     }
 
+    internal static void RequirePartnerActive(BusinessPartner partner)
+    {
+        if (!partner.IsActive)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_PARTNER_INACTIVE,
+                $"The business partner {partner.Code} is inactive.",
+                new Dictionary<string, string> { ["partnerId"] = partner.Id.ToString() });
+        }
+    }
+
     internal static async Task<TaxRegistration?> ResolveTaxRegistration(
         MasterDataDbContext database,
         Guid tenantId,
         Guid partnerId,
+        string legalEntityCountryCode,
         Guid? taxRegistrationId,
         CancellationToken cancellationToken)
     {
@@ -109,12 +121,15 @@ internal static class PartnerProfileWrite
             .AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == id && x.TenantId == tenantId, cancellationToken);
 
-        if (registration is null || registration.PartnerId != partnerId || !registration.IsActive)
+        if (registration is null
+            || registration.PartnerId != partnerId
+            || !registration.IsActive
+            || !string.Equals(registration.CountryCode, legalEntityCountryCode, StringComparison.Ordinal))
         {
             throw new Rejection(
                 RejectionCodes.MASTERDATA_TAX_REGISTRATION_MISMATCH,
-                "The tax registration does not belong to this partner.",
-                new Dictionary<string, string> { ["taxRegistrationId"] = "An active registration of this partner is required." });
+                "The tax registration does not belong to this partner for this legal entity.",
+                new Dictionary<string, string> { ["taxRegistrationId"] = "An active registration of this partner in the legal entity country is required." });
         }
 
         return registration;

@@ -38,8 +38,10 @@ internal static class SupplierProfilePutEndpoint
                 new Dictionary<string, string> { ["isSupplier"] = "Set the supplier flag on the partner first." });
         }
 
+        PartnerProfileWrite.RequirePartnerActive(partner);
+
         var entityId = PartnerProfileWrite.ResolveLegalEntity(legalEntityId, request.LegalEntityId);
-        await MasterDataSupport.AuthorizeLegalEntity(
+        var entity = await MasterDataSupport.AuthorizeLegalEntity(
             legalEntities,
             scopeAuthorizer,
             tenantId,
@@ -62,6 +64,7 @@ internal static class SupplierProfilePutEndpoint
             database,
             tenantId,
             partnerId,
+            entity.CountryCode,
             request.TaxRegistrationId,
             cancellationToken);
 

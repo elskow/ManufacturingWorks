@@ -107,6 +107,11 @@ internal sealed class WebhookSender(IHttpClientFactory clients)
             DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
         request.Headers.TryAddWithoutValidation("X-ManufacturingWorks-Signature", $"sha256={signature}");
 
+        if (!string.IsNullOrWhiteSpace(delivery.CorrelationId))
+        {
+            request.Headers.TryAddWithoutValidation("X-Correlation-Id", delivery.CorrelationId);
+        }
+
         try
         {
             using var response = await clients

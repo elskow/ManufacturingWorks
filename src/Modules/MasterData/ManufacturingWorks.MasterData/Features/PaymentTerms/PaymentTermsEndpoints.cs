@@ -236,7 +236,8 @@ internal static class PaymentTermsCreateEndpoint
             tenantId,
             "PaymentTermsChanged",
             PaymentTermsWrite.Event(eventId, tenantId, term),
-            now);
+            now,
+            httpContext.TraceIdentifier);
 
         try
         {
@@ -368,7 +369,8 @@ internal static class PaymentTermsUpdateEndpoint
             tenantId,
             "PaymentTermsChanged",
             PaymentTermsWrite.Event(eventId, tenantId, after),
-            now);
+            now,
+            httpContext.TraceIdentifier);
         await database.SaveChangesAsync(cancellationToken);
 
         await auditTrail.Append(
@@ -443,7 +445,8 @@ internal static class PaymentTermsDeactivateEndpoint
             tenantId,
             "PaymentTermsChanged",
             PaymentTermsWrite.Event(eventId, tenantId, after),
-            now);
+            now,
+            httpContext.TraceIdentifier);
         await database.SaveChangesAsync(cancellationToken);
 
         await auditTrail.Append(

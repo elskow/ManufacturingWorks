@@ -70,7 +70,8 @@ internal static class UomConversionsPutEndpoint
                 tenantId,
                 "UomConversionChanged",
                 UomConversionWrite.Event(eventId, tenantId, after, resolved.Item.Code, resolved.BaseUom, false),
-                now);
+                now,
+                httpContext.TraceIdentifier);
 
             await database.SaveChangesAsync(cancellationToken);
             await auditTrail.Append(
@@ -108,7 +109,8 @@ internal static class UomConversionsPutEndpoint
             tenantId,
             "UomConversionChanged",
             UomConversionWrite.Event(createdEventId, tenantId, conversion, resolved.Item.Code, resolved.BaseUom, false),
-            now);
+            now,
+            httpContext.TraceIdentifier);
 
         try
         {

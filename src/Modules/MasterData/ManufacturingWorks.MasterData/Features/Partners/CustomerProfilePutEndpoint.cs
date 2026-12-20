@@ -166,7 +166,7 @@ internal static class CustomerProfilePutEndpoint
             }
         }
 
-        MasterDataSupport.EnqueuePartnerUpdated(database, eventId, tenantId, partner, now);
+        MasterDataSupport.EnqueuePartnerUpdated(database, eventId, tenantId, partner, now, null, httpContext.TraceIdentifier);
         await database.SaveChangesAsync(cancellationToken);
 
         await auditTrail.Append(

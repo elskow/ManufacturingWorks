@@ -91,7 +91,8 @@ internal static class ItemsTrackingPolicyEndpoint
             tenantId,
             "ItemUpdated",
             MasterDataSupport.ItemEvent(eventId, tenantId, after, item),
-            now);
+            now,
+            httpContext.TraceIdentifier);
 
         await database.SaveChangesAsync(cancellationToken);
         await auditTrail.Append(

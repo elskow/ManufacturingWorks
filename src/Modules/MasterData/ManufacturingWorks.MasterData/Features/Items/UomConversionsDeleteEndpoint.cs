@@ -71,7 +71,8 @@ internal static class UomConversionsDeleteEndpoint
             tenantId,
             "UomConversionChanged",
             UomConversionWrite.Event(eventId, tenantId, conversion, item.Code, baseUom, true),
-            now);
+            now,
+            httpContext.TraceIdentifier);
 
         await database.SaveChangesAsync(cancellationToken);
         await auditTrail.Append(

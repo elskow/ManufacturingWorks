@@ -552,7 +552,8 @@ internal static class MasterDataSupport
         Guid tenantId,
         string type,
         object payload,
-        DateTimeOffset occurredAt)
+        DateTimeOffset occurredAt,
+        string correlationId)
     {
         database.OutboxMessages.Add(new OutboxMessage
         {
@@ -561,6 +562,7 @@ internal static class MasterDataSupport
             Type = type,
             Payload = JsonSerializer.Serialize(payload, EventSerializerOptions),
             OccurredAt = occurredAt,
+            CorrelationId = correlationId,
         });
     }
 
@@ -570,14 +572,16 @@ internal static class MasterDataSupport
         Guid tenantId,
         BusinessPartner partner,
         DateTimeOffset occurredAt,
-        BusinessPartner? before = null) =>
+        BusinessPartner? before,
+        string correlationId) =>
         Enqueue(
             database,
             eventId,
             tenantId,
             "BusinessPartnerUpdated",
             PartnerEvent(eventId, tenantId, partner, before),
-            occurredAt);
+            occurredAt,
+            correlationId);
 
     internal static async Task<Item> RequireItem(
         MasterDataDbContext database,

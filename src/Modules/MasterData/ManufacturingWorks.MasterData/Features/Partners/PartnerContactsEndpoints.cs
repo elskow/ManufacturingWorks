@@ -64,7 +64,7 @@ internal static class PartnerContactsCreateEndpoint
         database.PartnerContacts.Add(contact);
 
         var eventId = Guid.NewGuid();
-        MasterDataSupport.EnqueuePartnerUpdated(database, eventId, tenantId, partner, now);
+        MasterDataSupport.EnqueuePartnerUpdated(database, eventId, tenantId, partner, now, null, httpContext.TraceIdentifier);
         await database.SaveChangesAsync(cancellationToken);
 
         await auditTrail.Append(
@@ -181,7 +181,7 @@ internal static class PartnerContactsUpdateEndpoint
         }
 
         var eventId = Guid.NewGuid();
-        MasterDataSupport.EnqueuePartnerUpdated(database, eventId, tenantId, partner, now);
+        MasterDataSupport.EnqueuePartnerUpdated(database, eventId, tenantId, partner, now, null, httpContext.TraceIdentifier);
         await database.SaveChangesAsync(cancellationToken);
 
         await auditTrail.Append(
@@ -254,7 +254,7 @@ internal static class PartnerContactsDeactivateEndpoint
         }
 
         var eventId = Guid.NewGuid();
-        MasterDataSupport.EnqueuePartnerUpdated(database, eventId, tenantId, partner, now);
+        MasterDataSupport.EnqueuePartnerUpdated(database, eventId, tenantId, partner, now, null, httpContext.TraceIdentifier);
         await database.SaveChangesAsync(cancellationToken);
 
         await auditTrail.Append(

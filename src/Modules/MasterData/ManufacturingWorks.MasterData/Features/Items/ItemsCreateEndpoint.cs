@@ -82,7 +82,8 @@ internal static class ItemsCreateEndpoint
             tenantId,
             "ItemCreated",
             MasterDataSupport.ItemEvent(eventId, tenantId, item),
-            now);
+            now,
+            httpContext.TraceIdentifier);
 
         try
         {

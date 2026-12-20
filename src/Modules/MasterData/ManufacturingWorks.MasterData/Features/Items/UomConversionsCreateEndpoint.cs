@@ -60,7 +60,8 @@ internal static class UomConversionsCreateEndpoint
             tenantId,
             "UomConversionChanged",
             UomConversionWrite.Event(eventId, tenantId, conversion, resolved.Item.Code, resolved.BaseUom, false),
-            now);
+            now,
+            httpContext.TraceIdentifier);
 
         try
         {

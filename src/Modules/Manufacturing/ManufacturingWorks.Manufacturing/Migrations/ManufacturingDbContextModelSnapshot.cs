@@ -578,15 +578,9 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                     b.HasIndex("TenantId", "Id")
                         .HasDatabaseName("ix_production_definitions_tenant_id_id");
 
-                    b.HasIndex("TenantId", "ItemId")
+                    b.HasIndex("TenantId", "LegalEntityId", "FacilityId", "ProductionModel", "ItemId")
                         .IsUnique()
-                        .HasDatabaseName("ix_production_definitions_tenant_id_item_id")
-                        .HasFilter("legal_entity_id IS NULL");
-
-                    b.HasIndex("TenantId", "LegalEntityId", "ItemId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_production_definitions_tenant_id_legal_entity_id_item_id")
-                        .HasFilter("legal_entity_id IS NOT NULL");
+                        .HasDatabaseName("ux_production_definitions_scope");
 
                     b.ToTable("production_definitions", "manufacturing");
                 });

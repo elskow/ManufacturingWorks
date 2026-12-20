@@ -32,12 +32,9 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
         modelBuilder.Entity<ProductionDefinition>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
-            entity.HasIndex(x => new { x.TenantId, x.ItemId })
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.FacilityId, x.ProductionModel, x.ItemId })
                 .IsUnique()
-                .HasFilter("legal_entity_id IS NULL");
-            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ItemId })
-                .IsUnique()
-                .HasFilter("legal_entity_id IS NOT NULL");
+                .HasDatabaseName("ux_production_definitions_scope");
             entity.Property(x => x.Code).HasMaxLength(32);
             entity.Property(x => x.Name).HasMaxLength(128);
             entity.Property(x => x.ProductionModel).HasMaxLength(16);

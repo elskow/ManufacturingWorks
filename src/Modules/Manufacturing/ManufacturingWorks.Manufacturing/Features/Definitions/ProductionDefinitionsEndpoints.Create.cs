@@ -86,19 +86,19 @@ internal static partial class ProductionDefinitionsEndpoints
             name = $"{item.Code} {productionModel}";
         }
 
-        var scopeExists = await database.ProductionDefinitions
+        var scopes = await database.ProductionDefinitions
             .AsNoTracking()
-            .AnyAsync(
-                x => x.TenantId == tenantId
-                    && x.ItemId == body.ItemId
-                    && x.LegalEntityId == body.LegalEntityId,
-                cancellationToken);
+            .Where(x => x.TenantId == tenantId
+                && x.ItemId == body.ItemId
+                && x.ProductionModel == productionModel)
+            .Select(x => new { x.LegalEntityId, x.FacilityId })
+            .ToListAsync(cancellationToken);
 
-        if (scopeExists)
+        if (scopes.Any(x => x.LegalEntityId == body.LegalEntityId && x.FacilityId == body.FacilityId))
         {
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_DEFINITION_DUPLICATE,
-                "A production definition already covers this item and scope.",
+                "A production definition already covers this item, facility, and model scope.",
                 new Dictionary<string, string> { ["itemId"] = body.ItemId.ToString() });
         }
 
@@ -163,9 +163,20 @@ internal static partial class ProductionDefinitionsEndpoints
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
+            if (string.Equals(
+                    DatabaseErrors.UniqueViolationConstraint(exception),
+                    "ux_production_definitions_scope",
+                    StringComparison.Ordinal))
+            {
+                throw new Rejection(
+                    RejectionCodes.MANUFACTURING_DEFINITION_DUPLICATE,
+                    "A production definition already covers this item, facility, and model scope.",
+                    new Dictionary<string, string> { ["itemId"] = body.ItemId.ToString() });
+            }
+
             throw new Rejection(
                 RejectionCodes.MANUFACTURING_DEFINITION_CODE_DUPLICATE,
-                "A production definition with this code or scope already exists.",
+                "A production definition with this code already exists.",
                 new Dictionary<string, string> { ["code"] = code });
         }
 

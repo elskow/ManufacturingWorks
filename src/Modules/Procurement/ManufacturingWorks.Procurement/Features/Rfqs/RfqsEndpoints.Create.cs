@@ -15,6 +15,7 @@ internal static partial class RfqsEndpoints
         IItemCatalog items,
         IBusinessPartnerDirectory partners,
         ILegalEntityDirectory legalEntities,
+        IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpContext context,
@@ -131,13 +132,15 @@ internal static partial class RfqsEndpoints
         }
 
         var rfqId = Guid.NewGuid();
-        var year = ProcurementFormat.BusinessYear(entity.TimeZone, now);
+        var allocated = await numbering.Allocate(
+            new DocumentNumberRequest("Procurement", "rfq", body.LegalEntityId),
+            cancellationToken);
         var rfq = new Rfq
         {
             Id = rfqId,
             TenantId = tenantId,
             Version = 1,
-            DocumentNumber = $"RFQ-{year:D4}-{rfqId.ToString("N")[..8].ToUpperInvariant()}",
+            DocumentNumber = allocated.Value,
             LegalEntityId = body.LegalEntityId,
             Status = RfqStatuses.Issued,
             ResponseDeadline = deadline,

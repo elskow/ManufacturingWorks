@@ -42,8 +42,27 @@ internal static partial class RfqsEndpoints
 
         await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, rfq.LegalEntityId, cancellationToken);
 
-        if (!string.Equals(rfq.Status, RfqStatuses.Issued, StringComparison.Ordinal) || now > rfq.ResponseDeadline)
+        var isIssued = string.Equals(rfq.Status, RfqStatuses.Issued, StringComparison.Ordinal);
+        var isLate = now > rfq.ResponseDeadline;
+
+        if (!isIssued || isLate)
         {
+            if (isIssued && isLate && rfq.InvitedSupplierIds.Contains(body.SupplierId))
+            {
+                await StoreRejectedLateQuotationAsync(
+                    database,
+                    partners,
+                    auditTrail,
+                    tenantId,
+                    rfq,
+                    body,
+                    price,
+                    uom,
+                    now,
+                    cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_RFQ_CLOSED,
                 "The RFQ is closed against further quotations.",
@@ -168,6 +187,115 @@ internal static partial class RfqsEndpoints
                 line.PaymentTermsCode,
                 quotation.Status,
                 quotation.ReceivedAt));
+    }
+
+    private static async Task StoreRejectedLateQuotationAsync(
+        ProcurementDbContext database,
+        IBusinessPartnerDirectory partners,
+        IAuditTrail auditTrail,
+        Guid tenantId,
+        Rfq rfq,
+        RecordSupplierQuotationRequest body,
+        (decimal Amount, string Currency) price,
+        string uom,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var existing = await database.SupplierQuotations
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.RfqId == rfq.Id && x.SupplierId == body.SupplierId,
+                cancellationToken);
+
+        if (existing is not null && string.Equals(existing.Status, "received", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        await ProcurementItems.EnsureSupplierAsync(partners, body.SupplierId, cancellationToken);
+
+        var rfqLine = await database.RfqLines
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.RfqId == rfq.Id && x.Id == body.RfqLineId,
+                cancellationToken);
+
+        if (rfqLine is null)
+        {
+            return;
+        }
+
+        var quotation = existing ?? new SupplierQuotation
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            RfqId = rfq.Id,
+            SupplierId = body.SupplierId,
+            Status = "rejected",
+            ReceivedAt = now,
+        };
+
+        if (existing is null)
+        {
+            database.SupplierQuotations.Add(quotation);
+        }
+        else
+        {
+            database.Entry(existing).CurrentValues.SetValues(quotation with { Status = "rejected", ReceivedAt = now });
+            quotation = existing;
+        }
+
+        var line = await database.SupplierQuotationLines
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId
+                    && x.SupplierQuotationId == quotation.Id
+                    && x.RfqLineId == rfqLine.Id,
+                cancellationToken);
+
+        if (line is null)
+        {
+            database.SupplierQuotationLines.Add(new SupplierQuotationLine
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                SupplierQuotationId = quotation.Id,
+                RfqLineId = rfqLine.Id,
+                UnitPrice = price.Amount,
+                Currency = price.Currency,
+                Uom = uom,
+                DeliveryDate = body.DeliveryDate == default ? DateOnly.FromDateTime(now.UtcDateTime) : body.DeliveryDate,
+                PaymentTermsCode = Format.Text(body.PaymentTermsCode, "paymentTermsCode", 32, false),
+            });
+        }
+        else
+        {
+            database.Entry(line).CurrentValues.SetValues(line with
+            {
+                UnitPrice = price.Amount,
+                Currency = price.Currency,
+                Uom = uom,
+                DeliveryDate = body.DeliveryDate == default ? DateOnly.FromDateTime(now.UtcDateTime) : body.DeliveryDate,
+                PaymentTermsCode = Format.Text(body.PaymentTermsCode, "paymentTermsCode", 32, false),
+            });
+        }
+
+        await database.SaveChangesAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "quotation_rejected_late",
+                "Rfq",
+                rfq.Id,
+                rfq.LegalEntityId,
+                null,
+                new
+                {
+                    supplierId = body.SupplierId,
+                    rfqLineId = rfqLine.Id,
+                    price = price.Amount,
+                    currency = price.Currency,
+                    uom,
+                }),
+            cancellationToken);
     }
 
 }

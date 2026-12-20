@@ -11,6 +11,7 @@ internal static class DocumentSeriesProvisioning
         ("Inventory", "cycle_count", "CC", false),
         ("Procurement", "purchase_requisition", "PRQ", false),
         ("Procurement", "purchase_order", "PO", false),
+        ("Procurement", "rfq", "RFQ", false),
         ("Procurement", "purchase_return", "PRT", false),
         ("Sales", "quotation", "QTN", false),
         ("Sales", "sales_order", "SO", false),

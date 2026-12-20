@@ -7,6 +7,9 @@ using Microsoft.AspNetCore.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Logging.ClearProviders();
+builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
+
 builder.Services
     .AddWebUi()
     .AddApiClients(builder.Configuration)

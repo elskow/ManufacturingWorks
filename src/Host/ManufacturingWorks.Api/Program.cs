@@ -1,5 +1,9 @@
+using System.Globalization;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using ManufacturingWorks.Accounting;
 using ManufacturingWorks.Api;
 using ManufacturingWorks.Api.Demo;
@@ -23,6 +27,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Logging.ClearProviders();
+builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
 
 builder.Services
     .AddModules(builder.Configuration)
@@ -71,8 +78,41 @@ await app.WaitForShutdownAsync();
 file static class ProgramSetup
 {
 
+    private static string TenantPartition(HttpContext context)
+    {
+        var tenantId = context.User.FindFirstValue(SessionClaims.TenantId);
+        return !string.IsNullOrWhiteSpace(tenantId)
+            ? $"tenant:{tenantId}"
+            : $"ip:{context.Connection.RemoteIpAddress}";
+    }
+
+    public static IServiceCollection AddTenantRateLimiting(this IServiceCollection services, IConfiguration configuration)
+    {
+        var permitLimit = configuration.GetValue("RateLimit:PermitLimitPerMinute", 600);
+
+        return services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    TenantPartition(context),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = permitLimit,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    }));
+            options.OnRejected = (context, _) =>
+            {
+                context.HttpContext.Response.Headers.RetryAfter = TimeSpan.FromMinutes(1).TotalSeconds.ToString("0", CultureInfo.InvariantCulture);
+                return ValueTask.CompletedTask;
+            };
+        });
+    }
+
     public static IServiceCollection AddModules(this IServiceCollection services, IConfiguration configuration) =>
         services
+            .AddTenantRateLimiting(configuration)
             .AddPlatform(configuration)
             .AddIdentityModule(configuration)
             .AddTenancyModule(configuration)
@@ -136,9 +176,34 @@ file static class ProgramSetup
 
     public static WebApplication UseApiPipeline(this WebApplication app)
     {
-        app.UseExceptionHandler(errorApp => errorApp.Run(context => HandleExceptionAsync(context, app.Logger)))
+        app.Use(async (context, next) =>
+            {
+                var correlationId = context.Request.Headers.TryGetValue("X-Correlation-Id", out var values)
+                    && !string.IsNullOrWhiteSpace(values.FirstOrDefault())
+                    ? values.First()!.Trim()
+                    : context.TraceIdentifier;
+                context.Response.Headers["X-Correlation-Id"] = correlationId;
+                context.Items["correlation-id"] = correlationId;
+
+                using (app.Logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = correlationId }))
+                {
+                    await next();
+                }
+            })
+            .UseExceptionHandler(errorApp => errorApp.Run(context => HandleExceptionAsync(context, app.Logger)))
             .UseAuthentication()
             .UseAuthorization()
+            .UseRateLimiter()
+            .Use(async (context, next) =>
+            {
+                var tenantId = context.User.FindFirstValue(SessionClaims.TenantId);
+                context.Items["tenant-id"] = tenantId;
+
+                using (app.Logger.BeginScope(new Dictionary<string, object> { ["TenantId"] = tenantId ?? "anonymous" }))
+                {
+                    await next();
+                }
+            })
             .Use((context, next) => HandleRejectionAsync(context, next, app.Logger))
             .UseStatusCodePages(status => HandleStatusCodeAsync(status.HttpContext));
 
@@ -206,12 +271,19 @@ file static class ProgramSetup
 
         if (status == StatusCodes.Status500InternalServerError)
         {
-            logger.LogError(
-                error,
-                "Unhandled {Method} {Path} failed with trace {TraceId}.",
-                context.Request.Method,
-                context.Request.Path,
-                context.TraceIdentifier);
+            using (logger.BeginScope(new Dictionary<string, object>
+            {
+                ["CorrelationId"] = context.Items.TryGetValue("correlation-id", out var correlation) ? correlation?.ToString() ?? context.TraceIdentifier : context.TraceIdentifier,
+                ["TenantId"] = context.Items.TryGetValue("tenant-id", out var tenant) ? tenant?.ToString() ?? "anonymous" : "anonymous",
+            }))
+            {
+                logger.LogError(
+                    error,
+                    "Unhandled {Method} {Path} failed with trace {TraceId}.",
+                    context.Request.Method,
+                    context.Request.Path,
+                    context.TraceIdentifier);
+            }
         }
 
         await RejectionProblem.Create(context, rejection, status).ExecuteAsync(context);

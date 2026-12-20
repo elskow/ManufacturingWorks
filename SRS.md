@@ -2212,6 +2212,7 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 - A page size of 201 is rejected with `PLATFORM_PAGE_SIZE_EXCEEDED`; a page size of 200 is accepted.
 - Export of a result set of 10,000 records returns a CSV with `row_count` 10,000 and a SHA-256 checksum line.
 - The query returns zero records older than 7 years.
+- Audit records of a legal entity under legal hold (`legalHold` on the legal entity, set by PATCH) are never purged; each retention purge batch writes one summary audit record per tenant (`audit.retention.purge`, actor `system:audit-retention`) carrying the purged count and cutoff.
 
 **Source.** §4.3; DEC-25; DEC-26
 

@@ -38,6 +38,7 @@ public sealed record LegalEntity
     public string BaseCurrency { get; init; } = "";
     public string TimeZone { get; init; } = "";
     public string Status { get; init; } = PlatformStatuses.Active;
+    public bool LegalHold { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? DeactivatedAt { get; init; }
 }

@@ -213,7 +213,7 @@ internal static class GetLegalEntity
 
 internal static class PatchLegalEntity
 {
-    internal sealed record Request(string? Name, string? TimeZone, string? BaseCurrency, string? Status);
+    internal sealed record Request(string? Name, string? TimeZone, string? BaseCurrency, string? Status, bool? LegalHold);
 
     internal static async Task<IResult> Handle(
         Guid legalEntityId,
@@ -253,6 +253,7 @@ internal static class PatchLegalEntity
         }
 
         var now = DateTimeOffset.UtcNow;
+        var legalHold = request.LegalHold ?? legalEntity.LegalHold;
         var status = request.Status is null ? legalEntity.Status : LegalEntityStatus(request.Status);
         var deactivatedAt = status == PlatformStatuses.Inactive
             ? legalEntity.Status == PlatformStatuses.Inactive ? legalEntity.DeactivatedAt : now
@@ -268,6 +269,7 @@ internal static class PatchLegalEntity
             && timeZone == legalEntity.TimeZone
             && baseCurrency == legalEntity.BaseCurrency
             && status == legalEntity.Status
+            && legalHold == legalEntity.LegalHold
             && deactivatedAt == legalEntity.DeactivatedAt)
         {
             return Results.Ok(LegalEntityView.From(legalEntity));
@@ -279,6 +281,7 @@ internal static class PatchLegalEntity
             TimeZone = timeZone,
             BaseCurrency = baseCurrency,
             Status = status,
+            LegalHold = legalHold,
             CreatedAt = legalEntity.CreatedAt,
             DeactivatedAt = deactivatedAt,
             Version = version + 1,

@@ -883,6 +883,12 @@ namespace ManufacturingWorks.Platform.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deactivated_at");
 
+                    b.Property<bool>("LegalHold")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("legal_hold");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")

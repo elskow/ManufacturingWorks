@@ -25,6 +25,11 @@ public static class AuditExportEndpoint
         var session = httpContext.User.Session();
         session.Demand("platform.audit.read");
 
+        if (query.From is { } from && query.To is { } to && from > to)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_AUDIT_RANGE_INVALID, "The start of the range is after its end.");
+        }
+
         var maxRows = configuration.GetValue("Platform:AuditExportMaxRows", DefaultMaxRows);
         var records = await AuditRecords.ScopedAsync(database, query, session, cancellationToken);
         var count = await records.CountAsync(cancellationToken);

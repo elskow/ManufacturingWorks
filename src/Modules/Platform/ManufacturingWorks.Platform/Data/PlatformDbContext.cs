@@ -49,6 +49,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
         modelBuilder.Entity<LegalEntity>(entity =>
         {
+            entity.Property(x => x.LegalHold).HasDefaultValue(false);
             entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
         });
 

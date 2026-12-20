@@ -49,6 +49,7 @@ public static class PlatformModule
         services.AddHostedService<WebhookDispatcher>();
         services.AddHostedService<WebhookDeliveryWorker>();
         services.AddHostedService<ProvisioningConsumer>();
+        services.AddHostedService<AuditRetentionWorker>();
 
         return services;
     }

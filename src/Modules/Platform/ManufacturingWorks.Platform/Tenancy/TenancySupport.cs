@@ -353,6 +353,7 @@ internal sealed record LegalEntityView(
     string TimeZone,
     string BaseCurrency,
     string Status,
+    bool LegalHold,
     DateTimeOffset CreatedAt,
     DateTimeOffset? DeactivatedAt)
 {
@@ -366,6 +367,7 @@ internal sealed record LegalEntityView(
         entity.TimeZone,
         entity.BaseCurrency,
         entity.Status,
+        entity.LegalHold,
         entity.CreatedAt,
         entity.DeactivatedAt);
 }

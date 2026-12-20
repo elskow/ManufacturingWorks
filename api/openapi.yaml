@@ -9823,6 +9823,7 @@ components:
         timeZone: {type: string, pattern: '^[A-Z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)+$'}
         baseCurrency: {type: string, pattern: '^[A-Z]{3}$'}
         status: {type: string, enum: [active, inactive]}
+        legalHold: {type: boolean, description: 'When true, this legal entity audit records are exempt from the 7-year retention purge.'}
         createdAt: {type: string, format: date-time}
         deactivatedAt: {type: [string, 'null'], format: date-time}
     LegalEntityCreate:
@@ -9848,6 +9849,7 @@ components:
           pattern: '^[A-Z]{3}$'
           description: May change while the legal entity has no posted journal entries; the first posted journal locks it.
         status: {type: string, enum: [active, inactive]}
+        legalHold: {type: boolean}
     LegalEntityPage:
       type: object
       additionalProperties: false

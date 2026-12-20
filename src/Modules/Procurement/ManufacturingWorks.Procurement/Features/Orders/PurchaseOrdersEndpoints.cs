@@ -80,18 +80,9 @@ internal static class PurchaseOrdersEndpoints
         var headerPromised = Format.EnsureDate(body.PromisedDate, "promisedDate");
         var itemIds = body.Lines.Select(x => x.ItemId).Distinct().ToArray();
 
-        var source = await PurchaseOrderSourceResolver.ResolveAsync(
-            database,
-            tenantId,
-            body.LegalEntityId,
-            body.SupplierId,
-            body.Source,
-            itemIds,
-            cancellationToken);
-
         var converter = uomConverter;
         var purchasable = await ProcurementItems.LoadPurchasableAsync(items, body.LegalEntityId, itemIds, cancellationToken);
-        var prepared = new List<PreparedPurchaseOrderLine>(body.Lines.Count);
+        var resolvedLines = new List<(CreatePurchaseOrderLinePayload Line, ItemSnapshot Item, ItemCompanySettings Settings, SerialQuantity BaseQuantity)>(body.Lines.Count);
 
         foreach (var line in body.Lines)
         {
@@ -102,6 +93,25 @@ internal static class PurchaseOrdersEndpoints
                 quantity.Value,
                 quantity.Uom,
                 cancellationToken);
+            resolvedLines.Add((line, item, settings, baseQuantity));
+        }
+
+        var source = await PurchaseOrderSourceResolver.ResolveAsync(
+            database,
+            tenantId,
+            body.LegalEntityId,
+            body.SupplierId,
+            body.Source,
+            resolvedLines.Select(x => (x.Line.ItemId, x.BaseQuantity.Value)).ToList(),
+            resolvedLines.GroupBy(x => x.Line.ItemId).ToDictionary(x => x.Key, x => x.First().Item.BaseUom),
+            converter,
+            cancellationToken);
+
+        var prepared = new List<PreparedPurchaseOrderLine>(body.Lines.Count);
+
+        foreach (var (line, item, settings, baseQuantity) in resolvedLines)
+        {
+            var quantity = ProcurementFormat.ParseQuantity(line.Quantity, "lines.quantity");
             var purchasingUom = string.IsNullOrWhiteSpace(settings.PurchasingUomCode)
                 ? item.BaseUom
                 : settings.PurchasingUomCode.Trim();

@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts;
+using ManufacturingWorks.Contracts.MasterData;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -21,6 +22,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         ClaimsPrincipal principal,
         HttpRequest request,
         HttpContext context,
+        IItemCatalog items,
+        IUomConverter uomConverter,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -144,6 +147,22 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         }
 
         var finalLines = lines.Select(line => current[line.Id]).ToList();
+
+        var amendedSnapshots = await items.GetManyForTenant(
+            tenantId,
+            finalLines.Select(x => x.ItemId).Distinct().ToArray(),
+            cancellationToken);
+        var amendedBaseUoms = amendedSnapshots.ToDictionary(x => x.ItemId, x => x.BaseUom);
+
+        await PurchaseOrderSourceResolver.EnsureAmendmentWithinSourceAsync(
+            database,
+            tenantId,
+            order,
+            finalLines,
+            amendedBaseUoms,
+            uomConverter,
+            cancellationToken);
+
         var orderedTotal = Amounts.RoundMoney(finalLines.Sum(x => x.OrderedQuantity * x.UnitPrice));
         ApprovalInstanceSnapshot? opened = null;
 

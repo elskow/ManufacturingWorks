@@ -108,6 +108,9 @@ public static class RoleCatalog
             ],
             ["production-planner"] =
             [
+                "manufacturing.bom.manage",
+                "manufacturing.formula.manage",
+                "manufacturing.routing.manage",
                 "manufacturing.read",
                 "manufacturing.planning.run",
                 "manufacturing.order.create",
@@ -218,7 +221,9 @@ public static class RoleCatalog
                 "inventory.reservation.manage",
                 "inventory.stock.post",
                 "inventory.transfer.manage",
-                "manufacturing.definition.manage",
+                "manufacturing.bom.manage",
+                "manufacturing.formula.manage",
+                "manufacturing.routing.manage",
                 "manufacturing.order.approve",
                 "manufacturing.order.close",
                 "manufacturing.order.cancel",

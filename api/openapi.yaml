@@ -5801,6 +5801,7 @@ paths:
     post:
       tags: [Manufacturing]
       summary: Create a production definition
+      description: Requires `manufacturing.bom.manage` for discrete definitions or `manufacturing.formula.manage` for process definitions at the definition legal entity (tenant-wide definitions require the permission on the session).
       operationId: manufacturing.createProductionDefinition
       x-requirement: [REQ-MFD-002, REQ-MFD-004]
       requestBody:
@@ -5855,6 +5856,7 @@ paths:
     post:
       tags: [Manufacturing]
       summary: Create a definition revision
+      description: Requires the definition's model permission (`manufacturing.bom.manage` for discrete, `manufacturing.formula.manage` for process) at the definition legal entity.
       operationId: manufacturing.createProductionDefinitionRevision
       x-requirement: [REQ-MFD-002, REQ-MFD-004]
       parameters:
@@ -5883,11 +5885,12 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [MANUFACTURING_BOM_CYCLE_INVALID, MANUFACTURING_ITEM_INACTIVE, MANUFACTURING_REVISION_CODE_DUPLICATE, MANUFACTURING_ROUTING_SEQUENCE_DUPLICATE, MANUFACTURING_TYPE_MISMATCH, MANUFACTURING_WORK_CENTER_SCOPE_INVALID, MANUFACTURING_YIELD_INVALID]
+          x-error-codes: [MANUFACTURING_BOM_CYCLE_INVALID, MANUFACTURING_ITEM_INACTIVE, MANUFACTURING_REVISION_CODE_DUPLICATE, MANUFACTURING_ROUTING_SEQUENCE_DUPLICATE, MANUFACTURING_TYPE_MISMATCH, MANUFACTURING_UOM_CONVERSION_MISSING, MANUFACTURING_WORK_CENTER_SCOPE_INVALID, MANUFACTURING_YIELD_INVALID]
   /production-definitions/{productionDefinitionId}/revisions/{revisionId}:
     put:
       tags: [Manufacturing]
       summary: Update a draft definition revision
+      description: Requires the definition's model permission (`manufacturing.bom.manage` for discrete, `manufacturing.formula.manage` for process) at the definition legal entity.
       operationId: manufacturing.updateProductionDefinitionRevision
       x-requirement: [REQ-MFD-002, REQ-MFD-004]
       parameters:
@@ -5924,7 +5927,7 @@ paths:
           x-error-codes: [MANUFACTURING_DEFINITION_IMMUTABLE, PLATFORM_CONCURRENCY_CONFLICT]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [MANUFACTURING_BOM_CYCLE_INVALID, MANUFACTURING_ITEM_INACTIVE, MANUFACTURING_REVISION_CODE_DUPLICATE, MANUFACTURING_ROUTING_SEQUENCE_DUPLICATE, MANUFACTURING_TYPE_MISMATCH, MANUFACTURING_WORK_CENTER_SCOPE_INVALID, MANUFACTURING_YIELD_INVALID]
+          x-error-codes: [MANUFACTURING_BOM_CYCLE_INVALID, MANUFACTURING_ITEM_INACTIVE, MANUFACTURING_REVISION_CODE_DUPLICATE, MANUFACTURING_ROUTING_SEQUENCE_DUPLICATE, MANUFACTURING_TYPE_MISMATCH, MANUFACTURING_UOM_CONVERSION_MISSING, MANUFACTURING_WORK_CENTER_SCOPE_INVALID, MANUFACTURING_YIELD_INVALID]
         '428':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
@@ -5932,6 +5935,7 @@ paths:
     post:
       tags: [Manufacturing]
       summary: Activate a definition revision
+      description: Requires the definition's model permission (`manufacturing.bom.manage` for discrete, `manufacturing.formula.manage` for process) at the definition legal entity.
       operationId: manufacturing.activateProductionDefinitionRevision
       x-requirement: [REQ-MFD-002, REQ-MFD-004]
       parameters:

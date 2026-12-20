@@ -6,7 +6,7 @@
                     {
                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_workCenters.Count</span>
                     }
-                    @if (_canDefinitionManage)
+                    @if (_canRoutingManage)
                     {
                         <CreatePanelLink PanelId="create-work-center" Label="New work center" />
                     }
@@ -87,7 +87,7 @@
                                 <th scope="col">Facility</th>
                                 <th scope="col">Status</th>
                                 <th scope="col">Rates</th>
-                                @if (_canDefinitionManage)
+                                @if (_canRoutingManage)
                                 {
                                     <th scope="col">Actions</th>
                                 }
@@ -102,7 +102,7 @@
                                     <td class="font-mono text-[0.82em]">@FacilityCode(center.FacilityId)</td>
                                     <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(center.Status == "active" ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@center.Status</span></td>
                                     <td>@center.Rates.Count</td>
-                                    @if (_canDefinitionManage)
+                                    @if (_canRoutingManage)
                                     {
                                         <td>
                                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginRate(center)" disabled="@_rateBusy">Add rate</button>
@@ -175,7 +175,7 @@
                                     }
                                 </dl>
                             }
-                            @if (_canDefinitionManage)
+                            @if (_canRoutingManage)
                             {
                                 <div>
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginRate(center)" disabled="@_rateBusy">Add rate</button>
@@ -187,7 +187,7 @@
             }
             }
 
-            @if (_canDefinitionManage)
+            @if (_canRoutingManage)
             {
                 <WorkCenterCreate EntityId="EntityId ?? Guid.Empty"
                                   Currency="@Currency"

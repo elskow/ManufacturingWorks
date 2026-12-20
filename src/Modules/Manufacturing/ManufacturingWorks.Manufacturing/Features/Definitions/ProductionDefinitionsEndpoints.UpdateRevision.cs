@@ -38,11 +38,11 @@ internal static partial class ProductionDefinitionsEndpoints
 
         if (definition.LegalEntityId is { } legalEntityId)
         {
-            await scopeAuthorizer.Demand(ManufacturingPermissions.DefinitionManage, legalEntityId, cancellationToken);
+            await scopeAuthorizer.Demand(ManufacturingPermissions.DefinitionPermissionFor(definition.ProductionModel), legalEntityId, cancellationToken);
         }
         else
         {
-            session.Demand(ManufacturingPermissions.DefinitionManage);
+            session.Demand(ManufacturingPermissions.DefinitionPermissionFor(definition.ProductionModel));
         }
 
         var revision = await ProductionDefinitionQueries.LockRevisionAsync(

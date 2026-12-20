@@ -37,7 +37,7 @@ internal static class WorkCentersEndpoints
                 });
         }
 
-        await scopeAuthorizer.Demand(ManufacturingPermissions.DefinitionManage, body.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(ManufacturingPermissions.RoutingManage, body.LegalEntityId, cancellationToken);
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         ManufacturingFormat.EnsureActive(entity);
@@ -240,7 +240,7 @@ internal static class WorkCentersEndpoints
         var workCenter = await WorkCenterQueries.LockAsync(database, tenantId, workCenterId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No work center matches the identifier.");
 
-        await scopeAuthorizer.Demand(ManufacturingPermissions.DefinitionManage, workCenter.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(ManufacturingPermissions.RoutingManage, workCenter.LegalEntityId, cancellationToken);
 
         request.RequireVersion(workCenter.Version);
 

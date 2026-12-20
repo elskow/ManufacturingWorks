@@ -22,7 +22,7 @@ public partial class DefinitionsPanel
     private ProductionDefinition? _selectedDefinition;
     private Guid? _loadedEntityId;
 
-    private bool _canDefinitionManage => Session.HasPermission("manufacturing.definition.manage");
+    private bool _canDefinitionManage => Session.HasPermission("manufacturing.bom.manage") || Session.HasPermission("manufacturing.formula.manage");
 
     private IReadOnlyList<Facility> FacilitiesForEntity =>
         _facilities.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code).ToList();

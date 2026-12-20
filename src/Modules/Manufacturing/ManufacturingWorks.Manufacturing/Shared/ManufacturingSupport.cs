@@ -17,7 +17,15 @@ namespace ManufacturingWorks.Manufacturing;
 internal static class ManufacturingPermissions
 {
     internal const string Read = "manufacturing.read";
-    internal const string DefinitionManage = "manufacturing.definition.manage";
+    internal const string BomManage = "manufacturing.bom.manage";
+    internal const string FormulaManage = "manufacturing.formula.manage";
+    internal const string RoutingManage = "manufacturing.routing.manage";
+
+    internal static string DefinitionPermissionFor(string productionModel) =>
+        string.Equals(productionModel, ProductionModels.Process, StringComparison.Ordinal)
+            ? FormulaManage
+            : BomManage;
+
     internal const string OrderManage = "manufacturing.order.manage";
     internal const string OrderCreate = "manufacturing.order.create";
     internal const string OrderRelease = "manufacturing.order.release";

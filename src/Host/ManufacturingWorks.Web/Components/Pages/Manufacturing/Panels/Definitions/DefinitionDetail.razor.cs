@@ -32,7 +32,8 @@ public partial class DefinitionDetail
     private ProductionDefinitionRevision? _editorRevision;
     private string _editorKey = Guid.NewGuid().ToString("N");
 
-    private bool _canDefinitionManage => Session.HasPermission("manufacturing.definition.manage");
+    private bool _canDefinitionManage => Session.HasPermission(
+        Definition.ProductionModel == "process" ? "manufacturing.formula.manage" : "manufacturing.bom.manage");
 
     private ProductionDefinition Shown => _detailed ?? Definition;
 

@@ -15,7 +15,7 @@ public partial class WorkCentersPanel
 
     [Inject] private SessionStore Session { get; set; } = default!;
 
-    private bool _canDefinitionManage => Session.HasPermission("manufacturing.definition.manage");
+    private bool _canRoutingManage => Session.HasPermission("manufacturing.routing.manage");
 
     private IEnumerable<Facility> FacilitiesForEntity =>
         _facilities.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);

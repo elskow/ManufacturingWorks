@@ -25,13 +25,16 @@ internal static partial class ProductionDefinitionsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
+        var productionModel = NormalizeProductionModel(body.ProductionModel);
+        var permission = ManufacturingPermissions.DefinitionPermissionFor(productionModel);
+
         if (body.LegalEntityId is { } scopedLegalEntityId && scopedLegalEntityId != Guid.Empty)
         {
-            await scopeAuthorizer.Demand(ManufacturingPermissions.DefinitionManage, scopedLegalEntityId, cancellationToken);
+            await scopeAuthorizer.Demand(permission, scopedLegalEntityId, cancellationToken);
         }
         else
         {
-            session.Demand(ManufacturingPermissions.DefinitionManage);
+            session.Demand(permission);
         }
 
         var tenantId = session.RequiredTenantId;
@@ -54,8 +57,6 @@ internal static partial class ProductionDefinitionsEndpoints
                 "Production definitions apply only to semi-finished and finished-good items.",
                 new Dictionary<string, string> { ["itemId"] = body.ItemId.ToString() });
         }
-
-        var productionModel = NormalizeProductionModel(body.ProductionModel);
 
         if (body.LegalEntityId is { } legalEntityId)
         {

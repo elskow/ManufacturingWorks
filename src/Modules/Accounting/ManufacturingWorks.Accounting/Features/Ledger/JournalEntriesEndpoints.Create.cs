@@ -45,7 +45,6 @@ internal static partial class JournalEntriesEndpoints
         }
 
         var currency = AccountingFormat.Currency(body.Currency, "currency");
-        AccountingFormat.EnsureBaseCurrency(currency, entity.BaseCurrency);
 
         var reason = (body.Reason ?? "").Trim();
 
@@ -219,6 +218,8 @@ internal static partial class JournalEntriesEndpoints
             Status = JournalStatuses.Draft,
             PostingRuleVersion = JournalWriter.RulesVersion,
             Currency = currency,
+            TransactionCurrency = currency,
+            ExchangeRate = 1m,
             CorrelationId = AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext),
             CreatedByUserId = session.UserId,
             CreatedAt = now,

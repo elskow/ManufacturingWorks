@@ -3866,6 +3866,92 @@ paths:
         '428':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
+  /exchange-rates:
+    post:
+      tags: [MasterData]
+      summary: Record an exchange rate for a currency pair
+      description: 'Creates a tenant exchange rate effective from a date until a later rate for the same pair takes over. Both currencies must be active catalog currencies and differ. Rate is a decimal string greater than zero. A duplicate pair and effective date answers MASTERDATA_CODE_DUPLICATE.'
+      operationId: masterdata.createExchangeRate
+      x-requirement: [REQ-MDM-013]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExchangeRateCreate'}
+      responses:
+        '201':
+          description: The recorded exchange rate.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExchangeRate'}
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [MASTERDATA_CODE_DUPLICATE]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [MASTERDATA_CURRENCY_UNKNOWN, MASTERDATA_VALUE_INVALID]
+    get:
+      tags: [MasterData]
+      summary: List tenant exchange rates
+      operationId: masterdata.listExchangeRates
+      x-requirement: [REQ-MDM-013]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: fromCurrency
+          in: query
+          schema: {type: string, pattern: '^[A-Z]{3}$'}
+        - name: toCurrency
+          in: query
+          schema: {type: string, pattern: '^[A-Z]{3}$'}
+      responses:
+        '200':
+          description: A page of exchange rates.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExchangeRatePage'}
+  /exchange-rates/{id}:
+    patch:
+      tags: [MasterData]
+      summary: Correct an exchange rate
+      description: 'Requires `If-Match` with the current version. Updates only the rate; the pair and effective date are unchanged. A stale version answers PLATFORM_CONCURRENCY_CONFLICT.'
+      operationId: masterdata.updateExchangeRate
+      x-requirement: [REQ-MDM-013]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExchangeRateUpdate'}
+      responses:
+        '200':
+          description: The corrected exchange rate.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExchangeRate'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
+        '428':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PRECONDITION_REQUIRED]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [MASTERDATA_VALUE_INVALID]
   /inventory-settings:
     get:
       tags: [Inventory]
@@ -11665,6 +11751,40 @@ components:
         discountPercent: {type: [number, 'null'], minimum: 0, maximum: 100}
         discountPercentage: {type: [string, 'null'], pattern: '^\d{1,2}(\.\d{1,8})?%?$'}
         discountDays: {type: [integer, 'null'], minimum: 1, maximum: 365}
+    ExchangeRate:
+      type: object
+      additionalProperties: false
+      required: [id, fromCurrency, toCurrency, rate, effectiveFrom, version]
+      properties:
+        id: {type: string, format: uuid}
+        fromCurrency: {type: string, pattern: '^[A-Z]{3}$'}
+        toCurrency: {type: string, pattern: '^[A-Z]{3}$'}
+        rate: {type: string, pattern: '^[0-9]+(\.[0-9]+)?$', description: Decimal rate converting one unit of fromCurrency into toCurrency.}
+        effectiveFrom: {type: string, format: date}
+        version: {type: integer, minimum: 1}
+    ExchangeRateCreate:
+      type: object
+      additionalProperties: false
+      required: [fromCurrency, toCurrency, rate, effectiveFrom]
+      properties:
+        fromCurrency: {type: string, minLength: 3, maxLength: 3, pattern: '^[A-Za-z]{3}$'}
+        toCurrency: {type: string, minLength: 3, maxLength: 3, pattern: '^[A-Za-z]{3}$'}
+        rate: {type: string, pattern: '^[0-9]+(\.[0-9]+)?$'}
+        effectiveFrom: {type: string, format: date}
+    ExchangeRateUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        rate: {type: string, pattern: '^[0-9]+(\.[0-9]+)?$'}
+    ExchangeRatePage:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/ExchangeRate'}
+        page: {$ref: '#/components/schemas/PageMeta'}
     Currency:
       type: object
       additionalProperties: false
@@ -14693,7 +14813,7 @@ components:
     JournalEntry:
       type: object
       additionalProperties: false
-      required: [id, legalEntityId, fiscalPeriodId, periodMonth, documentNumber, status, eventType, postingRuleVersion, source, entryDate, currency, lines, totalDebit, totalCredit, createdBy, version]
+      required: [id, legalEntityId, fiscalPeriodId, periodMonth, documentNumber, status, eventType, postingRuleVersion, source, entryDate, currency, lines, totalDebit, totalCredit, createdBy, version, transactionCurrency, exchangeRate]
       properties:
         id: {type: string, format: uuid}
         legalEntityId: {type: string, format: uuid}
@@ -14707,7 +14827,9 @@ components:
         matchReferenceId: {type: [string, 'null'], format: uuid}
         source: {$ref: '#/components/schemas/DocumentRef'}
         entryDate: {type: string, format: date}
-        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        currency: {type: string, pattern: '^[A-Z]{3}$', description: 'Legal entity base currency; journal lines are stored in this currency after conversion.'}
+        transactionCurrency: {type: string, pattern: '^[A-Z]{3}$'}
+        exchangeRate: {type: string, pattern: '^[0-9]+(\.[0-9]+)?$', description: 'Rate applied to transaction currency amounts, 1 when transaction currency equals the base currency.'}
         reason: {type: string, maxLength: 512}
         lines:
           type: array

@@ -52,6 +52,8 @@ public sealed record JournalEntry
     public Guid? ReversalOfEntryId { get; init; }
     public int? PostingRuleVersion { get; init; }
     public string Currency { get; init; } = "";
+    public string TransactionCurrency { get; init; } = "";
+    public decimal ExchangeRate { get; init; } = 1m;
     public string CorrelationId { get; init; } = "";
     public string? IdempotencyKey { get; init; }
     public DateTimeOffset? PostedAt { get; init; }

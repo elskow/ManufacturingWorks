@@ -31,6 +31,7 @@ internal static class GoodsReceiptsEndpoints
         IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
+        IExchangeRateReader fxRates,
         IStockMovementPostings stockMovements,
         IAccountingPosting accounting,
         ITrackingDirectory tracking,
@@ -522,6 +523,8 @@ internal static class GoodsReceiptsEndpoints
         var view = await PostReceiptAsync(
             database,
             stockMovements,
+            legalEntities,
+            fxRates,
             auditTrail,
             httpContextAccessor,
             tenantId,
@@ -536,6 +539,8 @@ internal static class GoodsReceiptsEndpoints
         ProcurementDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         IStockMovementPostings stockMovements,
+        ILegalEntityDirectory legalEntities,
+        IExchangeRateReader fxRates,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -557,6 +562,8 @@ internal static class GoodsReceiptsEndpoints
         var view = await PostReceiptAsync(
             database,
             stockMovements,
+            legalEntities,
+            fxRates,
             auditTrail,
             httpContextAccessor,
             tenantId,
@@ -569,6 +576,8 @@ internal static class GoodsReceiptsEndpoints
     private static async Task<GoodsReceiptView> PostReceiptAsync(
         ProcurementDbContext database,
         IStockMovementPostings stockMovements,
+        ILegalEntityDirectory legalEntities,
+        IExchangeRateReader fxRates,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         Guid tenantId,
@@ -603,7 +612,46 @@ internal static class GoodsReceiptsEndpoints
                 new Dictionary<string, string> { ["status"] = receipt.Status });
         }
 
-        var movementLines = BuildMovementLines(receipt.WarehouseId, receiptLines);
+        var movementSourceLines = receiptLines;
+
+        if (receiptLines.Count > 0)
+        {
+            var entity = await legalEntities.Get(receipt.LegalEntityId, cancellationToken);
+            var receiptCurrency = receiptLines[0].Currency;
+
+            if (!string.IsNullOrWhiteSpace(receiptCurrency)
+                && !string.Equals(receiptCurrency, entity.BaseCurrency, StringComparison.OrdinalIgnoreCase))
+            {
+                var receivedOn = DateOnly.FromDateTime(receipt.ReceivedAt.UtcDateTime);
+                var rate = await fxRates.GetRateAsync(
+                    tenantId,
+                    receiptCurrency,
+                    entity.BaseCurrency,
+                    receivedOn,
+                    cancellationToken);
+
+                if (rate is null)
+                {
+                    throw new Rejection(
+                        RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                        $"No {receiptCurrency}->{entity.BaseCurrency} exchange rate is effective on or before {receivedOn:yyyy-MM-dd}; the receipt stays open until the rate is recorded.",
+                        new Dictionary<string, string>
+                        {
+                            ["currency"] = $"An exchange rate {receiptCurrency}->{entity.BaseCurrency}.",
+                        });
+                }
+
+                movementSourceLines = receiptLines
+                    .Select(line => line with
+                    {
+                        UnitCost = Amounts.ConvertCurrency(line.UnitCost, rate.Value),
+                        LandedCostAmount = Amounts.ConvertCurrency(line.LandedCostAmount, rate.Value),
+                    })
+                    .ToList();
+            }
+        }
+
+        var movementLines = BuildMovementLines(receipt.WarehouseId, movementSourceLines);
 
         var movement = await stockMovements.PostGoodsReceipt(
             new StockMovementRequest(

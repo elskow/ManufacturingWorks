@@ -1202,7 +1202,7 @@ The following decisions should be recorded as Architecture Decision Records (ADR
 | ADR-008 | Manufacturing definition versioning | Released orders pin immutable formula, BOM, and routing revisions | Decided (DEC-18) |
 | ADR-009 | Production costing | Actual cost: material at valuation plus labor, machine, and overhead, with WIP variance at close | Decided (DEC-20) |
 | ADR-010 | Accounting posting consistency | Synchronous in-process posting contract inside the source transaction, with a typed rejection and an idempotency key | Decided (DEC-15) |
-| ADR-011 | Financial currency model | One base currency per legal entity; transaction currency stored; FX conversion later | Decided for MVP (DEC-07) |
+| ADR-011 | Financial currency model | One base currency per legal entity; transaction currency stored on the journal entry with the rate applied; conversion at the effective-dated tenant rate | Decided (DEC-07) |
 | ADR-012 | Tax localization | Separate country-specific tax/localization package from core accounting | Proposed |
 | ADR-013 | Intercompany | Separate entity-level documents and ledgers; full automation after the MVP | Decided (later release) |
 | ADR-014 | Database | PostgreSQL or SQL Server; choose before detailed persistence design | TBD |
@@ -1361,7 +1361,7 @@ The decisions below are normative for the whole product. Every requirement confo
 | DEC-04 | Tenant provisioning is sales-led by a platform operator; there is no self-service signup in the MVP. Provisioning creates tenant, organization, first legal entity, default warehouse plus default storage location, COA template, monthly fiscal calendar, and default document series. |
 | DEC-05 | Master-data identity (Item, Business Partner, UOM, Item Category) is tenant-scoped; codes are unique per tenant, case-insensitive, and trimmed. Legal-entity-specific settings are separate rows. There is no per-record scope switch. Resolves ADR-003. |
 | DEC-06 | Monetary amounts are `decimal(19,4)` plus an ISO 4217 currency code stored with every amount; quantities are `decimal(18,6)`; rates are `decimal(18,8)`. Rounding is half-up to the currency's minor units at posting; tax is computed per line. |
-| DEC-07 | One base currency per legal entity in the MVP. Posting an amount whose currency differs from the entity base currency is rejected with `ACCOUNTING_CURRENCY_UNSUPPORTED`. FX conversion is a later release. Resolves ADR-011 for the MVP. |
+| DEC-07 | One base currency per legal entity; the general ledger stores base-currency amounts. A posting may carry a transaction currency different from the base when an exchange rate for the pair is effective on the posting date: amounts convert at that rate, and the entry records the transaction currency and rate. Without a rate the posting is rejected with `ACCOUNTING_CURRENCY_UNSUPPORTED`. Purchase orders may be denominated in a transaction currency; goods receipts convert line values at the receipt-date rate. AP/AR document currency and settlement differences are staged with S76. Resolves ADR-011. |
 | DEC-08 | All timestamps are UTC. Each legal entity has an IANA timezone that defines business dates, document dates, and fiscal-period boundaries. |
 | DEC-09 | Inventory valuation is moving weighted average per (legal entity, item). Valuation updates on every stock-affecting posting. Landed cost carried on a goods receipt line is capitalized into the receipt value at posting. |
 | DEC-10 | Negative stock is prohibited and over-issue is rejected. There is no configuration flag in the MVP. |
@@ -7121,12 +7121,12 @@ Non-functional requirements apply to the whole product. Each states a measurable
 
 #### NFR-COMP-002 — One base currency per legal entity and ISO 4217 handling
 
-**Requirement.** The system shall operate each legal entity in exactly one base currency, store the ISO 4217 code with every monetary amount, and reject a posting in any other currency.
+**Requirement.** The system shall operate each legal entity in exactly one base currency, store the ISO 4217 code with every monetary amount, and convert a posting in another currency at the effective exchange rate or reject it when no rate applies.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- A posting in a currency other than the entity base currency returns `ACCOUNTING_CURRENCY_UNSUPPORTED` and writes no entry.
+- A posting in a currency other than the entity base currency converts at the tenant rate effective on the posting date and records the transaction currency and rate on the entry; without a rate it returns `ACCOUNTING_CURRENCY_UNSUPPORTED` and writes no entry.
 - A currency code outside the tenant catalog is rejected with `MASTERDATA_CURRENCY_UNKNOWN`.
 - Amounts are formatted with the currency's minor units, shown by zero decimals for JPY and two for USD in the same report.
 **Source.** §11.2; DEC-06, DEC-07

@@ -25,6 +25,7 @@ public static class MasterDataModule
         services.AddScoped<ICustomerCreditSettings, CustomerCreditSettingsReader>();
         services.AddScoped<IPaymentTermsDirectory, PaymentTermDirectory>();
         services.AddScoped<IPriceResolver, PriceResolver>();
+        services.AddScoped<IExchangeRateReader, ExchangeRateReader>();
         services.AddOutboxFeed<MasterDataDbContext, OutboxMessage>("MasterData");
 
         return services;
@@ -73,6 +74,9 @@ public static class MasterDataModule
         group.MapGet("/currencies", CurrenciesListEndpoint.Handle);
         group.MapPatch("/currencies/{code}", CurrenciesUpdateEndpoint.Handle);
         group.MapPost("/currencies/{code}/deactivate", CurrenciesDeactivateEndpoint.Handle);
+        group.MapPost("/exchange-rates", ExchangeRatesCreateEndpoint.Handle);
+        group.MapGet("/exchange-rates", ExchangeRatesListEndpoint.Handle);
+        group.MapPatch("/exchange-rates/{id:guid}", ExchangeRatesUpdateEndpoint.Handle);
 
         group.MapGet("/business-partners", BusinessPartnersListEndpoint.Handle);
         group.MapPost("/business-partners", BusinessPartnersCreateEndpoint.Handle);

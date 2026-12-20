@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -13,6 +14,7 @@ internal static partial class JournalEntriesEndpoints
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
+        IExchangeRateReader fxRates,
         IAuditTrail auditTrail,
         IApprovalWorkflow approvalWorkflow,
         IUserDirectory users,
@@ -118,7 +120,31 @@ internal static partial class JournalEntriesEndpoints
         }
 
         var entity = await legalEntities.Get(entry.LegalEntityId, cancellationToken);
-        AccountingFormat.EnsureBaseCurrency(entry.Currency, entity.BaseCurrency);
+        var baseCurrency = entity.BaseCurrency;
+        var exchangeRate = 1m;
+
+        if (!string.Equals(entry.Currency, baseCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            var rate = await fxRates.GetRateAsync(
+                tenantId,
+                entry.Currency,
+                baseCurrency,
+                entry.EntryDate,
+                cancellationToken);
+
+            if (rate is null)
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                    $"No {entry.Currency}->{baseCurrency} exchange rate is effective on or before {entry.EntryDate:yyyy-MM-dd}.",
+                    new Dictionary<string, string>
+                    {
+                        ["currency"] = $"An exchange rate {entry.Currency}->{baseCurrency} effective on or before the entry date.",
+                    });
+            }
+
+            exchangeRate = rate.Value;
+        }
 
         var lines = await database.JournalLines
             .AsNoTracking()
@@ -179,10 +205,53 @@ internal static partial class JournalEntriesEndpoints
                 });
         }
 
+        var postedTotalDebit = totalDebit;
+        var postedTotalCredit = totalCredit;
+
+        if (exchangeRate != 1m)
+        {
+            var trackedLines = await database.JournalLines
+                .Where(x => x.TenantId == tenantId && x.JournalEntryId == entry.Id)
+                .ToListAsync(cancellationToken);
+            var converted = new Dictionary<Guid, JournalLine>();
+
+            foreach (var line in trackedLines)
+            {
+                var convertedLine = line with
+                {
+                    Debit = Amounts.ConvertCurrency(line.Debit, exchangeRate),
+                    Credit = Amounts.ConvertCurrency(line.Credit, exchangeRate),
+                    Currency = baseCurrency,
+                };
+                converted[line.Id] = convertedLine;
+                database.Entry(line).CurrentValues.SetValues(convertedLine);
+            }
+
+            postedTotalDebit = Amounts.RoundMoney(converted.Values.Sum(x => x.Debit));
+            postedTotalCredit = Amounts.RoundMoney(converted.Values.Sum(x => x.Credit));
+            var difference = Amounts.RoundMoney(postedTotalDebit - postedTotalCredit);
+
+            if (difference != 0)
+            {
+                var largestDebit = converted.Values
+                    .Where(x => x.Debit > 0)
+                    .OrderByDescending(x => x.Debit)
+                    .First();
+                var adjusted = largestDebit with { Debit = Amounts.RoundMoney(largestDebit.Debit - difference) };
+                converted[largestDebit.Id] = adjusted;
+                var trackedLargest = trackedLines.Single(x => x.Id == largestDebit.Id);
+                database.Entry(trackedLargest).CurrentValues.SetValues(adjusted);
+                postedTotalDebit = Amounts.RoundMoney(postedTotalDebit - difference);
+            }
+        }
+
         var posted = entry with
         {
             Status = JournalStatuses.Posted,
             PostingRuleVersion = entry.PostingRuleVersion ?? JournalWriter.RulesVersion,
+            Currency = baseCurrency,
+            TransactionCurrency = entry.Currency,
+            ExchangeRate = exchangeRate,
             PostedAt = now,
             PostedByUserId = session.UserId,
             IdempotencyKey = idempotencyKey,
@@ -212,8 +281,10 @@ internal static partial class JournalEntriesEndpoints
                     entry.EventType,
                     entry.EntryDate,
                     entry.Currency,
-                    totalDebit,
-                    totalCredit,
+                    TransactionCurrency = entry.Currency,
+                    ExchangeRate = exchangeRate,
+                    totalDebit = postedTotalDebit,
+                    totalCredit = postedTotalCredit,
                     postingRuleVersion = posted.PostingRuleVersion,
                     sourceDeliveryId = entry.SourceDeliveryId,
                     occurredAt = now,

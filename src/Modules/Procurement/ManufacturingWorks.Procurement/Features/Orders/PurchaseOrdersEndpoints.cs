@@ -57,8 +57,6 @@ internal static class PurchaseOrdersEndpoints
                 new Dictionary<string, string> { ["currency"] = "Required, ISO 4217." });
         }
 
-        ProcurementFormat.EnsureBaseCurrency(currency, entity);
-
         if (body.SupplierId == Guid.Empty)
         {
             throw new Rejection(

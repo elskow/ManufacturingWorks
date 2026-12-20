@@ -39,6 +39,8 @@ internal sealed record JournalEntryView(
     Guid? ReversesEntryId,
     string? CorrelationId,
     DateTimeOffset? PostedAt,
+    string TransactionCurrency,
+    decimal ExchangeRate,
     string CreatedBy,
     string? PostedBy,
     int Version);

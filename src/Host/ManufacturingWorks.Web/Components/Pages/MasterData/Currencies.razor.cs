@@ -18,6 +18,13 @@ public partial class Currencies
 
     private List<Currency> _currencies = [];
 
+    private List<ExchangeRate> _rates = [];
+
+    private string _rateFrom = "USD";
+    private string _rateTo = "IDR";
+    private string _rateValue = "";
+    private DateTime _rateEffectiveOn = DateTime.UtcNow.Date;
+
     private string _newCode = "";
     private string _newMinorUnits = "2";
     private bool _newIsActive = true;
@@ -53,6 +60,54 @@ public partial class Currencies
         }
 
         _currencies = currencies.Value.OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+
+        var rates = await Api.GetAllAsync<ExchangeRate>("exchange-rates");
+
+        if (!rates.Ok || rates.Value is null)
+        {
+            _pageProblem = rates.Problem;
+            return;
+        }
+
+        _rates = rates.Value
+            .OrderByDescending(x => x.EffectiveFrom, StringComparer.Ordinal)
+            .ThenBy(x => x.FromCurrency, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private async Task CreateRateAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (!decimal.TryParse(_rateValue.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rate)
+            || rate <= 0)
+        {
+            _actionProblem = FieldProblem("rate", "Enter an exchange rate greater than zero.");
+            return;
+        }
+
+        _busy = true;
+        var result = await Api.PostAsync<ExchangeRate>(
+            "exchange-rates",
+            new
+            {
+                fromCurrency = _rateFrom,
+                toCurrency = _rateTo,
+                rate = rate.ToString("0.00000000", CultureInfo.InvariantCulture),
+                effectiveFrom = _rateEffectiveOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            });
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Exchange rate {result.Value.FromCurrency}->{result.Value.ToCurrency} {result.Value.Rate} effective {result.Value.EffectiveFrom} recorded.";
+        _rateValue = "";
+        await LoadAsync();
     }
 
     private async Task CreateAsync()

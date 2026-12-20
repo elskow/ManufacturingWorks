@@ -163,3 +163,13 @@ public interface IPriceResolver
 
     Task<ResolvedPrice> ResolvePurchase(PriceQuery query, CancellationToken cancellationToken);
 }
+
+public interface IExchangeRateReader
+{
+    Task<decimal?> GetRateAsync(
+        Guid tenantId,
+        string fromCurrency,
+        string toCurrency,
+        DateOnly onDate,
+        CancellationToken cancellationToken);
+}

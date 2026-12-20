@@ -77,3 +77,5 @@ public sealed record PaymentTerms(Guid Id, string Code, string Name, int NetDays
 
 public sealed record Currency(string Code, int MinorUnits, bool IsActive, int Version);
 
+public sealed record ExchangeRate(Guid Id, string FromCurrency, string ToCurrency, string Rate, string EffectiveFrom, int Version);
+

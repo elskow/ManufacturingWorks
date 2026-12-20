@@ -1,6 +1,7 @@
 using ManufacturingWorks.Contracts;
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -13,6 +14,7 @@ public sealed class AccountingPosting(
     AccountingDbContext database,
     IDocumentNumbering numbering,
     ILegalEntityDirectory legalEntities,
+    IExchangeRateReader fxRates,
     IHttpContextAccessor httpContextAccessor,
     IAuditTrail auditTrail) : IAccountingPosting
 {
@@ -66,7 +68,31 @@ public sealed class AccountingPosting(
         }
 
         var currency = AccountingFormat.Currency(request.Currency, "currency");
-        AccountingFormat.EnsureBaseCurrency(currency, entity.BaseCurrency);
+        var baseCurrency = entity.BaseCurrency;
+        var exchangeRate = 1m;
+
+        if (!string.Equals(currency, baseCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            var rate = await fxRates.GetRateAsync(
+                tenantId,
+                currency,
+                baseCurrency,
+                request.EffectiveDate,
+                cancellationToken);
+
+            if (rate is null)
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                    $"No {currency}->{baseCurrency} exchange rate is effective on or before {request.EffectiveDate:yyyy-MM-dd}.",
+                    new Dictionary<string, string>
+                    {
+                        ["currency"] = $"An exchange rate {currency}->{baseCurrency} effective on or before the posting date.",
+                    });
+            }
+
+            exchangeRate = rate.Value;
+        }
 
         var period = await JournalEntriesEndpoints.FindPeriodAsync(
             database,
@@ -141,7 +167,7 @@ public sealed class AccountingPosting(
                     "A posting amount may not be null.");
             }
 
-            var value = Amounts.RoundMoney(amount.Amount);
+            var value = Amounts.ConvertCurrency(amount.Amount, exchangeRate);
 
             if (value <= 0)
             {
@@ -164,7 +190,7 @@ public sealed class AccountingPosting(
                 AccountId = debitAccountId,
                 Debit = value,
                 Credit = 0,
-                Currency = currency,
+                Currency = baseCurrency,
                 Description = Format.TrimTo(description, JournalLine.DescriptionMaxLength),
                 Dimensions = AccountingJson.SerializeDimensions(request.Dimensions),
             });
@@ -177,7 +203,7 @@ public sealed class AccountingPosting(
                 AccountId = creditAccountId,
                 Debit = 0,
                 Credit = value,
-                Currency = currency,
+                Currency = baseCurrency,
                 Description = Format.TrimTo(description, JournalLine.DescriptionMaxLength),
                 Dimensions = AccountingJson.SerializeDimensions(request.Dimensions),
             });
@@ -250,7 +276,9 @@ public sealed class AccountingPosting(
             Description = eventType,
             Status = JournalStatuses.Posted,
             PostingRuleVersion = rule.Version,
-            Currency = currency,
+            Currency = baseCurrency,
+            TransactionCurrency = currency,
+            ExchangeRate = exchangeRate,
             CorrelationId = string.IsNullOrWhiteSpace(request.CorrelationId)
                 ? AccountingRequestContext.CorrelationId(httpContextAccessor.HttpContext)
                 : request.CorrelationId,
@@ -284,6 +312,8 @@ public sealed class AccountingPosting(
                     entry.EventType,
                     entry.EntryDate,
                     entry.Currency,
+                    entry.TransactionCurrency,
+                    entry.ExchangeRate,
                     totalDebit,
                     totalCredit,
                     postingRuleVersion = rule.Version,

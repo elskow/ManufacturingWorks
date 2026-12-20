@@ -208,6 +208,53 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.ToTable("customer_profiles", "masterdata");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.MasterData.ExchangeRate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<string>("FromCurrency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("from_currency");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("rate");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("ToCurrency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("to_currency");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_exchange_rates");
+
+                    b.HasIndex("TenantId", "FromCurrency", "ToCurrency", "EffectiveFrom")
+                        .IsUnique()
+                        .HasDatabaseName("ix_exchange_rates_tenant_id_from_currency_to_currency_effectiv~");
+
+                    b.ToTable("exchange_rates", "masterdata");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.MasterData.Item", b =>
                 {
                     b.Property<Guid>("Id")

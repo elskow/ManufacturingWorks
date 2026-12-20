@@ -103,6 +103,8 @@ internal static class JournalEntryViews
                 entry.ReversalOfEntryId,
                 entry.CorrelationId,
                 entry.PostedAt,
+                string.IsNullOrWhiteSpace(entry.TransactionCurrency) ? entry.Currency : entry.TransactionCurrency,
+                entry.ExchangeRate == 0 ? 1m : entry.ExchangeRate,
                 userEmails.GetValueOrDefault(entry.CreatedByUserId) ?? "Unknown user",
                 entry.PostedByUserId is { } postedByUser
                     ? userEmails.GetValueOrDefault(postedByUser) ?? "Unknown user"

@@ -18,6 +18,7 @@ public sealed class MasterDataDbContext(
     public DbSet<PriceListEntry> PriceListEntries => Set<PriceListEntry>();
     public DbSet<SupplierItemPrice> SupplierItemPrices => Set<SupplierItemPrice>();
     public DbSet<Currency> Currencies => Set<Currency>();
+    public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<BusinessPartner> BusinessPartners => Set<BusinessPartner>();
     public DbSet<PartnerAddress> PartnerAddresses => Set<PartnerAddress>();
     public DbSet<PartnerContact> PartnerContacts => Set<PartnerContact>();
@@ -161,6 +162,15 @@ public sealed class MasterDataDbContext(
             entity.Property(x => x.Code).HasMaxLength(3);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<ExchangeRate>(entity =>
+        {
+            entity.Property(x => x.FromCurrency).HasMaxLength(3);
+            entity.Property(x => x.ToCurrency).HasMaxLength(3);
+            entity.Property(x => x.Rate).HasPrecision(18, 8);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.FromCurrency, x.ToCurrency, x.EffectiveFrom }).IsUnique();
         });
 
         modelBuilder.Entity<BusinessPartner>(entity =>

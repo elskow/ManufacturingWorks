@@ -950,6 +950,10 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("event_type");
 
+                    b.Property<decimal>("ExchangeRate")
+                        .HasColumnType("numeric")
+                        .HasColumnName("exchange_rate");
+
                     b.Property<Guid>("FiscalPeriodId")
                         .HasColumnType("uuid")
                         .HasColumnName("fiscal_period_id");
@@ -1023,6 +1027,11 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
+
+                    b.Property<string>("TransactionCurrency")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("transaction_currency");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()

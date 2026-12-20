@@ -23,7 +23,7 @@ public sealed record CloseChecklist(Guid FiscalPeriodId, Guid LegalEntityId, str
 
 public sealed record ControlReconciliation(Guid LegalEntityId, Guid FiscalPeriodId, string PeriodMonth, string Currency, DateOnly AsOfDate, string Status, IReadOnlyList<ControlReconciliationRow> Rows);
 
-public sealed record JournalEntry(Guid Id, Guid LegalEntityId, Guid FiscalPeriodId, string PeriodMonth, string DocumentNumber, string Status, string EventType, int? PostingRuleVersion, Guid? SourceDeliveryId, Guid? MatchReferenceId, DocumentRef Source, DateOnly EntryDate, string Currency, string? Reason, IReadOnlyList<JournalLine> Lines, MoneyValue TotalDebit, MoneyValue TotalCredit, Guid? ReversesEntryId, string? CorrelationId, DateTimeOffset? PostedAt, string CreatedBy, string? PostedBy, int Version);
+public sealed record JournalEntry(Guid Id, Guid LegalEntityId, Guid FiscalPeriodId, string PeriodMonth, string DocumentNumber, string Status, string EventType, int? PostingRuleVersion, Guid? SourceDeliveryId, Guid? MatchReferenceId, DocumentRef Source, DateOnly EntryDate, string Currency, string? Reason, IReadOnlyList<JournalLine> Lines, MoneyValue TotalDebit, MoneyValue TotalCredit, Guid? ReversesEntryId, string? CorrelationId, DateTimeOffset? PostedAt, string TransactionCurrency, decimal ExchangeRate, string CreatedBy, string? PostedBy, int Version);
 
 public sealed record JournalLine(string AccountCode, MoneyValue Debit, MoneyValue Credit, Dictionary<string, string> Dimensions, string? Description);
 

@@ -129,6 +129,17 @@ public sealed record Currency
     public bool IsActive { get; init; }
 }
 
+public sealed record ExchangeRate
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public string FromCurrency { get; init; } = "";
+    public string ToCurrency { get; init; } = "";
+    public decimal Rate { get; init; }
+    public DateOnly EffectiveFrom { get; init; }
+}
+
 public sealed record BusinessPartner
 {
     public Guid Id { get; init; }

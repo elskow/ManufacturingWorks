@@ -54,18 +54,21 @@ internal static partial class PostingRulesEndpoints
         var debit = await ResolveAccountAsync(
             database,
             tenantId,
+            body.LegalEntityId,
             body.DebitAccountCode,
             "debitAccountCode",
             cancellationToken);
         var credit = await ResolveAccountAsync(
             database,
             tenantId,
+            body.LegalEntityId,
             body.CreditAccountCode,
             "creditAccountCode",
             cancellationToken);
         var control = await ResolveControlAccountAsync(
             database,
             tenantId,
+            body.LegalEntityId,
             body.ControlAccountCode,
             cancellationToken);
 

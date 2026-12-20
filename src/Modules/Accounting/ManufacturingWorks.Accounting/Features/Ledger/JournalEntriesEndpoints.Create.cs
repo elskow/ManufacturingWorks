@@ -84,7 +84,7 @@ internal static partial class JournalEntriesEndpoints
 
         var accounts = await database.Accounts
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId)
+            .Where(x => x.TenantId == tenantId && x.LegalEntityId == body.LegalEntityId)
             .ToDictionaryAsync(x => x.Code, cancellationToken);
 
         var entryId = Guid.NewGuid();
@@ -110,7 +110,7 @@ internal static partial class JournalEntriesEndpoints
             {
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
-                    "No account matches the line account code in the tenant chart of accounts.",
+                    "No account matches the line account code in the legal entity chart of accounts.",
                     new Dictionary<string, string> { [$"lines[{index}].accountCode"] = "A configured account code." });
             }
 

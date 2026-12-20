@@ -87,12 +87,12 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.HasKey("Id")
                         .HasName("pk_accounts");
 
-                    b.HasIndex("TenantId", "Code")
-                        .IsUnique()
-                        .HasDatabaseName("ix_accounts_tenant_id_code");
-
                     b.HasIndex("TenantId", "Id")
                         .HasDatabaseName("ix_accounts_tenant_id_id");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_accounts_tenant_id_legal_entity_id_code");
 
                     b.HasIndex("TenantId", "LegalEntityId", "IsActive")
                         .HasDatabaseName("ix_accounts_tenant_id_legal_entity_id_is_active");

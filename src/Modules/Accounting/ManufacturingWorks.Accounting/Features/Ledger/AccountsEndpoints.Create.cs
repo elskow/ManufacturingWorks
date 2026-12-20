@@ -122,7 +122,7 @@ internal static partial class AccountsEndpoints
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_ACCOUNT_CODE_DUPLICATE,
-                $"Account code {code} already exists for this tenant.",
+                $"Account code {code} already exists for this legal entity.",
                 new Dictionary<string, string> { ["code"] = code });
         }
 

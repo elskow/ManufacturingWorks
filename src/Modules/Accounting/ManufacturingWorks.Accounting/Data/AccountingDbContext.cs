@@ -36,7 +36,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
 
         modelBuilder.Entity<Account>(entity =>
         {
-            entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Code }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.IsActive });
             entity.Property(x => x.Code).HasMaxLength(32);
             entity.Property(x => x.Name).HasMaxLength(128);

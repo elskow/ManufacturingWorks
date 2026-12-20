@@ -6152,6 +6152,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 **Verification.** Test
 **Acceptance.**
 - Account `5100` stores `type` = `expense` and `normal_balance` = `debit` after creation.
+- The same account code can exist in two legal entities of one tenant; a duplicate code inside one legal entity is rejected with `ACCOUNTING_ACCOUNT_CODE_DUPLICATE`, and provisioning a legal entity seeds its own chart and posting rules without reusing another legal entity's accounts.
 - Creating an expense account with `normal_balance` = `credit` is rejected with `ACCOUNTING_NORMAL_BALANCE_INVALID` and writes 0 accounts.
 - A posting that credits control account `1200` with a debit normal balance from 0.0000 is rejected with `ACCOUNTING_ENTRY_DIRECTION_INVALID` and writes 0 entries.
 **Source.** §11.1; DEC-06; IV-ACC-01

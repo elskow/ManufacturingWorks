@@ -24,6 +24,7 @@ internal static partial class PostingRulesEndpoints
     private static async Task<Account> ResolveAccountAsync(
         AccountingDbContext database,
         Guid tenantId,
+        Guid legalEntityId,
         string? code,
         string field,
         CancellationToken cancellationToken)
@@ -41,11 +42,11 @@ internal static partial class PostingRulesEndpoints
         var account = await database.Accounts
             .AsNoTracking()
             .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Code == normalized,
+                x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Code == normalized,
                 cancellationToken)
             ?? throw new Rejection(
                 RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
-                $"No account matches {field} in the tenant chart of accounts.",
+                $"No account matches {field} in the legal entity chart of accounts.",
                 new Dictionary<string, string> { [field] = normalized });
 
         if (!account.IsActive)
@@ -62,6 +63,7 @@ internal static partial class PostingRulesEndpoints
     private static async Task<Account?> ResolveControlAccountAsync(
         AccountingDbContext database,
         Guid tenantId,
+        Guid legalEntityId,
         string? code,
         CancellationToken cancellationToken)
     {
@@ -83,14 +85,14 @@ internal static partial class PostingRulesEndpoints
         var account = await database.Accounts
             .AsNoTracking()
             .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Code == normalized,
+                x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Code == normalized,
                 cancellationToken);
 
         if (account is null || !account.IsActive || !account.IsControl)
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_MISSING,
-                "No active control account matches controlAccountCode in the tenant chart of accounts.",
+                "No active control account matches controlAccountCode in the legal entity chart of accounts.",
                 new Dictionary<string, string> { ["controlAccountCode"] = normalized });
         }
 

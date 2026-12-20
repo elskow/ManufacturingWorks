@@ -77,7 +77,7 @@ public sealed class TenantAccountingProvisioning(AccountingDbContext database) :
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var existingAccounts = await database.Accounts
-            .Where(x => x.TenantId == request.TenantId)
+            .Where(x => x.TenantId == request.TenantId && x.LegalEntityId == request.LegalEntityId)
             .ToDictionaryAsync(x => x.Code, StringComparer.Ordinal, cancellationToken);
 
         foreach (var seed in Accounts)

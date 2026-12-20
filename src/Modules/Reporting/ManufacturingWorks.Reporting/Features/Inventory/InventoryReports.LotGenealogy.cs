@@ -15,11 +15,26 @@ internal static partial class InventoryReports
         ClaimsPrincipal principal,
         Guid? legalEntityId,
         Guid? lotId,
+        DateOnly? asOf,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
         var entity = scope.Entity;
+        var tenantId = session.RequiredTenantId;
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                new LotGenealogyReport(
+                    ReportScope.Envelope(tenantId, [entity], "Inventory", ReportScope.AsOfOrFallback(asOf), 0),
+                    null,
+                    [],
+                    [],
+                    false,
+                    0),
+                [entity.LegalEntityId]);
+        }
 
         if (lotId is null || lotId.Value == Guid.Empty)
         {
@@ -29,24 +44,15 @@ internal static partial class InventoryReports
                 new Dictionary<string, string> { ["lotId"] = "Required." });
         }
 
-        var tenantId = session.RequiredTenantId;
-        var reportDate = ReportTime.Today(entity.TimeZone);
+        var reportDate = ReportScope.AsOf(asOf, entity.TimeZone);
+        var (_, toInstant) = ReportTime.UtcDay(reportDate, entity.TimeZone);
 
-        if (scope.Forbidden)
+        var lot = await LotAsync(database, tenantId, lotId.Value, toInstant, cancellationToken);
+
+        if (lot is null || lot.CreatedAt >= toInstant)
         {
-            return ReportFailures.ScopeForbidden(
-                new LotGenealogyReport(
-                    ReportScope.Envelope(tenantId, [entity], "Inventory", reportDate, 0),
-                    null,
-                    [],
-                    [],
-                    false,
-                    0),
-                [entity.LegalEntityId]);
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The lot is outside the session tenant.");
         }
-
-        var lot = await LotAsync(database, tenantId, lotId.Value, cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The lot is outside the session tenant.");
 
         var parents = await GenealogyAsync(
             database,
@@ -54,6 +60,7 @@ internal static partial class InventoryReports
             entity.LegalEntityId,
             lotId.Value,
             true,
+            toInstant,
             cancellationToken);
         var children = await GenealogyAsync(
             database,
@@ -61,6 +68,7 @@ internal static partial class InventoryReports
             entity.LegalEntityId,
             lotId.Value,
             false,
+            toInstant,
             cancellationToken);
         var maxDepth = parents.Concat(children).Select(link => link.Depth).DefaultIfEmpty(0).Max();
         var truncated = maxDepth >= 20;
@@ -79,7 +87,12 @@ internal static partial class InventoryReports
                 lot.ItemCode,
                 lot.ItemName,
                 lot.CreatedAt,
-                lot.ExpiresAt),
+                lot.ExpiresAt,
+                ReportFormat.Quantity(lot.Quantity, lot.Uom),
+                lot.StockStatus,
+                lot.SourceModule,
+                lot.SourceType,
+                lot.SourceId),
             parents,
             children,
             truncated,

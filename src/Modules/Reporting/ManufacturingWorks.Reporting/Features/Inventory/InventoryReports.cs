@@ -498,12 +498,28 @@ internal static partial class InventoryReports
         ReportingDbContext database,
         Guid tenantId,
         Guid lotId,
+        DateTimeOffset toInstant,
         CancellationToken cancellationToken)
     {
         const string sql =
             """
             SELECT l.id, l.code, l.item_id, COALESCE(i.code, ''), COALESCE(i.name, ''),
-                   l.created_at, l.expires_at
+                   l.created_at, l.expires_at,
+                   COALESCE((SELECT SUM(e.quantity) FROM inventory.stock_ledger_entries e
+                             WHERE e.tenant_id = l.tenant_id AND e.lot_id = l.id AND e.posted_at < @toInstant), 0),
+                   COALESCE(i.base_uom_code, ''),
+                   COALESCE((SELECT e.stock_status FROM inventory.stock_ledger_entries e
+                             WHERE e.tenant_id = l.tenant_id AND e.lot_id = l.id AND e.posted_at < @toInstant
+                             ORDER BY e.posted_at DESC, e.id DESC LIMIT 1), ''),
+                   COALESCE((SELECT e.source_module FROM inventory.stock_ledger_entries e
+                             WHERE e.tenant_id = l.tenant_id AND e.lot_id = l.id AND e.posted_at < @toInstant
+                             ORDER BY e.posted_at, e.id LIMIT 1), ''),
+                   COALESCE((SELECT e.source_type FROM inventory.stock_ledger_entries e
+                             WHERE e.tenant_id = l.tenant_id AND e.lot_id = l.id AND e.posted_at < @toInstant
+                             ORDER BY e.posted_at, e.id LIMIT 1), ''),
+                   COALESCE((SELECT e.source_id FROM inventory.stock_ledger_entries e
+                             WHERE e.tenant_id = l.tenant_id AND e.lot_id = l.id AND e.posted_at < @toInstant
+                             ORDER BY e.posted_at, e.id LIMIT 1), '00000000-0000-0000-0000-000000000000'::uuid)
             FROM inventory.lots l
             LEFT JOIN masterdata.items i ON i.id = l.item_id AND i.tenant_id = l.tenant_id
             WHERE l.tenant_id = @tenantId AND l.id = @lotId
@@ -514,6 +530,7 @@ internal static partial class InventoryReports
             [
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@lotId", lotId),
+                new ReportParameter("@toInstant", toInstant),
             ],
             reader => new LotEntry(
                 reader.Identifier(0),
@@ -522,7 +539,13 @@ internal static partial class InventoryReports
                 reader.Text(3),
                 reader.Text(4),
                 reader.Timestamp(5),
-                reader.OptionalTimestamp(6)),
+                reader.OptionalTimestamp(6),
+                reader.Number(7),
+                reader.Text(8),
+                reader.Text(9),
+                reader.Text(10),
+                reader.Text(11),
+                reader.Identifier(12)),
             cancellationToken);
 
         return rows.Count == 0 ? null : rows[0];
@@ -534,6 +557,7 @@ internal static partial class InventoryReports
         Guid legalEntityId,
         Guid lotId,
         bool backward,
+        DateTimeOffset toInstant,
         CancellationToken cancellationToken)
     {
         var sql = backward
@@ -546,6 +570,7 @@ internal static partial class InventoryReports
                   WHERE g.tenant_id = @tenantId
                     AND g.legal_entity_id = @legalEntityId
                     AND g.output_lot_id = @lotId
+                    AND g.created_at < @toInstant
                   UNION ALL
                   SELECT g.input_lot_id, w.depth + 1, g.quantity, g.uom,
                          g.source_module, g.source_type, g.source_id, g.production_order_id,
@@ -554,6 +579,7 @@ internal static partial class InventoryReports
                   JOIN walk w ON w.lot_id = g.output_lot_id
                   WHERE g.tenant_id = @tenantId
                     AND g.legal_entity_id = @legalEntityId
+                    AND g.created_at < @toInstant
                     AND w.depth < 20
                     AND NOT (g.input_lot_id = ANY(w.path))
               )
@@ -575,6 +601,7 @@ internal static partial class InventoryReports
                   WHERE g.tenant_id = @tenantId
                     AND g.legal_entity_id = @legalEntityId
                     AND g.input_lot_id = @lotId
+                    AND g.created_at < @toInstant
                   UNION ALL
                   SELECT g.output_lot_id, w.depth + 1, g.quantity, g.uom,
                          g.source_module, g.source_type, g.source_id, g.production_order_id,
@@ -583,6 +610,7 @@ internal static partial class InventoryReports
                   JOIN walk w ON w.lot_id = g.input_lot_id
                   WHERE g.tenant_id = @tenantId
                     AND g.legal_entity_id = @legalEntityId
+                    AND g.created_at < @toInstant
                     AND w.depth < 20
                     AND NOT (g.output_lot_id = ANY(w.path))
               )
@@ -603,6 +631,7 @@ internal static partial class InventoryReports
                 new ReportParameter("@tenantId", tenantId),
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@lotId", lotId),
+                new ReportParameter("@toInstant", toInstant),
             ],
             reader => new GenealogyEntry(
                 reader.Identifier(0),
@@ -758,7 +787,13 @@ internal static partial class InventoryReports
         string ItemCode,
         string ItemName,
         DateTimeOffset CreatedAt,
-        DateTimeOffset? ExpiresAt);
+        DateTimeOffset? ExpiresAt,
+        decimal Quantity,
+        string Uom,
+        string StockStatus,
+        string SourceModule,
+        string SourceType,
+        Guid SourceId);
 
     private sealed record GenealogyEntry(
         Guid LotId,

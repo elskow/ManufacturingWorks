@@ -10062,6 +10062,7 @@ paths:
           in: query
           required: true
           schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/AsOf'
       responses:
         '200':
           description: Backward and forward genealogy with the traversal depth reached.
@@ -15957,7 +15958,7 @@ components:
     LotGenealogyLot:
       type: object
       additionalProperties: false
-      required: [lotId, code, itemId, itemCode, itemName, createdAt]
+      required: [lotId, code, itemId, itemCode, itemName, createdAt, quantity, stockStatus, sourceModule, sourceType, sourceId]
       properties:
         lotId: {type: string, format: uuid}
         code: {type: string, maxLength: 64}
@@ -15966,6 +15967,11 @@ components:
         itemName: {type: string, maxLength: 200}
         createdAt: {type: string, format: date-time}
         expiresAt: {type: [string, 'null'], format: date-time}
+        quantity: {$ref: '#/components/schemas/Quantity'}
+        stockStatus: {type: string}
+        sourceModule: {type: string}
+        sourceType: {type: string}
+        sourceId: {type: string, format: uuid}
     LotGenealogyLink:
       type: object
       additionalProperties: false

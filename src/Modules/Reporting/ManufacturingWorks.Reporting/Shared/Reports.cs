@@ -137,7 +137,12 @@ internal sealed record LotGenealogyLot(
     string ItemCode,
     string ItemName,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ExpiresAt);
+    DateTimeOffset? ExpiresAt,
+    QuantityValue Quantity,
+    string StockStatus,
+    string SourceModule,
+    string SourceType,
+    Guid SourceId);
 
 internal sealed record LotGenealogyLink(
     string Direction,

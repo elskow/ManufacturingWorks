@@ -361,7 +361,6 @@ else
                     <thead>
                         <tr>
                             <th scope="col">Email</th>
-                            <th scope="col">Role</th>
                             <th scope="col">Status</th>
                             <th scope="col">Issued</th>
                             <th scope="col">Expires</th>
@@ -375,7 +374,6 @@ else
 
                             <tr @key="invitation.Id">
                                 <td><span class="break-all">@invitation.Email</span></td>
-                                <td>@RoleName(invitation.RoleCode)</td>
                                 <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(status)">@Display.Label(status)</span></td>
                                 <td>@invitation.IssuedAt.ToString("yyyy-MM-dd")</td>
                                 <td>@invitation.ExpiresAt.ToString("yyyy-MM-dd")</td>
@@ -407,10 +405,6 @@ else
                             <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(status)">@Display.Label(status)</span>
                         </div>
                         <dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                            <div class="col-span-2">
-                                <dt class="m-0 text-muted">Role</dt>
-                                <dd class="m-0 mt-0.5 text-ink">@RoleName(invitation.RoleCode)</dd>
-                            </div>
                             <div>
                                 <dt class="m-0 text-muted">Issued</dt>
                                 <dd class="m-0 mt-0.5 text-ink">@invitation.IssuedAt.ToString("yyyy-MM-dd")</dd>
@@ -493,7 +487,7 @@ else
         }
     </section>
 
-    <CreatePanel Id="invite-user" Label="Invite a user" Description="Send a one-time link to join this tenant with a role." Icon="Lucide.Users" Compact="true">
+    <CreatePanel Id="invite-user" Label="Invite a user" Description="Send a one-time link to join this tenant. Accepting grants no roles; assign roles after they join." Icon="Lucide.Users" Compact="true">
         @if (_inviteSummary is not null)
         {
             <div class="mb-4">
@@ -509,25 +503,6 @@ else
                 @if (InviteEmailError is { } emailError)
                 {
                     <p id="invite-email-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@emailError</p>
-                }
-            </div>
-            <div class="min-w-0">
-                <label class="block mb-1 text-xs font-semibold text-ink" for="invite-role">Role <span class="text-danger-text">*</span></label>
-                <select id="invite-role" @bind="_roleCode" required
-                        aria-invalid="@InviteRoleInvalid"
-                        aria-describedby="@InviteRoleDescribedBy">
-                    @foreach (var role in InviteRoles)
-                    {
-                        <option value="@role.Code">@role.Name</option>
-                    }
-                </select>
-                @if (InviteRoleError is { } roleError)
-                {
-                    <p id="invite-role-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@roleError</p>
-                }
-                @if (SelectedInviteRole is { } selectedRole)
-                {
-                    <p id="invite-role-hint" class="mt-1 mb-0 text-xs text-muted">@InviteRoleHint(selectedRole)</p>
                 }
             </div>
             <div class="flex flex-wrap items-center gap-2">

@@ -95,9 +95,9 @@ public sealed record RoleAssignment(Guid Id, Guid MembershipId, Guid UserId, str
 public sealed record Invitation(
     Guid Id,
     string Email,
-    string RoleCode,
     string ScopeType,
     Guid ScopeId,
+    string? Token,
     string Status,
     DateTimeOffset IssuedAt,
     DateTimeOffset ExpiresAt,
@@ -107,9 +107,14 @@ public sealed record Invitation(
 public sealed record InvitationCreated(
     Guid Id,
     string Email,
-    string RoleCode,
+    string ScopeType,
+    Guid ScopeId,
+    string Token,
+    string Status,
+    DateTimeOffset IssuedAt,
     DateTimeOffset ExpiresAt,
-    string Token);
+    DateTimeOffset? AcceptedAt,
+    Guid InvitedByUserId);
 
 public sealed record RoleCatalog(string CatalogVersion, IReadOnlyList<Role> Items);
 

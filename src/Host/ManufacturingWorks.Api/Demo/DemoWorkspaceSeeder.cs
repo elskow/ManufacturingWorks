@@ -174,25 +174,40 @@ public sealed class DemoWorkspaceSeeder(
                 new
                 {
                     email,
-                    roleCode = "tenant-admin",
-                    tenantId = state.TenantId,
                     scopeType = "tenant",
-                    scopeId = (Guid?)null,
+                    scopeId = (Guid?)state.TenantId,
                 });
 
             DemoProblem? acceptProblem = invitationProblem;
 
             if (invitation is not null)
             {
-                var (_, acceptedProblem) = await operatorApi.TryPostAsync<Membership>(
+                var (accepted, acceptedProblem) = await operatorApi.TryPostAsync<Membership>(
                     $"/api/v1/user-invitations/{invitation.Id}/accept",
                     new { token = invitation.Token, password });
 
                 acceptProblem = acceptedProblem;
 
-                if (acceptedProblem is null)
+                if (acceptedProblem is null && accepted is not null)
                 {
-                    return;
+                    var (_, grantProblem) = await operatorTenant.TryPostAsync<RoleAssignmentCreated>(
+                        "/api/v1/role-assignments",
+                        new
+                        {
+                            userId = accepted.UserId,
+                            membershipId = accepted.Id,
+                            roleCode = "tenant-admin",
+                            scopeType = "tenant",
+                            scopeId = (Guid?)null,
+                            effectiveFrom = DateTimeOffset.UtcNow,
+                        });
+
+                    if (grantProblem is null || grantProblem.Code == "PLATFORM_ROLE_ASSIGNMENT_EXISTS")
+                    {
+                        return;
+                    }
+
+                    acceptProblem = grantProblem;
                 }
             }
 
@@ -208,7 +223,9 @@ public sealed class DemoWorkspaceSeeder(
 
             var refreshed = await operatorTenant.GetAllAsync<Membership>("/api/v1/memberships");
 
-            if (refreshed.Any(x => string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase)))
+            if (refreshed.Any(x => string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase)
+                && x.Roles is not null
+                && x.Roles.Contains("tenant-admin")))
             {
                 return;
             }

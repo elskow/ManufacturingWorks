@@ -808,11 +808,6 @@ namespace ManufacturingWorks.Platform.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("invited_by_user_id");
 
-                    b.Property<string>("RoleCode")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("role_code");
-
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");

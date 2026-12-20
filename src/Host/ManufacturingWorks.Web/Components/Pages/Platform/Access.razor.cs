@@ -121,7 +121,6 @@ public partial class Access
     private ElementReference _createdPanel;
 
     private string _email = "";
-    private string _roleCode = "viewer";
     private string _memberSearch = "";
 
     private List<Organization> _organizations = [];
@@ -181,14 +180,6 @@ public partial class Access
             .OrderBy(role => role.Permissions.Count)
             .ThenBy(role => role.Name, StringComparer.Ordinal);
 
-    private Role? SelectedInviteRole =>
-        TenantRoles.FirstOrDefault(role => string.Equals(role.Code, _roleCode, StringComparison.OrdinalIgnoreCase));
-
-    private string DefaultRoleCode =>
-        TenantRoles.Any(role => string.Equals(role.Code, "viewer", StringComparison.OrdinalIgnoreCase))
-            ? "viewer"
-            : InviteRoles.FirstOrDefault()?.Code ?? "";
-
     private IReadOnlyList<DistributionBar.Segment> MembershipStatuses =>
         _memberships
             .GroupBy(membership => membership.Status)
@@ -218,31 +209,9 @@ public partial class Access
 
     private string? InviteEmailError => InviteFieldError("email");
 
-    private string? InviteRoleError => InviteFieldError("roleCode") ?? InviteFieldError("role");
-
     private string? InviteEmailInvalid => InviteEmailError is null ? null : "true";
 
-    private string? InviteRoleInvalid => InviteRoleError is null ? null : "true";
-
     private string? InviteEmailDescribedBy => InviteEmailError is null ? null : "invite-email-error";
-
-    private string? InviteRoleDescribedBy
-    {
-        get
-        {
-            if (InviteRoleError is not null && SelectedInviteRole is not null)
-            {
-                return "invite-role-error invite-role-hint";
-            }
-
-            if (InviteRoleError is not null)
-            {
-                return "invite-role-error";
-            }
-
-            return SelectedInviteRole is not null ? "invite-role-hint" : null;
-        }
-    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -294,11 +263,6 @@ public partial class Access
         _memberships = memberships.Value.OrderBy(x => x.Email, StringComparer.Ordinal).ToList();
         _invitations = invitations.Value.OrderByDescending(x => x.IssuedAt).ToList();
         _roles = roles.Value.Items.ToList();
-
-        if (!TenantRoles.Any(role => string.Equals(role.Code, _roleCode, StringComparison.OrdinalIgnoreCase)))
-        {
-            _roleCode = DefaultRoleCode;
-        }
 
         if (_canAssignRoles)
         {
@@ -507,17 +471,11 @@ public partial class Access
             return;
         }
 
-        if (!TenantRoles.Any(role => string.Equals(role.Code, _roleCode, StringComparison.OrdinalIgnoreCase)))
-        {
-            SetInviteProblem(Missing("roleCode", "Choose a role for the invitation."));
-            return;
-        }
-
         _busy = true;
 
         var result = await Api.PostAsync<InvitationCreated>(
             "user-invitations",
-            new { email, roleCode = _roleCode });
+            new { email, scopeType = "tenant", scopeId = Session.TenantId });
 
         _busy = false;
 
@@ -530,7 +488,6 @@ public partial class Access
         _created = result.Value;
         _linkCopied = false;
         _email = "";
-        _roleCode = DefaultRoleCode;
         _focusCreated = true;
         SetInviteProblem(null);
         await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "invite-user");
@@ -683,20 +640,6 @@ public partial class Access
         var permissions = role.Permissions.Count == 1 ? "1 permission" : $"{role.Permissions.Count} permissions";
         var areas = groups.Count == 1 ? "1 area" : $"{groups.Count} areas";
         return $"Tenant-wide access with {permissions} across {areas}.";
-    }
-
-    private static string InviteRoleHint(Role role)
-    {
-        var groups = PermissionGroups(role);
-
-        if (role.Permissions.Count == 0)
-        {
-            return "Grants tenant-wide access with no permissions.";
-        }
-
-        var permissions = role.Permissions.Count == 1 ? "1 permission" : $"{role.Permissions.Count} permissions";
-        var areas = groups.Count == 1 ? "1 area" : $"{groups.Count} areas";
-        return $"Grants tenant-wide access with {permissions} across {areas}: {string.Join(", ", groups.Select(group => group.Label))}.";
     }
 
     private static IReadOnlyList<PermissionGroup> PermissionGroups(Role role) =>

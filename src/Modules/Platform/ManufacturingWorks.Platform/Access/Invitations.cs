@@ -12,27 +12,20 @@ namespace ManufacturingWorks.Platform.Access;
 internal sealed record InvitationView(
     Guid Id,
     string Email,
-    string RoleCode,
     string ScopeType,
     Guid ScopeId,
     string Status,
     DateTimeOffset IssuedAt,
     DateTimeOffset ExpiresAt,
     DateTimeOffset? AcceptedAt,
-    Guid InvitedByUserId);
-
-internal sealed record InvitationCreatedView(
-    Guid Id,
-    string Email,
-    string RoleCode,
-    DateTimeOffset ExpiresAt,
-    string Token);
+    Guid InvitedByUserId,
+    string? Token);
 
 internal static class Invitations
 {
     internal static class Create
     {
-        internal sealed record Request(string? Email, string? RoleCode, Guid? TenantId, string? ScopeType, Guid? ScopeId);
+        internal sealed record Request(string? Email, string? ScopeType, Guid? ScopeId);
 
         internal static async Task<IResult> Handle(
             Request request,
@@ -44,18 +37,15 @@ internal static class Invitations
         {
             if (request is null)
             {
-                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "An invitation requires an email address and a role.");
+                throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "An invitation requires an email address.");
             }
 
             var session = principal.Session();
-            var tenantId = await AccessSupport.ResolveInvitationTenant(
-                database,
-                session,
-                request.TenantId,
-                cancellationToken);
+            var tenantId = session.IsPlatformOperator
+                ? await AccessSupport.ResolveInvitationTenant(database, session, request.ScopeId, cancellationToken)
+                : session.RequiredTenantId;
 
             var email = AccessSupport.Email(request.Email);
-            var roleCode = AccessSupport.Role(request.RoleCode);
             AccessSupport.RequireInvitationScope(request.ScopeType, request.ScopeId, tenantId);
 
             if (!session.IsPlatformOperator)
@@ -105,7 +95,6 @@ internal static class Invitations
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
                 Email = email,
-                RoleCode = roleCode,
                 TokenHash = AccessSupport.HashToken(token),
                 InvitedByUserId = session.UserId,
                 CreatedAt = now,
@@ -125,7 +114,7 @@ internal static class Invitations
                 Action = "invitation.created",
                 EntityType = "Invitation",
                 EntityId = invitation.Id,
-                AfterJson = JsonSerializer.Serialize(new { invitation.Email, invitation.RoleCode, invitation.ExpiresAt }),
+                AfterJson = JsonSerializer.Serialize(new { invitation.Email, invitation.ExpiresAt }),
                 CorrelationId = http.TraceIdentifier,
                 OccurredAt = now,
             });
@@ -134,11 +123,16 @@ internal static class Invitations
 
             return Results.Created(
                 $"/api/v1/user-invitations/{invitation.Id}",
-                new InvitationCreatedView(
+                new InvitationView(
                     invitation.Id,
                     invitation.Email,
-                    invitation.RoleCode,
+                    AccessSupport.TenantScope,
+                    tenantId,
+                    "pending",
+                    invitation.CreatedAt,
                     invitation.ExpiresAt,
+                    null,
+                    session.UserId,
                     token));
         }
     }
@@ -186,14 +180,14 @@ internal static class Invitations
                 .Select(x => new InvitationView(
                     x.Id,
                     x.Email,
-                    x.RoleCode,
                     AccessSupport.TenantScope,
                     x.TenantId,
                     "pending",
                     x.CreatedAt,
                     x.ExpiresAt,
                     null,
-                    x.InvitedByUserId))
+                    x.InvitedByUserId,
+                    null))
                 .ToList();
 
             return Results.Ok(new PageView<InvitationView>(views, page));
@@ -238,7 +232,7 @@ internal static class Invitations
                 "invitation.revoked",
                 "Invitation",
                 invitation.Id,
-                new { invitation.Email, invitation.RoleCode, invitation.ExpiresAt },
+                new { invitation.Email, invitation.ExpiresAt },
                 null,
                 cancellationToken);
             await database.SaveChangesAsync(cancellationToken);
@@ -285,11 +279,6 @@ internal static class Invitations
                 throw new Rejection(RejectionCodes.PLATFORM_INVITATION_EXPIRED, "The invitation expired 7 days after issue.");
             }
 
-            if (!RoleCatalog.Contains(invitation.RoleCode) || RoleCatalog.IsPlatformRole(invitation.RoleCode))
-            {
-                throw new Rejection(RejectionCodes.PLATFORM_ROLE_UNKNOWN, "The invited role cannot be granted to a tenant membership.");
-            }
-
             var existingUser = await database.Users
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Email == invitation.Email, cancellationToken);
@@ -327,23 +316,10 @@ internal static class Invitations
                 CreatedAt = now,
             };
 
-            var assignment = new RoleAssignment
-            {
-                Id = Guid.NewGuid(),
-                MembershipId = membership.Id,
-                UserId = user.Id,
-                RoleCode = invitation.RoleCode,
-                ScopeType = AccessSupport.TenantScope,
-                ScopeId = null,
-                EffectiveFrom = now,
-                CreatedAt = now,
-            };
-
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
             database.Users.Add(user);
             database.Memberships.Add(membership);
-            database.RoleAssignments.Add(assignment);
             database.Entry(invitation).CurrentValues.SetValues(invitation with { ConsumedAt = now });
             database.AuditRecords.Add(new AuditRecord
             {
@@ -355,12 +331,10 @@ internal static class Invitations
                 Action = "invitation.accepted",
                 EntityType = "Invitation",
                 EntityId = invitation.Id,
-                AfterJson = JsonSerializer.Serialize(new { invitation.Email, invitation.RoleCode }),
+                AfterJson = JsonSerializer.Serialize(new { invitation.Email }),
                 CorrelationId = http.TraceIdentifier,
                 OccurredAt = now,
             });
-            AccessSupport.AddRoleAssignmentChangedEvent(database, http, invitation.TenantId, user.Id, assignment.RoleCode, assignment.ScopeType, assignment.ScopeId, "created", now);
-
             try
             {
                 await database.SaveChangesAsync(cancellationToken);
@@ -376,7 +350,7 @@ internal static class Invitations
                 membership.UserId,
                 user.Email,
                 membership.Status,
-                [assignment.RoleCode],
+                [],
                 membership.CreatedAt));
         }
     }

@@ -176,7 +176,6 @@ public sealed record Invitation
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
     public string Email { get; init; } = "";
-    public string RoleCode { get; init; } = "";
     public string TokenHash { get; init; } = "";
     public Guid InvitedByUserId { get; init; }
     public DateTimeOffset CreatedAt { get; init; }

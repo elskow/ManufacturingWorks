@@ -43,7 +43,27 @@ internal sealed record StorageLocation(Guid Id, Guid WarehouseId, string Code, b
 
 internal sealed record Department(Guid Id, Guid LegalEntityId, Guid? FacilityId, string Code);
 
-internal sealed record InvitationCreated(Guid Id, string Email, string? RoleCode, DateTimeOffset ExpiresAt, string Token);
+internal sealed record InvitationCreated(
+    Guid Id,
+    string Email,
+    string ScopeType,
+    Guid ScopeId,
+    string? Token,
+    string Status,
+    DateTimeOffset IssuedAt,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset? AcceptedAt,
+    Guid InvitedByUserId);
+
+internal sealed record RoleAssignmentCreated(
+    Guid Id,
+    Guid MembershipId,
+    Guid UserId,
+    string RoleCode,
+    string ScopeType,
+    Guid? ScopeId,
+    DateTimeOffset EffectiveFrom,
+    DateTimeOffset CreatedAt);
 
 internal sealed record Membership(Guid Id, Guid UserId, string Email, string Status, List<string>? Roles);
 

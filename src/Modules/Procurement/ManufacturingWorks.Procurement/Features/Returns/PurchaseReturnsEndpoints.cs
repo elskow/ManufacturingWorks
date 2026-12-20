@@ -77,6 +77,13 @@ internal static class PurchaseReturnsEndpoints
 
         if (replay is not null)
         {
+            var existing = await PurchaseReturnQueries.FindAsync(database, tenantId, replay.ResourceId, cancellationToken);
+
+            if (existing is not null && existing.Status == PurchaseReturnStatuses.Draft)
+            {
+                return Results.Ok(await CompleteCoreAsync(database, scopeAuthorizer, stockMovements, purchaseReturnCrediting, auditTrail, tenantId, session.UserId, correlationId, existing.Id, cancellationToken));
+            }
+
             return Results.Ok(await PurchaseReturnQueries.ViewAsync(database, tenantId, replay.ResourceId, cancellationToken));
         }
 
@@ -165,64 +172,7 @@ internal static class PurchaseReturnsEndpoints
                 });
         }
 
-        var movementLines = new List<StockMovementLine>(body.SerialIds?.Count ?? 1);
-
-        if (body.SerialIds is { Count: > 0 })
-        {
-            foreach (var serialId in body.SerialIds)
-            {
-                movementLines.Add(new StockMovementLine(
-                    orderLine.ItemId,
-                    1m,
-                    orderLine.Uom,
-                    body.WarehouseId,
-                    body.StorageLocationId,
-                    orderLine.UnitPrice,
-                    body.LotId,
-                    serialId));
-            }
-        }
-        else
-        {
-            movementLines.Add(new StockMovementLine(
-                orderLine.ItemId,
-                returnQuantity,
-                orderLine.Uom,
-                body.WarehouseId,
-                body.StorageLocationId,
-                orderLine.UnitPrice,
-                body.LotId));
-        }
-
         var purchaseReturnId = Guid.NewGuid();
-
-        var movement = await stockMovements.PostPurchaseReturnIssue(
-            new StockMovementRequest(
-                $"purchase-return:{idempotencyKey}",
-                order.LegalEntityId,
-                new DocumentReference("Procurement", "purchase_return", purchaseReturnId),
-                movementLines),
-            cancellationToken);
-
-        var credit = await purchaseReturnCrediting.CreditReturn(
-            new PurchaseReturnCreditRequest(
-                $"purchase-return-credit:{idempotencyKey}",
-                tenantId,
-                session.UserId,
-                order.LegalEntityId,
-                order.SupplierId,
-                order.Id,
-                purchaseReturnId,
-                orderLine.ItemId,
-                returnQuantity,
-                orderLine.Uom,
-                orderLine.UnitPrice,
-                orderLine.TaxCode,
-                order.Currency,
-                DateOnly.FromDateTime(now.UtcDateTime),
-                reasonCode,
-                correlationId),
-            cancellationToken);
 
         var purchaseReturn = new PurchaseReturn
         {
@@ -232,12 +182,12 @@ internal static class PurchaseReturnsEndpoints
             DocumentNumber = allocated.Value,
             LegalEntityId = order.LegalEntityId,
             PurchaseOrderId = order.Id,
-            Status = PurchaseReturnStatuses.Completed,
-            StockPostingId = movement.PostingId,
-            AccountingReference = credit.DocumentNumber,
+            Status = PurchaseReturnStatuses.Draft,
+            StockPostingId = null,
+            AccountingReference = null,
             CreatedBy = session.UserId,
             CreatedAt = now,
-            PostedAt = now,
+            PostedAt = null,
         };
 
         var purchaseReturnLine = new PurchaseReturnLine
@@ -251,7 +201,10 @@ internal static class PurchaseReturnsEndpoints
             Quantity = returnQuantity,
             Uom = orderLine.Uom,
             ReasonCode = reasonCode,
+            WarehouseId = body.WarehouseId,
             StorageLocationId = body.StorageLocationId,
+            LotId = body.LotId,
+            SerialIds = body.SerialIds?.ToArray() ?? [],
         };
 
         database.PurchaseReturns.Add(purchaseReturn);
@@ -265,35 +218,6 @@ internal static class PurchaseReturnsEndpoints
             ResourceId = purchaseReturn.Id,
             CreatedAt = now,
         });
-
-        var eventId = Guid.NewGuid();
-
-        Outbox.Add(
-            database,
-            Outbox.Create(
-                tenantId,
-                eventId,
-                "PurchaseReturnPosted",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    returnId = purchaseReturn.Id,
-                    purchaseReturn.DocumentNumber,
-                    purchaseOrderId = order.Id,
-                    purchaseOrderLineId = orderLine.Id,
-                    orderLine.ItemId,
-                    quantity = returnQuantity,
-                    uom = orderLine.Uom,
-                    reasonCode,
-                    warehouseId = body.WarehouseId,
-                    storageLocationId = body.StorageLocationId,
-                    stockPostingId = movement.PostingId,
-                    accountingReference = credit.DocumentNumber,
-                },
-                now,
-                correlationId));
 
         try
         {
@@ -315,33 +239,238 @@ internal static class PurchaseReturnsEndpoints
                 throw;
             }
 
+            var existingReturn = await PurchaseReturnQueries.FindAsync(database, tenantId, existing.ResourceId, cancellationToken);
+
+            if (existingReturn is { Status: PurchaseReturnStatuses.Draft })
+            {
+                return Results.Ok(await CompleteCoreAsync(database, scopeAuthorizer, stockMovements, purchaseReturnCrediting, auditTrail, tenantId, session.UserId, correlationId, existingReturn.Id, cancellationToken));
+            }
+
             return Results.Ok(await PurchaseReturnQueries.ViewAsync(database, tenantId, existing.ResourceId, cancellationToken));
         }
+
+        var completed = await CompleteCoreAsync(database, scopeAuthorizer, stockMovements, purchaseReturnCrediting, auditTrail, tenantId, session.UserId, correlationId, purchaseReturn.Id, cancellationToken);
+
+        context.SetVersionHeader(completed.Version);
+        return Results.Created($"/api/v1/purchase-returns/{purchaseReturn.Id}", completed);
+    }
+
+    internal static async Task<IResult> Complete(
+        Guid purchaseReturnId,
+        ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IStockMovementPostings stockMovements,
+        IPurchaseReturnCrediting purchaseReturnCrediting,
+        IAuditTrail auditTrail,
+        IHttpContextAccessor httpContextAccessor,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var correlationId = ProcurementRequestContext.CorrelationId(httpContextAccessor.HttpContext);
+
+        return Results.Ok(await CompleteCoreAsync(database, scopeAuthorizer, stockMovements, purchaseReturnCrediting, auditTrail, session.RequiredTenantId, session.UserId, correlationId, purchaseReturnId, cancellationToken));
+    }
+
+    private static async Task<PurchaseReturnView> CompleteCoreAsync(
+        ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IStockMovementPostings stockMovements,
+        IPurchaseReturnCrediting purchaseReturnCrediting,
+        IAuditTrail auditTrail,
+        Guid tenantId,
+        Guid actorUserId,
+        string correlationId,
+        Guid purchaseReturnId,
+        CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var header = await database.PurchaseReturns
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == purchaseReturnId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase return matches the identifier.");
+        var trackedHeader = header;
+        var line = await database.PurchaseReturnLines
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.PurchaseReturnId == header.Id)
+            .OrderBy(x => x.LineNumber)
+            .FirstAsync(cancellationToken);
+
+        if (header.Status == PurchaseReturnStatuses.Completed)
+        {
+            return PurchaseReturnQueries.View(header, line);
+        }
+
+        await scopeAuthorizer.DemandWarehouse(ProcurementPermissions.ReturnManage, line.WarehouseId, cancellationToken);
+
+        var order = await PurchaseOrderQueries.LockAsync(database, tenantId, header.PurchaseOrderId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
+        var orderLine = await database.PurchaseOrderLines
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.PurchaseOrderId == order.Id && x.Id == line.PurchaseOrderLineId,
+                cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The purchase order line does not belong to this purchase order.");
+
+        var alreadyReturned = await (
+                from otherLine in database.PurchaseReturnLines
+                join other in database.PurchaseReturns on otherLine.PurchaseReturnId equals other.Id
+                where otherLine.TenantId == tenantId
+                    && otherLine.PurchaseOrderLineId == orderLine.Id
+                    && other.TenantId == tenantId
+                    && other.Id != header.Id
+                    && other.Status == PurchaseReturnStatuses.Completed
+                select otherLine.Quantity)
+            .SumAsync(cancellationToken);
+
+        var returnable = Amounts.RoundQuantity(orderLine.ReceivedQuantity - alreadyReturned);
+
+        if (line.Quantity > returnable)
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_RETURN_EXCEEDS_RECEIVED,
+                "The return quantity exceeds the received quantity minus the quantity already returned.",
+                new Dictionary<string, string>
+                {
+                    ["purchaseOrderLineId"] = orderLine.Id.ToString(),
+                    ["returnable"] = returnable.ToString("0.000000"),
+                    ["requested"] = line.Quantity.ToString("0.000000"),
+                });
+        }
+
+        Guid stockPostingId;
+
+        if (header.StockPostingId is { } recordedPostingId)
+        {
+            stockPostingId = recordedPostingId;
+        }
+        else
+        {
+            var movementLines = new List<StockMovementLine>(Math.Max(1, line.SerialIds.Length));
+
+            if (line.SerialIds.Length > 0)
+            {
+                foreach (var serialId in line.SerialIds)
+                {
+                    movementLines.Add(new StockMovementLine(
+                        orderLine.ItemId,
+                        1m,
+                        orderLine.Uom,
+                        line.WarehouseId,
+                        line.StorageLocationId,
+                        orderLine.UnitPrice,
+                        line.LotId,
+                        serialId));
+                }
+            }
+            else
+            {
+                movementLines.Add(new StockMovementLine(
+                    orderLine.ItemId,
+                    line.Quantity,
+                    orderLine.Uom,
+                    line.WarehouseId,
+                    line.StorageLocationId,
+                    orderLine.UnitPrice,
+                    line.LotId));
+            }
+
+            var movement = await stockMovements.PostPurchaseReturnIssue(
+                new StockMovementRequest(
+                    $"purchase-return:{header.Id}",
+                    order.LegalEntityId,
+                    new DocumentReference("Procurement", "purchase_return", header.Id),
+                    movementLines),
+                cancellationToken);
+            stockPostingId = movement.PostingId;
+
+            var withPosting = trackedHeader with { StockPostingId = stockPostingId, Version = trackedHeader.Version + 1 };
+            database.Entry(trackedHeader).CurrentValues.SetValues(withPosting);
+            await database.SaveChangesAsync(cancellationToken);
+            header = withPosting;
+        }
+
+        var credit = await purchaseReturnCrediting.CreditReturn(
+            new PurchaseReturnCreditRequest(
+                $"purchase-return-credit:{header.Id}",
+                tenantId,
+                actorUserId,
+                order.LegalEntityId,
+                order.SupplierId,
+                order.Id,
+                header.Id,
+                orderLine.ItemId,
+                line.Quantity,
+                orderLine.Uom,
+                orderLine.UnitPrice,
+                orderLine.TaxCode,
+                order.Currency,
+                DateOnly.FromDateTime(now.UtcDateTime),
+                line.ReasonCode,
+                correlationId),
+            cancellationToken);
+
+        var completed = trackedHeader with
+        {
+            Status = PurchaseReturnStatuses.Completed,
+            AccountingReference = credit.DocumentNumber,
+            PostedAt = now,
+            Version = trackedHeader.Version + 1,
+        };
+        database.Entry(trackedHeader).CurrentValues.SetValues(completed);
+        await database.SaveChangesAsync(cancellationToken);
+        header = completed;
+
+        var eventId = Guid.NewGuid();
+
+        Outbox.Add(
+            database,
+            Outbox.Create(
+                tenantId,
+                eventId,
+                "PurchaseReturnPosted",
+                new
+                {
+                    eventId,
+                    tenantId,
+                    occurredAt = now,
+                    returnId = header.Id,
+                    header.DocumentNumber,
+                    purchaseOrderId = order.Id,
+                    purchaseOrderLineId = orderLine.Id,
+                    orderLine.ItemId,
+                    quantity = line.Quantity,
+                    uom = orderLine.Uom,
+                    line.ReasonCode,
+                    warehouseId = line.WarehouseId,
+                    storageLocationId = line.StorageLocationId,
+                    stockPostingId,
+                    accountingReference = credit.DocumentNumber,
+                },
+                now,
+                correlationId));
+        await database.SaveChangesAsync(cancellationToken);
 
         await auditTrail.Append(
             new AuditEntry(
                 "posted",
                 "PurchaseReturn",
-                purchaseReturn.Id,
-                purchaseReturn.LegalEntityId,
+                header.Id,
+                header.LegalEntityId,
                 null,
                 new
                 {
-                    purchaseReturn.DocumentNumber,
+                    header.DocumentNumber,
                     purchaseOrderId = order.Id,
                     purchaseOrderLineId = orderLine.Id,
-                    quantity = returnQuantity,
-                    reasonCode,
-                    warehouseId = body.WarehouseId,
-                    stockPostingId = movement.PostingId,
+                    quantity = line.Quantity,
+                    line.ReasonCode,
+                    warehouseId = line.WarehouseId,
+                    stockPostingId,
                     accountingReference = credit.DocumentNumber,
                 }),
             cancellationToken);
 
-        context.SetVersionHeader(purchaseReturn.Version);
-        return Results.Created(
-            $"/api/v1/purchase-returns/{purchaseReturn.Id}",
-            PurchaseReturnQueries.View(purchaseReturn, purchaseReturnLine));
+        return PurchaseReturnQueries.View(header, line);
     }
 
     internal static async Task<IResult> List(

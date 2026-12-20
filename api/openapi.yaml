@@ -5534,6 +5534,7 @@ paths:
     post:
       tags: [Procurement]
       summary: Create a purchase return to a supplier
+      description: Persists the return in Draft first, then completes it in the same request (Inventory issue, Accounting credit). If completion fails after the Draft is stored, the error is returned and the Draft remains resumable through POST /purchase-returns/{purchaseReturnId}/complete or a retry of this create with the same Idempotency-Key.
       operationId: procurement.createPurchaseReturn
       x-requirement: [REQ-PRC-008]
       parameters:
@@ -5580,6 +5581,30 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+  /purchase-returns/{purchaseReturnId}/complete:
+    post:
+      tags: [Procurement]
+      summary: Complete a draft purchase return
+      description: Resumes completion of a Draft purchase return - posts the Inventory issue when no posting is recorded yet, retries the Accounting credit with the stable return key, and marks the return Completed. Completing an already Completed return returns it unchanged.
+      operationId: procurement.completePurchaseReturn
+      x-requirement: [REQ-PRC-008]
+      parameters:
+        - name: purchaseReturnId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The completed purchase return.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PurchaseReturn'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [INVENTORY_INSUFFICIENT_AVAILABLE, PROCUREMENT_RETURN_EXCEEDS_RECEIVED]
   /suppliers/{supplierId}/delivery-performance:
     get:
       tags: [Procurement]

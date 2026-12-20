@@ -226,7 +226,10 @@ public sealed record PurchaseReturnLine
     public decimal Quantity { get; init; }
     public string Uom { get; init; } = "";
     public string ReasonCode { get; init; } = "";
+    public Guid WarehouseId { get; init; }
     public Guid StorageLocationId { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid[] SerialIds { get; init; } = [];
 }
 
 public sealed record ApprovalAction

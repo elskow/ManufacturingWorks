@@ -72,6 +72,7 @@ public static class ProcurementModule
         group.MapGet("/purchase-returns", PurchaseReturnsEndpoints.List);
         group.MapPost("/purchase-returns", PurchaseReturnsEndpoints.Create);
         group.MapGet("/purchase-returns/{purchaseReturnId:guid}", PurchaseReturnsEndpoints.Get);
+        group.MapPost("/purchase-returns/{purchaseReturnId:guid}/complete", PurchaseReturnsEndpoints.Complete);
 
         group.MapGet("/suppliers/{supplierId:guid}/delivery-performance", DeliveryPerformanceEndpoint.Handle);
 

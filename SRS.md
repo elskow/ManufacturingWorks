@@ -3873,13 +3873,13 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 1. The buyer selects the purchase order line and the return quantity.
 2. The system validates the quantity converted to the purchase order line unit of measure against received quantity minus returned quantity.
 3. The buyer records the return reason, the source warehouse and storage location, and the lot or serial when the item is tracked.
-4. The system creates the purchase return document and sends `PostPurchaseReturnIssue` to Inventory; the stock issue posts valuation only with accounting marked `not_required` and writes no journal entry.
+4. The system creates the purchase return document in `Draft`, then sends `PostPurchaseReturnIssue` to Inventory; the stock issue posts valuation only with accounting marked `not_required` and writes no journal entry. The successful posting reference is stored on the Draft before the Accounting step.
 5. The system stores the Inventory movement reference on the return document and publishes `PurchaseReturnPosted`.
 6. Accounting posts one journal entry through `IPurchaseReturnCrediting.CreditReturn` inside one transaction: it credits Inventory once, debits AP with partner dimensions when a posted supplier invoice exists or GR/IR otherwise, reverses input tax to the tax code's routed account and writes negative input-tax transactions, and stores the journal reference; without a posted invoice it still persists the journal and tax reversal without changing AP.
 
 **Alternate flows.**
 - 2a. The return quantity exceeds received quantity minus returned quantity: the save is rejected with `PROCUREMENT_RETURN_EXCEEDS_RECEIVED`.
-- 5a. Inventory rejects the issue: the request is rejected with the Inventory error code and no return document is written.
+- 5a. Inventory rejects the issue: the request is rejected with the Inventory error code and the return document stays `Draft` without a posting reference; completing it again through `POST /purchase-returns/{id}/complete` resumes the issue and credit steps with the stable return keys, and a failure after a successful issue resumes at the Accounting credit only.
 - 6a. No posted invoice exists: the return persists one GR/IR and input-tax reversal journal, a replay returns the original journal number, and no supplier balance changes.
 - 6b. A stock issue previously posted its own inventory credit: that duplicate credit and the COGS classification are removed; inventory is credited once in the return journal entry and the stock issue writes no GL.
 **Postconditions.**

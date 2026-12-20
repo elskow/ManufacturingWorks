@@ -9,6 +9,25 @@ env:
   Auth__SigningKey: ci-signing-key-that-is-long-enough-for-hmac-sha256
 
 jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+
+  vulnerable-packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+      - run: |
+          dotnet list ManufacturingWorks.slnx package --vulnerable --include-transitive | tee /tmp/vulnerable.txt
+          ! grep -q "has the following vulnerable packages" /tmp/vulnerable.txt
+
   contract:
     runs-on: ubuntu-latest
     steps:

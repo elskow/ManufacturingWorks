@@ -1,6 +1,7 @@
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -15,6 +16,7 @@ public static class MasterDataModule
         var connectionString = configuration.GetConnectionString("MasterData")
             ?? configuration.GetConnectionString("Platform");
 
+        services.AddDataProtection();
         services.AddDbContextPool<MasterDataDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
         services.AddHttpContextAccessor();
         services.AddScoped<IItemCatalog, ItemCatalog>();

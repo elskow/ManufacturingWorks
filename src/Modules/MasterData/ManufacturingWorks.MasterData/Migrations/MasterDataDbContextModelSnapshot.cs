@@ -1089,8 +1089,7 @@ namespace ManufacturingWorks.MasterData.Migrations
 
                     b.Property<string>("RegistrationNumber")
                         .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
+                        .HasColumnType("text")
                         .HasColumnName("registration_number");
 
                     b.Property<string>("TaxType")

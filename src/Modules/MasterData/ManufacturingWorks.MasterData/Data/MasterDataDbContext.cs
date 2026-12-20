@@ -1,10 +1,13 @@
 using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace ManufacturingWorks.MasterData;
 
-public sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> options) : DbContext(options)
+public sealed class MasterDataDbContext(
+    DbContextOptions<MasterDataDbContext> options,
+    IDataProtectionProvider? dataProtectionProvider = null) : DbContext(options)
 {
     public DbSet<Item> Items => Set<Item>();
     public DbSet<ItemCategory> ItemCategories => Set<ItemCategory>();
@@ -259,7 +262,12 @@ public sealed class MasterDataDbContext(DbContextOptions<MasterDataDbContext> op
                 "tax_type IN ('VAT', 'EXCISE', 'OTHER')"));
             entity.Property(x => x.CountryCode).HasMaxLength(2);
             entity.Property(x => x.TaxType).HasMaxLength(16);
-            entity.Property(x => x.RegistrationNumber).HasMaxLength(32);
+            if (dataProtectionProvider is not null)
+            {
+                entity.Property(x => x.RegistrationNumber)
+                    .HasConversion(new TaxRegistrationNumberConverter(
+                        dataProtectionProvider.CreateProtector("ManufacturingWorks.MasterData.TaxRegistration.v1")));
+            }
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.PartnerId, x.CountryCode, x.TaxType }).IsUnique();
             entity.HasOne<BusinessPartner>().WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.Restrict);

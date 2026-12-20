@@ -134,7 +134,8 @@ internal sealed record CreateProductionOrderRequest(
     string? ProductionModel,
     DefinitionRevisionIdsPayload? DefinitionRevisionIds,
     DateOnly? PlannedStart,
-    DateOnly? PlannedFinish);
+    DateOnly? PlannedFinish,
+    Guid? DepartmentId = null);
 
 internal sealed record ProductionOrderView(
     Guid Id,
@@ -172,7 +173,8 @@ internal sealed record ProductionOrderView(
     DateTimeOffset UpdatedAt,
     IReadOnlyList<ProductionOrderMaterialView> MaterialRequirements,
     IReadOnlyList<ProductionOrderOperationView> Operations,
-    IReadOnlyList<ProductionOrderOutputLineView> OutputLines);
+    IReadOnlyList<ProductionOrderOutputLineView> OutputLines,
+    Guid? DepartmentId);
 
 internal sealed record ProductionOrderOutputLineView(
     Guid ItemId,

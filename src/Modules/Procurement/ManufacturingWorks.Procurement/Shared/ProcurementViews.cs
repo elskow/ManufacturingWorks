@@ -7,7 +7,7 @@ internal sealed record PurchaseOrderSourceView(
 
 internal sealed record CreatePurchaseRequisitionRequest(
     Guid LegalEntityId,
-    Guid DepartmentId,
+    Guid? DepartmentId,
     DateOnly RequiredDate,
     string? PeggedDemandRef,
     IReadOnlyList<PurchaseRequisitionLinePayload>? Lines);
@@ -27,7 +27,7 @@ internal sealed record PurchaseRequisitionView(
     int Version,
     string DocumentNumber,
     Guid LegalEntityId,
-    Guid DepartmentId,
+    Guid? DepartmentId,
     Guid RequesterId,
     string Status,
     DateOnly RequiredDate,

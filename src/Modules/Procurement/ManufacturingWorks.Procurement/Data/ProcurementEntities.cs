@@ -8,7 +8,7 @@ public sealed record PurchaseRequisition
     public int Version { get; init; }
     public string DocumentNumber { get; init; } = "";
     public Guid LegalEntityId { get; init; }
-    public Guid DepartmentId { get; init; }
+    public Guid? DepartmentId { get; init; }
     public Guid RequesterId { get; init; }
     public string Status { get; init; } = "";
     public DateOnly RequiredDate { get; init; }

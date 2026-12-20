@@ -122,7 +122,8 @@ public static class RejectionProblem
             or RejectionCodes.MASTERDATA_CODE_INVALID or RejectionCodes.MASTERDATA_TAX_NUMBER_INVALID or RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE
             or RejectionCodes.QUALITY_HISTORY_RANGE_INVALID
             or RejectionCodes.PLATFORM_PERMISSION_UNKNOWN or RejectionCodes.PLATFORM_ROLE_UNKNOWN or RejectionCodes.PLATFORM_SETTING_UNKNOWN => StatusCodes.Status400BadRequest,
-        RejectionCodes.REPORTING_KPI_UNDEFINED or RejectionCodes.PLATFORM_ATTACHMENT_INVALID => StatusCodes.Status422UnprocessableEntity,
+        RejectionCodes.REPORTING_KPI_UNDEFINED or RejectionCodes.PLATFORM_ATTACHMENT_INVALID
+            or RejectionCodes.PROCUREMENT_DEPARTMENT_INVALID or RejectionCodes.MANUFACTURING_DEPARTMENT_INVALID => StatusCodes.Status422UnprocessableEntity,
         RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE or RejectionCodes.SALES_INVOICE_UNAVAILABLE or RejectionCodes.REPORTING_DATA_UNAVAILABLE
             or RejectionCodes.REPORTING_SOURCE_UNAVAILABLE => StatusCodes.Status503ServiceUnavailable,
         RejectionCodes.INVENTORY_DEMAND_INVALID or RejectionCodes.INVENTORY_LOCATION_INVALID or RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH

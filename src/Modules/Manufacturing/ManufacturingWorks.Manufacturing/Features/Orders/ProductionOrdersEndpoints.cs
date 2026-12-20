@@ -19,6 +19,7 @@ internal static class ProductionOrdersEndpoints
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
         IFacilityDirectory facilities,
+        IDepartmentDirectory departments,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -64,6 +65,15 @@ internal static class ProductionOrdersEndpoints
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                 "The facility must be active and belong to the legal entity.",
                 new Dictionary<string, string> { ["facilityId"] = "An active facility of the legal entity." });
+        }
+
+        if (body.DepartmentId is { } departmentId
+            && !await departments.EnsureActiveAsync(tenantId, departmentId, [body.LegalEntityId], cancellationToken))
+        {
+            throw new Rejection(
+                RejectionCodes.MANUFACTURING_DEPARTMENT_INVALID,
+                "The department is unknown, inactive, or belongs to another legal entity.",
+                new Dictionary<string, string> { ["departmentId"] = "An active department of the legal entity is required." });
         }
 
         var item = await ManufacturingItems.EnsureItemAsync(items, body.OutputItemId, cancellationToken);
@@ -242,6 +252,7 @@ internal static class ProductionOrdersEndpoints
             OrderNumber = allocated.Value,
             LegalEntityId = body.LegalEntityId,
             FacilityId = body.FacilityId,
+            DepartmentId = body.DepartmentId,
             OutputItemId = body.OutputItemId,
             PlannedQuantity = plannedQuantity,
             Uom = item.BaseUom,

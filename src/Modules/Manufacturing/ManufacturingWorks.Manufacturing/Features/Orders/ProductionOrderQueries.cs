@@ -193,7 +193,8 @@ internal static class ProductionOrderQueries
                     line.Uom,
                     line.PlannedYieldPercentage?.ToString("0.0000", CultureInfo.InvariantCulture),
                     line.OutputType))
-                .ToList());
+                .ToList(),
+            order.DepartmentId);
     }
 
     internal static IReadOnlyList<BomLine> OutputLinesFromSnapshot(ProductionOrder order)

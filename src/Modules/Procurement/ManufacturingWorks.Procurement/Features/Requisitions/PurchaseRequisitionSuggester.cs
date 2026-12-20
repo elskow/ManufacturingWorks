@@ -187,7 +187,7 @@ public sealed class PurchaseRequisitionSuggester(
                 Version = 1,
                 DocumentNumber = allocated.Value,
                 LegalEntityId = request.LegalEntityId,
-                DepartmentId = Guid.Empty,
+                DepartmentId = null,
                 RequesterId = request.RequestedByUserId,
                 Status = PurchaseRequisitionStatuses.Draft,
                 RequiredDate = suggestion.NeedDate,

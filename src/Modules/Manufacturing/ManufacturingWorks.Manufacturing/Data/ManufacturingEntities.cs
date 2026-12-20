@@ -98,6 +98,7 @@ public sealed record ProductionOrder
     public string OrderNumber { get; init; } = "";
     public Guid LegalEntityId { get; init; }
     public Guid FacilityId { get; init; }
+    public Guid? DepartmentId { get; init; }
     public Guid OutputItemId { get; init; }
     public decimal PlannedQuantity { get; init; }
     public string Uom { get; init; } = "";

@@ -710,6 +710,10 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("definition_snapshot");
 
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("department_id");
+
                     b.Property<Guid>("FacilityId")
                         .HasColumnType("uuid")
                         .HasColumnName("facility_id");

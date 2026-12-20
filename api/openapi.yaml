@@ -11988,13 +11988,13 @@ components:
     PurchaseRequisition:
       type: object
       additionalProperties: false
-      required: [id, version, documentNumber, legalEntityId, departmentId, requesterId, status, requiredDate, source, estimatedTotal, approvalInstanceNumber, lines, createdAt]
+      required: [id, version, documentNumber, legalEntityId, requesterId, status, requiredDate, source, estimatedTotal, approvalInstanceNumber, lines, createdAt]
       properties:
         id: {type: string, format: uuid}
         version: {type: integer, minimum: 1}
         documentNumber: {type: string, maxLength: 32}
         legalEntityId: {type: string, format: uuid}
-        departmentId: {type: string, format: uuid}
+        departmentId: {type: ['string', 'null'], format: uuid}
         requesterId: {type: string, format: uuid}
         status: {type: string, enum: [draft, submitted, approved]}
         requiredDate: {type: string, format: date}
@@ -12274,10 +12274,10 @@ components:
     CreatePurchaseRequisitionRequest:
       type: object
       additionalProperties: false
-      required: [legalEntityId, departmentId, requiredDate, lines]
+      required: [legalEntityId, requiredDate, lines]
       properties:
         legalEntityId: {type: string, format: uuid}
-        departmentId: {type: string, format: uuid}
+        departmentId: {type: ['string', 'null'], format: uuid, description: 'Optional; when supplied it must name an active department of the legal entity.'}
         requiredDate: {type: string, format: date}
         peggedDemandRef: {type: string, maxLength: 128}
         lines:
@@ -13013,6 +13013,7 @@ components:
         orderNumber: {type: string, maxLength: 32}
         legalEntityId: {type: string, format: uuid}
         facilityId: {type: string, format: uuid}
+        departmentId: {type: ['string', 'null'], format: uuid}
         outputItemId: {type: string, format: uuid}
         plannedQuantity: {$ref: '#/components/schemas/Quantity'}
         productionModel: {type: string, enum: [process, discrete]}
@@ -13124,6 +13125,7 @@ components:
         definitionRevisionIds: {$ref: '#/components/schemas/DefinitionRevisionIds'}
         plannedStart: {type: string, format: date}
         plannedFinish: {type: string, format: date}
+        departmentId: {type: ['string', 'null'], format: uuid, description: 'Optional; when supplied it must name an active department of the legal entity.'}
     ProductionOrderPage:
       type: object
       additionalProperties: false

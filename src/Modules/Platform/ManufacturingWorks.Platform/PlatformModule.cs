@@ -20,6 +20,7 @@ public static class PlatformModule
         services.AddScoped<IFacilityDirectory, FacilityDirectory>();
         services.AddScoped<IUserDirectory, UserDirectory>();
         services.AddScoped<IWarehouseDirectory, WarehouseDirectory>();
+        services.AddScoped<IDepartmentDirectory, DepartmentDirectory>();
 
         services.AddDbContextPool<PlatformDbContext>(
             options => options.UseNpgsql(configuration.GetConnectionString("Platform")),

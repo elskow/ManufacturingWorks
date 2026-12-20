@@ -162,6 +162,25 @@ public interface IDocumentNumbering
         CancellationToken cancellationToken);
 }
 
+public sealed record DepartmentSnapshot(
+    Guid Id,
+    string Code,
+    string Name,
+    bool IsActive,
+    Guid LegalEntityId,
+    Guid? FacilityId);
+
+public interface IDepartmentDirectory
+{
+    Task<DepartmentSnapshot?> GetAsync(Guid tenantId, Guid departmentId, CancellationToken cancellationToken);
+
+    Task<bool> EnsureActiveAsync(
+        Guid tenantId,
+        Guid departmentId,
+        IReadOnlyCollection<Guid> legalEntityIds,
+        CancellationToken cancellationToken);
+}
+
 public sealed record LegalEntitySnapshot(
     Guid LegalEntityId,
     string CountryCode,

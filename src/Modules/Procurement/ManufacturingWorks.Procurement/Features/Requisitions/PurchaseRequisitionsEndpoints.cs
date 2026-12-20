@@ -17,6 +17,7 @@ internal static class PurchaseRequisitionsEndpoints
         IItemCatalog items,
         IPriceResolver priceResolver,
         ILegalEntityDirectory legalEntities,
+        IDepartmentDirectory departments,
         IDocumentNumbering numbering,
         IApprovalWorkflow approvalWorkflow,
         IAuditTrail auditTrail,
@@ -38,18 +39,19 @@ internal static class PurchaseRequisitionsEndpoints
                 new Dictionary<string, string> { ["legalEntityId"] = "Required." });
         }
 
-        if (body.DepartmentId == Guid.Empty)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A requesting department is required.",
-                new Dictionary<string, string> { ["departmentId"] = "Required." });
-        }
-
         await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, body.LegalEntityId, cancellationToken);
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         ProcurementFormat.EnsureActive(entity);
+
+        if (body.DepartmentId is { } departmentId
+            && !await departments.EnsureActiveAsync(tenantId, departmentId, [body.LegalEntityId], cancellationToken))
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_DEPARTMENT_INVALID,
+                "The requesting department is unknown, inactive, or belongs to another legal entity.",
+                new Dictionary<string, string> { ["departmentId"] = "An active department of the legal entity is required." });
+        }
         var pricingDate = ProcurementFormat.BusinessDate(entity.TimeZone, now);
 
         var requiredDate = Format.EnsureDate(body.RequiredDate, "requiredDate");

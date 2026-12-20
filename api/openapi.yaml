@@ -8370,6 +8370,46 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+    put:
+      tags: [Accounting]
+      summary: Update a draft journal entry header
+      description: Requires accounting.journal.manage in the legal-entity scope and If-Match with the current version. Null fields keep their current values. A posted entry is immutable and answers ACCOUNTING_POSTED_IMMUTABLE; correct it with a reversal entry.
+      operationId: accounting.updateJournalEntry
+      x-requirement: [REQ-ACC-002]
+      parameters:
+        - name: journalEntryId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                description: {type: [string, 'null'], maxLength: 512}
+                reason: {type: [string, 'null'], maxLength: 512}
+                entryDate: {type: [string, 'null'], format: date}
+      responses:
+        '200':
+          description: The updated draft journal entry.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/JournalEntry'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_POSTED_IMMUTABLE, PLATFORM_CONCURRENCY_CONFLICT, ACCOUNTING_PERIOD_CLOSED]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_REASON_REQUIRED]
   /journal-entries/{journalEntryId}/post:
     post:
       tags: [Accounting]

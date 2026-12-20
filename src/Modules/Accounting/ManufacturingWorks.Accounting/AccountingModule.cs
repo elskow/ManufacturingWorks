@@ -57,6 +57,7 @@ public static class AccountingModule
         group.MapGet("/journal-entries", JournalEntriesEndpoints.List);
         group.MapPost("/journal-entries", JournalEntriesEndpoints.Create);
         group.MapGet("/journal-entries/{journalEntryId:guid}", JournalEntriesEndpoints.Get);
+        group.MapPut("/journal-entries/{journalEntryId:guid}", JournalEntriesEndpoints.Update);
         group.MapPost("/journal-entries/{journalEntryId:guid}/post", JournalEntriesEndpoints.Post);
         group.MapPost("/journal-entries/{journalEntryId:guid}/reverse", JournalEntriesEndpoints.Reverse);
 

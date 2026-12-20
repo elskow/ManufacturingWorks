@@ -7,6 +7,22 @@ public sealed class OutboxFeed<TContext, TMessage>(TContext context, string modu
     where TContext : DbContext
     where TMessage : class, IOutboxMessage
 {
+    public async Task<IReadOnlyList<OutboxEvent>> ReadAfterAsync(DateTimeOffset occurredAfter, Guid idAfter, int limit, CancellationToken cancellationToken)
+    {
+        var messages = await context.Set<TMessage>()
+            .AsNoTracking()
+            .Where(x => x.OccurredAt > occurredAfter || (x.OccurredAt == occurredAfter && x.Id > idAfter))
+            .OrderBy(x => x.OccurredAt)
+            .ThenBy(x => x.Id)
+            .Take(limit)
+            .Select(x => new { x.Id, x.TenantId, x.Type, x.Payload, x.OccurredAt, x.CorrelationId })
+            .ToListAsync(cancellationToken);
+
+        return messages
+            .Select(x => new OutboxEvent(module, x.Id, x.TenantId, x.Type, x.Payload, x.OccurredAt, x.CorrelationId))
+            .ToArray();
+    }
+
     public async Task<IReadOnlyList<OutboxEvent>> ReadPendingAsync(int limit, CancellationToken cancellationToken)
     {
         var messages = await context.Set<TMessage>()

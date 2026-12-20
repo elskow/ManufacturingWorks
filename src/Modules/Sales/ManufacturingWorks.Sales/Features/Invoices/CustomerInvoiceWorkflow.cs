@@ -238,6 +238,8 @@ internal static class CustomerInvoiceWorkflow
             var invoice = await invoicing.RequestInvoice(
                 new ContractCustomerInvoiceRequest(
                     IdempotencyKey: request.IdempotencyKey,
+                    TenantId: request.TenantId,
+                    ActorUserId: request.CreatedBy,
                     LegalEntityId: request.LegalEntityId,
                     CustomerId: request.CustomerId,
                     DeliveryId: delivery.Id,

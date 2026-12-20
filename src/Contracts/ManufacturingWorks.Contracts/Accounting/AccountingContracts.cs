@@ -75,6 +75,8 @@ public sealed record CustomerInvoiceLine(
 
 public sealed record CustomerInvoiceRequest(
     string IdempotencyKey,
+    Guid TenantId,
+    Guid ActorUserId,
     Guid LegalEntityId,
     Guid CustomerId,
     Guid DeliveryId,

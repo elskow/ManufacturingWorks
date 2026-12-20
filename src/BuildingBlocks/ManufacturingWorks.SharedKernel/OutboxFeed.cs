@@ -13,6 +13,8 @@ public interface IOutboxFeed
 {
     Task<IReadOnlyList<OutboxEvent>> ReadPendingAsync(int limit, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<OutboxEvent>> ReadAfterAsync(DateTimeOffset occurredAfter, Guid idAfter, int limit, CancellationToken cancellationToken);
+
     Task MarkDispatchedAsync(
         IReadOnlyCollection<OutboxEvent> events,
         DateTimeOffset dispatchedAt,

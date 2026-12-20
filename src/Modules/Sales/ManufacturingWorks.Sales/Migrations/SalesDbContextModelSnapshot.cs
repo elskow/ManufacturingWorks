@@ -672,6 +672,59 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.ToTable("quotation_lines", "sales");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Sales.SalesInboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("failure_code");
+
+                    b.Property<string>("Module")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("module");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<DateTimeOffset>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sales_inbox_messages");
+
+                    b.HasIndex("Module", "OccurredAt", "EventId")
+                        .HasDatabaseName("ix_sales_inbox_messages_module_occurred_at_event_id");
+
+                    b.HasIndex("TenantId", "Module", "EventId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sales_inbox_messages_tenant_id_module_event_id");
+
+                    b.ToTable("sales_inbox_messages", "sales");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Sales.SalesOrder", b =>
                 {
                     b.Property<Guid>("Id")

@@ -231,6 +231,7 @@ internal static partial class MaterialPlanningEndpoints
             {
                 var needDate = order.PlannedStart < horizonStart ? horizonStart : order.PlannedStart;
                 var activeReservations = (await reservations.GetActiveByDemand(
+                        order.TenantId,
                         ProductionStockResolution.OrderDemand(order),
                         cancellationToken))
                     .GroupBy(x => x.ReservationId)

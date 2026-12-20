@@ -261,3 +261,15 @@ public sealed record OutboxMessage : IOutboxMessage
     public string CorrelationId { get; set; } = "";
     public DateTimeOffset? DispatchedAt { get; set; }
 }
+
+public sealed record SalesInboxMessage
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string Module { get; init; } = "";
+    public Guid EventId { get; init; }
+    public string Type { get; init; } = "";
+    public DateTimeOffset OccurredAt { get; init; }
+    public DateTimeOffset ProcessedAt { get; init; }
+    public string? FailureCode { get; init; }
+}

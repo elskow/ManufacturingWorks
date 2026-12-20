@@ -132,6 +132,7 @@ public interface IStockReservations
     Task Release(Guid reservationId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ReservationDetail>> GetActiveByDemand(
+        Guid tenantId,
         DocumentReference demand,
         CancellationToken cancellationToken);
 }

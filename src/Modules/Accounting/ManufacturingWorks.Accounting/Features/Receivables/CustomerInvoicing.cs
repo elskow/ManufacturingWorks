@@ -29,11 +29,13 @@ public sealed class CustomerInvoicing(
         ContractCustomerInvoiceRequest request,
         CancellationToken cancellationToken)
     {
-        var context = httpContextAccessor.HttpContext
-            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "Customer invoicing requires an active request.");
+        if (request.TenantId == Guid.Empty)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "Customer invoicing requires a tenant identifier.");
+        }
 
-        var session = context.User.Session();
-        var tenantId = session.RequiredTenantId;
+        var tenantId = request.TenantId;
+        var actorUserId = request.ActorUserId;
         var idempotencyKey = (request.IdempotencyKey ?? "").Trim();
 
         if (idempotencyKey.Length is 0 or > 200)
@@ -193,7 +195,7 @@ public sealed class CustomerInvoicing(
             TaxAmount = prepared.TaxAmount,
             GrossAmount = prepared.GrossAmount,
             OpenAmount = 0m,
-            CreatedByUserId = session.UserId,
+            CreatedByUserId = actorUserId,
             CreatedAt = now,
             Version = 1,
         };
@@ -218,8 +220,8 @@ public sealed class CustomerInvoicing(
             invoice,
             lines,
             tenantId,
-            session.UserId,
-            context.TraceIdentifier,
+            actorUserId,
+            httpContextAccessor.HttpContext?.TraceIdentifier ?? Guid.NewGuid().ToString("N"),
             idempotencyKey,
             now,
             cancellationToken);

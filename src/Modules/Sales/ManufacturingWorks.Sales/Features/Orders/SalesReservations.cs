@@ -21,6 +21,7 @@ internal static class SalesReservations
         CancellationToken cancellationToken)
     {
         var active = await reservations.GetActiveByDemand(
+            tenantId,
             new DocumentReference("Sales", "sales_order", order.Id)
             {
                 DocumentNumber = order.DocumentNumber,

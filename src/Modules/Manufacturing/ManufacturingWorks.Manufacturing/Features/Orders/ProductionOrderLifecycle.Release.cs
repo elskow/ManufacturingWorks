@@ -609,7 +609,7 @@ internal static partial class ProductionOrderLifecycle
         }
         catch (Rejection rejection)
         {
-            var activeReservations = await reservations.GetActiveByDemand(demand, cancellationToken);
+            var activeReservations = await reservations.GetActiveByDemand(tenantId, demand, cancellationToken);
             foreach (var active in activeReservations)
             {
                 await reservations.Release(active.ReservationId, cancellationToken);

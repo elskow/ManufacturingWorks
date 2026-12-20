@@ -19,6 +19,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
     public DbSet<SalesReturnLine> SalesReturnLines => Set<SalesReturnLine>();
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<SalesInboxMessage> SalesInboxMessages => Set<SalesInboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -218,6 +219,15 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.Property(x => x.Type).HasMaxLength(64);
             entity.Property(x => x.Payload).HasColumnType("jsonb");
             entity.Property(x => x.CorrelationId).HasMaxLength(128);
+        });
+
+        modelBuilder.Entity<SalesInboxMessage>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.Module, x.EventId }).IsUnique();
+            entity.HasIndex(x => new { x.Module, x.OccurredAt, x.EventId });
+            entity.Property(x => x.Module).HasMaxLength(64);
+            entity.Property(x => x.Type).HasMaxLength(64);
+            entity.Property(x => x.FailureCode).HasMaxLength(128);
         });
 
         modelBuilder.Entity<CustomerInvoiceRequest>().HasIndex(x => new { x.TenantId, x.Id });

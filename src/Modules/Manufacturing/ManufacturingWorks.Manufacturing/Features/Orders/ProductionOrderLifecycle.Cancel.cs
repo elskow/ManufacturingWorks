@@ -73,6 +73,7 @@ internal static partial class ProductionOrderLifecycle
         }
 
         var activeReservations = await reservations.GetActiveByDemand(
+            order.TenantId,
             ProductionStockResolution.OrderDemand(order),
             cancellationToken);
         var releasedReservationIds = new List<Guid>(activeReservations.Count);

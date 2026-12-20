@@ -366,54 +366,9 @@ internal static class DeliveryPosting
                     deliveredByOrderLine[line.SalesOrderLineId] + deliveredQuantity);
             }
 
-            var refreshedProjection = await SalesReservations.ReconcileAsync(
+            (invoicePreparation, confirmedEvent) = await FinalizeConfirmedDeliveryAsync(
                 database,
                 reservations,
-                tenantId,
-                order,
-                currentOrderLines,
-                cancellationToken);
-            currentOrderLines = refreshedProjection.Lines.ToList();
-            orderLineById = currentOrderLines.ToDictionary(x => x.Id);
-
-            foreach (var (orderLineId, deliveredIncrement) in deliveredByOrderLine)
-            {
-                var line = orderLineById[orderLineId];
-                var deliveredQuantity = Amounts.RoundQuantity(line.DeliveredQuantity + deliveredIncrement);
-                var updatedLine = line with
-                {
-                    DeliveredQuantity = deliveredQuantity,
-                    BackorderQuantity = Math.Max(
-                        0,
-                        Amounts.RoundQuantity(
-                            line.OrderedQuantity
-                            - line.ReservedQuantity
-                            - deliveredQuantity
-                            - line.CancelledQuantity)),
-                };
-
-                SalesReservations.UpdateLine(database, updatedLine);
-                orderLineById[orderLineId] = updatedLine;
-            }
-
-            var updatedOrderLines = orderLineById.Values.ToList();
-            var nextStatus = OrderLifecycle.AfterFulfillment(updatedOrderLines, order.Status);
-
-            if (nextStatus != order.Status)
-            {
-                OrderLifecycle.EnsureTransition(order.Status, nextStatus);
-            }
-
-            var updatedOrder = order with
-            {
-                Version = order.Version + 1,
-                Status = nextStatus,
-                UpdatedAt = now,
-            };
-
-            database.Entry(order).CurrentValues.SetValues(updatedOrder);
-
-            invoicePreparation = await CustomerInvoiceWorkflow.PrepareAsync(
                 items,
                 creditSettings,
                 tenantId,
@@ -422,40 +377,11 @@ internal static class DeliveryPosting
                 order,
                 delivery,
                 deliveryLines,
-                null,
-                null,
-                cancellationToken);
-            await CustomerInvoiceWorkflow.PersistRequestedAsync(
-                database,
-                invoicePreparation,
-                replaceExisting: false,
-                cancellationToken);
-
-            var updatedDelivery = delivery with
-            {
-                Version = delivery.Version + 1,
-                Status = DeliveryRequestStatuses.Confirmed,
-                ConfirmedAt = now,
-                StockPostingId = movement.PostingId,
-                StockPostingNumber = movement.DocumentNumber,
-                UpdatedAt = now,
-            };
-
-            database.Entry(delivery).CurrentValues.SetValues(updatedDelivery);
-
-            confirmedEvent = new ConfirmedDeliveryEvent(
-                delivery.Id,
-                delivery.DocumentNumber,
-                order.Id,
-                order.DocumentNumber,
-                delivery.LegalEntityId,
-                order.CustomerId,
-                delivery.WarehouseId,
-                delivery.ShipDate,
+                currentOrderLines,
+                deliveredByOrderLine,
                 movement.PostingId,
                 movement.DocumentNumber,
-                now,
-                deliveryLines.ToList());
+                cancellationToken);
 
             await database.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -527,5 +453,116 @@ internal static class DeliveryPosting
 
         context.SetVersionHeader(finalDelivery.Version);
         return Results.Ok(DeliveryRequestQueries.View(finalDelivery, finalLines));
+    }
+
+    internal static async Task<(CustomerInvoicePreparation InvoicePreparation, ConfirmedDeliveryEvent ConfirmedEvent)> FinalizeConfirmedDeliveryAsync(
+        SalesDbContext database,
+        IStockReservations reservations,
+        IItemCatalog items,
+        ICustomerCreditSettings creditSettings,
+        Guid tenantId,
+        Guid actorUserId,
+        DateTimeOffset now,
+        SalesOrder order,
+        DeliveryRequest delivery,
+        List<DeliveryRequestLine> deliveryLines,
+        List<SalesOrderLine> currentOrderLines,
+        Dictionary<Guid, decimal> deliveredByOrderLine,
+        Guid stockPostingId,
+        string stockPostingNumber,
+        CancellationToken cancellationToken)
+    {
+        var refreshedProjection = await SalesReservations.ReconcileAsync(
+            database,
+            reservations,
+            tenantId,
+            order,
+            currentOrderLines,
+            cancellationToken);
+        currentOrderLines = refreshedProjection.Lines.ToList();
+        var orderLineById = currentOrderLines.ToDictionary(x => x.Id);
+
+        foreach (var (orderLineId, deliveredIncrement) in deliveredByOrderLine)
+        {
+            var line = orderLineById[orderLineId];
+            var deliveredQuantity = Amounts.RoundQuantity(line.DeliveredQuantity + deliveredIncrement);
+            var updatedLine = line with
+            {
+                DeliveredQuantity = deliveredQuantity,
+                BackorderQuantity = Math.Max(
+                    0,
+                    Amounts.RoundQuantity(
+                        line.OrderedQuantity
+                        - line.ReservedQuantity
+                        - deliveredQuantity
+                        - line.CancelledQuantity)),
+            };
+
+            SalesReservations.UpdateLine(database, updatedLine);
+            orderLineById[orderLineId] = updatedLine;
+        }
+
+        var updatedOrderLines = orderLineById.Values.ToList();
+        var nextStatus = OrderLifecycle.AfterFulfillment(updatedOrderLines, order.Status);
+
+        if (nextStatus != order.Status)
+        {
+            OrderLifecycle.EnsureTransition(order.Status, nextStatus);
+        }
+
+        var updatedOrder = order with
+        {
+            Version = order.Version + 1,
+            Status = nextStatus,
+            UpdatedAt = now,
+        };
+
+        database.Entry(order).CurrentValues.SetValues(updatedOrder);
+
+        var invoicePreparation = await CustomerInvoiceWorkflow.PrepareAsync(
+            items,
+            creditSettings,
+            tenantId,
+            actorUserId,
+            now,
+            order,
+            delivery,
+            deliveryLines,
+            null,
+            null,
+            cancellationToken);
+        await CustomerInvoiceWorkflow.PersistRequestedAsync(
+            database,
+            invoicePreparation,
+            replaceExisting: false,
+            cancellationToken);
+
+        var updatedDelivery = delivery with
+        {
+            Version = delivery.Version + 1,
+            Status = DeliveryRequestStatuses.Confirmed,
+            ConfirmedAt = now,
+            StockPostingId = stockPostingId,
+            StockPostingNumber = stockPostingNumber,
+            UpdatedAt = now,
+        };
+
+        database.Entry(delivery).CurrentValues.SetValues(updatedDelivery);
+
+        var confirmedEvent = new ConfirmedDeliveryEvent(
+            delivery.Id,
+            delivery.DocumentNumber,
+            order.Id,
+            order.DocumentNumber,
+            delivery.LegalEntityId,
+            order.CustomerId,
+            delivery.WarehouseId,
+            delivery.ShipDate,
+            stockPostingId,
+            stockPostingNumber,
+            now,
+            deliveryLines.ToList());
+
+        return (invoicePreparation, confirmedEvent);
     }
 }

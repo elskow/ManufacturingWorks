@@ -400,6 +400,7 @@ public sealed class StockReservations(
     }
 
     public async Task<IReadOnlyList<ReservationDetail>> GetActiveByDemand(
+        Guid tenantId,
         DocumentReference demand,
         CancellationToken cancellationToken)
     {
@@ -414,7 +415,11 @@ public sealed class StockReservations(
                 new Dictionary<string, string> { ["demand"] = "module, documentType, and documentId are required." });
         }
 
-        var tenantId = InventoryRequestContext.TenantId(httpContextAccessor);
+        if (tenantId == Guid.Empty)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "A tenant identifier is required.");
+        }
+
         var now = DateTimeOffset.UtcNow;
         var module = demand.Module.Trim();
         var documentType = demand.DocumentType.Trim();

@@ -27,6 +27,7 @@ public static class SalesModule
         services.AddScoped<IOpenSalesOrderLineReader, OpenSalesOrderLineReader>();
         services.AddScoped<ISalesDemandReader, SalesDemandReader>();
         services.AddScoped<IOpenScopeTransactionReader, SalesScopeTransactionReader>();
+        services.AddHostedService<GoodsIssueInboxWorker>();
 
         return services;
     }

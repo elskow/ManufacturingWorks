@@ -10286,7 +10286,7 @@ components:
     ReportEnvelope:
       type: object
       additionalProperties: false
-      required: [tenantId, legalEntityIds, currency, asOf, source, rowCount, freshness]
+      required: [tenantId, legalEntityIds, currency, asOf, source, rowCount, freshness, retainedFrom]
       properties:
         tenantId: {type: string, format: uuid}
         legalEntityIds:
@@ -10297,6 +10297,7 @@ components:
         source: {type: string, enum: [Inventory, Procurement, Sales, Manufacturing, Quality, Accounting, Reporting]}
         rowCount: {type: integer, minimum: 0}
         freshness: {type: string, enum: [live]}
+        retainedFrom: {type: string, format: date}
     DocumentRef:
       type: object
       additionalProperties: false

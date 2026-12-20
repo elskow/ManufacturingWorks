@@ -20,11 +20,11 @@ internal static partial class ManufacturingReports
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
-        var (fromDate, toDate) = ReportScope.Period(from, to);
-        var kpiDefinition = await KpiCatalog.ResolveAsync(database, kpi, "scrap_rate", cancellationToken);
+        var (fromDate, toDate) = ReportScope.PeriodOrFallback(from, to);
 
         if (scope.Forbidden)
         {
+            var fallbackKpi = await KpiCatalog.ResolveAsync(database, null, "scrap_rate", cancellationToken);
             return ReportFailures.ScopeForbidden(
                 new ProductionScrapReport(
                     ReportScope.Envelope(
@@ -35,10 +35,13 @@ internal static partial class ManufacturingReports
                         0),
                     fromDate,
                     toDate,
-                    kpiDefinition,
+                    fallbackKpi,
                     []),
                 scope.Entities.Select(entity => entity.LegalEntityId).ToList());
         }
+
+        (fromDate, toDate) = ReportScope.Period(from, to);
+        var kpiDefinition = await KpiCatalog.ResolveAsync(database, kpi, "scrap_rate", cancellationToken);
 
         var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;

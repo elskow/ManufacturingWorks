@@ -20,7 +20,7 @@ internal static partial class ProcurementReports
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
-        var (fromDate, toDate) = ReportScope.Period(from, to);
+        var (fromDate, toDate) = ReportScope.PeriodOrFallback(from, to);
 
         if (scope.Forbidden)
         {
@@ -38,6 +38,7 @@ internal static partial class ProcurementReports
                 scope.Entities.Select(entity => entity.LegalEntityId).ToList());
         }
 
+        (fromDate, toDate) = ReportScope.Period(from, to);
         var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
         var spend = new Dictionary<(Guid SupplierId, string Currency), SpendEntry>();
@@ -105,15 +106,15 @@ internal static partial class ProcurementReports
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
-        var (fromDate, toDate) = ReportScope.Period(from, to);
-        var kpiDefinition = await KpiCatalog.ResolveAsync(
-            database,
-            kpi,
-            "supplier_on_time_delivery",
-            cancellationToken);
+        var (fromDate, toDate) = ReportScope.PeriodOrFallback(from, to);
 
         if (scope.Forbidden)
         {
+            var fallbackKpi = await KpiCatalog.ResolveAsync(
+                database,
+                null,
+                "supplier_on_time_delivery",
+                cancellationToken);
             return ReportFailures.ScopeForbidden(
                 new SupplierPerformanceReport(
                     ReportScope.Envelope(
@@ -124,10 +125,17 @@ internal static partial class ProcurementReports
                         0),
                     fromDate,
                     toDate,
-                    kpiDefinition,
+                    fallbackKpi,
                     []),
                 scope.Entities.Select(entity => entity.LegalEntityId).ToList());
         }
+
+        (fromDate, toDate) = ReportScope.Period(from, to);
+        var kpiDefinition = await KpiCatalog.ResolveAsync(
+            database,
+            kpi,
+            "supplier_on_time_delivery",
+            cancellationToken);
 
         var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;

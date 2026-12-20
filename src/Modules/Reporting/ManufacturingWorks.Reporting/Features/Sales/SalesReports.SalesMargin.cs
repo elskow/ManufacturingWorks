@@ -19,7 +19,7 @@ internal static partial class SalesReports
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
-        var (fromDate, toDate) = ReportScope.Period(from, to);
+        var (fromDate, toDate) = ReportScope.PeriodOrFallback(from, to);
 
         if (scope.Forbidden)
         {
@@ -37,6 +37,7 @@ internal static partial class SalesReports
                 scope.Entities.Select(entity => entity.LegalEntityId).ToList());
         }
 
+        (fromDate, toDate) = ReportScope.Period(from, to);
         var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
         var entries = new List<MarginEntry>();

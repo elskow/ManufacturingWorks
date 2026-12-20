@@ -26,7 +26,7 @@ internal static class FinancialReports
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
         var entity = scope.Entity;
-        var (fromDate, toDate) = ReportScope.Period(from, to);
+        var (fromDate, toDate) = ReportScope.PeriodOrFallback(from, to);
         var normalized = Normalize(statement);
         var tenantId = session.RequiredTenantId;
         var currency = entity.BaseCurrency;
@@ -53,6 +53,8 @@ internal static class FinancialReports
         {
             return ReportFailures.ScopeForbidden(Build([], [], 0m, 0m, null), [entity.LegalEntityId]);
         }
+
+        (fromDate, toDate) = ReportScope.Period(from, to);
 
         IReadOnlyList<AccountingReportLine> contractLines;
         IReadOnlyList<AccountingReportSection> contractSections;

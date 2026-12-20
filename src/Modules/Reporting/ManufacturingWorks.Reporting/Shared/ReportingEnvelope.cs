@@ -13,7 +13,8 @@ internal sealed record ReportEnvelope(
     DateOnly AsOf,
     string Source,
     int RowCount,
-    string Freshness);
+    string Freshness,
+    DateOnly RetainedFrom);
 
 internal sealed record ScopedEntity(LegalEntitySnapshot Entity, bool Forbidden);
 
@@ -162,6 +163,16 @@ internal static class ReportScope
         return (from.Value, to.Value);
     }
 
+    internal static (DateOnly From, DateOnly To) PeriodOrFallback(DateOnly? from, DateOnly? to)
+    {
+        var start = from is { } requestedFrom && requestedFrom >= RetainedFrom ? requestedFrom : RetainedFrom;
+        var end = to is { } requestedTo && requestedTo >= start ? requestedTo : start;
+        return (start, end);
+    }
+
+    internal static DateOnly AsOfOrFallback(DateOnly? value) =>
+        value is { } requested && requested >= RetainedFrom ? requested : RetainedFrom;
+
     internal static void EnsureRetained(DateOnly value, string field)
     {
         if (value >= RetainedFrom)
@@ -199,7 +210,8 @@ internal static class ReportScope
             asOf,
             source,
             rowCount,
-            Freshness);
+            Freshness,
+            RetainedFrom);
     }
 }
 

@@ -23,7 +23,7 @@ internal static partial class InventoryReports
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
         var entity = scope.Entity;
-        var reportDate = ReportScope.AsOf(asOf, entity.TimeZone);
+        var reportDate = ReportScope.AsOfOrFallback(asOf);
         var currency = entity.BaseCurrency;
 
         StockAgingReconciliation Reconciliation(decimal valuationTotal, decimal controlBalance)
@@ -62,6 +62,7 @@ internal static partial class InventoryReports
             return ReportFailures.ScopeForbidden(Build([], [], 0m, Reconciliation(0m, 0m)), [entity.LegalEntityId]);
         }
 
+        reportDate = ReportScope.AsOf(asOf, entity.TimeZone);
         var (_, asOfExclusive) = ReportTime.UtcDay(reportDate, entity.TimeZone);
         var entries = await BalancesAsync(
             database,

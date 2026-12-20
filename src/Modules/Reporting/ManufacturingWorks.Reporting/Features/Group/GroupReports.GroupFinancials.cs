@@ -22,50 +22,14 @@ internal static partial class GroupReports
         var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var entities = scope.Entities;
 
-        var consolidateText = request.Query["consolidate"].ToString().Trim();
-        var consolidateRequested = false;
-
-        if (consolidateText.Length > 0 && !bool.TryParse(consolidateText, out consolidateRequested))
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "consolidate must be true or false.",
-                new Dictionary<string, string> { ["consolidate"] = "true or false." });
-        }
-
-        if (consolidateRequested)
-        {
-            throw new Rejection(
-                "REPORTING_CONSOLIDATION_UNSUPPORTED",
-                "Group consolidation with eliminations is not supported; request the arithmetic summary instead.",
-                new Dictionary<string, string> { ["consolidate"] = "Omit or pass false." });
-        }
-
         var currencies = entities
             .Select(entity => entity.BaseCurrency.Trim().ToUpperInvariant())
             .Where(currency => currency.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        if (currencies.Count > 1)
-        {
-            throw new Rejection(
-                "REPORTING_CURRENCY_MIXED",
-                "Included legal entities report in different base currencies; group figures cannot be summed without translation.",
-                new Dictionary<string, string>
-                {
-                    ["legalEntityIds"] = string.Join(", ", currencies),
-                });
-        }
-
         var tenantId = session.RequiredTenantId;
-        var reportDate = ReportScope.RetainedFrom;
-
-        foreach (var entity in entities)
-        {
-            var entityDate = ReportScope.AsOf(asOf, entity.TimeZone);
-            reportDate = entityDate > reportDate ? entityDate : reportDate;
-        }
+        var reportDate = ReportScope.AsOfOrFallback(asOf);
 
         var totalCurrency = currencies.FirstOrDefault() ?? entities[0].BaseCurrency;
 
@@ -102,6 +66,42 @@ internal static partial class GroupReports
             return ReportFailures.ScopeForbidden(
                 Build([], 0m, 0m, 0m, 0m, 0m),
                 entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
+        var consolidateText = request.Query["consolidate"].ToString().Trim();
+        var consolidateRequested = false;
+
+        if (consolidateText.Length > 0 && !bool.TryParse(consolidateText, out consolidateRequested))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "consolidate must be true or false.",
+                new Dictionary<string, string> { ["consolidate"] = "true or false." });
+        }
+
+        if (consolidateRequested)
+        {
+            throw new Rejection(
+                "REPORTING_CONSOLIDATION_UNSUPPORTED",
+                "Group consolidation with eliminations is not supported; request the arithmetic summary instead.",
+                new Dictionary<string, string> { ["consolidate"] = "Omit or pass false." });
+        }
+
+        if (currencies.Count > 1)
+        {
+            throw new Rejection(
+                "REPORTING_CURRENCY_MIXED",
+                "Included legal entities report in different base currencies; group figures cannot be summed without translation.",
+                new Dictionary<string, string>
+                {
+                    ["legalEntityIds"] = string.Join(", ", currencies),
+                });
+        }
+
+        foreach (var entity in entities)
+        {
+            var entityDate = ReportScope.AsOf(asOf, entity.TimeZone);
+            reportDate = entityDate > reportDate ? entityDate : reportDate;
         }
 
         var rows = new List<GroupFinancialRow>();

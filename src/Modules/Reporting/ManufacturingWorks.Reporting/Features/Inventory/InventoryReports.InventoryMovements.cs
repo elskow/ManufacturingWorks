@@ -22,7 +22,7 @@ internal static partial class InventoryReports
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
         var entity = scope.Entity;
-        var (fromDate, toDate) = ReportScope.Period(from, to);
+        var (fromDate, toDate) = ReportScope.PeriodOrFallback(from, to);
 
         if (scope.Forbidden)
         {
@@ -40,6 +40,7 @@ internal static partial class InventoryReports
                 [entity.LegalEntityId]);
         }
 
+        (fromDate, toDate) = ReportScope.Period(from, to);
         var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
         var entries = await MovementsAsync(
             database,

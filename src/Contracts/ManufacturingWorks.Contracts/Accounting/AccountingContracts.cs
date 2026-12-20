@@ -39,7 +39,7 @@ public sealed record CreditExposure(decimal Exposure, decimal CreditLimit, strin
 
 public interface ICreditExposureReader
 {
-    Task<CreditExposure> Get(Guid customerId, Guid legalEntityId, CancellationToken cancellationToken);
+    Task<CreditExposure> Get(Guid tenantId, Guid customerId, Guid legalEntityId, CancellationToken cancellationToken);
 }
 
 public sealed record SupplierInvoiceMatchLineSource(

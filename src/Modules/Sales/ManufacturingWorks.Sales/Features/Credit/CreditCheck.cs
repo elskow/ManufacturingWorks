@@ -7,6 +7,7 @@ internal static class CreditCheck
 {
     internal static async Task<CreditExposure> RequireAsync(
         ICreditExposureReader reader,
+        Guid tenantId,
         Guid customerId,
         Guid legalEntityId,
         CancellationToken cancellationToken)
@@ -16,7 +17,7 @@ internal static class CreditCheck
 
         try
         {
-            return await reader.Get(customerId, legalEntityId, timeout.Token)
+            return await reader.Get(tenantId, customerId, legalEntityId, timeout.Token)
                 ?? throw Unavailable("Accounting returned no credit exposure.");
         }
         catch (Rejection rejection) when (rejection.Code == RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE)

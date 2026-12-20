@@ -19,20 +19,19 @@ public sealed class CreditExposureReader(
     AccountingDbContext database,
     ILegalEntityDirectory legalEntities,
     ICustomerCreditSettings customerCreditSettings,
-    ISalesOrderCommitmentReader salesOrderCommitments,
-    IHttpContextAccessor httpContextAccessor,
-    IConfiguration configuration) : ContractICreditExposureReader
+    ISalesOrderCommitmentReader salesOrderCommitments) : ContractICreditExposureReader
 {
     public async Task<ContractCreditExposure> Get(
+        Guid tenantId,
         Guid customerId,
         Guid legalEntityId,
         CancellationToken cancellationToken)
     {
-        var context = httpContextAccessor.HttpContext
-            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "Credit exposure requires an active request.");
+        if (tenantId == Guid.Empty)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "Credit exposure requires a tenant identifier.");
+        }
 
-        var session = context.User.Session();
-        var tenantId = session.RequiredTenantId;
         var entity = await legalEntities.Get(legalEntityId, cancellationToken);
         var settings = await customerCreditSettings.Get(customerId, legalEntityId, cancellationToken);
 
@@ -54,24 +53,12 @@ public sealed class CreditExposureReader(
 
         var creditLimit = settings?.CreditLimit is { } profileLimit
             ? Amounts.RoundMoney(Math.Max(0m, profileLimit))
-            : ConfiguredCreditLimit(configuration);
+            : 0m;
 
         return new ContractCreditExposure(
             Amounts.RoundMoney(exposure),
             creditLimit,
             entity.BaseCurrency,
             settings is { IsActive: false });
-    }
-
-    private static decimal ConfiguredCreditLimit(IConfiguration configuration)
-    {
-        var raw = configuration["Accounting:DefaultCreditLimit"];
-
-        if (!decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out var limit))
-        {
-            return 999_999_999_999_999m;
-        }
-
-        return Amounts.RoundMoney(Math.Max(0m, limit));
     }
 }

@@ -90,6 +90,7 @@ internal static class OrderLifecycleEndpoints
 
         var exposure = await CreditCheck.RequireAsync(
             creditExposure,
+            tenantId,
             order.CustomerId,
             order.LegalEntityId,
             cancellationToken);
@@ -318,6 +319,7 @@ internal static class OrderLifecycleEndpoints
 
         var reservationLines = new List<SalesOrderLine>(candidates.Count);
         var reservationRequests = new List<ReservationRequest>(candidates.Count);
+        var allocatedByKey = new Dictionary<(Guid ItemId, Guid WarehouseId, Guid StorageLocationId, Guid? LotId, Guid? SerialId, string Uom), decimal>();
 
         foreach (var candidate in candidates)
         {
@@ -357,7 +359,21 @@ internal static class OrderLifecycleEndpoints
                             await converter.Convert(available, item.BaseUom, candidate.Line.Uom, item.ItemId, cancellationToken));
                 }
 
+                var allocationKey = (
+                    candidate.Line.ItemId,
+                    candidate.Line.WarehouseId,
+                    candidate.StorageLocationId,
+                    candidate.LotId,
+                    candidate.SerialId,
+                    candidate.Line.Uom);
+                var alreadyAllocated = allocatedByKey.GetValueOrDefault(allocationKey);
+                available = Math.Max(0, Amounts.RoundQuantity(available - alreadyAllocated));
                 quantity = Math.Min(candidate.Quantity, available);
+
+                if (quantity > 0)
+                {
+                    allocatedByKey[allocationKey] = Amounts.RoundQuantity(alreadyAllocated + quantity);
+                }
             }
 
             if (quantity <= 0)

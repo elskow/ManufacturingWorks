@@ -26,6 +26,13 @@ internal static class CreateOrganization
         var code = TenancySupport.Code(request.Code);
         var name = TenancySupport.Name(request.Name);
 
+        if (await database.Organizations.AnyAsync(x => x.TenantId == tenantId, cancellationToken))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_HIERARCHY_DEPTH_INVALID,
+                "A tenant carries exactly one organization.");
+        }
+
         if (await database.Organizations.AnyAsync(x => x.TenantId == tenantId && x.Code == code, cancellationToken))
         {
             throw new Rejection(

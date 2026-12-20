@@ -42,6 +42,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         modelBuilder.Entity<Organization>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+            entity.HasIndex(x => x.TenantId).IsUnique();
         });
 
         modelBuilder.Entity<LegalEntity>(entity =>

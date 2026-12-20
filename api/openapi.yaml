@@ -180,9 +180,9 @@ paths:
         '400':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_CODE_INVALID]
-        '422':
+        '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PLATFORM_HIERARCHY_DEPTH_INVALID]
+          x-error-codes: [PLATFORM_HIERARCHY_DEPTH_INVALID, PLATFORM_CODE_CONFLICT]
   /legal-entities:
     get:
       tags: [Platform]

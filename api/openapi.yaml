@@ -8876,6 +8876,164 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_CONTROL_ACCOUNT_MISSING]
+  /fixed-assets:
+    post:
+      tags: [Accounting]
+      summary: Register a fixed asset
+      description: 'Records an asset in base currency with its acquisition and placed-in-service dates, depreciable base (cost minus salvage), useful life in months, and the asset, accumulated depreciation, and depreciation expense accounts. Registration posts no journal; acquisition is booked through payables or a manual journal against the asset account. Requires `accounting.subledger.manage`.'
+      operationId: accounting.createFixedAsset
+      x-requirement: [REQ-ACC-001]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FixedAssetCreate'}
+      responses:
+        '201':
+          description: The registered asset.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FixedAsset'}
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_ACCOUNT_CODE_DUPLICATE]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_ACCOUNT_INACTIVE, ACCOUNTING_LEGAL_ENTITY_INACTIVE, PLATFORM_SETTING_VALUE_INVALID]
+    get:
+      tags: [Accounting]
+      summary: List fixed assets
+      operationId: accounting.listFixedAssets
+      x-requirement: [REQ-ACC-001]
+      parameters:
+        - name: legalEntityId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page of fixed assets.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FixedAssetPage'}
+  /fixed-assets/{fixedAssetId}:
+    get:
+      tags: [Accounting]
+      summary: Get a fixed asset
+      operationId: accounting.getFixedAsset
+      x-requirement: [REQ-ACC-001]
+      parameters:
+        - name: fixedAssetId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The asset with accumulated depreciation and net book value.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FixedAsset'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+  /fixed-assets/depreciation/run:
+    post:
+      tags: [Accounting]
+      summary: Run straight-line depreciation through a date
+      description: 'Computes each active asset charge through the end of the asOfDate month: (cost minus salvage) over the useful life, prorated from the placed-in-service month, capped at the depreciable base. Posts one journal debiting each asset depreciation expense account and crediting its accumulated depreciation account. Repeating a run for the same date is idempotent. Requires `accounting.journal.post`.'
+      operationId: accounting.runFixedAssetDepreciation
+      x-requirement: [REQ-ACC-001]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FixedAssetDepreciationRunRequest'}
+      responses:
+        '200':
+          description: The depreciation run result with per-asset charges.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FixedAssetDepreciationRun'}
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_ACCOUNT_INACTIVE, ACCOUNTING_LEGAL_ENTITY_INACTIVE]
+  /fixed-assets/{fixedAssetId}/retire:
+    post:
+      tags: [Accounting]
+      summary: Retire a fixed asset from depreciation
+      description: 'Stops future depreciation; the asset stays on the register until disposed. Requires `accounting.subledger.manage` and `If-Match`.'
+      operationId: accounting.retireFixedAsset
+      x-requirement: [REQ-ACC-001]
+      parameters:
+        - name: fixedAssetId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FixedAssetRetire'}
+      responses:
+        '200':
+          description: The retired asset.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FixedAsset'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_ASSET_NOT_ACTIVE, PLATFORM_CONCURRENCY_CONFLICT]
+  /fixed-assets/{fixedAssetId}/dispose:
+    post:
+      tags: [Accounting]
+      summary: Dispose of a fixed asset
+      description: 'Catches up depreciation through the disposal month, then posts one journal: proceeds debit to the proceeds account, accumulated depreciation debit, loss debit or gain credit for the difference against net book value, credited to the asset account at cost. Requires `accounting.journal.post` and `If-Match`.'
+      operationId: accounting.disposeFixedAsset
+      x-requirement: [REQ-ACC-001]
+      parameters:
+        - name: fixedAssetId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FixedAssetDispose'}
+      responses:
+        '200':
+          description: The disposed asset.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FixedAsset'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_ASSET_NOT_ACTIVE, PLATFORM_CONCURRENCY_CONFLICT]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_ACCOUNT_INACTIVE, ACCOUNTING_LEGAL_ENTITY_INACTIVE, PLATFORM_SETTING_VALUE_INVALID]
   /journal-entries/{journalEntryId}/post:
     post:
       tags: [Accounting]
@@ -15563,6 +15721,104 @@ components:
         lines:
           type: array
           items: {$ref: '#/components/schemas/FxRevaluationLine'}
+    FixedAsset:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, legalEntityId, acquisitionDate, placedInServiceDate, costAmount, salvageAmount, usefulLifeMonths, assetAccountId, accumulatedDepreciationAccountId, depreciationExpenseAccountId, status, accumulatedDepreciation, netBookValue, version]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string, maxLength: 32}
+        name: {type: string, maxLength: 128}
+        category: {type: [string, 'null'], maxLength: 64}
+        legalEntityId: {type: string, format: uuid}
+        acquisitionDate: {type: string, format: date}
+        placedInServiceDate: {type: string, format: date}
+        costAmount: {$ref: '#/components/schemas/Money'}
+        salvageAmount: {$ref: '#/components/schemas/Money'}
+        usefulLifeMonths: {type: integer, minimum: 1}
+        assetAccountId: {type: string, format: uuid}
+        accumulatedDepreciationAccountId: {type: string, format: uuid}
+        depreciationExpenseAccountId: {type: string, format: uuid}
+        locationNote: {type: [string, 'null'], maxLength: 256}
+        status: {type: string, enum: [active, retired, disposed]}
+        accumulatedDepreciation: {$ref: '#/components/schemas/Money'}
+        netBookValue: {$ref: '#/components/schemas/Money'}
+        lastDepreciatedThrough: {type: [string, 'null'], format: date}
+        disposedAt: {type: [string, 'null'], format: date}
+        disposalProceeds:
+          anyOf:
+            - $ref: '#/components/schemas/Money'
+            - {type: 'null'}
+        version: {type: integer, minimum: 1}
+    FixedAssetPage:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/FixedAsset'}
+        page: {$ref: '#/components/schemas/PageMeta'}
+    FixedAssetCreate:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, code, name, acquisitionDate, placedInServiceDate, costAmount, salvageAmount, usefulLifeMonths, assetAccountId, accumulatedDepreciationAccountId, depreciationExpenseAccountId]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        code: {type: string, maxLength: 32}
+        name: {type: string, maxLength: 128}
+        category: {type: [string, 'null'], maxLength: 64}
+        acquisitionDate: {type: string, format: date}
+        placedInServiceDate: {type: string, format: date}
+        costAmount: {$ref: '#/components/schemas/Money'}
+        salvageAmount: {$ref: '#/components/schemas/Money'}
+        usefulLifeMonths: {type: integer, minimum: 1}
+        assetAccountId: {type: string, format: uuid}
+        accumulatedDepreciationAccountId: {type: string, format: uuid}
+        depreciationExpenseAccountId: {type: string, format: uuid}
+        locationNote: {type: [string, 'null'], maxLength: 256}
+    FixedAssetRetire:
+      type: object
+      additionalProperties: false
+      properties:
+        reason: {type: [string, 'null'], maxLength: 512}
+    FixedAssetDispose:
+      type: object
+      additionalProperties: false
+      required: [date, proceedsAmount, proceedsAccountId]
+      properties:
+        date: {type: string, format: date}
+        proceedsAmount: {$ref: '#/components/schemas/Money'}
+        proceedsAccountId: {type: string, format: uuid}
+    FixedAssetDepreciationRunRequest:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, asOfDate]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        asOfDate: {type: string, format: date}
+    FixedAssetDepreciationLine:
+      type: object
+      additionalProperties: false
+      required: [assetId, code, charge, accumulatedAfter]
+      properties:
+        assetId: {type: string, format: uuid}
+        code: {type: string}
+        charge: {$ref: '#/components/schemas/Money'}
+        accumulatedAfter: {$ref: '#/components/schemas/Money'}
+    FixedAssetDepreciationRun:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, asOfDate, baseCurrency, lines]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        asOfDate: {type: string, format: date}
+        baseCurrency: {type: string, pattern: '^[A-Z]{3}$'}
+        journalEntryId: {type: [string, 'null'], format: uuid}
+        journalNumber: {type: [string, 'null']}
+        lines:
+          type: array
+          items: {$ref: '#/components/schemas/FixedAssetDepreciationLine'}
     SupplierInvoice:
       type: object
       additionalProperties: false

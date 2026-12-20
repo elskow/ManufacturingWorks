@@ -129,6 +129,43 @@ internal sealed record CloseChecklistView(
     IReadOnlyList<CloseCheckItemView> Checks,
     IReadOnlyList<ControlReconciliationRowView> Reconciliations);
 
+internal sealed record FixedAssetView(
+    Guid Id,
+    string Code,
+    string Name,
+    string? Category,
+    Guid LegalEntityId,
+    DateOnly AcquisitionDate,
+    DateOnly PlacedInServiceDate,
+    MoneyView CostAmount,
+    MoneyView SalvageAmount,
+    int UsefulLifeMonths,
+    Guid AssetAccountId,
+    Guid AccumulatedDepreciationAccountId,
+    Guid DepreciationExpenseAccountId,
+    string? LocationNote,
+    string Status,
+    MoneyView AccumulatedDepreciation,
+    MoneyView NetBookValue,
+    DateOnly? LastDepreciatedThrough,
+    DateOnly? DisposedAt,
+    MoneyView? DisposalProceeds,
+    int Version);
+
+internal sealed record FixedAssetDepreciationLineView(
+    Guid AssetId,
+    string Code,
+    MoneyView Charge,
+    MoneyView AccumulatedAfter);
+
+internal sealed record FixedAssetDepreciationRunView(
+    Guid LegalEntityId,
+    string AsOfDate,
+    string BaseCurrency,
+    Guid? JournalEntryId,
+    string? JournalNumber,
+    IReadOnlyList<FixedAssetDepreciationLineView> Lines);
+
 internal sealed record ControlReconciliationView(
     Guid LegalEntityId,
     Guid FiscalPeriodId,

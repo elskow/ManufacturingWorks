@@ -17,6 +17,31 @@ public sealed record Account
     public DateTimeOffset CreatedAt { get; init; }
 }
 
+public sealed record FixedAsset
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public int Version { get; init; }
+    public string Code { get; init; } = "";
+    public string Name { get; init; } = "";
+    public string? Category { get; init; }
+    public DateOnly AcquisitionDate { get; init; }
+    public DateOnly PlacedInServiceDate { get; init; }
+    public decimal CostAmount { get; init; }
+    public decimal SalvageAmount { get; init; }
+    public int UsefulLifeMonths { get; init; }
+    public Guid AssetAccountId { get; init; }
+    public Guid AccumulatedDepreciationAccountId { get; init; }
+    public Guid DepreciationExpenseAccountId { get; init; }
+    public string? LocationNote { get; init; }
+    public string Status { get; init; } = "";
+    public decimal AccumulatedDepreciation { get; init; }
+    public DateOnly? LastDepreciatedThrough { get; init; }
+    public DateOnly? DisposedAt { get; init; }
+    public decimal? DisposalProceeds { get; init; }
+}
+
 public sealed record FiscalPeriod
 {
     public Guid Id { get; init; }

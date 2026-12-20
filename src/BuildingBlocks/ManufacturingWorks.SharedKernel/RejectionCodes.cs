@@ -3,6 +3,7 @@ namespace ManufacturingWorks.SharedKernel;
 public static class RejectionCodes
 {
     public const string ACCOUNTING_ACCOUNT_CODE_DUPLICATE = "ACCOUNTING_ACCOUNT_CODE_DUPLICATE";
+    public const string ACCOUNTING_ASSET_NOT_ACTIVE = "ACCOUNTING_ASSET_NOT_ACTIVE";
     public const string ACCOUNTING_ACCOUNT_INACTIVE = "ACCOUNTING_ACCOUNT_INACTIVE";
     public const string ACCOUNTING_ACCOUNT_IN_USE = "ACCOUNTING_ACCOUNT_IN_USE";
     public const string ACCOUNTING_ACCOUNT_MISSING = "ACCOUNTING_ACCOUNT_MISSING";

@@ -1,0 +1,522 @@
+@inject ApiClient Api
+@inject SessionStore Session
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+        <h2 id="fixed-assets">Fixed assets</h2>
+        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_assets.Count</span>
+    </div>
+
+    <p class="m-0 mb-3 text-xs text-muted">Straight-line depreciation from the placed-in-service month. Acquisition entries are posted through payables or manual journals against the asset account; runs and disposals post their own journals.</p>
+
+    @if (_canManage)
+    {
+        <form class="grid gap-3 border border-line rounded-control bg-surface-2 px-4 py-3 mb-3" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3">
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="asset-code">Code</label>
+                    <input id="asset-code" @bind="_code" maxlength="32" required aria-invalid="@AccountingInputs.Invalid(_actionProblem, "code")" />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="asset-name">Name</label>
+                    <input id="asset-name" @bind="_name" maxlength="128" required aria-invalid="@AccountingInputs.Invalid(_actionProblem, "name")" />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="asset-category">Category</label>
+                    <input id="asset-category" @bind="_category" maxlength="64" placeholder="Optional" />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="asset-acquired">Acquired</label>
+                    <input id="asset-acquired" type="date" value="@_acquired" @onchange="e => _acquired = e.Value?.ToString() ?? string.Empty" required />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="asset-placed">Placed in service</label>
+                    <input id="asset-placed" type="date" value="@_placed" @onchange="e => _placed = e.Value?.ToString() ?? string.Empty" required />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="asset-cost">Cost (@Currency)</label>
+                    <input id="asset-cost" inputmode="decimal" @bind="_cost" required aria-invalid="@AccountingInputs.Invalid(_actionProblem, "costAmount")" />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="asset-salvage">Salvage (@Currency)</label>
+                    <input id="asset-salvage" inputmode="decimal" @bind="_salvage" required aria-invalid="@AccountingInputs.Invalid(_actionProblem, "salvageAmount")" />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="asset-life">Useful life (months)</label>
+                    <input id="asset-life" type="number" min="1" @bind="_lifeMonths" required aria-invalid="@AccountingInputs.Invalid(_actionProblem, "usefulLifeMonths")" />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="asset-account">Asset account</label>
+                    <select id="asset-account" @bind="_assetAccountId" required>
+                        <option value="">Choose</option>
+                        @foreach (var account in _accounts)
+                        {
+                            <option value="@account.Id">@account.Code · @account.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="asset-accum-account">Accumulated depreciation account</label>
+                    <select id="asset-accum-account" @bind="_accumAccountId" required>
+                        <option value="">Choose</option>
+                        @foreach (var account in _accounts)
+                        {
+                            <option value="@account.Id">@account.Code · @account.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="asset-expense-account">Depreciation expense account</label>
+                    <select id="asset-expense-account" @bind="_expenseAccountId" required>
+                        <option value="">Choose</option>
+                        @foreach (var account in _accounts)
+                        {
+                            <option value="@account.Id">@account.Code · @account.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="asset-note">Location note</label>
+                    <input id="asset-note" @bind="_locationNote" maxlength="256" placeholder="Optional" />
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active pointer-coarse:min-h-11" disabled="@_busy">
+                    <span>@(_busy ? "Recording…" : "Record asset")</span>
+                </button>
+            </div>
+        </form>
+    }
+
+    @if (_canPost)
+    {
+        <form class="flex flex-wrap items-end gap-3 mb-3" @onsubmit="RunDepreciationAsync" @onsubmit:preventDefault>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="depreciation-as-of">Depreciate through</label>
+                <input id="depreciation-as-of" type="date" value="@_runDate" @onchange="e => _runDate = e.Value?.ToString() ?? string.Empty" required />
+            </div>
+            <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" disabled="@_busy">
+                <span>@(_busy ? "Running…" : "Run depreciation")</span>
+            </button>
+        </form>
+    }
+
+    @if (_disposeAsset is { } disposeAsset)
+    {
+        <form class="grid gap-3 border border-line rounded-control bg-surface-2 px-4 py-3 mb-3" @onsubmit="DisposeAsync" @onsubmit:preventDefault>
+            <h3 class="m-0 text-sm">Dispose @disposeAsset.Code · @disposeAsset.Name</h3>
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3">
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="dispose-date">Disposal date</label>
+                    <input id="dispose-date" type="date" value="@_disposeDate" @onchange="e => _disposeDate = e.Value?.ToString() ?? string.Empty" required />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="dispose-proceeds">Proceeds (@Currency)</label>
+                    <input id="dispose-proceeds" inputmode="decimal" @bind="_disposeProceeds" required />
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="dispose-account">Proceeds account</label>
+                    <select id="dispose-account" @bind="_disposeAccountId" required>
+                        <option value="">Choose</option>
+                        @foreach (var account in _accounts)
+                        {
+                            <option value="@account.Id">@account.Code · @account.Name</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active pointer-coarse:min-h-11" disabled="@_busy">
+                    <span>@(_busy ? "Disposing…" : "Dispose asset")</span>
+                </button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelDispose" disabled="@_busy">Cancel</button>
+            </div>
+        </form>
+    }
+
+    @if (_loading)
+    {
+        <LoadingState Inline="true" Label="Loading fixed assets…" />
+    }
+    else if (_assets.Count == 0)
+    {
+        <EmptyState Icon="Lucide.Building" Title="No fixed assets" Description="Record an asset to start its depreciation schedule." />
+    }
+    else
+    {
+        <div class="w-full overflow-auto rounded-control border border-line">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                <caption class="sr-only">Fixed asset register</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Code</th>
+                        <th scope="col">Name</th>
+                        <th scope="col" class="text-right">Cost</th>
+                        <th scope="col" class="text-right">Accumulated</th>
+                        <th scope="col" class="text-right">Net book value</th>
+                        <th scope="col">Status</th>
+                        @if (_canManage || _canPost)
+                        {
+                            <th scope="col">Actions</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var asset in _assets)
+                    {
+                        <tr @key="asset.Id">
+                            <td class="font-mono text-[0.82em] font-semibold">@asset.Code</td>
+                            <td>@asset.Name</td>
+                            <td class="text-right">@Display.Money(asset.CostAmount)</td>
+                            <td class="text-right">@Display.Money(asset.AccumulatedDepreciation)</td>
+                            <td class="text-right">@Display.Money(asset.NetBookValue)</td>
+                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(asset.Status)">@Display.Label(asset.Status)</span></td>
+                            @if (_canManage || _canPost)
+                            {
+                                <td>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        @if (_canManage && asset.Status == "active")
+                                        {
+                                            <ConfirmAction Label="Retire" Variant="secondary"
+                                                           Prompt="@($"Retire {asset.Code}? Depreciation stops; the asset stays on the register until disposed.")"
+                                                           ConfirmLabel="Retire asset"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => RetireAsync(asset))" />
+                                        }
+                                        @if (_canPost && asset.Status != "disposed")
+                                        {
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginDispose(asset)" disabled="@_busy">Dispose</button>
+                                        }
+                                    </div>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public bool Active { get; set; }
+
+    [Parameter] public string Currency { get; set; } = "";
+
+    private bool _canManage => Session.HasPermission("accounting.subledger.manage");
+
+    private bool _canPost => Session.HasPermission("accounting.journal.post");
+
+    private bool _loading = true;
+    private bool _busy;
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
+    private Guid? _loadedEntityId;
+    private List<FixedAsset> _assets = [];
+    private List<Account> _accounts = [];
+
+    private string _code = "";
+    private string _name = "";
+    private string _category = "";
+    private string _acquired = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _placed = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _cost = "";
+    private string _salvage = "0";
+    private string _lifeMonths = "60";
+    private string _assetAccountId = "";
+    private string _accumAccountId = "";
+    private string _expenseAccountId = "";
+    private string _locationNote = "";
+
+    private string _runDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+
+    private FixedAsset? _disposeAsset;
+    private string _disposeDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _disposeProceeds = "0";
+    private string _disposeAccountId = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EntityId == _loadedEntityId)
+        {
+            return;
+        }
+
+        _loadedEntityId = EntityId;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _pageProblem = null;
+        _assets = [];
+        _accounts = [];
+
+        if (EntityId is not { } entityId)
+        {
+            _loading = false;
+            return;
+        }
+
+        var assets = await Api.GetAllAsync<FixedAsset>($"fixed-assets?legalEntityId={entityId}");
+
+        if (!assets.Ok || assets.Value is null)
+        {
+            _pageProblem = assets.Problem;
+            _loading = false;
+            return;
+        }
+
+        var accounts = await Api.GetAllAsync<Account>($"accounts?legalEntityId={entityId}");
+
+        if (!accounts.Ok || accounts.Value is null)
+        {
+            _pageProblem = accounts.Problem;
+            _loading = false;
+            return;
+        }
+
+        _assets = assets.Value.OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+        _accounts = accounts.Value.Where(x => x.Active && x.LegalEntityId == entityId).OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+        _loading = false;
+    }
+
+    private async Task CreateAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (EntityId is not { } entityId)
+        {
+            _actionProblem = AccountingInputs.Missing("legalEntityId", "Choose a legal entity.");
+            return;
+        }
+
+        if (!AccountingInputs.TryPositiveMoney(_cost, Currency, out var cost))
+        {
+            _actionProblem = AccountingInputs.Missing("costAmount", "Enter a positive cost amount.");
+            return;
+        }
+
+        var salvageValue = 0m;
+
+        if (!string.IsNullOrWhiteSpace(_salvage)
+            && (!AccountingInputs.TrySignedAmount(_salvage, Currency, out salvageValue) || salvageValue < 0))
+        {
+            _actionProblem = AccountingInputs.Missing("salvageAmount", "Enter a salvage amount of zero or more, or leave it blank.");
+            return;
+        }
+
+        if (!int.TryParse(_lifeMonths.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var lifeMonths)
+            || lifeMonths < 1)
+        {
+            _actionProblem = AccountingInputs.Missing("usefulLifeMonths", "Enter a useful life of at least one month.");
+            return;
+        }
+
+        if (!Guid.TryParse(_assetAccountId, out var assetAccountId)
+            || !Guid.TryParse(_accumAccountId, out var accumAccountId)
+            || !Guid.TryParse(_expenseAccountId, out var expenseAccountId))
+        {
+            _actionProblem = AccountingInputs.Missing("assetAccountId", "Choose the three accounts.");
+            return;
+        }
+
+        if (!DateOnly.TryParseExact(_acquired, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var acquired)
+            || !DateOnly.TryParseExact(_placed, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var placed))
+        {
+            _actionProblem = AccountingInputs.Missing("acquisitionDate", "Choose valid acquisition and placed-in-service dates.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<FixedAsset>(
+            "fixed-assets",
+            new
+            {
+                legalEntityId = entityId,
+                code = _code.Trim(),
+                name = _name.Trim(),
+                category = NullIfEmpty(_category),
+                acquisitionDate = acquired.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                placedInServiceDate = placed.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                costAmount = new { amount = cost.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture), currency = Currency },
+                salvageAmount = new { amount = salvageValue.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture), currency = Currency },
+                usefulLifeMonths = lifeMonths,
+                assetAccountId,
+                accumulatedDepreciationAccountId = accumAccountId,
+                depreciationExpenseAccountId = expenseAccountId,
+                locationNote = NullIfEmpty(_locationNote),
+            },
+            idempotencyKey: $"fixed-asset-{Guid.NewGuid():N}");
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Fixed asset {result.Value.Code} recorded.";
+        _code = "";
+        _name = "";
+        _cost = "";
+        await LoadAsync();
+    }
+
+    private async Task RunDepreciationAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        if (!DateOnly.TryParseExact(_runDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var asOf))
+        {
+            _actionProblem = AccountingInputs.Missing("asOfDate", "Choose the depreciation date.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<FixedAssetDepreciationRun>(
+            "fixed-assets/depreciation/run",
+            new
+            {
+                legalEntityId = entityId,
+                asOfDate = asOf.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            },
+            idempotencyKey: $"depreciation-{entityId:N}-{asOf:yyyy-MM-dd}");
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = result.Value.JournalNumber is { } number
+            ? $"Depreciation posted as {number}."
+            : "Depreciation run posted nothing; every asset is already at its carrying amount.";
+        await LoadAsync();
+    }
+
+    private void BeginDispose(FixedAsset asset)
+    {
+        _disposeAsset = asset;
+        _disposeDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+        _disposeProceeds = "0";
+        _disposeAccountId = "";
+        _actionProblem = null;
+        _success = null;
+    }
+
+    private void CancelDispose()
+    {
+        _disposeAsset = null;
+        _actionProblem = null;
+    }
+
+    private async Task DisposeAsync()
+    {
+        if (_disposeAsset is not { } asset)
+        {
+            return;
+        }
+
+        _actionProblem = null;
+        _success = null;
+
+        var proceedsValue = 0m;
+
+        if (!string.IsNullOrWhiteSpace(_disposeProceeds)
+            && (!AccountingInputs.TrySignedAmount(_disposeProceeds, Currency, out proceedsValue) || proceedsValue < 0))
+        {
+            _actionProblem = AccountingInputs.Missing("proceedsAmount", "Enter proceeds of zero or more.");
+            return;
+        }
+
+        if (!Guid.TryParse(_disposeAccountId, out var proceedsAccountId))
+        {
+            _actionProblem = AccountingInputs.Missing("proceedsAccountId", "Choose the proceeds account.");
+            return;
+        }
+
+        if (!DateOnly.TryParseExact(_disposeDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date))
+        {
+            _actionProblem = AccountingInputs.Missing("date", "Choose the disposal date.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<FixedAsset>(
+            $"fixed-assets/{asset.Id}/dispose",
+            new
+            {
+                date = date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                proceedsAmount = new { amount = proceedsValue.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture), currency = Currency },
+                proceedsAccountId,
+            },
+            idempotencyKey: $"dispose-{asset.Id:N}",
+            ifMatch: asset.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Fixed asset {asset.Code} disposed.";
+        _disposeAsset = null;
+        await LoadAsync();
+    }
+
+    private async Task RetireAsync(FixedAsset asset)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<FixedAsset>(
+            $"fixed-assets/{asset.Id}/retire",
+            new { reason = "Retired from the stock workspace." },
+            idempotencyKey: $"retire-{asset.Id:N}-{asset.Version}",
+            ifMatch: asset.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Fixed asset {asset.Code} retired.";
+        await LoadAsync();
+    }
+
+    private static string? NullIfEmpty(string value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}

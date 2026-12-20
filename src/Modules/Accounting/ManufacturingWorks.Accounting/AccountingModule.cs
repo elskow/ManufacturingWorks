@@ -61,6 +61,12 @@ public static class AccountingModule
         group.MapPost("/journal-entries/{journalEntryId:guid}/post", JournalEntriesEndpoints.Post);
         group.MapPost("/journal-entries/{journalEntryId:guid}/reverse", JournalEntriesEndpoints.Reverse);
         group.MapPost("/fx-revaluations/run", FxRevaluationsEndpoints.Run);
+        group.MapPost("/fixed-assets", FixedAssetsEndpoints.Create);
+        group.MapGet("/fixed-assets", FixedAssetsEndpoints.List);
+        group.MapGet("/fixed-assets/{fixedAssetId:guid}", FixedAssetsEndpoints.Get);
+        group.MapPost("/fixed-assets/depreciation/run", FixedAssetsEndpoints.RunDepreciation);
+        group.MapPost("/fixed-assets/{fixedAssetId:guid}/retire", FixedAssetsEndpoints.Retire);
+        group.MapPost("/fixed-assets/{fixedAssetId:guid}/dispose", FixedAssetsEndpoints.Dispose);
 
         group.MapGet("/fiscal-periods", FiscalPeriodsEndpoints.List);
         group.MapPost("/fiscal-periods", FiscalPeriodsEndpoints.Create);

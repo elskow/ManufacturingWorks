@@ -262,3 +262,30 @@ public sealed record BankStatement(
     int Version,
     IReadOnlyList<BankStatementLine> Lines);
 
+public sealed record FixedAsset(
+    Guid Id,
+    string Code,
+    string Name,
+    string? Category,
+    Guid LegalEntityId,
+    DateOnly AcquisitionDate,
+    DateOnly PlacedInServiceDate,
+    MoneyValue CostAmount,
+    MoneyValue SalvageAmount,
+    int UsefulLifeMonths,
+    Guid AssetAccountId,
+    Guid AccumulatedDepreciationAccountId,
+    Guid DepreciationExpenseAccountId,
+    string? LocationNote,
+    string Status,
+    MoneyValue AccumulatedDepreciation,
+    MoneyValue NetBookValue,
+    DateOnly? LastDepreciatedThrough,
+    DateOnly? DisposedAt,
+    MoneyValue? DisposalProceeds,
+    int Version);
+
+public sealed record FixedAssetDepreciationLine(Guid AssetId, string Code, MoneyValue Charge, MoneyValue AccumulatedAfter);
+
+public sealed record FixedAssetDepreciationRun(Guid LegalEntityId, string AsOfDate, string BaseCurrency, Guid? JournalEntryId, string? JournalNumber, IReadOnlyList<FixedAssetDepreciationLine> Lines);
+

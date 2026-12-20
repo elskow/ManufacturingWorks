@@ -5,6 +5,7 @@
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.CustomerCreditNotes
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.CustomerInvoices
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.CustomerReceipts
+@using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.FixedAssets
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.Journals
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.Overview
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.Periods
@@ -99,5 +100,9 @@ else
     else if (_canRead && IsSection("bank-statements"))
     {
         <BankStatementsPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" PreselectDocument="@DocumentPreselect" />
+    }
+    else if (_canRead && IsSection("fixed-assets"))
+    {
+        <FixedAssetsPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" />
     }
 }

@@ -200,7 +200,8 @@ public static class AppCatalog
                     new("Supplier notes", "/accounting/supplier-notes"),
                     new("Supplier payments", "/accounting/supplier-payments"),
                     new("Customer receipts", "/accounting/customer-receipts"),
-                    new("Bank statements", "/accounting/bank-statements")
+                    new("Bank statements", "/accounting/bank-statements"),
+                    new("Fixed assets", "/accounting/fixed-assets")
                 ]),
                 new("Configuration", [
                     new("Tax codes", "/tax", "accounting.subledger.manage")
@@ -466,6 +467,7 @@ public static class AppCatalog
         "/accounting/supplier-payments" => Lucide.CreditCard,
         "/accounting/customer-receipts" => Lucide.Banknote,
         "/accounting/bank-statements" => Lucide.Building,
+        "/accounting/fixed-assets" => Lucide.Landmark,
         "/tax" => Lucide.Percent,
         "/reports" => Lucide.ChartColumn,
         "/structure" => Lucide.Building,

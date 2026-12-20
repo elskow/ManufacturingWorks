@@ -29,7 +29,7 @@ public partial class Accounting
     [
         "accounts", "posting-rules", "periods", "journals",
         "customer-invoices", "customer-credit-notes", "supplier-invoices", "supplier-notes", "supplier-payments",
-        "customer-receipts", "bank-statements",
+        "customer-receipts", "bank-statements", "fixed-assets",
     ];
 
     private string? CurrentSection => Section is null

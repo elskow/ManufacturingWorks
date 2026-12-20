@@ -13,6 +13,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     public DbSet<TaxCode> TaxCodes => Set<TaxCode>();
     public DbSet<TaxTransaction> TaxTransactions => Set<TaxTransaction>();
     public DbSet<SupplierInvoice> SupplierInvoices => Set<SupplierInvoice>();
+    public DbSet<FixedAsset> FixedAssets => Set<FixedAsset>();
     public DbSet<FxRevaluationCarrying> FxRevaluationCarryings => Set<FxRevaluationCarrying>();
     public DbSet<SupplierNote> SupplierNotes => Set<SupplierNote>();
     public DbSet<SupplierNoteLine> SupplierNoteLines => Set<SupplierNoteLine>();
@@ -158,6 +159,21 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.Property(x => x.NetAmount).HasPrecision(19, 4);
             entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
             entity.Property(x => x.GrossAmount).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<FixedAsset>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Code }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status });
+            entity.Property(x => x.Code).HasMaxLength(32);
+            entity.Property(x => x.Name).HasMaxLength(128);
+            entity.Property(x => x.Category).HasMaxLength(64);
+            entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.LocationNote).HasMaxLength(256);
+            entity.Property(x => x.CostAmount).HasPrecision(18, 4);
+            entity.Property(x => x.SalvageAmount).HasPrecision(18, 4);
+            entity.Property(x => x.AccumulatedDepreciation).HasPrecision(18, 4);
+            entity.Property(x => x.DisposalProceeds).HasPrecision(18, 4);
         });
 
         modelBuilder.Entity<FxRevaluationCarrying>(entity =>

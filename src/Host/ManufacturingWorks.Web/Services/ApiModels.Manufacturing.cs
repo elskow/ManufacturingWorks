@@ -17,6 +17,40 @@ public sealed record WorkCenter(Guid Id, Guid LegalEntityId, Guid FacilityId, st
 
 public sealed record WorkCenterRate(Guid Id, Guid WorkCenterId, MoneyValue LaborRatePerHour, MoneyValue MachineRatePerHour, string OverheadPercentage, DateOnly EffectiveFrom, DateOnly? EffectiveTo);
 
+public sealed record WorkCenterCalendarDayView(int DayOfWeek, decimal CapacityMinutes);
+
+public sealed record WorkCenterCalendarExceptionView(DateOnly Date, decimal CapacityMinutes, string? Note);
+
+public sealed record WorkCenterCalendarDateView(DateOnly Date, int DayOfWeek, decimal CapacityMinutes, string Source);
+
+public sealed record WorkCenterCalendarRange(
+    Guid WorkCenterId,
+    IReadOnlyList<WorkCenterCalendarDateView> Dates,
+    IReadOnlyList<WorkCenterCalendarDayView>? Days,
+    IReadOnlyList<WorkCenterCalendarExceptionView>? Exceptions);
+
+public sealed record WorkCenterCalendar(
+    Guid WorkCenterId,
+    IReadOnlyList<WorkCenterCalendarDayView> Days,
+    IReadOnlyList<WorkCenterCalendarExceptionView> Exceptions);
+
+public sealed record CapacityRow(
+    Guid WorkCenterId,
+    string WorkCenterCode,
+    DateOnly Date,
+    decimal AvailableMinutes,
+    decimal PlannedMinutes,
+    decimal LaborMinutes,
+    decimal MachineMinutes,
+    decimal UtilizationPercent,
+    bool Overloaded);
+
+public sealed record CapacityReport(
+    Guid LegalEntityId,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<CapacityRow> Rows);
+
 public sealed record MaterialPlan(Guid Id, Guid LegalEntityId, string RunKey, DateOnly HorizonStart, DateOnly HorizonEnd, int BucketCount, string Status, int PlannedOrderCount, int PurchaseSuggestionCount, string PurchaseSuggestionStatus, string? PurchaseSuggestionFailureCode, string? PurchaseSuggestionFailureMessage, IReadOnlyList<string> WarningCodes, DateTimeOffset StartedAt, DateTimeOffset CompletedAt, IReadOnlyList<PlannedOrder> PlannedOrders, IReadOnlyList<MaterialPlanLine> Lines);
 
 public sealed record PlannedOrder(Guid Id, Guid MaterialPlanId, Guid LegalEntityId, Guid ItemId, QuantityValue Quantity, DateOnly NeedDate, string? PeggedDemandDocument, string Action, string Status, Guid? ProductionOrderId, DefinitionRevisionIdsView? DefinitionRevisionIds, Guid? FacilityId, DateOnly? PlannedStart, DateOnly? PlannedFinish, int Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);

@@ -1523,6 +1523,87 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                     b.ToTable("work_centers", "manufacturing");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Manufacturing.WorkCenterCalendarDay", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("CapacityMinutes")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("capacity_minutes");
+
+                    b.Property<int>("DayOfWeek")
+                        .HasColumnType("integer")
+                        .HasColumnName("day_of_week");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<Guid>("WorkCenterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("work_center_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_work_center_calendar_days");
+
+                    b.HasIndex("TenantId", "WorkCenterId", "DayOfWeek")
+                        .IsUnique()
+                        .HasDatabaseName("ix_work_center_calendar_days_tenant_id_work_center_id_day_of_w~");
+
+                    b.ToTable("work_center_calendar_days", "manufacturing");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Manufacturing.WorkCenterCalendarException", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("CapacityMinutes")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("capacity_minutes");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<Guid>("WorkCenterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("work_center_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_work_center_calendar_exceptions");
+
+                    b.HasIndex("TenantId", "WorkCenterId", "Date")
+                        .IsUnique()
+                        .HasDatabaseName("ix_work_center_calendar_exceptions_tenant_id_work_center_id_da~");
+
+                    b.ToTable("work_center_calendar_exceptions", "manufacturing");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Manufacturing.WorkCenterRate", b =>
                 {
                     b.Property<Guid>("Id")

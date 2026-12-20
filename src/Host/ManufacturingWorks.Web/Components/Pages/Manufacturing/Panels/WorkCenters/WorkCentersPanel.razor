@@ -63,6 +63,64 @@
                 </form>
             }
 
+            @if (_calendarCenter is { } calendarCenter)
+            {
+                <form class="mb-4 rounded-panel border border-line-strong bg-surface-2 p-3 max-sm:p-2.5" @onsubmit="SaveCalendarAsync" @onsubmit:preventDefault>
+                    <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="m-0">Weekly calendar · @calendarCenter.Code</h3>
+                            <p class="m-0 mt-0.5 text-xs text-muted">@calendarCenter.Name · minutes available per weekday; exceptions override one date.</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] items-end gap-3">
+                        @for (var dayIndex = 0; dayIndex < 7; dayIndex++)
+                        {
+                            var index = dayIndex;
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="cal-day-@index">@WeekdayLabel(index)</label>
+                                <input id="cal-day-@index" class="tabular-nums" @bind="_calWeekdays[index]" inputmode="decimal" placeholder="480" required />
+                            </div>
+                        }
+                    </div>
+                    <div class="mt-3 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] items-end gap-3">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="cal-exception-date">Exception date</label>
+                            <input id="cal-exception-date" type="date" value="@_calExceptionDate" @onchange="e => _calExceptionDate = e.Value?.ToString() ?? string.Empty" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="cal-exception-minutes">Minutes</label>
+                            <input id="cal-exception-minutes" class="tabular-nums" @bind="_calExceptionMinutes" inputmode="decimal" placeholder="0" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="cal-exception-note">Note</label>
+                            <input id="cal-exception-note" @bind="_calExceptionNote" maxlength="128" placeholder="Holiday shutdown" />
+                        </div>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 px-4 text-sm" @onclick="AddCalendarException">Add exception</button>
+                    </div>
+                    @if (_calExceptions.Count > 0)
+                    {
+                        <dl class="m-0 mt-3 grid gap-1 text-xs">
+                            @foreach (var exception in _calExceptions)
+                            {
+                                <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-line pt-1 first:border-t-0 first:pt-0">
+                                    <dt class="text-muted">@exception.Date.ToString("yyyy-MM-dd") · @exception.CapacityMinutes.ToString("0.####")</dt>
+                                    <dd class="m-0 flex items-center gap-2">
+                                        <span>@exception.Note</span>
+                                        <button type="button" class="text-danger-text underline" @onclick="() => RemoveCalendarException(exception.Date)">Remove</button>
+                                    </dd>
+                                </div>
+                            }
+                        </dl>
+                    }
+                    <div class="mt-3 flex flex-wrap items-end gap-2">
+                        <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_calBusy">
+                            <span>@(_calBusy ? "Saving…" : "Save calendar")</span>
+                        </button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelCalendar" disabled="@_calBusy">Cancel</button>
+                    </div>
+                </form>
+            }
+
             @if (_loading)
             {
                 <LoadingState Inline="true" Label="Loading manufacturing…" />
@@ -106,6 +164,7 @@
                                     {
                                         <td>
                                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginRate(center)" disabled="@_rateBusy">Add rate</button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginCalendarAsync(center)" disabled="@_calBusy">Calendar</button>
                                         </td>
                                     }
                                 </tr>
@@ -179,6 +238,7 @@
                             {
                                 <div>
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginRate(center)" disabled="@_rateBusy">Add rate</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginCalendarAsync(center)" disabled="@_calBusy">Calendar</button>
                                 </div>
                             }
                         </li>
@@ -186,6 +246,63 @@
                 </ul>
             }
             }
+
+            <div class="mt-4 border-t border-line pt-3">
+                <div class="flex flex-wrap items-end gap-3">
+                    <h3 class="m-0 text-sm">Capacity</h3>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="cap-from">From</label>
+                        <input id="cap-from" type="date" value="@_capFrom" @onchange="e => _capFrom = e.Value?.ToString() ?? string.Empty" />
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="cap-to">To</label>
+                        <input id="cap-to" type="date" value="@_capTo" @onchange="e => _capTo = e.Value?.ToString() ?? string.Empty" />
+                    </div>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 px-4 text-sm" @onclick="LoadCapacityAsync">Load capacity</button>
+                </div>
+                @if (_capacityLoaded)
+                {
+                    @if (_capacityRows.Count == 0)
+                    {
+                        <p class="m-0 mt-2 text-xs text-muted">No work centers or dates in this range.</p>
+                    }
+                    else
+                    {
+                        <div class="mt-3 w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                                <caption class="sr-only">Capacity by work center and date</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Work center</th>
+                                        <th scope="col">Date</th>
+                                        <th scope="col" class="text-right">Available</th>
+                                        <th scope="col" class="text-right">Planned</th>
+                                        <th scope="col" class="text-right">Labor actual</th>
+                                        <th scope="col" class="text-right">Machine actual</th>
+                                        <th scope="col" class="text-right">Utilization</th>
+                                        <th scope="col">Load</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var row in _capacityRows)
+                                    {
+                                        <tr @key="@($"{row.WorkCenterId}-{row.Date}")">
+                                            <td class="font-mono text-[0.82em]">@row.WorkCenterCode</td>
+                                            <td>@row.Date.ToString("yyyy-MM-dd")</td>
+                                            <td class="text-right">@row.AvailableMinutes.ToString("0.####")</td>
+                                            <td class="text-right">@row.PlannedMinutes.ToString("0.####")</td>
+                                            <td class="text-right">@row.LaborMinutes.ToString("0.####")</td>
+                                            <td class="text-right">@row.MachineMinutes.ToString("0.####")</td>
+                                            <td class="text-right">@row.UtilizationPercent.ToString("0.##")%</td>
+                                            <td>@(row.Overloaded ? "Overloaded" : "Within capacity")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                }
+            </div>
 
             @if (_canRoutingManage)
             {

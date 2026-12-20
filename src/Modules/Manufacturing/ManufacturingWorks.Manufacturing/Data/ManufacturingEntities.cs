@@ -76,6 +76,27 @@ public sealed record WorkCenter
     public DateTimeOffset UpdatedAt { get; init; }
 }
 
+public sealed record WorkCenterCalendarDay
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid WorkCenterId { get; init; }
+    public int DayOfWeek { get; init; }
+    public decimal CapacityMinutes { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record WorkCenterCalendarException
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid WorkCenterId { get; init; }
+    public DateOnly Date { get; init; }
+    public decimal CapacityMinutes { get; init; }
+    public string? Note { get; init; }
+    public int Version { get; init; }
+}
+
 public sealed record WorkCenterRate
 {
     public Guid Id { get; init; }

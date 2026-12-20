@@ -50,6 +50,9 @@ public static class ManufacturingModule
         group.MapPost("/work-centers", WorkCentersEndpoints.Create);
         group.MapGet("/work-centers/{workCenterId:guid}", WorkCentersEndpoints.Get);
         group.MapPost("/work-centers/{workCenterId:guid}/rates", WorkCentersEndpoints.AddRate);
+        group.MapPut("/work-centers/{workCenterId:guid}/calendar", WorkCenterCalendarEndpoints.Put);
+        group.MapGet("/work-centers/{workCenterId:guid}/calendar", WorkCenterCalendarEndpoints.Get);
+        group.MapGet("/capacity", WorkCenterCalendarEndpoints.Capacity);
 
         group.MapGet("/production-orders", ProductionOrdersEndpoints.List);
         group.MapPost("/production-orders", ProductionOrdersEndpoints.Create);

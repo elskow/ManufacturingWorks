@@ -443,3 +443,41 @@ internal sealed record SnapshotOperation(
     Guid WorkCenterId,
     int SetupMinutes,
     decimal RunTimeMinutesPerUnit);
+
+internal sealed record WorkCenterCalendarDayView(int DayOfWeek, decimal CapacityMinutes);
+
+internal sealed record WorkCenterCalendarExceptionView(DateOnly Date, decimal CapacityMinutes, string? Note);
+
+internal sealed record WorkCenterCalendarView(
+    Guid WorkCenterId,
+    IReadOnlyList<WorkCenterCalendarDayView> Days,
+    IReadOnlyList<WorkCenterCalendarExceptionView> Exceptions);
+
+internal sealed record WorkCenterCalendarDateView(
+    DateOnly Date,
+    int DayOfWeek,
+    decimal CapacityMinutes,
+    string Source);
+
+internal sealed record WorkCenterCalendarRangeView(
+    Guid WorkCenterId,
+    IReadOnlyList<WorkCenterCalendarDateView> Dates,
+    IReadOnlyList<WorkCenterCalendarDayView>? Days = null,
+    IReadOnlyList<WorkCenterCalendarExceptionView>? Exceptions = null);
+
+internal sealed record CapacityRowView(
+    Guid WorkCenterId,
+    string WorkCenterCode,
+    DateOnly Date,
+    decimal AvailableMinutes,
+    decimal PlannedMinutes,
+    decimal LaborMinutes,
+    decimal MachineMinutes,
+    decimal UtilizationPercent,
+    bool Overloaded);
+
+internal sealed record CapacityReportView(
+    Guid LegalEntityId,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<CapacityRowView> Rows);

@@ -5971,6 +5971,95 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+  /work-centers/{workCenterId}/calendar:
+    put:
+      tags: [Manufacturing]
+      summary: Replace a work-center weekly calendar and date exceptions
+      description: 'Days use ISO weekday numbers (1 Monday to 7 Sunday) with capacity minutes per day; exceptions override the weekly pattern for one date (0 closes the day). The whole calendar is replaced atomically. Requires `manufacturing.routing.manage` at the work-center legal entity.'
+      operationId: manufacturing.putWorkCenterCalendar
+      x-requirement: [REQ-MFD-021]
+      parameters:
+        - name: workCenterId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkCenterCalendarPut'}
+      responses:
+        '200':
+          description: The stored calendar.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkCenterCalendar'}
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_ACCESS_DENIED, PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+    get:
+      tags: [Manufacturing]
+      summary: List available capacity minutes per date for a work center
+      description: 'Computes each date in the range from the weekly pattern with exceptions overriding; dates with no pattern row report zero minutes and source none. Ranges span at most 366 days.'
+      operationId: manufacturing.getWorkCenterCalendar
+      x-requirement: [REQ-MFD-021]
+      parameters:
+        - name: workCenterId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: from
+          in: query
+          required: false
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          required: false
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: Available minutes per date.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkCenterCalendarRange'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+  /capacity:
+    get:
+      tags: [Manufacturing]
+      summary: Load versus available capacity per work center and date
+      description: 'Planned minutes are setup plus run time times planned quantity for released, in-progress, and on-hold orders attributed to their planned start date; labor and machine minutes are the recorded actuals per reported date. Utilization is planned over available; overloaded marks planned above available. Ranges span at most 92 days.'
+      operationId: manufacturing.getCapacity
+      x-requirement: [REQ-MFD-021]
+      parameters:
+        - name: legalEntityId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+        - name: from
+          in: query
+          required: false
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          required: false
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: Capacity rows per work center and date.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CapacityReport'}
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
   /production-definitions:
     get:
       tags: [Manufacturing]
@@ -13389,6 +13478,93 @@ components:
           type: array
           items: {$ref: '#/components/schemas/PurchaseReturn'}
         page: {$ref: '#/components/schemas/PageMeta'}
+    WorkCenterCalendarDay:
+      type: object
+      additionalProperties: false
+      required: [dayOfWeek, capacityMinutes]
+      properties:
+        dayOfWeek: {type: integer, minimum: 1, maximum: 7}
+        capacityMinutes: {type: number, minimum: 0, maximum: 10080}
+    WorkCenterCalendarException:
+      type: object
+      additionalProperties: false
+      required: [date, capacityMinutes]
+      properties:
+        date: {type: string, format: date}
+        capacityMinutes: {type: number, minimum: 0, maximum: 10080}
+        note: {type: [string, 'null'], maxLength: 128}
+    WorkCenterCalendar:
+      type: object
+      additionalProperties: false
+      required: [workCenterId, days, exceptions]
+      properties:
+        workCenterId: {type: string, format: uuid}
+        days:
+          type: array
+          items: {$ref: '#/components/schemas/WorkCenterCalendarDay'}
+        exceptions:
+          type: array
+          items: {$ref: '#/components/schemas/WorkCenterCalendarException'}
+    WorkCenterCalendarPut:
+      type: object
+      additionalProperties: false
+      required: [days, exceptions]
+      properties:
+        days:
+          type: array
+          items: {$ref: '#/components/schemas/WorkCenterCalendarDay'}
+        exceptions:
+          type: array
+          items: {$ref: '#/components/schemas/WorkCenterCalendarException'}
+    WorkCenterCalendarDate:
+      type: object
+      additionalProperties: false
+      required: [date, dayOfWeek, capacityMinutes, source]
+      properties:
+        date: {type: string, format: date}
+        dayOfWeek: {type: integer, minimum: 1, maximum: 7}
+        capacityMinutes: {type: number}
+        source: {type: string, enum: [weekly, exception, none]}
+    WorkCenterCalendarRange:
+      type: object
+      additionalProperties: false
+      required: [workCenterId, dates]
+      properties:
+        workCenterId: {type: string, format: uuid}
+        dates:
+          type: array
+          items: {$ref: '#/components/schemas/WorkCenterCalendarDate'}
+        days:
+          type: array
+          items: {$ref: '#/components/schemas/WorkCenterCalendarDay'}
+        exceptions:
+          type: array
+          items: {$ref: '#/components/schemas/WorkCenterCalendarException'}
+    CapacityRow:
+      type: object
+      additionalProperties: false
+      required: [workCenterId, workCenterCode, date, availableMinutes, plannedMinutes, laborMinutes, machineMinutes, utilizationPercent, overloaded]
+      properties:
+        workCenterId: {type: string, format: uuid}
+        workCenterCode: {type: string}
+        date: {type: string, format: date}
+        availableMinutes: {type: number}
+        plannedMinutes: {type: number}
+        laborMinutes: {type: number}
+        machineMinutes: {type: number}
+        utilizationPercent: {type: number}
+        overloaded: {type: boolean}
+    CapacityReport:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, from, to, rows]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/CapacityRow'}
     WorkCenter:
       type: object
       additionalProperties: false

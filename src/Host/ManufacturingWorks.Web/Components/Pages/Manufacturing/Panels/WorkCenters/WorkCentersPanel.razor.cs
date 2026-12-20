@@ -34,6 +34,17 @@ public partial class WorkCentersPanel
     private string _rateFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
     private string _rateTo = "";
     private bool _rateBusy;
+    private WorkCenter? _calendarCenter;
+    private string[] _calWeekdays = ["480", "480", "480", "480", "480", "0", "0"];
+    private List<WorkCenterCalendarExceptionView> _calExceptions = [];
+    private string _calExceptionDate = "";
+    private string _calExceptionMinutes = "0";
+    private string _calExceptionNote = "";
+    private bool _calBusy;
+    private string _capFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _capTo = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(14).ToString("yyyy-MM-dd");
+    private List<CapacityRow> _capacityRows = [];
+    private bool _capacityLoaded;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -91,6 +102,157 @@ public partial class WorkCentersPanel
         _facilities = facilities.Value;
         _loading = false;
     }
+
+    private async Task BeginCalendarAsync(WorkCenter center)
+    {
+        _calendarCenter = center;
+        _actionProblem = null;
+        _success = null;
+        _calWeekdays = ["480", "480", "480", "480", "480", "0", "0"];
+        _calExceptions = [];
+        _calBusy = true;
+
+        var result = await Api.GetAsync<WorkCenterCalendarRange>($"work-centers/{center.Id}/calendar");
+
+        _calBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        foreach (var day in result.Value.Days ?? [])
+        {
+            if (day.DayOfWeek is >= 1 and <= 7)
+            {
+                _calWeekdays[day.DayOfWeek - 1] = day.CapacityMinutes.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        _calExceptions = (result.Value.Exceptions ?? []).ToList();
+    }
+
+    private void CancelCalendar()
+    {
+        _calendarCenter = null;
+        _actionProblem = null;
+    }
+
+    private void AddCalendarException()
+    {
+        _actionProblem = null;
+
+        if (!DateOnly.TryParseExact(_calExceptionDate.Trim(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date))
+        {
+            _actionProblem = Missing("exceptions.date", "Choose the exception date.");
+            return;
+        }
+
+        if (!TryMinutes(_calExceptionMinutes, out var minutes))
+        {
+            _actionProblem = Missing("exceptions.capacityMinutes", "Enter exception capacity minutes of zero or more.");
+            return;
+        }
+
+        _calExceptions = _calExceptions
+            .Where(x => x.Date != date)
+            .Append(new WorkCenterCalendarExceptionView(date, minutes, string.IsNullOrWhiteSpace(_calExceptionNote) ? null : _calExceptionNote.Trim()))
+            .OrderBy(x => x.Date)
+            .ToList();
+        _calExceptionDate = "";
+        _calExceptionMinutes = "0";
+        _calExceptionNote = "";
+    }
+
+    private void RemoveCalendarException(DateOnly date)
+    {
+        _calExceptions = _calExceptions.Where(x => x.Date != date).ToList();
+    }
+
+    private async Task SaveCalendarAsync()
+    {
+        if (_calendarCenter is not { } center)
+        {
+            return;
+        }
+
+        _actionProblem = null;
+        var days = new List<object>();
+
+        for (var index = 0; index < 7; index++)
+        {
+            if (!TryMinutes(_calWeekdays[index], out var minutes))
+            {
+                _actionProblem = Missing("days.capacityMinutes", "Enter capacity minutes of zero or more for every weekday.");
+                return;
+            }
+
+            days.Add(new { dayOfWeek = index + 1, capacityMinutes = minutes });
+        }
+
+        _calBusy = true;
+
+        var result = await Api.PutAsync<WorkCenterCalendar>(
+            $"work-centers/{center.Id}/calendar",
+            new
+            {
+                days,
+                exceptions = _calExceptions.Select(x => new
+                {
+                    date = x.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                    capacityMinutes = x.CapacityMinutes,
+                    note = x.Note,
+                }).ToList(),
+            });
+
+        _calBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _success = $"Calendar saved for {center.Code}.";
+        _calendarCenter = null;
+        await LoadCapacityAsync();
+    }
+
+    private async Task LoadCapacityAsync()
+    {
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<CapacityReport>($"capacity?legalEntityId={entityId}&from={_capFrom}&to={_capTo}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _capacityRows = result.Value.Rows.ToList();
+        _capacityLoaded = true;
+    }
+
+    private static string WeekdayLabel(int index) =>
+        index switch
+        {
+            0 => "Monday",
+            1 => "Tuesday",
+            2 => "Wednesday",
+            3 => "Thursday",
+            4 => "Friday",
+            5 => "Saturday",
+            _ => "Sunday",
+        };
+
+    private static bool TryMinutes(string raw, out decimal minutes) =>
+        decimal.TryParse(raw.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out minutes)
+        && minutes >= 0;
 
     private async Task WorkCenterCreatedAsync(WorkCenter center)
     {

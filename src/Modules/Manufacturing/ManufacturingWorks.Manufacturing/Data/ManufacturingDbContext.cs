@@ -11,6 +11,8 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
     public DbSet<BomLine> BomLines => Set<BomLine>();
     public DbSet<RoutingOperation> RoutingOperations => Set<RoutingOperation>();
     public DbSet<WorkCenter> WorkCenters => Set<WorkCenter>();
+    public DbSet<WorkCenterCalendarDay> WorkCenterCalendarDays => Set<WorkCenterCalendarDay>();
+    public DbSet<WorkCenterCalendarException> WorkCenterCalendarExceptions => Set<WorkCenterCalendarException>();
     public DbSet<WorkCenterRate> WorkCenterRates => Set<WorkCenterRate>();
     public DbSet<ProductionOrder> ProductionOrders => Set<ProductionOrder>();
     public DbSet<ProductionOrderMaterial> ProductionOrderMaterials => Set<ProductionOrderMaterial>();
@@ -87,6 +89,19 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
             entity.Property(x => x.Code).HasMaxLength(32);
             entity.Property(x => x.Name).HasMaxLength(128);
             entity.Property(x => x.Status).HasMaxLength(16);
+        });
+
+        modelBuilder.Entity<WorkCenterCalendarDay>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.WorkCenterId, x.DayOfWeek }).IsUnique();
+            entity.Property(x => x.CapacityMinutes).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<WorkCenterCalendarException>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.WorkCenterId, x.Date }).IsUnique();
+            entity.Property(x => x.CapacityMinutes).HasPrecision(18, 4);
+            entity.Property(x => x.Note).HasMaxLength(128);
         });
 
         modelBuilder.Entity<WorkCenterRate>(entity =>

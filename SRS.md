@@ -2195,6 +2195,7 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 - A check for `inventory.goods-receipt.post` by a user assigned the role at warehouse W-1 returns permitted with `deciding_scope` of type `warehouse` and identifier W-1.
 - The same check for a user whose only assignment sits at legal entity LE-1 returns denied with `PLATFORM_ACCESS_DENIED` and `deciding_scope` of type `legal_entity` and identifier LE-1.
 - A check naming a permission outside the catalog returns `PLATFORM_PERMISSION_UNKNOWN`.
+- A check naming another user returns that user's decision with its deciding scope and requires `platform.role.read` at the requested scope; a user with no membership in the caller's tenant answers `PLATFORM_RESOURCE_NOT_FOUND`.
 - 10,000 consecutive checks against a warm cache complete with p95 latency of 20 ms.
 
 **Source.** §4.3; §14.1; DEC-03; IV-ORG-03

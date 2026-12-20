@@ -38,6 +38,13 @@ public interface IPermissionEvaluator
 {
     Task<PermissionDecision> Evaluate(PermissionRequest request, CancellationToken cancellationToken);
 
+    Task<PermissionDecision> EvaluateForUser(
+        PermissionRequest request,
+        Guid userId,
+        Guid membershipId,
+        Guid tenantId,
+        CancellationToken cancellationToken);
+
     Task<PermissionDecision> EvaluateCovering(
         string permission,
         IReadOnlyCollection<Guid> legalEntityIds,

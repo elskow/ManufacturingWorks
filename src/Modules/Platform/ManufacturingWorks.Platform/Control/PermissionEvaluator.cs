@@ -35,6 +35,32 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
         return decided;
     }
 
+    public async Task<PermissionDecision> EvaluateForUser(
+        PermissionRequest request,
+        Guid userId,
+        Guid membershipId,
+        Guid tenantId,
+        CancellationToken cancellationToken)
+    {
+        EnsureCatalog(request.Permission);
+
+        var target = await ResolveScope(request.ScopeType, request.ScopeId, cancellationToken);
+
+        if (target is null || target.TenantId != tenantId)
+        {
+            return new PermissionDecision(false, ReasonCode: "PLATFORM_RESOURCE_NOT_FOUND");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var assignments = await database.RoleAssignments
+            .AsNoTracking()
+            .Where(x => x.MembershipId == membershipId && x.UserId == userId && x.EffectiveFrom <= now)
+            .ToListAsync(cancellationToken);
+        var decided = Decide(request.Permission, assignments, target, tenantId);
+
+        return decided;
+    }
+
     public async Task<PermissionDecision> EvaluateCovering(
         string permission,
         IReadOnlyCollection<Guid> legalEntityIds,

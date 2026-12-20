@@ -1,10 +1,12 @@
+using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Platform.Control;
 
-public sealed record AuthorizationCheckRequest(string? Permission, string? ScopeType, Guid? ScopeId);
+public sealed record AuthorizationCheckRequest(string? Permission, string? ScopeType, Guid? ScopeId, Guid? UserId);
 
 public sealed record AuthorizationDecisionResponse(
     bool Permitted,
@@ -14,9 +16,14 @@ public sealed record AuthorizationDecisionResponse(
 
 public static class AuthorizationCheckEndpoint
 {
+    internal const string RoleRead = "platform.role.read";
+
     public static async Task<IResult> Handle(
         AuthorizationCheckRequest request,
         IPermissionEvaluator evaluator,
+        IScopeAuthorizer authorizer,
+        PlatformDbContext database,
+        ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Permission))
@@ -28,9 +35,34 @@ public static class AuthorizationCheckEndpoint
         var scopeId = request.ScopeId
             ?? throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "A scope identifier is required.");
 
-        var decision = await evaluator.Evaluate(
-            new PermissionRequest(request.Permission.Trim(), scopeType, scopeId),
-            cancellationToken);
+        var session = principal.Session();
+        var permission = request.Permission.Trim();
+
+        PermissionDecision decision;
+
+        if (request.UserId is { } targetUserId && targetUserId != session.UserId)
+        {
+            var tenantId = session.RequiredTenantId;
+            var membership = await database.Memberships
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.UserId == targetUserId, cancellationToken)
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No membership matches the user identifier.");
+
+            await authorizer.DemandScope(RoleRead, scopeType, scopeId, cancellationToken);
+
+            decision = await evaluator.EvaluateForUser(
+                new PermissionRequest(permission, scopeType, scopeId),
+                targetUserId,
+                membership.Id,
+                tenantId,
+                cancellationToken);
+        }
+        else
+        {
+            decision = await evaluator.Evaluate(
+                new PermissionRequest(permission, scopeType, scopeId),
+                cancellationToken);
+        }
 
         return Results.Ok(new AuthorizationDecisionResponse(
             decision.Permitted,

@@ -92,6 +92,8 @@ public sealed record Membership(Guid Id, Guid UserId, string Email, string Statu
 
 public sealed record RoleAssignment(Guid Id, Guid MembershipId, Guid UserId, string RoleCode, string ScopeType, Guid? ScopeId, DateTimeOffset EffectiveFrom, DateTimeOffset CreatedAt);
 
+public sealed record AuthorizationDecision(bool Permitted, string? DecidingScopeType, Guid? DecidingScopeId, string? ReasonCode);
+
 public sealed record Invitation(
     Guid Id,
     string Email,

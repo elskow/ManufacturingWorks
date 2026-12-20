@@ -1288,6 +1288,7 @@ paths:
     post:
       tags: [Platform]
       summary: Answer one permission check with its deciding scope
+      description: Omit userId to evaluate the caller. Naming another user requires platform.role.read at the requested scope.
       operationId: platform.checkAuthorization
       x-requirement: [REQ-PLT-006]
       requestBody:

@@ -199,6 +199,7 @@ public static class RoleCatalog
                 "platform.audit.read",
                 "platform.integration.manage",
                 "platform.role.assign",
+                "platform.role.read",
                 "platform.series.manage",
                 "platform.settings.manage",
                 "platform.structure.manage",

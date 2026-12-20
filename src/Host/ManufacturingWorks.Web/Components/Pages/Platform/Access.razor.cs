@@ -134,6 +134,13 @@ public partial class Access
     private string _assignmentRoleCode = "";
     private string _assignmentScopeType = "organization";
     private Guid? _assignmentScopeId;
+    private Guid? _permCheckUserId;
+    private string _permCheckPermission = "inventory.stock.read";
+    private string _permCheckScopeType = "tenant";
+    private Guid? _permCheckScopeId;
+    private AuthorizationDecision? _permCheckResult;
+    private ApiProblem? _permCheckProblem;
+    private bool _permCheckBusy;
 
     private bool _canManage => Session.HasPermission("platform.user.manage");
 
@@ -169,6 +176,113 @@ public partial class Access
                 .ToList(),
             _ => []
         };
+
+    private IReadOnlyList<string> PermCheckPermissions =>
+        _roles
+            .SelectMany(role => role.Permissions)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(permission => permission, StringComparer.Ordinal)
+            .ToArray();
+
+    private IReadOnlyList<(Guid Id, string Label)> PermCheckScopeOptions =>
+        _permCheckScopeType switch
+        {
+            "tenant" => Session.TenantId is { } tenantId ? [(tenantId, "Tenant")] : [],
+            "organization" => _organizations
+                .Where(x => x.Status == "active")
+                .OrderBy(x => x.Code, StringComparer.Ordinal)
+                .Select(x => (x.Id, $"{x.Code} · {x.Name}"))
+                .ToList(),
+            "legal_entity" => _legalEntities
+                .Where(x => x.Status == "active")
+                .OrderBy(x => x.Code, StringComparer.Ordinal)
+                .Select(x => (x.Id, $"{x.Code} · {x.Name}"))
+                .ToList(),
+            "facility" => _facilities
+                .Where(x => x.Status == "active")
+                .OrderBy(x => x.Code, StringComparer.Ordinal)
+                .Select(x => (x.Id, $"{x.Code} · {x.Name}"))
+                .ToList(),
+            "warehouse" => _warehouses
+                .Where(x => x.Status == "active")
+                .OrderBy(x => x.Code, StringComparer.Ordinal)
+                .Select(x => (x.Id, $"{x.Code} · {x.Name}"))
+                .ToList(),
+            _ => [],
+        };
+
+    private string PermCheckScopeLabel(AuthorizationDecision decision)
+    {
+        if (decision.DecidingScopeId is not { } scopeId)
+        {
+            return "None";
+        }
+
+        var name = decision.DecidingScopeType switch
+        {
+            "tenant" => "Tenant",
+            "organization" => _organizations.FirstOrDefault(x => x.Id == scopeId) is { } organization ? $"{organization.Code} · {organization.Name}" : scopeId.ToString(),
+            "legal_entity" => _legalEntities.FirstOrDefault(x => x.Id == scopeId) is { } entity ? $"{entity.Code} · {entity.Name}" : scopeId.ToString(),
+            "facility" => _facilities.FirstOrDefault(x => x.Id == scopeId) is { } facility ? $"{facility.Code} · {facility.Name}" : scopeId.ToString(),
+            "warehouse" => _warehouses.FirstOrDefault(x => x.Id == scopeId) is { } warehouse ? $"{warehouse.Code} · {warehouse.Name}" : scopeId.ToString(),
+            _ => scopeId.ToString(),
+        };
+
+        return decision.DecidingScopeType is { } type ? $"{ScopeTypeLabel(type)}: {name}" : name;
+    }
+
+    private void PermCheckScopeTypeChanged()
+    {
+        _permCheckScopeId = null;
+        _permCheckResult = null;
+        _permCheckProblem = null;
+    }
+
+    private async Task RunPermCheckAsync()
+    {
+        _permCheckResult = null;
+        _permCheckProblem = null;
+
+        if (_permCheckUserId is null)
+        {
+            _permCheckProblem = Missing("userId", "Choose a user to check.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_permCheckPermission))
+        {
+            _permCheckProblem = Missing("permission", "Choose a permission to check.");
+            return;
+        }
+
+        if (_permCheckScopeId is null)
+        {
+            _permCheckProblem = Missing("scopeId", "Choose a scope to check.");
+            return;
+        }
+
+        _permCheckBusy = true;
+
+        var result = await Api.PostAsync<AuthorizationDecision>(
+            "authorization/check",
+            new
+            {
+                userId = _permCheckUserId.Value,
+                permission = _permCheckPermission,
+                scopeType = _permCheckScopeType,
+                scopeId = _permCheckScopeId.Value,
+            });
+
+        _permCheckBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _permCheckProblem = result.Problem;
+            return;
+        }
+
+        _permCheckResult = result.Value;
+    }
 
     private IEnumerable<Role> TenantRoles =>
         _roles

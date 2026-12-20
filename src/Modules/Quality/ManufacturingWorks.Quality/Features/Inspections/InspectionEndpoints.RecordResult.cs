@@ -131,8 +131,12 @@ internal static partial class InspectionEndpoints
         database.Entry(inspection).CurrentValues.SetValues(updated);
 
         var eventId = Guid.NewGuid();
-        var failureNonconformance = failed
-            ? await OpenFailureNonconformanceAsync(
+        Nonconformance? failureNonconformance = null;
+        var nonconformanceCreated = false;
+
+        if (failed)
+        {
+            (failureNonconformance, nonconformanceCreated) = await OpenFailureNonconformanceAsync(
                 database,
                 numbering,
                 inspection,
@@ -141,10 +145,10 @@ internal static partial class InspectionEndpoints
                 actorUserId,
                 correlationId,
                 now,
-                cancellationToken)
-            : null;
+                cancellationToken);
+        }
 
-        if (failureNonconformance is not null)
+        if (nonconformanceCreated && failureNonconformance is not null)
         {
             var nonconformanceEvent = Guid.NewGuid();
 

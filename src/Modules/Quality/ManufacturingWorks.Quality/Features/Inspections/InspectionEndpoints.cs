@@ -11,7 +11,7 @@ namespace ManufacturingWorks.Quality;
 internal static partial class InspectionEndpoints
 {
 
-    private static async Task<Nonconformance?> OpenFailureNonconformanceAsync(
+    private static async Task<(Nonconformance? Nonconformance, bool Created)> OpenFailureNonconformanceAsync(
         QualityDbContext database,
         IDocumentNumbering numbering,
         Inspection inspection,
@@ -22,17 +22,18 @@ internal static partial class InspectionEndpoints
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var exists = await database.Nonconformances
+        var existing = await database.Nonconformances
             .AsNoTracking()
-            .AnyAsync(
+            .Where(
                 x => x.TenantId == tenantId
-                    && x.InspectionId == inspection.Id
-                    && x.CharacteristicId == characteristic.Id,
-                cancellationToken);
+                    && x.InspectionId == inspection.Id)
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
 
-        if (exists)
+        if (existing is not null)
         {
-            return null;
+            return (existing, false);
         }
 
         var number = (await numbering.Allocate(
@@ -68,7 +69,7 @@ internal static partial class InspectionEndpoints
         };
 
         database.Nonconformances.Add(nonconformance);
-        return nonconformance;
+        return (nonconformance, true);
     }
 
     private static (decimal? MeasuredValue, string Uom, string? Observation, bool Failed) ValidateMeasurement(

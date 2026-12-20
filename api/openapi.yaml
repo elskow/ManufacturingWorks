@@ -10324,7 +10324,6 @@ components:
           type: array
           maxItems: 1
           items: {type: string, minLength: 1, maxLength: 64}
-        creatorRoleCode: {type: string, minLength: 1, maxLength: 64}
         effectiveFrom: {type: string, format: date}
         segregationRequired: {type: boolean}
     ApprovalConfigurationPage:

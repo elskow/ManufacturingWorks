@@ -15,8 +15,7 @@ public sealed record ApprovalConfigurationCreateRequest(
     string? ApproverRoleCode,
     DateOnly? EffectiveFrom,
     bool? SegregationRequired,
-    IReadOnlyList<string>? ApproverRoleCodes = null,
-    string? CreatorRoleCode = null);
+    IReadOnlyList<string>? ApproverRoleCodes = null);
 
 public sealed record ApprovalConfigurationResponse(
     Guid Id,
@@ -200,14 +199,23 @@ public static class ApprovalConfigurationEndpoints
                 new Dictionary<string, string> { ["approverRoleCode"] = "Must match the single approver role." });
         }
 
-        if ((body.SegregationRequired ?? false)
-            && !string.IsNullOrWhiteSpace(body.CreatorRoleCode)
-            && string.Equals(body.CreatorRoleCode.Trim(), roleCode, StringComparison.Ordinal))
+        if (body.SegregationRequired ?? false)
         {
-            throw new Rejection(
-                RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN,
-                "Segregation requires the approver role to differ from the creator role.",
-                new Dictionary<string, string> { ["approverRoleCode"] = "Must differ from the creator role." });
+            var observed = DateTimeOffset.UtcNow;
+            var creatorRoleCodes = await database.RoleAssignments
+                .AsNoTracking()
+                .Where(x => x.MembershipId == session.RequiredMembershipId && x.EffectiveFrom <= observed)
+                .Select(x => x.RoleCode)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            if (creatorRoleCodes.Contains(roleCode, StringComparer.Ordinal))
+            {
+                throw new Rejection(
+                    RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN,
+                    "Segregation requires the approver role to differ from the creator's own roles.",
+                    new Dictionary<string, string> { ["approverRoleCode"] = "Must differ from the creator role." });
+            }
         }
 
         if (body.EffectiveFrom is not { } effectiveFrom || effectiveFrom == default)
@@ -279,6 +287,24 @@ public static class ApprovalConfigurationEndpoints
         try
         {
             await database.SaveChangesAsync(cancellationToken);
+
+            await auditTrail.Append(
+                new AuditEntry(
+                    "approval-configuration.create",
+                    "ApprovalConfiguration",
+                    configuration.Id,
+                    configuration.LegalEntityId,
+                    null,
+                    new
+                    {
+                        configuration.DocumentType,
+                        configuration.Threshold,
+                        configuration.ApproverRoleCode,
+                        configuration.EffectiveFrom,
+                        configuration.SegregationRequired,
+                    }),
+                cancellationToken);
+
             await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
@@ -288,23 +314,6 @@ public static class ApprovalConfigurationEndpoints
                 RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT,
                 "Another approval configuration was activated for the same document type.");
         }
-
-        await auditTrail.Append(
-            new AuditEntry(
-                "approval-configuration.create",
-                "ApprovalConfiguration",
-                configuration.Id,
-                configuration.LegalEntityId,
-                null,
-                new
-                {
-                    configuration.DocumentType,
-                    configuration.Threshold,
-                    configuration.ApproverRoleCode,
-                    configuration.EffectiveFrom,
-                    configuration.SegregationRequired,
-                }),
-            cancellationToken);
 
         httpContext.SetVersionHeader(configuration.Version);
         return Results.Created(

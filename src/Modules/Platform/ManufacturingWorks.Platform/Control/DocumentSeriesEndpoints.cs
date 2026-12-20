@@ -210,30 +210,35 @@ public static class DocumentSeriesCreateEndpoint
             Financial = body.Financial ?? false,
         };
 
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
         database.DocumentSeries.Add(series);
         TenancySupport.AddDocumentSeriesConfiguredEvent(database, httpContext, series);
 
         try
         {
             await database.SaveChangesAsync(cancellationToken);
+
+            await auditTrail.Append(
+                new AuditEntry(
+                    "document-series.create",
+                    "document_series",
+                    series.Id,
+                    series.LegalEntityId,
+                    null,
+                    DocumentSeriesPatchEndpoint.ToResponse(series)),
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
+            await transaction.RollbackAsync(cancellationToken);
             throw new Rejection(
                 RejectionCodes.PLATFORM_DOCUMENT_SERIES_DUPLICATE,
                 "A document series already exists for the legal entity, module, document type, and year.",
                 new Dictionary<string, string> { ["documentType"] = documentType, ["year"] = year.ToString(CultureInfo.InvariantCulture) });
         }
-
-        await auditTrail.Append(
-            new AuditEntry(
-                "document-series.create",
-                "document_series",
-                series.Id,
-                series.LegalEntityId,
-                null,
-                DocumentSeriesPatchEndpoint.ToResponse(series)),
-            cancellationToken);
 
         httpContext.SetVersionHeader(series.Version);
         return Results.Created(

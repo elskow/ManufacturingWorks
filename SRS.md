@@ -2335,7 +2335,9 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 **Acceptance.**
 - A threshold of `-0.0001` is rejected with `WORKFLOW_APPROVAL_CONFIGURATION_INVALID`.
 - A threshold with 5 decimal places is rejected with `WORKFLOW_APPROVAL_CONFIGURATION_INVALID`.
-- Segregation enabled with the same role as creator and approver returns `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
+- Segregation enabled with the approver role among the creator's own effective role assignments returns `WORKFLOW_SELF_APPROVAL_FORBIDDEN`; the creator role is derived from the authenticated caller's assignments on the server, never from the request body.
+- With no approval configuration, a `stock_adjustment`, `cycle_count`, or `purchase_requisition` instance may be decided by any holder of the module approve permission (`inventory.adjust.approve` or `procurement.requisition.approve`) at the legal entity who is not the requester; any other document type without a configuration is rejected.
+- The configuration-create, approval-decide, and document-series-create audit records commit in the same transaction as their state change.
 - Threshold `1000.0000` with one approver role saves, so `999.9999` bypasses approval and `1000.0000` requires it.
 
 **Source.** §19.2; DEC-17; IV-WF-02; IV-WF-03

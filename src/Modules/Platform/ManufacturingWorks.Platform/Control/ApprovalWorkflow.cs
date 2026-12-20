@@ -10,7 +10,8 @@ namespace ManufacturingWorks.Platform.Control;
 public sealed class ApprovalWorkflow(
     PlatformDbContext database,
     IHttpContextAccessor httpContextAccessor,
-    IAuditTrail auditTrail) : IApprovalWorkflow
+    IAuditTrail auditTrail,
+    IPermissionEvaluator evaluator) : IApprovalWorkflow
 {
     public async Task<ApprovalDecision> Decide(ApprovalQuery query, CancellationToken cancellationToken)
     {
@@ -290,6 +291,22 @@ public sealed class ApprovalWorkflow(
                     RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
                     "The approval instance has no valid approver role configuration.");
             }
+
+            var fallbackPermission = instance.DocumentType switch
+            {
+                "purchase_requisition" => "procurement.requisition.approve",
+                _ => "inventory.adjust.approve",
+            };
+            var fallback = await evaluator.Evaluate(
+                new PermissionRequest(fallbackPermission, ScopeType.LegalEntity, instance.LegalEntityId),
+                cancellationToken);
+
+            if (!fallback.Permitted)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_PERMISSION_DENIED,
+                    $"The session does not hold {fallbackPermission} at this legal entity.");
+            }
         }
         else
         {
@@ -339,7 +356,6 @@ public sealed class ApprovalWorkflow(
 
         database.Entry(instance).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
 
         await auditTrail.Append(
             new AuditEntry(
@@ -350,6 +366,8 @@ public sealed class ApprovalWorkflow(
                 new { status = instance.Status },
                 new { updated.Status, updated.DecidedByUserId, updated.Reason, updated.DecidedAt }),
             cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
 
         return Snapshot(updated);
     }

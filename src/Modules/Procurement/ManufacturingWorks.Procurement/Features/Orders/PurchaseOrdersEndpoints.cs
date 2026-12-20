@@ -179,6 +179,19 @@ internal static class PurchaseOrdersEndpoints
                     new Dictionary<string, string> { ["taxCode"] = "At most 32 characters." });
             }
 
+            if (taxCode.Length == 0)
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_TAX_CODE_NOT_FOUND,
+                    "No tax code resolves for this line from the request or the item company settings.",
+                    new Dictionary<string, string>
+                    {
+                        ["itemId"] = line.ItemId.ToString(),
+                        ["legalEntityId"] = body.LegalEntityId.ToString(),
+                        ["taxCode"] = "Required from the line or the item company settings purchasing/default tax code.",
+                    });
+            }
+
             if (taxCode.Length > 0)
             {
                 var taxCodeSnapshot = await taxCodes.Find(tenantId, body.LegalEntityId, taxCode, cancellationToken);

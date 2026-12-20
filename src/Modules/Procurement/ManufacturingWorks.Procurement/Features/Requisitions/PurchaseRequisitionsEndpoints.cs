@@ -90,7 +90,7 @@ internal static class PurchaseRequisitionsEndpoints
                 var field = line.UnitPrice is not null ? "lines.unitPrice" : "lines.estimatedUnitPrice";
                 var price = ProcurementFormat.ParseMoney(explicitPrice, field);
                 ProcurementFormat.EnsureCurrency(price.Amount, price.Currency, entity.BaseCurrency, $"{field}.currency");
-                unitPrice = price.Amount;
+                unitPrice = ProcurementFormat.ConvertedUnitPrice(quantity.Value, baseQuantity.Value, price.Amount);
                 currency = price.Currency;
             }
             else

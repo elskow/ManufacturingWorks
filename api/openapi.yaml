@@ -10794,7 +10794,7 @@ components:
       required: [id, code, name, itemType, baseUom, categoryId, trackingPolicy, expiryRequired, isActive, version, createdAt, updatedAt]
       properties:
         id: {type: string, format: uuid}
-        code: {type: string, pattern: '^[A-Za-z0-9._-]{1,48}$'}
+        code: {type: string, pattern: '^[A-Za-z0-9._-]{1,32}$'}
         name: {type: string, minLength: 1, maxLength: 200}
         description: {type: [string, 'null'], maxLength: 2000}
         itemType:
@@ -10815,7 +10815,7 @@ components:
       additionalProperties: false
       required: [code, name, itemType, baseUom, categoryId, trackingPolicy, expiryRequired]
       properties:
-        code: {type: string, pattern: '^[A-Za-z0-9._-]{1,48}$'}
+        code: {type: string, pattern: '^[A-Za-z0-9._-]{1,32}$'}
         name: {type: string, minLength: 1, maxLength: 200}
         description: {type: [string, 'null'], maxLength: 2000}
         itemType:
@@ -10987,7 +10987,7 @@ components:
       required: [id, code, name, countryCode, isActive, isCustomer, isSupplier, hasCustomerProfile, hasSupplierProfile, createdAt, updatedAt, version]
       properties:
         id: {type: string, format: uuid}
-        code: {type: string, pattern: '^[A-Za-z0-9._-]{1,48}$'}
+        code: {type: string, pattern: '^[A-Za-z0-9._-]{1,32}$'}
         name: {type: string, minLength: 1, maxLength: 200}
         countryCode: {type: string, pattern: '^[A-Z]{2}$'}
         isActive: {type: boolean}
@@ -11003,7 +11003,7 @@ components:
       additionalProperties: false
       required: [code, name, countryCode]
       properties:
-        code: {type: string, pattern: '^[A-Za-z0-9._-]{1,48}$'}
+        code: {type: string, pattern: '^[A-Za-z0-9._-]{1,32}$'}
         name: {type: string, minLength: 1, maxLength: 200}
         countryCode: {type: string, pattern: '^[A-Z]{2}$'}
         isCustomer: {type: boolean, default: false, description: Marks the partner identity as a customer; a customer profile can be added only when set.}

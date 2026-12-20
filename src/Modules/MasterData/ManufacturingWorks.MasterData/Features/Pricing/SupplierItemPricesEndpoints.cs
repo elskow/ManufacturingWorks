@@ -249,7 +249,22 @@ internal static class SupplierItemPricesCreateEndpoint
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         database.SupplierItemPrices.Add(supplierPrice);
-        await database.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DatabaseErrors.IsExclusionViolation(exception, "supplier_item_prices_active_range_excl"))
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "An active supplier price already covers this item and date range.",
+                new Dictionary<string, string>
+                {
+                    ["effectiveFrom"] = "The date range overlaps an active price.",
+                    ["effectiveTo"] = "The date range overlaps an active price.",
+                });
+        }
 
         await auditTrail.Append(
             new AuditEntry(

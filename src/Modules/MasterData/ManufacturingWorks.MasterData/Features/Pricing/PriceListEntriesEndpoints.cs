@@ -188,7 +188,22 @@ internal static class PriceListEntriesCreateEndpoint
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         database.PriceListEntries.Add(entry);
-        await database.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DatabaseErrors.IsExclusionViolation(exception, "price_list_entries_active_range_excl"))
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "An active price-list entry already covers this item and date range.",
+                new Dictionary<string, string>
+                {
+                    ["effectiveFrom"] = "The date range overlaps an active entry.",
+                    ["effectiveTo"] = "The date range overlaps an active entry.",
+                });
+        }
 
         await auditTrail.Append(
             new AuditEntry(

@@ -1,3 +1,4 @@
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -94,7 +95,8 @@ internal sealed record SubledgerPosting(
     string IdempotencyKey,
     Guid UserId,
     string CorrelationId,
-    DateTimeOffset Now);
+    DateTimeOffset Now,
+    FxConversion? Fx = null);
 
 internal static class Subledger
 {
@@ -117,7 +119,64 @@ internal static class Subledger
             posting.UserId,
             posting.CorrelationId,
             posting.Now,
-            cancellationToken);
+            cancellationToken,
+            posting.Fx);
+
+    internal static async Task<FxConversion?> ResolveFxAsync(
+        IExchangeRateReader fxRates,
+        Guid tenantId,
+        string documentCurrency,
+        string baseCurrency,
+        DateOnly onDate,
+        CancellationToken cancellationToken)
+    {
+        if (string.Equals(documentCurrency, baseCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var rate = await fxRates.GetRateAsync(tenantId, documentCurrency, baseCurrency, onDate, cancellationToken);
+
+        if (rate is null)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                $"No {documentCurrency}->{baseCurrency} exchange rate is effective on or before {onDate:yyyy-MM-dd}.",
+                new Dictionary<string, string>
+                {
+                    ["currency"] = $"An exchange rate {documentCurrency}->{baseCurrency} effective on or before the posting date.",
+                });
+        }
+
+        return new FxConversion(documentCurrency, baseCurrency, rate.Value, ConvertLines: true);
+    }
+
+    internal static async Task<Account> FxGainLossAccountAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        CancellationToken cancellationToken)
+    {
+        var account = await database.Accounts
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && x.IsActive
+                && x.ControlKind != null
+                && x.ControlKind.ToLower() == ControlRoles.FxGainLoss)
+            .OrderBy(x => x.Code)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (account is null)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_MISSING,
+                "No active FX_GAIN_LOSS account is configured in the chart of accounts.",
+                new Dictionary<string, string> { ["controlRole"] = ControlRoles.Describe(ControlRoles.FxGainLoss) });
+        }
+
+        return account;
+    }
 
     internal static async Task<Dictionary<string, Account>> ControlAccountsAsync(
         AccountingDbContext database,

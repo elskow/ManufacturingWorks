@@ -21,6 +21,7 @@ internal static partial class CustomerInvoicesEndpoints
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
+        IExchangeRateReader fxRates,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -104,7 +105,7 @@ internal static partial class CustomerInvoicesEndpoints
             throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
         }
 
-        AccountingFormat.EnsureBaseCurrency(invoice.Currency, entity.BaseCurrency);
+        var fx = await Subledger.ResolveFxAsync(fxRates, tenantId, invoice.Currency, entity.BaseCurrency, invoice.InvoiceDate, cancellationToken);
 
         var lines = await database.CustomerInvoiceLines
             .AsNoTracking()
@@ -127,7 +128,8 @@ internal static partial class CustomerInvoicesEndpoints
             correlationId,
             idempotencyKey,
             now,
-            cancellationToken);
+            cancellationToken,
+            fx: fx);
 
         try
         {

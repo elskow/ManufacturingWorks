@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -16,12 +17,14 @@ internal static class FinancialReports
     internal static async Task<IResult> FinancialStatement(
         ILegalEntityDirectory legalEntities,
         IPermissionEvaluator permissions,
+        IExchangeRateReader fxRates,
         IAccountingReporting accounting,
         ClaimsPrincipal principal,
         string statement,
         Guid? legalEntityId,
         DateOnly? from,
         DateOnly? to,
+        string? presentationCurrency,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
@@ -31,6 +34,46 @@ internal static class FinancialReports
         var normalized = Normalize(statement);
         var tenantId = session.RequiredTenantId;
         var currency = entity.BaseCurrency;
+        var requestedPresentation = (presentationCurrency ?? "").Trim().ToUpperInvariant();
+        string? displayCurrency = null;
+        decimal? translationRate = null;
+
+        if (requestedPresentation.Length > 0)
+        {
+            if (requestedPresentation.Length != 3 || !requestedPresentation.All(char.IsAsciiLetterUpper))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "A presentation currency is a three-letter ISO 4217 code.",
+                    new Dictionary<string, string> { ["presentationCurrency"] = "Three-letter ISO 4217 code." });
+            }
+
+            if (string.Equals(requestedPresentation, currency, StringComparison.Ordinal))
+            {
+                displayCurrency = currency;
+                translationRate = 1m;
+            }
+            else
+            {
+                var rate = await fxRates.GetRateAsync(tenantId, currency, requestedPresentation, toDate, cancellationToken);
+
+                if (rate is null)
+                {
+                    throw new Rejection(
+                        RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                        $"No {currency}->{requestedPresentation} exchange rate is effective on or before {toDate:yyyy-MM-dd} for translated reporting.",
+                        new Dictionary<string, string> { ["presentationCurrency"] = $"An exchange rate {currency}->{requestedPresentation}." });
+                }
+
+                displayCurrency = requestedPresentation;
+                translationRate = rate.Value;
+            }
+        }
+
+        MoneyValue DisplayMoney(decimal amount) =>
+            ReportFormat.Money(
+                translationRate is { } rate ? Amounts.ConvertCurrency(amount, rate) : amount,
+                displayCurrency ?? currency);
 
         FinancialStatementReport Build(
             IReadOnlyList<FinancialStatementLine> lines,
@@ -39,16 +82,20 @@ internal static class FinancialReports
             decimal totalCredit,
             decimal? netAmount) =>
             new(
-                ReportScope.Envelope(tenantId, [entity], "Accounting", toDate, lines.Count),
+                displayCurrency is null
+                    ? ReportScope.Envelope(tenantId, [entity], "Accounting", toDate, lines.Count)
+                    : ReportScope.Envelope(tenantId, [entity], "Accounting", toDate, lines.Count) with { Currency = displayCurrency },
                 normalized,
                 fromDate,
                 toDate,
                 normalized == BalanceSheet ? "cumulative_to" : "period",
                 lines,
                 sections,
-                ReportFormat.Money(totalDebit, currency),
-                ReportFormat.Money(totalCredit, currency),
-                netAmount is { } amount ? ReportFormat.Money(amount, currency) : null);
+                DisplayMoney(totalDebit),
+                DisplayMoney(totalCredit),
+                netAmount is { } amount ? DisplayMoney(amount) : null,
+                displayCurrency,
+                translationRate);
 
         if (scope.Forbidden)
         {
@@ -127,17 +174,17 @@ internal static class FinancialReports
                 line.AccountName,
                 line.AccountType,
                 line.NormalBalance,
-                ReportFormat.Money(line.Debit, currency),
-                ReportFormat.Money(line.Credit, currency),
-                ReportFormat.Money(line.Balance, currency),
-                ReportFormat.Money(line.Amount, currency),
+                DisplayMoney(line.Debit),
+                DisplayMoney(line.Credit),
+                DisplayMoney(line.Balance),
+                DisplayMoney(line.Amount),
                 line.Excluded,
                 line.ExclusionReason))
             .ToList();
         var sections = contractSections
             .Select(section => new FinancialStatementSection(
                 section.Section,
-                ReportFormat.Money(section.Amount, currency)))
+                DisplayMoney(section.Amount)))
             .ToList();
 
         return Results.Ok(Build(lines, sections, totalDebitValue, totalCreditValue, netAmountValue));

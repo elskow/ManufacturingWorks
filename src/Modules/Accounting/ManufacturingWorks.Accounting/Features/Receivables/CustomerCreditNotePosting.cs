@@ -161,7 +161,8 @@ internal static class CustomerCreditNotePosting
         Guid userId,
         string correlationId,
         DateTimeOffset now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        FxConversion? fx = null)
     {
         var roles = new List<string> { ControlRoles.Ar, ControlRoles.Revenue };
 
@@ -213,7 +214,8 @@ internal static class CustomerCreditNotePosting
             userId,
             correlationId,
             now,
-            cancellationToken);
+            cancellationToken,
+            fx);
     }
 
     internal static async Task<Dictionary<Guid, List<CustomerCreditNoteLine>>> LinesAsync(

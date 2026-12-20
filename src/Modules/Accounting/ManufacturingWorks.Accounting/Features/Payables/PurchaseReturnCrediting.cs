@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,8 @@ namespace ManufacturingWorks.Accounting;
 
 internal sealed class PurchaseReturnCrediting(
     AccountingDbContext database,
+    ILegalEntityDirectory legalEntities,
+    IExchangeRateReader fxRates,
     IDocumentNumbering numbering,
     IAuditTrail auditTrail) : IPurchaseReturnCrediting
 {
@@ -177,6 +180,9 @@ internal sealed class PurchaseReturnCrediting(
                 $"{request.Reason} input tax reversal"));
         }
 
+        var entity = await legalEntities.Get(request.LegalEntityId, cancellationToken);
+        var fx = await Subledger.ResolveFxAsync(fxRates, request.TenantId, request.Currency, entity.BaseCurrency, request.CreditDate, cancellationToken);
+
         var journal = await Subledger.PostAsync(
             database,
             numbering,
@@ -195,7 +201,8 @@ internal sealed class PurchaseReturnCrediting(
                 request.IdempotencyKey,
                 request.ActorUserId,
                 request.CorrelationId,
-                now),
+                now,
+                Fx: fx),
             cancellationToken);
 
         if (resolvedTaxCode is not null)

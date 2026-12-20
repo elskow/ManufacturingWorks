@@ -175,6 +175,14 @@ public sealed class ProcurementMatching(
                 .Where(x => x.TenantId == request.TenantId && x.PurchaseOrderId == order.Id)
                 .OrderBy(x => x.LineNumber)
                 .ToListAsync(cancellationToken);
+
+            if (!string.Equals(order.Currency, currency, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                    "The supplier invoice currency differs from the purchase order currency; matching compares amounts in one currency.",
+                    new Dictionary<string, string> { ["currency"] = order.Currency });
+            }
         }
 
         var distinctItems = request.Lines.Select(x => x.ItemId).Distinct().ToArray();

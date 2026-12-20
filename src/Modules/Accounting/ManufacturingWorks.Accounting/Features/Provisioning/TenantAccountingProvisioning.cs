@@ -33,6 +33,7 @@ public sealed class TenantAccountingProvisioning(AccountingDbContext database) :
         new("4000", "Revenue", "revenue", "credit", "revenue"),
         new("4100", "Operating Expense", "expense", "debit", null),
         new("4101", "Operating Expense Control", "expense", "debit", "expense"),
+        new("4900", "Foreign Exchange Gain/Loss", "expense", "debit", "fx_gain_loss"),
         new("5100", "Cost of Goods Sold", "expense", "debit", null),
         new("5200", "Inventory Adjustment", "expense", "debit", null),
         new("5300", "Scrap Expense", "expense", "debit", null),

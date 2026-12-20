@@ -158,7 +158,8 @@ internal static class CustomerInvoicePosting
         string correlationId,
         string idempotencyKey,
         DateTimeOffset now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        FxConversion? fx = null)
     {
         var taxRoutes = await TaxTransactions.ResolveRoutesAsync(
             database,
@@ -224,7 +225,8 @@ internal static class CustomerInvoicePosting
                 idempotencyKey,
                 userId,
                 correlationId,
-                now),
+                now,
+                Fx: fx),
             cancellationToken);
 
         var posted = invoice with

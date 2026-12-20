@@ -86,7 +86,7 @@ internal static partial class AccountsEndpoints
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_CONTROL_ROLE_INVALID,
                 "The control role is not a configured control kind.",
-                new Dictionary<string, string> { ["controlRole"] = "inventory, wip, production_variance, ap, ar, tax, tax_output, tax_input, revenue, expense, gr_ir, or bank." });
+                new Dictionary<string, string> { ["controlRole"] = "inventory, wip, production_variance, ap, ar, tax, tax_output, tax_input, revenue, expense, gr_ir, bank, or fx_gain_loss." });
         }
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);

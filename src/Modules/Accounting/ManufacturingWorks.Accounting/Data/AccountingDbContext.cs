@@ -13,6 +13,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     public DbSet<TaxCode> TaxCodes => Set<TaxCode>();
     public DbSet<TaxTransaction> TaxTransactions => Set<TaxTransaction>();
     public DbSet<SupplierInvoice> SupplierInvoices => Set<SupplierInvoice>();
+    public DbSet<FxRevaluationCarrying> FxRevaluationCarryings => Set<FxRevaluationCarrying>();
     public DbSet<SupplierNote> SupplierNotes => Set<SupplierNote>();
     public DbSet<SupplierNoteLine> SupplierNoteLines => Set<SupplierNoteLine>();
     public DbSet<SupplierInvoiceLine> SupplierInvoiceLines => Set<SupplierInvoiceLine>();
@@ -157,6 +158,15 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.Property(x => x.NetAmount).HasPrecision(19, 4);
             entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
             entity.Property(x => x.GrossAmount).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<FxRevaluationCarrying>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.DocumentType, x.DocumentId }).IsUnique();
+            entity.Property(x => x.DocumentType).HasMaxLength(32);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.OpenAmount).HasPrecision(18, 4);
+            entity.Property(x => x.CarryingBase).HasPrecision(18, 4);
         });
 
         modelBuilder.Entity<SupplierInvoice>(entity =>

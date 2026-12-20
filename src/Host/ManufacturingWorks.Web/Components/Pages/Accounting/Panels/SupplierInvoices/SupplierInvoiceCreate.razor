@@ -31,8 +31,8 @@
             </div>
             <div class="min-w-0">
                 <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-invoice-currency">Currency</label>
-                <input id="supplier-invoice-currency" class="w-full" value="@Currency" readonly />
-                <p class="m-0 mt-1 text-xs text-muted">Locked to the legal entity base currency.</p>
+                <input id="supplier-invoice-currency" class="w-full" @bind="_currency" aria-invalid="@AccountingInputs.Invalid(_problem, "currency")" />
+                <p class="m-0 mt-1 text-xs text-muted">Defaults to the legal entity base currency; a transaction currency converts at the rate effective on the invoice date.</p>
             </div>
             <div class="min-w-0">
                 <label class="block mb-1 text-xs font-semibold text-ink" for="supplier-invoice-purchase-order">Purchase order <span class="font-normal text-muted">optional</span></label>

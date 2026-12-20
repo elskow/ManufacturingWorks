@@ -14,6 +14,7 @@ internal static partial class CustomerReceiptsEndpoints
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
+        IExchangeRateReader fxRates,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -97,7 +98,7 @@ internal static partial class CustomerReceiptsEndpoints
             throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
         }
 
-        AccountingFormat.EnsureBaseCurrency(receipt.Currency, entity.BaseCurrency);
+        var fx = await Subledger.ResolveFxAsync(fxRates, tenantId, receipt.Currency, entity.BaseCurrency, receipt.ValueDate, cancellationToken);
 
         var allocations = await database.CustomerReceiptAllocations
             .AsNoTracking()
@@ -184,6 +185,59 @@ internal static partial class CustomerReceiptsEndpoints
             [ControlRoles.Bank, ControlRoles.Ar],
             cancellationToken);
 
+        var journalLines = new List<JournalLineInput>();
+
+        if (fx is null)
+        {
+            journalLines.Add(Subledger.Debit(
+                accounts[ControlRoles.Bank],
+                receipt.Amount,
+                $"{receipt.Number} customer receipt"));
+            journalLines.Add(Subledger.Credit(
+                accounts[ControlRoles.Ar],
+                receipt.Amount,
+                $"{receipt.Number} customer receipt"));
+        }
+        else
+        {
+            var journalIds = invoices
+                .Where(x => x.JournalEntryId is not null)
+                .Select(x => x.JournalEntryId!.Value)
+                .Distinct()
+                .ToList();
+            var invoiceRates = journalIds.Count == 0
+                ? new Dictionary<Guid, decimal>()
+                : await database.JournalEntries
+                    .AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && journalIds.Contains(x.Id))
+                    .ToDictionaryAsync(x => x.Id, x => x.ExchangeRate, cancellationToken);
+            decimal InvoiceRate(CustomerInvoice invoice) =>
+                invoice.JournalEntryId is { } journalId && invoiceRates.TryGetValue(journalId, out var rate) && rate > 0
+                    ? rate
+                    : 1m;
+            var carryingTotal = Amounts.RoundMoney(allocations.Sum(x => Amounts.ConvertCurrency(x.Amount, InvoiceRate(byId[x.CustomerInvoiceId]))));
+            var allocatedBase = Amounts.ConvertCurrency(allocated, fx.Rate);
+            var receiptBase = Amounts.ConvertCurrency(receipt.Amount, fx.Rate);
+            var difference = Amounts.RoundMoney(allocatedBase - carryingTotal);
+            journalLines.Add(Subledger.Debit(
+                accounts[ControlRoles.Bank],
+                receiptBase,
+                $"{receipt.Number} customer receipt"));
+            journalLines.Add(Subledger.Credit(
+                accounts[ControlRoles.Ar],
+                Amounts.RoundMoney(carryingTotal + (receiptBase - allocatedBase)),
+                $"{receipt.Number} customer receipt"));
+
+            if (difference != 0)
+            {
+                var fxAccount = await Subledger.FxGainLossAccountAsync(database, tenantId, receipt.LegalEntityId, cancellationToken);
+
+                journalLines.Add(difference > 0
+                    ? Subledger.Credit(fxAccount, difference, $"{receipt.Number} FX gain on settlement")
+                    : Subledger.Debit(fxAccount, -difference, $"{receipt.Number} FX loss on settlement"));
+            }
+        }
+
         var journal = await Subledger.PostAsync(
             database,
             numbering,
@@ -198,20 +252,12 @@ internal static partial class CustomerReceiptsEndpoints
                     SubledgerDocuments.CustomerReceipt,
                     receipt.Id,
                     SubledgerEvents.CustomerReceiptPosted),
-                [
-                    Subledger.Debit(
-                        accounts[ControlRoles.Bank],
-                        receipt.Amount,
-                        $"{receipt.Number} customer receipt"),
-                    Subledger.Credit(
-                        accounts[ControlRoles.Ar],
-                        receipt.Amount,
-                        $"{receipt.Number} customer receipt"),
-                ],
+                journalLines,
                 idempotencyKey,
                 session.UserId,
                 correlationId,
-                now),
+                now,
+                Fx: fx is null ? null : fx with { ConvertLines = false }),
             cancellationToken);
 
         var posted = receipt with

@@ -176,6 +176,20 @@ public sealed record SupplierNoteLine
     public decimal GrossAmount { get; init; }
 }
 
+public sealed record FxRevaluationCarrying
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string DocumentType { get; init; } = "";
+    public Guid DocumentId { get; init; }
+    public string Currency { get; init; } = "";
+    public decimal OpenAmount { get; init; }
+    public decimal CarryingBase { get; init; }
+    public DateOnly AsOfDate { get; init; }
+    public Guid? JournalEntryId { get; init; }
+}
+
 public sealed record SupplierInvoice
 {
     public Guid Id { get; init; }

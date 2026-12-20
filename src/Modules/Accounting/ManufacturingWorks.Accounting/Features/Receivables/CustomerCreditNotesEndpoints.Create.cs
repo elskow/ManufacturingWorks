@@ -13,6 +13,7 @@ internal static partial class CustomerCreditNotesEndpoints
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
+        IExchangeRateReader fxRates,
         IBusinessPartnerDirectory partners,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
@@ -47,6 +48,7 @@ internal static partial class CustomerCreditNotesEndpoints
         var outcome = await CustomerCreditNoteWriter.CreateAsync(
             database,
             legalEntities,
+            fxRates,
             partners,
             numbering,
             auditTrail,

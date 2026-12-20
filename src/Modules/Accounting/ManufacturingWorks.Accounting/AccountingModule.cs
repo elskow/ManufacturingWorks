@@ -60,6 +60,7 @@ public static class AccountingModule
         group.MapPut("/journal-entries/{journalEntryId:guid}", JournalEntriesEndpoints.Update);
         group.MapPost("/journal-entries/{journalEntryId:guid}/post", JournalEntriesEndpoints.Post);
         group.MapPost("/journal-entries/{journalEntryId:guid}/reverse", JournalEntriesEndpoints.Reverse);
+        group.MapPost("/fx-revaluations/run", FxRevaluationsEndpoints.Run);
 
         group.MapGet("/fiscal-periods", FiscalPeriodsEndpoints.List);
         group.MapPost("/fiscal-periods", FiscalPeriodsEndpoints.Create);

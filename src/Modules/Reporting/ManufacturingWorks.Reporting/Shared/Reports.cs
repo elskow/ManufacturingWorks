@@ -505,4 +505,6 @@ internal sealed record FinancialStatementReport(
     IReadOnlyList<FinancialStatementSection> Sections,
     MoneyValue TotalDebit,
     MoneyValue TotalCredit,
-    MoneyValue? NetAmount);
+    MoneyValue? NetAmount,
+    string? PresentationCurrency,
+    decimal? ExchangeRate);

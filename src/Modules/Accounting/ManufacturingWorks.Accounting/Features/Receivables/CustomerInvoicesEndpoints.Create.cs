@@ -74,7 +74,6 @@ internal static partial class CustomerInvoicesEndpoints
         }
 
         var currency = AccountingFormat.Currency(body.Currency, "currency");
-        AccountingFormat.EnsureBaseCurrency(currency, entity.BaseCurrency);
 
         var partner = await partners.Get(body.CustomerId, cancellationToken);
 

@@ -863,6 +863,65 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.ToTable("fiscal_periods", "accounting");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Accounting.FxRevaluationCarrying", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("AsOfDate")
+                        .HasColumnType("date")
+                        .HasColumnName("as_of_date");
+
+                    b.Property<decimal>("CarryingBase")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("carrying_base");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_id");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("document_type");
+
+                    b.Property<Guid?>("JournalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("journal_entry_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<decimal>("OpenAmount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("open_amount");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fx_revaluation_carryings");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "DocumentType", "DocumentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_fx_revaluation_carryings_tenant_id_legal_entity_id_document~");
+
+                    b.ToTable("fx_revaluation_carryings", "accounting");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Accounting.IdempotencyKey", b =>
                 {
                     b.Property<Guid>("Id")

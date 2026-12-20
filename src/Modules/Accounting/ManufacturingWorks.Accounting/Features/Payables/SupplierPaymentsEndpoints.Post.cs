@@ -14,6 +14,7 @@ internal static partial class SupplierPaymentsEndpoints
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
+        IExchangeRateReader fxRates,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -97,7 +98,7 @@ internal static partial class SupplierPaymentsEndpoints
             throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
         }
 
-        AccountingFormat.EnsureBaseCurrency(payment.Currency, entity.BaseCurrency);
+        var fx = await Subledger.ResolveFxAsync(fxRates, tenantId, payment.Currency, entity.BaseCurrency, payment.PaymentDate, cancellationToken);
 
         var allocations = await database.SupplierPaymentAllocations
             .AsNoTracking()
@@ -189,6 +190,59 @@ internal static partial class SupplierPaymentsEndpoints
             [ControlRoles.Ap, ControlRoles.Bank],
             cancellationToken);
 
+        var journalLines = new List<JournalLineInput>();
+
+        if (fx is null)
+        {
+            journalLines.Add(Subledger.Debit(
+                accounts[ControlRoles.Ap],
+                payment.Amount,
+                $"{payment.Number} supplier payment"));
+            journalLines.Add(Subledger.Credit(
+                accounts[ControlRoles.Bank],
+                payment.Amount,
+                $"{payment.Number} supplier payment"));
+        }
+        else
+        {
+            var journalIds = invoices
+                .Where(x => x.JournalEntryId is not null)
+                .Select(x => x.JournalEntryId!.Value)
+                .Distinct()
+                .ToList();
+            var invoiceRates = journalIds.Count == 0
+                ? new Dictionary<Guid, decimal>()
+                : await database.JournalEntries
+                    .AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && journalIds.Contains(x.Id))
+                    .ToDictionaryAsync(x => x.Id, x => x.ExchangeRate, cancellationToken);
+            decimal InvoiceRate(SupplierInvoice invoice) =>
+                invoice.JournalEntryId is { } journalId && invoiceRates.TryGetValue(journalId, out var rate) && rate > 0
+                    ? rate
+                    : 1m;
+            var carryingTotal = Amounts.RoundMoney(allocations.Sum(x => Amounts.ConvertCurrency(x.Amount, InvoiceRate(byId[x.SupplierInvoiceId]))));
+            var allocatedBase = Amounts.ConvertCurrency(totalAllocated, fx.Rate);
+            var paymentBase = Amounts.ConvertCurrency(payment.Amount, fx.Rate);
+            var difference = Amounts.RoundMoney(carryingTotal - allocatedBase);
+            journalLines.Add(Subledger.Debit(
+                accounts[ControlRoles.Ap],
+                Amounts.RoundMoney(carryingTotal + (paymentBase - allocatedBase)),
+                $"{payment.Number} supplier payment"));
+            journalLines.Add(Subledger.Credit(
+                accounts[ControlRoles.Bank],
+                paymentBase,
+                $"{payment.Number} supplier payment"));
+
+            if (difference != 0)
+            {
+                var fxAccount = await Subledger.FxGainLossAccountAsync(database, tenantId, payment.LegalEntityId, cancellationToken);
+
+                journalLines.Add(difference > 0
+                    ? Subledger.Credit(fxAccount, difference, $"{payment.Number} FX gain on settlement")
+                    : Subledger.Debit(fxAccount, -difference, $"{payment.Number} FX loss on settlement"));
+            }
+        }
+
         var journal = await Subledger.PostAsync(
             database,
             numbering,
@@ -203,20 +257,12 @@ internal static partial class SupplierPaymentsEndpoints
                     SubledgerDocuments.SupplierPayment,
                     payment.Id,
                     SubledgerEvents.SupplierPaymentPosted),
-                [
-                    Subledger.Debit(
-                        accounts[ControlRoles.Ap],
-                        payment.Amount,
-                        $"{payment.Number} supplier payment"),
-                    Subledger.Credit(
-                        accounts[ControlRoles.Bank],
-                        payment.Amount,
-                        $"{payment.Number} supplier payment"),
-                ],
+                journalLines,
                 idempotencyKey,
                 session.UserId,
                 correlationId,
-                now),
+                now,
+                Fx: fx is null ? null : fx with { ConvertLines = false }),
             cancellationToken);
 
         var posted = payment with

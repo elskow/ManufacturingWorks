@@ -27,6 +27,7 @@ internal static class CustomerCreditNoteWriter
     internal static async Task<CustomerCreditNoteOutcome> CreateAsync(
         AccountingDbContext database,
         ILegalEntityDirectory legalEntities,
+        IExchangeRateReader fxRates,
         IBusinessPartnerDirectory partners,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
@@ -65,7 +66,7 @@ internal static class CustomerCreditNoteWriter
         }
 
         var currency = AccountingFormat.Currency(command.Currency, "currency");
-        AccountingFormat.EnsureBaseCurrency(currency, entity.BaseCurrency);
+        var fx = await Subledger.ResolveFxAsync(fxRates, tenantId, currency, entity.BaseCurrency, command.CreditDate, cancellationToken);
 
         var reason = Subledger.RequiredText(command.Reason, "reason", 512);
 
@@ -155,7 +156,8 @@ internal static class CustomerCreditNoteWriter
             actorUserId,
             correlationId,
             now,
-            cancellationToken);
+            cancellationToken,
+            fx);
 
         var creditNote = new CustomerCreditNote
         {

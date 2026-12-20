@@ -8496,6 +8496,29 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [ACCOUNTING_REASON_REQUIRED]
+  /fx-revaluations/run:
+    post:
+      tags: [Accounting]
+      summary: Revalue open foreign-currency AP and AR documents
+      description: 'Revalues every open supplier and customer invoice whose currency differs from the legal entity base currency at the rate effective on asOfDate, posts one journal for the aggregate unrealized gain or loss against the FX_GAIN_LOSS account, and records the carrying amount per document so a later run posts only the movement since the previous run. Repeating a run for the same date returns the same journal. Requires `accounting.journal.post`.'
+      operationId: accounting.runFxRevaluation
+      x-requirement: [REQ-ACC-001]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FxRevaluationRunRequest'}
+      responses:
+        '200':
+          description: The revaluation run result with per-document carrying amounts.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FxRevaluationRun'}
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_CONTROL_ACCOUNT_MISSING]
   /journal-entries/{journalEntryId}/post:
     post:
       tags: [Accounting]
@@ -10192,6 +10215,11 @@ paths:
           in: query
           required: true
           schema: {type: string, format: date}
+        - name: presentationCurrency
+          in: query
+          required: false
+          schema: {type: string, pattern: '^[A-Z]{3}$'}
+          description: When set and different from the legal entity base currency, every amount is translated at the base-to-presentation exchange rate effective on the to date; without a rate the request answers ACCOUNTING_CURRENCY_UNSUPPORTED.
       responses:
         '200':
           description: The statement formatted from Accounting, labelled source Accounting.
@@ -14709,14 +14737,14 @@ components:
         legalEntityId: {type: string, format: uuid}
         type: {type: string, enum: [asset, liability, equity, revenue, expense]}
         normalBalance: {type: string, enum: [debit, credit]}
-        controlRole: {type: string, enum: [inventory, wip, production_variance, ap, ar, tax]}
+        controlRole: {type: string, enum: [inventory, wip, production_variance, ap, ar, tax, fx_gain_loss]}
     AccountUpdate:
       type: object
       additionalProperties: false
       required: [active]
       properties:
         name: {type: string, maxLength: 128}
-        controlRole: {type: string, enum: [inventory, wip, production_variance, ap, ar, tax]}
+        controlRole: {type: string, enum: [inventory, wip, production_variance, ap, ar, tax, fx_gain_loss]}
         active: {type: boolean}
     AccountPage:
       type: object
@@ -14829,7 +14857,7 @@ components:
         entryDate: {type: string, format: date}
         currency: {type: string, pattern: '^[A-Z]{3}$', description: 'Legal entity base currency; journal lines are stored in this currency after conversion.'}
         transactionCurrency: {type: string, pattern: '^[A-Z]{3}$'}
-        exchangeRate: {type: string, pattern: '^[0-9]+(\.[0-9]+)?$', description: 'Rate applied to transaction currency amounts, 1 when transaction currency equals the base currency.'}
+        exchangeRate: {type: number, description: 'Rate applied to transaction currency amounts, 1 when transaction currency equals the base currency.'}
         reason: {type: string, maxLength: 512}
         lines:
           type: array
@@ -14884,6 +14912,41 @@ components:
           type: array
           items: {$ref: '#/components/schemas/JournalEntry'}
         page: {$ref: '#/components/schemas/PageMeta'}
+    FxRevaluationRunRequest:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, asOfDate]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        asOfDate: {type: string, format: date}
+    FxRevaluationLine:
+      type: object
+      additionalProperties: false
+      required: [documentType, documentId, documentNumber, currency, openAmount, bookedRate, closingRate, carryingBefore, revaluedAmount, difference]
+      properties:
+        documentType: {type: string, enum: [supplier_invoice, customer_invoice]}
+        documentId: {type: string, format: uuid}
+        documentNumber: {type: string}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        openAmount: {type: string, description: Open amount in the document currency.}
+        bookedRate: {type: string}
+        closingRate: {type: string}
+        carryingBefore: {type: string, description: Base-currency carrying amount before this run.}
+        revaluedAmount: {type: string, description: Base-currency amount at the closing rate.}
+        difference: {type: string, description: 'revaluedAmount minus carryingBefore, in base currency.'}
+    FxRevaluationRun:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, asOfDate, baseCurrency, lines]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        asOfDate: {type: string, format: date}
+        baseCurrency: {type: string, pattern: '^[A-Z]{3}$'}
+        journalEntryId: {type: [string, 'null'], format: uuid}
+        journalNumber: {type: [string, 'null']}
+        lines:
+          type: array
+          items: {$ref: '#/components/schemas/FxRevaluationLine'}
     SupplierInvoice:
       type: object
       additionalProperties: false
@@ -15468,6 +15531,8 @@ components:
           oneOf:
             - $ref: '#/components/schemas/Money'
             - type: 'null'
+        presentationCurrency: {type: [string, 'null'], pattern: '^[A-Z]{3}$'}
+        exchangeRate: {type: [number, 'null']}
     ReportingFinancialStatementLine:
       type: object
       additionalProperties: false

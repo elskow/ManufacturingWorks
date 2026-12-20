@@ -18,6 +18,7 @@ namespace ManufacturingWorks.Accounting;
 public sealed class CustomerInvoicing(
     AccountingDbContext database,
     ILegalEntityDirectory legalEntities,
+    IExchangeRateReader fxRates,
     IBusinessPartnerDirectory partners,
     IPaymentTermsDirectory paymentTerms,
     ICustomerCreditSettings customerCreditSettings,
@@ -79,7 +80,7 @@ public sealed class CustomerInvoicing(
         }
 
         var currency = AccountingFormat.Currency(request.Currency, "currency");
-        AccountingFormat.EnsureBaseCurrency(currency, entity.BaseCurrency);
+        var fx = await Subledger.ResolveFxAsync(fxRates, tenantId, currency, entity.BaseCurrency, request.InvoiceDate, cancellationToken);
 
         var partner = await partners.Get(request.CustomerId, cancellationToken);
 
@@ -224,7 +225,8 @@ public sealed class CustomerInvoicing(
             httpContextAccessor.HttpContext?.TraceIdentifier ?? Guid.NewGuid().ToString("N"),
             idempotencyKey,
             now,
-            cancellationToken);
+            cancellationToken,
+            fx: fx);
 
         try
         {

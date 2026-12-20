@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts;
+using ManufacturingWorks.Contracts.MasterData;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -71,6 +72,7 @@ internal static class ControlKinds
         ControlRoles.Expense,
         ControlRoles.GrIr,
         ControlRoles.Bank,
+        ControlRoles.FxGainLoss,
     };
 }
 
@@ -87,6 +89,7 @@ internal static class ControlRoles
     internal const string Wip = "wip";
     internal const string ProductionVariance = "production_variance";
     internal const string Bank = "bank";
+    internal const string FxGainLoss = "fx_gain_loss";
 
     internal static string Describe(string role) => role.ToUpperInvariant();
 }

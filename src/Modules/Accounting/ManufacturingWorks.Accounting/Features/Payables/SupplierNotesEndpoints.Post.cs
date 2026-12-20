@@ -14,6 +14,7 @@ internal static partial class SupplierNotesEndpoints
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
+        IExchangeRateReader fxRates,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -97,7 +98,7 @@ internal static partial class SupplierNotesEndpoints
             throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
         }
 
-        AccountingFormat.EnsureBaseCurrency(note.Currency, entity.BaseCurrency);
+        var fx = await Subledger.ResolveFxAsync(fxRates, tenantId, note.Currency, entity.BaseCurrency, note.NoteDate, cancellationToken);
 
         var lines = await database.SupplierNoteLines
             .AsNoTracking()
@@ -229,7 +230,8 @@ internal static partial class SupplierNotesEndpoints
                 idempotencyKey,
                 session.UserId,
                 correlationId,
-                now),
+                now,
+                Fx: fx),
             cancellationToken);
 
         var sign = isCredit ? -1m : 1m;

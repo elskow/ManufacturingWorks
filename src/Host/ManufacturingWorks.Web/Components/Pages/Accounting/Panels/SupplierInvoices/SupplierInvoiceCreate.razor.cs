@@ -12,6 +12,12 @@ public partial class SupplierInvoiceCreate
 
     [Parameter] public string Currency { get; set; } = "";
 
+    private string _currency = "";
+    private string _currencyParameter = "";
+
+    private string EffectiveCurrency =>
+        string.IsNullOrWhiteSpace(_currency) ? Currency : _currency.Trim().ToUpperInvariant();
+
     [Parameter] public IReadOnlyList<BusinessPartner> Partners { get; set; } = [];
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
@@ -65,6 +71,12 @@ public partial class SupplierInvoiceCreate
 
     protected override void OnParametersSet()
     {
+        if (!string.Equals(Currency, _currencyParameter, StringComparison.Ordinal))
+        {
+            _currencyParameter = Currency;
+            _currency = Currency;
+        }
+
         if (EntityId is { } entityId && _loadedEntityId != entityId)
         {
             _loadedEntityId = entityId;
@@ -101,7 +113,7 @@ public partial class SupplierInvoiceCreate
     private (decimal Net, decimal Tax, decimal Gross) LineAmounts(SupplierInvoiceLineDraft line)
     {
         if (!AccountingInputs.TryPositiveAmount(line.Quantity, out var quantity)
-            || !AccountingInputs.TryPositiveMoney(line.UnitPrice, Currency, out var unitPrice))
+            || !AccountingInputs.TryPositiveMoney(line.UnitPrice, EffectiveCurrency, out var unitPrice))
         {
             return (0m, 0m, 0m);
         }
@@ -266,11 +278,11 @@ public partial class SupplierInvoiceCreate
             return;
         }
 
-        var currency = Currency;
+        var currency = EffectiveCurrency;
 
         if (currency.Length != 3)
         {
-            _problem = AccountingInputs.Missing("currency", "The legal entity has no three-letter base currency.");
+            _problem = AccountingInputs.Missing("currency", "Enter a three-letter currency code.");
             return;
         }
 

@@ -10,6 +10,7 @@ namespace ManufacturingWorks.Accounting;
 internal sealed class CustomerReturnCrediting(
     AccountingDbContext database,
     ILegalEntityDirectory legalEntities,
+    IExchangeRateReader fxRates,
     IBusinessPartnerDirectory partners,
     IDocumentNumbering numbering,
     IAuditTrail auditTrail) : ICustomerReturnCrediting
@@ -92,6 +93,7 @@ internal sealed class CustomerReturnCrediting(
             var outcome = await CustomerCreditNoteWriter.CreateAsync(
                 database,
                 legalEntities,
+                fxRates,
                 partners,
                 numbering,
                 auditTrail,

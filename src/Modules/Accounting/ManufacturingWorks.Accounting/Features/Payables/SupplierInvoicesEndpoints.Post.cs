@@ -16,6 +16,7 @@ internal static partial class SupplierInvoicesEndpoints
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
+        IExchangeRateReader fxRates,
         IDocumentNumbering numbering,
         IPurchaseOrderInvoicing purchaseOrderInvoicing,
         IProcurementMatching procurementMatching,
@@ -109,7 +110,7 @@ internal static partial class SupplierInvoicesEndpoints
             throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
         }
 
-        AccountingFormat.EnsureBaseCurrency(invoice.Currency, entity.BaseCurrency);
+        var fx = await Subledger.ResolveFxAsync(fxRates, tenantId, invoice.Currency, entity.BaseCurrency, invoice.InvoiceDate, cancellationToken);
 
         var lines = await database.SupplierInvoiceLines
             .AsNoTracking()
@@ -212,7 +213,8 @@ internal static partial class SupplierInvoicesEndpoints
                 idempotencyKey,
                 session.UserId,
                 correlationId,
-                now),
+                now,
+                Fx: fx),
             cancellationToken);
 
         var postedInvoice = invoice with

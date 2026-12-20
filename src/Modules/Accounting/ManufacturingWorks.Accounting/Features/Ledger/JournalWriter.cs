@@ -22,6 +22,12 @@ internal sealed record JournalSource(
 
 internal sealed record JournalPosting(JournalEntry Entry);
 
+internal sealed record FxConversion(
+    string TransactionCurrency,
+    string BaseCurrency,
+    decimal Rate,
+    bool ConvertLines);
+
 internal static class JournalWriter
 {
     internal const int RulesVersion = 1;
@@ -40,7 +46,8 @@ internal static class JournalWriter
         Guid userId,
         string correlationId,
         DateTimeOffset now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        FxConversion? fx = null)
     {
         var replay = await FindReplayAsync(database, tenantId, idempotencyKey, source, cancellationToken);
 
@@ -63,6 +70,13 @@ internal static class JournalWriter
                 "No open fiscal period covers the entry date.",
                 new Dictionary<string, string> { ["entryDate"] = entryDate.ToString("yyyy-MM-dd") });
         }
+
+        if (fx is { ConvertLines: true })
+        {
+            lines = ConvertLines(lines, fx.Rate);
+        }
+
+        var entryCurrency = fx?.BaseCurrency ?? currency;
 
         var prepared = Prepare(lines);
 
@@ -103,7 +117,9 @@ internal static class JournalWriter
             Description = Format.TrimTo(description, JournalEntry.DescriptionMaxLength),
             Status = JournalStatuses.Posted,
             PostingRuleVersion = RulesVersion,
-            Currency = currency,
+            Currency = entryCurrency,
+            TransactionCurrency = fx?.TransactionCurrency ?? currency,
+            ExchangeRate = fx?.Rate ?? 1m,
             CorrelationId = correlationId,
             IdempotencyKey = idempotencyKey,
             PostedAt = now,
@@ -122,7 +138,7 @@ internal static class JournalWriter
             AccountId = line.AccountId,
             Debit = line.Debit,
             Credit = line.Credit,
-            Currency = currency,
+            Currency = entryCurrency,
             Description = line.Description,
             Dimensions = AccountingJson.SerializeDimensions(line.Dimensions),
         }).ToList();
@@ -155,6 +171,8 @@ internal static class JournalWriter
                     entry.EventType,
                     entry.EntryDate,
                     entry.Currency,
+                    entry.TransactionCurrency,
+                    entry.ExchangeRate,
                     entry.MatchReferenceId,
                     totalDebit = prepared.TotalDebit,
                     totalCredit = prepared.TotalCredit,
@@ -201,6 +219,40 @@ internal static class JournalWriter
                     && x.SourceType == source.DocumentType
                     && x.SourceId == source.DocumentId,
                 cancellationToken);
+    }
+
+    private static IReadOnlyList<JournalLineInput> ConvertLines(IReadOnlyList<JournalLineInput> lines, decimal rate)
+    {
+        var converted = lines
+            .Select(line => line with
+            {
+                Debit = Amounts.ConvertCurrency(line.Debit, rate),
+                Credit = Amounts.ConvertCurrency(line.Credit, rate),
+            })
+            .ToList();
+        var difference = Amounts.RoundMoney(converted.Sum(x => x.Debit) - converted.Sum(x => x.Credit));
+
+        if (difference != 0)
+        {
+            if (difference > 0)
+            {
+                var index = converted
+                    .Select((line, position) => (line.Debit, position))
+                    .MaxBy(x => x.Debit)
+                    .position;
+                converted[index] = converted[index] with { Debit = Amounts.RoundMoney(converted[index].Debit - difference) };
+            }
+            else
+            {
+                var index = converted
+                    .Select((line, position) => (line.Credit, position))
+                    .MaxBy(x => x.Credit)
+                    .position;
+                converted[index] = converted[index] with { Credit = Amounts.RoundMoney(converted[index].Credit + difference) };
+            }
+        }
+
+        return converted;
     }
 
     private static PreparedJournal Prepare(IReadOnlyList<JournalLineInput> lines)

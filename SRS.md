@@ -2311,6 +2311,9 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 - An upload of 26214401 bytes is rejected with `PLATFORM_ATTACHMENT_TOO_LARGE` and stores no metadata row.
 - An `application/x-msdownload` upload is rejected with `PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED` when the allowlist holds `application/pdf` and `image/png`.
 - After `image/png` joins the allowlist, the same 1048576-byte PNG upload succeeds and stores its metadata row.
+- An upload naming a random entity identifier is rejected with `PLATFORM_ATTACHMENT_INVALID`; the referenced entity must exist in the caller's tenant through its owning module's `IAttachmentEntityValidator`.
+- PDF bytes uploaded with a declared `image/png` content type are stored as `application/pdf` (the type is sniffed from magic bytes, never trusted from the client); bytes matching no sniffable type but declaring `image/png`, `image/jpeg`, or `application/pdf` are rejected with `PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED`.
+- Reading an attachment or its content requires the caller's assignment to cover the owning entity's scope; outside that scope the answer is 403, and another tenant's attachment answers 404.
 
 **Source.** §17; DEC-25; DEC-28
 

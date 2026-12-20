@@ -46,6 +46,9 @@ public static class PlatformModule
             });
 
         services.AddScoped<WebhookSender>();
+        services.AddScoped<IAttachmentEntityValidator, PlatformAttachmentEntityValidator>();
+        services.AddSingleton<AttachmentStorageValidator>();
+        services.AddHostedService(provider => provider.GetRequiredService<AttachmentStorageValidator>());
         services.AddHostedService<WebhookDispatcher>();
         services.AddHostedService<WebhookDeliveryWorker>();
         services.AddHostedService<ProvisioningConsumer>();

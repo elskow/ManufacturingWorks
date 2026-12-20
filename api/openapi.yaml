@@ -1579,7 +1579,7 @@ paths:
         '403':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_ACCESS_DENIED]
-        '400':
+        '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_ATTACHMENT_INVALID]
         '413':

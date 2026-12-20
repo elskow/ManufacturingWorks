@@ -7,6 +7,7 @@ using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
 namespace ManufacturingWorks.Platform.Control;
 
@@ -55,8 +56,10 @@ internal static class AttachmentEndpoints
         HttpRequest request,
         PlatformDbContext database,
         IScopeAuthorizer authorizer,
+        IEnumerable<IAttachmentEntityValidator> validators,
         ClaimsPrincipal principal,
         IConfiguration configuration,
+        IHostEnvironment environment,
         CancellationToken cancellationToken)
     {
         if (!request.HasFormContentType)
@@ -137,6 +140,20 @@ internal static class AttachmentEndpoints
             }
         }
 
+        var validator = validators.FirstOrDefault(candidate => candidate.Supports(entityType))
+            ?? throw new Rejection(
+                RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
+                $"Unsupported attachment entity type: {entityType}.",
+                new Dictionary<string, string> { ["entityType"] = "A supported entity type is required." });
+
+        if (await validator.ResolveAsync(tenantId, entityType, entityId, cancellationToken) is null)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
+                "The referenced entity does not exist in this tenant.",
+                new Dictionary<string, string> { ["entityId"] = "An existing entity in this tenant is required." });
+        }
+
         var contentType = file.ContentType.Split(';', 2)[0].Trim().ToLowerInvariant();
         var settings = await database.TenantSettings
             .AsNoTracking()
@@ -144,14 +161,6 @@ internal static class AttachmentEndpoints
         var allowlist = settings?.AttachmentMimeAllowlist is { Length: > 0 } configured
             ? configured
             : DefaultAllowlist;
-
-        if (!allowlist.Any(x => string.Equals(x, contentType, StringComparison.OrdinalIgnoreCase)))
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED,
-                $"The content type {contentType} is not in the tenant allowlist.",
-                new Dictionary<string, string> { ["file"] = "A file type from the tenant allowlist is required." });
-        }
 
         var fileName = Path.GetFileName(file.FileName).Trim();
 
@@ -167,17 +176,19 @@ internal static class AttachmentEndpoints
 
         var attachmentId = Guid.NewGuid();
         var storageKey = $"{tenantId:N}/{attachmentId:N}";
-        var root = configuration["Storage:AttachmentRoot"]
-            ?? Path.Combine(Path.GetTempPath(), "manufacturingworks-attachments");
+        var root = AttachmentRoot(configuration, environment);
         var path = Path.Combine(root, storageKey);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
         string checksum;
         long size;
+        string storedContentType;
 
         try
         {
-            (checksum, size) = await WriteFileAsync(file, path, cancellationToken);
+            string? sniffed;
+            (checksum, size, sniffed) = await WriteFileAsync(file, path, cancellationToken);
+            storedContentType = ResolveStoredContentType(contentType, sniffed, allowlist);
         }
         catch
         {
@@ -194,7 +205,7 @@ internal static class AttachmentEndpoints
             EntityType = entityType,
             EntityId = entityId,
             FileName = fileName,
-            ContentType = contentType,
+            ContentType = storedContentType,
             SizeBytes = size,
             Checksum = checksum,
             StorageKey = storageKey,
@@ -218,7 +229,7 @@ internal static class AttachmentEndpoints
                 EntityType = "Attachment",
                 EntityId = attachmentId,
                 AfterJson = JsonSerializer.Serialize(
-                    new { attachmentId, entityType, entityId, fileName, contentType, sizeBytes = size, checksum },
+                    new { attachmentId, entityType, entityId, fileName, contentType = storedContentType, sizeBytes = size, checksum },
                     AuditJson),
                 CorrelationId = request.HttpContext.TraceIdentifier,
                 OccurredAt = now,
@@ -240,10 +251,12 @@ internal static class AttachmentEndpoints
     internal static async Task<IResult> Get(
         Guid attachmentId,
         PlatformDbContext database,
+        IScopeAuthorizer authorizer,
+        IEnumerable<IAttachmentEntityValidator> validators,
         ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
-        var attachment = await FindAsync(attachmentId, database, principal, cancellationToken);
+        var attachment = await FindAsync(attachmentId, database, authorizer, validators, principal, cancellationToken);
 
         return Results.Ok(AttachmentView.From(attachment));
     }
@@ -251,13 +264,15 @@ internal static class AttachmentEndpoints
     internal static async Task<IResult> Content(
         Guid attachmentId,
         PlatformDbContext database,
+        IScopeAuthorizer authorizer,
+        IEnumerable<IAttachmentEntityValidator> validators,
         ClaimsPrincipal principal,
         IConfiguration configuration,
+        IHostEnvironment environment,
         CancellationToken cancellationToken)
     {
-        var attachment = await FindAsync(attachmentId, database, principal, cancellationToken);
-        var root = configuration["Storage:AttachmentRoot"]
-            ?? Path.Combine(Path.GetTempPath(), "manufacturingworks-attachments");
+        var attachment = await FindAsync(attachmentId, database, authorizer, validators, principal, cancellationToken);
+        var root = AttachmentRoot(configuration, environment);
         var path = Path.Combine(root, attachment.StorageKey);
 
         if (!File.Exists(path))
@@ -271,6 +286,8 @@ internal static class AttachmentEndpoints
     private static async Task<Attachment> FindAsync(
         Guid attachmentId,
         PlatformDbContext database,
+        IScopeAuthorizer authorizer,
+        IEnumerable<IAttachmentEntityValidator> validators,
         ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
@@ -286,10 +303,109 @@ internal static class AttachmentEndpoints
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No attachment matches the identifier.");
         }
 
+        if (!session.IsPlatformOperator)
+        {
+            var validator = validators.FirstOrDefault(candidate => candidate.Supports(attachment.EntityType));
+            var scope = validator is null
+                ? null
+                : await validator.ResolveAsync(attachment.TenantId, attachment.EntityType, attachment.EntityId, cancellationToken);
+
+            await authorizer.DemandScope(
+                "platform.settings.manage",
+                scope is null ? ScopeType.Tenant : ParseScopeType(scope.ScopeType),
+                scope?.ScopeId ?? attachment.TenantId,
+                cancellationToken);
+        }
+
         return attachment;
     }
 
-    private static async Task<(string Checksum, long Size)> WriteFileAsync(
+    private static ScopeType ParseScopeType(string value) => value switch
+    {
+        "organization" => ScopeType.Organization,
+        "legal_entity" => ScopeType.LegalEntity,
+        "facility" => ScopeType.Facility,
+        "warehouse" => ScopeType.Warehouse,
+        "storage_location" => ScopeType.StorageLocation,
+        _ => ScopeType.Tenant,
+    };
+
+    private static string AttachmentRoot(IConfiguration configuration, IHostEnvironment environment)
+    {
+        var configured = configuration["Storage:AttachmentRoot"];
+
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            return configured;
+        }
+
+        if (environment.IsDevelopment())
+        {
+            return Path.Combine(Path.GetTempPath(), "manufacturingworks-attachments");
+        }
+
+        throw new InvalidOperationException("Storage:AttachmentRoot must be configured outside Development.");
+    }
+
+    private static string ResolveStoredContentType(
+        string declaredContentType,
+        string? sniffedContentType,
+        IReadOnlyList<string> allowlist)
+    {
+        string stored;
+
+        if (sniffedContentType is not null)
+        {
+            stored = sniffedContentType;
+        }
+        else if (declaredContentType is "image/png" or "image/jpeg" or "application/pdf")
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED,
+                "The file bytes do not match the declared content type.",
+                new Dictionary<string, string> { ["file"] = "The file content does not match its declared type." });
+        }
+        else
+        {
+            stored = declaredContentType;
+        }
+
+        if (!allowlist.Any(x => string.Equals(x, stored, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED,
+                $"The content type {stored} is not in the tenant allowlist.",
+                new Dictionary<string, string> { ["file"] = "A file type from the tenant allowlist is required." });
+        }
+
+        return stored;
+    }
+
+    private static string? SniffContentType(ReadOnlySpan<byte> header)
+    {
+        if (header.Length >= 8
+            && header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47
+            && header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A)
+        {
+            return "image/png";
+        }
+
+        if (header.Length >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF)
+        {
+            return "image/jpeg";
+        }
+
+        if (header.Length >= 5
+            && header[0] == (byte)'%' && header[1] == (byte)'P' && header[2] == (byte)'D'
+            && header[3] == (byte)'F' && header[4] == (byte)'-')
+        {
+            return "application/pdf";
+        }
+
+        return null;
+    }
+
+    private static async Task<(string Checksum, long Size, string? SniffedContentType)> WriteFileAsync(
         IFormFile file,
         string path,
         CancellationToken cancellationToken)
@@ -303,6 +419,7 @@ internal static class AttachmentEndpoints
         try
         {
             long total = 0;
+            byte[]? header = null;
 
             while (true)
             {
@@ -312,6 +429,8 @@ internal static class AttachmentEndpoints
                 {
                     break;
                 }
+
+                header ??= buffer.AsSpan(0, Math.Min(read, 8)).ToArray();
 
                 total += read;
 
@@ -329,7 +448,7 @@ internal static class AttachmentEndpoints
 
             var checksum = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
 
-            return (checksum, total);
+            return (checksum, total, header is null ? null : SniffContentType(header));
         }
         finally
         {

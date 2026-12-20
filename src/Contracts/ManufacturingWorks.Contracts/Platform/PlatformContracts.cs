@@ -134,6 +134,19 @@ public interface IApprovalWorkflow
         CancellationToken cancellationToken);
 }
 
+public sealed record AttachmentEntityScope(string ScopeType, Guid ScopeId);
+
+public interface IAttachmentEntityValidator
+{
+    bool Supports(string entityType);
+
+    Task<AttachmentEntityScope?> ResolveAsync(
+        Guid tenantId,
+        string entityType,
+        Guid entityId,
+        CancellationToken cancellationToken);
+}
+
 public sealed record DocumentNumberRequest(string Module, string DocumentType, Guid LegalEntityId);
 
 public sealed record DocumentNumber(string Value, int Sequence);

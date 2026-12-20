@@ -225,6 +225,19 @@ internal sealed record PurchaseOrderLineView(
     Guid? PriceReferenceId,
     DateOnly PromisedDate);
 
+internal sealed record PurchaseOrderVersionView(
+    int Version,
+    string Status,
+    string? Reason,
+    Guid ActorUserId,
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<PurchaseOrderLineView> Lines);
+
+internal sealed record PurchaseOrderVersionHistoryView(
+    Guid PurchaseOrderId,
+    string DocumentNumber,
+    IReadOnlyList<PurchaseOrderVersionView> Versions);
+
 internal sealed record GoodsReceiptView(
     Guid Id,
     string Number,

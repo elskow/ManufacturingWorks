@@ -126,6 +126,58 @@ internal static class PurchaseOrderQueries
         order.UpdatedAt,
         lines.OrderBy(x => x.LineNumber).Select(line => LineView(line, order.Currency)).ToList());
 
+    private sealed record SnapshotLine(
+        Guid LineId,
+        int LineNumber,
+        Guid ItemId,
+        string Uom,
+        string TaxCode,
+        decimal OrderedQuantity,
+        decimal ReceivedQuantity,
+        decimal InvoicedQuantity,
+        decimal CancelledQuantity,
+        decimal WaivedQuantity,
+        decimal UnitPrice,
+        string PriceSource,
+        Guid? PriceReferenceId,
+        DateOnly PromisedDate);
+
+    internal static PurchaseOrderVersionHistoryView VersionHistory(
+        PurchaseOrder order,
+        IReadOnlyList<PurchaseOrderVersion> versions) => new(
+        order.Id,
+        order.DocumentNumber,
+        versions
+            .OrderBy(x => x.Version)
+            .Select(version => new PurchaseOrderVersionView(
+                version.Version,
+                version.Status,
+                version.Reason,
+                version.ActorUserId,
+                version.CreatedAt,
+                (JsonSerializer.Deserialize<List<SnapshotLine>>(version.LinesJson, SnapshotOptions) ?? [])
+                    .OrderBy(x => x.LineNumber)
+                    .Select(line => new PurchaseOrderLineView(
+                        line.LineId,
+                        line.LineNumber,
+                        line.ItemId,
+                        line.Uom,
+                        line.TaxCode,
+                        Format.Quantity(line.OrderedQuantity, line.Uom),
+                        Format.Quantity(line.ReceivedQuantity, line.Uom),
+                        Format.Quantity(line.InvoicedQuantity, line.Uom),
+                        Format.Quantity(line.CancelledQuantity, line.Uom),
+                        Format.Quantity(line.WaivedQuantity, line.Uom),
+                        Format.Quantity(
+                            Amounts.RoundQuantity(line.OrderedQuantity - line.ReceivedQuantity - line.CancelledQuantity - line.WaivedQuantity),
+                            line.Uom),
+                        Format.Money(line.UnitPrice, order.Currency),
+                        line.PriceSource,
+                        line.PriceReferenceId,
+                        line.PromisedDate))
+                    .ToList()))
+            .ToList());
+
     private static PurchaseOrderLineView LineView(PurchaseOrderLine line, string orderCurrency) => new(
         line.Id,
         line.LineNumber,

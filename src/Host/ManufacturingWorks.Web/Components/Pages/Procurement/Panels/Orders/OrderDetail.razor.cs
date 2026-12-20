@@ -81,7 +81,11 @@ public partial class OrderDetail
         && Order.Status == "pending_approval"
         && Order.CreatedBy != Session.UserId;
 
-    protected override void OnParametersSet()
+    private PurchaseOrderVersionHistory? _versionHistory;
+
+    private ApiProblem? _historyProblem;
+
+    protected override async Task OnParametersSetAsync()
     {
         if (_orderId == Order.Id)
         {
@@ -94,6 +98,18 @@ public partial class OrderDetail
         _rejecting = false;
         _amending = false;
         _waiving = false;
+        _versionHistory = null;
+        _historyProblem = null;
+
+        var result = await Api.GetAsync<PurchaseOrderVersionHistory>($"purchase-orders/{Order.Id}/versions");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _historyProblem = result.Problem;
+            return;
+        }
+
+        _versionHistory = result.Value;
     }
 
     private Task Close() => OnClose.InvokeAsync();

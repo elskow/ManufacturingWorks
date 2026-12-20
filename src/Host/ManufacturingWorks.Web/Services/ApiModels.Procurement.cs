@@ -15,6 +15,10 @@ public sealed record PurchaseOrderSource(string Type, Guid DocumentId, string? D
 
 public sealed record PurchaseOrderLine(Guid Id, int LineNumber, Guid ItemId, string Uom, string TaxCode, QuantityValue OrderedQuantity, QuantityValue ReceivedQuantity, QuantityValue InvoicedQuantity, QuantityValue CancelledQuantity, QuantityValue WaivedQuantity, QuantityValue RemainingQuantity, MoneyValue UnitPrice, string PriceSource, Guid? PriceReferenceId, DateOnly PromisedDate);
 
+public sealed record PurchaseOrderVersion(int Version, string Status, string? Reason, Guid ActorUserId, DateTimeOffset CreatedAt, IReadOnlyList<PurchaseOrderLine> Lines);
+
+public sealed record PurchaseOrderVersionHistory(Guid PurchaseOrderId, string DocumentNumber, IReadOnlyList<PurchaseOrderVersion> Versions);
+
 public sealed record GoodsReceipt(Guid Id, string Number, Guid LegalEntityId, Guid PurchaseOrderId, Guid WarehouseId, Guid? StorageLocationId, DateTimeOffset ReceivedAt, Guid ActorUserId, Guid? StockPostingId, string Status, DateTimeOffset? PostedAt, DateTimeOffset CreatedAt, IReadOnlyList<GoodsReceiptLine> Lines);
 
 public sealed record GoodsReceiptLine(Guid Id, int LineNumber, Guid PurchaseOrderLineId, Guid ItemId, Guid? LotId, IReadOnlyList<Guid> SerialIds, QuantityValue Quantity, QuantityValue RejectedQuantity, MoneyValue UnitCost, Guid? StorageLocationId);

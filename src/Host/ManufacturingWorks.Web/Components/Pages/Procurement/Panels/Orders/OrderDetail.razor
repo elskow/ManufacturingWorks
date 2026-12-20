@@ -232,6 +232,42 @@
         </section>
 
         <section class="mt-4">
+            <h3 class="m-0 text-sm font-semibold text-ink">Version history</h3>
+                <ProblemAlert Problem="@_historyProblem" />
+                @if (_versionHistory is not null)
+                {
+                    @if (_versionHistory.Versions.Count == 0)
+                    {
+                        <p class="m-0 text-xs text-muted">No recorded versions for this purchase order.</p>
+                    }
+                    else
+                    {
+                        <div class="grid gap-2">
+                            @foreach (var version in _versionHistory.Versions)
+                            {
+                                <div class="rounded-control border border-line bg-surface-2 px-3 py-2" @key="version.Version">
+                                    <p class="m-0 text-xs font-semibold text-ink">
+                                        v@(version.Version) · @Display.Label(version.Status)
+                                        @if (!string.IsNullOrWhiteSpace(version.Reason))
+                                        {
+                                            <span class="font-normal text-muted"> · @version.Reason</span>
+                                        }
+                                    </p>
+                                    <ul class="m-0 mt-1 grid list-none gap-0.5 p-0 text-xs text-muted tabular-nums">
+                                        @foreach (var line in version.Lines)
+                                        {
+                                            <li @key="line.Id">Line @line.LineNumber · @ItemLabel(line.ItemId) · ordered @Display.Quantity(line.OrderedQuantity) · @Display.Money(line.UnitPrice)</li>
+                                        }
+                                    </ul>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+
+        </section>
+
+        <section class="mt-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h3 class="m-0 text-sm font-semibold text-ink">Three-way match</h3>

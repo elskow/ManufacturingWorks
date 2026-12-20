@@ -427,6 +427,35 @@ internal static class PurchaseOrdersEndpoints
         context.SetVersionHeader(order.Version);
         return Results.Ok(PurchaseOrderQueries.View(order, lines));
     }
+
+    internal static async Task<IResult> GetVersions(
+        Guid purchaseOrderId,
+        ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ClaimsPrincipal principal,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+
+        var order = await PurchaseOrderQueries.FindAsync(
+            database,
+            session.RequiredTenantId,
+            purchaseOrderId,
+            cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.Read, order.LegalEntityId, cancellationToken);
+
+        var versions = await database.PurchaseOrderVersions
+            .AsNoTracking()
+            .Where(x => x.TenantId == session.RequiredTenantId && x.PurchaseOrderId == order.Id)
+            .OrderBy(x => x.Version)
+            .ToListAsync(cancellationToken);
+
+        context.SetVersionHeader(order.Version);
+        return Results.Ok(PurchaseOrderQueries.VersionHistory(order, versions));
+    }
 }
 
 internal sealed record PreparedPurchaseOrderLine(

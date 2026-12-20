@@ -5186,6 +5186,29 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+  /purchase-orders/{purchaseOrderId}/versions:
+    get:
+      tags: [Procurement]
+      summary: List purchase order versions
+      description: Every recorded version of the purchase order in ascending version order, each with the line snapshot stored at that version (ordered, received, invoiced, cancelled, waived quantities and unit price as of the amendment).
+      operationId: procurement.getPurchaseOrderVersions
+      x-requirement: [REQ-PRC-002]
+      parameters:
+        - name: purchaseOrderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The version history of the purchase order.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PurchaseOrderVersionHistory'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
   /purchase-orders/{purchaseOrderId}/issue:
     post:
       tags: [Procurement]
@@ -12316,6 +12339,29 @@ components:
         rank: {type: [integer, 'null'], minimum: 1}
         eligible: {type: boolean}
         exclusionCode: {type: [string, 'null'], enum: [ACCOUNTING_CURRENCY_UNSUPPORTED, null]}
+    PurchaseOrderVersion:
+      type: object
+      additionalProperties: false
+      required: [version, status, reason, actorUserId, createdAt, lines]
+      properties:
+        version: {type: integer, minimum: 1}
+        status: {type: string}
+        reason: {type: [string, 'null']}
+        actorUserId: {type: string, format: uuid}
+        createdAt: {type: string, format: date-time}
+        lines:
+          type: array
+          items: {$ref: '#/components/schemas/PurchaseOrderLine'}
+    PurchaseOrderVersionHistory:
+      type: object
+      additionalProperties: false
+      required: [purchaseOrderId, documentNumber, versions]
+      properties:
+        purchaseOrderId: {type: string, format: uuid}
+        documentNumber: {type: string, maxLength: 32}
+        versions:
+          type: array
+          items: {$ref: '#/components/schemas/PurchaseOrderVersion'}
     PurchaseOrder:
       type: object
       additionalProperties: false

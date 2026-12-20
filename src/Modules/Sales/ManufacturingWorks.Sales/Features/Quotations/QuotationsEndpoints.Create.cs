@@ -89,7 +89,8 @@ internal static partial class QuotationsEndpoints
                     new Dictionary<string, string> { [$"{field}.itemId"] = "Required." });
             }
 
-            var quantity = SalesFormat.ParseQuantity(payload.Quantity, payload.Uom, $"{field}.quantity");
+            var settings = await SalesItems.RequireSellableSettingsAsync(items, payload.ItemId, body.LegalEntityId, cancellationToken);
+            var quantity = SalesFormat.ParseQuantity(payload.Quantity, payload.Uom ?? settings.SalesUomCode, $"{field}.quantity");
             var (_, baseQuantity, baseUom) = await SalesItems.BaseAsync(
                 items,
                 uomConverter,
@@ -119,11 +120,11 @@ internal static partial class QuotationsEndpoints
                     body.CustomerId,
                     payload.ItemId,
                     quotationDate,
-                    baseUom,
+                    quantity.Uom,
                     entity.BaseCurrency,
                     $"{field}.unitPrice",
                     cancellationToken);
-                basePrice = resolved.UnitPrice;
+                basePrice = SalesItems.ConvertedUnitPrice(quantity.Value, baseQuantity, resolved.UnitPrice);
                 priceSource = resolved.Source;
                 priceReferenceId = resolved.ReferenceId;
                 currency = resolved.CurrencyCode;

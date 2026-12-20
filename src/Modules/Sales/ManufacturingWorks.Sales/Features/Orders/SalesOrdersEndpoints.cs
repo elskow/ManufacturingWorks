@@ -212,7 +212,8 @@ internal static class SalesOrdersEndpoints
                     });
             }
 
-            var quantity = SalesFormat.ParseQuantity(payload.Quantity, payload.Uom, $"{field}.quantity");
+            var settings = await SalesItems.RequireSellableSettingsAsync(items, payload.ItemId, body.LegalEntityId, cancellationToken);
+            var quantity = SalesFormat.ParseQuantity(payload.Quantity, payload.Uom ?? settings.SalesUomCode, $"{field}.quantity");
             var (itemSnapshot, baseQuantity, baseUom) = await SalesItems.BaseAsync(
                 items,
                 uomConverter,
@@ -298,11 +299,11 @@ internal static class SalesOrdersEndpoints
                         body.CustomerId,
                         payload.ItemId,
                         orderDate,
-                        baseUom,
+                        quantity.Uom,
                         entity.BaseCurrency,
                         $"{field}.unitPrice",
                         cancellationToken);
-                    unitPrice = resolved.UnitPrice;
+                    unitPrice = SalesItems.ConvertedUnitPrice(quantity.Value, baseQuantity, resolved.UnitPrice);
                     currency = resolved.CurrencyCode;
                     priceSource = resolved.Source;
                     priceReferenceId = resolved.ReferenceId;

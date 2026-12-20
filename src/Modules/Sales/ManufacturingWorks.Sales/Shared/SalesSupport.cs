@@ -276,13 +276,13 @@ internal static class SalesPricing
         Guid customerId,
         Guid itemId,
         DateOnly pricingDate,
-        string baseUom,
+        string pricingUom,
         string baseCurrency,
         string field,
         CancellationToken cancellationToken)
     {
         var resolved = await resolver.ResolveSales(
-            new PriceQuery(tenantId, legalEntityId, customerId, itemId, pricingDate, baseUom),
+            new PriceQuery(tenantId, legalEntityId, customerId, itemId, pricingDate, pricingUom),
             cancellationToken);
         var currency = SalesFormat.EnsureBaseCurrency(resolved.CurrencyCode, baseCurrency, field);
 
@@ -455,6 +455,29 @@ internal static class SalesItems
         }
 
         EnsureTrackingShape(item, baseQuantity, lotId, serialId, field);
+    }
+
+    internal static async Task<ItemCompanySettings> RequireSellableSettingsAsync(
+        IItemCatalog items,
+        Guid itemId,
+        Guid legalEntityId,
+        CancellationToken cancellationToken)
+    {
+        var settings = await items.GetCompanySettings(itemId, legalEntityId, cancellationToken);
+
+        if (!settings.Sellable)
+        {
+            throw new Rejection(
+                RejectionCodes.SALES_ITEM_NOT_SELLABLE,
+                $"The item is not sellable for the legal entity.",
+                new Dictionary<string, string>
+                {
+                    ["itemId"] = itemId.ToString(),
+                    ["legalEntityId"] = legalEntityId.ToString(),
+                });
+        }
+
+        return settings;
     }
 
     internal static async Task EnsureSellableAsync(

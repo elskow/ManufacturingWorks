@@ -181,7 +181,7 @@ internal static class PriceListsDeactivateEndpoint
             priceList.LegalEntityId,
             MasterDataPermissions.ItemManage,
             cancellationToken);
-        var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, priceList.Version);
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, priceList.Version);
 
         if (!priceList.IsActive)
         {

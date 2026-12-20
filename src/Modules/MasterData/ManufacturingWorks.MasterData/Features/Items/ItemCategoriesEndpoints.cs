@@ -258,7 +258,7 @@ internal static class ItemCategoriesDeactivateEndpoint
             .SingleOrDefaultAsync(x => x.Id == categoryId && x.TenantId == tenantId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The item category does not exist.");
 
-        var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, category.Version);
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, category.Version);
 
         if (!category.IsActive)
         {

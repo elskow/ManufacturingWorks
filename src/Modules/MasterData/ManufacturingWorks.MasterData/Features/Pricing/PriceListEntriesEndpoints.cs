@@ -242,7 +242,7 @@ internal static class PriceListEntriesDeactivateEndpoint
                 x => x.Id == entryId && x.TenantId == tenantId && x.PriceListId == priceListId,
                 cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The price-list entry does not exist.");
-        var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, entry.Version);
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, entry.Version);
 
         if (!entry.IsActive)
         {

@@ -22,7 +22,7 @@ internal static class ItemsDeactivateEndpoint
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
 
         var item = await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
-        var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, item.Version);
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, item.Version);
 
         if (!item.IsActive)
         {

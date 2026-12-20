@@ -309,7 +309,7 @@ internal static class ItemCompanySettingsWrite
         }
         else
         {
-            var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, existing.Version);
+            var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
             before = MasterDataSupport.SettingsView(existing);
 
             if (existing.Purchasable == request.Purchasable

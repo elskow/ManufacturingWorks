@@ -844,7 +844,8 @@ public partial class Partners
                 priceListId = _customerPriceListId,
                 creditLimitReference = NullIfEmpty(creditLimitReference),
                 isActive = _customerActive,
-            });
+            },
+            _customerProfile?.Version);
 
         _busy = false;
 
@@ -895,7 +896,8 @@ public partial class Partners
                 purchasingCurrencyCode = purchasingCurrency.Length == 0 ? null : purchasingCurrency,
                 taxRegistrationId = _supplierTaxRegistrationId,
                 isActive = _supplierActive,
-            });
+            },
+            _supplierProfile?.Version);
 
         _busy = false;
 

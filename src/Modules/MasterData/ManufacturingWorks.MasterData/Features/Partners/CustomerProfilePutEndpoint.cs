@@ -128,7 +128,7 @@ internal static class CustomerProfilePutEndpoint
         }
         else
         {
-            var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, existing.Version);
+            var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
             before = await PartnerProfileWrite.CustomerView(database, tenantId, existing, cancellationToken);
 
             profile = existing with

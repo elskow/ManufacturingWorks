@@ -238,7 +238,7 @@ internal static class TaxRegistrationsDeactivateEndpoint
                 cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The tax registration does not exist.");
 
-        var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, existing.Version);
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
 
         if (!existing.IsActive)
         {

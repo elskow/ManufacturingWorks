@@ -107,7 +107,7 @@ internal static class SupplierProfilePutEndpoint
         }
         else
         {
-            var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, existing.Version);
+            var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
             before = await PartnerProfileWrite.SupplierView(database, tenantId, existing, cancellationToken);
 
             profile = existing with

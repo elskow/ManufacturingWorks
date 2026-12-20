@@ -21,7 +21,7 @@ internal static class ItemsTrackingPolicyEndpoint
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
 
         var item = await MasterDataSupport.RequireItem(database, tenantId, itemId, cancellationToken);
-        var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, item.Version);
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, item.Version);
 
         var policy = MasterDataSupport.TrackingPolicy(request.TrackingPolicy);
         var expiryRequired = request.ExpiryRequired ?? false;

@@ -220,7 +220,7 @@ internal static class PartnerContactsDeactivateEndpoint
                 cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The partner contact does not exist.");
 
-        var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, existing.Version);
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
 
         if (!existing.IsActive)
         {

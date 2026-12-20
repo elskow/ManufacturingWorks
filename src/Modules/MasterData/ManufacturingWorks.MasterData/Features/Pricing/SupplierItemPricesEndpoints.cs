@@ -295,7 +295,7 @@ internal static class SupplierItemPricesDeactivateEndpoint
             supplierPrice.LegalEntityId,
             MasterDataPermissions.ItemManage,
             cancellationToken);
-        var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, supplierPrice.Version);
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, supplierPrice.Version);
 
         if (!supplierPrice.IsActive)
         {

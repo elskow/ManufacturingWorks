@@ -385,7 +385,7 @@ internal static class PartnerAddressesDeactivateEndpoint
             existing.LegalEntityId,
             MasterDataPermissions.PartnerManage,
             cancellationToken);
-        var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, existing.Version);
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
 
         if (!existing.IsActive)
         {

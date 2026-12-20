@@ -310,12 +310,6 @@ internal static class MasterDataSupport
         return ParseVersion(value, currentVersion);
     }
 
-    internal static int VersionOrCurrent(HttpRequest request, int currentVersion)
-    {
-        var value = IfMatch(request);
-        return value is null ? currentVersion : ParseVersion(value, currentVersion);
-    }
-
     private static string? IfMatch(HttpRequest request)
     {
         var value = request.Headers.IfMatch.ToString().Trim();

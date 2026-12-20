@@ -403,7 +403,7 @@ internal static class PaymentTermsDeactivateEndpoint
             .SingleOrDefaultAsync(x => x.Id == paymentTermId && x.TenantId == tenantId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The payment term does not exist.");
 
-        var expectedVersion = MasterDataSupport.VersionOrCurrent(httpContext.Request, existing.Version);
+        var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, existing.Version);
 
         if (!existing.IsActive)
         {

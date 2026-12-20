@@ -296,7 +296,7 @@ internal static class BusinessPartnersPatchEndpoint
         {
             var hasProfile = await database.CustomerProfiles
                 .AsNoTracking()
-                .AnyAsync(x => x.TenantId == tenantId && x.PartnerId == partnerId, cancellationToken);
+                .AnyAsync(x => x.TenantId == tenantId && x.PartnerId == partnerId && x.IsActive, cancellationToken);
 
             if (hasProfile)
             {
@@ -311,7 +311,7 @@ internal static class BusinessPartnersPatchEndpoint
         {
             var hasProfile = await database.SupplierProfiles
                 .AsNoTracking()
-                .AnyAsync(x => x.TenantId == tenantId && x.PartnerId == partnerId, cancellationToken);
+                .AnyAsync(x => x.TenantId == tenantId && x.PartnerId == partnerId && x.IsActive, cancellationToken);
 
             if (hasProfile)
             {

@@ -3108,7 +3108,7 @@ paths:
     patch:
       tags: [MasterData]
       summary: Update a business partner identity
-      description: Requires `If-Match` with the current version. Clearing `isCustomer` while the partner still holds a customer profile, or clearing `isSupplier` while it still holds a supplier profile, is rejected with `MASTERDATA_PARTNER_PROFILE_REQUIRED`.
+      description: Requires `If-Match` with the current version. Clearing `isCustomer` while the partner still holds an active customer profile, or clearing `isSupplier` while it still holds an active supplier profile, is rejected with `MASTERDATA_PARTNER_PROFILE_REQUIRED`; inactive profiles do not block clearing the flag.
       operationId: masterData.updateBusinessPartner
       x-requirement: [REQ-MDM-012, REQ-MDM-017]
       parameters:

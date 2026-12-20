@@ -681,6 +681,37 @@ namespace ManufacturingWorks.Platform.Migrations
                     b.ToTable("webhook_deliveries", "platform");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Platform.Integrations.WebhookDispatchMark", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Module")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("module");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
+                    b.Property<DateTimeOffset>("EvaluatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("evaluated_at");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("event_type");
+
+                    b.HasKey("TenantId", "Module", "EventId")
+                        .HasName("pk_webhook_dispatch_marks");
+
+                    b.ToTable("webhook_dispatch_marks", "platform");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Platform.Integrations.WebhookSubscription", b =>
                 {
                     b.Property<Guid>("Id")

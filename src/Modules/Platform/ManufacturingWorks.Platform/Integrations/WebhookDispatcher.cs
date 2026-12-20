@@ -109,10 +109,35 @@ public sealed class WebhookDispatcher(
             .ToHashSet();
 
         var now = DateTimeOffset.UtcNow;
+
+        var eventKeys = events
+            .Select(item => (item.TenantId, item.Module, item.Id))
+            .ToHashSet();
+        var existingMarks = await database.WebhookDispatchMarks
+            .AsNoTracking()
+            .Where(mark => tenantIds.Contains(mark.TenantId) && eventIds.Contains(mark.EventId))
+            .Select(mark => new { mark.TenantId, mark.Module, mark.EventId })
+            .ToListAsync(cancellationToken);
+        var evaluated = existingMarks
+            .Select(mark => (mark.TenantId, mark.Module, mark.EventId))
+            .Where(key => eventKeys.Contains(key))
+            .ToHashSet();
+
+        var deliveredEvents = existing
+            .Select(delivery => (delivery.Module, delivery.EventId))
+            .ToHashSet();
         var created = new List<WebhookDelivery>();
+        var fresh = new List<OutboxEvent>();
 
         foreach (var item in events)
         {
+            if (evaluated.Contains((item.TenantId, item.Module, item.Id)))
+            {
+                continue;
+            }
+
+            fresh.Add(item);
+
             if (!subscriptionsByTenant.TryGetValue(item.TenantId, out var tenantSubscriptions))
             {
                 continue;
@@ -120,11 +145,13 @@ public sealed class WebhookDispatcher(
 
             foreach (var subscription in tenantSubscriptions)
             {
-                if (!Matches(subscription, item.Type) || !seen.Add((subscription.Id, item.Module, item.Id)))
+                if (!WebhookCatalog.Matches(subscription.EventTypes, item.Module, item.Type)
+                    || !seen.Add((subscription.Id, item.Module, item.Id)))
                 {
                     continue;
                 }
 
+                deliveredEvents.Add((item.Module, item.Id));
                 created.Add(new WebhookDelivery
                 {
                     Id = Guid.NewGuid(),
@@ -144,17 +171,39 @@ public sealed class WebhookDispatcher(
             }
         }
 
-        if (created.Count > 0)
+        var marks = fresh
+            .Select(item => new WebhookDispatchMark
+            {
+                TenantId = item.TenantId,
+                Module = item.Module,
+                EventId = item.Id,
+                EventType = item.Type,
+                EvaluatedAt = now,
+            })
+            .ToArray();
+
+        if (created.Count > 0 || marks.Length > 0)
         {
             database.WebhookDeliveries.AddRange(created);
+            database.WebhookDispatchMarks.AddRange(marks);
             await database.SaveChangesAsync(cancellationToken);
         }
 
         foreach (var batch in batches)
         {
+            var markable = batch.Events
+                .Where(item => deliveredEvents.Contains((item.Module, item.Id))
+                    || !WebhookCatalog.IsKnownForModule(item.Module, item.Type))
+                .ToArray();
+
+            if (markable.Length == 0)
+            {
+                continue;
+            }
+
             try
             {
-                await batch.Feed.MarkDispatchedAsync(batch.Events, now, cancellationToken);
+                await batch.Feed.MarkDispatchedAsync(markable, now, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -169,8 +218,4 @@ public sealed class WebhookDispatcher(
             }
         }
     }
-
-    private static bool Matches(WebhookSubscription subscription, string type) =>
-        subscription.EventTypes.Contains(WebhookCatalog.Wildcard, StringComparer.Ordinal)
-        || subscription.EventTypes.Contains(type, StringComparer.Ordinal);
 }

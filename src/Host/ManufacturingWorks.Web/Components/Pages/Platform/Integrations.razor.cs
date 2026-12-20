@@ -270,7 +270,7 @@ public partial class Integrations
         }
 
         var knownTypes = _eventGroups
-            .SelectMany(group => group.Types)
+            .SelectMany(group => group.Types.Select(eventType => $"{group.Module}:{eventType}"))
             .ToHashSet(StringComparer.Ordinal);
 
         _actionProblem = null;
@@ -285,17 +285,23 @@ public partial class Integrations
         _formActive = subscription.Active;
         _formAllEvents = subscription.EventTypes.Contains("*", StringComparer.Ordinal);
         _formEventTypes = subscription.EventTypes
+            .SelectMany(eventType => eventType.Contains(':')
+                ? [eventType]
+                : _eventGroups.Where(group => group.Types.Contains(eventType))
+                    .Select(group => $"{group.Module}:{eventType}"))
             .Where(knownTypes.Contains)
             .ToHashSet(StringComparer.Ordinal);
         _formUnknownEventTypes = subscription.EventTypes
-            .Where(eventType => eventType != "*" && !knownTypes.Contains(eventType))
+            .Where(eventType => eventType != "*" && (eventType.Contains(':')
+                ? !knownTypes.Contains(eventType)
+                : !_eventGroups.Any(group => group.Types.Contains(eventType))))
             .Distinct(StringComparer.Ordinal)
             .OrderBy(eventType => eventType, StringComparer.Ordinal)
             .ToArray();
         _eventSearch = "";
         _eventLimitNotice = null;
         _collapsedModules = _eventGroups
-            .Where(group => !group.Types.Any(eventType => _formEventTypes.Contains(eventType)))
+            .Where(group => !group.Types.Any(eventType => _formEventTypes.Contains($"{group.Module}:{eventType}")))
             .Select(group => group.Module)
             .ToHashSet(StringComparer.Ordinal);
         CaptureOriginals();
@@ -391,10 +397,10 @@ public partial class Integrations
     private bool IsModuleExpanded(string module) => !_collapsedModules.Contains(module);
 
     private bool CanSelectModule(WebhookEventGroup group) =>
-        !_formAllEvents && !_busy && group.Types.Any(eventType => !_formEventTypes.Contains(eventType));
+        !_formAllEvents && !_busy && group.Types.Any(eventType => !_formEventTypes.Contains($"{group.Module}:{eventType}"));
 
     private bool CanClearModule(WebhookEventGroup group) =>
-        !_formAllEvents && !_busy && group.Types.Any(eventType => _formEventTypes.Contains(eventType));
+        !_formAllEvents && !_busy && group.Types.Any(eventType => _formEventTypes.Contains($"{group.Module}:{eventType}"));
 
     private void SetEventType(string eventType, bool selected)
     {
@@ -433,7 +439,7 @@ public partial class Integrations
         {
             foreach (var eventType in group.Types)
             {
-                _formEventTypes.Remove(eventType);
+                _formEventTypes.Remove($"{group.Module}:{eventType}");
             }
 
             _eventLimitNotice = null;
@@ -442,6 +448,7 @@ public partial class Integrations
         }
 
         var missing = group.Types
+            .Select(eventType => $"{group.Module}:{eventType}")
             .Where(eventType => !_formEventTypes.Contains(eventType))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
@@ -513,10 +520,8 @@ public partial class Integrations
 
         var eventTypes = _formAllEvents
             ? new[] { "*" }
-            : _eventGroups
-                .SelectMany(group => group.Types)
-                .Where(eventType => _formEventTypes.Contains(eventType))
-                .Distinct(StringComparer.Ordinal)
+            : _formEventTypes
+                .OrderBy(eventType => eventType, StringComparer.Ordinal)
                 .ToArray();
 
         if (eventTypes.Length == 0)
@@ -877,6 +882,11 @@ public partial class Integrations
         if (eventType == "*")
         {
             return "All events";
+        }
+
+        if (eventType.Contains(':'))
+        {
+            eventType = eventType[(eventType.LastIndexOf(':') + 1)..];
         }
 
         var words = new List<string>();

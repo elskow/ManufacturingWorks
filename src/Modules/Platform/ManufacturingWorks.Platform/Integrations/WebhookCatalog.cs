@@ -21,6 +21,7 @@ public static class WebhookCatalog
             "PeriodClosed",
             "PeriodReopened",
             "SupplierInvoicePosted",
+            "SupplierNotePosted",
             "SupplierPaymentPosted",
             "TaxReportGenerated",
         ]),
@@ -127,4 +128,29 @@ public static class WebhookCatalog
         .ToHashSet(StringComparer.Ordinal);
 
     public static bool IsKnown(string type) => Types.Contains(type);
+
+    public static bool IsKnownForModule(string module, string type) =>
+        Modules.Any(entry => entry.Module == module && entry.Types.Contains(type, StringComparer.Ordinal));
+
+    public static string[] ModulesOfType(string type) =>
+        Modules.Where(entry => entry.Types.Contains(type, StringComparer.Ordinal))
+            .Select(entry => entry.Module)
+            .ToArray();
+
+    public static string Qualify(string module, string type) => $"{module}:{type}";
+
+    public static bool IsKnownQualified(string value)
+    {
+        var separator = value.IndexOf(':');
+
+        return separator > 0
+            && separator < value.Length - 1
+            && IsKnownForModule(value[..separator], value[(separator + 1)..]);
+    }
+
+    public static bool Matches(IReadOnlyCollection<string> eventTypes, string module, string type) =>
+        eventTypes.Contains(Wildcard, StringComparer.Ordinal)
+        || eventTypes.Contains(Qualify(module, type), StringComparer.Ordinal)
+        || (eventTypes.Contains(type, StringComparer.Ordinal)
+            && ModulesOfType(type) is [var only] && only == module);
 }

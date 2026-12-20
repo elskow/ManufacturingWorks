@@ -25,6 +25,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<TenantSettings> TenantSettings => Set<TenantSettings>();
     public DbSet<WebhookSubscription> WebhookSubscriptions => Set<WebhookSubscription>();
     public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
+    public DbSet<WebhookDispatchMark> WebhookDispatchMarks => Set<WebhookDispatchMark>();
     public DbSet<ApprovalConfiguration> ApprovalConfigurations => Set<ApprovalConfiguration>();
     public DbSet<ApprovalInstance> ApprovalInstances => Set<ApprovalInstance>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
@@ -151,6 +152,13 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
                 .WithMany()
                 .HasForeignKey(x => x.SubscriptionId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<WebhookDispatchMark>(entity =>
+        {
+            entity.HasKey(x => new { x.TenantId, x.Module, x.EventId });
+            entity.Property(x => x.Module).HasMaxLength(64);
+            entity.Property(x => x.EventType).HasMaxLength(128);
         });
 
         modelBuilder.Entity<ApprovalConfiguration>(entity =>

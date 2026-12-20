@@ -2354,12 +2354,13 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 
 #### REQ-PLT-018 — Outbound webhook subscriptions
 
-**Requirement.** The system shall store webhook subscriptions per tenant, each carrying a name, an HTTPS endpoint with no userinfo or fragment (HTTP is accepted only for loopback and private addresses in development), a non-empty set of event types drawn from the published catalog or exactly `*`, an active flag, and a version, and reject a tenant's twenty-first subscription.
+**Requirement.** The system shall store webhook subscriptions per tenant, each carrying a name, an HTTPS endpoint with no userinfo or fragment (HTTP is accepted only for loopback and private addresses in development), a non-empty set of event types drawn from the published catalog or exactly `*`, an active flag, and a version, and reject a tenant's twenty-first subscription. Event types are module-qualified as `Module:Type`; a legacy unqualified type name expands to the qualified pair of every module that publishes it, and an unqualified stored value matches only when exactly one module publishes the type.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - A subscription for `GoodsReceiptPosted` is created at version 1, appears in its tenant's list with its pending and failed delivery counts, and appears in no other tenant's list.
+- A subscription for `Inventory:GoodsReceiptPosted` receives deliveries only for Inventory's `GoodsReceiptPosted`, never for Procurement's event of the same type; dispatch consumption is recorded per (tenant, module, event) in `platform.webhook_dispatch_marks`, and a source outbox row is marked dispatched only when at least one delivery was created for it or its type is absent from its module's catalog, so in-process inbox consumers declared by module clauses can still read it.
 - A blank name or a name longer than 80 characters is rejected with `PLATFORM_WEBHOOK_NAME_INVALID`; outside development, an endpoint that is not HTTPS or carries userinfo is rejected with `PLATFORM_WEBHOOK_URL_INVALID`.
 - A type outside the catalog, or `*` combined with any other type, is rejected with `PLATFORM_WEBHOOK_EVENT_INVALID`.
 - A create while the tenant already holds 20 subscriptions is rejected with `PLATFORM_WEBHOOK_LIMIT_REACHED`; the 20 existing subscriptions are unchanged.

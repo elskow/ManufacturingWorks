@@ -62,7 +62,7 @@ internal static class WebhookValidation
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-        if (normalized.Length is 0 or > MaxEventTypes)
+        if (normalized.Length == 0)
         {
             throw new Rejection(
                 RejectionCodes.PLATFORM_WEBHOOK_EVENT_INVALID,
@@ -83,9 +83,40 @@ internal static class WebhookValidation
             return [WebhookCatalog.Wildcard];
         }
 
-        var unknown = normalized.Where(type => !WebhookCatalog.IsKnown(type)).ToArray();
+        var expanded = new List<string>();
+        var unknown = new List<string>();
 
-        if (unknown.Length > 0)
+        foreach (var entry in normalized)
+        {
+            if (entry.Contains(':'))
+            {
+                if (WebhookCatalog.IsKnownQualified(entry))
+                {
+                    expanded.Add(entry);
+                }
+                else
+                {
+                    unknown.Add(entry);
+                }
+
+                continue;
+            }
+
+            var modules = WebhookCatalog.ModulesOfType(entry);
+
+            if (modules.Length == 0)
+            {
+                unknown.Add(entry);
+                continue;
+            }
+
+            foreach (var module in modules)
+            {
+                expanded.Add(WebhookCatalog.Qualify(module, entry));
+            }
+        }
+
+        if (unknown.Count > 0)
         {
             throw new Rejection(
                 RejectionCodes.PLATFORM_WEBHOOK_EVENT_INVALID,
@@ -93,7 +124,17 @@ internal static class WebhookValidation
                 new Dictionary<string, string> { ["eventTypes"] = string.Join(", ", unknown) });
         }
 
-        return normalized;
+        var qualified = expanded.Distinct(StringComparer.Ordinal).ToArray();
+
+        if (qualified.Length is 0 or > MaxEventTypes)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_WEBHOOK_EVENT_INVALID,
+                "At least one event type is required and a subscription may select at most 64.",
+                new Dictionary<string, string> { ["eventTypes"] = "1 to 64 event types." });
+        }
+
+        return qualified;
     }
 
     internal static string NewSecret() =>

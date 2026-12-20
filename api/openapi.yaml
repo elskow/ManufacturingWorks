@@ -10438,7 +10438,7 @@ components:
         eventTypes:
           type: array
           minItems: 1
-          items: {type: string, pattern: '^([*]|[A-Za-z][A-Za-z0-9]*)$'}
+          items: {type: string, pattern: '^([*]|[A-Za-z][A-Za-z0-9]*(:[A-Za-z][A-Za-z0-9]*)?)$', description: 'Module-qualified Module:Type, a legacy unqualified type name, or * alone.'}
         active: {type: boolean}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
@@ -10456,7 +10456,7 @@ components:
         eventTypes:
           type: array
           minItems: 1
-          items: {type: string, pattern: '^([*]|[A-Za-z][A-Za-z0-9]*)$'}
+          items: {type: string, pattern: '^([*]|[A-Za-z][A-Za-z0-9]*(:[A-Za-z][A-Za-z0-9]*)?)$', description: 'Module-qualified Module:Type, a legacy unqualified type name, or * alone.'}
         active: {type: boolean, default: true}
     WebhookSubscriptionUpdate:
       type: object
@@ -10468,7 +10468,7 @@ components:
         eventTypes:
           type: array
           minItems: 1
-          items: {type: string, pattern: '^([*]|[A-Za-z][A-Za-z0-9]*)$'}
+          items: {type: string, pattern: '^([*]|[A-Za-z][A-Za-z0-9]*(:[A-Za-z][A-Za-z0-9]*)?)$', description: 'Module-qualified Module:Type, a legacy unqualified type name, or * alone.'}
         active: {type: boolean}
     WebhookSubscriptionCreated:
       type: object

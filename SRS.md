@@ -3421,6 +3421,7 @@ The module does not own purchase orders, sales orders, production orders, inspec
 **Acceptance.**
 - Receiving 100.000000 of `FG-LOT-2026-0088` against `MO-2026-000512` writes 2 genealogy rows with consumed quantities 60.000000 and 40.000000.
 - Receiving a sales return of 2.000000 writes 1 genealogy row linking the original delivery lot to the returned lot with quantity 2.000000.
+- A production receipt into an output lot that omits genealogy consumptions for an input lot already issued to the order is rejected with `INVENTORY_GENEALOGY_CONSUMPTIONS_REQUIRED` and writes 0 entries; the set of issued input lots is read from the ledger, not trusted from the caller.
 - The forward query for `LOT-2026-0417` returns 3 downstream lots and the backward query for `FG-LOT-2026-0088` returns 2 input lots.
 **Source.** §15.5; §10.2; DEC-14
 

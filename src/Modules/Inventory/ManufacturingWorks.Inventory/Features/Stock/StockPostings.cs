@@ -152,6 +152,7 @@ public sealed class StockMovementPostings(
         var lines = new List<PostingLine>(request.Lines.Count);
         var receiptStatuses = new Dictionary<Guid, string>();
         var resolvedLocations = new Dictionary<(Guid WarehouseId, Guid? StorageLocationId), Guid>();
+        HashSet<Guid>? issuedLotIds = null;
 
         for (var lineNumber = 0; lineNumber < request.Lines.Count; lineNumber++)
         {
@@ -310,6 +311,36 @@ public sealed class StockMovementPostings(
                 ? requestedReservation
                 : (Guid?)null;
             var lotConsumptions = ResolveLotConsumptions(line, item.BaseUom, acceptedQuantity);
+
+            if (definition == ProductionOutput && lotId is not null)
+            {
+                issuedLotIds ??= (await database.StockLedgerEntries
+                    .AsNoTracking()
+                    .Where(x => x.TenantId == tenantId
+                        && x.LegalEntityId == request.LegalEntityId
+                        && x.SourceModule == request.Source.Module
+                        && x.SourceId == request.Source.DocumentId
+                        && x.LotId != null
+                        && x.Quantity < 0)
+                    .Select(x => x.LotId!.Value)
+                    .Distinct()
+                    .ToListAsync(cancellationToken)).ToHashSet();
+
+                var missingLots = issuedLotIds
+                    .Where(issued => lotConsumptions.All(x => x.LotId != issued))
+                    .ToList();
+
+                if (missingLots.Count > 0)
+                {
+                    throw new Rejection(
+                        RejectionCodes.INVENTORY_GENEALOGY_CONSUMPTIONS_REQUIRED,
+                        "A production receipt into a lot must carry genealogy consumptions for every input lot issued to the order.",
+                        new Dictionary<string, string>
+                        {
+                            ["lotConsumptions"] = $"Missing consumed lots: {string.Join(", ", missingLots)}.",
+                        });
+                }
+            }
             var resultAcceptedQuantity = await FromBaseAsync(
                 item,
                 acceptedQuantity,

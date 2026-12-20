@@ -44,6 +44,7 @@ public static class BootstrapOperator
             RoleCode = "platform-operator",
             ScopeType = "platform",
             ScopeId = null,
+            EffectiveFrom = now,
             CreatedAt = now,
         });
 

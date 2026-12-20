@@ -90,7 +90,7 @@ public sealed record AuditRecord(
 
 public sealed record Membership(Guid Id, Guid UserId, string Email, string Status, IReadOnlyList<string> Roles, DateTimeOffset CreatedAt);
 
-public sealed record RoleAssignment(Guid Id, Guid MembershipId, Guid UserId, string RoleCode, string ScopeType, Guid? ScopeId, DateTimeOffset CreatedAt);
+public sealed record RoleAssignment(Guid Id, Guid MembershipId, Guid UserId, string RoleCode, string ScopeType, Guid? ScopeId, DateTimeOffset EffectiveFrom, DateTimeOffset CreatedAt);
 
 public sealed record Invitation(
     Guid Id,

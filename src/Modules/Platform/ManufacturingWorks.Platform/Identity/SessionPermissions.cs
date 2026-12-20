@@ -11,7 +11,7 @@ internal static class SessionPermissions
         CancellationToken cancellationToken) =>
         database.RoleAssignments
             .AsNoTracking()
-            .Where(x => x.MembershipId == null && x.ScopeType == "platform" && x.UserId == userId)
+            .Where(x => x.MembershipId == null && x.ScopeType == "platform" && x.UserId == userId && x.EffectiveFrom <= DateTimeOffset.UtcNow)
             .Select(x => x.RoleCode)
             .Distinct()
             .ToListAsync(cancellationToken);
@@ -22,7 +22,7 @@ internal static class SessionPermissions
         CancellationToken cancellationToken) =>
         database.RoleAssignments
             .AsNoTracking()
-            .Where(x => x.MembershipId == membershipId)
+            .Where(x => x.MembershipId == membershipId && x.EffectiveFrom <= DateTimeOffset.UtcNow)
             .Select(x => x.RoleCode)
             .Distinct()
             .ToListAsync(cancellationToken);

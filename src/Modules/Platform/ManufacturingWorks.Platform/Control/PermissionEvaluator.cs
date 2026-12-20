@@ -242,6 +242,8 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
     {
         var query = database.RoleAssignments.AsNoTracking();
 
+        query = query.Where(x => x.EffectiveFrom <= DateTimeOffset.UtcNow);
+
         query = session.IsPlatformOperator
             ? query.Where(x => x.MembershipId == null && x.ScopeType == "platform" && x.UserId == session.UserId)
             : query.Where(x => x.MembershipId == session.RequiredMembershipId);

@@ -74,6 +74,7 @@ internal static partial class ProvisionTenant
                 RoleCode = "tenant-admin",
                 ScopeType = "tenant",
                 ScopeId = null,
+                EffectiveFrom = now,
                 CreatedAt = now,
             };
 
@@ -88,7 +89,7 @@ internal static partial class ProvisionTenant
                 assignment.ScopeType,
                 assignment.ScopeId,
                 "created",
-                now);
+                assignment.EffectiveFrom);
 
             await database.SaveChangesAsync(cancellationToken);
 

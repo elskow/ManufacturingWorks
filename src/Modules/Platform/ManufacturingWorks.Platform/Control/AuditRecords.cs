@@ -26,7 +26,7 @@ internal static class AuditRecords
 
             var assignments = await database.RoleAssignments
                 .AsNoTracking()
-                .Where(x => x.MembershipId == session.RequiredMembershipId)
+                .Where(x => x.MembershipId == session.RequiredMembershipId && x.EffectiveFrom <= DateTimeOffset.UtcNow)
                 .Select(x => new { x.ScopeType, x.ScopeId })
                 .ToListAsync(cancellationToken);
 

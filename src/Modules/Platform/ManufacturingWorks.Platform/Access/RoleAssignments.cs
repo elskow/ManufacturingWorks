@@ -15,6 +15,7 @@ internal sealed record RoleAssignmentView(
     string RoleCode,
     string ScopeType,
     Guid? ScopeId,
+    DateTimeOffset EffectiveFrom,
     DateTimeOffset CreatedAt);
 
 internal static class RoleAssignments
@@ -83,6 +84,7 @@ internal static class RoleAssignments
                     x.Assignment.RoleCode,
                     x.Assignment.ScopeType,
                     x.Assignment.ScopeId,
+                    x.Assignment.EffectiveFrom,
                     x.Assignment.CreatedAt))
                 .ToList();
 
@@ -99,7 +101,8 @@ internal static class RoleAssignments
             Guid? UserId,
             string? RoleCode,
             string? ScopeType,
-            Guid? ScopeId);
+            Guid? ScopeId,
+            DateTimeOffset? EffectiveFrom);
 
         internal static async Task<IResult> Handle(
             Request request,
@@ -172,6 +175,7 @@ internal static class RoleAssignments
                 throw new Rejection(RejectionCodes.PLATFORM_ROLE_ASSIGNMENT_EXISTS, "The membership already holds this role at this scope.");
             }
 
+            var now = DateTimeOffset.UtcNow;
             var assignment = new RoleAssignment
             {
                 Id = Guid.NewGuid(),
@@ -180,13 +184,14 @@ internal static class RoleAssignments
                 RoleCode = roleCode,
                 ScopeType = scopeType,
                 ScopeId = scopeId,
-                CreatedAt = DateTimeOffset.UtcNow,
+                EffectiveFrom = request.EffectiveFrom ?? now,
+                CreatedAt = now,
             };
 
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
             database.RoleAssignments.Add(assignment);
-            AccessSupport.AddRoleAssignmentChangedEvent(database, http, tenantId, membership.UserId, assignment.RoleCode, assignment.ScopeType, assignment.ScopeId, "created", assignment.CreatedAt);
+            AccessSupport.AddRoleAssignmentChangedEvent(database, http, tenantId, membership.UserId, assignment.RoleCode, assignment.ScopeType, assignment.ScopeId, "created", assignment.EffectiveFrom);
             await TenancySupport.AuditAsync(
                 database,
                 http,
@@ -213,6 +218,7 @@ internal static class RoleAssignments
                     assignment.RoleCode,
                     assignment.ScopeType,
                     assignment.ScopeId,
+                    assignment.EffectiveFrom,
                     assignment.CreatedAt));
         }
     }

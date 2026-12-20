@@ -145,6 +145,7 @@ internal static class Memberships
                 RoleCode = roleCode,
                 ScopeType = AccessSupport.TenantScope,
                 ScopeId = null,
+                EffectiveFrom = now,
                 CreatedAt = now,
             };
 
@@ -152,7 +153,7 @@ internal static class Memberships
 
             database.Memberships.Add(membership);
             database.RoleAssignments.Add(assignment);
-            AccessSupport.AddRoleAssignmentChangedEvent(database, http, tenantId, user.Id, assignment.RoleCode, assignment.ScopeType, assignment.ScopeId, "created", now);
+            AccessSupport.AddRoleAssignmentChangedEvent(database, http, tenantId, user.Id, assignment.RoleCode, assignment.ScopeType, assignment.ScopeId, "created", assignment.EffectiveFrom);
 
             try
             {

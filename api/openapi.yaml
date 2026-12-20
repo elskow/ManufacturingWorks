@@ -10129,9 +10129,9 @@ components:
         userId: {type: string, format: uuid}
         membershipId: {type: string, format: uuid}
         roleCode: {type: string, minLength: 1, maxLength: 64}
-        scopeType: {type: string, enum: [organization, legal_entity, facility, warehouse]}
+        scopeType: {type: string, enum: [tenant, organization, legal_entity, facility, warehouse]}
         scopeId: {type: string, format: uuid}
-        effectiveFrom: {type: string, format: date}
+        effectiveFrom: {type: string, format: date-time}
         createdAt: {type: string, format: date-time}
     RoleAssignmentCreate:
       type: object
@@ -10141,9 +10141,9 @@ components:
         userId: {type: string, format: uuid}
         membershipId: {type: string, format: uuid}
         roleCode: {type: string, minLength: 1, maxLength: 64}
-        scopeType: {type: string, enum: [organization, legal_entity, facility, warehouse]}
+        scopeType: {type: string, enum: [tenant, organization, legal_entity, facility, warehouse]}
         scopeId: {type: string, format: uuid}
-        effectiveFrom: {type: string, format: date}
+        effectiveFrom: {type: string, format: date-time, description: 'Optional; defaults to the creation time. A future value confers no permission until effective.'}
     RoleAssignmentPage:
       type: object
       additionalProperties: false

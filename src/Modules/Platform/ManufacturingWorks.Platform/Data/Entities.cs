@@ -167,6 +167,7 @@ public sealed record RoleAssignment
     public string RoleCode { get; init; } = "";
     public string ScopeType { get; init; } = "";
     public Guid? ScopeId { get; init; }
+    public DateTimeOffset EffectiveFrom { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 }
 

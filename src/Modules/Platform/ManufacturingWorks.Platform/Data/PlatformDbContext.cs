@@ -98,6 +98,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
         modelBuilder.Entity<RoleAssignment>(entity =>
         {
+            entity.Property(x => x.EffectiveFrom).HasDefaultValueSql("now()");
             entity.HasIndex(x => new { x.MembershipId, x.RoleCode });
             entity.HasIndex(x => new { x.RoleCode, x.ScopeType, x.ScopeId });
         });

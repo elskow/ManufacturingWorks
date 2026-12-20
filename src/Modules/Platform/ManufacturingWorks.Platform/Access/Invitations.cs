@@ -335,6 +335,7 @@ internal static class Invitations
                 RoleCode = invitation.RoleCode,
                 ScopeType = AccessSupport.TenantScope,
                 ScopeId = null,
+                EffectiveFrom = now,
                 CreatedAt = now,
             };
 

@@ -98,11 +98,16 @@ internal static partial class GroupReports
                 });
         }
 
+        var entityMonths = new List<(Guid LegalEntityId, int Year, int Month)>();
+
         foreach (var entity in entities)
         {
             var entityDate = ReportScope.AsOf(asOf, entity.TimeZone);
             reportDate = entityDate > reportDate ? entityDate : reportDate;
+            entityMonths.Add((entity.LegalEntityId, entityDate.Year, entityDate.Month));
         }
+
+        await EnsureClosedMonthsAsync(database, tenantId, entityMonths, cancellationToken);
 
         var rows = new List<GroupFinancialRow>();
         var inventoryTotal = 0m;
@@ -226,6 +231,55 @@ internal static partial class GroupReports
             cancellationToken);
 
         return rows.ToDictionary(row => row.LegalEntityId);
+    }
+
+    private static async Task EnsureClosedMonthsAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        IReadOnlyList<(Guid LegalEntityId, int Year, int Month)> entityMonths,
+        CancellationToken cancellationToken)
+    {
+        if (entityMonths.Count == 0)
+        {
+            return;
+        }
+
+        const string sql =
+            """
+            SELECT legal_entity_id, year, month
+            FROM accounting.fiscal_periods
+            WHERE tenant_id = @tenantId
+              AND status = 'closed'
+              AND legal_entity_id = ANY(@legalEntityIds)
+            """;
+        var rows = await ReportingQuery.ReadAsync(
+            database,
+            sql,
+            [
+                new ReportParameter("@tenantId", tenantId),
+                new ReportParameter("@legalEntityIds", entityMonths.Select(x => x.LegalEntityId).Distinct().ToArray()),
+            ],
+            reader => (reader.Identifier(0), reader.Integer(1), reader.Integer(2)),
+            cancellationToken);
+        var closed = rows.ToHashSet();
+
+        var missing = entityMonths
+            .Where(x => !closed.Contains((x.LegalEntityId, x.Year, x.Month)))
+            .ToList();
+
+        if (missing.Count > 0)
+        {
+            throw new Rejection(
+                RejectionCodes.REPORTING_DATA_UNAVAILABLE,
+                "Group financials require a closed fiscal month for every included legal entity.",
+                new Dictionary<string, string>
+                {
+                    ["legalEntityIds"] = string.Join(", ", missing.Select(x => x.LegalEntityId).Distinct()),
+                    ["periodMonths"] = string.Join(", ", missing
+                        .Select(x => $"{x.Year:D4}-{x.Month:D2}")
+                        .Distinct(StringComparer.Ordinal)),
+                });
+        }
     }
 
     private static decimal ControlBalance(ControlBalancesResult result, string controlKind) =>

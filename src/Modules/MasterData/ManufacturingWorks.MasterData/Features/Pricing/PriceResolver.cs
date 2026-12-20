@@ -12,8 +12,12 @@ public sealed class PriceResolver(
     public async Task<ResolvedPrice> ResolveSales(PriceQuery query, CancellationToken cancellationToken)
     {
         var item = await RequireItemAsync(query.TenantId, query.ItemId, cancellationToken);
-        await EnsureQueryUomAsync(query, item, cancellationToken);
         var settings = await RequireSettingsAsync(query, cancellationToken);
+        await EnsureQueryUomAsync(
+            string.IsNullOrWhiteSpace(query.Uom) ? settings.SalesUomCode : query.Uom,
+            query,
+            item,
+            cancellationToken);
         var entity = await MasterDataSupport.RequireLegalEntity(
             legalEntities,
             query.TenantId,
@@ -28,7 +32,20 @@ public sealed class PriceResolver(
                     && x.PartnerId == query.PartnerId,
                 cancellationToken);
 
-        if (profile is { IsActive: true, PriceListId: { } priceListId })
+        var candidatePriceLists = new List<Guid>();
+
+        if (profile is { IsActive: true, PriceListId: { } profilePriceListId })
+        {
+            candidatePriceLists.Add(profilePriceListId);
+        }
+
+        if (settings.PriceListId is { } settingsPriceListId
+            && !candidatePriceLists.Contains(settingsPriceListId))
+        {
+            candidatePriceLists.Add(settingsPriceListId);
+        }
+
+        foreach (var priceListId in candidatePriceLists)
         {
             var priceList = await database.PriceLists
                 .AsNoTracking()
@@ -39,28 +56,30 @@ public sealed class PriceResolver(
                         && x.IsActive,
                     cancellationToken);
 
-            if (priceList is not null)
+            if (priceList is null)
             {
-                var entry = await database.PriceListEntries
-                    .AsNoTracking()
-                    .Where(x => x.TenantId == query.TenantId
-                        && x.PriceListId == priceListId
-                        && x.ItemId == query.ItemId
-                        && x.IsActive
-                        && x.EffectiveFrom <= query.Date
-                        && (x.EffectiveTo == null || x.EffectiveTo >= query.Date))
-                    .OrderByDescending(x => x.EffectiveFrom)
-                    .ThenByDescending(x => x.Id)
-                    .FirstOrDefaultAsync(cancellationToken);
+                continue;
+            }
 
-                if (entry is not null)
-                {
-                    return new ResolvedPrice(
-                        entry.UnitPrice,
-                        priceList.CurrencyCode,
-                        PriceSources.PriceList,
-                        entry.Id);
-                }
+            var entry = await database.PriceListEntries
+                .AsNoTracking()
+                .Where(x => x.TenantId == query.TenantId
+                    && x.PriceListId == priceListId
+                    && x.ItemId == query.ItemId
+                    && x.IsActive
+                    && x.EffectiveFrom <= query.Date
+                    && (x.EffectiveTo == null || x.EffectiveTo >= query.Date))
+                .OrderByDescending(x => x.EffectiveFrom)
+                .ThenByDescending(x => x.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (entry is not null)
+            {
+                return new ResolvedPrice(
+                    entry.UnitPrice,
+                    priceList.CurrencyCode,
+                    PriceSources.PriceList,
+                    entry.Id);
             }
         }
 
@@ -86,8 +105,8 @@ public sealed class PriceResolver(
     public async Task<ResolvedPrice> ResolvePurchase(PriceQuery query, CancellationToken cancellationToken)
     {
         var item = await RequireItemAsync(query.TenantId, query.ItemId, cancellationToken);
-        await EnsureQueryUomAsync(query, item, cancellationToken);
         var settings = await RequireSettingsAsync(query, cancellationToken);
+        await EnsureQueryUomAsync(query.Uom, query, item, cancellationToken);
         var entity = await MasterDataSupport.RequireLegalEntity(
             legalEntities,
             query.TenantId,
@@ -163,14 +182,14 @@ public sealed class PriceResolver(
                 });
     }
 
-    private async Task EnsureQueryUomAsync(PriceQuery query, Item item, CancellationToken cancellationToken)
+    private async Task EnsureQueryUomAsync(string? uom, PriceQuery query, Item item, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(query.Uom))
+        if (string.IsNullOrWhiteSpace(uom))
         {
             return;
         }
 
-        var requested = query.Uom.Trim().ToUpperInvariant();
+        var requested = uom.Trim().ToUpperInvariant();
 
         if (requested == item.BaseUomCode)
         {

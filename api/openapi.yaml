@@ -10084,6 +10084,8 @@ paths:
                 recoverable: {type: [boolean, 'null']}
                 isInclusive: {type: [boolean, 'null']}
                 isActive: {type: [boolean, 'null']}
+                jurisdiction: {type: [string, 'null'], pattern: '^[A-Z]{2}$'}
+                reportCode: {type: [string, 'null'], maxLength: 32}
       responses:
         '200':
           description: The corrected tax code.
@@ -10104,7 +10106,7 @@ paths:
   /tax-reports:
     get:
       tags: [Accounting]
-      summary: Read posted tax transactions for a period
+      summary: Read posted tax transactions for a period, grouped by jurisdiction tax-return line
       operationId: accounting.getTaxReport
       x-requirement: [REQ-ACC-014]
       parameters:
@@ -16569,6 +16571,8 @@ components:
         isInclusive: {type: boolean}
         active: {type: boolean}
         version: {type: integer, minimum: 1}
+        jurisdiction: {type: string, pattern: '^[A-Z]{2}$', description: 'Two-letter jurisdiction (country) this tax code belongs to; defaults to the legal entity country.'}
+        reportCode: {type: string, maxLength: 32, description: 'The tax-return line or box this code reports under in its jurisdiction; defaults to the code itself.'}
     TaxCodePage:
       type: object
       additionalProperties: false
@@ -16590,10 +16594,12 @@ components:
         accountId: {type: string, format: uuid, description: 'Must reference an active account for the tenant; tax journal lines route here when set, otherwise to the tax_input or tax_output control account.'}
         recoverable: {type: boolean}
         isInclusive: {type: boolean}
+        jurisdiction: {type: string, pattern: '^[A-Z]{2}$', description: 'Two-letter jurisdiction; defaults to the legal entity country when omitted.'}
+        reportCode: {type: string, maxLength: 32, description: 'Tax-return line or box mapping; defaults to the tax code itself when omitted.'}
     TaxReport:
       type: object
       additionalProperties: false
-      required: [scope, periodFrom, periodTo, totalNet, totalTax, totalGross, lines]
+      required: [scope, periodFrom, periodTo, totalNet, totalTax, totalGross, lines, jurisdiction, netPayable]
       properties:
         scope: {$ref: '#/components/schemas/Scope'}
         periodFrom: {type: string, format: date}
@@ -16601,13 +16607,15 @@ components:
         totalNet: {$ref: '#/components/schemas/Money'}
         totalTax: {$ref: '#/components/schemas/Money'}
         totalGross: {$ref: '#/components/schemas/Money'}
+        jurisdiction: {type: string, pattern: '^[A-Z]{2}$', description: 'The legal entity jurisdiction this return covers.'}
+        netPayable: {$ref: '#/components/schemas/Money', description: 'Output tax minus recoverable input tax for the period; negative is a refund position.'}
         lines:
           type: array
           items: {$ref: '#/components/schemas/TaxReportLine'}
     TaxReportLine:
       type: object
       additionalProperties: false
-      required: [taxCode, rate, direction, netAmount, taxAmount, grossAmount, recoverable, lineCount]
+      required: [taxCode, rate, direction, netAmount, taxAmount, grossAmount, recoverable, lineCount, jurisdiction, reportCode]
       properties:
         taxCode: {type: string, maxLength: 32}
         rate: {type: number, minimum: 0, maximum: 1}
@@ -16617,6 +16625,8 @@ components:
         grossAmount: {$ref: '#/components/schemas/Money'}
         recoverable: {type: boolean}
         lineCount: {type: integer, minimum: 0}
+        jurisdiction: {type: string, pattern: '^[A-Z]{2}$'}
+        reportCode: {type: string, maxLength: 32, description: 'Tax-return line or box this line aggregates under.'}
     KpiDefinition:
       type: object
       additionalProperties: false

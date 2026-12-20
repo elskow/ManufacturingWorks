@@ -2108,6 +2108,12 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("is_inclusive");
 
+                    b.Property<string>("Jurisdiction")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("jurisdiction");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -2126,6 +2132,12 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.Property<bool>("Recoverable")
                         .HasColumnType("boolean")
                         .HasColumnName("recoverable");
+
+                    b.Property<string>("ReportCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("report_code");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
@@ -2181,6 +2193,12 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("journal_entry_id");
 
+                    b.Property<string>("Jurisdiction")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("jurisdiction");
+
                     b.Property<Guid>("LegalEntityId")
                         .HasColumnType("uuid")
                         .HasColumnName("legal_entity_id");
@@ -2193,6 +2211,12 @@ namespace ManufacturingWorks.Accounting.Migrations
                     b.Property<bool>("Recoverable")
                         .HasColumnType("boolean")
                         .HasColumnName("recoverable");
+
+                    b.Property<string>("ReportCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("report_code");
 
                     b.Property<Guid>("SourceDocumentId")
                         .HasColumnType("uuid")

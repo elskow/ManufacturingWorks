@@ -139,6 +139,14 @@ else
                         <input id="tax-rate" type="number" step="0.0001" min="0" max="100" @bind="_newRate" required />
                     </div>
                     <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-jurisdiction">Jurisdiction <span class="font-normal text-muted">(blank = legal entity country)</span></label>
+                        <input id="tax-jurisdiction" @bind="_newJurisdiction" maxlength="2" placeholder="ID" />
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="tax-report-code">Report code <span class="font-normal text-muted">(blank = code)</span></label>
+                        <input id="tax-report-code" @bind="_newReportCode" maxlength="32" placeholder="e.g. VAT-OUT-11" />
+                    </div>
+                    <div class="min-w-0">
                         <label class="block mb-1 text-xs font-semibold text-ink" for="tax-kind">Kind</label>
                         <select id="tax-kind" @bind="_newKind" @bind:after="KindChanged">
                             <option value="input">Input</option>
@@ -203,6 +211,7 @@ else
                     Period @report.PeriodFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                     to @report.PeriodTo.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                     · @report.Scope.Currency · @Display.Text(report.Scope.Source)
+                    · Jurisdiction @report.Jurisdiction
                 </p>
 
                 <div class="w-full overflow-auto rounded-control border border-line">
@@ -227,6 +236,10 @@ else
                                 <td>Gross</td>
                                 <td class="font-mono text-[0.82em]">@Display.Money(report.TotalGross)</td>
                             </tr>
+                            <tr>
+                                <td>Net payable (output − recoverable input)</td>
+                                <td class="font-mono text-[0.82em]">@Display.Money(report.NetPayable)</td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -243,6 +256,8 @@ else
                             <thead>
                                 <tr>
                                     <th scope="col">Tax code</th>
+                                    <th scope="col">Report code</th>
+                                    <th scope="col">Jurisdiction</th>
                                     <th scope="col">Rate</th>
                                     <th scope="col">Direction</th>
                                     <th scope="col" class="text-right tabular-nums">Net</th>
@@ -255,8 +270,10 @@ else
                             <tbody>
                                 @foreach (var line in report.Lines)
                                 {
-                                    <tr @key="@($"{line.Direction}:{line.TaxCode}:{line.Rate}")">
+                                    <tr @key="@($"{line.Jurisdiction}:{line.ReportCode}:{line.Direction}:{line.TaxCode}:{line.Rate}")">
                                         <td class="font-mono text-[0.82em]">@line.TaxCode</td>
+                                        <td class="font-mono text-[0.82em]">@line.ReportCode</td>
+                                        <td>@line.Jurisdiction</td>
                                         <td>@FormatPercent(line.Rate)</td>
                                         <td>@Display.Label(line.Direction)</td>
                                         <td class="font-mono text-[0.82em]">@Display.Money(line.NetAmount)</td>
@@ -280,6 +297,8 @@ else
                     <div><dt>Code</dt><dd class="font-mono text-[0.82em]">@selectedTaxCode.Code</dd></div>
                     <div><dt>Rate</dt><dd>@FormatPercent(selectedTaxCode.Rate)</dd></div>
                     <div><dt>Kind</dt><dd>@Display.Label(selectedTaxCode.Kind)</dd></div>
+                    <div><dt>Jurisdiction</dt><dd>@selectedTaxCode.Jurisdiction</dd></div>
+                    <div><dt>Report code</dt><dd class="font-mono text-[0.82em]">@selectedTaxCode.ReportCode</dd></div>
                     <div><dt>Tax basis</dt><dd>@(selectedTaxCode.IsInclusive ? "Inclusive" : "Exclusive")</dd></div>
                     <div><dt>Recoverable</dt><dd>@(selectedTaxCode.Recoverable ? "Yes" : "No")</dd></div>
                     <div><dt>Account</dt><dd class="font-mono text-[0.82em]">@AccountCode(selectedTaxCode.AccountId)</dd></div>

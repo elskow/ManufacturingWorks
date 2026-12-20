@@ -218,7 +218,9 @@ internal static class CustomerCreditNoteWriter
                     SubledgerDocuments.CustomerCreditNote,
                     creditNoteId,
                     number,
-                    route.AccountId);
+                    route.AccountId,
+                    route.TaxCode?.Jurisdiction ?? "",
+                    route.TaxCode?.ReportCode ?? "");
             }).ToList(),
             now);
 

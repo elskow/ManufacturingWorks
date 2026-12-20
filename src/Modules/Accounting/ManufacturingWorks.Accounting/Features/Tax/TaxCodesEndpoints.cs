@@ -14,7 +14,9 @@ internal sealed record TaxCodeCreateRequest(
     string? Kind,
     Guid? AccountId,
     bool? Recoverable,
-    bool? IsInclusive);
+    bool? IsInclusive,
+    string? Jurisdiction,
+    string? ReportCode);
 
 internal sealed record TaxCodeView(
     Guid Id,
@@ -26,7 +28,9 @@ internal sealed record TaxCodeView(
     bool Recoverable,
     bool IsInclusive,
     bool Active,
-    int Version);
+    int Version,
+    string Jurisdiction,
+    string ReportCode);
 
 internal sealed record TaxCodeUpdateRequest(
     decimal? Rate,
@@ -34,7 +38,9 @@ internal sealed record TaxCodeUpdateRequest(
     Guid? AccountId,
     bool? Recoverable,
     bool? IsInclusive,
-    bool? IsActive);
+    bool? IsActive,
+    string? Jurisdiction,
+    string? ReportCode);
 
 internal sealed record ScopeView(
     Guid TenantId,
@@ -51,7 +57,9 @@ internal sealed record TaxReportLineView(
     MoneyView TaxAmount,
     MoneyView GrossAmount,
     bool Recoverable,
-    int LineCount);
+    int LineCount,
+    string Jurisdiction,
+    string ReportCode);
 
 internal sealed record TaxReportView(
     ScopeView Scope,
@@ -60,7 +68,9 @@ internal sealed record TaxReportView(
     MoneyView TotalNet,
     MoneyView TotalTax,
     MoneyView TotalGross,
-    IReadOnlyList<TaxReportLineView> Lines);
+    IReadOnlyList<TaxReportLineView> Lines,
+    string Jurisdiction,
+    MoneyView NetPayable);
 
 internal static class TaxCodesEndpoints
 {
@@ -124,6 +134,11 @@ internal static class TaxCodesEndpoints
                     new Dictionary<string, string> { ["accountId"] = accountId.ToString() });
         }
 
+        var jurisdiction = body.Jurisdiction is null
+            ? entity.CountryCode.Trim().ToUpperInvariant()
+            : ParseJurisdiction(body.Jurisdiction);
+        var reportCode = body.ReportCode is null ? code : ParseReportCode(body.ReportCode);
+
         var taxCode = new TaxCode
         {
             Id = Guid.NewGuid(),
@@ -137,6 +152,8 @@ internal static class TaxCodesEndpoints
             Recoverable = body.Recoverable ?? false,
             IsInclusive = body.IsInclusive ?? false,
             IsActive = true,
+            Jurisdiction = jurisdiction,
+            ReportCode = reportCode,
             CreatedAt = now,
         };
 
@@ -161,7 +178,7 @@ internal static class TaxCodesEndpoints
                 taxCode.Id,
                 taxCode.LegalEntityId,
                 null,
-                new { taxCode.Code, taxCode.Rate, taxCode.Kind, taxCode.AccountId, taxCode.Recoverable, taxCode.IsInclusive }),
+                new { taxCode.Code, taxCode.Rate, taxCode.Kind, taxCode.AccountId, taxCode.Recoverable, taxCode.IsInclusive, taxCode.Jurisdiction, taxCode.ReportCode }),
             cancellationToken);
 
         return Results.Created($"/api/v1/tax-codes/{taxCode.Id}", View(taxCode));
@@ -220,7 +237,39 @@ internal static class TaxCodesEndpoints
         taxCode.Recoverable,
         taxCode.IsInclusive,
         taxCode.IsActive,
-        taxCode.Version);
+        taxCode.Version,
+        taxCode.Jurisdiction,
+        taxCode.ReportCode);
+
+    private static string ParseJurisdiction(string value)
+    {
+        var jurisdiction = value.Trim().ToUpperInvariant();
+
+        if (jurisdiction.Length != 2 || !jurisdiction.All(char.IsAsciiLetterUpper))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "jurisdiction must be a two-letter country code.",
+                new Dictionary<string, string> { ["jurisdiction"] = "Two-letter country code." });
+        }
+
+        return jurisdiction;
+    }
+
+    private static string ParseReportCode(string value)
+    {
+        var reportCode = value.Trim().ToUpperInvariant();
+
+        if (reportCode.Length is 0 or > 32 || !reportCode.All(character => char.IsAsciiLetterUpper(character) || char.IsAsciiDigit(character) || character is '.' or '_' or '-'))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "reportCode must be at most 32 uppercase letters, digits, dots, underscores, or hyphens.",
+                new Dictionary<string, string> { ["reportCode"] = "At most 32 characters: A-Z, 0-9, ., _, -." });
+        }
+
+        return reportCode;
+    }
 
     internal static async Task<IResult> Update(
         Guid taxCodeId,
@@ -308,13 +357,17 @@ internal static class TaxCodesEndpoints
         var recoverable = body.Recoverable ?? taxCode.Recoverable;
         var isInclusive = body.IsInclusive ?? taxCode.IsInclusive;
         var isActive = body.IsActive ?? taxCode.IsActive;
+        var jurisdiction = body.Jurisdiction is null ? taxCode.Jurisdiction : ParseJurisdiction(body.Jurisdiction);
+        var reportCode = body.ReportCode is null ? taxCode.ReportCode : ParseReportCode(body.ReportCode);
 
         if (rate == taxCode.Rate
             && kind == taxCode.Kind
             && accountId == taxCode.AccountId
             && recoverable == taxCode.Recoverable
             && isInclusive == taxCode.IsInclusive
-            && isActive == taxCode.IsActive)
+            && isActive == taxCode.IsActive
+            && jurisdiction == taxCode.Jurisdiction
+            && reportCode == taxCode.ReportCode)
         {
             await transaction.RollbackAsync(cancellationToken);
             context.SetVersionHeader(taxCode.Version);
@@ -329,6 +382,8 @@ internal static class TaxCodesEndpoints
             Recoverable = recoverable,
             IsInclusive = isInclusive,
             IsActive = isActive,
+            Jurisdiction = jurisdiction,
+            ReportCode = reportCode,
             Version = taxCode.Version + 1,
         };
 
@@ -359,6 +414,8 @@ internal static class TaxCodesEndpoints
                     taxCode.Recoverable,
                     taxCode.IsInclusive,
                     taxCode.IsActive,
+                    taxCode.Jurisdiction,
+                    taxCode.ReportCode,
                 },
                 new
                 {
@@ -369,6 +426,8 @@ internal static class TaxCodesEndpoints
                     updated.Recoverable,
                     updated.IsInclusive,
                     updated.IsActive,
+                    updated.Jurisdiction,
+                    updated.ReportCode,
                     updated.Version,
                 }),
             cancellationToken);

@@ -1399,6 +1399,7 @@ The decisions below are normative for the whole product. Every requirement confo
 | DEC-42 | Directed warehouse work: storage locations carry a zone, an optional capacity, and putaway/pick priorities (lower preferred). Putaway suggestions rank active locations by preferred location, putaway priority, then occupancy, excluding locations without capacity. Pick tasks allocate available owned stock by pick priority then lot expiry and post their goods issue on completion; allocations are advisory until completion posts. |
 | DEC-43 | Fixed assets live in Accounting: a register records cost, salvage, useful life in months, and the asset, accumulated depreciation, and depreciation expense accounts per asset. Straight-line depreciation runs through a date post one journal per run; registration posts nothing (acquisition is booked through payables or a manual journal). Disposal catches up depreciation through the disposal month, then posts proceeds, accumulated depreciation, and the gain or loss against net book value. |
 | DEC-44 | Intercompany trading links by reference: a partner may represent a legal entity of the tenant, and a sales or purchase order may record the counterpart legal entity plus the mirror order identifier at creation or through its link endpoint under `If-Match`. The intercompany report proposes receivable/payable eliminations (the lesser open balance per pair and currency) with unmatched remainders; revenue and purchase eliminations beyond open balances, profit-in-inventory elimination, and group currency translation remain out of scope. Group summaries keep arithmetic aggregation (REQ-RPT-005); the separate intercompany report carries `consolidation: false`. |
+| DEC-45 | Jurisdiction tax-report mapping: every tax code carries a two-letter jurisdiction (defaulting to its legal entity's country) and a report code naming the tax-return line or box it reports under (defaulting to the code itself). Posted tax transactions snapshot both fields, so remapping a code never rewrites history; the tax report groups by jurisdiction and report code and states the period net payable (output tax minus recoverable input tax). Legacy transactions without a snapshot report under the legal entity jurisdiction and their own code. |
 
 #### 24.3 Identifier scheme
 
@@ -6241,7 +6242,8 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 - Two output tax codes mapped to different active accounts post their tax journal lines to their respective accounts; a tax code with no configured account falls back to the legal entity `tax_output` control account, and an account that is not active for the tenant is rejected with `ACCOUNTING_ACCOUNT_MISSING`.
 - A document line without a tax code is rejected with `ACCOUNTING_TAX_CODE_MISSING` and writes no journal line or tax transaction.
 - Correcting a tax code rate or routing account through `PUT /tax-codes/{id}` stores the new values under optimistic concurrency, and `GET /tax-reports` writes no outbox, audit, or ledger rows.
-**Source.** §11.2; DEC-06; DEC-22
+- Two tax codes mapped to the same jurisdiction report code aggregate under that report code in the tax report, each posted tax transaction carries the mapping snapshot from posting time, and correcting the mapping changes later postings only; the report states the jurisdiction and the net payable (output tax minus recoverable input tax).
+**Source.** §11.2; DEC-06; DEC-22; DEC-45
 
 #### REQ-ACC-015 — Non-base currency amounts are rejected
 

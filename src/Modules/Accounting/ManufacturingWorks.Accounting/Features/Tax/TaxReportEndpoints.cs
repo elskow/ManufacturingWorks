@@ -69,10 +69,30 @@ internal static class TaxReportsEndpoints
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
-        var groups = transactions
-            .GroupBy(x => new { x.TaxCode, x.Rate, x.Direction, x.Recoverable })
+        var mapped = transactions
+            .Select(transaction => new
+            {
+                transaction.TaxCode,
+                transaction.Rate,
+                transaction.Direction,
+                transaction.Recoverable,
+                Jurisdiction = string.IsNullOrWhiteSpace(transaction.Jurisdiction)
+                    ? legalEntity.CountryCode.Trim().ToUpperInvariant()
+                    : transaction.Jurisdiction.Trim().ToUpperInvariant(),
+                ReportCode = string.IsNullOrWhiteSpace(transaction.ReportCode)
+                    ? TaxTransactions.NormalizeCode(transaction.TaxCode)
+                    : transaction.ReportCode.Trim().ToUpperInvariant(),
+                transaction.TaxableAmount,
+                transaction.TaxAmount,
+            })
+            .ToList();
+
+        var groups = mapped
+            .GroupBy(x => new { x.Jurisdiction, x.ReportCode, x.TaxCode, x.Rate, x.Direction, x.Recoverable })
             .Select(group => new
             {
+                group.Key.Jurisdiction,
+                group.Key.ReportCode,
                 group.Key.TaxCode,
                 group.Key.Rate,
                 group.Key.Direction,
@@ -81,7 +101,9 @@ internal static class TaxReportsEndpoints
                 Tax = Amounts.RoundMoney(group.Sum(x => x.TaxAmount)),
                 Count = group.Count(),
             })
-            .OrderBy(x => x.Direction, StringComparer.Ordinal)
+            .OrderBy(x => x.Jurisdiction, StringComparer.Ordinal)
+            .ThenBy(x => x.ReportCode, StringComparer.Ordinal)
+            .ThenBy(x => x.Direction, StringComparer.Ordinal)
             .ThenBy(x => x.TaxCode, StringComparer.Ordinal)
             .ThenBy(x => x.Rate)
             .ToList();
@@ -94,10 +116,18 @@ internal static class TaxReportsEndpoints
             Format.Money(line.Tax, legalEntity.BaseCurrency),
             Format.Money(Amounts.RoundMoney(line.Net + line.Tax), legalEntity.BaseCurrency),
             line.Recoverable,
-            line.Count)).ToList();
+            line.Count,
+            line.Jurisdiction,
+            line.ReportCode)).ToList();
 
         var totalNet = Amounts.RoundMoney(groups.Sum(x => x.Net));
         var totalTax = Amounts.RoundMoney(groups.Sum(x => x.Tax));
+        var outputTax = Amounts.RoundMoney(groups
+            .Where(x => string.Equals(x.Direction, "output", StringComparison.Ordinal))
+            .Sum(x => x.Tax));
+        var recoverableInputTax = Amounts.RoundMoney(groups
+            .Where(x => string.Equals(x.Direction, "input", StringComparison.Ordinal) && x.Recoverable)
+            .Sum(x => x.Tax));
 
         var report = new TaxReportView(
             new ScopeView(tenantId, [entity], legalEntity.BaseCurrency, now, "Accounting"),
@@ -106,7 +136,9 @@ internal static class TaxReportsEndpoints
             Format.Money(totalNet, legalEntity.BaseCurrency),
             Format.Money(totalTax, legalEntity.BaseCurrency),
             Format.Money(Amounts.RoundMoney(totalNet + totalTax), legalEntity.BaseCurrency),
-            lines);
+            lines,
+            legalEntity.CountryCode.Trim().ToUpperInvariant(),
+            Format.Money(Amounts.RoundMoney(outputTax - recoverableInputTax), legalEntity.BaseCurrency));
 
         return Results.Ok(report);
     }

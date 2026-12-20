@@ -102,7 +102,9 @@ public sealed record TaxCode(
     Guid? AccountId,
     bool Recoverable,
     bool IsInclusive,
-    bool Active);
+    bool Active,
+    string Jurisdiction,
+    string ReportCode);
 
 public sealed record TaxReportScope(
     Guid TenantId,
@@ -119,7 +121,9 @@ public sealed record TaxReportLine(
     MoneyValue TaxAmount,
     MoneyValue GrossAmount,
     bool Recoverable,
-    int LineCount);
+    int LineCount,
+    string Jurisdiction,
+    string ReportCode);
 
 public sealed record TaxReport(
     TaxReportScope Scope,
@@ -128,6 +132,8 @@ public sealed record TaxReport(
     MoneyValue TotalNet,
     MoneyValue TotalTax,
     MoneyValue TotalGross,
+    string Jurisdiction,
+    MoneyValue NetPayable,
     IReadOnlyList<TaxReportLine> Lines);
 
 public sealed record SupplierInvoiceLine(

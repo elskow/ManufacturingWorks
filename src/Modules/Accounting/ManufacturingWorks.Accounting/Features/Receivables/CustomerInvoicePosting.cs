@@ -263,7 +263,9 @@ internal static class CustomerInvoicePosting
                     SubledgerDocuments.CustomerInvoice,
                     invoice.Id,
                     invoice.Number,
-                    route.AccountId);
+                    route.AccountId,
+                    route.TaxCode?.Jurisdiction ?? "",
+                    route.TaxCode?.ReportCode ?? "");
             }).ToList(),
             now);
 

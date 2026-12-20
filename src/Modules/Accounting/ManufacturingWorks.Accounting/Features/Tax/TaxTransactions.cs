@@ -15,7 +15,9 @@ internal sealed record TaxTransactionDraft(
     string SourceDocumentType,
     Guid SourceDocumentId,
     string? SourceReference,
-    Guid? AccountId = null);
+    Guid? AccountId = null,
+    string Jurisdiction = "",
+    string ReportCode = "");
 
 internal sealed record TaxAccountRoute(
     TaxCode? TaxCode,
@@ -149,6 +151,10 @@ internal static class TaxTransactions
                 LegalEntityId = legalEntityId,
                 JournalEntryId = journalEntryId,
                 TaxCode = draft.TaxCode,
+                Jurisdiction = draft.Jurisdiction.Trim().ToUpperInvariant(),
+                ReportCode = string.IsNullOrWhiteSpace(draft.ReportCode)
+                    ? NormalizeCode(draft.TaxCode)
+                    : draft.ReportCode.Trim().ToUpperInvariant(),
                 Rate = draft.Rate,
                 Recoverable = draft.Recoverable,
                 Direction = draft.Direction,

@@ -252,7 +252,9 @@ internal static partial class SupplierInvoicesEndpoints
                     SubledgerDocuments.SupplierInvoice,
                     invoice.Id,
                     invoice.Number,
-                    route.AccountId);
+                    route.AccountId,
+                    route.TaxCode?.Jurisdiction ?? "",
+                    route.TaxCode?.ReportCode ?? "");
             }).ToList(),
             now);
 

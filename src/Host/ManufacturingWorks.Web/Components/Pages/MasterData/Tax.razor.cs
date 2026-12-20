@@ -80,6 +80,8 @@ public partial class Tax
     private Guid? _newAccountId;
     private bool _newRecoverable;
     private bool _newInclusive;
+    private string _newJurisdiction = "";
+    private string _newReportCode = "";
 
     private DateOnly _reportFrom = new(2026, 12, 1);
     private DateOnly _reportTo = new(2026, 12, 31);
@@ -220,6 +222,8 @@ public partial class Tax
                 accountId,
                 recoverable = _newRecoverable,
                 isInclusive = _newInclusive,
+                jurisdiction = string.IsNullOrWhiteSpace(_newJurisdiction) ? null : _newJurisdiction.Trim().ToUpperInvariant(),
+                reportCode = string.IsNullOrWhiteSpace(_newReportCode) ? null : _newReportCode.Trim().ToUpperInvariant(),
             });
 
         _busy = false;
@@ -236,6 +240,8 @@ public partial class Tax
         _newAccountId = null;
         _newRecoverable = false;
         _newInclusive = false;
+        _newJurisdiction = "";
+        _newReportCode = "";
         await LoadTaxCodesAsync(entityId);
     }
 

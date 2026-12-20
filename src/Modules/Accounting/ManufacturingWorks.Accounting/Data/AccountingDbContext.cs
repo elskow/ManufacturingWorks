@@ -107,6 +107,8 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Code }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.IsActive });
             entity.Property(x => x.Code).HasMaxLength(32);
+            entity.Property(x => x.Jurisdiction).HasMaxLength(2);
+            entity.Property(x => x.ReportCode).HasMaxLength(32);
             entity.Property(x => x.Kind).HasMaxLength(16);
             entity.Property(x => x.Rate).HasPrecision(18, 8);
             entity.Property(x => x.IsInclusive).HasDefaultValue(false);
@@ -119,6 +121,8 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.EntryDate });
             entity.HasIndex(x => new { x.TenantId, x.SourceDocumentType, x.SourceDocumentId });
             entity.Property(x => x.TaxCode).HasMaxLength(32);
+            entity.Property(x => x.Jurisdiction).HasMaxLength(2);
+            entity.Property(x => x.ReportCode).HasMaxLength(32);
             entity.Property(x => x.Rate).HasPrecision(18, 8);
             entity.Property(x => x.Direction).HasMaxLength(16);
             entity.Property(x => x.TaxableAmount).HasPrecision(19, 4);

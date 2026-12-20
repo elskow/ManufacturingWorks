@@ -225,7 +225,9 @@ internal sealed class PurchaseReturnCrediting(
                     SubledgerDocuments.PurchaseReturn,
                     request.PurchaseReturnId,
                     journal.Entry.Number,
-                    taxRoute?.AccountId ?? resolvedTaxCode.AccountId)],
+                    taxRoute?.AccountId ?? resolvedTaxCode.AccountId,
+                    resolvedTaxCode.Jurisdiction,
+                    resolvedTaxCode.ReportCode)],
                 now);
         }
 

@@ -133,6 +133,8 @@ public sealed record TaxCode
     public bool Recoverable { get; init; }
     public bool IsInclusive { get; init; }
     public bool IsActive { get; init; }
+    public string Jurisdiction { get; init; } = "";
+    public string ReportCode { get; init; } = "";
     public DateTimeOffset CreatedAt { get; init; }
 }
 
@@ -149,6 +151,8 @@ public sealed record TaxTransaction
     public decimal TaxableAmount { get; init; }
     public decimal TaxAmount { get; init; }
     public Guid? AccountId { get; init; }
+    public string Jurisdiction { get; init; } = "";
+    public string ReportCode { get; init; } = "";
     public Guid SourceLineId { get; init; }
     public int SourceLineNo { get; init; }
     public string SourceDocumentType { get; init; } = "";

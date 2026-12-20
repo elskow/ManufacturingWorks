@@ -21,7 +21,10 @@ internal sealed record ItemCompanySettingsWriteRequest(
     Guid? DefaultStorageLocationId,
     string? ReceiptStockStatus,
     decimal? BaseSalesPrice,
-    decimal? BasePurchasePrice);
+    decimal? BasePurchasePrice,
+    decimal? SafetyStockQuantity = null,
+    decimal? MinimumOrderQuantity = null,
+    decimal? LotMultipleQuantity = null);
 
 internal static class ItemCompanySettingsGetEndpoint
 {
@@ -158,6 +161,24 @@ internal static class ItemCompanySettingsPutByLegalEntityEndpoint
 
 internal static class ItemCompanySettingsWrite
 {
+    private static decimal? OptionalQuantity(decimal? value, string field)
+    {
+        if (value is not { } quantity)
+        {
+            return null;
+        }
+
+        if (quantity < 0 || decimal.Round(quantity, 6) != quantity)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                $"{field} must be a non-negative quantity with at most six decimal places.",
+                new Dictionary<string, string> { [field] = "Non-negative, at most six decimal places." });
+        }
+
+        return Amounts.RoundQuantity(quantity);
+    }
+
     internal static async Task<IResult> Execute(
         Guid itemId,
         Guid legalEntityId,
@@ -248,6 +269,9 @@ internal static class ItemCompanySettingsWrite
 
         var baseSalesPrice = MasterDataSupport.OptionalPrice(request.BaseSalesPrice, "baseSalesPrice");
         var basePurchasePrice = MasterDataSupport.OptionalPrice(request.BasePurchasePrice, "basePurchasePrice");
+        var safetyStockQuantity = OptionalQuantity(request.SafetyStockQuantity, "safetyStockQuantity");
+        var minimumOrderQuantity = OptionalQuantity(request.MinimumOrderQuantity, "minimumOrderQuantity");
+        var lotMultipleQuantity = OptionalQuantity(request.LotMultipleQuantity, "lotMultipleQuantity");
 
         if (baseSalesPrice is not null || basePurchasePrice is not null)
         {
@@ -293,6 +317,9 @@ internal static class ItemCompanySettingsWrite
                 ReceiptStockStatus = receiptStockStatus,
                 BaseSalesPrice = baseSalesPrice,
                 BasePurchasePrice = basePurchasePrice,
+                SafetyStockQuantity = safetyStockQuantity,
+                MinimumOrderQuantity = minimumOrderQuantity,
+                LotMultipleQuantity = lotMultipleQuantity,
                 Version = 1,
             };
 
@@ -326,7 +353,10 @@ internal static class ItemCompanySettingsWrite
                 && existing.DefaultStorageLocationId == request.DefaultStorageLocationId
                 && existing.ReceiptStockStatus == receiptStockStatus
                 && existing.BaseSalesPrice == baseSalesPrice
-                && existing.BasePurchasePrice == basePurchasePrice)
+                && existing.BasePurchasePrice == basePurchasePrice
+                && existing.SafetyStockQuantity == safetyStockQuantity
+                && existing.MinimumOrderQuantity == minimumOrderQuantity
+                && existing.LotMultipleQuantity == lotMultipleQuantity)
             {
                 await transaction.CommitAsync(cancellationToken);
                 httpContext.SetVersionHeader(existing.Version);
@@ -350,6 +380,9 @@ internal static class ItemCompanySettingsWrite
                 ReceiptStockStatus = receiptStockStatus,
                 BaseSalesPrice = baseSalesPrice,
                 BasePurchasePrice = basePurchasePrice,
+                SafetyStockQuantity = safetyStockQuantity,
+                MinimumOrderQuantity = minimumOrderQuantity,
+                LotMultipleQuantity = lotMultipleQuantity,
                 Version = existing.Version + 1,
             };
 
@@ -372,6 +405,9 @@ internal static class ItemCompanySettingsWrite
                         .SetProperty(x => x.ReceiptStockStatus, settings.ReceiptStockStatus)
                         .SetProperty(x => x.BaseSalesPrice, settings.BaseSalesPrice)
                         .SetProperty(x => x.BasePurchasePrice, settings.BasePurchasePrice)
+                        .SetProperty(x => x.SafetyStockQuantity, settings.SafetyStockQuantity)
+                        .SetProperty(x => x.MinimumOrderQuantity, settings.MinimumOrderQuantity)
+                        .SetProperty(x => x.LotMultipleQuantity, settings.LotMultipleQuantity)
                         .SetProperty(x => x.Version, settings.Version),
                     cancellationToken);
 

@@ -256,6 +256,11 @@ public interface IUserDirectory
     Task<IReadOnlyDictionary<Guid, string>> GetEmails(Guid tenantId, IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken);
 }
 
+public interface IMembershipDirectory
+{
+    Task<Guid?> FindActiveMembershipIdAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken);
+}
+
 public sealed record WarehouseSnapshot(
     Guid WarehouseId,
     Guid TenantId,

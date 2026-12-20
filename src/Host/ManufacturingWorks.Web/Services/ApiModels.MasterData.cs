@@ -35,6 +35,9 @@ public sealed record ItemCompanySettings(
     string? ReceiptStockStatus,
     decimal? BaseSalesPrice,
     decimal? BasePurchasePrice,
+    decimal? SafetyStockQuantity,
+    decimal? MinimumOrderQuantity,
+    decimal? LotMultipleQuantity,
     int Version);
 
 public sealed record ItemRead(Item Item, ItemCompanySettings? Settings);

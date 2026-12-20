@@ -74,6 +74,9 @@ public sealed record ItemCompanySetting
     public string? ReceiptStockStatus { get; init; }
     public decimal? BaseSalesPrice { get; init; }
     public decimal? BasePurchasePrice { get; init; }
+    public decimal? SafetyStockQuantity { get; init; }
+    public decimal? MinimumOrderQuantity { get; init; }
+    public decimal? LotMultipleQuantity { get; init; }
     public int Version { get; init; }
 }
 

@@ -45,6 +45,9 @@ internal sealed record ItemCompanySettingsResponse(
     string? ReceiptStockStatus,
     decimal? BaseSalesPrice,
     decimal? BasePurchasePrice,
+    decimal? SafetyStockQuantity,
+    decimal? MinimumOrderQuantity,
+    decimal? LotMultipleQuantity,
     int Version);
 
 internal sealed record ItemReadResponse(ItemResponse Item, ItemCompanySettingsResponse? Settings);

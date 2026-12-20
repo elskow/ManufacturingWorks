@@ -34,7 +34,10 @@ public sealed record ItemCompanySettings(
     Guid? DefaultStorageLocationId,
     string? ReceiptStockStatus,
     decimal? BaseSalesPrice,
-    decimal? BasePurchasePrice);
+    decimal? BasePurchasePrice,
+    decimal? SafetyStockQuantity = null,
+    decimal? MinimumOrderQuantity = null,
+    decimal? LotMultipleQuantity = null);
 
 public interface IItemCatalog
 {

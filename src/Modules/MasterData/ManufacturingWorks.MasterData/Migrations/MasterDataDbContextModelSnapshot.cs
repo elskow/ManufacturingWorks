@@ -465,6 +465,14 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("legal_entity_id");
 
+                    b.Property<decimal?>("LotMultipleQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("lot_multiple_quantity");
+
+                    b.Property<decimal?>("MinimumOrderQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("minimum_order_quantity");
+
                     b.Property<Guid?>("PriceListId")
                         .HasColumnType("uuid")
                         .HasColumnName("price_list_id");
@@ -487,6 +495,10 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("receipt_stock_status");
+
+                    b.Property<decimal?>("SafetyStockQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("safety_stock_quantity");
 
                     b.Property<string>("SalesTaxCode")
                         .HasMaxLength(32)

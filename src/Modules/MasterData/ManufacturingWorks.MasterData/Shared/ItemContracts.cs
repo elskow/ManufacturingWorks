@@ -117,7 +117,10 @@ public sealed class ItemCatalog(MasterDataDbContext database, IHttpContextAccess
                 settings.DefaultStorageLocationId,
                 settings.ReceiptStockStatus,
                 settings.BaseSalesPrice,
-                settings.BasePurchasePrice);
+                settings.BasePurchasePrice,
+                settings.SafetyStockQuantity,
+                settings.MinimumOrderQuantity,
+                settings.LotMultipleQuantity);
         }).ToList();
     }
 

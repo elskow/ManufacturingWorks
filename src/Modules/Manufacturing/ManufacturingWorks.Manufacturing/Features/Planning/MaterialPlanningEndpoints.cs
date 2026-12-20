@@ -514,6 +514,42 @@ internal static partial class MaterialPlanningEndpoints
             supplyEntries.Add(new SupplyEntry(raw.ItemId, baseQuantity, raw.DueDate, raw.Source ?? ""));
         }
 
+        var safetyByItem = new Dictionary<Guid, decimal>();
+        var minimumByItem = new Dictionary<Guid, decimal?>();
+        var multipleByItem = new Dictionary<Guid, decimal?>();
+
+        try
+        {
+            var settingsRows = await items.GetCompanySettingsMany(itemIdList, body.LegalEntityId, cancellationToken);
+
+            foreach (var settings in settingsRows)
+            {
+                safetyByItem[settings.ItemId] = settings.SafetyStockQuantity ?? 0m;
+                minimumByItem[settings.ItemId] = settings.MinimumOrderQuantity;
+                multipleByItem[settings.ItemId] = settings.LotMultipleQuantity;
+            }
+        }
+        catch (Rejection rejection) when (rejection.Code == RejectionCodes.MASTERDATA_ITEM_SETTINGS_MISSING)
+        {
+            foreach (var settingsItemId in itemIdList)
+            {
+                try
+                {
+                    var settingsRows = await items.GetCompanySettingsMany([settingsItemId], body.LegalEntityId, cancellationToken);
+
+                    foreach (var settings in settingsRows)
+                    {
+                        safetyByItem[settings.ItemId] = settings.SafetyStockQuantity ?? 0m;
+                        minimumByItem[settings.ItemId] = settings.MinimumOrderQuantity;
+                        multipleByItem[settings.ItemId] = settings.LotMultipleQuantity;
+                    }
+                }
+                catch (Rejection missing) when (missing.Code == RejectionCodes.MASTERDATA_ITEM_SETTINGS_MISSING)
+                {
+                }
+            }
+        }
+
         var availabilityRows = await availability.GetMany(body.LegalEntityId, itemIdList, cancellationToken);
         var onHand = availabilityRows
             .GroupBy(x => x.ItemId)
@@ -641,20 +677,30 @@ internal static partial class MaterialPlanningEndpoints
 
             foreach (var itemId in topologicalOrder)
             {
-                if (!demandBuckets.TryGetValue((bucketIndex, itemId), out var demandAccumulator))
+                var safetyStock = safetyByItem.GetValueOrDefault(itemId);
+                var hasDemand = demandBuckets.TryGetValue((bucketIndex, itemId), out var demandAccumulator);
+
+                if (!hasDemand && !(bucketIndex == 0 && safetyStock > 0m))
                 {
                     continue;
                 }
 
+                if (demandAccumulator is null)
+                {
+                    demandAccumulator = new DemandAccumulator(bucketStart);
+                    demandAccumulator.Add(0m, bucketStart, ["safety_stock"]);
+                }
+
                 var demandQuantity = Amounts.RoundQuantity(demandAccumulator.Quantity);
 
-                if (demandQuantity <= 0m)
+                if (demandQuantity <= 0m && safetyStock <= 0m)
                 {
                     continue;
                 }
 
                 var supplyQuantity = Amounts.RoundQuantity(available.GetValueOrDefault(itemId));
-                var net = Amounts.RoundQuantity(Math.Max(0m, demandQuantity - supplyQuantity));
+                var net = MrpNetting.NetRequirement(demandQuantity, supplyQuantity, safetyStock);
+                var plannedQuantity = MrpNetting.LotSize(net, minimumByItem.GetValueOrDefault(itemId), multipleByItem.GetValueOrDefault(itemId));
                 available[itemId] = Amounts.RoundQuantity(Math.Max(0m, supplyQuantity - demandQuantity));
                 var demandPegs = demandAccumulator.Pegs
                     .OrderBy(peg => peg, StringComparer.Ordinal)
@@ -690,7 +736,7 @@ internal static partial class MaterialPlanningEndpoints
                                 MaterialPlanId = planId,
                                 LegalEntityId = body.LegalEntityId,
                                 ItemId = itemId,
-                                Quantity = net,
+                                Quantity = plannedQuantity,
                                 Uom = itemById[itemId].BaseUom,
                                 NeedDate = demandAccumulator.NeedDate,
                                 PeggedDemandDocument = peggedDemand,
@@ -713,7 +759,7 @@ internal static partial class MaterialPlanningEndpoints
                             foreach (var componentLine in inputLinesByRevision.GetValueOrDefault(revision.Id) ?? [])
                             {
                                 var componentQuantity = Amounts.RoundQuantity(
-                                    net
+                                    plannedQuantity
                                     * componentLine.QuantityPerParent
                                     * (1m + componentLine.ScrapFactor / 100m));
 
@@ -742,7 +788,7 @@ internal static partial class MaterialPlanningEndpoints
                             MaterialPlanId = planId,
                             LegalEntityId = body.LegalEntityId,
                             ItemId = itemId,
-                            Quantity = net,
+                            Quantity = plannedQuantity,
                             Uom = itemById[itemId].BaseUom,
                             NeedDate = demandAccumulator.NeedDate,
                             PeggedDemandDocument = peggedDemand,

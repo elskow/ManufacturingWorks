@@ -11671,6 +11671,9 @@ components:
         receiptStockStatus: {type: [string, 'null'], enum: [available, quality_hold, null]}
         baseSalesPrice: {type: [number, 'null'], minimum: 0}
         basePurchasePrice: {type: [number, 'null'], minimum: 0}
+        safetyStockQuantity: {type: [number, 'null'], minimum: 0}
+        minimumOrderQuantity: {type: [number, 'null'], minimum: 0}
+        lotMultipleQuantity: {type: [number, 'null'], minimum: 0}
         version: {type: integer, minimum: 1}
     ItemCompanySettingsWrite:
       type: object
@@ -11692,6 +11695,9 @@ components:
         receiptStockStatus: {type: [string, 'null'], enum: [available, quality_hold, null]}
         baseSalesPrice: {type: [number, 'null'], minimum: 0}
         basePurchasePrice: {type: [number, 'null'], minimum: 0}
+        safetyStockQuantity: {type: [number, 'null'], minimum: 0}
+        minimumOrderQuantity: {type: [number, 'null'], minimum: 0}
+        lotMultipleQuantity: {type: [number, 'null'], minimum: 0}
     ItemCategory:
       type: object
       additionalProperties: false

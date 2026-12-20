@@ -22,6 +22,12 @@ public static class ManufacturingModule
         services.AddDbContextPool<ManufacturingDbContext>(options => options.UseNpgsql(connectionString), poolSize: 64);
         services.AddOutboxFeed<ManufacturingDbContext, OutboxMessage>("Manufacturing");
         services.AddHttpContextAccessor();
+        services.Configure<MrpScheduleOptions>(configuration.GetSection("Mrp"));
+
+        if (configuration.GetSection("Mrp").Get<MrpScheduleOptions>()?.Enabled == true)
+        {
+            services.AddHostedService<ScheduledMrpService>();
+        }
         services.AddScoped<IReserveDemandSource, ProductionReserveDemandSource>();
         services.AddScoped<IWipControlFactsReader, WipControlFactsReader>();
         services.AddScoped<IOpenScopeTransactionReader, ManufacturingScopeTransactionReader>();

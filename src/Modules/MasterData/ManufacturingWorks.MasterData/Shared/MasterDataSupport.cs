@@ -401,6 +401,9 @@ internal static class MasterDataSupport
         settings.ReceiptStockStatus,
         settings.BaseSalesPrice,
         settings.BasePurchasePrice,
+        settings.SafetyStockQuantity,
+        settings.MinimumOrderQuantity,
+        settings.LotMultipleQuantity,
         settings.Version);
 
     internal static ItemCategoryResponse CategoryView(ItemCategory category) => new(

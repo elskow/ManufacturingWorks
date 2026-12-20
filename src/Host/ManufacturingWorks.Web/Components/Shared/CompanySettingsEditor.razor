@@ -108,6 +108,26 @@
     </div>
 
     <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
+        <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">Planning</p>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(11.25rem,1fr))] gap-3.5">
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-safety-stock-@Entity.Id">Safety stock (@Item.BaseUom)</label>
+                <input id="settings-safety-stock-@Entity.Id" inputmode="decimal" placeholder="Optional" @bind="_safetyStock" />
+                <p class="m-0 mt-1 text-[0.6875rem] text-muted">MRP keeps projected stock at or above this level.</p>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-minimum-order-@Entity.Id">Minimum order quantity</label>
+                <input id="settings-minimum-order-@Entity.Id" inputmode="decimal" placeholder="Optional" @bind="_minimumOrder" />
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="settings-lot-multiple-@Entity.Id">Lot multiple</label>
+                <input id="settings-lot-multiple-@Entity.Id" inputmode="decimal" placeholder="Optional" @bind="_lotMultiple" />
+                <p class="m-0 mt-1 text-[0.6875rem] text-muted">Planned quantities round up to a multiple of this.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid gap-3 rounded-control border border-line bg-page p-3.5">
         <p class="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">Inventory defaults</p>
         <div class="grid grid-cols-[repeat(auto-fit,minmax(11.25rem,1fr))] gap-3.5">
             <div class="min-w-0">
@@ -179,6 +199,9 @@
     private Guid? _defaultStorageLocationId;
     private string _receiptStockStatus = "";
     private string _baseSalesPrice = "";
+    private string _safetyStock = "";
+    private string _minimumOrder = "";
+    private string _lotMultiple = "";
     private string _basePurchasePrice = "";
     private List<Uom> _uoms = [];
     private List<TaxCode> _taxCodes = [];
@@ -229,6 +252,9 @@
         _receiptStockStatus = Settings?.ReceiptStockStatus ?? "";
         _baseSalesPrice = Settings?.BaseSalesPrice?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
         _basePurchasePrice = Settings?.BasePurchasePrice?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
+        _safetyStock = Settings?.SafetyStockQuantity?.ToString("0.######", CultureInfo.InvariantCulture) ?? "";
+        _minimumOrder = Settings?.MinimumOrderQuantity?.ToString("0.######", CultureInfo.InvariantCulture) ?? "";
+        _lotMultiple = Settings?.LotMultipleQuantity?.ToString("0.######", CultureInfo.InvariantCulture) ?? "";
 
         _message = null;
         _problem = null;
@@ -369,6 +395,24 @@
             return;
         }
 
+        if (!TryOptionalQuantity(_safetyStock, out var safetyStockQuantity))
+        {
+            _problem = FieldProblem("safetyStockQuantity", "Enter a safety stock quantity of zero or more, or leave it blank.");
+            return;
+        }
+
+        if (!TryOptionalQuantity(_minimumOrder, out var minimumOrderQuantity))
+        {
+            _problem = FieldProblem("minimumOrderQuantity", "Enter a minimum order quantity of zero or more, or leave it blank.");
+            return;
+        }
+
+        if (!TryOptionalQuantity(_lotMultiple, out var lotMultipleQuantity))
+        {
+            _problem = FieldProblem("lotMultipleQuantity", "Enter a lot multiple of zero or more, or leave it blank.");
+            return;
+        }
+
         _busy = true;
 
         var result = await Api.PutAsync<ItemCompanySettings>(
@@ -390,6 +434,9 @@
                 receiptStockStatus = NullIfEmpty(_receiptStockStatus),
                 baseSalesPrice,
                 basePurchasePrice,
+                safetyStockQuantity,
+                minimumOrderQuantity,
+                lotMultipleQuantity,
             },
             Settings?.Version);
 
@@ -406,6 +453,25 @@
             : $"Settings saved for {Entity.Code}.";
 
         await OnSaved.InvokeAsync();
+    }
+
+    private static bool TryOptionalQuantity(string raw, out decimal? value)
+    {
+        value = null;
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return true;
+        }
+
+        if (!decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed)
+            || parsed < 0m)
+        {
+            return false;
+        }
+
+        value = Math.Round(parsed, 6, MidpointRounding.AwayFromZero);
+        return true;
     }
 
     private static bool TryOptionalPrice(string raw, out decimal? value)

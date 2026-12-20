@@ -7925,6 +7925,68 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [QUALITY_CAPA_OWNER_REQUIRED]
+  /corrective-actions/{correctiveActionId}:
+    get:
+      tags: [Quality]
+      summary: Fetch one corrective action
+      operationId: quality.getCorrectiveAction
+      x-requirement: [REQ-QLT-011]
+      parameters:
+        - name: correctiveActionId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The corrective action.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CorrectiveAction'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+    put:
+      tags: [Quality]
+      summary: Update an open corrective action
+      description: Requires quality.capa.manage in the legal-entity scope and If-Match with the current version. Null fields keep their current values; an empty root cause, action taken, or verification note clears the field.
+      operationId: quality.updateCorrectiveAction
+      x-requirement: [REQ-QLT-011]
+      parameters:
+        - name: correctiveActionId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                ownerId: {type: [string, 'null'], format: uuid}
+                dueDate: {type: [string, 'null'], format: date}
+                rootCause: {type: [string, 'null'], maxLength: 1024}
+                actionTaken: {type: [string, 'null'], maxLength: 1024}
+                verificationNote: {type: [string, 'null'], maxLength: 1024}
+      responses:
+        '200':
+          description: The updated corrective action.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CorrectiveAction'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, QUALITY_CAPA_ALREADY_CLOSED]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [QUALITY_CAPA_OWNER_REQUIRED]
   /corrective-actions/{correctiveActionId}/close:
     post:
       tags: [Quality]
@@ -7946,7 +8008,7 @@ paths:
       responses:
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, QUALITY_CAPA_ALREADY_CLOSED]
         '200':
           description: The closed corrective action.
           headers:

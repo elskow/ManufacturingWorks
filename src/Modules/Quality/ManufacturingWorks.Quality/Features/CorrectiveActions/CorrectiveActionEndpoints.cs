@@ -232,6 +232,173 @@ internal static class CorrectiveActionEndpoints
             page));
     }
 
+    internal static async Task<IResult> Get(
+        Guid correctiveActionId,
+        QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var action = await CorrectiveActionViews.FindAsync(database, tenantId, correctiveActionId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No corrective action matches the identifier.");
+
+        await scopeAuthorizer.Demand(QualityPermissions.Read, action.LegalEntityId, cancellationToken);
+
+        var links = await CorrectiveActionViews.LinksAsync(database, tenantId, [action.Id], cancellationToken);
+        return Results.Ok(CorrectiveActionViews.View(action, links.GetValueOrDefault(action.Id, [])));
+    }
+
+    internal static async Task<IResult> Update(
+        Guid correctiveActionId,
+        UpdateCorrectiveActionRequest body,
+        QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var actorUserId = session.UserId;
+        var correlationId = QualityRequestContext.CorrelationId(context);
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var action = await CorrectiveActionViews.LockAsync(database, tenantId, correctiveActionId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No corrective action matches the identifier.");
+
+        await scopeAuthorizer.Demand(QualityPermissions.CapaManage, action.LegalEntityId, cancellationToken);
+        request.RequireVersion(action.Version);
+
+        if (action.Status != QualityStatuses.CorrectiveActionOpen)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_CAPA_ALREADY_CLOSED,
+                "A closed corrective action cannot be updated.",
+                new Dictionary<string, string> { ["status"] = action.Status });
+        }
+
+        if (body.OwnerId == Guid.Empty || body.DueDate == default(DateOnly))
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_CAPA_OWNER_REQUIRED,
+                "A corrective action requires an owner and a due date.",
+                new Dictionary<string, string>
+                {
+                    ["ownerId"] = body.OwnerId == Guid.Empty ? "Required." : "Present.",
+                    ["dueDate"] = body.DueDate == default(DateOnly) ? "Required." : "Present.",
+                });
+        }
+
+        var ownerId = body.OwnerId ?? action.OwnerId;
+        var dueDate = body.DueDate ?? action.DueDate;
+        var rootCause = body.RootCause is null
+            ? action.RootCause
+            : NullIfEmpty(Format.Text(body.RootCause, "rootCause", 1024, false, "PLATFORM_SETTING_VALUE_INVALID"));
+        var actionTaken = body.ActionTaken is null
+            ? action.ActionTaken
+            : NullIfEmpty(Format.Text(body.ActionTaken, "actionTaken", 1024, false, "PLATFORM_SETTING_VALUE_INVALID"));
+        var verificationNote = body.VerificationNote is null
+            ? action.VerificationNote
+            : NullIfEmpty(Format.Text(body.VerificationNote, "verificationNote", 1024, false, "PLATFORM_SETTING_VALUE_INVALID"));
+
+        var links = await database.CorrectiveActionNonconformances
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.CorrectiveActionId == action.Id)
+            .OrderBy(x => x.NonconformanceId)
+            .Select(x => x.NonconformanceId)
+            .ToListAsync(cancellationToken);
+
+        if (ownerId == action.OwnerId
+            && dueDate == action.DueDate
+            && rootCause == action.RootCause
+            && actionTaken == action.ActionTaken
+            && verificationNote == action.VerificationNote)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            context.SetVersionHeader(action.Version);
+            return Results.Ok(CorrectiveActionViews.View(action, links));
+        }
+
+        var updated = action with
+        {
+            OwnerId = ownerId,
+            DueDate = dueDate,
+            RootCause = rootCause,
+            ActionTaken = actionTaken,
+            VerificationNote = verificationNote,
+            Version = action.Version + 1,
+        };
+
+        database.Entry(action).CurrentValues.SetValues(updated);
+
+        var eventId = Guid.NewGuid();
+
+        Outbox.Add(
+            database,
+            Outbox.Create(
+                tenantId,
+                eventId,
+                "CorrectiveActionUpdated",
+                new
+                {
+                    eventId,
+                    tenantId,
+                    occurredAt = now,
+                    correctiveActionId = action.Id,
+                    action.ActionNumber,
+                    action.LegalEntityId,
+                    updated.OwnerId,
+                    updated.DueDate,
+                    updated.RootCause,
+                    updated.ActionTaken,
+                    updated.VerificationNote,
+                    nonconformanceIds = links,
+                    updatedBy = actorUserId,
+                },
+                now,
+                correlationId));
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "updated",
+                "CorrectiveAction",
+                action.Id,
+                action.LegalEntityId,
+                new
+                {
+                    action.OwnerId,
+                    action.DueDate,
+                    action.RootCause,
+                    action.ActionTaken,
+                    action.VerificationNote,
+                },
+                new
+                {
+                    updated.OwnerId,
+                    updated.DueDate,
+                    updated.RootCause,
+                    updated.ActionTaken,
+                    updated.VerificationNote,
+                    updated.Version,
+                }),
+            cancellationToken);
+
+        context.SetVersionHeader(updated.Version);
+        return Results.Ok(CorrectiveActionViews.View(updated, links));
+    }
+
+    private static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
+
     internal static async Task<IResult> Close(
         Guid correctiveActionId,
         CreateCorrectiveActionClosureRequest body,

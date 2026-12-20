@@ -70,6 +70,8 @@ public static class QualityModule
 
         group.MapGet("/corrective-actions", CorrectiveActionEndpoints.List);
         group.MapPost("/corrective-actions", CorrectiveActionEndpoints.Create);
+        group.MapGet("/corrective-actions/{correctiveActionId:guid}", CorrectiveActionEndpoints.Get);
+        group.MapPut("/corrective-actions/{correctiveActionId:guid}", CorrectiveActionEndpoints.Update);
         group.MapPost(
             "/corrective-actions/{correctiveActionId:guid}/close",
             CorrectiveActionEndpoints.Close);

@@ -230,3 +230,10 @@ internal sealed record CreateCorrectiveActionRequest(
     IReadOnlyList<Guid>? NonconformanceIds);
 
 internal sealed record CreateCorrectiveActionClosureRequest(string? VerificationNote);
+
+internal sealed record UpdateCorrectiveActionRequest(
+    Guid? OwnerId,
+    DateOnly? DueDate,
+    string? RootCause,
+    string? ActionTaken,
+    string? VerificationNote);

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -14,6 +15,7 @@ internal static partial class WebhookSubscriptionEndpoints
         WebhookSubscriptionCreateRequest request,
         ClaimsPrincipal principal,
         PlatformDbContext database,
+        IScopeAuthorizer authorizer,
         IHostEnvironment environment,
         HttpContext http,
         CancellationToken cancellationToken)
@@ -21,6 +23,7 @@ internal static partial class WebhookSubscriptionEndpoints
         var session = principal.Session();
         session.Demand(WebhookValidation.Manage);
         var tenantId = session.RequiredTenantId;
+        await authorizer.DemandScope(WebhookValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var name = WebhookValidation.Name(request.Name);
         var url = WebhookValidation.Url(request.Url, environment.IsDevelopment());

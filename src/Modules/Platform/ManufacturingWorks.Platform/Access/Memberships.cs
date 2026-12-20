@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -20,6 +21,7 @@ internal static class Memberships
     {
         internal static async Task<IResult> Handle(
             PlatformDbContext database,
+            IScopeAuthorizer authorizer,
             ClaimsPrincipal principal,
             HttpRequest request,
             CancellationToken cancellationToken)
@@ -27,6 +29,7 @@ internal static class Memberships
             var session = principal.Session();
             session.Demand(AccessSupport.UserManage);
             var tenantId = session.RequiredTenantId;
+            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
 
             var limit = request.Limit();
             var cursor = request.Cursor();
@@ -91,6 +94,7 @@ internal static class Memberships
         internal static async Task<IResult> Handle(
             Request request,
             PlatformDbContext database,
+            IScopeAuthorizer authorizer,
             ClaimsPrincipal principal,
             HttpContext http,
             CancellationToken cancellationToken)
@@ -103,6 +107,8 @@ internal static class Memberships
             var session = principal.Session();
             session.Demand(AccessSupport.UserManage);
             var tenantId = session.RequiredTenantId;
+            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.RoleAssign, tenantId, cancellationToken);
 
             var email = AccessSupport.Email(request.Email);
             var roleCode = AccessSupport.Role(request.RoleCode);
@@ -186,6 +192,7 @@ internal static class Memberships
             Guid membershipId,
             Request? request,
             PlatformDbContext database,
+            IScopeAuthorizer authorizer,
             ClaimsPrincipal principal,
             HttpContext http,
             CancellationToken cancellationToken)
@@ -193,6 +200,7 @@ internal static class Memberships
             var session = principal.Session();
             session.Demand(AccessSupport.UserManage);
             var tenantId = session.RequiredTenantId;
+            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
 
             var membership = await database.Memberships
                 .FirstOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken)
@@ -271,6 +279,7 @@ internal static class Memberships
         internal static async Task<IResult> Handle(
             Guid membershipId,
             PlatformDbContext database,
+            IScopeAuthorizer authorizer,
             ClaimsPrincipal principal,
             HttpContext http,
             CancellationToken cancellationToken)
@@ -278,6 +287,7 @@ internal static class Memberships
             var session = principal.Session();
             session.Demand(AccessSupport.UserManage);
             var tenantId = session.RequiredTenantId;
+            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
 
             var membership = await database.Memberships
                 .FirstOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken)

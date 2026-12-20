@@ -36,11 +36,13 @@ public static class DocumentSeriesListEndpoint
         [AsParameters] DocumentSeriesQuery query,
         PlatformDbContext database,
         IPermissionEvaluator evaluator,
+        IScopeAuthorizer authorizer,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         var session = httpContext.User.Session();
         session.Demand("platform.series.manage");
+        await authorizer.DemandScope("platform.series.manage", ScopeType.Tenant, session.RequiredTenantId, cancellationToken);
 
         var limit = query.Limit ?? 50;
 

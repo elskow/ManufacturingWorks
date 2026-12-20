@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -13,11 +14,13 @@ internal static class WebhookDeliveryEndpoints
         HttpRequest request,
         ClaimsPrincipal principal,
         PlatformDbContext database,
+        IScopeAuthorizer authorizer,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
         session.Demand(WebhookValidation.Manage);
         var tenantId = session.RequiredTenantId;
+        await authorizer.DemandScope(WebhookValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var exists = await database.WebhookSubscriptions
             .AsNoTracking()
@@ -61,11 +64,13 @@ internal static class WebhookDeliveryEndpoints
         Guid deliveryId,
         ClaimsPrincipal principal,
         PlatformDbContext database,
+        IScopeAuthorizer authorizer,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
         session.Demand(WebhookValidation.Manage);
         var tenantId = session.RequiredTenantId;
+        await authorizer.DemandScope(WebhookValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var delivery = await database.WebhookDeliveries
             .FirstOrDefaultAsync(x => x.Id == deliveryId && x.TenantId == tenantId, cancellationToken)

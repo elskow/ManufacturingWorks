@@ -23,6 +23,7 @@ internal static class RoleAssignments
     {
         internal static async Task<IResult> Handle(
             PlatformDbContext database,
+            IScopeAuthorizer authorizer,
             ClaimsPrincipal principal,
             HttpRequest request,
             CancellationToken cancellationToken)
@@ -30,6 +31,7 @@ internal static class RoleAssignments
             var session = principal.Session();
             session.Demand(AccessSupport.RoleAssign);
             var tenantId = session.RequiredTenantId;
+            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.RoleAssign, tenantId, cancellationToken);
 
             var limit = request.Limit();
             var cursor = request.Cursor();
@@ -220,6 +222,7 @@ internal static class RoleAssignments
         internal static async Task<IResult> Handle(
             Guid roleAssignmentId,
             PlatformDbContext database,
+            IScopeAuthorizer authorizer,
             ClaimsPrincipal principal,
             HttpContext http,
             CancellationToken cancellationToken)
@@ -235,6 +238,23 @@ internal static class RoleAssignments
                         && database.Memberships.Any(membership => membership.Id == x.MembershipId && membership.TenantId == tenantId),
                     cancellationToken)
                 ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No role assignment matches the identifier.");
+
+            var (deleteScopeType, deleteScopeId) = assignment.ScopeType switch
+            {
+                AccessSupport.TenantScope => (ScopeType.Tenant, tenantId),
+                "organization" => (ScopeType.Organization, assignment.ScopeId ?? Guid.Empty),
+                "legal_entity" => (ScopeType.LegalEntity, assignment.ScopeId ?? Guid.Empty),
+                "facility" => (ScopeType.Facility, assignment.ScopeId ?? Guid.Empty),
+                "warehouse" => (ScopeType.Warehouse, assignment.ScopeId ?? Guid.Empty),
+                _ => throw new Rejection(RejectionCodes.PLATFORM_SCOPE_FORBIDDEN, "The assignment scope is not recognized."),
+            };
+
+            if (deleteScopeId == Guid.Empty && assignment.ScopeType != AccessSupport.TenantScope)
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_SCOPE_FORBIDDEN, "The assignment scope is not recognized.");
+            }
+
+            await authorizer.DemandScope(AccessSupport.RoleAssign, deleteScopeType, deleteScopeId, cancellationToken);
 
             if (RoleCatalog.Grants(assignment.RoleCode, AccessSupport.RoleAssign))
             {

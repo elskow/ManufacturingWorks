@@ -46,6 +46,8 @@ public interface IPermissionEvaluator
 
 public interface IScopeAuthorizer
 {
+    Task DemandScope(string permission, ScopeType scopeType, Guid scopeId, CancellationToken cancellationToken);
+
     Task Demand(string permission, Guid legalEntityId, CancellationToken cancellationToken);
 
     Task DemandFacility(string permission, Guid facilityId, CancellationToken cancellationToken);

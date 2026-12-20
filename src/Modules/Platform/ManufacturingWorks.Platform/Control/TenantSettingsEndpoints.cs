@@ -2,6 +2,8 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Platform.Access;
 using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -56,11 +58,13 @@ internal static class TenantSettingsEndpoints
 
     internal static async Task<IResult> Get(
         PlatformDbContext database,
+        IScopeAuthorizer authorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
+        await AccessSupport.DemandTenantScopeAsync(authorizer, "platform.settings.manage", session.RequiredTenantId, cancellationToken);
         var settings = await database.TenantSettings
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.TenantId == session.RequiredTenantId, cancellationToken)
@@ -74,6 +78,7 @@ internal static class TenantSettingsEndpoints
     internal static async Task<IResult> Patch(
         PatchRequest request,
         PlatformDbContext database,
+        IScopeAuthorizer authorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
@@ -81,6 +86,7 @@ internal static class TenantSettingsEndpoints
         var session = principal.Session();
         session.Demand("platform.settings.manage");
         var tenantId = session.RequiredTenantId;
+        await AccessSupport.DemandTenantScopeAsync(authorizer, "platform.settings.manage", tenantId, cancellationToken);
 
         var settings = await database.TenantSettings
             .FirstOrDefaultAsync(x => x.TenantId == tenantId, cancellationToken)

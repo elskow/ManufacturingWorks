@@ -1,3 +1,4 @@
+using ManufacturingWorks.Contracts.Platform;
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using ManufacturingWorks.SharedKernel;
@@ -12,6 +13,7 @@ internal static class CreateOrganization
     internal static async Task<IResult> Handle(
         Request request,
         PlatformDbContext database,
+        IScopeAuthorizer authorizer,
         ClaimsPrincipal principal,
         HttpContext http,
         CancellationToken cancellationToken)
@@ -19,6 +21,7 @@ internal static class CreateOrganization
         var session = principal.Session();
         session.Demand(TenancySupport.StructureManage);
         var tenantId = session.RequiredTenantId;
+        await authorizer.DemandScope(TenancySupport.StructureManage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var code = TenancySupport.Code(request.Code);
         var name = TenancySupport.Name(request.Name);

@@ -147,6 +147,7 @@ internal static class Invitations
     {
         internal static async Task<IResult> Handle(
             PlatformDbContext database,
+            IScopeAuthorizer authorizer,
             ClaimsPrincipal principal,
             HttpRequest request,
             CancellationToken cancellationToken)
@@ -157,6 +158,11 @@ internal static class Invitations
                 session,
                 AccessSupport.QueryGuid(request.Query["tenantId"], "tenantId"),
                 cancellationToken);
+
+            if (!session.IsPlatformOperator)
+            {
+                await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            }
 
             var limit = request.Limit();
             var cursor = request.Cursor();
@@ -199,6 +205,7 @@ internal static class Invitations
         internal static async Task<IResult> Handle(
             Guid invitationId,
             PlatformDbContext database,
+            IScopeAuthorizer authorizer,
             ClaimsPrincipal principal,
             HttpContext http,
             CancellationToken cancellationToken)
@@ -206,6 +213,7 @@ internal static class Invitations
             var session = principal.Session();
             session.Demand(AccessSupport.UserManage);
             var tenantId = session.RequiredTenantId;
+            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
 
             var invitation = await database.Invitations
                 .FirstOrDefaultAsync(x => x.Id == invitationId && x.TenantId == tenantId, cancellationToken)

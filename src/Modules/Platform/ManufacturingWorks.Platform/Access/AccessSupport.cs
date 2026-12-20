@@ -249,6 +249,13 @@ internal static class AccessSupport
         return id;
     }
 
+    internal static async Task DemandTenantScopeAsync(
+        IScopeAuthorizer authorizer,
+        string permission,
+        Guid tenantId,
+        CancellationToken cancellationToken) =>
+        await authorizer.DemandScope(permission, ScopeType.Tenant, tenantId, cancellationToken);
+
     internal static async Task<Guid> ResolveInvitationTenant(
         PlatformDbContext database,
         SessionIdentity session,

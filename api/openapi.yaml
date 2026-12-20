@@ -156,6 +156,7 @@ paths:
       tags: [Platform]
       summary: Create an organization
       operationId: platform.createOrganization
+      x-permission: platform.structure.manage
       x-requirement: [REQ-PLT-001, REQ-PLT-011]
       requestBody:
         required: true
@@ -823,6 +824,7 @@ paths:
       tags: [Platform]
       summary: List user invitations
       operationId: platform.listUserInvitations
+      x-permission: platform.user.manage
       x-requirement: [REQ-PLT-012]
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -870,6 +872,7 @@ paths:
       tags: [Platform]
       summary: Revoke a pending invitation
       operationId: platform.revokeUserInvitation
+      x-permission: platform.user.manage
       x-requirement: [REQ-PLT-013]
       parameters:
         - name: invitationId
@@ -930,6 +933,7 @@ paths:
       tags: [Platform]
       summary: List memberships
       operationId: platform.listMemberships
+      x-permission: platform.user.manage
       x-requirement: [REQ-PLT-012]
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -950,6 +954,7 @@ paths:
       tags: [Platform]
       summary: Create a membership for an existing user
       operationId: platform.createMembership
+      x-permission: platform.user.manage
       x-requirement: [REQ-PLT-012]
       requestBody:
         required: true
@@ -981,6 +986,7 @@ paths:
       tags: [Platform]
       summary: Suspend a membership and revoke its sessions
       operationId: platform.suspendMembership
+      x-permission: platform.user.manage
       x-requirement: [REQ-PLT-008, REQ-PLT-012]
       parameters:
         - name: membershipId
@@ -1015,6 +1021,7 @@ paths:
       tags: [Platform]
       summary: Reactivate a suspended membership
       operationId: platform.reactivateMembership
+      x-permission: platform.user.manage
       x-requirement: [REQ-PLT-008]
       parameters:
         - name: membershipId
@@ -1041,6 +1048,7 @@ paths:
       tags: [Platform]
       summary: List role assignments
       operationId: platform.listRoleAssignments
+      x-permission: platform.role.assign
       x-requirement: [REQ-PLT-005]
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -1095,6 +1103,7 @@ paths:
       tags: [Platform]
       summary: Remove a role assignment
       operationId: platform.deleteRoleAssignment
+      x-permission: platform.role.assign
       x-requirement: [REQ-PLT-005]
       parameters:
         - name: roleAssignmentId
@@ -1118,6 +1127,7 @@ paths:
       tags: [Platform]
       summary: Update a user identity
       operationId: platform.updateUser
+      x-permission: platform.user.manage
       x-requirement: [REQ-PLT-008]
       parameters:
         - name: userId
@@ -1155,6 +1165,7 @@ paths:
       tags: [Platform]
       summary: Deactivate a user identity
       operationId: platform.deactivateUser
+      x-permission: platform.user.manage
       x-requirement: [REQ-PLT-008]
       parameters:
         - name: userId
@@ -1222,6 +1233,7 @@ paths:
       tags: [Platform]
       summary: Reset a user's TOTP enrollment and revoke their sessions
       operationId: platform.resetUserTotp
+      x-permission: platform.user.manage
       x-requirement: [REQ-SYS-004, REQ-PLT-008]
       parameters:
         - name: userId
@@ -1245,6 +1257,7 @@ paths:
       tags: [Platform]
       summary: List the roles of the release catalog
       operationId: platform.listRoles
+      x-permission: platform.role.assign
       x-requirement: [REQ-PLT-004]
       responses:
         '200':
@@ -1260,6 +1273,7 @@ paths:
       tags: [Platform]
       summary: List the permissions of the release catalog
       operationId: platform.listPermissions
+      x-permission: platform.role.assign
       x-requirement: [REQ-PLT-004, REQ-PLT-006]
       responses:
         '200':
@@ -1377,6 +1391,7 @@ paths:
       tags: [Platform]
       summary: List document series
       operationId: platform.listDocumentSeries
+      x-permission: platform.series.manage
       x-requirement: [REQ-PLT-015]
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -1542,6 +1557,7 @@ paths:
       tags: [Platform]
       summary: Upload an attachment against an owning entity
       operationId: platform.createAttachment
+      x-permission: platform.settings.manage
       x-requirement: [REQ-PLT-014]
       requestBody:
         required: true
@@ -1622,6 +1638,7 @@ paths:
       tags: [Platform]
       summary: Query the audit log
       operationId: platform.listAuditRecords
+      x-permission: platform.audit.read
       x-requirement: [REQ-PLT-007]
       parameters:
         - name: actorUserId
@@ -1671,6 +1688,7 @@ paths:
       summary: Export the audit log as CSV
       description: Streams the filtered audit rows newest first. The body ends with a `row_count` line and a `sha256` line; the checksum covers every byte before the trailer. The export is refused above the ceiling, 100000 rows by default.
       operationId: platform.exportAuditRecords
+      x-permission: platform.audit.read
       x-requirement: [REQ-PLT-007]
       parameters:
         - name: actorUserId
@@ -1717,6 +1735,7 @@ paths:
       tags: [Platform]
       summary: Fetch tenant settings
       operationId: platform.getTenantSettings
+      x-permission: platform.settings.manage
       x-requirement: [REQ-PLT-009]
       responses:
         '200':
@@ -1733,6 +1752,7 @@ paths:
       tags: [Platform]
       summary: Change tenant settings
       operationId: platform.patchTenantSettings
+      x-permission: platform.settings.manage
       x-requirement: [REQ-PLT-009, REQ-PLT-010]
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -1768,6 +1788,7 @@ paths:
       tags: [Platform]
       summary: List webhook subscriptions with their delivery counters
       operationId: platform.listWebhooks
+      x-permission: platform.integration.manage
       x-requirement: [REQ-PLT-018, REQ-PLT-019]
       responses:
         '200':
@@ -1787,6 +1808,7 @@ paths:
       tags: [Platform]
       summary: Create a webhook subscription and return its signing secret
       operationId: platform.createWebhook
+      x-permission: platform.integration.manage
       x-requirement: [REQ-PLT-018, REQ-PLT-019]
       requestBody:
         required: true
@@ -1820,6 +1842,7 @@ paths:
       summary: List the webhook event catalog grouped by module
       description: Includes the Platform module events TenantProvisioned, OrganizationStructureChanged, UserDeactivated, MembershipSuspended, RoleAssignmentChanged, DocumentSeriesConfigured, ApprovalConfigurationChanged, and TenantSettingsChanged.
       operationId: platform.listWebhookEvents
+      x-permission: platform.integration.manage
       x-requirement: [REQ-PLT-018]
       responses:
         '200':
@@ -1840,6 +1863,7 @@ paths:
       tags: [Platform]
       summary: Change a webhook subscription
       operationId: platform.patchWebhook
+      x-permission: platform.integration.manage
       x-requirement: [REQ-PLT-018]
       parameters:
         - name: id
@@ -1880,6 +1904,7 @@ paths:
       tags: [Platform]
       summary: Rotate the signing secret of a webhook subscription
       operationId: platform.rotateWebhookSecret
+      x-permission: platform.integration.manage
       x-requirement: [REQ-PLT-019]
       parameters:
         - name: id
@@ -1906,6 +1931,7 @@ paths:
       tags: [Platform]
       summary: Send a signed test delivery to a webhook subscription
       operationId: platform.testWebhook
+      x-permission: platform.integration.manage
       x-requirement: [REQ-PLT-019]
       parameters:
         - name: id
@@ -1932,6 +1958,7 @@ paths:
       tags: [Platform]
       summary: List the delivery log of a webhook subscription
       operationId: platform.listWebhookDeliveries
+      x-permission: platform.integration.manage
       x-requirement: [REQ-PLT-019]
       parameters:
         - name: id
@@ -1968,6 +1995,7 @@ paths:
       tags: [Platform]
       summary: Retry a failed webhook delivery
       operationId: platform.retryWebhookDelivery
+      x-permission: platform.integration.manage
       x-requirement: [REQ-PLT-019]
       parameters:
         - name: id

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -14,12 +15,14 @@ internal static partial class WebhookSubscriptionEndpoints
         Guid webhookId,
         ClaimsPrincipal principal,
         PlatformDbContext database,
+        IScopeAuthorizer authorizer,
         HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
         session.Demand(WebhookValidation.Manage);
         var tenantId = session.RequiredTenantId;
+        await authorizer.DemandScope(WebhookValidation.Manage, ScopeType.Tenant, tenantId, cancellationToken);
 
         var subscription = await database.WebhookSubscriptions
             .FirstOrDefaultAsync(x => x.Id == webhookId && x.TenantId == tenantId, cancellationToken)

@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -53,6 +54,7 @@ internal static class AttachmentEndpoints
     internal static async Task<IResult> Upload(
         HttpRequest request,
         PlatformDbContext database,
+        IScopeAuthorizer authorizer,
         ClaimsPrincipal principal,
         IConfiguration configuration,
         CancellationToken cancellationToken)
@@ -126,6 +128,7 @@ internal static class AttachmentEndpoints
         {
             session.Demand("platform.settings.manage");
             tenantId = session.RequiredTenantId;
+            await authorizer.DemandScope("platform.settings.manage", ScopeType.Tenant, tenantId, cancellationToken);
 
             if (tenantText.Length > 0
                 && (!Guid.TryParse(tenantText, out var requested) || requested != tenantId))

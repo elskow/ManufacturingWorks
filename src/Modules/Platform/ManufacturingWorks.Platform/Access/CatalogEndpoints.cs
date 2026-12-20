@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Identity;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -19,10 +20,18 @@ internal static class CatalogEndpoints
 
     internal static class ListRoles
     {
-        internal static IResult Handle(ClaimsPrincipal principal)
+        internal static async Task<IResult> Handle(
+            IScopeAuthorizer authorizer,
+            ClaimsPrincipal principal,
+            CancellationToken cancellationToken)
         {
             var session = principal.Session();
             session.Demand(AccessSupport.RoleAssign);
+
+            if (!session.IsPlatformOperator)
+            {
+                await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.RoleAssign, session.RequiredTenantId, cancellationToken);
+            }
 
             var items = RoleCatalog.RoleCodes
                 .Select(roleCode => new RoleView(
@@ -37,10 +46,18 @@ internal static class CatalogEndpoints
 
     internal static class ListPermissions
     {
-        internal static IResult Handle(ClaimsPrincipal principal)
+        internal static async Task<IResult> Handle(
+            IScopeAuthorizer authorizer,
+            ClaimsPrincipal principal,
+            CancellationToken cancellationToken)
         {
             var session = principal.Session();
             session.Demand(AccessSupport.RoleAssign);
+
+            if (!session.IsPlatformOperator)
+            {
+                await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.RoleAssign, session.RequiredTenantId, cancellationToken);
+            }
 
             var items = RoleCatalog.AllPermissions
                 .OrderBy(permission => permission, StringComparer.Ordinal)

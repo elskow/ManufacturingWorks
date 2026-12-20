@@ -26,7 +26,7 @@ public static class AuditExportEndpoint
         session.Demand("platform.audit.read");
 
         var maxRows = configuration.GetValue("Platform:AuditExportMaxRows", DefaultMaxRows);
-        var records = AuditRecords.Scoped(database, query, session);
+        var records = await AuditRecords.ScopedAsync(database, query, session, cancellationToken);
         var count = await records.CountAsync(cancellationToken);
 
         if (count > maxRows)

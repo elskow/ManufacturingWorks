@@ -63,7 +63,7 @@ public static class AuditRecordQueryEndpoint
             throw new Rejection(RejectionCodes.PLATFORM_AUDIT_RANGE_INVALID, "The start of the range is after its end.");
         }
 
-        var records = AuditRecords.Scoped(database, query, session);
+        var records = await AuditRecords.ScopedAsync(database, query, session, cancellationToken);
 
         if (!string.IsNullOrEmpty(query.Cursor))
         {

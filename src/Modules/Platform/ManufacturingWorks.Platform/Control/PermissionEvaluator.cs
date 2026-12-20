@@ -190,7 +190,7 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
             _ => false,
         };
 
-    private async Task DemandScope(
+    public async Task DemandScope(
         string permission,
         ScopeType scopeType,
         Guid scopeId,

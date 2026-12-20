@@ -51,6 +51,7 @@ internal static class Users
             Guid userId,
             Request request,
             PlatformDbContext database,
+            IScopeAuthorizer authorizer,
             ClaimsPrincipal principal,
             HttpContext http,
             CancellationToken cancellationToken)
@@ -63,6 +64,7 @@ internal static class Users
             var session = principal.Session();
             session.Demand(AccessSupport.UserManage);
             var tenantId = session.RequiredTenantId;
+            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
 
             await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
 
@@ -134,6 +136,7 @@ internal static class Users
         internal static async Task<IResult> Handle(
             Guid userId,
             PlatformDbContext database,
+            IScopeAuthorizer authorizer,
             ClaimsPrincipal principal,
             HttpContext http,
             CancellationToken cancellationToken)
@@ -141,6 +144,7 @@ internal static class Users
             var session = principal.Session();
             session.Demand(AccessSupport.UserManage);
             var tenantId = session.RequiredTenantId;
+            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
 
             await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
 
@@ -337,6 +341,7 @@ internal static class Users
         internal static async Task<IResult> Handle(
             Guid userId,
             PlatformDbContext database,
+            IScopeAuthorizer authorizer,
             ClaimsPrincipal principal,
             HttpContext http,
             CancellationToken cancellationToken)
@@ -344,6 +349,7 @@ internal static class Users
             var session = principal.Session();
             session.Demand(AccessSupport.UserManage);
             var tenantId = session.RequiredTenantId;
+            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
 
             await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
 

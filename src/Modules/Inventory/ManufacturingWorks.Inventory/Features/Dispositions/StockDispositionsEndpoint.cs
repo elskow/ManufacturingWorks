@@ -67,4 +67,19 @@ internal static class StockDispositionsEndpoint
 
         return Results.Created($"/api/v1/stock-dispositions/{result.Header.Id}", StockStatusApplier.View(result));
     }
+
+    internal static async Task<IResult> Get(
+        Guid dispositionId,
+        InventoryDbContext database,
+        ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var result = await StockStatusApplier.LoadAsync(database, legalEntities, session.RequiredTenantId, dispositionId, cancellationToken);
+        await scopeAuthorizer.DemandWarehouse(InventoryPermissions.StockRead, result.Lines[0].WarehouseId, cancellationToken);
+
+        return Results.Ok(StockStatusApplier.View(result));
+    }
 }

@@ -4113,9 +4113,9 @@ paths:
               schema: {$ref: '#/components/schemas/SerialNumberPage'}
   /goods-receipts:
     get:
-      tags: [Inventory]
+      tags: [Procurement]
       summary: List goods receipts
-      operationId: inventory.listGoodsReceipts
+      operationId: procurement.listGoodsReceipts
       x-requirement: [REQ-INV-001, REQ-INV-002]
       parameters:
         - $ref: '#/components/parameters/Cursor'
@@ -4141,9 +4141,9 @@ paths:
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
     post:
-      tags: [Inventory]
+      tags: [Procurement]
       summary: Post a goods receipt
-      operationId: inventory.createGoodsReceipt
+      operationId: procurement.createGoodsReceipt
       x-requirement: [REQ-INV-001, REQ-INV-010, REQ-INV-012, REQ-INV-017, REQ-INV-018, REQ-INV-022]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -4173,9 +4173,9 @@ paths:
           x-error-codes: [PROCUREMENT_TRACKING_AMBIGUOUS, PROCUREMENT_SERIAL_QUANTITY_INVALID, PROCUREMENT_OVER_RECEIPT, PROCUREMENT_UOM_MISMATCH, INVENTORY_LOT_REQUIRED, INVENTORY_SERIAL_REQUIRED, INVENTORY_LOT_EXPIRED, INVENTORY_LOT_NOT_FOUND, INVENTORY_LOT_NOT_APPLICABLE, INVENTORY_SERIAL_NOT_APPLICABLE, INVENTORY_LOCATION_INVALID, INVENTORY_LOCATION_WAREHOUSE_MISMATCH, INVENTORY_WAREHOUSE_ENTITY_MISMATCH]
   /goods-receipts/{goodsReceiptId}:
     get:
-      tags: [Inventory]
+      tags: [Procurement]
       summary: Fetch a goods receipt
-      operationId: inventory.getGoodsReceipt
+      operationId: procurement.getGoodsReceipt
       x-requirement: [REQ-INV-001, REQ-INV-002]
       parameters:
         - name: goodsReceiptId
@@ -4193,9 +4193,9 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
   /goods-receipts/{goodsReceiptId}/post:
     post:
-      tags: [Inventory]
+      tags: [Procurement]
       summary: Retry posting an open goods receipt to inventory
-      operationId: inventory.postGoodsReceipt
+      operationId: procurement.postGoodsReceipt
       x-requirement: [REQ-PRC-004, REQ-PRC-005, REQ-PRC-017, REQ-INV-001, REQ-INV-010, REQ-INV-012, REQ-INV-017, REQ-INV-018, REQ-INV-022]
       parameters:
         - name: goodsReceiptId
@@ -4519,6 +4519,26 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [INVENTORY_DEMAND_INVALID, INVENTORY_INSUFFICIENT_AVAILABLE, INVENTORY_LOCATION_INVALID, INVENTORY_LOCATION_WAREHOUSE_MISMATCH, INVENTORY_LOT_REQUIRED, INVENTORY_SERIAL_REQUIRED, INVENTORY_WAREHOUSE_ENTITY_MISMATCH]
+  /reservations/{reservationId}:
+    get:
+      tags: [Inventory]
+      summary: Fetch one stock reservation
+      operationId: inventory.getReservation
+      x-requirement: [REQ-INV-004, REQ-INV-015]
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The reservation.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Reservation'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
   /reservations/{reservationId}/release:
     post:
       tags: [Inventory]
@@ -4619,6 +4639,26 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [INVENTORY_DISPOSITION_REFERENCE_REQUIRED, INVENTORY_INSUFFICIENT_ON_HAND, INVENTORY_LOT_REQUIRED, INVENTORY_LOCATION_INVALID, INVENTORY_LOCATION_WAREHOUSE_MISMATCH, INVENTORY_WAREHOUSE_ENTITY_MISMATCH]
+  /stock-dispositions/{stockDispositionId}:
+    get:
+      tags: [Inventory]
+      summary: Fetch one stock disposition
+      operationId: inventory.getStockDisposition
+      x-requirement: [REQ-INV-006, REQ-INV-010, REQ-INV-017, REQ-INV-019]
+      parameters:
+        - name: stockDispositionId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The applied disposition with its lines.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StockDisposition'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
   /cycle-counts:
     get:
       tags: [Inventory]

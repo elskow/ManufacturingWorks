@@ -135,6 +135,27 @@ internal static class ReservationsEndpoints
             await reservations.ViewAsync(result.ReservationId, cancellationToken));
     }
 
+    internal static async Task<IResult> Get(
+        Guid reservationId,
+        StockReservations reservations,
+        InventoryDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var reservation = await database.Reservations
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                x => x.TenantId == session.RequiredTenantId && x.Id == reservationId,
+                cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The reservation does not exist.");
+
+        await scopeAuthorizer.DemandWarehouse(InventoryPermissions.ReservationManage, reservation.WarehouseId, cancellationToken);
+
+        return Results.Ok(await reservations.ViewAsync(reservationId, cancellationToken));
+    }
+
     internal static async Task<IResult> List(
         InventoryDbContext database,
         IScopeAuthorizer scopeAuthorizer,

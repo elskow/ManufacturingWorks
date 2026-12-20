@@ -76,10 +76,12 @@ public static class InventoryModule
         group.MapPost("/reservations", ReservationsEndpoints.Create);
         group.MapGet("/reservations", ReservationsEndpoints.List);
         group.MapGet("/reservation-demands", ReservationsEndpoints.Demands);
+        group.MapGet("/reservations/{reservationId:guid}", ReservationsEndpoints.Get);
         group.MapPost("/reservations/{reservationId:guid}/release", ReservationsEndpoints.Release);
         group.MapPost("/reservations/{reservationId:guid}/consume", ReservationsEndpoints.Consume);
 
         group.MapPost("/stock-dispositions", StockDispositionsEndpoint.Create);
+        group.MapGet("/stock-dispositions/{dispositionId:guid}", StockDispositionsEndpoint.Get);
 
         group.MapPost("/cycle-counts", CycleCounts.Create);
         group.MapGet("/cycle-counts", CycleCounts.List);

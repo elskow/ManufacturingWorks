@@ -1456,11 +1456,18 @@ else
                                 <td>
                                     @if (reservation.Status == "active")
                                     {
-                                        <ConfirmAction Label="Release" Variant="secondary"
-                                                       Prompt="Release this reservation and restore available stock?"
-                                                       ConfirmLabel="Release"
-                                                       Disabled="@_busy"
-                                                       OnConfirm="@(() => ReleaseReservationAsync(reservation))" />
+                                        <span class="inline-flex flex-wrap gap-1.5">
+                                            <ConfirmAction Label="Consume" Variant="secondary"
+                                                           Prompt="@($"Consume the open {Display.Quantity(reservation.OpenQuantity)} against the demand document and post the goods issue?")"
+                                                           ConfirmLabel="Consume"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => ConsumeReservationAsync(reservation))" />
+                                            <ConfirmAction Label="Release" Variant="secondary"
+                                                           Prompt="Release this reservation and restore available stock?"
+                                                           ConfirmLabel="Release"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => ReleaseReservationAsync(reservation))" />
+                                        </span>
                                     }
                                     else
                                     {
@@ -1499,7 +1506,12 @@ else
                         </p>
                         @if (reservation.Status == "active")
                         {
-                            <div class="mt-2">
+                            <div class="mt-2 flex flex-wrap gap-1.5">
+                                <ConfirmAction Label="Consume" Variant="secondary"
+                                               Prompt="@($"Consume the open {Display.Quantity(reservation.OpenQuantity)} against the demand document and post the goods issue?")"
+                                               ConfirmLabel="Consume"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => ConsumeReservationAsync(reservation))" />
                                 <ConfirmAction Label="Release" Variant="secondary"
                                                Prompt="Release this reservation and restore available stock?"
                                                ConfirmLabel="Release"
@@ -1605,6 +1617,94 @@ else
                     </div>
                 </form>
             </CreatePanel>
+        }
+    </section>
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("reconciliation"))">
+        <div class="m-0 mb-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-2.5 [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="reconciliation">Reconciliation</h2>
+            @if (_reconciliation is not null)
+            {
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(_reconciliation.Balanced ? "border-line bg-surface-2 text-muted" : "border-warning-line bg-warning-bg text-warning")">
+                    @(_reconciliation.Balanced ? "Balanced" : $"{_reconciliation.DiscrepancyCount} discrepancies")
+                </span>
+            }
+        </div>
+
+        <ProblemAlert Problem="@_reconciliationProblem" />
+
+        @if (_entityId is null)
+        {
+            <p class="m-0 text-xs text-muted">Choose a legal entity to reconcile its ledger against the balance and valuation projections.</p>
+        }
+        else if (_reconciliation is not null)
+        {
+            <p class="mt-0 mb-3 text-xs text-muted">Ledger-derived quantities and values compared with the projections for @EntityLabel at @TimestampZone(_reconciliation.GeneratedAt, EntityTimeZone). Only discrepant rows are listed.</p>
+
+            @if (_reconciliation.Balances.All(row => row.Matches) && _reconciliation.Valuations.All(row => row.Matches))
+            {
+                <EmptyState Icon="Lucide.Scale" Title="Ledger and projections agree" Description="Every balance and valuation row matches the ledger for this legal entity." />
+            }
+            else
+            {
+                @if (_reconciliation.Balances.Any(row => !row.Matches))
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line mb-3">
+                        <table class="@TableClass">
+                            <caption class="sr-only">Balance discrepancies</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Item</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col" class="text-right">Ledger qty</th>
+                                    <th scope="col" class="text-right">Balance qty</th>
+                                    <th scope="col" class="text-right">Difference</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in _reconciliation.Balances.Where(row => !row.Matches))
+                                {
+                                    <tr @key="@($"{row.ItemId}:{row.WarehouseId}:{row.StorageLocationId}:{row.LotId}:{row.SerialId}:{row.StockStatus}")">
+                                        <td>@ItemLabel(row.ItemId)</td>
+                                        <td>@Display.Label(row.StockStatus)</td>
+                                        <td class="text-right">@Display.Quantity(row.LedgerQuantity)</td>
+                                        <td class="text-right">@Display.Quantity(row.BalanceQuantity)</td>
+                                        <td class="text-right">@Display.Quantity(row.QuantityDifference)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                @if (_reconciliation.Valuations.Any(row => !row.Matches))
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="@TableClass">
+                            <caption class="sr-only">Valuation discrepancies</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Item</th>
+                                    <th scope="col" class="text-right">Ledger value</th>
+                                    <th scope="col" class="text-right">Valuation value</th>
+                                    <th scope="col" class="text-right">Difference</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in _reconciliation.Valuations.Where(row => !row.Matches))
+                                {
+                                    <tr @key="row.ItemId">
+                                        <td>@ItemLabel(row.ItemId)</td>
+                                        <td class="text-right">@Display.Money(row.LedgerValue)</td>
+                                        <td class="text-right">@Display.Money(row.ValuationValue)</td>
+                                        <td class="text-right">@Display.Money(row.ValueDifference)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
         }
     </section>
 

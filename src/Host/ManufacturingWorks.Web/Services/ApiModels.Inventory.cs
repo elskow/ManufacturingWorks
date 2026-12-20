@@ -188,3 +188,36 @@ public sealed record LotGenealogyGraph(
     IReadOnlyList<LotGenealogyEdge> Edges,
     int BoundaryRows);
 
+public sealed record StockReconciliationBalanceRow(
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    string StockStatus,
+    QuantityValue LedgerQuantity,
+    QuantityValue BalanceQuantity,
+    QuantityValue QuantityDifference,
+    MoneyValue LedgerValue,
+    MoneyValue BalanceValue,
+    MoneyValue ValueDifference,
+    bool Matches);
+
+public sealed record StockReconciliationValuationRow(
+    Guid ItemId,
+    QuantityValue LedgerQuantity,
+    QuantityValue ValuationQuantity,
+    QuantityValue QuantityDifference,
+    MoneyValue LedgerValue,
+    MoneyValue ValuationValue,
+    MoneyValue ValueDifference,
+    bool Matches);
+
+public sealed record StockReconciliation(
+    Guid LegalEntityId,
+    DateTimeOffset GeneratedAt,
+    bool Balanced,
+    int DiscrepancyCount,
+    IReadOnlyList<StockReconciliationBalanceRow> Balances,
+    IReadOnlyList<StockReconciliationValuationRow> Valuations);
+

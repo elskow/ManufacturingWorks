@@ -41,7 +41,7 @@ public partial class Stock : IDisposable
     private static readonly string[] KnownSections =
     [
         "availability", "balances", "ledger", "adjustments",
-        "cycle-counts", "transfers", "reservations", "settings",
+        "cycle-counts", "transfers", "reservations", "reconciliation", "settings",
     ];
 
     private static readonly string[] StockStatuses =
@@ -133,6 +133,10 @@ public partial class Stock : IDisposable
     private string _settingsReservationDays = "";
     private readonly Dictionary<string, string> _fieldErrors = new(StringComparer.Ordinal);
     private List<Reservation> _reservations = [];
+
+    private StockReconciliation? _reconciliation;
+
+    private ApiProblem? _reconciliationProblem;
     private List<StockTransfer> _transfers = [];
     private List<CycleCount> _cycleCounts = [];
     private List<StockAdjustment> _adjustments = [];
@@ -708,6 +712,36 @@ public partial class Stock : IDisposable
         await LoadTransfersAsync();
         await LoadCycleCountsAsync();
         await LoadAdjustmentsAsync();
+        await LoadReconciliationAsync();
+    }
+
+    private IEnumerable<StockReconciliationBalanceRow> DiscrepantBalances =>
+        _reconciliation?.Balances.Where(row => !row.Matches) ?? [];
+
+    private IEnumerable<StockReconciliationValuationRow> DiscrepantValuations =>
+        _reconciliation?.Valuations.Where(row => !row.Matches) ?? [];
+
+    private async Task LoadReconciliationAsync()
+    {
+        _reconciliation = null;
+        _reconciliationProblem = null;
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        var result = await Api.GetAsync<StockReconciliation>(
+            $"stock-reconciliation?legalEntityId={entityId}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _reconciliationProblem = result.Problem;
+            return;
+        }
+
+        _reconciliationProblem = null;
+        _reconciliation = result.Value;
     }
 
     private async Task LoadAvailabilityAsync()
@@ -2398,8 +2432,14 @@ public partial class Stock : IDisposable
         }
 
         _genealogyLoading = true;
-        var result = await Api.GetAsync<LotGenealogyGraph>(
-            $"lot-genealogy?lotId={lotId}&direction={_genealogyDirection}");
+        var genealogyPath = $"lot-genealogy?lotId={lotId}&direction={_genealogyDirection}";
+
+        if (_entityId is { } genealogyEntityId)
+        {
+            genealogyPath += $"&legalEntityId={genealogyEntityId}";
+        }
+
+        var result = await Api.GetAsync<LotGenealogyGraph>(genealogyPath);
         _genealogyLoading = false;
 
         if (!result.Ok || result.Value is null)
@@ -2463,6 +2503,44 @@ public partial class Stock : IDisposable
         deliveryId is { } delivery && _entityId is { } entityId
             ? $"/sales/deliveries?entity={entityId}&delivery={delivery}"
             : null;
+
+    private async Task ConsumeReservationAsync(Reservation reservation)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<Reservation>(
+            $"reservations/{reservation.Id}/consume",
+            new
+            {
+                warehouseId = reservation.WarehouseId,
+                storageLocationId = reservation.StorageLocationId,
+                quantity = reservation.OpenQuantity.Value,
+                uom = reservation.OpenQuantity.Uom,
+                source = new
+                {
+                    module = reservation.DemandRef.Module,
+                    documentType = reservation.DemandRef.DocumentType,
+                    documentId = reservation.DemandRef.DocumentId,
+                    documentNumber = reservation.DemandRef.DocumentNumber,
+                    version = reservation.DemandRef.Version,
+                },
+            },
+            idempotencyKey: NewKey("reservation_consume"),
+            ifMatch: reservation.Version);
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Reservation consumed.";
+        await LoadViewsAsync();
+    }
 
     private async Task ReleaseReservationAsync(Reservation reservation)
     {

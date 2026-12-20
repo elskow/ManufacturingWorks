@@ -2385,7 +2385,7 @@ Out of MVP scope: self-service signup, user-defined permission strings, multi-st
 - A delivery carries `X-ManufacturingWorks-Signature: sha256=<hex>`, which verifies against the subscription secret and the received body bytes, plus `X-ManufacturingWorks-Event`, `X-ManufacturingWorks-Event-Id`, `X-ManufacturingWorks-Delivery`, and `X-ManufacturingWorks-Timestamp`.
 - The body is `{ id, type, module, occurredAt, correlationId, data }`, where `type` and `module` are those of the source event and `data` is the payload published by the owning module.
 - A non-2xx response, a transport failure, or a timeout schedules the next attempt at 1 minute, 5 minutes, 15 minutes, 1 hour, 6 hours, 12 hours, and 24 hours, and the eighth failed attempt settles the delivery as `failed` with its response status or last error retained.
-- A manual retry of a failed delivery records a new attempt and returns the delivery view; a delivery of another tenant answers `PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND`, and no read view returns the signing secret.
+- A manual retry of a failed delivery resets its attempt count to zero, schedules it immediately, and returns the delivery view; retrying a `pending` or `succeeded` delivery answers 409 `PLATFORM_WEBHOOK_DELIVERY_NOT_RETRYABLE`, retrying under an inactive subscription answers 409 `PLATFORM_WEBHOOK_SUBSCRIPTION_INACTIVE`, and a delivery of another tenant answers `PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND`. No read view returns the signing secret, which is encrypted at rest (Data Protection).
 
 **Source.** §26.8; DEC-33
 

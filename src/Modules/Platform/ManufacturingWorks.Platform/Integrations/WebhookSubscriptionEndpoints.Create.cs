@@ -29,17 +29,6 @@ internal static partial class WebhookSubscriptionEndpoints
         var url = WebhookValidation.Url(request.Url, environment.IsDevelopment());
         var eventTypes = WebhookValidation.EventTypes(request.EventTypes);
 
-        var existing = await database.WebhookSubscriptions
-            .CountAsync(x => x.TenantId == tenantId, cancellationToken);
-
-        if (existing >= WebhookValidation.MaxSubscriptions)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_WEBHOOK_LIMIT_REACHED,
-                $"A tenant may have at most {WebhookValidation.MaxSubscriptions} webhook subscriptions.",
-                new Dictionary<string, string> { ["subscriptions"] = WebhookValidation.MaxSubscriptions.ToString() });
-        }
-
         var now = DateTimeOffset.UtcNow;
         var subscription = new WebhookSubscription
         {
@@ -56,6 +45,21 @@ internal static partial class WebhookSubscriptionEndpoints
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        await database.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({$"webhook-subscriptions:{tenantId:N}"}, 0))",
+            cancellationToken);
+
+        var existing = await database.WebhookSubscriptions
+            .CountAsync(x => x.TenantId == tenantId, cancellationToken);
+
+        if (existing >= WebhookValidation.MaxSubscriptions)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_WEBHOOK_LIMIT_REACHED,
+                $"A tenant may have at most {WebhookValidation.MaxSubscriptions} webhook subscriptions.",
+                new Dictionary<string, string> { ["subscriptions"] = WebhookValidation.MaxSubscriptions.ToString() });
+        }
 
         database.WebhookSubscriptions.Add(subscription);
         await database.SaveChangesAsync(cancellationToken);

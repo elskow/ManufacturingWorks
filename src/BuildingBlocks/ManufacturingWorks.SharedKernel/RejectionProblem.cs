@@ -105,6 +105,7 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_DOCUMENT_SERIES_EXHAUSTED or RejectionCodes.PLATFORM_DOCUMENT_SERIES_DUPLICATE
             or RejectionCodes.PLATFORM_BASE_CURRENCY_LOCKED
             or RejectionCodes.PLATFORM_HIERARCHY_DEPTH_INVALID
+            or RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_RETRYABLE or RejectionCodes.PLATFORM_WEBHOOK_SUBSCRIPTION_INACTIVE
             or RejectionCodes.WORKFLOW_APPROVAL_INSTANCE_NOT_PENDING => StatusCodes.Status409Conflict,
         RejectionCodes.PLATFORM_INVITATION_EXPIRED => StatusCodes.Status410Gone,
         RejectionCodes.PLATFORM_PRECONDITION_REQUIRED => StatusCodes.Status428PreconditionRequired,

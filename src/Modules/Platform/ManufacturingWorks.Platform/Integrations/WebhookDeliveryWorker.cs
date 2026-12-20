@@ -60,12 +60,17 @@ public sealed class WebhookDeliveryWorker(
         var sender = scope.ServiceProvider.GetRequiredService<WebhookSender>();
         var now = DateTimeOffset.UtcNow;
 
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
         var due = await database.WebhookDeliveries
-            .Where(delivery => delivery.Status == WebhookDeliveryStatus.Pending
-                && delivery.NextAttemptAt != null
-                && delivery.NextAttemptAt <= now)
-            .OrderBy(delivery => delivery.NextAttemptAt)
-            .Take(BatchSize)
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM platform.webhook_deliveries
+                WHERE status = {WebhookDeliveryStatus.Pending} AND next_attempt_at IS NOT NULL AND next_attempt_at <= {now}
+                ORDER BY next_attempt_at
+                LIMIT {BatchSize}
+                FOR UPDATE SKIP LOCKED
+                """)
             .ToListAsync(cancellationToken);
 
         if (due.Count == 0)
@@ -158,6 +163,8 @@ public sealed class WebhookDeliveryWorker(
                 logger.LogWarning(exception, "Webhook delivery {DeliveryId} could not be processed.", delivery.Id);
             }
         }
+
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private static async Task CancelAsync(

@@ -2018,6 +2018,9 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_WEBHOOK_DELIVERY_NOT_RETRYABLE, PLATFORM_WEBHOOK_SUBSCRIPTION_INACTIVE]
   /items:
     get:
       tags: [MasterData]

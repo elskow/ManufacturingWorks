@@ -17,6 +17,7 @@ using ManufacturingWorks.Reporting;
 using ManufacturingWorks.Sales;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -27,6 +28,15 @@ builder.Services
     .AddModules(builder.Configuration)
     .AddJwtAuth(builder.Configuration, builder.Environment)
     .AddAuthorization();
+
+var dataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"];
+
+if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
+{
+    builder.Services.AddDataProtection()
+        .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath))
+        .SetApplicationName("ManufacturingWorks");
+}
 
 builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection("Demo"));
 builder.Services.AddSingleton<DemoWorkspaceSeeder>();

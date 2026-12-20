@@ -1,12 +1,15 @@
 using ManufacturingWorks.SharedKernel;
 using ManufacturingWorks.Platform.Control;
 using ManufacturingWorks.Platform.Integrations;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace ManufacturingWorks.Platform;
 
-public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> options) : DbContext(options)
+public sealed class PlatformDbContext(
+    DbContextOptions<PlatformDbContext> options,
+    IDataProtectionProvider? protectionProvider = null) : DbContext(options)
 {
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<Organization> Organizations => Set<Organization>();
@@ -136,7 +139,10 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             entity.Property(x => x.Name).HasMaxLength(80);
             entity.Property(x => x.Url).HasMaxLength(2048);
-            entity.Property(x => x.Secret).HasMaxLength(128);
+            entity.Property(x => x.Secret).HasMaxLength(1024);
+            entity.Property(x => x.Secret).HasConversion(
+                new WebhookSecretValueConverter(
+                    protectionProvider?.CreateProtector("ManufacturingWorks.Platform.WebhookSecret")));
             entity.Property(x => x.EventTypes).HasColumnType("text[]");
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt });
         });

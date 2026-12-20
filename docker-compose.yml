@@ -23,10 +23,12 @@ services:
       Bootstrap__Email: ${BOOTSTRAP_EMAIL:-}
       Bootstrap__Password: ${BOOTSTRAP_PASSWORD:-}
       Storage__AttachmentRoot: /data/attachments
+      DataProtection__KeysPath: /data/dp-keys
     ports:
       - "8080:8080"
     volumes:
       - api-attachments:/data/attachments
+      - dp-keys:/data/dp-keys
     depends_on:
       postgres:
         condition: service_healthy
@@ -57,3 +59,4 @@ volumes:
   pgdata:
   web-keys:
   api-attachments:
+  dp-keys:

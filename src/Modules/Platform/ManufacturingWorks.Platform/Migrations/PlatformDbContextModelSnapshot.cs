@@ -768,8 +768,8 @@ namespace ManufacturingWorks.Platform.Migrations
 
                     b.Property<string>("Secret")
                         .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
                         .HasColumnName("secret");
 
                     b.Property<Guid>("TenantId")

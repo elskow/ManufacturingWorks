@@ -76,17 +76,43 @@ internal static class WebhookDeliveryEndpoints
             .FirstOrDefaultAsync(x => x.Id == deliveryId && x.TenantId == tenantId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND, "The webhook delivery does not exist.");
 
+        if (delivery.Status != WebhookDeliveryStatus.Failed)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_RETRYABLE,
+                $"A delivery in status {delivery.Status} cannot be retried; only failed deliveries retry.",
+                new Dictionary<string, string> { ["status"] = delivery.Status });
+        }
+
+        var subscription = await database.WebhookSubscriptions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == delivery.SubscriptionId && x.TenantId == tenantId, cancellationToken);
+
+        if (subscription is null || !subscription.Active)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_WEBHOOK_SUBSCRIPTION_INACTIVE,
+                "The delivery subscription is inactive.");
+        }
+
+        var now = DateTimeOffset.UtcNow;
         var updated = delivery with
         {
             Status = WebhookDeliveryStatus.Pending,
-            NextAttemptAt = DateTimeOffset.UtcNow,
+            Attempts = 0,
+            NextAttemptAt = now,
+            LastAttemptAt = null,
+            LastError = null,
             CompletedAt = null,
         };
 
         var entry = database.Entry(delivery);
 
         entry.Property(x => x.Status).CurrentValue = updated.Status;
+        entry.Property(x => x.Attempts).CurrentValue = updated.Attempts;
         entry.Property(x => x.NextAttemptAt).CurrentValue = updated.NextAttemptAt;
+        entry.Property(x => x.LastAttemptAt).CurrentValue = updated.LastAttemptAt;
+        entry.Property(x => x.LastError).CurrentValue = updated.LastError;
         entry.Property(x => x.CompletedAt).CurrentValue = updated.CompletedAt;
 
         await database.SaveChangesAsync(cancellationToken);

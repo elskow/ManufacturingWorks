@@ -32,6 +32,7 @@ internal static class StockAdjustmentsEndpoints
         HttpRequest request,
         CreateStockAdjustmentRequest body,
         IUomConverter uomConverter,
+        IAttachmentDirectory attachments,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -53,6 +54,15 @@ internal static class StockAdjustmentsEndpoints
         Format.EnsureIdentifier(body.LegalEntityId, "legalEntityId");
         Format.EnsureIdentifier(body.ItemId, "itemId");
         Format.EnsureIdentifier(body.WarehouseId, "warehouseId");
+
+        if (body.EvidenceAttachmentId is { } evidenceAttachmentId
+            && await attachments.Get(tenantId, evidenceAttachmentId, cancellationToken) is null)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_EVIDENCE_ATTACHMENT_UNKNOWN,
+                "The evidence attachment does not exist in this tenant.",
+                new Dictionary<string, string> { ["evidenceAttachmentId"] = evidenceAttachmentId.ToString() });
+        }
 
         var status = StockStatusTransitions.EnsureKnown(body.StockStatus);
         var quantity = InventoryFormat.ParseQuantity(body.QuantityDelta, "quantityDelta");

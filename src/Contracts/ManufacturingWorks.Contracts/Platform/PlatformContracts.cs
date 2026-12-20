@@ -136,6 +136,13 @@ public interface IApprovalWorkflow
 
 public sealed record AttachmentEntityScope(string ScopeType, Guid ScopeId);
 
+public sealed record AttachmentSnapshot(Guid Id, Guid TenantId, string EntityType, Guid EntityId);
+
+public interface IAttachmentDirectory
+{
+    Task<AttachmentSnapshot?> Get(Guid tenantId, Guid attachmentId, CancellationToken cancellationToken);
+}
+
 public interface IAttachmentEntityValidator
 {
     bool Supports(string entityType);

@@ -5,6 +5,23 @@ using Microsoft.Extensions.Hosting;
 
 namespace ManufacturingWorks.Platform.Control;
 
+public sealed class PlatformAttachmentDirectory(PlatformDbContext database) : IAttachmentDirectory
+{
+    public async Task<AttachmentSnapshot?> Get(
+        Guid tenantId,
+        Guid attachmentId,
+        CancellationToken cancellationToken)
+    {
+        var attachment = await database.Attachments
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == attachmentId, cancellationToken);
+
+        return attachment is null
+            ? null
+            : new AttachmentSnapshot(attachment.Id, attachment.TenantId, attachment.EntityType, attachment.EntityId);
+    }
+}
+
 public sealed class PlatformAttachmentEntityValidator(PlatformDbContext database) : IAttachmentEntityValidator
 {
     public bool Supports(string entityType) => entityType switch

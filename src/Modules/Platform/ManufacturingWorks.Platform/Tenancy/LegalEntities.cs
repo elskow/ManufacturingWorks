@@ -20,7 +20,6 @@ internal static class CreateLegalEntity
     internal static async Task<IResult> Handle(
         Request request,
         PlatformDbContext database,
-        ITenantAccountingProvisioning accounting,
         IPermissionEvaluator evaluator,
         ClaimsPrincipal principal,
         HttpContext http,
@@ -88,6 +87,25 @@ internal static class CreateLegalEntity
 
         database.LegalEntities.Add(legalEntity);
         database.DocumentSeries.AddRange(series);
+
+        var provisioningEventId = Guid.NewGuid();
+        PlatformOutbox.Add(database, PlatformOutbox.Create(
+            tenantId,
+            provisioningEventId,
+            Control.ProvisioningConsumer.LegalEntityProvisioningRequested,
+            new
+            {
+                eventId = provisioningEventId,
+                tenantId,
+                legalEntityId = legalEntity.Id,
+                baseCurrency = legalEntity.BaseCurrency,
+                timeZone = legalEntity.TimeZone,
+                provisionDate = TenancySupport.ProvisionDate(legalEntity.TimeZone).ToString("yyyy-MM-dd"),
+                actorUserId = session.UserId,
+                occurredAt = legalEntity.CreatedAt,
+            },
+            legalEntity.CreatedAt,
+            http.TraceIdentifier));
         TenancySupport.AddStructureEvent(database, http, tenantId, "legal_entity", legalEntity.Id, legalEntity.OrganizationId, "created", legalEntity.Id, legalEntity.CreatedAt);
 
         foreach (var documentSeries in series)
@@ -105,16 +123,6 @@ internal static class CreateLegalEntity
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-
-        await accounting.Provision(
-            new TenantAccountingProvisionRequest(
-                tenantId,
-                legalEntity.Id,
-                legalEntity.BaseCurrency,
-                legalEntity.TimeZone,
-                TenancySupport.ProvisionDate(legalEntity.TimeZone),
-                session.UserId),
-            cancellationToken);
 
         return Results.Created($"/api/v1/legal-entities/{legalEntity.Id}", LegalEntityView.From(legalEntity));
     }

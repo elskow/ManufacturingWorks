@@ -1626,14 +1626,15 @@ These requirements bind every module. Module clauses cite them instead of restat
 
 #### REQ-SYS-008 — Provisioning produces a usable tenant in one operation
 
-**Requirement.** The system shall provision, in one operation keyed by a provisioning request key, a tenant, its organization, its first legal entity, a default warehouse with a default storage location, a chart-of-accounts template, a monthly fiscal calendar, and the default document series for every document type of the MVP.
+**Requirement.** The system shall provision, in one operation keyed by a provisioning request key, a tenant, its organization, its first legal entity, a default warehouse with a default storage location, a chart-of-accounts template, a monthly fiscal calendar, and the default document series for every document type of the MVP. The Platform rows commit in one transaction; the accounting foundation (chart of accounts and fiscal calendar) is completed asynchronously by the idempotent Platform provisioning consumer from the `TenantProvisioningRequested` outbox event, so a failure after the Platform commit is resumed by consumer retry or by replaying the same request key, never by a second tenant.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
 - A completed provisioning request yields exactly one tenant, one organization, one legal entity, one warehouse with one storage location, one COA with the template accounts, twelve fiscal periods of the current year, and one series per MVP document type including Inventory `cycle_count` with prefix `CC`.
 - Replaying the same provisioning request key returns the original tenant identifier and creates no second tenant, organization, or series.
-- A provisioning request that fails midway leaves no tenant, organization, legal entity, or series behind.
+- A provisioning request that fails before the Platform commit leaves no tenant, organization, legal entity, or series behind; a failure in the asynchronous accounting foundation leaves the committed tenant intact, and replaying the same request key with the same payload re-enqueues the foundation without creating a second tenant, organization, legal entity, or series.
+- Replaying a committed provisioning request key with a different payload answers `PLATFORM_PROVISIONING_KEY_REUSED` before any accounting foundation row is created for it.
 **Source.** §4.1; §21 Stage 1; DEC-04, DEC-16
 
 #### 25.4 Document numbering

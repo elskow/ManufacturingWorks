@@ -378,6 +378,26 @@ namespace ManufacturingWorks.Platform.Migrations
                     b.ToTable("audit_records", "platform");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Platform.Control.AccountingProvisioningMark", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<DateTimeOffset>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.HasKey("TenantId", "LegalEntityId")
+                        .HasName("pk_accounting_provisioning_marks");
+
+                    b.ToTable("accounting_provisioning_marks", "platform");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Platform.Department", b =>
                 {
                     b.Property<Guid>("Id")

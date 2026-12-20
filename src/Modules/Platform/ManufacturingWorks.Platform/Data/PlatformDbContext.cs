@@ -1,4 +1,5 @@
 using ManufacturingWorks.SharedKernel;
+using ManufacturingWorks.Platform.Control;
 using ManufacturingWorks.Platform.Integrations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -26,6 +27,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<WebhookSubscription> WebhookSubscriptions => Set<WebhookSubscription>();
     public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
     public DbSet<WebhookDispatchMark> WebhookDispatchMarks => Set<WebhookDispatchMark>();
+    public DbSet<AccountingProvisioningMark> AccountingProvisioningMarks => Set<AccountingProvisioningMark>();
     public DbSet<ApprovalConfiguration> ApprovalConfigurations => Set<ApprovalConfiguration>();
     public DbSet<ApprovalInstance> ApprovalInstances => Set<ApprovalInstance>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
@@ -161,6 +163,11 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             entity.HasKey(x => new { x.TenantId, x.Module, x.EventId });
             entity.Property(x => x.Module).HasMaxLength(64);
             entity.Property(x => x.EventType).HasMaxLength(128);
+        });
+
+        modelBuilder.Entity<AccountingProvisioningMark>(entity =>
+        {
+            entity.HasKey(x => new { x.TenantId, x.LegalEntityId });
         });
 
         modelBuilder.Entity<ApprovalConfiguration>(entity =>

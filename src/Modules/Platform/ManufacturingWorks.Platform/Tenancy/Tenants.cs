@@ -17,110 +17,45 @@ internal static partial class ProvisionTenant
         string? BaseCurrency,
         string? ProvisioningRequestKey);
 
-    private static async Task EnsureFoundationAsync(
+    private static void EnqueueTenantProvisioningRequested(
         PlatformDbContext database,
-        ITenantAccountingProvisioning accounting,
         HttpContext http,
         Tenant tenant,
-        Guid actorUserId,
-        CancellationToken cancellationToken)
+        Guid legalEntityId,
+        Guid actorUserId)
     {
-        var legalEntity = await database.LegalEntities
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.TenantId == tenant.Id, cancellationToken)
-            ?? throw new Rejection(
-                RejectionCodes.PLATFORM_PROVISIONING_INCOMPLETE,
-                "The tenant has no legal entity to provision its accounting foundation.");
-
-        if (!await database.TenantSettings.AnyAsync(x => x.TenantId == tenant.Id, cancellationToken))
-        {
-            database.TenantSettings.Add(new TenantSettings
-            {
-                TenantId = tenant.Id,
-                Version = 1,
-                MfaPolicy = "optional",
-                DefaultTimeZone = tenant.TimeZone,
-                AccessTokenMinutes = 15,
-                RefreshTokenHours = 8,
-                IdleTimeoutMinutes = 30,
-                AttachmentMimeAllowlist = ["application/pdf", "image/png", "image/jpeg"],
-            });
-
-            await database.SaveChangesAsync(cancellationToken);
-        }
-
+        var eventId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
-        var membership = await database.Memberships
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenant.Id && x.UserId == actorUserId,
-                cancellationToken);
 
-        if (membership is null)
-        {
-            membership = new Membership
+        PlatformOutbox.Add(database, PlatformOutbox.Create(
+            tenant.Id,
+            eventId,
+            Control.ProvisioningConsumer.TenantProvisioningRequested,
+            new
             {
-                Id = Guid.NewGuid(),
-                TenantId = tenant.Id,
-                UserId = actorUserId,
-                Status = PlatformStatuses.Active,
-                CreatedAt = now,
-            };
-
-            var assignment = new RoleAssignment
-            {
-                Id = Guid.NewGuid(),
-                MembershipId = membership.Id,
-                UserId = actorUserId,
-                RoleCode = "tenant-admin",
-                ScopeType = "tenant",
-                ScopeId = null,
-                EffectiveFrom = now,
-                CreatedAt = now,
-            };
-
-            database.Memberships.Add(membership);
-            database.RoleAssignments.Add(assignment);
-            AccessSupport.AddRoleAssignmentChangedEvent(
-                database,
-                http,
-                tenant.Id,
+                eventId,
+                tenantId = tenant.Id,
+                legalEntityId,
+                baseCurrency = tenant.BaseCurrency,
+                timeZone = tenant.TimeZone,
+                provisionDate = TenancySupport.ProvisionDate(tenant.TimeZone).ToString("yyyy-MM-dd"),
                 actorUserId,
-                assignment.RoleCode,
-                assignment.ScopeType,
-                assignment.ScopeId,
-                "created",
-                assignment.EffectiveFrom);
-
-            await database.SaveChangesAsync(cancellationToken);
-
-            await TenancySupport.AuditAsync(
-                database,
-                http,
-                tenant.Id,
-                legalEntity.Id,
-                actorUserId,
-                "tenant",
-                tenant.Id,
-                "membership.created",
-                "Membership",
-                membership.Id,
-                null,
-                new { userId = actorUserId, roleCode = "tenant-admin" },
-                cancellationToken);
-        }
-
-        var provisionDate = TenancySupport.ProvisionDate(tenant.TimeZone);
-
-        await accounting.Provision(
-            new TenantAccountingProvisionRequest(
-                tenant.Id,
-                legalEntity.Id,
-                tenant.BaseCurrency,
-                tenant.TimeZone,
-                provisionDate,
-                actorUserId),
-            cancellationToken);
+                occurredAt = now,
+            },
+            now,
+            http.TraceIdentifier));
     }
+
+    private static async Task<Guid> FirstLegalEntityIdAsync(
+        PlatformDbContext database,
+        Guid tenantId,
+        CancellationToken cancellationToken) =>
+        await database.LegalEntities
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Code == "LE1")
+            .OrderBy(x => x.Id)
+            .Select(x => x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
 
     private sealed record ProvisioningResult(
         Guid TenantId,

@@ -80,6 +80,8 @@ public static class WebhookCatalog
             "DocumentSeriesConfigured",
             "ApprovalConfigurationChanged",
             "TenantSettingsChanged",
+            "TenantProvisioningRequested",
+            "LegalEntityProvisioningRequested",
         ]),
         new("Procurement",
         [

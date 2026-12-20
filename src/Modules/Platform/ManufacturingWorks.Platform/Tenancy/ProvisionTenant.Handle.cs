@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
-using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Platform.Access;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +14,6 @@ internal static partial class ProvisionTenant
         PlatformDbContext database,
         ClaimsPrincipal principal,
         HttpContext http,
-        ITenantAccountingProvisioning accounting,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -46,9 +45,12 @@ internal static partial class ProvisionTenant
 
         if (existing is not null)
         {
-            await EnsureFoundationAsync(database, accounting, http, existing, actorUserId, cancellationToken);
+            var replayed = await ReplayAsync(database, existing, legalName, countryCode, timeZone, baseCurrency, cancellationToken);
+            var replayLegalEntityId = await FirstLegalEntityIdAsync(database, existing.Id, cancellationToken);
+            EnqueueTenantProvisioningRequested(database, http, existing, replayLegalEntityId, actorUserId);
+            await database.SaveChangesAsync(cancellationToken);
 
-            return await ReplayAsync(database, existing, legalName, countryCode, timeZone, baseCurrency, cancellationToken);
+            return replayed;
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -141,6 +143,27 @@ internal static partial class ProvisionTenant
             CreatedAt = now,
         };
 
+        var membership = new Membership
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            UserId = actorUserId,
+            Status = PlatformStatuses.Active,
+            CreatedAt = now,
+        };
+
+        var assignment = new RoleAssignment
+        {
+            Id = Guid.NewGuid(),
+            MembershipId = membership.Id,
+            UserId = actorUserId,
+            RoleCode = "tenant-admin",
+            ScopeType = "tenant",
+            ScopeId = null,
+            EffectiveFrom = now,
+            CreatedAt = now,
+        };
+
         var series = DocumentSeriesProvisioning.BuildSeries(tenantId, legalEntityId, DocumentSeriesProvisioning.Year(timeZone, now)).ToList();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -153,6 +176,10 @@ internal static partial class ProvisionTenant
             database.Facilities.Add(facility);
             database.Warehouses.Add(warehouse);
             database.StorageLocations.Add(storageLocation);
+            database.Memberships.Add(membership);
+            database.RoleAssignments.Add(assignment);
+            AccessSupport.AddRoleAssignmentChangedEvent(database, http, tenantId, actorUserId, assignment.RoleCode, assignment.ScopeType, assignment.ScopeId, "created", assignment.EffectiveFrom);
+
             database.TenantSettings.Add(new TenantSettings
             {
                 TenantId = tenantId,
@@ -195,6 +222,8 @@ internal static partial class ProvisionTenant
                 TenancySupport.AddDocumentSeriesConfiguredEvent(database, http, documentSeries);
             }
 
+            EnqueueTenantProvisioningRequested(database, http, tenant, legalEntityId, actorUserId);
+
             await database.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
@@ -210,13 +239,15 @@ internal static partial class ProvisionTenant
                 throw new Rejection(RejectionCodes.PLATFORM_CODE_CONFLICT, "The provisioning codes already exist.");
             }
 
-            await EnsureFoundationAsync(database, accounting, http, replay, actorUserId, cancellationToken);
+            var replayed = await ReplayAsync(database, replay, legalName, countryCode, timeZone, baseCurrency, cancellationToken);
+            var replayLegalEntityId = await FirstLegalEntityIdAsync(database, replay.Id, cancellationToken);
+            EnqueueTenantProvisioningRequested(database, http, replay, replayLegalEntityId, actorUserId);
+            await database.SaveChangesAsync(cancellationToken);
 
-            return await ReplayAsync(database, replay, legalName, countryCode, timeZone, baseCurrency, cancellationToken);
+            return replayed;
         }
 
-        await EnsureFoundationAsync(database, accounting, http, tenant, actorUserId, cancellationToken);
-
+        database.AuditRecords.Add(TenancySupport.Record(http, tenantId, legalEntityId, actorUserId, "tenant", tenantId, "membership.created", "Membership", membership.Id, null, new { userId = actorUserId, roleCode = "tenant-admin" }));
         database.AuditRecords.Add(TenancySupport.Record(http, tenantId, legalEntityId, actorUserId, "tenant", tenantId, "provisioned", "Tenant", tenantId, null, tenant));
         database.AuditRecords.Add(TenancySupport.Record(http, tenantId, legalEntityId, actorUserId, "organization", organizationId, "created", "Organization", organizationId, null, organization));
         database.AuditRecords.Add(TenancySupport.Record(http, tenantId, legalEntityId, actorUserId, "legal-entity", legalEntityId, "created", "LegalEntity", legalEntityId, null, legalEntity));

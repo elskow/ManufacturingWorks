@@ -1,5 +1,6 @@
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Access;
+using ManufacturingWorks.Platform.Control;
 using ManufacturingWorks.Platform.Integrations;
 using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
@@ -47,6 +48,7 @@ public static class PlatformModule
         services.AddScoped<WebhookSender>();
         services.AddHostedService<WebhookDispatcher>();
         services.AddHostedService<WebhookDeliveryWorker>();
+        services.AddHostedService<ProvisioningConsumer>();
 
         return services;
     }

@@ -7383,7 +7383,7 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [QUALITY_PLAN_CONFLICT]
+          x-error-codes: [QUALITY_PLAN_CONFLICT, QUALITY_PLAN_NOT_ACTIVE]
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [QUALITY_PLAN_CHARACTERISTIC_REQUIRED, QUALITY_PLAN_SAMPLING_REQUIRED, QUALITY_PLAN_SOURCE_INVALID]
@@ -7421,7 +7421,7 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, QUALITY_PLAN_REVISION_LOCKED]
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, QUALITY_PLAN_REVISION_LOCKED, QUALITY_PLAN_NOT_ACTIVE]
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [QUALITY_PLAN_CHARACTERISTIC_REQUIRED, QUALITY_PLAN_SAMPLING_REQUIRED, QUALITY_PLAN_SOURCE_INVALID]

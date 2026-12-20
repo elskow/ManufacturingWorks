@@ -34,6 +34,14 @@ internal static partial class InspectionPlanEndpoints
         await scopeAuthorizer.Demand(QualityPermissions.PlanManage, plan.LegalEntityId, cancellationToken);
         request.RequireVersion(plan.Version);
 
+        if (plan.Status != QualityStatuses.PlanActive)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_PLAN_NOT_ACTIVE,
+                "A deactivated inspection plan cannot receive new revisions.",
+                new Dictionary<string, string> { ["status"] = plan.Status });
+        }
+
         var existingRevisions = await database.InspectionPlanRevisions
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.InspectionPlanId == plan.Id)

@@ -5575,6 +5575,7 @@ This clause specifies the inspection plan, the inspection requirement, the inspe
 - A visual/attribute characteristic with numeric lower or upper limits is rejected with `QUALITY_PLAN_CHARACTERISTIC_REQUIRED`, and a numeric characteristic with a missing unit or limit is rejected with the same code.
 - An attribute or visual characteristic saves precision 0 with no lower or upper limit, and accepts an optional unit of at most 16 characters; an unknown characteristic type is rejected with `QUALITY_PLAN_CHARACTERISTIC_REQUIRED`.
 - Deactivating an active plan with its current version in `If-Match` stores status inactive; repeating deactivation at the current version returns the inactive plan unchanged; a stale version returns 409 `PLATFORM_CONCURRENCY_CONFLICT` with the current version.
+- Creating or editing a revision on a deactivated plan is rejected with `QUALITY_PLAN_NOT_ACTIVE`.
 **Source.** §10.2; DEC-13; UC-QLT-01
 
 #### REQ-QLT-002 — An inspection pins the plan revision active at trigger time

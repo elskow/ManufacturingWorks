@@ -35,6 +35,14 @@ internal static partial class InspectionPlanEndpoints
         await scopeAuthorizer.Demand(QualityPermissions.PlanManage, plan.LegalEntityId, cancellationToken);
         request.RequireVersion(plan.Version);
 
+        if (plan.Status != QualityStatuses.PlanActive)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_PLAN_NOT_ACTIVE,
+                "A deactivated inspection plan cannot have its revisions edited.",
+                new Dictionary<string, string> { ["status"] = plan.Status });
+        }
+
         var revision = await QualityPlans.LockRevisionAsync(database, tenantId, plan.Id, revisionId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection plan revision matches the identifier.");
 

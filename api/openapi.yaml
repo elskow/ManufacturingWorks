@@ -1718,6 +1718,58 @@ paths:
         '409':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, ACCOUNTING_LEGAL_ENTITY_INACTIVE]
+  /approval-bands:
+    get:
+      tags: [Platform]
+      summary: List amount-matrix approval bands visible at the caller's scope
+      operationId: platform.listApprovalBands
+      x-requirement: [REQ-PLT-016]
+      parameters:
+        - name: legalEntityId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: One page of approval bands with their ordered steps.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovalBandPage'}
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_ACCESS_DENIED, PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
+    post:
+      tags: [Platform]
+      summary: Configure an amount band with an ordered approver chain
+      description: 'The band applies to amounts at or above minAmount (greatest band minimum not exceeding the amount wins over the single-step configuration) effective from its date. Steps are one to five tenant approver roles decided in order; the same user cannot decide two steps. Requires `platform.approval.configure` at the legal entity.'
+      operationId: platform.createApprovalBand
+      x-requirement: [REQ-PLT-016]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApprovalBandCreate'}
+      responses:
+        '201':
+          description: The created approval band.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovalBand'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID, WORKFLOW_APPROVAL_CONFIGURATION_INVALID]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_ACCESS_DENIED, PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
   /document-series/{documentSeriesId}:
     patch:
       tags: [Platform]
@@ -11132,6 +11184,51 @@ components:
         year: {type: integer, minimum: 2000, maximum: 9999}
         prefix: {type: string, pattern: '^[A-Z0-9]{1,8}$'}
         financial: {type: boolean}
+    ApprovalBandStep:
+      type: object
+      additionalProperties: false
+      required: [stepOrder, approverRoleCode]
+      properties:
+        stepOrder: {type: integer, minimum: 1}
+        approverRoleCode: {type: string}
+    ApprovalBand:
+      type: object
+      additionalProperties: false
+      required: [id, legalEntityId, documentType, minAmount, effectiveFrom, steps, createdAt, version]
+      properties:
+        id: {type: string, format: uuid}
+        legalEntityId: {type: string, format: uuid}
+        documentType: {type: string}
+        minAmount: {type: number, minimum: 0, multipleOf: 0.0001}
+        effectiveFrom: {type: string, format: date}
+        steps:
+          type: array
+          items: {$ref: '#/components/schemas/ApprovalBandStep'}
+        createdAt: {type: string, format: date-time}
+        version: {type: integer, minimum: 1}
+    ApprovalBandCreate:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, documentType, minAmount, effectiveFrom, steps]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        documentType: {type: string, maxLength: 64}
+        minAmount: {type: number, minimum: 0}
+        effectiveFrom: {type: string, format: date}
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items: {type: string}
+    ApprovalBandPage:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/ApprovalBand'}
+        page: {$ref: '#/components/schemas/PageMeta'}
     ApprovalConfiguration:
       type: object
       additionalProperties: false

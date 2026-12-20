@@ -188,6 +188,76 @@ else
                     </div>
                 }
             </section>
+            <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+                <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
+                    <div>
+                        <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Amount matrix</p>
+                        <h2 class="m-0 text-base leading-[1.3] font-semibold">Approval bands</h2>
+                    </div>
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_bands.Count</span>
+                </div>
+
+                <p class="mt-0 mb-3 text-xs text-muted">The band with the greatest minimum not exceeding the document amount applies instead of the single-step configuration. Steps decide in order; the same user cannot decide two steps.</p>
+
+                @if (_canConfigure)
+                {
+                    <form class="grid gap-3 border border-line rounded-control bg-surface-2 px-4 py-3 mb-3" @onsubmit="CreateBandAsync" @onsubmit:preventDefault>
+                        <div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3">
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="band-document-type">Document type</label>
+                                <input id="band-document-type" list="approval-document-types" @bind="_bandDocumentType" maxlength="64" required />
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="band-min-amount">Minimum amount <span class="font-normal text-muted">@(SelectedEntity?.BaseCurrency ?? "")</span></label>
+                                <input id="band-min-amount" inputmode="decimal" @bind="_bandMinAmount" placeholder="50000.00" required />
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="band-effective-from">Effective from</label>
+                                <input id="band-effective-from" type="date" value="@_bandEffectiveFrom" @onchange="e => _bandEffectiveFrom = e.Value?.ToString() ?? string.Empty" required />
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="band-steps">Approver roles in order</label>
+                                <input id="band-steps" @bind="_bandSteps" placeholder="procurement-manager, controller" required />
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" type="submit" disabled="@_busy">@(_busy ? "Recording…" : "Record band")</button>
+                        </div>
+                    </form>
+                }
+
+                @if (_bands.Count == 0)
+                {
+                    <EmptyState Icon="Lucide.Shield" Title="No amount bands yet" Description="Amounts fall back to the single-step configurations above until a band matches." />
+                }
+                else
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                            <caption class="sr-only">Approval bands for the selected legal entity</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Document type</th>
+                                    <th scope="col" class="text-right">Minimum amount</th>
+                                    <th scope="col">Steps</th>
+                                    <th scope="col">Effective from</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var band in _bands)
+                                {
+                                    <tr @key="band.Id">
+                                        <td class="font-mono text-[0.82em] font-semibold">@band.DocumentType</td>
+                                        <td class="text-right">@band.MinAmount.ToString("0.0000", CultureInfo.InvariantCulture)</td>
+                                        <td>@string.Join(" → ", band.Steps.OrderBy(x => x.StepOrder).Select(x => x.ApproverRoleCode))</td>
+                                        <td>@band.EffectiveFrom.ToString("yyyy-MM-dd")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
         }
         else
         {

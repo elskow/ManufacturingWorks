@@ -47,6 +47,12 @@ public partial class ApprovalConfigurations
     private List<LegalEntity> _entities = [];
     private Guid? _entityId;
     private List<ApprovalConfiguration> _configurations = [];
+    private List<ApprovalBand> _bands = [];
+
+    private string _bandDocumentType = "purchase_order";
+    private string _bandMinAmount = "";
+    private string _bandEffectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string _bandSteps = "procurement-manager, controller";
 
     private string _documentType = "purchase_order";
     private string _threshold = "";
@@ -143,6 +149,78 @@ public partial class ApprovalConfigurations
         }
 
         _configurations = result.Value.ToList();
+
+        var bands = await Api.GetAllAsync<ApprovalBand>($"approval-bands?legalEntityId={entityId}");
+
+        if (!bands.Ok || bands.Value is null)
+        {
+            _pageProblem = bands.Problem;
+            _bands = [];
+            return;
+        }
+
+        _bands = bands.Value
+            .OrderBy(x => x.DocumentType, StringComparer.Ordinal)
+            .ThenBy(x => x.MinAmount)
+            .ToList();
+    }
+
+    private async Task CreateBandAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId)
+        {
+            _actionProblem = FieldProblem("legalEntityId", "Choose a legal entity.");
+            return;
+        }
+
+        if (!decimal.TryParse(_bandMinAmount.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var minAmount)
+            || minAmount < 0)
+        {
+            _actionProblem = FieldProblem("minAmount", "Enter a minimum amount of zero or more.");
+            return;
+        }
+
+        if (!DateOnly.TryParseExact(_bandEffectiveFrom.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var effectiveFrom))
+        {
+            _actionProblem = FieldProblem("effectiveFrom", "Enter a valid effective date.");
+            return;
+        }
+
+        var steps = _bandSteps
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+
+        if (steps.Count is 0 or > 5)
+        {
+            _actionProblem = FieldProblem("steps", "Enter one to five approver roles separated by commas, in decision order.");
+            return;
+        }
+
+        _busy = true;
+        var result = await Api.PostAsync<ApprovalBand>(
+            "approval-bands",
+            new
+            {
+                legalEntityId = entityId,
+                documentType = _bandDocumentType.Trim(),
+                minAmount,
+                effectiveFrom = effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                steps,
+            });
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Approval band for {_bandDocumentType.Trim()} from {minAmount.ToString("0.0000", CultureInfo.InvariantCulture)} recorded.";
+        _bandMinAmount = "";
+        await LoadConfigurationsAsync(entityId);
     }
 
     private async Task EntityChangedAsync()
@@ -159,6 +237,7 @@ public partial class ApprovalConfigurations
         else
         {
             _configurations = [];
+            _bands = [];
         }
     }
 

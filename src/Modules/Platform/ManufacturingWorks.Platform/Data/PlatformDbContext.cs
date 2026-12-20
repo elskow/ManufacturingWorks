@@ -27,6 +27,9 @@ public sealed class PlatformDbContext(
     public DbSet<ExternalIdentity> ExternalIdentities => Set<ExternalIdentity>();
     public DbSet<OidcLoginCode> OidcLoginCodes => Set<OidcLoginCode>();
     public DbSet<UserSession> Sessions => Set<UserSession>();
+    public DbSet<ApprovalBand> ApprovalBands => Set<ApprovalBand>();
+    public DbSet<ApprovalBandStep> ApprovalBandSteps => Set<ApprovalBandStep>();
+    public DbSet<ApprovalStep> ApprovalSteps => Set<ApprovalStep>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<TenantSettings> TenantSettings => Set<TenantSettings>();
     public DbSet<WebhookSubscription> WebhookSubscriptions => Set<WebhookSubscription>();
@@ -211,6 +214,27 @@ public sealed class PlatformDbContext(
             entity.HasIndex(x => new { x.DispatchedAt, x.OccurredAt });
             entity.Property(x => x.Type).HasMaxLength(64);
             entity.Property(x => x.CorrelationId).HasMaxLength(128);
+        });
+
+        modelBuilder.Entity<ApprovalBand>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.DocumentType, x.MinAmount, x.EffectiveFrom }).IsUnique();
+            entity.Property(x => x.DocumentType).HasMaxLength(64);
+            entity.Property(x => x.MinAmount).HasPrecision(18, 4);
+        });
+
+        modelBuilder.Entity<ApprovalBandStep>(entity =>
+        {
+            entity.HasIndex(x => new { x.BandId, x.StepOrder }).IsUnique();
+            entity.Property(x => x.ApproverRoleCode).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<ApprovalStep>(entity =>
+        {
+            entity.HasIndex(x => new { x.InstanceId, x.StepOrder }).IsUnique();
+            entity.Property(x => x.ApproverRoleCode).HasMaxLength(64);
+            entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.Reason).HasMaxLength(512);
         });
 
         modelBuilder.Entity<ApprovalInstance>(entity =>

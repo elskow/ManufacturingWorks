@@ -35,6 +35,8 @@ public static class ControlModule
         group.MapPatch("/document-series/{documentSeriesId:guid}", DocumentSeriesPatchEndpoint.Handle);
         group.MapGet("/approval-configurations", ApprovalConfigurationEndpoints.List);
         group.MapPost("/approval-configurations", ApprovalConfigurationEndpoints.Create);
+        group.MapGet("/approval-bands", ApprovalConfigurationEndpoints.ListBands);
+        group.MapPost("/approval-bands", ApprovalConfigurationEndpoints.CreateBand);
         group.MapPost("/attachments", AttachmentEndpoints.Upload);
         group.MapGet("/attachments", AttachmentEndpoints.ListByEntity);
         group.MapGet("/attachments/{attachmentId:guid}", AttachmentEndpoints.Get);

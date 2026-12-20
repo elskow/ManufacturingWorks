@@ -81,7 +81,17 @@ public sealed record ApprovalDecision(
     bool RequiresApproval,
     Guid? ConfigurationId,
     string? ApproverRoleCode,
-    decimal Threshold);
+    decimal Threshold,
+    int StepsTotal = 1,
+    IReadOnlyList<string>? ApproverRoleCodes = null);
+
+public sealed record ApprovalStepSnapshot(
+    int StepOrder,
+    string ApproverRoleCode,
+    string Status,
+    Guid? DecidedByUserId,
+    string? Reason,
+    DateTimeOffset? DecidedAt);
 
 public sealed record ApprovalInstanceSnapshot(
     Guid InstanceId,
@@ -97,7 +107,10 @@ public sealed record ApprovalInstanceSnapshot(
     Guid? DecidedByUserId,
     string? Reason,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? DecidedAt);
+    DateTimeOffset? DecidedAt,
+    int CurrentStepOrder = 1,
+    int TotalSteps = 1,
+    IReadOnlyList<ApprovalStepSnapshot>? Steps = null);
 
 public interface IApprovalWorkflow
 {

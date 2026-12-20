@@ -26,6 +26,19 @@ public sealed class ApprovalWorkflow(
         }
 
         var documentType = NormalizeDocumentType(query.DocumentType);
+        var chain = await ResolveChainAsync(tenantId, query.LegalEntityId, documentType, Amounts.RoundMoney(query.Amount), query.Date, cancellationToken);
+
+        if (chain is not null)
+        {
+            return new ApprovalDecision(
+                true,
+                chain.Value.BandId,
+                chain.Value.StepRoles[0],
+                chain.Value.MinAmount,
+                chain.Value.StepRoles.Count,
+                chain.Value.StepRoles);
+        }
+
         var config = await database.ApprovalConfigurations
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
@@ -113,7 +126,9 @@ public sealed class ApprovalWorkflow(
                 new Dictionary<string, string> { ["amount"] = "Non-negative." });
         }
 
-        if (!force)
+        var chain = await ResolveChainAsync(tenantId, legalEntityId, normalizedType, roundedAmount, date, cancellationToken);
+
+        if (!force && chain is null)
         {
             var decision = await Decide(
                 new ApprovalQuery(legalEntityId, normalizedType, roundedAmount, date),
@@ -161,16 +176,38 @@ public sealed class ApprovalWorkflow(
             Currency = normalizedCurrency,
             InstanceNumber = lastNumber + 1,
             Status = ApprovalStatuses.Pending,
+            CurrentStepOrder = 1,
+            TotalSteps = chain?.StepRoles.Count ?? 1,
             RequestedByUserId = session.UserId,
             CreatedAt = now,
             Version = 1,
         };
 
         database.ApprovalInstances.Add(instance);
+
+        if (chain is { } resolved)
+        {
+            foreach (var (roleCode, index) in resolved.StepRoles.Select((role, position) => (role, position)))
+            {
+                database.ApprovalSteps.Add(new ApprovalStep
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    LegalEntityId = legalEntityId,
+                    InstanceId = instance.Id,
+                    StepOrder = index + 1,
+                    ApproverRoleCode = roleCode,
+                    Status = ApprovalStatuses.Pending,
+                    CreatedAt = now,
+                    Version = 1,
+                });
+            }
+        }
+
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        return Snapshot(instance);
+        return await SnapshotAsync(instance, cancellationToken);
     }
 
     public Task<ApprovalInstanceSnapshot> Approve(Guid instanceId, string? reason, CancellationToken cancellationToken) =>
@@ -188,7 +225,7 @@ public sealed class ApprovalWorkflow(
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == instanceId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No approval instance matches the identifier.");
 
-        return Snapshot(instance);
+        return await SnapshotAsync(instance, cancellationToken);
     }
 
     public async Task<bool> RequiresSegregation(
@@ -270,6 +307,16 @@ public sealed class ApprovalWorkflow(
             throw new Rejection(
                 RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN,
                 "The requestor cannot decide the approval instance.");
+        }
+
+        var steps = await database.ApprovalSteps
+            .Where(x => x.TenantId == tenantId && x.InstanceId == instance.Id)
+            .OrderBy(x => x.StepOrder)
+            .ToListAsync(cancellationToken);
+
+        if (steps.Count > 0)
+        {
+            return await DecideStepAsync(instance, steps, status, normalizedReason, session, tenantId, now, transaction, cancellationToken);
         }
 
         var instanceDate = DateOnly.FromDateTime(instance.CreatedAt.UtcDateTime);
@@ -369,7 +416,7 @@ public sealed class ApprovalWorkflow(
 
         await transaction.CommitAsync(cancellationToken);
 
-        return Snapshot(updated);
+        return await SnapshotAsync(updated, cancellationToken);
     }
 
     private SessionIdentity RequireSession() =>
@@ -394,21 +441,205 @@ public sealed class ApprovalWorkflow(
         return normalized;
     }
 
-    private static ApprovalInstanceSnapshot Snapshot(ApprovalInstance instance) => new(
-        instance.Id,
-        instance.TenantId,
-        instance.LegalEntityId,
-        instance.DocumentType,
-        instance.DocumentId,
-        instance.Amount,
-        instance.Currency,
-        instance.InstanceNumber,
-        instance.Status,
-        instance.RequestedByUserId,
-        instance.DecidedByUserId,
-        instance.Reason,
-        instance.CreatedAt,
-        instance.DecidedAt);
+    private async Task<ApprovalInstanceSnapshot> DecideStepAsync(
+        ApprovalInstance instance,
+        List<ApprovalStep> steps,
+        string status,
+        string? normalizedReason,
+        SessionIdentity session,
+        Guid tenantId,
+        DateTimeOffset now,
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var current = steps.FirstOrDefault(x => string.Equals(x.Status, ApprovalStatuses.Pending, StringComparison.Ordinal))
+            ?? throw new Rejection(
+                RejectionCodes.WORKFLOW_APPROVAL_INSTANCE_NOT_PENDING,
+                "The approval instance has no pending step.",
+                new Dictionary<string, string> { ["status"] = instance.Status });
+
+        if (steps.Any(x => x.DecidedByUserId == session.UserId && string.Equals(x.Status, ApprovalStatuses.Approved, StringComparison.Ordinal)))
+        {
+            throw new Rejection(
+                RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN,
+                "The same approver cannot decide more than one step of an approval instance.");
+        }
+
+        await EnsureStepRoleAsync(current.ApproverRoleCode, instance.LegalEntityId, tenantId, cancellationToken);
+
+        var updatedStep = current with
+        {
+            Status = status,
+            DecidedByUserId = session.UserId,
+            Reason = normalizedReason,
+            DecidedAt = now,
+            Version = current.Version + 1,
+        };
+        database.Entry(current).CurrentValues.SetValues(updatedStep);
+
+        var isFinal = status == ApprovalStatuses.Rejected || current.StepOrder >= instance.TotalSteps;
+        var updated = isFinal
+            ? instance with
+            {
+                Status = status,
+                CurrentStepOrder = current.StepOrder,
+                DecidedByUserId = session.UserId,
+                Reason = normalizedReason,
+                DecidedAt = now,
+                Version = instance.Version + 1,
+            }
+            : instance with
+            {
+                CurrentStepOrder = current.StepOrder + 1,
+                Version = instance.Version + 1,
+            };
+
+        database.Entry(instance).CurrentValues.SetValues(updated);
+        await database.SaveChangesAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                status == ApprovalStatuses.Approved ? "platform.approval.approve" : "platform.approval.reject",
+                "ApprovalInstance",
+                updated.Id,
+                updated.LegalEntityId,
+                new { status = instance.Status, stepOrder = current.StepOrder },
+                new
+                {
+                    updated.Status,
+                    updated.DecidedByUserId,
+                    updated.Reason,
+                    updated.DecidedAt,
+                    stepOrder = current.StepOrder,
+                    approverRoleCode = current.ApproverRoleCode,
+                    currentStepOrder = updated.CurrentStepOrder,
+                    totalSteps = updated.TotalSteps,
+                }),
+            cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return await SnapshotAsync(updated, cancellationToken);
+    }
+
+    private async Task EnsureStepRoleAsync(
+        string roleCode,
+        Guid legalEntityId,
+        Guid tenantId,
+        CancellationToken cancellationToken)
+    {
+        var session = RequireSession();
+
+        if (!RoleCatalog.Contains(roleCode) || RoleCatalog.IsPlatformRole(roleCode))
+        {
+            throw new Rejection(
+                RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
+                "The approval instance has no valid approver role configuration.");
+        }
+
+        var entity = await database.LegalEntities
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == legalEntityId)
+            .Select(x => new { x.OrganizationId })
+            .SingleOrDefaultAsync(cancellationToken);
+        var membershipId = session.RequiredMembershipId;
+        var roleAssignments = await database.RoleAssignments
+            .AsNoTracking()
+            .Where(x => x.MembershipId == membershipId && x.RoleCode == roleCode)
+            .Select(x => new { x.ScopeType, x.ScopeId })
+            .ToListAsync(cancellationToken);
+        var coversScope = roleAssignments.Any(assignment => assignment.ScopeType switch
+        {
+            "tenant" => true,
+            "organization" => entity is not null && assignment.ScopeId == entity.OrganizationId,
+            "legal_entity" => assignment.ScopeId == legalEntityId,
+            _ => false,
+        });
+
+        if (!coversScope)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_PERMISSION_DENIED,
+                $"The session does not hold the configured approver role {roleCode} at this scope.");
+        }
+    }
+
+    private readonly record struct ResolvedChain(
+        Guid BandId,
+        decimal MinAmount,
+        IReadOnlyList<string> StepRoles);
+
+    private async Task<ResolvedChain?> ResolveChainAsync(
+        Guid tenantId,
+        Guid legalEntityId,
+        string documentType,
+        decimal amount,
+        DateOnly date,
+        CancellationToken cancellationToken)
+    {
+        var band = await database.ApprovalBands
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && x.DocumentType == documentType
+                && x.EffectiveFrom <= date
+                && amount >= x.MinAmount)
+            .OrderByDescending(x => x.MinAmount)
+            .ThenByDescending(x => x.EffectiveFrom)
+            .ThenByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (band is null)
+        {
+            return null;
+        }
+
+        var roles = await database.ApprovalBandSteps
+            .AsNoTracking()
+            .Where(x => x.BandId == band.Id)
+            .OrderBy(x => x.StepOrder)
+            .Select(x => x.ApproverRoleCode)
+            .ToListAsync(cancellationToken);
+
+        return roles.Count == 0 ? null : new ResolvedChain(band.Id, band.MinAmount, roles);
+    }
+
+    private async Task<ApprovalInstanceSnapshot> SnapshotAsync(
+        ApprovalInstance instance,
+        CancellationToken cancellationToken)
+    {
+        var steps = await database.ApprovalSteps
+            .AsNoTracking()
+            .Where(x => x.TenantId == instance.TenantId && x.InstanceId == instance.Id)
+            .OrderBy(x => x.StepOrder)
+            .Select(x => new ApprovalStepSnapshot(
+                x.StepOrder,
+                x.ApproverRoleCode,
+                x.Status,
+                x.DecidedByUserId,
+                x.Reason,
+                x.DecidedAt))
+            .ToListAsync(cancellationToken);
+
+        return new ApprovalInstanceSnapshot(
+            instance.Id,
+            instance.TenantId,
+            instance.LegalEntityId,
+            instance.DocumentType,
+            instance.DocumentId,
+            instance.Amount,
+            instance.Currency,
+            instance.InstanceNumber,
+            instance.Status,
+            instance.RequestedByUserId,
+            instance.DecidedByUserId,
+            instance.Reason,
+            instance.CreatedAt,
+            instance.DecidedAt,
+            instance.CurrentStepOrder,
+            instance.TotalSteps,
+            steps.Count == 0 ? null : steps);
+    }
 }
 
 internal static class ApprovalStatuses

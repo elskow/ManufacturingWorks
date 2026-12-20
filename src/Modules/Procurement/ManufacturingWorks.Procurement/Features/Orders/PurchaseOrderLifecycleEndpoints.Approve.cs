@@ -52,10 +52,11 @@ internal static partial class PurchaseOrderLifecycleEndpoints
 
         var instance = await approvalWorkflow.Approve(instanceId, null, cancellationToken);
 
+        var finalApproved = string.Equals(instance.Status, "approved", StringComparison.Ordinal);
         var updated = order with
         {
             Version = order.Version + 1,
-            Status = PurchaseOrderStatuses.Approved,
+            Status = finalApproved ? PurchaseOrderStatuses.Approved : PurchaseOrderStatuses.PendingApproval,
             ApprovalInstanceId = instance.InstanceId,
             ApprovalInstanceNumber = instance.InstanceNumber,
             RejectionReason = null,

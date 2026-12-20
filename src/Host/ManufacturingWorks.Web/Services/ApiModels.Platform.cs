@@ -46,6 +46,18 @@ public sealed record StorageLocation(Guid Id, int Version, Guid WarehouseId, str
 
 public sealed record DocumentRef(string Module, string DocumentType, Guid DocumentId, string? DocumentNumber, int? Version);
 
+public sealed record ApprovalBandStep(int StepOrder, string ApproverRoleCode);
+
+public sealed record ApprovalBand(
+    Guid Id,
+    Guid LegalEntityId,
+    string DocumentType,
+    decimal MinAmount,
+    DateOnly EffectiveFrom,
+    IReadOnlyList<ApprovalBandStep> Steps,
+    DateTimeOffset CreatedAt,
+    int Version);
+
 public sealed record ApprovalConfiguration(
     Guid Id,
     Guid LegalEntityId,

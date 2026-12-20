@@ -476,6 +476,12 @@ internal static class CycleCounts
             approval = await approvalWorkflow.Approve(approvalInstanceId, null, cancellationToken);
         }
 
+        if (string.Equals(approval.Status, "pending", StringComparison.Ordinal))
+        {
+            http.SetVersionHeader(initial.Version);
+            return Results.Ok(await ViewAsync(database, tenantId, cycleCountId, cancellationToken));
+        }
+
         if (string.Equals(approval.Status, "rejected", StringComparison.Ordinal))
         {
             await MarkRejectedAsync(database, tenantId, cycleCountId, cancellationToken);

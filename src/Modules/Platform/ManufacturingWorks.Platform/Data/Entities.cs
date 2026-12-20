@@ -275,6 +275,44 @@ public sealed record OutboxMessage : IOutboxMessage
     public string CorrelationId { get; set; } = "";
 }
 
+public sealed record ApprovalBand
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string DocumentType { get; init; } = "";
+    public decimal MinAmount { get; init; }
+    public DateOnly EffectiveFrom { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record ApprovalBandStep
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid BandId { get; init; }
+    public int StepOrder { get; init; }
+    public string ApproverRoleCode { get; init; } = "";
+}
+
+public sealed record ApprovalStep
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid InstanceId { get; init; }
+    public int StepOrder { get; init; }
+    public string ApproverRoleCode { get; init; } = "";
+    public string Status { get; init; } = "";
+    public Guid? DecidedByUserId { get; init; }
+    public string? Reason { get; init; }
+    public DateTimeOffset? DecidedAt { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
 public sealed record ApprovalInstance
 {
     public Guid Id { get; init; }
@@ -286,6 +324,8 @@ public sealed record ApprovalInstance
     public string Currency { get; init; } = "";
     public int InstanceNumber { get; init; }
     public string Status { get; init; } = "";
+    public int CurrentStepOrder { get; init; } = 1;
+    public int TotalSteps { get; init; } = 1;
     public Guid RequestedByUserId { get; init; }
     public Guid? DecidedByUserId { get; init; }
     public string? Reason { get; init; }

@@ -328,6 +328,12 @@ internal static class StockAdjustmentsEndpoints
             approval = await approvalWorkflow.Approve(approvalInstanceId, null, cancellationToken);
         }
 
+        if (string.Equals(approval.Status, "pending", StringComparison.Ordinal))
+        {
+            http.SetVersionHeader(header.Version);
+            return Results.Ok(await ViewAdjustmentAsync(database, legalEntities, tenantId, stockAdjustmentId, cancellationToken));
+        }
+
         if (string.Equals(approval.Status, "rejected", StringComparison.Ordinal))
         {
             await RejectPendingAsync(database, tenantId, stockAdjustmentId, cancellationToken);

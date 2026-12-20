@@ -321,6 +321,307 @@ public static class ApprovalConfigurationEndpoints
             View(configuration));
     }
 
+    public sealed record ApprovalBandCreateRequest(
+        Guid LegalEntityId,
+        string? DocumentType,
+        decimal? MinAmount,
+        DateOnly? EffectiveFrom,
+        IReadOnlyList<string>? Steps);
+
+    public sealed record ApprovalBandStepResponse(int StepOrder, string ApproverRoleCode);
+
+    public sealed record ApprovalBandResponse(
+        Guid Id,
+        Guid LegalEntityId,
+        string DocumentType,
+        decimal MinAmount,
+        DateOnly EffectiveFrom,
+        IReadOnlyList<ApprovalBandStepResponse> Steps,
+        DateTimeOffset CreatedAt,
+        int Version);
+
+    public sealed record ApprovalBandPage(
+        IReadOnlyList<ApprovalBandResponse> Items,
+        PageMetaView Page);
+
+    public static async Task<IResult> ListBands(
+        PlatformDbContext database,
+        IPermissionEvaluator evaluator,
+        IScopeAuthorizer scopeAuthorizer,
+        HttpContext httpContext,
+        Guid? legalEntityId,
+        CancellationToken cancellationToken)
+    {
+        var session = httpContext.User.Session();
+        var tenantId = session.RequiredTenantId;
+        var limit = httpContext.Request.Limit();
+        var cursor = httpContext.Request.Cursor();
+        var query = database.ApprovalBands.AsNoTracking().Where(x => x.TenantId == tenantId);
+
+        if (legalEntityId is { } entityId && entityId != Guid.Empty)
+        {
+            await scopeAuthorizer.Demand("platform.approval.configure", entityId, cancellationToken);
+            query = query.Where(x => x.LegalEntityId == entityId);
+        }
+        else
+        {
+            if (!session.Holds("platform.approval.configure"))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_PERMISSION_DENIED,
+                    "The session does not hold platform.approval.configure.");
+            }
+
+            var accessible = await database.LegalEntities
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId)
+                .Select(x => x.Id)
+                .ToListAsync(cancellationToken);
+            var allowed = new List<Guid>();
+
+            foreach (var id in accessible)
+            {
+                var decision = await evaluator.Evaluate(
+                    new PermissionRequest("platform.approval.configure", ScopeType.LegalEntity, id),
+                    cancellationToken);
+
+                if (decision.Permitted)
+                {
+                    allowed.Add(id);
+                }
+            }
+
+            query = query.Where(x => allowed.Contains(x.LegalEntityId));
+        }
+
+        if (cursor is { } after)
+        {
+            query = query.Where(x => x.Id > after);
+        }
+
+        var (rows, hasMore) = await Paging.PageAsync(
+            query.OrderBy(x => x.Id),
+            limit,
+            cancellationToken);
+        var bandIds = rows.Select(x => x.Id).ToList();
+        var steps = bandIds.Count == 0
+            ? []
+            : await database.ApprovalBandSteps
+                .AsNoTracking()
+                .Where(x => bandIds.Contains(x.BandId))
+                .OrderBy(x => x.StepOrder)
+                .ToListAsync(cancellationToken);
+        var items = rows.Select(band => ViewBand(band, steps.Where(x => x.BandId == band.Id).ToList())).ToList();
+        var page = new PageMetaView(
+            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
+            hasMore);
+
+        return Results.Ok(new ApprovalBandPage(items, page));
+    }
+
+    public static async Task<IResult> CreateBand(
+        PlatformDbContext database,
+        ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpContext httpContext,
+        ApprovalBandCreateRequest body,
+        CancellationToken cancellationToken)
+    {
+        if (body is null)
+        {
+            throw new Rejection(
+                RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
+                "An approval band requires a legal entity, document type, minimum amount, effective date, and steps.");
+        }
+
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+
+        if (body.LegalEntityId == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
+                "legalEntityId is required.",
+                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+        }
+
+        await scopeAuthorizer.Demand("platform.approval.configure", body.LegalEntityId, cancellationToken);
+        var entity = await legalEntities.GetForTenant(tenantId, body.LegalEntityId, cancellationToken);
+
+        if (!entity.IsActive)
+        {
+            throw new Rejection(RejectionCodes.ACCOUNTING_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
+        }
+
+        var documentType = (body.DocumentType ?? "").Trim().ToLowerInvariant();
+
+        if (documentType.Length is 0 or > 64)
+        {
+            throw new Rejection(
+                RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
+                "documentType is required and may not exceed 64 characters.",
+                new Dictionary<string, string> { ["documentType"] = "Required, at most 64 characters." });
+        }
+
+        if (body.MinAmount is not { } minAmount || minAmount < 0m || decimal.Round(minAmount, 4) != minAmount)
+        {
+            throw new Rejection(
+                RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
+                "minAmount must be non-negative with at most four decimal places.",
+                new Dictionary<string, string> { ["minAmount"] = "Non-negative, at most four decimal places." });
+        }
+
+        if (body.EffectiveFrom is not { } effectiveFrom || effectiveFrom == default)
+        {
+            throw new Rejection(
+                RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
+                "effectiveFrom is required.",
+                new Dictionary<string, string> { ["effectiveFrom"] = "Required." });
+        }
+
+        if (body.Steps is not { Count: >= 1 and <= 5 } stepRoles)
+        {
+            throw new Rejection(
+                RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
+                "An approval band carries between one and five steps.",
+                new Dictionary<string, string> { ["steps"] = "1 to 5 approver roles in decision order." });
+        }
+
+        var roles = new List<string>();
+
+        foreach (var rawRole in stepRoles)
+        {
+            var roleCode = (rawRole ?? "").Trim();
+
+            if (!RoleCatalog.Contains(roleCode) || RoleCatalog.IsPlatformRole(roleCode))
+            {
+                throw new Rejection(
+                    RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
+                    "Every step must name one tenant role from the release catalog.",
+                    new Dictionary<string, string> { ["steps"] = "Tenant role codes from the catalog." });
+            }
+
+            roles.Add(roleCode);
+        }
+
+        var duplicate = await database.ApprovalBands
+            .AsNoTracking()
+            .AnyAsync(
+                x => x.TenantId == tenantId
+                    && x.LegalEntityId == body.LegalEntityId
+                    && x.DocumentType == documentType
+                    && x.MinAmount == minAmount
+                    && x.EffectiveFrom == effectiveFrom,
+                cancellationToken);
+
+        if (duplicate)
+        {
+            throw new Rejection(
+                RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
+                "An approval band for this legal entity, document type, minimum amount, and effective date already exists.",
+                new Dictionary<string, string> { ["minAmount"] = "Unique per legal entity, document type, and effective date." });
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var band = new ApprovalBand
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            LegalEntityId = body.LegalEntityId,
+            DocumentType = documentType,
+            MinAmount = minAmount,
+            EffectiveFrom = effectiveFrom,
+            CreatedAt = now,
+            Version = 1,
+        };
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        database.ApprovalBands.Add(band);
+
+        foreach (var (roleCode, index) in roles.Select((role, position) => (role, position)))
+        {
+            database.ApprovalBandSteps.Add(new ApprovalBandStep
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                LegalEntityId = body.LegalEntityId,
+                BandId = band.Id,
+                StepOrder = index + 1,
+                ApproverRoleCode = roleCode,
+            });
+        }
+
+        var bandEventId = Guid.NewGuid();
+        PlatformOutbox.Add(database, PlatformOutbox.Create(
+            tenantId,
+            bandEventId,
+            "ApprovalBandChanged",
+            new
+            {
+                eventId = bandEventId,
+                tenantId,
+                legalEntityId = band.LegalEntityId,
+                docType = band.DocumentType,
+                minAmount = band.MinAmount,
+                steps = roles,
+                effectiveFrom = band.EffectiveFrom,
+            },
+            now,
+            httpContext.TraceIdentifier));
+
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+
+            await auditTrail.Append(
+                new AuditEntry(
+                    "approval-band.create",
+                    "ApprovalBand",
+                    band.Id,
+                    band.LegalEntityId,
+                    null,
+                    new
+                    {
+                        band.DocumentType,
+                        band.MinAmount,
+                        Steps = roles,
+                        band.EffectiveFrom,
+                    }),
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw new Rejection(
+                RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID,
+                "An approval band for this legal entity, document type, minimum amount, and effective date already exists.");
+        }
+
+        httpContext.SetVersionHeader(band.Version);
+        return Results.Created(
+            $"/api/v1/approval-bands/{band.Id}",
+            ViewBand(band, roles.Select((role, position) => new ApprovalBandStep
+            {
+                BandId = band.Id,
+                StepOrder = position + 1,
+                ApproverRoleCode = role,
+            }).ToList()));
+    }
+
+    private static ApprovalBandResponse ViewBand(ApprovalBand band, IReadOnlyList<ApprovalBandStep> steps) => new(
+        band.Id,
+        band.LegalEntityId,
+        band.DocumentType,
+        band.MinAmount,
+        band.EffectiveFrom,
+        steps.OrderBy(x => x.StepOrder).Select(x => new ApprovalBandStepResponse(x.StepOrder, x.ApproverRoleCode)).ToList(),
+        band.CreatedAt,
+        band.Version);
+
     private static ApprovalConfigurationResponse View(ApprovalConfiguration configuration) => new(
         configuration.Id,
         configuration.LegalEntityId,

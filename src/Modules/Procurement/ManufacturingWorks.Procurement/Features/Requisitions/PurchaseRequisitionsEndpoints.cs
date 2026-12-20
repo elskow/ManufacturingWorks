@@ -261,12 +261,16 @@ internal static class PurchaseRequisitionsEndpoints
         var instance = decision == "approved"
             ? await approvalWorkflow.Approve(instanceId, reason.Length == 0 ? null : reason, cancellationToken)
             : await approvalWorkflow.Reject(instanceId, reason, cancellationToken);
+        var finalApproved = string.Equals(instance.Status, "approved", StringComparison.Ordinal);
+        var finalRejected = string.Equals(instance.Status, "rejected", StringComparison.Ordinal);
         var updated = requisition with
         {
             Version = requisition.Version + 1,
-            Status = decision == "approved"
+            Status = finalApproved
                 ? PurchaseRequisitionStatuses.Approved
-                : PurchaseRequisitionStatuses.Draft,
+                : finalRejected
+                    ? PurchaseRequisitionStatuses.Draft
+                    : PurchaseRequisitionStatuses.Submitted,
             ApprovalInstanceId = instance.InstanceId,
             ApprovalInstanceNumber = instance.InstanceNumber,
             RejectionReason = decision == "rejected" ? reason : null,
@@ -292,7 +296,7 @@ internal static class PurchaseRequisitionsEndpoints
 
         var eventId = Guid.NewGuid();
 
-        if (decision == "approved")
+        if (finalApproved)
         {
             var lines = await PurchaseRequisitionQueries.LinesAsync(
                 database,

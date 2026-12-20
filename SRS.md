@@ -6648,6 +6648,7 @@ A KPI-bearing report loads the requested `kpi` code, or the report's default cod
 - A goods receipt in draft or unposted status contributes 0.000000 to procurement spend, supplier performance, and as-of received quantity.
 - An inventory, AR, or open-PO as-of request for a past date matches the reconstructed posted ledger, receipt/allocation/credit-note, or goods-receipt/return/invoice documents effective on or before that date, not the current projection.
 - A report response without tenant, legal-entity, currency, as-of, source, or freshness metadata fails schema validation.
+- A sales fulfillment report for a past period reconstructs delivered quantity from confirmed deliveries and invoiced quantity from posted customer invoices effective on or before the period end, and a quality metrics report counts inspections, nonconformances, and corrective actions by their state at the period end, not their current state.
 **Source.** §12.2; DEC-24; DEC-14
 
 #### REQ-RPT-002 — Financial statements are read from Accounting at request time

@@ -159,9 +159,9 @@ internal static class QualityReports
             """
             SELECT i.item_id, COALESCE(mi.code, ''), COALESCE(mi.name, ''), COALESCE(mi.base_uom_code, ''),
                    COUNT(*)::int,
-                   COUNT(*) FILTER (WHERE i.status = 'passed')::int,
-                   COUNT(*) FILTER (WHERE i.status = 'failed')::int,
-                   COUNT(*) FILTER (WHERE i.status IN ('pending', 'in_progress'))::int
+                   COUNT(*) FILTER (WHERE i.status = 'passed' AND i.completed_at < @toInstant)::int,
+                   COUNT(*) FILTER (WHERE i.status = 'failed' AND i.completed_at < @toInstant)::int,
+                   COUNT(*) FILTER (WHERE i.completed_at IS NULL OR i.completed_at >= @toInstant)::int
             FROM quality.inspections i
             LEFT JOIN masterdata.items mi ON mi.id = i.item_id AND mi.tenant_id = i.tenant_id
             WHERE i.tenant_id = @tenantId
@@ -205,9 +205,15 @@ internal static class QualityReports
             SELECT nc.item_id, COALESCE(mi.code, ''), COALESCE(mi.name, ''),
                    COALESCE(NULLIF(nc.uom, ''), mi.base_uom_code, ''),
                    COUNT(*)::int,
-                   COUNT(*) FILTER (WHERE nc.status = 'open')::int,
+                   COUNT(*) FILTER (WHERE nc.closed_at IS NULL OR nc.closed_at >= @toInstant)::int,
                    COALESCE(SUM(nc.quantity_affected), 0),
-                   COALESCE(SUM(nc.remaining_quantity), 0)
+                   COALESCE(SUM(nc.quantity_affected - COALESCE((
+                       SELECT SUM(d.quantity)
+                       FROM quality.dispositions d
+                       WHERE d.tenant_id = nc.tenant_id
+                         AND d.nonconformance_id = nc.id
+                         AND d.decided_at < @toInstant
+                         AND (d.reversed_at IS NULL OR d.reversed_at >= @toInstant)), 0)), 0)
             FROM quality.nonconformances nc
             LEFT JOIN masterdata.items mi ON mi.id = nc.item_id AND mi.tenant_id = nc.tenant_id
             WHERE nc.tenant_id = @tenantId
@@ -252,8 +258,13 @@ internal static class QualityReports
             SELECT nc.item_id, COALESCE(mi.code, ''), COALESCE(mi.name, ''), COALESCE(mi.base_uom_code, ''),
                    COUNT(DISTINCT ca.id) FILTER (
                        WHERE ca.created_at >= @fromInstant AND ca.created_at < @toInstant)::int,
-                   COUNT(DISTINCT ca.id) FILTER (WHERE ca.status = 'open')::int,
-                   COUNT(DISTINCT ca.id) FILTER (WHERE ca.status = 'open' AND ca.due_date < @asOf)::int
+                   COUNT(DISTINCT ca.id) FILTER (
+                       WHERE ca.created_at < @toInstant
+                         AND (ca.closed_at IS NULL OR ca.closed_at >= @toInstant))::int,
+                   COUNT(DISTINCT ca.id) FILTER (
+                       WHERE ca.created_at < @toInstant
+                         AND (ca.closed_at IS NULL OR ca.closed_at >= @toInstant)
+                         AND ca.due_date < @asOf)::int
             FROM quality.corrective_actions ca
             JOIN quality.corrective_action_nonconformances link
                 ON link.corrective_action_id = ca.id AND link.tenant_id = ca.tenant_id

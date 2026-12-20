@@ -44,12 +44,14 @@ internal static partial class SalesReports
 
         foreach (var entity in entities)
         {
+            var (_, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
             entries.AddRange(await FulfillmentAsync(
                 database,
                 tenantId,
                 entity.LegalEntityId,
                 fromDate,
                 toDate,
+                toInstant,
                 cancellationToken));
         }
 
@@ -183,6 +185,7 @@ internal static partial class SalesReports
         Guid legalEntityId,
         DateOnly from,
         DateOnly to,
+        DateTimeOffset toInstant,
         CancellationToken cancellationToken)
     {
         const string sql =
@@ -190,8 +193,46 @@ internal static partial class SalesReports
             SELECT so.legal_entity_id, so.id, so.document_number, so.status, sol.id, sol.line_number,
                    sol.item_id, COALESCE(i.code, ''), COALESCE(i.name, ''),
                    COALESCE(NULLIF(sol.uom, ''), i.base_uom_code, ''),
-                   sol.ordered_quantity, sol.reserved_quantity, sol.delivered_quantity,
-                   sol.invoiced_quantity,
+                   sol.ordered_quantity,
+                   COALESCE((
+                       SELECT SUM(GREATEST(0,
+                           r.quantity
+                           - COALESCE((SELECT SUM(rc.quantity) FROM inventory.reservation_consumptions rc
+                                       WHERE rc.tenant_id = r.tenant_id AND rc.reservation_id = r.id
+                                         AND rc.created_at < @toInstant), 0)
+                           - CASE WHEN r.released_at IS NOT NULL AND r.released_at < @toInstant
+                                  THEN r.released_quantity ELSE 0 END))
+                       FROM sales.sales_order_line_reservations slr
+                       JOIN inventory.reservations r
+                         ON r.id = slr.reservation_id AND r.tenant_id = slr.tenant_id
+                       WHERE slr.tenant_id = @tenantId
+                         AND slr.sales_order_line_id = sol.id
+                         AND r.created_at < @toInstant
+                         AND (r.expires_at IS NULL OR r.expires_at > @toInstant)), 0) AS reserved_quantity,
+                   COALESCE((
+                       SELECT SUM(drl.delivered_quantity)
+                       FROM sales.delivery_requests dr2
+                       JOIN sales.delivery_request_lines drl
+                         ON drl.delivery_request_id = dr2.id AND drl.tenant_id = dr2.tenant_id
+                       WHERE dr2.tenant_id = @tenantId
+                         AND dr2.sales_order_id = so.id
+                         AND drl.sales_order_line_id = sol.id
+                         AND dr2.status = 'confirmed'
+                         AND dr2.stock_posting_id IS NOT NULL
+                         AND dr2.confirmed_at < @toInstant), 0) AS delivered_quantity,
+                   COALESCE((
+                       SELECT SUM(cirl.quantity)
+                       FROM sales.customer_invoice_requests cir
+                       JOIN sales.customer_invoice_request_lines cirl
+                         ON cirl.customer_invoice_request_id = cir.id AND cirl.tenant_id = cir.tenant_id
+                       JOIN accounting.customer_invoices ci
+                         ON ci.id = cir.invoice_id AND ci.tenant_id = cir.tenant_id
+                       WHERE cir.tenant_id = @tenantId
+                         AND cir.sales_order_id = so.id
+                         AND cirl.sales_order_line_id = sol.id
+                         AND cir.status = 'posted'
+                         AND ci.posted_at IS NOT NULL
+                         AND ci.posted_at < @toInstant), 0) AS invoiced_quantity,
                    CASE
                        WHEN so.confirmed_at IS NULL OR MIN(dr.confirmed_at) IS NULL THEN NULL
                        ELSE GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (MIN(dr.confirmed_at) - so.confirmed_at)) / 86400))::int
@@ -204,6 +245,7 @@ internal static partial class SalesReports
                 AND dr.tenant_id = so.tenant_id
                 AND dr.status = 'confirmed'
                 AND dr.stock_posting_id IS NOT NULL
+                AND dr.confirmed_at < @toInstant
             LEFT JOIN masterdata.items i ON i.id = sol.item_id AND i.tenant_id = sol.tenant_id
             WHERE so.tenant_id = @tenantId
               AND so.legal_entity_id = @legalEntityId
@@ -211,8 +253,7 @@ internal static partial class SalesReports
               AND so.order_date <= @to
             GROUP BY so.legal_entity_id, so.id, so.document_number, so.status, so.confirmed_at,
                      sol.id, sol.line_number, sol.item_id, i.code, i.name, sol.uom,
-                     i.base_uom_code, sol.ordered_quantity, sol.reserved_quantity,
-                     sol.delivered_quantity, sol.invoiced_quantity
+                     i.base_uom_code, sol.ordered_quantity
             ORDER BY so.document_number, sol.line_number
             """;
 
@@ -224,6 +265,7 @@ internal static partial class SalesReports
                 new ReportParameter("@legalEntityId", legalEntityId),
                 new ReportParameter("@from", from),
                 new ReportParameter("@to", to),
+                new ReportParameter("@toInstant", toInstant),
             ],
             reader => new FulfillmentEntry(
                 reader.Identifier(0),

@@ -420,6 +420,34 @@ internal static class GoodsReceiptsEndpoints
 
         database.GoodsReceipts.Add(receipt);
         database.GoodsReceiptLines.AddRange(receiptLines);
+
+        var requestCorrelationId = ProcurementRequestContext.CorrelationId(httpContextAccessor.HttpContext);
+
+        foreach (var receiptLine in receiptLines)
+        {
+            var requestedEventId = Guid.NewGuid();
+
+            Outbox.Add(
+                database,
+                Outbox.Create(
+                    tenantId,
+                    requestedEventId,
+                    "GoodsReceiptRequested",
+                    new
+                    {
+                        eventId = requestedEventId,
+                        tenantId,
+                        occurredAt = now,
+                        requestId = receiptId,
+                        receiptLine.PurchaseOrderLineId,
+                        requestedQty = receiptLine.Quantity,
+                        warehouseId = receipt.WarehouseId,
+                        receiptLine.StorageLocationId,
+                        requestedBy = session.UserId,
+                    },
+                    now,
+                    requestCorrelationId));
+        }
         database.IdempotencyKeys.Add(new IdempotencyKey
         {
             Id = Guid.NewGuid(),
@@ -753,42 +781,6 @@ internal static class GoodsReceiptsEndpoints
             database.Entry(outcome.Line).CurrentValues.SetValues(updatedLine);
             postedLines.Add(updatedLine);
         }
-
-        var eventId = Guid.NewGuid();
-        Outbox.Add(
-            database,
-            Outbox.Create(
-                tenantId,
-                eventId,
-                "GoodsReceiptPosted",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    occurredAt = now,
-                    receiptId = updatedReceipt.Id,
-                    number = updatedReceipt.Number,
-                    status = updatedReceipt.Status,
-                    order.LegalEntityId,
-                    purchaseOrderId = order.Id,
-                    stockPostingId = movement.PostingId,
-                    lines = outcomes.Select(x => new
-                    {
-                        x.Line.PurchaseOrderLineId,
-                        x.Line.ItemId,
-                        quantity = x.Accepted,
-                        acceptedQuantity = x.Accepted,
-                        rejectedQuantity = x.Rejected,
-                        stockStatus = x.StockStatus,
-                        x.Line.Uom,
-                        x.Line.UnitCost,
-                        x.Line.LotId,
-                        x.Line.SerialIds,
-                        storageLocationId = x.ResolvedLocationId,
-                    }),
-                },
-                now,
-                ProcurementRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
 
         try
         {

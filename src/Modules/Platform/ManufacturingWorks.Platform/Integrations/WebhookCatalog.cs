@@ -86,7 +86,7 @@ public static class WebhookCatalog
         ]),
         new("Procurement",
         [
-            "GoodsReceiptPosted",
+            "GoodsReceiptRequested",
             "PurchaseOrderAmended",
             "PurchaseOrderClosed",
             "PurchaseOrderIssued",

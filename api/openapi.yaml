@@ -5386,6 +5386,7 @@ paths:
     post:
       tags: [Procurement]
       summary: Waive the remaining quantity of a purchase order
+      description: Requires `procurement.po.waive` at the purchase order legal entity (canonical waive permission; cancelling an order holding receipts still requires `procurement.order.approve` per REQ-PRC-006).
       operationId: procurement.waivePurchaseOrder
       x-requirement: [REQ-PRC-006, REQ-PRC-007]
       parameters:

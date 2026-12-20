@@ -120,8 +120,10 @@ public partial class OrderDetail
     private bool CanAmend(PurchaseOrder order) =>
         _canOrderAmend && order.Status is "approved" or "issued" or "partially_received";
 
+    private bool _canOrderWaive => Session.HasPermission("procurement.po.waive");
+
     private bool CanWaive(PurchaseOrder order) =>
-        _canOrderApprove
+        _canOrderWaive
         && order.Status == "partially_received"
         && order.Lines.Any(line => line.RemainingQuantity.Amount > 0);
 

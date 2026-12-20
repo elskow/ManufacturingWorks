@@ -40,7 +40,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         var order = await PurchaseOrderQueries.LockAsync(database, tenantId, purchaseOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
 
-        await scopeAuthorizer.Demand(ProcurementPermissions.OrderApprove, order.LegalEntityId, cancellationToken);
+        await scopeAuthorizer.Demand(ProcurementPermissions.OrderWaive, order.LegalEntityId, cancellationToken);
 
         request.RequireVersion(order.Version);
 

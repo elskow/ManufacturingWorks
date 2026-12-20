@@ -101,6 +101,7 @@ public static class RoleCatalog
                 "procurement.order.manage",
                 "procurement.po.amend",
                 "procurement.order.approve",
+                "procurement.po.waive",
                 "procurement.receipt.post",
                 "procurement.return.manage",
                 "procurement.match.override",

@@ -21,6 +21,7 @@ internal static class ProcurementPermissions
     internal const string RequisitionApprove = "procurement.requisition.approve";
     internal const string OrderManage = "procurement.order.manage";
     internal const string OrderApprove = "procurement.order.approve";
+    internal const string OrderWaive = "procurement.po.waive";
     internal const string OrderAmend = "procurement.po.amend";
     internal const string ReceiptPost = "procurement.receipt.post";
     internal const string ReturnManage = "procurement.return.manage";

@@ -837,7 +837,7 @@ For important integration events:
 4. Consumers handle retries safely.
 5. Failures are observable and can be replayed or reconciled under controlled operations.
 
-The outbox pattern carries published facts to Reporting; Accounting posting is the synchronous in-process contract of §11.4 and DEC-15.
+The implemented integration architecture is: synchronous application contracts (§14.1) are canonical for cross-module decisions; Reporting reads posted source records live at request time and owns no projection (§34); the transactional outbox carries facts to external webhook subscribers through the Platform dispatcher and to in-process inbox consumers only where a module clause declares one (the Sales goods-issue inbox of §31 and the Platform provisioning consumer). No general event-log replay exists (§34, REQ-RPT-008): a figure is reproducible because it is recomputed live from immutable source records, not because a projection is rebuilt. Accounting posting is the synchronous in-process contract of §11.4 and DEC-15.
 
 ### 14.4 Idempotency
 
@@ -866,7 +866,7 @@ A recommended starting policy:
 - Represent pending downstream work explicitly, such as `Pending Quality Inspection` or a reporting projection awaiting refresh.
 - Provide reconciliation jobs and operational dashboards for stuck or failed integrations.
 
-The Accounting posting contract is synchronous and in-process inside the source transaction (DEC-15). A rejection fails the source posting, and the outbox carries facts to Reporting only; it never substitutes for the Accounting result.
+The Accounting posting contract is synchronous and in-process inside the source transaction (DEC-15). A rejection fails the source posting, and the outbox never substitutes for the Accounting result; Reporting recomputes its figures live from posted source records (§34).
 
 ---
 
@@ -1495,12 +1495,12 @@ A requirement whose implementation stage is ambiguous is `MVP`. A `Later` requir
 
 | Method | Meaning | Evidence accepted at release |
 |---|---|---|
-| `Test` | An automated test observes the behaviour and can fail | A test tagged with the requirement identifier, green in the release build |
+| `Test` | A scripted manual end-to-end run observes the behaviour and can fail (the repository ships no test project; verification is manual against the running API and database per `AGENTS.md`) | A recorded run, tagged with the requirement identifier, on the release candidate |
 | `Demonstration` | A scripted manual run shows the behaviour on a built system | A recorded run of the scripted steps on the release candidate |
 | `Analysis` | A model, measurement, or calculation shows the property holds | A written analysis with its inputs and result, stored with the release record |
 | `Inspection` | Review of the artifact against a stated checklist shows the property | A signed review record naming artifact, checklist, and reviewer |
 
-Every `Test` requirement has at least one automated test whose name or tag carries the requirement identifier (§36.2).
+Every `Test` requirement has at least one recorded manual end-to-end scenario whose release record carries the requirement identifier (§36.2).
 
 #### 24.9 Wording rules
 
@@ -1553,12 +1553,12 @@ These requirements bind every module. Module clauses cite them instead of restat
 
 #### REQ-SYS-003 — Every tenant-owned table is tenant-qualified
 
-**Requirement.** The system shall store a non-null `tenant_id` on every tenant-owned table, include it in the leading position of every unique index and every access-path index of those tables, and reject tenant-free reference data that is mutable across tenants.
+**Requirement.** The system shall store a non-null `tenant_id` on every tenant-owned table, include it in the leading position of every unique index and every access-path index of those tables, and reject tenant-free reference data that is mutable across tenants. Definitionally global catalog data is exempt: `reporting.kpi_definitions` (seeded by Reporting migrations only, REQ-RPT-010) and the Platform permission catalog (defined in code; it holds no tenant rows).
 
 **Priority.** MVP
 **Verification.** Inspection
 **Acceptance.**
-- Schema inspection shows `tenant_id` non-null with a foreign key to the tenant table on all tables of the `master_data`, `inventory`, `procurement`, `manufacturing`, `sales`, `quality`, `accounting`, and `reporting` schemas.
+- Schema inspection shows `tenant_id` non-null with a foreign key to the tenant table on all tables of the `master_data`, `inventory`, `procurement`, `manufacturing`, `sales`, `quality`, and `accounting` schemas, and on `reporting` tables other than the exempt global catalog `reporting.kpi_definitions`.
 - Schema inspection shows no unique constraint on a business code that omits `tenant_id`.
 - A migration that adds a tenant-owned table without the column fails the architecture check in the build.
 **Source.** §5.3; §18.1; DEC-01, DEC-05
@@ -4785,18 +4785,18 @@ This clause defines the requirements for process formulas, discrete bills of mat
 | `MaterialPlanCompleted` | Published | Reporting | eventId, tenantId, occurredAt, planId, legalEntityId, runKey, horizonStart, horizonEnd, bucketCount, plannedOrderCount, purchaseSuggestionCount, warningCodes, plannedOrders with plannedOrderId, itemId, quantity, uom, needDate, peggedDemandDocument, action, status, definitionRevisionIds |
 | `ProductionOrderCreated` | Published | Reporting | eventId, tenantId, occurredAt, productionOrderId, orderNumber, legalEntityId, facilityId, outputItemId, plannedQuantity, uom, productionModel, definitionId, definitionRevisionId, revisionCode, definitionRevisionIds |
 | `ProductionOrderPlanned` | Published | Reporting | eventId, tenantId, occurredAt, productionOrderId, orderNumber, legalEntityId, facilityId, outputItemId, plannedQuantity, uom, productionModel, definitionRevisionIds, version |
-| `ProductionOrderReleased` | Published | Reporting | event_id, tenant_id, legal_entity_id, production_order_id, item_id, planned_quantity, uom, planned_start, planned_finish, definition_revision_ids, materials with reservation_id, occurred_at |
-| `ProductionOrderCompleted` | Published | Reporting | event_id, tenant_id, legal_entity_id, production_order_id, output_quantity, scrap_quantity, loss_quantity, yield, uom, occurred_at |
-| `ProductionOrderClosed` | Published | Reporting | event_id, tenant_id, legal_entity_id, production_order_id, wip_value, variance_value, currency, posting_reference, occurred_at |
-| `ProductionOrderCancelled` | Published | Reporting | event_id, tenant_id, legal_entity_id, production_order_id, cancellation_reason, released_reservation_ids, occurred_at |
+| `ProductionOrderReleased` | Published | Reporting | eventId, tenantId, legalEntityId, productionOrderId, itemId, plannedQuantity, uom, plannedStart, plannedFinish, definitionRevisionIds, materials with reservationId, occurredAt |
+| `ProductionOrderCompleted` | Published | Reporting | eventId, tenantId, legalEntityId, productionOrderId, outputQuantity, scrapQuantity, lossQuantity, yield, uom, occurredAt |
+| `ProductionOrderClosed` | Published | Reporting | eventId, tenantId, legalEntityId, productionOrderId, wipValue, varianceValue, currency, postingReference, occurredAt |
+| `ProductionOrderCancelled` | Published | Reporting | eventId, tenantId, legalEntityId, productionOrderId, cancellationReason, releasedReservationIds, occurredAt |
 | `ProductionOrderHeld` | Published | Reporting | eventId, tenantId, occurredAt, productionOrderId, orderNumber, legalEntityId, previousStatus, status, reason, version |
 | `ProductionOrderResumed` | Published | Reporting | eventId, tenantId, occurredAt, productionOrderId, orderNumber, legalEntityId, previousStatus, status, version |
-| `ProductionReportRecorded` | Published | Reporting | event_id, tenant_id, legal_entity_id, production_order_id, report_id, operation_sequence, started_quantity, completed_quantity, rejected_quantity, work_center_id, applied_rates, consumptions, outputs, scrap, occurred_at |
-| `ProductionOutputRecorded` | Published | Quality; Reporting | event_id, tenant_id, legal_entity_id, production_order_id, output_record_id, item_id, lot_id, serial_id, quantity, uom, quality_status, occurred_at |
-| `MaterialConsumed` | Published | Reporting | event_id, tenant_id, legal_entity_id, production_order_id, consumption_id, item_id, lot_id, quantity, uom, operation_sequence, valuation_amount, currency, occurred_at |
-| `ScrapRecorded` | Published | Reporting | event_id, tenant_id, legal_entity_id, production_order_id, scrap_id, item_id, quantity, uom, reason_code, operation_sequence, occurred_at |
+| `ProductionReportRecorded` | Published | Reporting | eventId, tenantId, legalEntityId, productionOrderId, reportId, operationSequence, startedQuantity, completedQuantity, rejectedQuantity, workCenterId, appliedRates, consumptions, outputs, scrap, occurredAt |
+| `ProductionOutputRecorded` | Published | Quality; Reporting | eventId, tenantId, legalEntityId, productionOrderId, outputRecordId, itemId, lotId, serialId, quantity, uom, qualityStatus, occurredAt |
+| `MaterialConsumed` | Published | Reporting | eventId, tenantId, legalEntityId, productionOrderId, consumptionId, itemId, lotId, quantity, uom, operationSequence, valuationAmount, currency, occurredAt |
+| `ScrapRecorded` | Published | Reporting | eventId, tenantId, legalEntityId, productionOrderId, scrapId, itemId, quantity, uom, reasonCode, operationSequence, occurredAt |
 | `PurchaseRequisitionSuggested` | Published | Reporting; webhook subscribers | eventId, tenantId, occurredAt, legalEntityId, materialPlanId, suggestionId, plannedOrderId, itemId, quantity, uom, needDate, sourceDemandReference, planningRunKey |
-| `ProductionCostFactsReady` | Published | Reporting | event_id, tenant_id, legal_entity_id, production_order_id, order_version, material_value, labor_value, machine_value, overhead_value, wip_value, currency, posting_reference, occurred_at |
+| `ProductionCostFactsReady` | Published | Reporting | eventId, tenantId, legalEntityId, productionOrderId, orderVersion, materialValue, laborValue, machineValue, overheadValue, wipValue, currency, postingReference, occurredAt |
 
 #### 30.7 Consumed contracts and events
 
@@ -6381,8 +6381,8 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 
 | Event or contract | Direction | Counterpart | Payload essential fields |
 | --- | --- | --- | --- |
-| `JournalPosted` | Published | Reporting, source modules | `tenantId`, `legalEntityId`, `entryId`, `entryNumber`, `postingDate`, `sourceModule`, `sourceDocumentId`, `postingRuleVersion`, `totalDebit`, `currencyCode`, `eventId` |
-| `JournalReversed` | Published | Reporting | `tenantId`, `reversalEntryId`, `originalEntryId`, `reason`, `reversedAt`, `eventId` |
+| `JournalEntryPosted` | Published | Reporting, source modules | `eventId`, `tenantId`, `legalEntityId`, `journalEntryId`, `documentNumber`, `sourceModule`, `sourceType`, `sourceId`, `eventType`, `entryDate`, `currency`, `totalDebit`, `totalCredit`, `postingRuleVersion`, `occurredAt` |
+| `JournalEntryReversed` | Published | Reporting | `eventId`, `tenantId`, `legalEntityId`, `journalEntryId`, `documentNumber`, `reversalEntryId`, `reversalNumber`, `postingRuleVersion`, `reason`, `reversalDate`, `occurredAt` |
 | `SupplierInvoicePosted` | Published | Reporting, Procurement | `tenantId`, `supplierInvoiceId`, `supplierId`, `legalEntityId`, `outstandingAmount`, `currencyCode`, `dueDate`, `eventId` |
 | `SupplierPaymentPosted` | Published | Reporting, Procurement | `tenantId`, `paymentId`, `supplierId`, `paidAmount`, `currencyCode`, `allocationCount`, `eventId` |
 | `CustomerInvoicePosted` | Published | Reporting | `tenantId`, `customerInvoiceId`, `deliveryId`, `customerId`, `outstandingAmount`, `currencyCode`, `eventId` |
@@ -6703,16 +6703,16 @@ A KPI-bearing report loads the requested `kpi` code, or the report's default cod
 - The Reporting database role holds 0 INSERT, UPDATE, and DELETE grants on any module schema other than `reporting`.
 **Source.** §12.2; DEC-24; DEC-26
 
-#### REQ-RPT-008 — Read models rebuild identically from the event log
+#### REQ-RPT-008 — Live-reconstructed figures are reproducible from source records
 
-**Requirement.** The system shall rebuild every read model from the stored event log by event ID with a documented replay procedure that reproduces the incremental projection figures.
+**Requirement.** The system shall compute every report figure live from posted source records (§34.7) with no reporting projection and no event-log replay, so that a repeated request for the same legal entity and as-of date reproduces identical figures from the same immutable source records. Inbox consumers exist only where a module clause declares one (the Sales goods-issue inbox of §31, the Platform provisioning consumer, and the Platform webhook dispatcher); event replay is not a Reporting mechanism.
 
 **Priority.** MVP
 **Verification.** Test
 **Acceptance.**
-- A full replay of 1,000,000 stored events for one legal entity leaves all 10,000 stock-key balances identical to the pre-replay projection.
-- Replaying the same event ID twice leaves the projection row count and every quantity unchanged.
-- A 90-day replay window completes within 60 minutes while the live projection continues serving reports.
+- Two identical as-of requests return identical rows and totals while no source record is posted between them.
+- A historical as-of figure is unchanged by later postings and by later corrections that reference the original record.
+- `reporting` owns no projection table of business facts; its only tables are the exempt global catalog `reporting.kpi_definitions` (REQ-SYS-003) and any table a later clause adds by name.
 **Source.** §14.3; DEC-30; DEC-14
 
 #### REQ-RPT-009 — Valuation figures reconcile to Accounting control balances
@@ -6753,14 +6753,11 @@ A KPI-bearing report loads the requested `kpi` code, or the report's default cod
 - Every historical as-of report uses the exclusive cutoff at the start of the next day of the requested date in the legal entity time zone and reconstructs from immutable ledger, subledger, or document records; current projections are never returned for a past date.
 - Scrap stock contributes quantity and zero valuation in as-of inventory and aging reports, and reserved quantity is reconstructed from reservation lifecycle records rather than current balances.
 - Every KPI-bearing report loads its requested or default registered definition before querying its source and rejects unknown or missing definitions with `REPORTING_KPI_UNDEFINED`.
-- Every read model is replayable by event ID, and its rebuild reproduces the incremental figures exactly.
+- No read model is a replayed projection: every figure is recomputed live from posted source records, and a repeated identical request reproduces it exactly (REQ-RPT-008).
 
 #### 34.6 Published integration events
 
-| Event or contract | Direction | Counterpart | Payload essential fields |
-| --- | --- | --- | --- |
-| `ReadModelRefreshed` | Published | Platform observability; reporting freshness monitor | tenant, read-model name, legal entity, last processed event ID, rows upserted, `refreshed_at`, `lag_seconds` |
-| `ReportGenerated` | Published | Platform audit and observability; requesting client notification | report ID, report type, tenant, legal entity identifiers, as-of time, row count, elapsed milliseconds, filter hash, requested-by user ID |
+Reporting publishes no integration events and owns no projection: every figure is computed live from posted source records at request time (§14.3, REQ-RPT-008). `ReadModelRefreshed` and `ReportGenerated` are withdrawn — no read model is refreshed and no report-generation event is emitted.
 
 #### 34.7 Consumed contracts and events
 
@@ -6774,7 +6771,7 @@ A KPI-bearing report loads the requested `kpi` code, or the report's default cod
 | `IAccountingReporting` statement read contract | Accounting | `GetTrialBalance` and `GetFinancialStatement` serve trial balance, income statement, and balance sheet at request time (DEC-24). |
 | `IAccountingReporting` control-balance read contract | Accounting | `GetControlBalances` serves inventory, WIP, AR, and AP control balances as of the requested date for reconciliation lines (IV-ACC-05). |
 | `IAccountingReporting` AR open-items read contract | Accounting | `GetArOpenItems` with `asOfDate` reconstructs outstanding customer invoices from invoices, posted receipt allocations, and posted credit notes on or before the requested date. |
-| Event log replay source | Platform | Rebuild any derived read model by event ID under the documented replay procedure (DEC-30). |
+| Live reconstruction rule | — | No event-log replay source exists; reproducibility comes from recomputing as-of figures from immutable source records (REQ-RPT-008). In-process inbox consumers are declared only by their owning clauses: Platform webhook dispatch and provisioning, and the Sales goods-issue inbox (§31). |
 
 ## 35. Non-functional requirements
 
@@ -7129,27 +7126,27 @@ Non-functional requirements apply to the whole product. Each states a measurable
 
 | Method | Evidence that closes the requirement | Produced by | Kept with |
 |---|---|---|---|
-| `Test` | A green automated test tagged with the requirement identifier | Build pipeline | The build record of the release candidate |
+| `Test` | A recorded manual end-to-end run tagged with the requirement identifier, against the running API and database (the repository ships no test project; `AGENTS.md`) | The engineer running the scenario | The release record of the release candidate |
 | `Demonstration` | A recorded run of the scripted steps against the release candidate | The engineer who wrote the script | The release record, with the script and its expected observations |
 | `Analysis` | A written analysis stating inputs, model, and result | The module owner | The release record |
 | `Inspection` | A signed review record naming artifact, checklist, and reviewer | Two reviewers, one outside the module | The release record |
 
 A requirement is verified when its evidence exists for the exact release candidate being shipped, not for an earlier build. Evidence older than the candidate is re-run or re-signed.
 
-#### 36.2 Automated tests are tagged with the requirement they prove
+#### 36.2 Manual end-to-end evidence is tagged with the requirement it proves
 
-Every requirement whose verification method is `Test` has at least one automated test that carries its identifier in the test name or in its metadata, and that test asserts the behaviour of at least one acceptance bullet of that requirement.
+The repository ships no test project (`AGENTS.md`): verification is manual end-to-end against the running API and database. Every requirement whose verification method is `Test` has at least one recorded manual scenario that carries its identifier in the release record, and that scenario exercises the behaviour of at least one acceptance bullet of that requirement.
 
-The build publishes a traceability extract listing each requirement identifier and the tests tagged with it. A build fails when a `Test` requirement has zero tagged tests, or when a tagged test is skipped. The extract is stored with the release record and is the evidence used by the §38 matrix.
+The release record lists each requirement identifier and its scenario evidence. The release gate fails when a `Test` requirement has zero recorded scenarios. The record is the evidence used by the §38 matrix.
 
 #### 36.3 Coverage of the test areas of §19
 
 | Test area | Covers | Pass condition |
 |---|---|---|
-| Unit, §19.1 | One suite per module against the requirement blocks of §25–§34, and the module invariants of each `NN.5` | Every module requirement with method `Test` has a tagged green test |
-| Integration, §19.2 | The contracts and events declared in each clause's `NN.6` and `NN.7`, exercised across a real database | Every declared contract has at least one test that proves the caller's failure path as well as the success path |
-| End to end, §19.3 | The six vertical slices, each crossing the modules named below | All six green on the release candidate |
-| Architecture, §19.4 | The dependency constraints of §13.3 and the schema rules of §18.1 | Zero violations reported by the architecture suite |
+| Unit, §19.1 | One manual scenario per module rule against the requirement blocks of §25–§34, and the module invariants of each `NN.5`, exercised through the public API | Every module requirement with method `Test` has a recorded tagged scenario |
+| Integration, §19.2 | The contracts and events declared in each clause's `NN.6` and `NN.7`, exercised across a real database | Every declared contract has at least one recorded scenario that proves the caller's failure path as well as the success path |
+| End to end, §19.3 | The six vertical slices, each crossing the modules named below, run manually through the public API and the delivered client | All six pass on the release candidate and are recorded in the release record |
+| Architecture, §19.4 | The dependency constraints of §13.3 and the schema rules of §18.1, checked by inspection of project references and schema | Zero violations recorded in the release record |
 
 The six slices and the clauses they exercise:
 
@@ -7167,10 +7164,10 @@ The six slices and the clauses they exercise:
 The first commercial release ships only when every condition below holds on the release candidate.
 
 1. Every requirement of §25–§34 with priority `MVP` is implemented and its evidence of §36.1 exists.
-2. Every requirement whose method is `Test` has a green tagged test, and the traceability extract has no gap.
+2. Every requirement whose method is `Test` has a recorded tagged manual scenario, and the release record has no gap.
 3. The six end-to-end slices of §19.3 pass through the public API and through the delivered client (DEC-31).
 4. Part II contains no unresolved placeholder and no requirement without a matrix row in §38.
-5. Every decision of §24.2 is reflected in the product, each with a test, an inspection record, or a configuration entry named in the release record.
+5. Every decision of §24.2 is reflected in the product, each with a recorded scenario, an inspection record, or a configuration entry named in the release record.
 6. The document checks of §36.5 report zero findings.
 7. The non-functional gates of §35.1 through §35.7 are met, including the dependency scan of `NFR-SECU-003` and the restore drill of `NFR-AVAI-002`.
 
@@ -7200,17 +7197,17 @@ An open issue is a product or commercial decision that is still owned by a named
 | ID | Question | Owner role | Proposed default | Blocking status |
 |---|---|---|---|---|
 | OI-001 | Which jurisdiction, localization, and base currency does the first customer use? | Product owner with finance lead | Single jurisdiction, en-US, one base currency per legal entity (DEC-07, DEC-22, DEC-27) | Blocks Stage 5: tax codes, tax reporting, and statement formats cannot be finalized |
-| OI-002 | Is group consolidation with intercompany eliminations required, or is cross-entity aggregation sufficient? | Product owner with group controller | Aggregation only; no eliminations in the MVP (DEC-24) | No blocker; consolidation is excluded by `REPORTING_CONSOLIDATION_UNSUPPORTED` |
-| OI-003 | Is landed cost included in MVP inventory valuation? | Finance lead with procurement lead | Excluded; receipts value goods at the purchase price only (DEC-09) | Blocks valuation schema design if reversed |
-| OI-004 | How deep does capacity planning and scheduling go in the first commercial release? | Product owner with operations lead | None in the MVP; material planning only (DEC-19) | Blocks Stage 6 planning scope |
-| OI-005 | Is single sign-on over OIDC required for the first customer? | Security lead | Password plus optional TOTP only (§25.2) | No blocker; an identity provider slots behind the same session contract |
+| OI-002 | Is group consolidation with intercompany eliminations required, or is cross-entity aggregation sufficient? | Product owner with group controller | Aggregation only; no eliminations in the MVP (DEC-24) | Reversal scheduled by Stage-6 step S83 (intercompany + elimination); that step closes this row with its commit hash. Until then consolidation is excluded by `REPORTING_CONSOLIDATION_UNSUPPORTED` |
+| OI-003 | Is landed cost included in MVP inventory valuation? | Finance lead with procurement lead | Excluded; receipts value goods at the purchase price only (DEC-09) | Reversal scheduled by Stage-6 step S73 (landed cost in receipt valuation); that step closes this row with its commit hash |
+| OI-004 | How deep does capacity planning and scheduling go in the first commercial release? | Product owner with operations lead | None in the MVP; material planning only (DEC-19) | Reversal scheduled by Stage-6 step S79 (capacity planning); that step closes this row with its commit hash |
+| OI-005 | Is single sign-on over OIDC required for the first customer? | Security lead | Password plus optional TOTP only (§25.2) | Reversal scheduled by Stage-6 step S77 (OIDC sign-in); that step closes this row with its commit hash |
 | OI-006 | How deep does pricing go: price lists, customer-specific prices, discount matrices? | Product owner with sales lead | Price list per customer and item, then item base price (REQ-SLS-002) | No blocker |
 | OI-007 | What are the MRP regeneration mode and the default horizon? | Operations lead | Manual run, 90-day horizon, weekly buckets, net change per run key (DEC-19) | No blocker |
 | OI-008 | Which finished goods require serial tracking? | Quality lead with operations lead | Per-item policy, serial quantity exactly 1 per movement line (DEC-11) | No blocker |
 | OI-009 | Which bank statement formats must import, and is bank integration required? | Finance lead | CSV import with a configurable column mapping (§33) | No blocker |
 | OI-010 | What legal retention and legal-hold rules apply beyond the stated period? | Legal with finance lead | Seven years for financial and audit records, hold flag per legal entity (DEC-25) | No blocker |
-| OI-011 | Is multi-step or matrix approval needed in the first release? | Product owner with finance lead | One step with an optional amount threshold (DEC-17) | Blocks Stage 6 approval scope |
-| OI-012 | Is consignment or vendor-managed inventory in scope? | Product owner with supply-chain lead | Excluded from the MVP; no ownership dimension in the stock key (DEC-11) | No blocker; adding it changes the stock key |
+| OI-011 | Is multi-step or matrix approval needed in the first release? | Product owner with finance lead | One step with an optional amount threshold (DEC-17) | Reversal scheduled by Stage-6 step S78 (multi-step/matrix approvals); that step closes this row with its commit hash |
+| OI-012 | Is consignment or vendor-managed inventory in scope? | Product owner with supply-chain lead | Excluded from the MVP; no ownership dimension in the stock key (DEC-11) | Reversal scheduled by Stage-6 step S74 (consignment ownership); that step closes this row with its commit hash |
 | OI-013 | Are inspection requirements opened automatically from inventory events instead of on demand? | Quality lead with operations lead | Opened on demand by an inspector for a held source event (REQ-QLT-004); automatic event consumption is later work | No blocker; both paths share the source-type and source-reference uniqueness rule |
 
 #### 37.1 Effect of a changed default

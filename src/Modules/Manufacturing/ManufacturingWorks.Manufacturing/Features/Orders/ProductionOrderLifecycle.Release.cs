@@ -557,7 +557,7 @@ internal static partial class ProductionOrderLifecycle
                     && x.SerialId == serialId)
                 .Sum(x => x.Available));
             var reservationRequest = new ReservationRequest(
-                $"manufacturing-reserve:{order.Id:N}:{material.Id:N}:{Guid.NewGuid():N}",
+                $"manufacturing-reserve:{order.Id:N}:{material.Id:N}:{order.Version}",
                 order.LegalEntityId,
                 material.ItemId,
                 warehouseId,

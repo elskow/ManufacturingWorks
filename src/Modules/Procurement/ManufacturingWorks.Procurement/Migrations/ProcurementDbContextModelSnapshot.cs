@@ -989,6 +989,10 @@ namespace ManufacturingWorks.Procurement.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("line_number");
 
+                    b.Property<Guid?>("LotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lot_id");
+
                     b.Property<Guid>("PurchaseOrderLineId")
                         .HasColumnType("uuid")
                         .HasColumnName("purchase_order_line_id");
@@ -1008,6 +1012,11 @@ namespace ManufacturingWorks.Procurement.Migrations
                         .HasColumnType("character varying(48)")
                         .HasColumnName("reason_code");
 
+                    b.PrimitiveCollection<Guid[]>("SerialIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("serial_ids");
+
                     b.Property<Guid>("StorageLocationId")
                         .HasColumnType("uuid")
                         .HasColumnName("storage_location_id");
@@ -1021,6 +1030,10 @@ namespace ManufacturingWorks.Procurement.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("uom");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
 
                     b.HasKey("Id")
                         .HasName("pk_purchase_return_lines");

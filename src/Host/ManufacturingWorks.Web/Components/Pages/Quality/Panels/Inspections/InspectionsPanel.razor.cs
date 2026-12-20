@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using ManufacturingWorks.Web.Components.Shared;
@@ -362,79 +363,26 @@ public partial class InspectionsPanel
 
         try
         {
-            var result = await FetchHistoryAsync();
+            var result = await Api.GetBytesAsync($"inspections/history/export?{HistoryQuery()}");
 
-            if (result is null)
+            if (!result.Ok || result.Value is null)
             {
+                _historyProblem = result.Problem;
                 return;
             }
 
-            _history = result;
-            _historyLoaded = true;
-            var headers = new[]
-            {
-                "inspectionNumber",
-                "legalEntityId",
-                "itemId",
-                "lotId",
-                "sourceType",
-                "sourceEventId",
-                "sourceDocumentId",
-                "inspectionPlanId",
-                "planRevisionId",
-                "planRevisionNumber",
-                "samplingRule",
-                "status",
-                "inspectorId",
-                "openedAt",
-                "completedAt",
-                "inspectedQuantity",
-                "releasedQuantity",
-                "results",
-                "nonconformances",
-                "dispositions",
-                "correctiveActions",
-            };
-            var rows = _history.Select(HistoryCsvRow).ToList();
-            await CsvExport.DownloadAsync(JS, "inspection-history", headers, rows);
+            var text = Encoding.UTF8.GetString(result.Value);
+            await JS.InvokeVoidAsync(
+                "mwShell.downloadText",
+                $"inspection-history-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.csv",
+                text,
+                "text/csv;charset=utf-8");
         }
         finally
         {
             _historyBusy = false;
         }
     }
-
-    private static IReadOnlyList<string> HistoryCsvRow(InspectionHistory row) =>
-    [
-        row.InspectionNumber,
-        row.LegalEntityId.ToString(),
-        row.ItemId.ToString(),
-        row.LotId?.ToString() ?? "",
-        row.SourceType,
-        row.SourceEventId,
-        row.SourceDocumentId?.ToString() ?? "",
-        row.InspectionPlanId.ToString(),
-        row.PlanRevisionId.ToString(),
-        row.PlanRevisionNumber.ToString(CultureInfo.InvariantCulture),
-        row.SamplingRule,
-        row.Status,
-        row.InspectorId?.ToString() ?? "",
-        row.OpenedAt.ToString("O", CultureInfo.InvariantCulture),
-        row.CompletedAt?.ToString("O", CultureInfo.InvariantCulture) ?? "",
-        HistoryQuantity(row.Quantity),
-        HistoryQuantity(row.ReleasedQuantity),
-        string.Join("; ", row.Results.Select(x =>
-            $"{x.CharacteristicCode}={x.MeasuredValue ?? ""} {x.Uom} {(x.Passed ? "passed" : "failed")}")),
-        string.Join("; ", row.Nonconformances.Select(x =>
-            $"{x.NonconformanceNumber}:{x.Status}:{x.ReasonCode}:{HistoryQuantity(x.QuantityAffected)}")),
-        string.Join("; ", row.Dispositions.Select(x =>
-            $"{x.Decision}:{HistoryQuantity(x.Quantity)}:{x.AppliesToStockStatus}")),
-        string.Join("; ", row.CorrectiveActions.Select(x =>
-            $"{x.ActionNumber}:{x.Status}:{x.OwnerId}")),
-    ];
-
-    private static string HistoryQuantity(QuantityValue? quantity) =>
-        quantity is null ? "" : $"{quantity.Value} {quantity.Uom}";
 
     private void SelectHistory(InspectionHistory history) =>
         _selectedHistory = _selectedHistory?.InspectionId == history.InspectionId ? null : history;

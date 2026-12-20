@@ -188,6 +188,10 @@ internal sealed record CreateQualityReasonCodeRequest(
     string? Code,
     string? Description);
 
+internal sealed record UpdateQualityReasonCodeRequest(
+    string? Description,
+    bool? IsActive);
+
 internal sealed record CorrectNonconformanceRequest(
     string? ReasonCode,
     Guid? SuccessorNonconformanceId);

@@ -59,6 +59,8 @@ public static class QualityModule
 
         group.MapGet("/quality-reason-codes", QualityReasonCodeEndpoints.List);
         group.MapPost("/quality-reason-codes", QualityReasonCodeEndpoints.Create);
+        group.MapGet("/quality-reason-codes/{reasonCodeId:guid}", QualityReasonCodeEndpoints.Get);
+        group.MapPut("/quality-reason-codes/{reasonCodeId:guid}", QualityReasonCodeEndpoints.Update);
         group.MapGet("/nonconformances", NonconformanceEndpoints.List);
         group.MapPost("/nonconformances", NonconformanceEndpoints.Create);
         group.MapPost(

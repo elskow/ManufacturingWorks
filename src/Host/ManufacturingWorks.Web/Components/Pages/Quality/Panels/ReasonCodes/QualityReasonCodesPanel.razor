@@ -42,6 +42,10 @@
                         <th scope="col">Code</th>
                         <th scope="col">Description</th>
                         <th scope="col">Status</th>
+                        @if (_canManage)
+                        {
+                            <th scope="col">Actions</th>
+                        }
                     </tr>
                 </thead>
                 <tbody>
@@ -51,6 +55,12 @@
                             <td class="font-mono font-semibold text-ink">@reasonCode.Code</td>
                             <td>@(string.IsNullOrWhiteSpace(reasonCode.Description) ? "—" : reasonCode.Description)</td>
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(reasonCode.IsActive ? "active" : "inactive")">@(reasonCode.IsActive ? "Active" : "Inactive")</span></td>
+                            @if (_canManage)
+                            {
+                                <td>
+                                    <button type="button" class="inline-flex items-center justify-center rounded-control border border-line-strong bg-surface px-2.5 min-h-7 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" disabled="@_busy" @onclick="() => ToggleReasonCodeAsync(reasonCode)">@(reasonCode.IsActive ? "Deactivate" : "Reactivate")</button>
+                                </td>
+                            }
                         </tr>
                     }
                 </tbody>
@@ -66,6 +76,10 @@
                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(reasonCode.IsActive ? "active" : "inactive")">@(reasonCode.IsActive ? "Active" : "Inactive")</span>
                     </div>
                     <p class="m-0 text-xs text-muted">@(string.IsNullOrWhiteSpace(reasonCode.Description) ? "No description" : reasonCode.Description)</p>
+                    @if (_canManage)
+                    {
+                        <button type="button" class="inline-flex items-center justify-center rounded-control border border-line-strong bg-surface px-3 min-h-9 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" disabled="@_busy" @onclick="() => ToggleReasonCodeAsync(reasonCode)">@(reasonCode.IsActive ? "Deactivate" : "Reactivate")</button>
+                    }
                 </li>
             }
         </ul>

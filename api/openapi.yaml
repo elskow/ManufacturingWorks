@@ -7741,6 +7741,62 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [QUALITY_REASON_CODE_INVALID]
+  /quality-reason-codes/{reasonCodeId}:
+    get:
+      tags: [Quality]
+      summary: Fetch one quality reason code
+      operationId: quality.getQualityReasonCode
+      x-requirement: [REQ-QLT-008]
+      parameters:
+        - name: reasonCodeId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The quality reason code.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QualityReasonCode'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+    put:
+      tags: [Quality]
+      summary: Update a quality reason code description or active state
+      description: Requires quality.plan.manage. The code itself never changes; null fields keep their current values.
+      operationId: quality.updateQualityReasonCode
+      x-requirement: [REQ-QLT-008]
+      parameters:
+        - name: reasonCodeId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                description: {type: [string, 'null'], maxLength: 256}
+                isActive: {type: [boolean, 'null']}
+      responses:
+        '200':
+          description: The updated quality reason code.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QualityReasonCode'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
   /nonconformances:
     get:
       tags: [Quality]

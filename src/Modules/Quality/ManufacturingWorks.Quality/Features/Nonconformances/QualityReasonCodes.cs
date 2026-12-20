@@ -115,6 +115,92 @@ internal static class QualityReasonCodes
 
 internal static class QualityReasonCodeEndpoints
 {
+    internal static async Task<IResult> Get(
+        Guid reasonCodeId,
+        QualityDbContext database,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(QualityPermissions.Read);
+        var tenantId = session.RequiredTenantId;
+        await QualityReasonCodes.EnsureSeededAsync(database, tenantId, cancellationToken);
+
+        var reasonCode = await database.QualityReasonCodes
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == reasonCodeId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No quality reason code matches the identifier.");
+
+        return Results.Ok(QualityReasonCodes.View(reasonCode));
+    }
+
+    internal static async Task<IResult> Update(
+        Guid reasonCodeId,
+        UpdateQualityReasonCodeRequest body,
+        QualityDbContext database,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        session.Demand(QualityPermissions.PlanManage);
+        var tenantId = session.RequiredTenantId;
+        await QualityReasonCodes.EnsureSeededAsync(database, tenantId, cancellationToken);
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        await database.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            SELECT id FROM quality.quality_reason_codes
+            WHERE tenant_id = {tenantId} AND id = {reasonCodeId}
+            FOR UPDATE
+            """,
+            cancellationToken);
+
+        var reasonCode = await database.QualityReasonCodes
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == reasonCodeId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No quality reason code matches the identifier.");
+
+        request.RequireVersion(reasonCode.Version);
+
+        var description = body.Description is null
+            ? reasonCode.Description
+            : Format.Text(body.Description, "description", 256, false, RejectionCodes.PLATFORM_SETTING_VALUE_INVALID);
+        var isActive = body.IsActive ?? reasonCode.IsActive;
+
+        if (description == reasonCode.Description && isActive == reasonCode.IsActive)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            context.SetVersionHeader(reasonCode.Version);
+            return Results.Ok(QualityReasonCodes.View(reasonCode));
+        }
+
+        var updated = reasonCode with
+        {
+            Description = description,
+            IsActive = isActive,
+            Version = reasonCode.Version + 1,
+        };
+
+        database.Entry(reasonCode).CurrentValues.SetValues(updated);
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "updated",
+                "QualityReasonCode",
+                reasonCode.Id,
+                Guid.Empty,
+                new { reasonCode.Description, reasonCode.IsActive },
+                new { updated.Description, updated.IsActive, updated.Version }),
+            cancellationToken);
+
+        context.SetVersionHeader(updated.Version);
+        return Results.Ok(QualityReasonCodes.View(updated));
+    }
+
     internal static async Task<IResult> List(
         QualityDbContext database,
         ClaimsPrincipal principal,

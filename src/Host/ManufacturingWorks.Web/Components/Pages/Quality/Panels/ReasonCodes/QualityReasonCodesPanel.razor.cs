@@ -107,4 +107,34 @@ public partial class QualityReasonCodesPanel
         _success = $"Reason code {result.Value.Code} added.";
         await LoadAsync();
     }
+
+    private async Task ToggleReasonCodeAsync(QualityReasonCode reasonCode)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PutAsync<QualityReasonCode>(
+            $"quality-reason-codes/{reasonCode.Id}",
+            new { isActive = !reasonCode.IsActive },
+            ifMatch: reasonCode.Version);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        var index = _reasonCodes.FindIndex(x => x.Id == reasonCode.Id);
+
+        if (index >= 0)
+        {
+            _reasonCodes[index] = result.Value;
+        }
+
+        _success = result.Value.IsActive
+            ? $"Reason code {result.Value.Code} reactivated."
+            : $"Reason code {result.Value.Code} deactivated.";
+    }
 }

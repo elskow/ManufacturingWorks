@@ -22,6 +22,8 @@ internal static partial class CustomerInvoicesEndpoints
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IBusinessPartnerDirectory partners,
+        ICustomerCreditSettings customerCreditSettings,
+        IPaymentTermsDirectory paymentTerms,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -61,15 +63,6 @@ internal static partial class CustomerInvoicesEndpoints
         Format.EnsureIdentifier(body.CustomerId, "customerId");
         Format.EnsureIdentifier(body.DeliveryId, "deliveryId");
         Subledger.EnsureDate(body.InvoiceDate, "invoiceDate");
-        Subledger.EnsureDate(body.DueDate, "dueDate");
-
-        if (body.DueDate < body.InvoiceDate)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "dueDate may not precede invoiceDate.",
-                new Dictionary<string, string> { ["dueDate"] = "On or after invoiceDate." });
-        }
 
         var deliveryNumber = Subledger.RequiredText(body.DeliveryNumber, "deliveryNumber", 64);
 
@@ -89,6 +82,29 @@ internal static partial class CustomerInvoicesEndpoints
         {
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "The business partner is not a customer.");
         }
+
+        var requestedTerms = CustomerInvoicePosting.Optional(body.PaymentTerms, "paymentTerms", 32);
+        var creditSettings = await customerCreditSettings.Get(body.CustomerId, body.LegalEntityId, cancellationToken);
+        var profileTerms = string.IsNullOrWhiteSpace(creditSettings?.PaymentTermCode)
+            ? null
+            : creditSettings!.PaymentTermCode!.Trim().ToUpperInvariant();
+        var termsCode = requestedTerms ?? profileTerms;
+        PaymentTermSnapshot? paymentTerm = null;
+
+        if (!string.IsNullOrWhiteSpace(termsCode))
+        {
+            paymentTerm = await paymentTerms.Find(tenantId, termsCode, cancellationToken);
+
+            if (paymentTerm is null || !paymentTerm.IsActive)
+            {
+                throw new Rejection(
+                    RejectionCodes.MASTERDATA_PAYMENT_TERM_UNKNOWN,
+                    $"No active payment term {termsCode} is configured for the tenant.",
+                    new Dictionary<string, string> { ["paymentTermsCode"] = termsCode });
+            }
+        }
+
+        var dueDate = paymentTerm is null ? body.InvoiceDate : paymentTerm.DueDate(body.InvoiceDate);
 
         var inputs = new List<CustomerInvoiceLineInput>();
 
@@ -129,6 +145,14 @@ internal static partial class CustomerInvoicesEndpoints
         {
             await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, duplicate.LegalEntityId, cancellationToken);
 
+            if (duplicate.Status == SubledgerStatuses.Draft)
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_DUPLICATE_INVOICE,
+                    "A draft customer invoice already exists for the delivery.",
+                    new Dictionary<string, string> { ["customerInvoiceId"] = duplicate.Id.ToString() });
+            }
+
             return Results.Ok(await ViewAsync(database, duplicate, cancellationToken));
         }
 
@@ -150,8 +174,8 @@ internal static partial class CustomerInvoicesEndpoints
             DeliveryId = body.DeliveryId,
             DeliveryNumber = deliveryNumber,
             InvoiceDate = body.InvoiceDate,
-            DueDate = body.DueDate,
-            PaymentTermsCode = CustomerInvoicePosting.Optional(body.PaymentTerms, "paymentTerms", 32),
+            DueDate = dueDate,
+            PaymentTermsCode = paymentTerm?.Code ?? termsCode,
             TaxRegistration = CustomerInvoicePosting.Optional(body.TaxRegistration, "taxRegistration", 64),
             Currency = currency,
             Status = SubledgerStatuses.Draft,

@@ -8671,10 +8671,10 @@ paths:
               schema: {$ref: '#/components/schemas/CustomerInvoice'}
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_PERIOD_CLOSED]
+          x-error-codes: [ACCOUNTING_PERIOD_CLOSED, ACCOUNTING_DUPLICATE_INVOICE]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_NOTE_SOURCE_REQUIRED, ACCOUNTING_TAX_CODE_MISSING]
+          x-error-codes: [ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_NOTE_SOURCE_REQUIRED, ACCOUNTING_TAX_CODE_MISSING, MASTERDATA_PAYMENT_TERM_UNKNOWN]
   /customer-invoices/{customerInvoiceId}/post:
     post:
       tags: [Accounting]
@@ -8701,7 +8701,7 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '409':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [ACCOUNTING_PERIOD_CLOSED, PLATFORM_CONCURRENCY_CONFLICT]
+          x-error-codes: [ACCOUNTING_PERIOD_CLOSED, PLATFORM_CONCURRENCY_CONFLICT, ACCOUNTING_ENTRY_IMMUTABLE, ACCOUNTING_POSTING_CONFLICT, ACCOUNTING_IDEMPOTENCY_KEY_REUSED]
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [ACCOUNTING_CURRENCY_UNSUPPORTED, ACCOUNTING_TAX_CODE_MISSING]
@@ -14811,7 +14811,7 @@ components:
     CustomerInvoiceCreate:
       type: object
       additionalProperties: false
-      required: [customerId, legalEntityId, deliveryId, invoiceDate, dueDate, currency, lines]
+      required: [customerId, legalEntityId, deliveryId, invoiceDate, currency, lines]
       properties:
         customerId: {type: string, format: uuid}
         legalEntityId: {type: string, format: uuid}

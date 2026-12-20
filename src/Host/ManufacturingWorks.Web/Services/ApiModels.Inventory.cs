@@ -35,7 +35,9 @@ public sealed record StockBalanceRow(
     string StockStatus,
     QuantityValue Quantity,
     MoneyValue UnitCost,
-    MoneyValue Value);
+    MoneyValue Value,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 public sealed record StockLedgerEntry(
     Guid Id,
@@ -54,7 +56,9 @@ public sealed record StockLedgerEntry(
     Guid ActorUserId,
     string? ActorEmail,
     Guid EventId,
-    Guid? ReversalOf);
+    Guid? ReversalOf,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 public sealed record InventorySettings(
     Guid LegalEntityId,

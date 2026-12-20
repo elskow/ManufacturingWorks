@@ -375,17 +375,47 @@ internal static class InventoryItems
     }
 }
 
+internal static class StockOwnership
+{
+    internal const string Owned = "owned";
+    internal const string Consignment = "consignment";
+
+    internal static (string Ownership, Guid? OwnerPartyId) Normalize(string? ownership, Guid? ownerPartyId)
+    {
+        var normalized = string.IsNullOrWhiteSpace(ownership) ? Owned : ownership.Trim().ToLowerInvariant();
+
+        if (normalized == Owned)
+        {
+            return (Owned, null);
+        }
+
+        if (normalized == Consignment && ownerPartyId is { } owner && owner != Guid.Empty)
+        {
+            return (Consignment, owner);
+        }
+
+        throw new Rejection(
+            RejectionCodes.INVENTORY_OWNERSHIP_INVALID,
+            "Ownership is either owned stock of the legal entity or consignment stock naming the owning party.",
+            new Dictionary<string, string> { ["ownership"] = "owned, or consignment with an ownerPartyId." });
+    }
+}
+
 internal readonly record struct StockKey(
     Guid ItemId,
     Guid WarehouseId,
     Guid StorageLocationId,
     Guid? LotId,
     Guid? SerialId,
-    string StockStatus)
+    string StockStatus,
+    string Ownership = StockOwnership.Owned,
+    Guid? OwnerPartyId = null)
 {
     internal string Order =>
-        $"{ItemId:N}|{WarehouseId:N}|{StorageLocationId:N}|{LotId?.ToString("N") ?? ""}|{SerialId?.ToString("N") ?? ""}|{StockStatus}";
+        $"{ItemId:N}|{WarehouseId:N}|{StorageLocationId:N}|{LotId?.ToString("N") ?? ""}|{SerialId?.ToString("N") ?? ""}|{StockStatus}|{Ownership}|{OwnerPartyId?.ToString("N") ?? ""}";
 }
+
+internal readonly record struct ValuationKey(Guid ItemId, string Ownership, Guid? OwnerPartyId);
 
 internal static class InventoryLocations
 {
@@ -482,15 +512,17 @@ internal static class InventoryValuations
         Guid legalEntityId,
         Guid itemId,
         DateTimeOffset now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string ownership = StockOwnership.Owned,
+        Guid? ownerPartyId = null)
     {
         await database.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO inventory.stock_valuations
-                (id, tenant_id, legal_entity_id, item_id, quantity, value, average_cost, version, updated_at)
+                (id, tenant_id, legal_entity_id, item_id, ownership, owner_party_id, quantity, value, average_cost, version, updated_at)
             VALUES
-                ({Guid.NewGuid()}, {tenantId}, {legalEntityId}, {itemId}, 0, 0, 0, 1, {now})
-            ON CONFLICT (tenant_id, legal_entity_id, item_id)
+                ({Guid.NewGuid()}, {tenantId}, {legalEntityId}, {itemId}, {ownership}, {ownerPartyId}, 0, 0, 0, 1, {now})
+            ON CONFLICT (tenant_id, legal_entity_id, item_id, ownership, owner_party_id)
             DO NOTHING
             """,
             cancellationToken);
@@ -502,25 +534,42 @@ internal static class InventoryValuations
                 WHERE tenant_id = {tenantId}
                   AND legal_entity_id = {legalEntityId}
                   AND item_id = {itemId}
+                  AND ownership = {ownership}
+                  AND owner_party_id IS NOT DISTINCT FROM {ownerPartyId}::uuid
                 FOR UPDATE
                 """)
             .AsTracking()
             .SingleAsync(cancellationToken);
     }
 
-    internal static async Task<Dictionary<Guid, StockValuation>> LockManyAsync(
+    internal static Task<Dictionary<ValuationKey, StockValuation>> LockManyAsync(
         InventoryDbContext database,
         Guid tenantId,
         Guid legalEntityId,
         IEnumerable<Guid> itemIds,
         DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        LockManyAsync(
+            database,
+            tenantId,
+            legalEntityId,
+            itemIds.Distinct().Select(itemId => new ValuationKey(itemId, StockOwnership.Owned, null)),
+            now,
+            cancellationToken);
+
+    internal static async Task<Dictionary<ValuationKey, StockValuation>> LockManyAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        IEnumerable<ValuationKey> keys,
+        DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var locked = new Dictionary<Guid, StockValuation>();
+        var locked = new Dictionary<ValuationKey, StockValuation>();
 
-        foreach (var itemId in itemIds.Distinct().OrderBy(x => x))
+        foreach (var key in keys.Distinct().OrderBy(x => x.ItemId).ThenBy(x => x.Ownership).ThenBy(x => x.OwnerPartyId?.ToString("N") ?? ""))
         {
-            locked[itemId] = await LockAsync(database, tenantId, legalEntityId, itemId, now, cancellationToken);
+            locked[key] = await LockAsync(database, tenantId, legalEntityId, key.ItemId, now, cancellationToken, key.Ownership, key.OwnerPartyId);
         }
 
         return locked;
@@ -539,12 +588,12 @@ internal static class InventoryValuations
 
     internal static void Commit(
         InventoryDbContext database,
-        IReadOnlyDictionary<Guid, StockValuation> locked,
-        IReadOnlyDictionary<Guid, StockValuation> updated)
+        IReadOnlyDictionary<ValuationKey, StockValuation> locked,
+        IReadOnlyDictionary<ValuationKey, StockValuation> updated)
     {
-        foreach (var (itemId, valuation) in updated)
+        foreach (var (key, valuation) in updated)
         {
-            var current = locked[itemId];
+            var current = locked[key];
 
             if (!ReferenceEquals(current, valuation))
             {
@@ -581,6 +630,8 @@ internal static class InventoryValuations
                     tenantId,
                     legalEntityId = after.LegalEntityId,
                     itemId = after.ItemId,
+                    ownership = after.Ownership,
+                    ownerPartyId = after.OwnerPartyId,
                     quantity = after.Quantity,
                     value = after.Value,
                     unitCost = DisplayAverage(after),
@@ -604,10 +655,10 @@ internal static class InventoryBalances
         await database.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO inventory.stock_balances
-                (id, tenant_id, legal_entity_id, item_id, warehouse_id, storage_location_id, lot_id, serial_id, stock_status, quantity, reserved, value, average_cost, version)
+                (id, tenant_id, legal_entity_id, item_id, warehouse_id, storage_location_id, lot_id, serial_id, stock_status, ownership, owner_party_id, quantity, reserved, value, average_cost, version)
             VALUES
-                ({Guid.NewGuid()}, {tenantId}, {legalEntityId}, {key.ItemId}, {key.WarehouseId}, {key.StorageLocationId}, {key.LotId}, {key.SerialId}, {key.StockStatus}, 0, 0, 0, 0, 1)
-            ON CONFLICT (tenant_id, legal_entity_id, item_id, warehouse_id, storage_location_id, lot_id, serial_id, stock_status)
+                ({Guid.NewGuid()}, {tenantId}, {legalEntityId}, {key.ItemId}, {key.WarehouseId}, {key.StorageLocationId}, {key.LotId}, {key.SerialId}, {key.StockStatus}, {key.Ownership}, {key.OwnerPartyId}, 0, 0, 0, 0, 1)
+            ON CONFLICT (tenant_id, legal_entity_id, item_id, warehouse_id, storage_location_id, lot_id, serial_id, stock_status, ownership, owner_party_id)
             DO NOTHING
             """,
             cancellationToken);
@@ -634,6 +685,8 @@ internal static class InventoryBalances
                   AND lot_id IS NOT DISTINCT FROM {key.LotId}::uuid
                   AND serial_id IS NOT DISTINCT FROM {key.SerialId}::uuid
                   AND stock_status = {key.StockStatus}
+                  AND ownership = {key.Ownership}
+                  AND owner_party_id IS NOT DISTINCT FROM {key.OwnerPartyId}::uuid
                 FOR UPDATE
                 """)
             .AsTracking()
@@ -659,6 +712,8 @@ internal static class InventoryBalances
                   AND lot_id IS NOT DISTINCT FROM {key.LotId}::uuid
                   AND serial_id IS NOT DISTINCT FROM {key.SerialId}::uuid
                   AND stock_status = {key.StockStatus}
+                  AND ownership = {key.Ownership}
+                  AND owner_party_id IS NOT DISTINCT FROM {key.OwnerPartyId}::uuid
                 FOR UPDATE
                 """)
             .AsTracking()

@@ -895,6 +895,16 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("lot_id");
 
+                    b.Property<Guid?>("OwnerPartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_party_id");
+
+                    b.Property<string>("Ownership")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("ownership");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
@@ -942,11 +952,11 @@ namespace ManufacturingWorks.Inventory.Migrations
                     b.HasIndex("TenantId", "Id")
                         .HasDatabaseName("ix_stock_balances_tenant_id_id");
 
-                    b.HasIndex("TenantId", "LegalEntityId", "ItemId", "WarehouseId", "StorageLocationId", "LotId", "SerialId", "StockStatus")
+                    b.HasIndex("TenantId", "LegalEntityId", "ItemId", "WarehouseId", "StorageLocationId", "LotId", "SerialId", "StockStatus", "Ownership", "OwnerPartyId")
                         .IsUnique()
                         .HasDatabaseName("ix_stock_balances_tenant_id_legal_entity_id_item_id_warehouse_~");
 
-                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TenantId", "LegalEntityId", "ItemId", "WarehouseId", "StorageLocationId", "LotId", "SerialId", "StockStatus"), false);
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TenantId", "LegalEntityId", "ItemId", "WarehouseId", "StorageLocationId", "LotId", "SerialId", "StockStatus", "Ownership", "OwnerPartyId"), false);
 
                     b.ToTable("stock_balances", "inventory");
                 });
@@ -1123,6 +1133,16 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("lot_id");
 
+                    b.Property<Guid?>("OwnerPartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_party_id");
+
+                    b.Property<string>("Ownership")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("ownership");
+
                     b.Property<DateTimeOffset>("PostedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("posted_at");
@@ -1203,7 +1223,7 @@ namespace ManufacturingWorks.Inventory.Migrations
                     b.HasIndex("TenantId", "LegalEntityId", "PostedAt", "Id")
                         .HasDatabaseName("ix_stock_ledger_entries_tenant_id_legal_entity_id_posted_at_id");
 
-                    b.HasIndex("TenantId", "LegalEntityId", "ItemId", "WarehouseId", "StorageLocationId", "LotId", "SerialId", "StockStatus")
+                    b.HasIndex("TenantId", "LegalEntityId", "ItemId", "WarehouseId", "StorageLocationId", "LotId", "SerialId", "StockStatus", "Ownership", "OwnerPartyId")
                         .HasDatabaseName("ix_stock_ledger_entries_stock_key");
 
                     b.ToTable("stock_ledger_entries", "inventory");
@@ -1510,6 +1530,16 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("legal_entity_id");
 
+                    b.Property<Guid?>("OwnerPartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_party_id");
+
+                    b.Property<string>("Ownership")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("ownership");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
@@ -1535,9 +1565,11 @@ namespace ManufacturingWorks.Inventory.Migrations
                     b.HasKey("Id")
                         .HasName("pk_stock_valuations");
 
-                    b.HasIndex("TenantId", "LegalEntityId", "ItemId")
+                    b.HasIndex("TenantId", "LegalEntityId", "ItemId", "Ownership", "OwnerPartyId")
                         .IsUnique()
-                        .HasDatabaseName("ix_stock_valuations_tenant_id_legal_entity_id_item_id");
+                        .HasDatabaseName("ix_stock_valuations_tenant_id_legal_entity_id_item_id_ownershi~");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TenantId", "LegalEntityId", "ItemId", "Ownership", "OwnerPartyId"), false);
 
                     b.ToTable("stock_valuations", "inventory");
                 });

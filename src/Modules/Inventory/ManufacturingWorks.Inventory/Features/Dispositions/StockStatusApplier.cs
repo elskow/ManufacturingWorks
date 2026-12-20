@@ -345,7 +345,7 @@ public sealed class StockStatusApplier(
             resolved.Select(x => x.ItemId),
             now,
             cancellationToken);
-        var valuations = new Dictionary<Guid, StockValuation>(lockedValuations);
+        var valuations = new Dictionary<ValuationKey, StockValuation>(lockedValuations);
         var postingId = Guid.NewGuid();
         var eventId = Guid.NewGuid();
         var entries = new List<StockLedgerEntry>(resolved.Count * 2);
@@ -386,7 +386,8 @@ public sealed class StockStatusApplier(
             {
                 var matching = rows
                     .Where(x => x.StorageLocationId == line.StorageLocationId
-                        && x.SerialId == line.SerialId)
+                        && x.SerialId == line.SerialId
+                        && string.Equals(x.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
                     .ToList();
                 var allowedRows = matching
                     .Where(x => !string.Equals(x.StockStatus, line.TargetStatus, StringComparison.Ordinal)
@@ -461,7 +462,8 @@ public sealed class StockStatusApplier(
                 var sourceStatus = source.StockStatus;
                 var targetKey = new StockKey(line.ItemId, line.WarehouseId, line.StorageLocationId, line.LotId, line.SerialId, line.TargetStatus);
                 var target = InventoryBalances.Find(rows, targetKey);
-                var valuation = valuations[line.ItemId];
+                var valuationKey = new ValuationKey(line.ItemId, StockOwnership.Owned, null);
+                var valuation = valuations[valuationKey];
                 var currentUnitCost = InventoryValuations.CurrentUnitCost(valuation);
                 var targetIsScrap = string.Equals(line.TargetStatus, StockStatuses.Scrap, StringComparison.Ordinal);
                 var sourceIsTransit = string.Equals(sourceStatus, StockStatuses.InTransit, StringComparison.Ordinal);
@@ -498,7 +500,7 @@ public sealed class StockStatusApplier(
                     }
 
                     scrapValue += value;
-                    valuations[line.ItemId] = valuation with
+                    valuations[valuationKey] = valuation with
                     {
                         Quantity = scrapQuantityAfter,
                         Value = scrapQuantityAfter == 0
@@ -512,7 +514,7 @@ public sealed class StockStatusApplier(
                 else if (sourceIsTransit)
                 {
                     var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + line.Quantity);
-                    valuations[line.ItemId] = valuation with
+                    valuations[valuationKey] = valuation with
                     {
                         Quantity = quantityAfter,
                         Value = Valuation.RoundValue(valuation.Value + value),
@@ -526,7 +528,7 @@ public sealed class StockStatusApplier(
                     };
                 }
 
-                var currentValuation = valuations[line.ItemId];
+                var currentValuation = valuations[valuationKey];
                 var displayAverage = currentValuation.Quantity == 0 ? 0 : currentValuation.AverageCost;
                 var updatedSource = source with
                 {
@@ -586,12 +588,12 @@ public sealed class StockStatusApplier(
         var beforeValuations = lockedValuations.ToDictionary(x => x.Key, x => x.Value with { });
         InventoryValuations.Commit(database, lockedValuations, valuations);
 
-        foreach (var (itemId, updatedValuation) in valuations)
+        foreach (var (valuationKey, updatedValuation) in valuations)
         {
             InventoryValuations.EnqueueChanged(
                 database,
                 tenantId,
-                beforeValuations[itemId],
+                beforeValuations[valuationKey],
                 updatedValuation,
                 reference,
                 now,

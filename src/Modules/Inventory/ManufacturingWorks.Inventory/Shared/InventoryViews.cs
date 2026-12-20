@@ -105,7 +105,9 @@ internal sealed record StockReconciliationBalanceRow(
     MoneyView LedgerValue,
     MoneyView BalanceValue,
     MoneyView ValueDifference,
-    bool Matches);
+    bool Matches,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 internal sealed record StockReconciliationValuationRow(
     Guid ItemId,
@@ -115,7 +117,9 @@ internal sealed record StockReconciliationValuationRow(
     MoneyView LedgerValue,
     MoneyView ValuationValue,
     MoneyView ValueDifference,
-    bool Matches);
+    bool Matches,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 internal sealed record CreateCycleCountRequest(
     Guid LegalEntityId,
@@ -146,7 +150,9 @@ internal sealed record StockBalanceView(
     string StockStatus,
     QuantityView Quantity,
     MoneyView UnitCost,
-    MoneyView Value);
+    MoneyView Value,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 internal sealed record StockAvailabilityRowView(
     Guid LegalEntityId,
@@ -182,7 +188,9 @@ internal sealed record StockLedgerEntryView(
     Guid ActorUserId,
     string? ActorEmail,
     Guid EventId,
-    Guid? ReversalOf);
+    Guid? ReversalOf,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 internal sealed record StockTransferView(
     Guid Id,

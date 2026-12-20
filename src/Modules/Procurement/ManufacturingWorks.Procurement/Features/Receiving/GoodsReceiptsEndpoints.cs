@@ -22,7 +22,9 @@ internal static class GoodsReceiptsEndpoints
         Guid? LotId,
         Guid[] SerialIds,
         Guid? StorageLocationId,
-        decimal LandedCostAmount);
+        decimal LandedCostAmount,
+        string Ownership,
+        Guid? OwnerPartyId);
 
     internal static async Task<IResult> Create(
         ProcurementDbContext database,
@@ -260,6 +262,25 @@ internal static class GoodsReceiptsEndpoints
                 landedCostAmount = Amounts.RoundMoney(landedAmount);
             }
 
+            var ownership = string.IsNullOrWhiteSpace(line.Ownership)
+                ? "owned"
+                : line.Ownership.Trim().ToLowerInvariant();
+            Guid? ownerPartyId = null;
+
+            if (ownership == "consignment")
+            {
+                ownerPartyId = line.OwnerPartyId is { } requestedOwner && requestedOwner != Guid.Empty
+                    ? requestedOwner
+                    : order.SupplierId;
+            }
+            else if (ownership != "owned")
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_OWNERSHIP_INVALID,
+                    "A receipt line is either owned stock or consignment stock naming the owning party.",
+                    new Dictionary<string, string> { ["lines.ownership"] = "owned, or consignment with an ownerPartyId." });
+            }
+
             if (line.LotId is not null && !string.IsNullOrWhiteSpace(line.LotCode))
             {
                 throw new Rejection(
@@ -356,7 +377,9 @@ internal static class GoodsReceiptsEndpoints
                 lotId,
                 serialIds,
                 storageLocationId,
-                landedCostAmount));
+                landedCostAmount,
+                ownership,
+                ownerPartyId));
 
             acceptedByOrderLine[orderLine.Id] = Amounts.RoundQuantity(
                 acceptedByOrderLine.GetValueOrDefault(orderLine.Id) + acceptedOrdered);
@@ -428,6 +451,8 @@ internal static class GoodsReceiptsEndpoints
                 SerialIds = line.SerialIds,
                 StorageLocationId = line.StorageLocationId,
                 LandedCostAmount = line.LandedCostAmount,
+                Ownership = line.Ownership,
+                OwnerPartyId = line.OwnerPartyId,
             })
             .ToList();
 
@@ -858,7 +883,9 @@ internal static class GoodsReceiptsEndpoints
                     line.UnitCost,
                     line.LotId,
                     RejectedQuantity: line.RejectedQuantity > 0 ? line.RejectedQuantity : null,
-                    LandedCostAmount: line.LandedCostAmount > 0 ? line.LandedCostAmount : null));
+                    LandedCostAmount: line.LandedCostAmount > 0 ? line.LandedCostAmount : null,
+                    Ownership: line.Ownership,
+                    OwnerPartyId: line.OwnerPartyId));
                 continue;
             }
 
@@ -886,7 +913,9 @@ internal static class GoodsReceiptsEndpoints
                     line.UnitCost,
                     line.LotId,
                     serialId,
-                    LandedCostAmount: landed > 0 ? landed : null));
+                    LandedCostAmount: landed > 0 ? landed : null,
+                    Ownership: line.Ownership,
+                    OwnerPartyId: line.OwnerPartyId));
             }
         }
 

@@ -33,6 +33,7 @@ public partial class ReceiptCreate
         public string RejectedQuantity = "0.000000";
         public string UnitCost = "";
         public string LandedCost = "0";
+        public string Ownership = "owned";
         public string LotChoice = "";
         public string NewLotCode = "";
         public string LotExpiresAt = "";
@@ -123,6 +124,7 @@ public partial class ReceiptCreate
             draft.RejectedQuantity = "0.000000";
             draft.UnitCost = "";
             draft.LandedCost = "0";
+            draft.Ownership = "owned";
             draft.LotChoice = "";
             draft.NewLotCode = "";
             draft.SerialChoice = "";
@@ -368,6 +370,7 @@ public partial class ReceiptCreate
                 rejectedQuantity = new { value = rejectedQuantity, uom = line.Uom },
                 unitCost = new { amount = unitCost, currency = _receiptCurrency.Trim().ToUpperInvariant() },
                 landedCostAmount = landedPayload,
+                ownership = string.IsNullOrWhiteSpace(draft.Ownership) ? "owned" : draft.Ownership,
                 lotId,
                 lotCode = newLotCode,
                 lotExpiresAt,

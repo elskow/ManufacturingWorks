@@ -151,7 +151,7 @@ public sealed class StockAvailabilityReader(
     {
         var balances = database.StockBalances
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId);
+            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Ownership == StockOwnership.Owned);
 
         if (itemIds is { Count: > 0 })
         {

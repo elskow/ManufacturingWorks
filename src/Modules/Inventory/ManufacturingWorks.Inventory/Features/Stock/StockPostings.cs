@@ -71,7 +71,9 @@ public sealed class StockMovementPostings(
         int LineNumber,
         decimal ResultAcceptedQuantity,
         decimal ResultRejectedQuantity,
-        decimal? LandedCostAmount);
+        decimal? LandedCostAmount,
+        string Ownership,
+        Guid? OwnerPartyId);
 
     public Task<StockMovement> PostGoodsReceipt(
         StockMovementRequest request,
@@ -291,6 +293,7 @@ public sealed class StockMovementPostings(
             var baseUnitCost = line.UnitCost is { } providedCost
                 ? Valuation.RoundValue(providedCost * line.Quantity / quantity)
                 : (decimal?)null;
+            var (ownership, ownerPartyId) = StockOwnership.Normalize(line.Ownership, line.OwnerPartyId);
             var locationKey = (
                 line.WarehouseId,
                 line.StorageLocationId is { } requestedLocation && requestedLocation != Guid.Empty
@@ -373,7 +376,9 @@ public sealed class StockMovementPostings(
                 resultRejectedQuantity,
                 line.LandedCostAmount is { } landedAmount
                     ? Valuation.RoundValue(landedAmount * acceptedQuantity / quantity)
-                    : null));
+                    : null,
+                ownership,
+                ownerPartyId));
         }
 
         var postingKey = new PostingKey
@@ -454,16 +459,18 @@ public sealed class StockMovementPostings(
             database,
             tenantId,
             request.LegalEntityId,
-            activeLines.Select(x => x.ItemId),
+            activeLines.Select(x => new ValuationKey(x.ItemId, x.Ownership, x.OwnerPartyId)),
             now,
             cancellationToken);
-        var valuations = new Dictionary<Guid, StockValuation>(lockedValuations);
+        var valuations = new Dictionary<ValuationKey, StockValuation>(lockedValuations);
 
         foreach (var group in activeLines
-                     .GroupBy(x => new { x.ItemId, x.WarehouseId, x.LotId })
+                     .GroupBy(x => new { x.ItemId, x.WarehouseId, x.LotId, x.Ownership, x.OwnerPartyId })
                      .OrderBy(x => x.Key.ItemId)
                      .ThenBy(x => x.Key.WarehouseId)
-                     .ThenBy(x => x.Key.LotId?.ToString("N") ?? ""))
+                     .ThenBy(x => x.Key.LotId?.ToString("N") ?? "")
+                     .ThenBy(x => x.Key.Ownership)
+                     .ThenBy(x => x.Key.OwnerPartyId?.ToString("N") ?? ""))
         {
             foreach (var key in group.Select(Key).Distinct().OrderBy(x => x.Order))
             {
@@ -496,7 +503,8 @@ public sealed class StockMovementPostings(
                         new Dictionary<string, string> { ["itemId"] = line.ItemId.ToString() });
                 }
 
-                var valuation = valuations[line.ItemId];
+                var valuationKey = new ValuationKey(line.ItemId, line.Ownership, line.OwnerPartyId);
+                var valuation = valuations[valuationKey];
                 var currentUnitCost = InventoryValuations.CurrentUnitCost(valuation);
                 var unitCost = currentUnitCost;
                 var signedQuantity = line.Quantity;
@@ -743,7 +751,7 @@ public sealed class StockMovementPostings(
                     };
                 }
 
-                valuations[line.ItemId] = updatedValuation;
+                valuations[valuationKey] = updatedValuation;
                 InventoryBalances.Set(database, balance, updated);
                 balances[key] = updated;
 
@@ -759,6 +767,8 @@ public sealed class StockMovementPostings(
                     LotId = line.LotId,
                     SerialId = line.SerialId,
                     StockStatus = line.StockStatus,
+                    Ownership = line.Ownership,
+                    OwnerPartyId = line.OwnerPartyId,
                     Quantity = signedQuantity,
                     UnitCost = unitCost,
                     Value = signedValue,
@@ -780,12 +790,12 @@ public sealed class StockMovementPostings(
         var beforeValuations = lockedValuations.ToDictionary(x => x.Key, x => x.Value with { });
         InventoryValuations.Commit(database, lockedValuations, valuations);
 
-        foreach (var (itemId, updatedValuation) in valuations)
+        foreach (var (valuationKey, updatedValuation) in valuations)
         {
             InventoryValuations.EnqueueChanged(
                 database,
                 tenantId,
-                beforeValuations[itemId],
+                beforeValuations[valuationKey],
                 updatedValuation,
                 documentNumber,
                 now,
@@ -814,7 +824,9 @@ public sealed class StockMovementPostings(
             }
         }
 
-        var totalValue = entries.Sum(x => Math.Abs(x.Value));
+        var totalValue = entries
+            .Where(x => string.Equals(x.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
+            .Sum(x => Math.Abs(x.Value));
         var accountingRequired = entries.Count > 0
             && !string.Equals(definition.AccountingEventType, InventoryAccounting.NotRequired, StringComparison.Ordinal);
         var initialAccountingStatus = accountingRequired
@@ -862,6 +874,8 @@ public sealed class StockMovementPostings(
                     x.LotId,
                     x.SerialId,
                     x.StockStatus,
+                    x.Ownership,
+                    x.OwnerPartyId,
                     x.Quantity,
                     x.UnitCost,
                     x.Value,
@@ -1266,7 +1280,9 @@ public sealed class StockMovementPostings(
         line.StorageLocationId,
         line.LotId,
         line.SerialId,
-        line.StockStatus);
+        line.StockStatus,
+        line.Ownership,
+        line.OwnerPartyId);
 
     private static StockKey Key(StockBalance balance) => new(
         balance.ItemId,
@@ -1274,7 +1290,9 @@ public sealed class StockMovementPostings(
         balance.StorageLocationId,
         balance.LotId,
         balance.SerialId,
-        balance.StockStatus);
+        balance.StockStatus,
+        balance.Ownership,
+        balance.OwnerPartyId);
 
     private static Guid? ProductionOrderId(DocumentReference source) =>
         string.Equals(source.Module, "Manufacturing", StringComparison.OrdinalIgnoreCase)

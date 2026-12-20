@@ -60,7 +60,9 @@ internal static class GoodsReceiptQueries
                 Format.Quantity(line.RejectedQuantity, line.Uom),
                 Format.Money(line.UnitCost, line.Currency),
                 line.StorageLocationId,
-                Format.Money(line.LandedCostAmount, line.Currency)))
+                Format.Money(line.LandedCostAmount, line.Currency),
+                line.Ownership,
+                line.OwnerPartyId))
             .ToList());
 
     internal static async Task<GoodsReceiptView> ViewAsync(

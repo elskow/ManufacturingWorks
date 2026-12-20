@@ -198,6 +198,15 @@ namespace ManufacturingWorks.Procurement.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("lot_id");
 
+                    b.Property<Guid?>("OwnerPartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_party_id");
+
+                    b.Property<string>("Ownership")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("ownership");
+
                     b.Property<Guid>("PurchaseOrderLineId")
                         .HasColumnType("uuid")
                         .HasColumnName("purchase_order_line_id");

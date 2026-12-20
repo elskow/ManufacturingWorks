@@ -157,7 +157,9 @@ public sealed record StockMovementLine(
     string? SerialCode = null,
     Guid? ReservationId = null,
     decimal? RejectedQuantity = null,
-    decimal? LandedCostAmount = null);
+    decimal? LandedCostAmount = null,
+    string? Ownership = null,
+    Guid? OwnerPartyId = null);
 
 public sealed record StockMovementRequest(
     string IdempotencyKey,

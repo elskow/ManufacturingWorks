@@ -13,6 +13,8 @@ public sealed record StockLedgerEntry
     public Guid? LotId { get; init; }
     public Guid? SerialId { get; init; }
     public string StockStatus { get; init; } = "";
+    public string Ownership { get; init; } = "owned";
+    public Guid? OwnerPartyId { get; init; }
     public decimal Quantity { get; init; }
     public decimal UnitCost { get; init; }
     public decimal Value { get; init; }
@@ -39,6 +41,8 @@ public sealed record StockBalance
     public Guid? LotId { get; init; }
     public Guid? SerialId { get; init; }
     public string StockStatus { get; init; } = "";
+    public string Ownership { get; init; } = "owned";
+    public Guid? OwnerPartyId { get; init; }
     public decimal Quantity { get; init; }
     public decimal Reserved { get; init; }
     public decimal Value { get; init; }
@@ -64,6 +68,8 @@ public sealed record StockValuation
     public Guid TenantId { get; init; }
     public Guid LegalEntityId { get; init; }
     public Guid ItemId { get; init; }
+    public string Ownership { get; init; } = "owned";
+    public Guid? OwnerPartyId { get; init; }
     public decimal Quantity { get; init; }
     public decimal Value { get; init; }
     public decimal AverageCost { get; init; }

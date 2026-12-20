@@ -47,9 +47,12 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
                     x.LotId,
                     x.SerialId,
                     x.StockStatus,
+                    x.Ownership,
+                    x.OwnerPartyId,
                 })
                 .HasDatabaseName("ix_stock_ledger_entries_stock_key");
             entity.Property(x => x.StockStatus).HasMaxLength(32);
+            entity.Property(x => x.Ownership).HasMaxLength(16);
             entity.Property(x => x.Currency).HasMaxLength(3);
             entity.Property(x => x.SourceModule).HasMaxLength(48);
             entity.Property(x => x.SourceType).HasMaxLength(48);
@@ -72,10 +75,13 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
                     x.LotId,
                     x.SerialId,
                     x.StockStatus,
+                    x.Ownership,
+                    x.OwnerPartyId,
                 })
                 .IsUnique()
                 .AreNullsDistinct(false);
             entity.Property(x => x.StockStatus).HasMaxLength(32);
+            entity.Property(x => x.Ownership).HasMaxLength(16);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
             entity.Property(x => x.Reserved).HasPrecision(18, 6);
             entity.Property(x => x.Value).HasPrecision(18, 6);
@@ -84,7 +90,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 
         modelBuilder.Entity<StockValuation>(entity =>
         {
-            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ItemId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ItemId, x.Ownership, x.OwnerPartyId }).IsUnique().AreNullsDistinct(false);
+            entity.Property(x => x.Ownership).HasMaxLength(16);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
             entity.Property(x => x.Value).HasPrecision(18, 4);
             entity.Property(x => x.AverageCost).HasPrecision(18, 4);

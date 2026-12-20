@@ -133,7 +133,9 @@ internal static class StockLedgerEntriesEndpoint
                     row.ActorUserId,
                     actorEmails.GetValueOrDefault(row.ActorUserId),
                     row.EventId,
-                    row.ReversalOfEntryId);
+                    row.ReversalOfEntryId,
+                    row.Ownership,
+                    row.OwnerPartyId);
             }).ToList(),
             page));
     }

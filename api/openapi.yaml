@@ -11886,7 +11886,7 @@ components:
     StockBalance:
       type: object
       additionalProperties: false
-      required: [legalEntityId, itemId, warehouseId, storageLocationId, stockStatus, quantity, unitCost, value]
+      required: [legalEntityId, itemId, warehouseId, storageLocationId, stockStatus, quantity, unitCost, value, ownership]
       properties:
         legalEntityId: {type: string, format: uuid}
         itemId: {type: string, format: uuid}
@@ -11902,6 +11902,8 @@ components:
           $ref: '#/components/schemas/Money'
           description: Moving weighted average unit cost of the legal entity and item.
         value: {$ref: '#/components/schemas/Money'}
+        ownership: {type: string, enum: [owned, consignment], description: 'Owned stock of the legal entity, or supplier-owned consignment stock kept separate in the stock key.'}
+        ownerPartyId: {type: [string, 'null'], format: uuid}
     StockBalancePage:
       type: object
       additionalProperties: false
@@ -11976,7 +11978,7 @@ components:
     StockReconciliationBalanceRow:
       type: object
       additionalProperties: false
-      required: [itemId, warehouseId, storageLocationId, stockStatus, ledgerQuantity, balanceQuantity, quantityDifference, ledgerValue, balanceValue, valueDifference, matches]
+      required: [itemId, warehouseId, storageLocationId, stockStatus, ledgerQuantity, balanceQuantity, quantityDifference, ledgerValue, balanceValue, valueDifference, matches, ownership]
       properties:
         itemId: {type: string, format: uuid}
         warehouseId: {type: string, format: uuid}
@@ -11991,10 +11993,12 @@ components:
         balanceValue: {$ref: '#/components/schemas/Money'}
         valueDifference: {$ref: '#/components/schemas/Money'}
         matches: {type: boolean}
+        ownership: {type: string, enum: [owned, consignment]}
+        ownerPartyId: {type: [string, 'null'], format: uuid}
     StockReconciliationValuationRow:
       type: object
       additionalProperties: false
-      required: [itemId, ledgerQuantity, valuationQuantity, quantityDifference, ledgerValue, valuationValue, valueDifference, matches]
+      required: [itemId, ledgerQuantity, valuationQuantity, quantityDifference, ledgerValue, valuationValue, valueDifference, matches, ownership]
       properties:
         itemId: {type: string, format: uuid}
         ledgerQuantity: {$ref: '#/components/schemas/Quantity'}
@@ -12004,10 +12008,12 @@ components:
         valuationValue: {$ref: '#/components/schemas/Money'}
         valueDifference: {$ref: '#/components/schemas/Money'}
         matches: {type: boolean}
+        ownership: {type: string, enum: [owned, consignment]}
+        ownerPartyId: {type: [string, 'null'], format: uuid}
     StockLedgerEntry:
       type: object
       additionalProperties: false
-      required: [id, legalEntityId, itemId, warehouseId, storageLocationId, stockStatus, quantity, unitCost, value, source, occurredAt, actorUserId, eventId]
+      required: [id, legalEntityId, itemId, warehouseId, storageLocationId, stockStatus, quantity, unitCost, value, source, occurredAt, actorUserId, eventId, ownership]
       properties:
         id: {type: string, format: uuid}
         legalEntityId: {type: string, format: uuid}
@@ -12028,6 +12034,8 @@ components:
         actorEmail: {type: string, format: email}
         eventId: {type: string, format: uuid}
         reversalOf: {type: string, format: uuid}
+        ownership: {type: string, enum: [owned, consignment]}
+        ownerPartyId: {type: [string, 'null'], format: uuid}
     StockLedgerEntryPage:
       type: object
       additionalProperties: false
@@ -12099,7 +12107,7 @@ components:
     GoodsReceiptLine:
       type: object
       additionalProperties: false
-      required: [id, lineNumber, purchaseOrderLineId, itemId, serialIds, quantity, rejectedQuantity, unitCost, storageLocationId, landedCostAmount]
+      required: [id, lineNumber, purchaseOrderLineId, itemId, serialIds, quantity, rejectedQuantity, unitCost, storageLocationId, landedCostAmount, ownership]
       properties:
         id: {type: string, format: uuid}
         lineNumber: {type: integer, minimum: 1}
@@ -12114,6 +12122,8 @@ components:
         unitCost: {$ref: '#/components/schemas/Money'}
         storageLocationId: {type: [string, 'null'], format: uuid}
         landedCostAmount: {$ref: '#/components/schemas/Money'}
+        ownership: {type: string, enum: [owned, consignment]}
+        ownerPartyId: {type: [string, 'null'], format: uuid}
     GoodsReceiptPage:
       type: object
       additionalProperties: false
@@ -12161,6 +12171,8 @@ components:
                 oneOf:
                   - $ref: '#/components/schemas/Money'
                   - type: 'null'
+              ownership: {type: [string, 'null'], enum: [owned, consignment, null], description: Omit or null for owned stock; consignment names the purchase order supplier as owner unless ownerPartyId is sent.}
+              ownerPartyId: {type: [string, 'null'], format: uuid}
               lotId: {type: [string, 'null'], format: uuid}
               serialIds:
                 type: [array, 'null']

@@ -77,7 +77,9 @@ internal static class StockBalancesEndpoint
             .Where(x => x.TenantId == tenantId
                 && x.LegalEntityId == legalEntityId.Value
                 && itemIds.Contains(x.ItemId))
-            .ToDictionaryAsync(x => x.ItemId, cancellationToken);
+            .ToDictionaryAsync(
+                x => new ValuationKey(x.ItemId, x.Ownership, x.OwnerPartyId),
+                cancellationToken);
         var catalog = await InventoryItems.SnapshotsAsync(items, rows.Select(x => x.ItemId), cancellationToken);
         var lots = await InventoryItems.LotsAsync(database, tenantId, rows.Select(x => x.LotId), cancellationToken);
         var serials = await InventoryItems.SerialsAsync(database, tenantId, rows.Select(x => x.SerialId), cancellationToken);
@@ -91,7 +93,7 @@ internal static class StockBalancesEndpoint
                 var scrap = string.Equals(row.StockStatus, StockStatuses.Scrap, StringComparison.Ordinal);
                 var unitCost = scrap
                     ? 0m
-                    : valuations.TryGetValue(row.ItemId, out var valuation)
+                    : valuations.TryGetValue(new ValuationKey(row.ItemId, row.Ownership, row.OwnerPartyId), out var valuation)
                         ? InventoryValuations.DisplayAverage(valuation)
                         : 0m;
                 var value = scrap ? 0m : row.Value;
@@ -108,7 +110,9 @@ internal static class StockBalancesEndpoint
                     row.StockStatus,
                     Format.Quantity(row.Quantity, uom),
                     Format.Money(unitCost, entity.BaseCurrency),
-                    Format.Money(value, entity.BaseCurrency));
+                    Format.Money(value, entity.BaseCurrency),
+                    row.Ownership,
+                    row.OwnerPartyId);
             }).ToList(),
             page));
     }

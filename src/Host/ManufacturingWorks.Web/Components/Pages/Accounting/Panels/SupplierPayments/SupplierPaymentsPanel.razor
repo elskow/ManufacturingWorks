@@ -75,7 +75,7 @@
                 <tbody>
                     @foreach (var payment in FilteredPayments)
                     {
-                        <tr @key="payment.Id" class="cursor-pointer" data-row-click @onclick="() => OpenPayment(payment)">
+                        <tr @key="payment.Id" class="cursor-pointer" tabindex="0" data-row-click @onclick="() => OpenPayment(payment)">
                             <td class="font-mono text-xs font-semibold">@payment.DocumentNumber</td>
                             <td>@PartnerLabel(payment.SupplierId)</td>
                             <td>@payment.PaymentDate.ToString("yyyy-MM-dd")</td>

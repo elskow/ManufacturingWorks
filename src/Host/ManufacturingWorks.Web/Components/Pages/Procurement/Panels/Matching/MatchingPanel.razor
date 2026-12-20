@@ -59,7 +59,7 @@
                 <tbody>
                     @foreach (var invoice in _invoices)
                     {
-                        <tr @key="invoice.Id" class="cursor-pointer @(_selectedInvoiceId == invoice.Id ? "bg-accent-soft" : "")" data-row-click @onclick="() => SelectInvoiceAsync(invoice)">
+                        <tr @key="invoice.Id" class="cursor-pointer @(_selectedInvoiceId == invoice.Id ? "bg-accent-soft" : "")" tabindex="0" data-row-click @onclick="() => SelectInvoiceAsync(invoice)">
                             <td class="border-b border-line px-2.5 py-2.5 font-mono text-[0.82em]">@invoice.DocumentNumber</td>
                             <td class="border-b border-line px-2.5 py-2.5">@invoice.SupplierInvoiceNumber</td>
                             <td class="border-b border-line px-2.5 py-2.5">@Display.Label(invoice.Status)</td>

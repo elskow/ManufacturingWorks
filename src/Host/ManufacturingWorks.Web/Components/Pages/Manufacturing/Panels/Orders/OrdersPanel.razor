@@ -85,7 +85,7 @@
                         <tbody>
                             @foreach (var order in filteredOrders)
                             {
-                                <tr @key="order.Id" class="cursor-pointer @(_selectedOrder?.Id == order.Id ? "bg-accent-soft" : "")" data-row-click @onclick="() => SelectOrderAsync(order)">
+                                <tr @key="order.Id" class="cursor-pointer @(_selectedOrder?.Id == order.Id ? "bg-accent-soft" : "")" tabindex="0" data-row-click @onclick="() => SelectOrderAsync(order)">
                                     <td class="font-mono text-[0.82em]">@order.OrderNumber</td>
                                     <td>@ItemLabel(order.OutputItemId)</td>
                                     <td class="text-right tabular-nums">@Display.Quantity(order.PlannedQuantity)</td>

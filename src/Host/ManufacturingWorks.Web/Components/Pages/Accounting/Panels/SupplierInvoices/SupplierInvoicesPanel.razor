@@ -77,7 +77,7 @@
                 <tbody>
                     @foreach (var invoice in FilteredInvoices)
                     {
-                        <tr @key="invoice.Id" class="cursor-pointer" data-row-click @onclick="() => OpenInvoiceAsync(invoice)">
+                        <tr @key="invoice.Id" class="cursor-pointer" tabindex="0" data-row-click @onclick="() => OpenInvoiceAsync(invoice)">
                             <td class="font-mono text-xs font-semibold">@invoice.DocumentNumber</td>
                             <td>@PartnerLabel(invoice.SupplierId)</td>
                             <td class="font-mono text-xs">@invoice.SupplierInvoiceNumber</td>

@@ -76,7 +76,7 @@
                 <tbody>
                     @foreach (var receipt in FilteredReceipts)
                     {
-                        <tr @key="receipt.Id" class="cursor-pointer" data-row-click @onclick="() => OpenReceipt(receipt)">
+                        <tr @key="receipt.Id" class="cursor-pointer" tabindex="0" data-row-click @onclick="() => OpenReceipt(receipt)">
                             <td class="font-mono text-xs font-semibold">@receipt.DocumentNumber</td>
                             <td>@PartnerLabel(receipt.CustomerId)</td>
                             <td>@receipt.ValueDate.ToString("yyyy-MM-dd")</td>

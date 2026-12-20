@@ -68,7 +68,7 @@
                 <tbody>
                     @foreach (var note in FilteredNotes)
                     {
-                        <tr @key="note.Id" class="cursor-pointer" data-row-click @onclick="() => OpenNoteAsync(note)">
+                        <tr @key="note.Id" class="cursor-pointer" tabindex="0" data-row-click @onclick="() => OpenNoteAsync(note)">
                             <td class="font-mono text-xs font-semibold">@note.DocumentNumber</td>
                             <td>@note.NoteDate.ToString("yyyy-MM-dd")</td>
                             <td>@PartnerLabel(note.SupplierId)</td>

@@ -48,7 +48,7 @@
                         <tbody>
                             @foreach (var definition in _definitions)
                             {
-                                <tr @key="definition.Id" class="cursor-pointer @(_selectedDefinition?.Id == definition.Id ? "bg-accent-soft" : "")" data-row-click @onclick="() => SelectDefinition(definition)">
+                                <tr @key="definition.Id" class="cursor-pointer @(_selectedDefinition?.Id == definition.Id ? "bg-accent-soft" : "")" tabindex="0" data-row-click @onclick="() => SelectDefinition(definition)">
                                     <td class="font-mono text-[0.82em]">@definition.Code</td>
                                     <td>@definition.Name</td>
                                     <td>@ItemLabel(definition.ItemId)</td>

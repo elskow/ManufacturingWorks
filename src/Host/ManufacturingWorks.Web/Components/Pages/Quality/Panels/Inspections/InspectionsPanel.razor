@@ -103,7 +103,7 @@
                             <tbody>
                                 @foreach (var entry in _history)
                                 {
-                                    <tr @key="entry.InspectionId" class="cursor-pointer" @onclick="() => SelectHistory(entry)">
+                                    <tr @key="entry.InspectionId" class="cursor-pointer" tabindex="0" data-row-click @onclick="() => SelectHistory(entry)">
                                         <td class="px-2 py-1 font-mono">@entry.InspectionNumber</td>
                                         <td class="px-2 py-1">Rev @entry.PlanRevisionNumber</td>
                                         <td class="px-2 py-1">@QualitySupport.ItemLabel(_items, entry.ItemId)</td>

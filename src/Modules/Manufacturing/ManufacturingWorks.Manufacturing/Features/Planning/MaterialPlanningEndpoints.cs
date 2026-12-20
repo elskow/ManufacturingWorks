@@ -76,6 +76,7 @@ internal static partial class MaterialPlanningEndpoints
         ISalesDemandReader salesDemand,
         IProcurementSupplyReader procurementSupply,
         IPurchaseRequisitionSuggester purchaseSuggester,
+        IStockReservations reservations,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         IHttpContextAccessor httpContextAccessor,
@@ -229,6 +230,11 @@ internal static partial class MaterialPlanningEndpoints
             if (order.PlannedStart <= horizonEnd)
             {
                 var needDate = order.PlannedStart < horizonStart ? horizonStart : order.PlannedStart;
+                var activeReservations = (await reservations.GetActiveByDemand(
+                        ProductionStockResolution.OrderDemand(order),
+                        cancellationToken))
+                    .GroupBy(x => x.ReservationId)
+                    .ToDictionary(x => x.Key, x => x.First());
 
                 foreach (var material in openMaterials.Where(x => x.ProductionOrderId == order.Id))
                 {
@@ -239,10 +245,38 @@ internal static partial class MaterialPlanningEndpoints
                         continue;
                     }
 
+                    var demandQuantity = remaining;
+                    var demandUom = material.Uom;
+
+                    if (material.ReservationId is { } reservationId
+                        && activeReservations.TryGetValue(reservationId, out var reservation))
+                    {
+                        var item = await items.Get(material.ItemId, cancellationToken);
+                        var remainingBase = await ManufacturingItems.BaseQuantityAsync(
+                            uomConverter,
+                            item,
+                            remaining,
+                            material.Uom,
+                            cancellationToken);
+                        var reservedBase = await ManufacturingItems.BaseQuantityAsync(
+                            uomConverter,
+                            item,
+                            reservation.RemainingQuantity,
+                            reservation.Uom,
+                            cancellationToken);
+                        demandQuantity = Amounts.RoundQuantity(Math.Max(0m, remainingBase - reservedBase));
+                        demandUom = item.BaseUom;
+                    }
+
+                    if (demandQuantity <= 0m)
+                    {
+                        continue;
+                    }
+
                     rawDemand.Add(new RawDemand(
                         material.ItemId,
-                        remaining,
-                        material.Uom,
+                        demandQuantity,
+                        demandUom,
                         needDate,
                         order.OrderNumber));
                 }

@@ -4625,6 +4625,7 @@ This clause defines the requirements for process formulas, discrete bills of mat
 - A demand of 100.000000 EA for FG-100 in the week starting 2027-01-18 with projected stock 40.000000 EA and no open supply creates a planned order for 60.000000 EA pegged to that demand line.
 - An open purchase order of 25.000000 EA due in the week starting 2027-01-11 reduces the net requirement in the week starting 2027-01-18 by 25.000000 EA.
 - A make item with no active formula or BOM revision yields `MANUFACTURING_REVISION_NOT_ACTIVE` in `warningCodes`, 0 planned orders, and no exploded component demand.
+- Open production order material demand nets quantities already reserved for that material exactly once: availability is already net of reservations, so the remaining-to-issue quantity enters demand only reduced by the reservation's remaining quantity.
 **Source.** §8.1; §15.2; DEC-19
 
 #### REQ-MFD-012 — A planning run is idempotent per horizon and run key

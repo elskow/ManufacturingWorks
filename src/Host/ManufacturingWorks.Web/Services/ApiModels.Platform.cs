@@ -88,7 +88,9 @@ public sealed record AuditRecord(
     string? LegalEntityName = null,
     string? Actor = null);
 
-public sealed record Membership(Guid Id, Guid UserId, string Email, string Status, IReadOnlyList<string> Roles, DateTimeOffset CreatedAt);
+public sealed record Membership(Guid Id, Guid UserId, string Email, string Status, IReadOnlyList<string> Roles, bool UserActive, DateTimeOffset CreatedAt);
+
+public sealed record TotpStatus(bool Enrolled, bool Confirmed);
 
 public sealed record RoleAssignment(Guid Id, Guid MembershipId, Guid UserId, string RoleCode, string ScopeType, Guid? ScopeId, DateTimeOffset EffectiveFrom, DateTimeOffset CreatedAt);
 

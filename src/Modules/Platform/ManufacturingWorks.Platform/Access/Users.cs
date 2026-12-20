@@ -203,6 +203,78 @@ internal static class Users
 
     internal sealed record TotpEnrollmentView(string Secret, string OtpauthUri);
 
+    internal sealed record TotpStatusView(bool Enrolled, bool Confirmed);
+
+    internal static class CurrentTotpStatus
+    {
+        internal static async Task<IResult> Handle(
+            PlatformDbContext database,
+            ClaimsPrincipal principal,
+            CancellationToken cancellationToken)
+        {
+            var session = principal.Session();
+            var user = await database.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == session.UserId, cancellationToken)
+                ?? throw new Rejection(RejectionCodes.PLATFORM_SESSION_REVOKED, "The session was revoked.");
+
+            return Results.Ok(new TotpStatusView(user.TotpSecret is not null, user.TotpConfirmed));
+        }
+    }
+
+    internal static class Reactivate
+    {
+        internal static async Task<IResult> Handle(
+            Guid userId,
+            PlatformDbContext database,
+            IScopeAuthorizer authorizer,
+            ClaimsPrincipal principal,
+            HttpContext http,
+            CancellationToken cancellationToken)
+        {
+            var session = principal.Session();
+            session.Demand(AccessSupport.UserManage);
+            var tenantId = session.RequiredTenantId;
+            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+
+            await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
+
+            var user = await database.Users
+                .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
+                ?? throw new Rejection(RejectionCodes.PLATFORM_USER_NOT_FOUND, "No user matches the identifier.");
+
+            if (!user.IsActive)
+            {
+                var now = DateTimeOffset.UtcNow;
+                var reactivated = user with { IsActive = true };
+
+                await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+                database.Entry(user).CurrentValues.SetValues(reactivated);
+                await TenancySupport.AuditAsync(
+                    database,
+                    http,
+                    tenantId,
+                    null,
+                    session.UserId,
+                    AccessSupport.TenantScope,
+                    tenantId,
+                    "user.reactivated",
+                    "AppUser",
+                    user.Id,
+                    new { user.Email, user.IsActive },
+                    new { reactivated.Email, reactivated.IsActive },
+                    cancellationToken);
+                await database.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                user = reactivated;
+            }
+
+            return Results.Ok(ViewOf(user));
+        }
+    }
+
     internal sealed record TotpConfirmationView(bool Confirmed);
 
     internal sealed record TotpConfirmRequest(string? Code);

@@ -36,6 +36,7 @@ public static class ControlModule
         group.MapGet("/approval-configurations", ApprovalConfigurationEndpoints.List);
         group.MapPost("/approval-configurations", ApprovalConfigurationEndpoints.Create);
         group.MapPost("/attachments", AttachmentEndpoints.Upload);
+        group.MapGet("/attachments", AttachmentEndpoints.ListByEntity);
         group.MapGet("/attachments/{attachmentId:guid}", AttachmentEndpoints.Get);
         group.MapGet("/attachments/{attachmentId:guid}/content", AttachmentEndpoints.Content);
         group.MapGet("/tenant-settings", TenantSettingsEndpoints.Get);

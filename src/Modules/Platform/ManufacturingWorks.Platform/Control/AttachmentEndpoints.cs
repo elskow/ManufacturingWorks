@@ -248,6 +248,76 @@ internal static class AttachmentEndpoints
         return Results.Created($"/api/v1/attachments/{attachmentId}", AttachmentView.From(attachment));
     }
 
+    internal static async Task<IResult> ListByEntity(
+        HttpRequest request,
+        PlatformDbContext database,
+        IScopeAuthorizer authorizer,
+        IEnumerable<IAttachmentEntityValidator> validators,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.IsPlatformOperator
+            ? RequiredTenantQueryGuid(request.Query["tenantId"])
+            : session.RequiredTenantId;
+
+        var entityType = request.Query["entityType"].ToString().Trim();
+        var entityIdText = request.Query["entityId"].ToString().Trim();
+
+        if (entityType.Length is 0 or > 64 || !Guid.TryParse(entityIdText, out var entityId) || entityId == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
+                "entityType and a non-empty entityId are required.",
+                new Dictionary<string, string> { ["entityType"] = "Required.", ["entityId"] = "Required." });
+        }
+
+        var validator = validators.FirstOrDefault(candidate => candidate.Supports(entityType))
+            ?? throw new Rejection(
+                RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
+                $"Unsupported attachment entity type: {entityType}.",
+                new Dictionary<string, string> { ["entityType"] = "A supported entity type is required." });
+
+        var scope = await validator.ResolveAsync(tenantId, entityType, entityId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No entity matches the identifier.");
+
+        await authorizer.DemandScope(
+            "platform.settings.manage",
+            ParseScopeType(scope.ScopeType),
+            scope.ScopeId,
+            cancellationToken);
+
+        var limit = request.Limit();
+        var cursor = request.Cursor();
+        var query = database.Attachments
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.EntityType == entityType && x.EntityId == entityId);
+
+        if (cursor is { } after)
+        {
+            query = query.Where(x => x.Id > after);
+        }
+
+        var (items, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
+        var views = items.Select(AttachmentView.From).ToList();
+        var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
+
+        return Results.Ok(new PageView<AttachmentView>(views, page));
+    }
+
+    private static Guid RequiredTenantQueryGuid(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || !Guid.TryParse(value, out var id) || id == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
+                "A platform operator must name the tenant that owns the attachments.",
+                new Dictionary<string, string> { ["tenantId"] = "Required for a platform session." });
+        }
+
+        return id;
+    }
+
     internal static async Task<IResult> Get(
         Guid attachmentId,
         PlatformDbContext database,

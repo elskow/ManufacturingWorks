@@ -1187,6 +1187,48 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND, PLATFORM_USER_NOT_FOUND]
+  /users/{userId}/reactivate:
+    post:
+      tags: [Platform]
+      summary: Reactivate a user identity
+      operationId: platform.reactivateUser
+      x-permission: platform.user.manage
+      x-requirement: [REQ-PLT-008]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The reactivated user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          x-error-codes: [PLATFORM_SESSION_EXPIRED, PLATFORM_SESSION_REVOKED]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_ACCESS_DENIED, PLATFORM_PERMISSION_DENIED]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND, PLATFORM_USER_NOT_FOUND]
+  /users/current/totp/status:
+    get:
+      tags: [Platform]
+      summary: TOTP enrollment status of the current user
+      operationId: platform.getCurrentTotpStatus
+      x-requirement: [REQ-SYS-004]
+      responses:
+        '200':
+          description: Whether the current user has an enrolled and a confirmed authenticator factor.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TotpStatus'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          x-error-codes: [PLATFORM_SESSION_EXPIRED, PLATFORM_SESSION_REVOKED]
   /users/current/totp/enroll:
     post:
       tags: [Platform]
@@ -1554,6 +1596,45 @@ paths:
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_DOCUMENT_SERIES_PREFIX_INVALID]
   /attachments:
+    get:
+      tags: [Platform]
+      summary: List attachments of one owning entity
+      operationId: platform.listAttachments
+      x-permission: platform.settings.manage
+      x-requirement: [REQ-PLT-014]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: entityType
+          in: query
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 64}
+        - name: entityId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+        - name: tenantId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: One page of attachments for the entity.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AttachmentPage'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          x-error-codes: [PLATFORM_SESSION_EXPIRED, PLATFORM_SESSION_REVOKED]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_ACCESS_DENIED, PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_ATTACHMENT_INVALID]
     post:
       tags: [Platform]
       summary: Upload an attachment against an owning entity
@@ -10086,6 +10167,7 @@ components:
         roles:
           type: array
           items: {type: string, minLength: 1, maxLength: 64}
+        userActive: {type: boolean}
         createdAt: {type: string, format: date-time}
     MembershipCreate:
       type: object
@@ -10265,6 +10347,13 @@ components:
           description: Required when the selected tenant's `mfaPolicy` is `required` and the account has a confirmed authenticator; verified when supplied under the `optional` policy.
         tenantId: {type: string, format: uuid}
         scope: {type: string, enum: [tenant, platform]}
+    TotpStatus:
+      type: object
+      additionalProperties: false
+      required: [enrolled, confirmed]
+      properties:
+        enrolled: {type: boolean}
+        confirmed: {type: boolean}
     TotpEnrollment:
       type: object
       additionalProperties: false
@@ -10385,6 +10474,15 @@ components:
         checksum: {type: string, pattern: '^[a-f0-9]{64}$'}
         uploadedByUserId: {type: string, format: uuid}
         uploadedAt: {type: string, format: date-time}
+    AttachmentPage:
+      type: object
+      additionalProperties: false
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Attachment'}
+        page: {$ref: '#/components/schemas/PageMeta'}
     AttachmentCreate:
       type: object
       additionalProperties: false

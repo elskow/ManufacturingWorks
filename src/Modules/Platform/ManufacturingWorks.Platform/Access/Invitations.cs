@@ -351,6 +351,7 @@ internal static class Invitations
                 user.Email,
                 membership.Status,
                 [],
+                user.IsActive,
                 membership.CreatedAt));
         }
     }

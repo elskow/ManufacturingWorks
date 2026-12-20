@@ -50,6 +50,82 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         return new ApiResponse(result.Ok, result.Status, result.Problem);
     }
 
+    public async Task<ApiResponse<byte[]>> GetBytesAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var token = session.AccessToken;
+        var first = await SendBytesOnceAsync(path, token, cancellationToken);
+
+        if (first.Status != (int)HttpStatusCode.Unauthorized || session.RefreshToken is null)
+        {
+            return first;
+        }
+
+        await session.RefreshGate.WaitAsync(cancellationToken);
+
+        try
+        {
+            if (session.RefreshToken is null)
+            {
+                return first;
+            }
+
+            if (session.AccessToken == token && !await RefreshAsync(cancellationToken))
+            {
+                session.Clear();
+                return first;
+            }
+        }
+        finally
+        {
+            session.RefreshGate.Release();
+        }
+
+        return await SendBytesOnceAsync(path, session.AccessToken, cancellationToken);
+    }
+
+    private async Task<ApiResponse<byte[]>> SendBytesOnceAsync(
+        string path,
+        string? token,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+
+        if (token is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        try
+        {
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var problem = await ReadProblemAsync(response, cancellationToken);
+                return new ApiResponse<byte[]>(false, (int)response.StatusCode, default, problem);
+            }
+
+            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+            return new ApiResponse<byte[]>(true, (int)response.StatusCode, bytes, null);
+        }
+        catch (HttpRequestException)
+        {
+            return new ApiResponse<byte[]>(false, 0, default, new ApiProblem(
+                "WEB_API_UNREACHABLE",
+                "The service may be having a moment. Check your connection and try again.",
+                0,
+                new Dictionary<string, string>()));
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new ApiResponse<byte[]>(false, 0, default, new ApiProblem(
+                "WEB_API_TIMEOUT",
+                "The service is taking too long to answer. Try again in a few seconds.",
+                0,
+                new Dictionary<string, string>()));
+        }
+    }
+
     public Task<ApiResponse<T>> PostFileAsync<T>(
         string path,
         string fileName,

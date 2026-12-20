@@ -61,6 +61,10 @@ public partial class DocumentSeriesPage
     private bool _financial;
 
     private DocumentSeries? _created;
+    private Guid? _editingId;
+    private int _editingVersion;
+    private string _editPrefix = "";
+    private string _editNextNumber = "";
 
     private bool _canManage => Session.HasPermission("platform.series.manage");
 
@@ -245,6 +249,73 @@ public partial class DocumentSeriesPage
         _created = result.Value;
         _success = $"Series {result.Value.Prefix} created for {result.Value.Module} · {result.Value.DocumentType} in {result.Value.Year}.";
         _prefix = "";
+
+        var refreshed = await Api.GetAllAsync<DocumentSeries>("document-series");
+
+        if (refreshed.Ok && refreshed.Value is not null)
+        {
+            _series = refreshed.Value.ToList();
+        }
+    }
+
+    private void OpenEdit(DocumentSeries series)
+    {
+        _actionProblem = null;
+        _success = null;
+        _editingId = series.Id;
+        _editingVersion = series.Version;
+        _editPrefix = series.Prefix;
+        _editNextNumber = series.NextNumber.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void CancelEdit()
+    {
+        _editingId = null;
+        _actionProblem = null;
+    }
+
+    private async Task SaveEditAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_editingId is not { } seriesId)
+        {
+            return;
+        }
+
+        var prefix = _editPrefix.Trim().ToUpperInvariant();
+
+        if (prefix.Length is < 1 or > 8 || !prefix.All(char.IsAsciiLetterOrDigit))
+        {
+            _actionProblem = FieldProblem("prefix", "Enter an uppercase prefix of 1 to 8 letters or digits.");
+            return;
+        }
+
+        if (!int.TryParse(_editNextNumber.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var nextNumber)
+            || nextNumber < 1)
+        {
+            _actionProblem = FieldProblem("nextNumber", "Enter the next number, at least 1.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PatchAsync<DocumentSeries>(
+            $"document-series/{seriesId}",
+            new { prefix, nextNumber },
+            _editingVersion);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Series {result.Value.Prefix} updated; next document is {NextDocumentPreview(result.Value)}.";
+        _editingId = null;
 
         var refreshed = await Api.GetAllAsync<DocumentSeries>("document-series");
 

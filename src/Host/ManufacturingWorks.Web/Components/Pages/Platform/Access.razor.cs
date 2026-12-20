@@ -131,6 +131,11 @@ public partial class Access
     private Guid? _selectedMembershipId;
     private bool _assignmentsLoading;
     private ApiProblem? _assignmentProblem;
+    private TotpStatus? _totpStatus;
+    private string _newMemberEmail = "";
+    private string _newMemberRoleCode = "viewer";
+    private bool _creatingMember;
+
     private string _assignmentRoleCode = "";
     private string _assignmentScopeType = "organization";
     private Guid? _assignmentScopeId;
@@ -336,6 +341,7 @@ public partial class Access
         }
 
         await LoadAsync();
+        await LoadTotpStatusAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -344,6 +350,16 @@ public partial class Access
         {
             _focusCreated = false;
             await JS.InvokeVoidAsync("mwShell.focusPanel", _createdPanel);
+        }
+    }
+
+    private async Task LoadTotpStatusAsync()
+    {
+        var result = await Api.GetAsync<TotpStatus>("users/current/totp/status");
+
+        if (result.Ok)
+        {
+            _totpStatus = result.Value;
         }
     }
 
@@ -667,6 +683,105 @@ public partial class Access
         }
 
         _success = $"Membership for {membership.Email} reactivated.";
+        await ReloadAsync();
+    }
+
+    private async Task ResetTotpAsync(Membership membership)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<Membership>($"users/{membership.UserId}/totp/reset", new { });
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Authenticator reset for {membership.Email}; their sessions were revoked.";
+        await ReloadAsync();
+    }
+
+    private async Task DeactivateUserAsync(Membership membership)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<Membership>($"users/{membership.UserId}/deactivate", new { });
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"User {membership.Email} deactivated; their sessions were revoked.";
+        await ReloadAsync();
+    }
+
+    private async Task ReactivateUserAsync(Membership membership)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<Membership>($"users/{membership.UserId}/reactivate", new { });
+
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"User {membership.Email} reactivated.";
+        await ReloadAsync();
+    }
+
+    private async Task CreateMemberAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        var email = _newMemberEmail.Trim().ToLowerInvariant();
+
+        if (email.Length == 0)
+        {
+            _actionProblem = Missing("email", "Enter the email address of an existing user.");
+            return;
+        }
+
+        if (!TenantRoles.Any(role => string.Equals(role.Code, _newMemberRoleCode, StringComparison.OrdinalIgnoreCase)))
+        {
+            _actionProblem = Missing("roleCode", "Choose a role for the new membership.");
+            return;
+        }
+
+        _creatingMember = true;
+
+        var result = await Api.PostAsync<Membership>(
+            "memberships",
+            new { email, roleCode = _newMemberRoleCode });
+
+        _creatingMember = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _newMemberEmail = "";
+        _success = $"Membership created for {result.Value.Email}.";
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "add-member");
         await ReloadAsync();
     }
 

@@ -13,6 +13,7 @@ internal sealed record MembershipView(
     string Email,
     string Status,
     IReadOnlyList<string> Roles,
+    bool UserActive,
     DateTimeOffset CreatedAt);
 
 internal static class Memberships
@@ -50,10 +51,13 @@ internal static class Memberships
             var membershipIds = items.Select(x => x.Id).ToList();
             var userIds = items.Select(x => x.UserId).Distinct().ToList();
 
-            var emails = await database.Users
+            var userRows = await database.Users
                 .AsNoTracking()
                 .Where(x => userIds.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, x => x.Email, cancellationToken);
+                .Select(x => new { x.Id, x.Email, x.IsActive })
+                .ToListAsync(cancellationToken);
+            var emails = userRows.ToDictionary(x => x.Id, x => x.Email);
+            var userActive = userRows.ToDictionary(x => x.Id, x => x.IsActive);
 
             var roles = await database.RoleAssignments
                 .AsNoTracking()
@@ -78,6 +82,7 @@ internal static class Memberships
                     emails.GetValueOrDefault(x.UserId, ""),
                     x.Status,
                     rolesByMembership.GetValueOrDefault(x.Id, []),
+                    userActive.GetValueOrDefault(x.UserId),
                     x.CreatedAt))
                 .ToList();
 
@@ -181,7 +186,7 @@ internal static class Memberships
 
             return Results.Created(
                 $"/api/v1/memberships/{membership.Id}",
-                new MembershipView(membership.Id, membership.UserId, user.Email, membership.Status, [roleCode], membership.CreatedAt));
+                new MembershipView(membership.Id, membership.UserId, user.Email, membership.Status, [roleCode], user.IsActive, membership.CreatedAt));
         }
     }
 
@@ -330,14 +335,14 @@ internal static class Memberships
         Membership membership,
         CancellationToken cancellationToken)
     {
-        var email = await database.Users
+        var userRow = await database.Users
             .AsNoTracking()
             .Where(x => x.Id == membership.UserId)
-            .Select(x => x.Email)
+            .Select(x => new { x.Email, x.IsActive })
             .SingleOrDefaultAsync(cancellationToken);
 
         var roles = await AccessSupport.RolesOf(database, membership.Id, cancellationToken);
 
-        return new MembershipView(membership.Id, membership.UserId, email ?? "", membership.Status, roles, membership.CreatedAt);
+        return new MembershipView(membership.Id, membership.UserId, userRow?.Email ?? "", membership.Status, roles, userRow?.IsActive ?? false, membership.CreatedAt);
     }
 }

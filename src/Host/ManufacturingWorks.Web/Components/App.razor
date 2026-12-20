@@ -230,6 +230,22 @@
                 const host = element.closest('[data-create-dialog], [data-detail-panel]') || document;
                 host.querySelector('[aria-invalid="true"]')?.focus();
             },
+            downloadBase64: (fileName, content, contentType) => {
+                const binary = atob(content);
+                const bytes = new Uint8Array(binary.length);
+                for (let i = 0; i < binary.length; i++) {
+                    bytes[i] = binary.charCodeAt(i);
+                }
+                const blob = new Blob([bytes], { type: contentType || "application/octet-stream" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = fileName;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+            },
             downloadText: (fileName, content, contentType) => {
                 const blob = new Blob([content], { type: contentType || "text/plain;charset=utf-8" });
                 const url = URL.createObjectURL(blob);

@@ -28,6 +28,13 @@ else
         }
     </div>
 
+    @if (_totpStatus is { } totp)
+    {
+        <p class="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted" role="status">
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(_totpStatus.Confirmed ? "border-success-line bg-success-bg text-success-text" : "border-line bg-surface-2 text-muted")">Authenticator: @(_totpStatus.Confirmed ? "confirmed" : _totpStatus.Enrolled ? "enrolled, not confirmed" : "not set up")</span>
+        </p>
+    }
+
     @if (_created is not null)
     {
         <section @ref="_createdPanel" tabindex="-1" aria-labelledby="invitation-created-title" class="mb-4 rounded-panel border border-warn-line bg-warn-bg px-5 py-4 scroll-mt-16 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
@@ -61,7 +68,10 @@ else
     <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
         <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
             <h2>Memberships</h2>
-            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_memberships.Count</span>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_memberships.Count</span>
+                <CreatePanelLink PanelId="add-member" Label="Add membership" Icon="Lucide.UserPlus" />
+            </div>
         </div>
 
         @if (_memberships.Count > 0 && MembershipStatuses.Count > 1)
@@ -159,6 +169,26 @@ else
                                                     <span>Reactivate</span>
                                                 </button>
                                             }
+                                            @if (!IsSelf(membership))
+                                            {
+                                                if (membership.UserActive)
+                                                {
+                                                    <ConfirmAction Label="Deactivate user"
+                                                                   Prompt="@($"Deactivate user {membership.Email}? They will be signed out everywhere and cannot sign in.")"
+                                                                   ConfirmLabel="Deactivate user"
+                                                                   Disabled="@_busy"
+                                                                   OnConfirm="@(() => DeactivateUserAsync(membership))" />
+                                                }
+                                                else
+                                                {
+                                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border border-transparent bg-transparent px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" disabled="@_busy" aria-label="@($"Reactivate user {membership.Email}")" @onclick="() => ReactivateUserAsync(membership)">Reactivate user</button>
+                                                }
+                                                <ConfirmAction Label="Reset TOTP"
+                                                               Prompt="@($"Reset the authenticator for {membership.Email}? Their sessions will be revoked and they must enroll again.")"
+                                                               ConfirmLabel="Reset authenticator"
+                                                               Disabled="@_busy"
+                                                               OnConfirm="@(() => ResetTotpAsync(membership))" />
+                                            }
                                         </div>
                                     </td>
                                 </tr>
@@ -218,6 +248,26 @@ else
                                         <Blazicon Svg="@(Lucide.RotateCcw.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                         <span>Reactivate</span>
                                     </button>
+                                }
+                                @if (!IsSelf(membership))
+                                {
+                                    if (membership.UserActive)
+                                    {
+                                        <ConfirmAction Label="Deactivate user"
+                                                       Prompt="@($"Deactivate user {membership.Email}? They will be signed out everywhere and cannot sign in.")"
+                                                       ConfirmLabel="Deactivate user"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => DeactivateUserAsync(membership))" />
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-transparent bg-transparent px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-hover hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" disabled="@_busy" aria-label="@($"Reactivate user {membership.Email}")" @onclick="() => ReactivateUserAsync(membership)">Reactivate user</button>
+                                    }
+                                    <ConfirmAction Label="Reset TOTP"
+                                                   Prompt="@($"Reset the authenticator for {membership.Email}? Their sessions will be revoked and they must enroll again.")"
+                                                   ConfirmLabel="Reset authenticator"
+                                                   Disabled="@_busy"
+                                                   OnConfirm="@(() => ResetTotpAsync(membership))" />
                                 }
                             </div>
                         </article>
@@ -579,6 +629,29 @@ else
             <div class="flex flex-wrap items-center gap-2">
                 <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_busy">
                     @(_busy ? "Working…" : "Create invitation")
+                </button>
+            </div>
+        </form>
+    </CreatePanel>
+
+    <CreatePanel Id="add-member" Label="Add membership" Description="Add an existing user to this tenant with a tenant-wide role. No invitation is sent." Icon="Lucide.UserPlus" Compact="true">
+        <form class="grid gap-4" @onsubmit="CreateMemberAsync" @onsubmit:preventDefault novalidate>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="member-email">User email <span class="text-danger-text">*</span></label>
+                <input id="member-email" type="email" @bind="_newMemberEmail" maxlength="254" autocomplete="off" required />
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="member-role">Role <span class="text-danger-text">*</span></label>
+                <select id="member-role" @bind="_newMemberRoleCode" required>
+                    @foreach (var role in TenantRoles)
+                    {
+                        <option value="@role.Code">@role.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border border-transparent bg-accent px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11" type="submit" disabled="@_creatingMember">
+                    @(_creatingMember ? "Working…" : "Add membership")
                 </button>
             </div>
         </form>

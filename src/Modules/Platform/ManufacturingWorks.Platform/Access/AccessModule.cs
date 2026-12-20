@@ -39,6 +39,8 @@ public static class AccessModule
 
         group.MapPatch("/users/{userId:guid}", Users.Update.Handle);
         group.MapPost("/users/{userId:guid}/deactivate", Users.Deactivate.Handle);
+        group.MapPost("/users/{userId:guid}/reactivate", Users.Reactivate.Handle);
+        group.MapGet("/users/current/totp/status", Users.CurrentTotpStatus.Handle);
         group.MapPost("/users/current/totp/enroll", Users.EnrollTotp.Handle);
         group.MapPost("/users/current/totp/confirm", Users.ConfirmTotp.Handle);
         group.MapPost("/users/{userId:guid}/totp/reset", Users.ResetTotp.Handle);

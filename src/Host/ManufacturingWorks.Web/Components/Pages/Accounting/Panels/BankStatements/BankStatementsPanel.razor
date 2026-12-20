@@ -172,6 +172,23 @@
                                     <p class="m-0 shrink-0 text-xs font-semibold tabular-nums text-ink">@(line.Direction == "out" ? "−" : "+")@Display.Money(line.Amount)</p>
                                 </div>
                                 <p class="m-0 mt-1 text-xs text-muted">No posted receipt or payment matched this line.</p>
+                                @if (_canSubledgerManage && selectedStatement.Status != "closed")
+                                {
+                                    var candidates = MatchCandidates(selectedStatement, line);
+                                    @if (candidates.Count > 0)
+                                    {
+                                        <div class="mt-2 flex flex-wrap items-center gap-2">
+                                            <select aria-label="Document to match this line" value="@ChoiceFor(line.Id)" @onchange="e => SetChoice(line.Id, e.Value?.ToString())">
+                                                <option value="">Choose document…</option>
+                                                @foreach (var candidate in candidates)
+                                                {
+                                                    <option value="@($"{candidate.Type}:{candidate.Id}")">@candidate.Label</option>
+                                                }
+                                            </select>
+                                            <button type="button" class="inline-flex items-center justify-center rounded-control border border-line-strong bg-surface px-2.5 min-h-7 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" disabled="@(_busy || ChoiceFor(line.Id).Length == 0)" @onclick="() => ExplicitMatchAsync(selectedStatement, line)">Match line</button>
+                                        </div>
+                                    }
+                                }
                             </div>
                         }
                     </div>
@@ -238,6 +255,9 @@
 
     private List<BankStatement> _bankStatements = [];
     private List<Account> _accounts = [];
+    private List<CustomerReceipt> _customerReceipts = [];
+    private List<SupplierPayment> _supplierPayments = [];
+    private readonly Dictionary<Guid, string> _explicitChoices = [];
     private BankStatement? _selectedStatement;
     private string _filter = "";
     private string? _statusFilter;
@@ -348,6 +368,35 @@
             }
 
             _accounts = accounts.Value;
+
+            var receipts = await Api.GetAllAsync<CustomerReceipt>($"customer-receipts?legalEntityId={entityId}");
+
+            if (version != _loadVersion)
+            {
+                return;
+            }
+
+            if (!receipts.Ok || receipts.Value is null)
+            {
+                _actionProblem = receipts.Problem;
+                return;
+            }
+
+            var payments = await Api.GetAllAsync<SupplierPayment>($"supplier-payments?legalEntityId={entityId}");
+
+            if (version != _loadVersion)
+            {
+                return;
+            }
+
+            if (!payments.Ok || payments.Value is null)
+            {
+                _actionProblem = payments.Problem;
+                return;
+            }
+
+            _customerReceipts = receipts.Value;
+            _supplierPayments = payments.Value;
         }
 
         ApplyPreselect();
@@ -447,6 +496,103 @@
             null or "" => "Matched document",
             var other => Display.Label(other),
         };
+
+    private sealed record MatchCandidate(string Type, Guid Id, string Label);
+
+    private List<MatchCandidate> MatchCandidates(BankStatement statement, BankStatementLine line)
+    {
+        var matchedIds = _bankStatements
+            .SelectMany(x => x.Lines)
+            .Where(x => x.MatchedDocumentId is not null)
+            .Select(x => x.MatchedDocumentId!.Value)
+            .ToHashSet();
+
+        if (line.Direction == "in")
+        {
+            return _customerReceipts
+                .Where(receipt => receipt.Status == "posted"
+                    && receipt.LegalEntityId == statement.LegalEntityId
+                    && receipt.BankAccountCode == statement.BankAccountCode
+                    && receipt.Currency == statement.Currency
+                    && receipt.ReceivedAmount.AmountValue == line.Amount.AmountValue
+                    && !matchedIds.Contains(receipt.Id))
+                .OrderBy(receipt => receipt.ValueDate)
+                .ThenBy(receipt => receipt.Id)
+                .Select(receipt => new MatchCandidate("customer_receipt", receipt.Id, $"{receipt.DocumentNumber} · {Display.Money(receipt.ReceivedAmount)}"))
+                .ToList();
+        }
+
+        return _supplierPayments
+            .Where(payment => payment.Status == "posted"
+                && payment.LegalEntityId == statement.LegalEntityId
+                && payment.BankAccountCode == statement.BankAccountCode
+                && payment.Currency == statement.Currency
+                && payment.PaidAmount.AmountValue == line.Amount.AmountValue
+                && !matchedIds.Contains(payment.Id))
+            .OrderBy(payment => payment.PaymentDate)
+            .ThenBy(payment => payment.Id)
+            .Select(payment => new MatchCandidate("supplier_payment", payment.Id, $"{payment.DocumentNumber} · {Display.Money(payment.PaidAmount)}"))
+            .ToList();
+    }
+
+    private string ChoiceFor(Guid lineId) => _explicitChoices.GetValueOrDefault(lineId, "");
+
+    private void SetChoice(Guid lineId, string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            _explicitChoices.Remove(lineId);
+        }
+        else
+        {
+            _explicitChoices[lineId] = value;
+        }
+    }
+
+    private async Task ExplicitMatchAsync(BankStatement statement, BankStatementLine line)
+    {
+        var choice = ChoiceFor(line.Id);
+        var separator = choice.IndexOf(':');
+
+        if (separator <= 0 || !Guid.TryParse(choice.AsSpan(separator + 1), out var documentId))
+        {
+            return;
+        }
+
+        var documentType = choice[..separator];
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<BankStatement>(
+            $"bank-statements/{statement.Id}/match",
+            new
+            {
+                matches = new[]
+                {
+                    new
+                    {
+                        lineId = line.Id,
+                        documentType,
+                        documentId,
+                    },
+                },
+            },
+            ifMatch: statement.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _explicitChoices.Remove(line.Id);
+        _success = "Line matched explicitly.";
+        await LoadAsync(statement.LegalEntityId);
+        _selectedStatement = _bankStatements.FirstOrDefault(x => x.Id == statement.Id);
+    }
 
     private async Task MatchBankStatementAsync(BankStatement statement)
     {

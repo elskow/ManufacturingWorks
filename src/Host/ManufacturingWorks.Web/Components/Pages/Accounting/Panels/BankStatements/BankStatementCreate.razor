@@ -35,6 +35,12 @@
 
         <p class="m-0 mb-3 text-xs text-muted">Dates are stored as YYYY-MM-DD. Record each bank line as it appears on the statement; directions determine the signed matched line total.</p>
 
+        <div class="mb-3 rounded-control border border-line bg-field px-3 py-2.5">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="bank-line-import">Import lines from CSV</label>
+            <InputFile id="bank-line-import" accept=".csv,text/csv" OnChange="ImportBankLinesAsync" aria-describedby="bank-line-import-hint" />
+            <p id="bank-line-import-hint" class="m-0 mt-1 text-xs text-muted">Columns valueDate,direction,amount[,reference]; an optional header row is skipped. Importing replaces the manual line drafts below.</p>
+        </div>
+
         <div class="grid gap-3">
             @for (var index = 0; index < _bankLines.Count; index++)
             {
@@ -151,6 +157,152 @@
         _problem?.Fields.ContainsKey($"lines.{index}.{field}") == true || _problem?.Fields.ContainsKey($"lines[{index}].{field}") == true
             ? "true"
             : null;
+
+    private async Task ImportBankLinesAsync(InputFileChangeEventArgs args)
+    {
+        _problem = null;
+
+        var file = args.File;
+
+        if (file.Size > 1_000_000)
+        {
+            _problem = AccountingInputs.Missing("linesImport", "The CSV file exceeds the 1 MB import limit.");
+            return;
+        }
+
+        string text;
+
+        await using (var stream = file.OpenReadStream(1_000_000))
+        using (var reader = new StreamReader(stream))
+        {
+            text = await reader.ReadToEndAsync();
+        }
+
+        var rows = ParseCsvRows(text);
+        var drafts = new List<BankLineDraft>();
+
+        for (var index = 0; index < rows.Count; index++)
+        {
+            var cells = rows[index];
+
+            if (cells.All(cell => string.IsNullOrWhiteSpace(cell)))
+            {
+                continue;
+            }
+
+            if (index == 0 && !DateOnly.TryParse(cells[0].Trim(), CultureInfo.InvariantCulture, out _))
+            {
+                continue;
+            }
+
+            if (cells.Length < 3)
+            {
+                _problem = AccountingInputs.Missing($"lines[{drafts.Count}].amount", $"Row {index + 1} needs valueDate, direction, and amount.");
+                return;
+            }
+
+            var direction = cells[1].Trim().ToLowerInvariant() switch
+            {
+                "in" or "credit" or "cr" => "in",
+                "out" or "debit" or "dr" => "out",
+                var other => other,
+            };
+
+            if (direction is not ("in" or "out"))
+            {
+                _problem = AccountingInputs.Missing($"lines[{drafts.Count}].direction", $"Row {index + 1} direction must be in or out.");
+                return;
+            }
+
+            drafts.Add(new BankLineDraft
+            {
+                ValueDate = cells[0].Trim(),
+                Direction = direction,
+                Amount = cells[2].Trim(),
+                Reference = cells.Length > 3 ? cells[3].Trim() : "",
+            });
+        }
+
+        if (drafts.Count == 0)
+        {
+            _problem = AccountingInputs.Missing("linesImport", "No bank lines were found in the CSV file.");
+            return;
+        }
+
+        _bankLines = drafts;
+    }
+
+    private static List<string[]> ParseCsvRows(string text)
+    {
+        var rows = new List<string[]>();
+        var cells = new List<string>();
+        var field = new System.Text.StringBuilder();
+        var inQuotes = false;
+
+        void EndField()
+        {
+            cells.Add(field.ToString());
+            field.Clear();
+        }
+
+        void EndRow()
+        {
+            EndField();
+            rows.Add(cells.ToArray());
+            cells.Clear();
+        }
+
+        for (var index = 0; index < text.Length; index++)
+        {
+            var current = text[index];
+
+            if (inQuotes)
+            {
+                if (current == '"')
+                {
+                    if (index + 1 < text.Length && text[index + 1] == '"')
+                    {
+                        field.Append('"');
+                        index++;
+                    }
+                    else
+                    {
+                        inQuotes = false;
+                    }
+                }
+                else
+                {
+                    field.Append(current);
+                }
+
+                continue;
+            }
+
+            if (current == '"')
+            {
+                inQuotes = true;
+            }
+            else if (current == ',')
+            {
+                EndField();
+            }
+            else if (current == '\n')
+            {
+                EndRow();
+            }
+            else if (current != '\r')
+            {
+                field.Append(current);
+            }
+        }
+
+        if (field.Length > 0 || cells.Count > 0)
+        {
+            EndRow();
+        }
+
+        return rows;
+    }
 
     private void AddBankLine() => _bankLines.Add(new BankLineDraft());
 

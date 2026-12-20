@@ -47,6 +47,14 @@
                         <label class="block mb-1 text-xs font-semibold text-ink" for="report-rejected">Rejected</label>
                         <input id="report-rejected" class="tabular-nums" @bind="_rejected" inputmode="decimal" required />
                     </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="report-labor-minutes">Actual labor minutes <span class="font-normal text-muted">optional</span></label>
+                        <input id="report-labor-minutes" class="tabular-nums" @bind="_laborMinutes" inputmode="decimal" placeholder="Planned estimate when blank" />
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="report-machine-minutes">Actual machine minutes <span class="font-normal text-muted">optional</span></label>
+                        <input id="report-machine-minutes" class="tabular-nums" @bind="_machineMinutes" inputmode="decimal" placeholder="Planned estimate when blank" />
+                    </div>
                 </div>
 
                 @if (_consumptions.Count > 0)

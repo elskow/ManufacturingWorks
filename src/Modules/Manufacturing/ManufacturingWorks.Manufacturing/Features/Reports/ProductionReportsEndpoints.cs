@@ -30,6 +30,27 @@ internal static class ProductionReportsEndpoints
         DateTimeOffset? LotExpiresAt,
         string? SerialCode);
 
+    private static decimal? ParseActualMinutes(string? raw, string field)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        if (!decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
+            || value < 0m
+            || value > 100000m
+            || decimal.Round(value, 4) != value)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "Actual minutes must be a non-negative decimal with at most four decimal places.",
+                new Dictionary<string, string> { [field] = "0 to 100000, at most four decimal places." });
+        }
+
+        return Math.Round(value, 4, MidpointRounding.AwayFromZero);
+    }
+
     private sealed record ConsumptionDraft(
         ProductionOrderMaterial Material,
         decimal Quantity,
@@ -546,6 +567,14 @@ internal static class ProductionReportsEndpoints
         decimal? completedQuantity = null;
         decimal? rejectedQuantity = null;
 
+        if (!hasProgress && (body.LaborMinutes is not null || body.MachineMinutes is not null))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "Actual labor and machine minutes require operation progress facts.",
+                new Dictionary<string, string> { ["laborMinutes"] = "Report progress with the actual minutes." });
+        }
+
         if (hasProgress)
         {
             if (body.OperationSequence is not { } sequence || !operationBySequence.TryGetValue(sequence, out var operation))
@@ -602,8 +631,8 @@ internal static class ProductionReportsEndpoints
                 4,
                 MidpointRounding.AwayFromZero);
 
-            laborMinutes = minutes;
-            machineMinutes = minutes;
+            laborMinutes = ParseActualMinutes(body.LaborMinutes, "laborMinutes") ?? minutes;
+            machineMinutes = ParseActualMinutes(body.MachineMinutes, "machineMinutes") ?? minutes;
             laborRate = rate.LaborRatePerHour;
             machineRate = rate.MachineRatePerHour;
             overheadPercentage = rate.OverheadPercentage;
@@ -732,6 +761,41 @@ internal static class ProductionReportsEndpoints
                     string.IsNullOrWhiteSpace(line.LotCode) ? null : line.LotCode.Trim(),
                     line.LotExpiresAt,
                     string.IsNullOrWhiteSpace(line.SerialCode) ? null : line.SerialCode.Trim()));
+            }
+        }
+
+        if (outputs.Count > 0)
+        {
+            var priorOutputs = await database.ProductionReportOutputs
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ProductionOrderId == order.Id)
+                .GroupBy(x => x.ItemId)
+                .Select(group => new { ItemId = group.Key, Quantity = group.Sum(x => x.Quantity) })
+                .ToListAsync(cancellationToken);
+            var priorByItem = priorOutputs.ToDictionary(x => x.ItemId, x => Amounts.RoundQuantity(x.Quantity));
+
+            foreach (var group in outputs.GroupBy(x => x.ItemId))
+            {
+                var plannedPercentage = group.First().PlannedOutputPercentage;
+                var cap = string.Equals(order.ProductionModel, ProductionModels.Discrete, StringComparison.Ordinal)
+                    || plannedPercentage <= 0m
+                    ? order.PlannedQuantity
+                    : Amounts.RoundQuantity(order.PlannedQuantity * plannedPercentage / 100m);
+                var cumulative = Amounts.RoundQuantity(
+                    priorByItem.GetValueOrDefault(group.Key) + group.Sum(x => x.Quantity));
+
+                if (cumulative > cap)
+                {
+                    throw new Rejection(
+                        RejectionCodes.MANUFACTURING_OPERATION_QUANTITY_INVALID,
+                        "Cumulative reported output must not exceed the planned quantity for the output item.",
+                        new Dictionary<string, string>
+                        {
+                            ["itemId"] = group.Key.ToString(),
+                            ["plannedQuantity"] = cap.ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["outputQuantity"] = cumulative.ToString("0.000000", CultureInfo.InvariantCulture),
+                        });
+                }
             }
         }
 

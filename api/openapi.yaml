@@ -13095,6 +13095,8 @@ components:
         consumptions:
           type: [array, 'null']
           items: {$ref: '#/components/schemas/ProductionConsumptionPayload'}
+        laborMinutes: {type: [string, 'null'], pattern: '^\\d{1,6}(\\.\\d{1,4})?$', description: 'Actual labor minutes for this progress report. Omitted uses the planned setup plus run-time estimate for the completed delta.'}
+        machineMinutes: {type: [string, 'null'], pattern: '^\\d{1,6}(\\.\\d{1,4})?$', description: 'Actual machine minutes for this progress report. Omitted uses the planned setup plus run-time estimate for the completed delta.'}
     ProductionConsumptionPayload:
       type: object
       additionalProperties: false

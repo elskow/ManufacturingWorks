@@ -4562,6 +4562,8 @@ This clause defines the requirements for process formulas, discrete bills of mat
 - Reporting completed 60.000000 and rejected 40.000000 against started 100.000000 succeeds and leaves 0.000000 remaining at the operation.
 - Reporting rejected 45.000000 after completed 60.000000 against started 100.000000 is rejected with the same code and 0 progress changes are stored.
 - After started 100.000000 is stored, a second report omitting started retains 100.000000 and succeeds when completed is 80.000000; a second report setting started to 90.000000 is rejected with the same code and 0 progress changes are stored.
+- A progress report may carry actual labor and machine minutes; supplied actuals are stored as the report's minutes and costed at the work-center rates, while omitted minutes fall back to the planned setup plus run-time estimate for the completed delta. Actual minutes without progress facts are rejected.
+- Cumulative reported output for an output item must not exceed the planned quantity (discrete) or the planned-percentage share of it (process); exceeding output is rejected with `MANUFACTURING_OPERATION_QUANTITY_INVALID` and no output is posted.
 **Source.** §8.3; §8.4; IV-MFG-02
 
 #### REQ-MFD-007 — Scrap and loss are explicit, reasoned records

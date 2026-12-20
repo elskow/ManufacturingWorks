@@ -29,6 +29,8 @@ public partial class ProductionReportDialog
     private string _started = "";
     private string _completed = "";
     private string _rejected = "0";
+    private string _laborMinutes = "";
+    private string _machineMinutes = "";
     private List<OutputDraft> _outputs = [];
     private string _scrapKind = "scrap";
     private string _scrapQuantity = "";
@@ -426,6 +428,8 @@ public partial class ProductionReportDialog
                 scrap,
                 loss,
                 consumptions,
+                laborMinutes = string.IsNullOrWhiteSpace(_laborMinutes) ? null : _laborMinutes.Trim(),
+                machineMinutes = string.IsNullOrWhiteSpace(_machineMinutes) ? null : _machineMinutes.Trim(),
             },
             idempotencyKey: NewKey("production_report"),
             ifMatch: Order.Version);

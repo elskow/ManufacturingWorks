@@ -552,6 +552,44 @@ internal static class InventoryValuations
             }
         }
     }
+
+    internal static void EnqueueChanged(
+        InventoryDbContext database,
+        Guid tenantId,
+        StockValuation before,
+        StockValuation after,
+        string sourceRef,
+        DateTimeOffset now,
+        string correlationId)
+    {
+        if (before.Quantity == after.Quantity && before.Value == after.Value)
+        {
+            return;
+        }
+
+        var eventId = Guid.NewGuid();
+
+        Outbox.Add(
+            database,
+            Outbox.Create(
+                tenantId,
+                eventId,
+                "InventoryValuationChanged",
+                new
+                {
+                    eventId,
+                    tenantId,
+                    legalEntityId = after.LegalEntityId,
+                    itemId = after.ItemId,
+                    quantity = after.Quantity,
+                    value = after.Value,
+                    unitCost = DisplayAverage(after),
+                    sourceRef,
+                    occurredAt = now,
+                },
+                now,
+                correlationId));
+    }
 }
 
 internal static class InventoryBalances

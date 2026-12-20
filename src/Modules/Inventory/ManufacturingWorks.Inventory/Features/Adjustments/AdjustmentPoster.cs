@@ -237,7 +237,16 @@ internal static class AdjustmentPoster
 
         if (computation.UpdatedValuation is { } updatedValuation)
         {
+            var beforeValuation = prepared.Valuation with { };
             InventoryValuations.Set(database, prepared.Valuation, updatedValuation);
+            InventoryValuations.EnqueueChanged(
+                database,
+                tenantId,
+                beforeValuation,
+                updatedValuation,
+                existingHeader?.Number ?? number,
+                now,
+                correlationId);
         }
 
         InventoryBalances.Set(database, prepared.Balance, computation.UpdatedBalance);

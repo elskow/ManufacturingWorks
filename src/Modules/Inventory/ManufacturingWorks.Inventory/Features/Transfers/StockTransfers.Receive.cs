@@ -172,7 +172,9 @@ internal static partial class StockTransfers
             Version = valuation.Version + 1,
             UpdatedAt = now,
         };
+        var beforeValuation = valuation with { };
         InventoryValuations.Set(database, valuation, updatedValuation);
+        InventoryValuations.EnqueueChanged(database, tenantId, beforeValuation, updatedValuation, document.Header.Reference, now, correlationId);
         var displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
 
         var updatedTransit = transit with

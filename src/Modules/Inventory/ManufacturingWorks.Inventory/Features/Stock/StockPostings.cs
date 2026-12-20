@@ -737,7 +737,20 @@ public sealed class StockMovementPostings(
             }
         }
 
+        var beforeValuations = lockedValuations.ToDictionary(x => x.Key, x => x.Value with { });
         InventoryValuations.Commit(database, lockedValuations, valuations);
+
+        foreach (var (itemId, updatedValuation) in valuations)
+        {
+            InventoryValuations.EnqueueChanged(
+                database,
+                tenantId,
+                beforeValuations[itemId],
+                updatedValuation,
+                documentNumber,
+                now,
+                correlationId);
+        }
 
         foreach (var line in lines.Where(x => x.LotConsumptions is { Count: > 0 } && x.LotId is not null))
         {

@@ -583,7 +583,20 @@ public sealed class StockStatusApplier(
             }
         }
 
+        var beforeValuations = lockedValuations.ToDictionary(x => x.Key, x => x.Value with { });
         InventoryValuations.Commit(database, lockedValuations, valuations);
+
+        foreach (var (itemId, updatedValuation) in valuations)
+        {
+            InventoryValuations.EnqueueChanged(
+                database,
+                tenantId,
+                beforeValuations[itemId],
+                updatedValuation,
+                reference,
+                now,
+                correlationId);
+        }
 
         var header = new StockDisposition
         {

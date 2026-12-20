@@ -29,6 +29,7 @@ public static class WebhookCatalog
         [
             "GoodsIssuePosted",
             "GoodsReceiptPosted",
+            "InventoryValuationChanged",
             "ProductionIssuePosted",
             "ProductionOutputRecorded",
             "ReservationConsumed",

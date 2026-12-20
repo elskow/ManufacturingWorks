@@ -21,6 +21,7 @@ public partial class InvoicesPanel
 
     private string _invoiceFilter = "";
     private string? _invoiceStatusFilter;
+    private Guid? _manualDeliveryId;
     private bool _busy;
     private ApiProblem? _pageProblem;
     private ApiProblem? _actionProblem;
@@ -35,6 +36,12 @@ public partial class InvoicesPanel
     private string OrderNumber(Guid orderId) => SalesPanelHelpers.OrderNumber(_orders, orderId);
 
     private string DeliveryNumber(Guid deliveryId) => SalesPanelHelpers.DeliveryNumber(_deliveries, deliveryId);
+
+    private List<DeliveryRequest> ManualInvoiceDeliveries =>
+        _deliveries
+            .Where(delivery => delivery.Status == "confirmed"
+                && !_invoiceRequests.Any(request => request.DeliveryRequestId == delivery.Id && request.Status == "posted"))
+            .ToList();
 
     private List<(string Status, int Count)> InvoiceStatusGroups =>
         _invoiceRequests.GroupBy(r => r.Status)
@@ -96,6 +103,7 @@ public partial class InvoicesPanel
         _orders = [];
         _deliveries = [];
         _invoiceStatusFilter = null;
+        _manualDeliveryId = null;
         _busy = false;
         _pageProblem = null;
         _actionProblem = null;
@@ -143,7 +151,34 @@ public partial class InvoicesPanel
         _deliveries = deliveries.Value.Where(x => x.LegalEntityId == entityId).OrderByDescending(x => x.ShipDate).ToList();
     }
 
-    private async Task RetryInvoiceRequestAsync(CustomerInvoiceRequest request)
+    private async Task RetryInvoiceRequestAsync(CustomerInvoiceRequest request) =>
+        await PostInvoiceRequestAsync(
+            request.SalesOrderId,
+            request.DeliveryRequestId,
+            $"web-invoice-retry:{request.Id}:{Guid.NewGuid():N}");
+
+    private async Task CreateManualInvoiceRequestAsync()
+    {
+        if (_manualDeliveryId is not { } deliveryId)
+        {
+            return;
+        }
+
+        var delivery = _deliveries.FirstOrDefault(x => x.Id == deliveryId);
+
+        if (delivery is null)
+        {
+            return;
+        }
+
+        _manualDeliveryId = null;
+        await PostInvoiceRequestAsync(
+            delivery.SalesOrderId,
+            deliveryId,
+            $"web-invoice-create:{deliveryId:N}:{Guid.NewGuid():N}");
+    }
+
+    private async Task PostInvoiceRequestAsync(Guid salesOrderId, Guid deliveryRequestId, string idempotencyKey)
     {
         _actionProblem = null;
         _success = null;
@@ -153,10 +188,10 @@ public partial class InvoicesPanel
             "customer-invoice-requests",
             new
             {
-                salesOrderId = request.SalesOrderId,
-                deliveryRequestId = request.DeliveryRequestId,
+                salesOrderId,
+                deliveryRequestId,
             },
-            idempotencyKey: $"web-invoice-retry:{request.Id}:{Guid.NewGuid():N}");
+            idempotencyKey: idempotencyKey);
 
         _busy = false;
 
@@ -174,7 +209,7 @@ public partial class InvoicesPanel
             return;
         }
 
-        _success = $"Invoice {result.Value.InvoiceNumber} created for delivery {DeliveryNumber(request.DeliveryRequestId)}.";
+        _success = $"Invoice {result.Value.InvoiceNumber} created for delivery {DeliveryNumber(deliveryRequestId)}.";
         await LoadAsync();
     }
 }

@@ -1,5 +1,6 @@
 using AntDesign;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Localization;
 using ManufacturingWorks.Web.Components;
 using ManufacturingWorks.Web.Identity;
 using ManufacturingWorks.Web.Services;
@@ -35,6 +36,7 @@ file static class ProgramSetup
             .AddInteractiveServerComponents()
             .Services
             .AddHttpContextAccessor()
+            .AddLocalization()
             .AddAntDesign()
             .AddSingleton<WebSessionStore>()
             .AddScoped<SessionStore>()
@@ -79,7 +81,15 @@ file static class ProgramSetup
 
     public static WebApplication UseWebPipeline(this WebApplication app)
     {
-        app.UseStatusCodePages(async (StatusCodeContext context) =>
+        var localizationOptions = new RequestLocalizationOptions()
+            .AddSupportedCultures("en-US")
+            .AddSupportedUICultures("en-US")
+            .SetDefaultCulture("en-US");
+        localizationOptions.RequestCultureProviders.Clear();
+        localizationOptions.RequestCultureProviders.Add(new CookieRequestCultureProvider());
+
+        app.UseRequestLocalization(localizationOptions)
+            .UseStatusCodePages(async (StatusCodeContext context) =>
             {
                 var http = context.HttpContext;
 

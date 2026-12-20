@@ -36,6 +36,11 @@ jobs:
         with:
           node-version: "22"
       - run: npx --yes @redocly/cli@2.88.0 lint api/openapi.yaml
+      - name: UI strings stay externalized (ratchet)
+        run: |
+          count=$(grep -rhoE '>[A-Za-z][^<{]*<' src/Host/ManufacturingWorks.Web/Components --include='*.razor' | wc -l)
+          echo "UI literal text nodes: $count (baseline 3410, must not grow)"
+          test "$count" -le 3410
 
   build:
     runs-on: ubuntu-latest

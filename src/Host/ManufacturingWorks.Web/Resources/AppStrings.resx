@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Brand" xml:space="preserve">
+    <value>ManufacturingWorks</value>
+  </data>
+  <data name="BrandHomeLabel" xml:space="preserve">
+    <value>ManufacturingWorks home</value>
+  </data>
+  <data name="SignInPageTitle" xml:space="preserve">
+    <value>Sign in · ManufacturingWorks</value>
+  </data>
+  <data name="HeroTitle" xml:space="preserve">
+    <value>Manufacturing, end to end.</value>
+  </data>
+  <data name="HeroText" xml:space="preserve">
+    <value>One workspace for the materials, documents, and money of every legal entity you operate.</value>
+  </data>
+  <data name="SignInHeading" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="SignInIntro" xml:space="preserve">
+    <value>Use your workspace account. The tenant identifier is optional when the account belongs to one tenant.</value>
+  </data>
+  <data name="EmailLabel" xml:space="preserve">
+    <value>Email</value>
+  </data>
+  <data name="EmailPlaceholder" xml:space="preserve">
+    <value>you@company.com</value>
+  </data>
+  <data name="PasswordLabel" xml:space="preserve">
+    <value>Password</value>
+  </data>
+  <data name="TotpLabel" xml:space="preserve">
+    <value>Authenticator code</value>
+  </data>
+  <data name="TotpHint" xml:space="preserve">
+    <value>6 digits, if required</value>
+  </data>
+  <data name="TotpHelp" xml:space="preserve">
+    <value>Required when your tenant enforces multi-factor authentication. If you have an authenticator configured, enter its current code.</value>
+  </data>
+  <data name="TenantLabel" xml:space="preserve">
+    <value>Tenant identifier</value>
+  </data>
+  <data name="PlatformScopeLabel" xml:space="preserve">
+    <value>Sign in as platform operator (no tenant)</value>
+  </data>
+  <data name="NotFoundTitle" xml:space="preserve">
+    <value>Page not found · ManufacturingWorks</value>
+  </data>
+  <data name="NotFoundHeading" xml:space="preserve">
+    <value>We couldn't find that page</value>
+  </data>
+  <data name="NotFoundText" xml:space="preserve">
+    <value>It may have moved, or the address might have a typo. Your workspace is still right here.</value>
+  </data>
+  <data name="TakeMeHome" xml:space="preserve">
+    <value>Take me home</value>
+  </data>
+  <data name="ProblemSecurityHint" xml:space="preserve">
+    <value>For your security, sign in again to continue.</value>
+  </data>
+  <data name="ShowDetails" xml:space="preserve">
+    <value>Show details</value>
+  </data>
+  <data name="TryAgain" xml:space="preserve">
+    <value>Try again</value>
+  </data>
+  <data name="SkipToContent" xml:space="preserve">
+    <value>Skip to content</value>
+  </data>
+  <data name="WorkspaceFallback" xml:space="preserve">
+    <value>Workspace</value>
+  </data>
+  <data name="PlatformFallback" xml:space="preserve">
+    <value>Platform</value>
+  </data>
+  <data name="SearchAppsLabel" xml:space="preserve">
+    <value>Search apps, workspaces…</value>
+  </data>
+  <data name="SearchAppsTitle" xml:space="preserve">
+    <value>Search apps and workspaces (Ctrl+K)</value>
+  </data>
+  <data name="SearchAppsAriaLabel" xml:space="preserve">
+    <value>Search apps and workspaces</value>
+  </data>
+  <data name="SearchActionsLabel" xml:space="preserve">
+    <value>Search apps, workspaces, and actions</value>
+  </data>
+  <data name="ChooseAppHint" xml:space="preserve">
+    <value>Choose an app above, or type to search every workspace you can open.</value>
+  </data>
+  <data name="SignOutLabel" xml:space="preserve">
+    <value>Sign out</value>
+  </data>
+</root>

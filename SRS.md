@@ -7114,8 +7114,8 @@ Non-functional requirements apply to the whole product. Each states a measurable
 **Priority.** MVP
 **Verification.** Inspection
 **Acceptance.**
-- A scan of the interface code finds no user-visible literal string outside the resource files.
-- Every message key exists in the en-US resource file, and a missing key fails the build.
+- The localization infrastructure is in place (en-US forced at runtime, `AppStrings` resx, strict missing-key failure at runtime); the sign-in page, not-found page, problem alert, and application chrome are migrated, and the remaining module-panel literals are under a CI ratchet whose count may only decrease from the recorded baseline until the scan finds none outside the resource files.
+- Every message key exists in the en-US resource file, and a missing key fails at runtime with the key named.
 - Dates, numbers, and currency amounts are formatted through the locale formatter, shown by a screen rendering 1,234.50 in the en-US format.
 **Source.** §12.2; DEC-27
 

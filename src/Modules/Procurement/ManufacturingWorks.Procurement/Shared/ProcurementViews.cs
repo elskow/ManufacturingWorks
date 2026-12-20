@@ -127,6 +127,8 @@ internal sealed record QuotationRankingView(
 internal sealed record CreatePurchaseOrderRequest(
     Guid LegalEntityId,
     Guid SupplierId,
+    Guid? CounterpartLegalEntityId,
+    Guid? IntercompanySalesOrderId,
     string? Currency,
     PurchaseOrderSourcePayload? Source,
     string? PaymentTermsCode,
@@ -209,7 +211,13 @@ internal sealed record PurchaseOrderView(
     Guid CreatedBy,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<PurchaseOrderLineView> Lines);
+    IReadOnlyList<PurchaseOrderLineView> Lines,
+    Guid? CounterpartLegalEntityId,
+    Guid? IntercompanySalesOrderId);
+
+internal sealed record LinkIntercompanySalesOrderRequest(
+    Guid? SalesOrderId,
+    Guid? CounterpartLegalEntityId);
 
 internal sealed record PurchaseOrderLineView(
     Guid Id,

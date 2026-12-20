@@ -58,7 +58,7 @@ public sealed record MoneyValue(string Amount, string Currency)
     public decimal AmountValue => decimal.Parse(Amount, CultureInfo.InvariantCulture);
 }
 
-public sealed record BusinessPartner(Guid Id, string Code, string Name, string CountryCode, bool IsActive, bool HasCustomerProfile, bool HasSupplierProfile, int Version, bool IsCustomer, bool IsSupplier, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+public sealed record BusinessPartner(Guid Id, string Code, string Name, string CountryCode, bool IsActive, bool HasCustomerProfile, bool HasSupplierProfile, int Version, bool IsCustomer, bool IsSupplier, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Guid? LegalEntityId);
 
 public sealed record CustomerProfile(Guid PartnerId, Guid LegalEntityId, decimal? CreditLimit, Guid? PaymentTermId, string? PaymentTermCode, string? TaxCode, string? SalesCurrencyCode, Guid? PriceListId, string? CreditLimitReference, bool IsActive, int Version, DateOnly? DueDatePreview);
 

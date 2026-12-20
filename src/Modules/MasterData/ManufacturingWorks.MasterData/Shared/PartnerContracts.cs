@@ -32,7 +32,8 @@ public sealed class BusinessPartnerDirectory(
             partner.Name,
             partner.IsCustomer,
             partner.IsSupplier,
-            partner.IsActive);
+            partner.IsActive,
+            partner.LegalEntityId);
     }
 }
 

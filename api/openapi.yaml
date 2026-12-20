@@ -5517,7 +5517,7 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PROCUREMENT_ITEM_SETTINGS_MISSING, PROCUREMENT_PRICE_NOT_FOUND, PROCUREMENT_QUANTITY_INVALID, ACCOUNTING_TAX_CODE_NOT_FOUND]
+          x-error-codes: [PROCUREMENT_ITEM_SETTINGS_MISSING, PROCUREMENT_PRICE_NOT_FOUND, PROCUREMENT_QUANTITY_INVALID, ACCOUNTING_TAX_CODE_NOT_FOUND, PLATFORM_SETTING_VALUE_INVALID]
   /purchase-orders/{purchaseOrderId}:
     get:
       tags: [Procurement]
@@ -5563,6 +5563,48 @@ paths:
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
+  /purchase-orders/{purchaseOrderId}/link-sales-order:
+    post:
+      tags: [Procurement]
+      summary: Link a purchase order to its intercompany sales order
+      description: 'Records the mirror sales order in the counterpart legal entity. The supplier partner must represent the counterpart legal entity and the two legal entities must differ. Requires `If-Match`.'
+      operationId: procurement.linkPurchaseOrderSalesOrder
+      x-requirement: [REQ-PRC-003]
+      parameters:
+        - name: purchaseOrderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [salesOrderId, counterpartLegalEntityId]
+              properties:
+                salesOrderId: {type: string, format: uuid}
+                counterpartLegalEntityId: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The linked purchase order.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PurchaseOrder'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
   /purchase-orders/{purchaseOrderId}/issue:
     post:
       tags: [Procurement]
@@ -7208,7 +7250,7 @@ paths:
           x-error-codes: [SALES_QUOTATION_NOT_ACCEPTED]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [SALES_PRICE_NOT_FOUND, MASTERDATA_ITEM_SETTINGS_MISSING, SALES_QUOTATION_MISMATCH, SALES_DISCOUNT_INVALID, SALES_QUANTITY_INVALID, ACCOUNTING_CURRENCY_UNSUPPORTED, SALES_DISCOUNT_OVERRIDE_REQUIRED, SALES_CUSTOMER_INELIGIBLE, INVENTORY_SERIAL_QUANTITY_INVALID, INVENTORY_LOT_NOT_APPLICABLE, INVENTORY_SERIAL_NOT_APPLICABLE, SALES_ITEM_NOT_SELLABLE]
+          x-error-codes: [SALES_PRICE_NOT_FOUND, MASTERDATA_ITEM_SETTINGS_MISSING, SALES_QUOTATION_MISMATCH, SALES_DISCOUNT_INVALID, SALES_QUANTITY_INVALID, ACCOUNTING_CURRENCY_UNSUPPORTED, SALES_DISCOUNT_OVERRIDE_REQUIRED, SALES_CUSTOMER_INELIGIBLE, INVENTORY_SERIAL_QUANTITY_INVALID, INVENTORY_LOT_NOT_APPLICABLE, INVENTORY_SERIAL_NOT_APPLICABLE, SALES_ITEM_NOT_SELLABLE, PLATFORM_SETTING_VALUE_INVALID]
   /sales-orders/{salesOrderId}:
     get:
       tags: [Sales]
@@ -7231,6 +7273,48 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+  /sales-orders/{salesOrderId}/link-purchase-order:
+    post:
+      tags: [Sales]
+      summary: Link a sales order to its intercompany purchase order
+      description: 'Records the mirror purchase order in the counterpart legal entity. The customer partner must represent the counterpart legal entity and the two legal entities must differ. Requires `If-Match`.'
+      operationId: sales.linkSalesOrderPurchaseOrder
+      x-requirement: [REQ-SLS-002]
+      parameters:
+        - name: salesOrderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purchaseOrderId, counterpartLegalEntityId]
+              properties:
+                purchaseOrderId: {type: string, format: uuid}
+                counterpartLegalEntityId: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The linked sales order.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SalesOrder'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
   /sales-orders/{salesOrderId}/confirm:
     post:
       tags: [Sales]
@@ -10671,6 +10755,37 @@ paths:
         '503':
           $ref: '#/components/responses/Problem'
           x-error-codes: [REPORTING_DATA_UNAVAILABLE, REPORTING_SOURCE_UNAVAILABLE]
+  /reports/intercompany:
+    get:
+      tags: [Reporting]
+      summary: Intercompany balances and proposed eliminations between included legal entities
+      description: 'Per seller/buyer pair: gross intercompany invoiced sales and purchases, open receivable and payable, the receivable/payable elimination (the lesser of the two open balances), the unmatched remainders, and linked order counts. consolidation stays false; entity ledgers are never replaced.'
+      operationId: reporting.getIntercompanyReport
+      x-requirement: [REQ-RPT-011]
+      parameters:
+        - name: legalEntityIds
+          in: query
+          required: true
+          schema:
+            type: array
+            minItems: 1
+            items: {type: string, format: uuid}
+        - $ref: '#/components/parameters/AsOf'
+      responses:
+        '200':
+          description: Intercompany pair rows with proposed eliminations.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IntercompanyReport'}
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '503':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [REPORTING_DATA_UNAVAILABLE, REPORTING_SOURCE_UNAVAILABLE]
   /reports/lot-genealogy:
     get:
       tags: [Reporting]
@@ -12113,6 +12228,7 @@ components:
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
         version: {type: integer, minimum: 1}
+        legalEntityId: {type: [string, 'null'], format: uuid, description: 'The legal entity this partner represents in intercompany trading, or null for an external partner.'}
     BusinessPartnerCreate:
       type: object
       additionalProperties: false
@@ -12123,6 +12239,7 @@ components:
         countryCode: {type: string, pattern: '^[A-Z]{2}$'}
         isCustomer: {type: boolean, default: false, description: Marks the partner identity as a customer; a customer profile can be added only when set.}
         isSupplier: {type: boolean, default: false, description: Marks the partner identity as a supplier; a supplier profile can be added only when set.}
+        legalEntityId: {type: string, format: uuid, description: 'Links the partner to the legal entity it represents for intercompany orders; the legal entity must belong to the tenant.'}
         addresses:
           type: array
           items: {$ref: '#/components/schemas/AddressCreate'}
@@ -12144,6 +12261,7 @@ components:
           type: boolean
           description: Cannot be cleared while the partner still holds a supplier profile; rejected with `MASTERDATA_PARTNER_PROFILE_REQUIRED`.
         isActive: {type: boolean, description: Deactivates or reactivates the partner identity without deleting its profiles or subresources.}
+        legalEntityId: {type: string, format: uuid, description: 'Re-links the partner to another legal entity of the tenant; omitting it leaves the current link unchanged.'}
     CustomerProfile:
       type: object
       additionalProperties: false
@@ -13546,6 +13664,8 @@ components:
           enum: [draft, submitted, pending_approval, approved, issued, partially_received, fully_received, closed, rejected, cancelled]
         legalEntityId: {type: string, format: uuid}
         supplierId: {type: string, format: uuid}
+        counterpartLegalEntityId: {type: [string, 'null'], format: uuid, description: 'The seller legal entity for an intercompany purchase order, or null for an external purchase.'}
+        intercompanySalesOrderId: {type: [string, 'null'], format: uuid, description: 'The linked sales order in the counterpart legal entity, or null.'}
         currency: {type: string, pattern: '^[A-Z]{3}$'}
         source: {$ref: '#/components/schemas/PurchaseOrderSource'}
         paymentTermsCode: {type: string, maxLength: 32}
@@ -13769,6 +13889,8 @@ components:
       properties:
         legalEntityId: {type: string, format: uuid}
         supplierId: {type: string, format: uuid}
+        counterpartLegalEntityId: {type: string, format: uuid, description: 'Required together with intercompanySalesOrderId; must be the legal entity the supplier partner represents, and differ from legalEntityId.'}
+        intercompanySalesOrderId: {type: string, format: uuid, description: 'The sales order in the counterpart legal entity this purchase mirrors.'}
         currency: {type: string, pattern: '^[A-Z]{3}$'}
         source: {$ref: '#/components/schemas/PurchaseOrderSource'}
         paymentTermsCode: {type: string, maxLength: 32}
@@ -14782,6 +14904,8 @@ components:
         orderNumber: {type: string}
         legalEntityId: {type: string, format: uuid}
         customerId: {type: string, format: uuid}
+        counterpartLegalEntityId: {type: [string, 'null'], format: uuid, description: 'The buyer legal entity for an intercompany sale, or null for an external sale.'}
+        intercompanyPurchaseOrderId: {type: [string, 'null'], format: uuid, description: 'The linked purchase order in the counterpart legal entity, or null.'}
         sourceQuotationId: {type: string, format: uuid}
         status:
           type: string
@@ -14834,6 +14958,8 @@ components:
       properties:
         legalEntityId: {type: string, format: uuid}
         customerId: {type: string, format: uuid}
+        counterpartLegalEntityId: {type: string, format: uuid, description: 'Required together with intercompanyPurchaseOrderId; must be the legal entity the customer partner represents, and differ from legalEntityId.'}
+        intercompanyPurchaseOrderId: {type: string, format: uuid, description: 'The purchase order in the counterpart legal entity this sale mirrors.'}
         sourceQuotationId: {type: string, format: uuid}
         orderDate: {type: string, format: date}
         requestedDeliveryDate: {type: string, format: date}
@@ -17078,6 +17204,36 @@ components:
             revenue: {$ref: '#/components/schemas/Money'}
         consolidation: {type: boolean}
         eliminations: {type: string}
+    IntercompanyReport:
+      type: object
+      additionalProperties: false
+      required: [envelope, asOf, rows, consolidation, eliminations]
+      properties:
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
+        asOf: {type: string, format: date}
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [sellerLegalEntityId, sellerLegalEntityCode, buyerLegalEntityId, buyerLegalEntityCode, currency, intercompanySales, intercompanyPurchases, openReceivable, openPayable, receivablePayableElimination, unmatchedReceivable, unmatchedPayable, linkedSalesOrderCount, linkedPurchaseOrderCount]
+            properties:
+              sellerLegalEntityId: {type: string, format: uuid}
+              sellerLegalEntityCode: {type: string}
+              buyerLegalEntityId: {type: string, format: uuid}
+              buyerLegalEntityCode: {type: string}
+              currency: {type: string, pattern: '^[A-Z]{3}$'}
+              intercompanySales: {$ref: '#/components/schemas/Money', description: 'Gross invoiced sales from seller to buyer through asOf.'}
+              intercompanyPurchases: {$ref: '#/components/schemas/Money', description: 'Gross invoiced purchases from seller to buyer through asOf.'}
+              openReceivable: {$ref: '#/components/schemas/Money'}
+              openPayable: {$ref: '#/components/schemas/Money'}
+              receivablePayableElimination: {$ref: '#/components/schemas/Money', description: 'The lesser of open receivable and open payable; the amount that eliminates on consolidation.'}
+              unmatchedReceivable: {$ref: '#/components/schemas/Money'}
+              unmatchedPayable: {$ref: '#/components/schemas/Money'}
+              linkedSalesOrderCount: {type: integer, minimum: 0}
+              linkedPurchaseOrderCount: {type: integer, minimum: 0}
+        consolidation: {type: boolean, description: 'Always false; the report proposes eliminations without replacing entity ledgers.'}
+        eliminations: {type: string, description: 'intercompany_balances.'}
     LotGenealogyReport:
       type: object
       additionalProperties: false

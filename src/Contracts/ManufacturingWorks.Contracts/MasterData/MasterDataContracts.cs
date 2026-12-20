@@ -111,7 +111,8 @@ public sealed record BusinessPartnerSnapshot(
     string Name,
     bool IsCustomer,
     bool IsSupplier,
-    bool IsActive);
+    bool IsActive,
+    Guid? LegalEntityId);
 
 public interface IBusinessPartnerDirectory
 {

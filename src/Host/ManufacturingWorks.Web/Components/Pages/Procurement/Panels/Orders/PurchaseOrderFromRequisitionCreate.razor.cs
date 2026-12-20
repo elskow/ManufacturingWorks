@@ -36,6 +36,7 @@ public partial class PurchaseOrderFromRequisitionCreate
     private Guid? _orderSupplierId;
     private string _orderCurrency = "";
     private string _orderTerms = "";
+    private string _orderMirrorSalesOrderId = "";
     private string _orderPromisedDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14)).ToString("yyyy-MM-dd");
     private List<OrderLineDraft> _orderDraftLines = [];
     private Guid? _appliedRequisitionPreselect;
@@ -167,6 +168,27 @@ public partial class PurchaseOrderFromRequisitionCreate
             lines.Add(line);
         }
 
+        var supplierPartner = Suppliers.FirstOrDefault(x => x.Id == supplierId);
+        Guid? counterpartId = supplierPartner?.LegalEntityId is { } linked && linked != EntityId ? linked : null;
+        Guid? mirrorSalesOrderId = null;
+
+        if (!string.IsNullOrWhiteSpace(_orderMirrorSalesOrderId))
+        {
+            if (!Guid.TryParse(_orderMirrorSalesOrderId.Trim(), out var parsedMirror))
+            {
+                _actionProblem = Missing("intercompanySalesOrderId", "Enter the mirror sales order identifier, or leave it blank.");
+                return;
+            }
+
+            if (counterpartId is null)
+            {
+                _actionProblem = Missing("intercompanySalesOrderId", "Choose a supplier that represents another legal entity before linking a mirror order.");
+                return;
+            }
+
+            mirrorSalesOrderId = parsedMirror;
+        }
+
         _busy = true;
 
         var result = await Api.PostAsync<PurchaseOrder>(
@@ -175,6 +197,8 @@ public partial class PurchaseOrderFromRequisitionCreate
             {
                 legalEntityId = EntityId,
                 supplierId,
+                counterpartLegalEntityId = counterpartId,
+                intercompanySalesOrderId = mirrorSalesOrderId,
                 currency,
                 source = new
                 {

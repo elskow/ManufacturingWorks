@@ -31,6 +31,7 @@ public partial class OrderCreate
 
     private Guid? _customerId;
     private Guid? _sourceQuotationId;
+    private string _mirrorPurchaseOrderId = "";
     private string _date = SalesPanelHelpers.Today();
     private string _deliveryDate = SalesPanelHelpers.Today(14);
     private List<OrderLineDraft> _lines = [new()];
@@ -415,11 +416,34 @@ public partial class OrderCreate
             lines.Add(linePayload);
         }
 
+        var customer = Partners.FirstOrDefault(x => x.Id == _customerId);
+        Guid? counterpartId = customer?.LegalEntityId is { } linked && linked != entityId ? linked : null;
+        Guid? mirrorPurchaseOrderId = null;
+
+        if (!string.IsNullOrWhiteSpace(_mirrorPurchaseOrderId))
+        {
+            if (!Guid.TryParse(_mirrorPurchaseOrderId.Trim(), out var parsedMirror))
+            {
+                _problem = SalesPanelHelpers.Missing("intercompanyPurchaseOrderId", "Enter the mirror purchase order identifier, or leave it blank.");
+                return;
+            }
+
+            if (counterpartId is null)
+            {
+                _problem = SalesPanelHelpers.Missing("intercompanyPurchaseOrderId", "Choose a customer that represents another legal entity before linking a mirror order.");
+                return;
+            }
+
+            mirrorPurchaseOrderId = parsedMirror;
+        }
+
         _busy = true;
         var result = await Api.PostAsync<SalesOrder>("sales-orders", new
         {
             legalEntityId = entityId,
             customerId = _customerId,
+            counterpartLegalEntityId = counterpartId,
+            intercompanyPurchaseOrderId = mirrorPurchaseOrderId,
             sourceQuotationId = _sourceQuotationId,
             orderDate,
             requestedDeliveryDate = deliveryDate,
@@ -434,6 +458,7 @@ public partial class OrderCreate
         }
 
         _sourceQuotationId = null;
+        _mirrorPurchaseOrderId = "";
         _lines = [new() { WarehouseId = DefaultWarehouseId() }];
         await EnsureLineLocationsAsync(_lines[0]);
         await OnCreated.InvokeAsync(result.Value);

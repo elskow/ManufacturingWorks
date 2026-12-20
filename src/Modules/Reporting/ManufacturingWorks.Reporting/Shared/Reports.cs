@@ -463,6 +463,29 @@ internal sealed record GroupFinancialReport(
     bool Consolidation,
     string Eliminations);
 
+internal sealed record IntercompanyPairRow(
+    Guid SellerLegalEntityId,
+    string SellerLegalEntityCode,
+    Guid BuyerLegalEntityId,
+    string BuyerLegalEntityCode,
+    string Currency,
+    MoneyValue IntercompanySales,
+    MoneyValue IntercompanyPurchases,
+    MoneyValue OpenReceivable,
+    MoneyValue OpenPayable,
+    MoneyValue ReceivablePayableElimination,
+    MoneyValue UnmatchedReceivable,
+    MoneyValue UnmatchedPayable,
+    int LinkedSalesOrderCount,
+    int LinkedPurchaseOrderCount);
+
+internal sealed record IntercompanyReport(
+    ReportEnvelope Envelope,
+    DateOnly AsOf,
+    IReadOnlyList<IntercompanyPairRow> Rows,
+    bool Consolidation,
+    string Eliminations);
+
 internal sealed record GroupSummaryRow(
     Guid LegalEntityId,
     string LegalEntityCode,

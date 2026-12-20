@@ -68,12 +68,18 @@ internal sealed record CreateSalesOrderLinePayload(
 internal sealed record CreateSalesOrderRequest(
     Guid LegalEntityId,
     Guid CustomerId,
+    Guid? CounterpartLegalEntityId,
+    Guid? IntercompanyPurchaseOrderId,
     Guid? SourceQuotationId,
     DateOnly OrderDate,
     DateOnly RequestedDeliveryDate,
     IReadOnlyList<CreateSalesOrderLinePayload>? Lines);
 
 internal sealed record ConfirmSalesOrderRequest(string? OverrideReason);
+
+internal sealed record LinkIntercompanyPurchaseOrderRequest(
+    Guid? PurchaseOrderId,
+    Guid? CounterpartLegalEntityId);
 
 internal sealed record ReserveSalesOrderLinePayload(
     Guid SalesOrderLineId,
@@ -137,7 +143,9 @@ internal sealed record SalesOrderView(
     DateTimeOffset? CancelledAt,
     DateTimeOffset? RejectedAt,
     IReadOnlyList<SalesOrderLineView> Lines,
-    int Version);
+    int Version,
+    Guid? CounterpartLegalEntityId,
+    Guid? IntercompanyPurchaseOrderId);
 
 internal sealed record CreateDeliveryRequestLinePayload(
     Guid SalesOrderLineId,

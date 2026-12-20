@@ -66,6 +66,8 @@ public partial class Partners
     private string _newCountry = "";
     private bool _newIsCustomer = true;
     private bool _newIsSupplier = true;
+    private Guid? _newLegalEntityId;
+    private Guid? _editLegalEntityId;
     private string _newAddressRole = "billing";
     private Guid? _newAddressEntityId;
     private string _newAddressLine1 = "";
@@ -330,6 +332,7 @@ public partial class Partners
         _editIsCustomer = partner.IsCustomer;
         _editIsSupplier = partner.IsSupplier;
         _editIsActive = partner.IsActive;
+        _editLegalEntityId = partner.LegalEntityId;
         _editingAddressId = null;
         _editingContactId = null;
         _editingTaxId = null;
@@ -538,6 +541,11 @@ public partial class Partners
             ["isSupplier"] = _newIsSupplier,
         };
 
+        if (_newLegalEntityId is { } linkedEntity)
+        {
+            body["legalEntityId"] = linkedEntity;
+        }
+
         if (addresses.Count > 0)
         {
             body["addresses"] = addresses;
@@ -599,6 +607,7 @@ public partial class Partners
                 isCustomer = _editIsCustomer,
                 isSupplier = _editIsSupplier,
                 isActive = _editIsActive,
+                legalEntityId = _editLegalEntityId,
             },
             selected.Version);
 

@@ -745,6 +745,10 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("confirmed_at");
 
+                    b.Property<Guid?>("CounterpartLegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("counterpart_legal_entity_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -796,6 +800,10 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("document_number");
+
+                    b.Property<Guid?>("IntercompanyPurchaseOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("intercompany_purchase_order_id");
 
                     b.Property<Guid>("LegalEntityId")
                         .HasColumnType("uuid")

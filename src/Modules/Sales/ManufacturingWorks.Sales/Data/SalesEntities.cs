@@ -49,6 +49,8 @@ public sealed record SalesOrder
     public string DocumentNumber { get; init; } = "";
     public Guid LegalEntityId { get; init; }
     public Guid CustomerId { get; init; }
+    public Guid? CounterpartLegalEntityId { get; init; }
+    public Guid? IntercompanyPurchaseOrderId { get; init; }
     public Guid? SourceQuotationId { get; init; }
     public string Status { get; init; } = "";
     public DateOnly OrderDate { get; init; }

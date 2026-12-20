@@ -161,6 +161,21 @@ internal static class SalesOrdersEndpoints
             body.LegalEntityId,
             cancellationToken);
 
+        SalesPartners.EnsureIntercompanyPair(
+            body.CounterpartLegalEntityId,
+            body.IntercompanyPurchaseOrderId,
+            "intercompanyPurchaseOrderId");
+
+        if (body.CounterpartLegalEntityId is { } counterpartEntityId)
+        {
+            await SalesPartners.EnsureIntercompanyAsync(
+                partners,
+                body.CustomerId,
+                counterpartEntityId,
+                body.LegalEntityId,
+                cancellationToken);
+        }
+
         Quotation? quotation = null;
         List<QuotationLine> quotationLines = [];
 
@@ -400,6 +415,8 @@ internal static class SalesOrdersEndpoints
             DocumentNumber = allocated.Value,
             LegalEntityId = body.LegalEntityId,
             CustomerId = body.CustomerId,
+            CounterpartLegalEntityId = body.CounterpartLegalEntityId,
+            IntercompanyPurchaseOrderId = body.IntercompanyPurchaseOrderId,
             SourceQuotationId = body.SourceQuotationId,
             Status = SalesOrderStatuses.Draft,
             OrderDate = orderDate,
@@ -471,6 +488,95 @@ internal static class SalesOrdersEndpoints
         return Results.Created(
             $"/api/v1/sales-orders/{order.Id}",
             SalesOrderQueries.View(order, lines));
+    }
+
+    internal static async Task<IResult> LinkPurchaseOrder(
+        Guid salesOrderId,
+        LinkIntercompanyPurchaseOrderRequest body,
+        SalesDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IBusinessPartnerDirectory partners,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var now = DateTimeOffset.UtcNow;
+
+        if (body is null || body.PurchaseOrderId is not { } purchaseOrderId || purchaseOrderId == Guid.Empty
+            || body.CounterpartLegalEntityId is not { } counterpartEntityId || counterpartEntityId == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "An intercompany link names the purchase order and its legal entity.",
+                new Dictionary<string, string>
+                {
+                    ["purchaseOrderId"] = "Required.",
+                    ["counterpartLegalEntityId"] = "Required.",
+                });
+        }
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var order = await SalesOrderQueries.LockAsync(database, tenantId, salesOrderId, cancellationToken);
+
+        await scopeAuthorizer.Demand(SalesPermissions.OrderManage, order.LegalEntityId, cancellationToken);
+
+        request.RequireVersion(order.Version);
+
+        if (order.Status is SalesOrderStatuses.Cancelled or SalesOrderStatuses.Rejected)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A cancelled or rejected sales order cannot be linked.",
+                new Dictionary<string, string> { ["status"] = order.Status });
+        }
+
+        if (order.IntercompanyPurchaseOrderId is { } existing
+            && (existing != purchaseOrderId || order.CounterpartLegalEntityId != counterpartEntityId))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "The sales order is already linked to another purchase order.",
+                new Dictionary<string, string> { ["purchaseOrderId"] = existing.ToString() });
+        }
+
+        await SalesPartners.EnsureIntercompanyAsync(
+            partners,
+            order.CustomerId,
+            counterpartEntityId,
+            order.LegalEntityId,
+            cancellationToken);
+
+        var updated = order with
+        {
+            IntercompanyPurchaseOrderId = purchaseOrderId,
+            CounterpartLegalEntityId = counterpartEntityId,
+            Version = order.Version + 1,
+            UpdatedAt = now,
+        };
+
+        database.Entry(order).CurrentValues.SetValues(updated);
+        await database.SaveChangesAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "intercompany.linked",
+                "SalesOrder",
+                order.Id,
+                order.LegalEntityId,
+                new { order.IntercompanyPurchaseOrderId, order.CounterpartLegalEntityId },
+                new { updated.IntercompanyPurchaseOrderId, updated.CounterpartLegalEntityId }),
+            cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        context.SetVersionHeader(updated.Version);
+        var lines = await SalesOrderQueries.LinesAsync(database, tenantId, salesOrderId, cancellationToken);
+        return Results.Ok(SalesOrderQueries.View(updated, lines));
     }
 
     internal static async Task<IResult> Get(

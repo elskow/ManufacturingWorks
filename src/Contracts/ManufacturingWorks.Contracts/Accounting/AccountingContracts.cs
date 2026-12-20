@@ -309,6 +309,27 @@ public sealed record ApOpenItemsResult(
     string Currency,
     IReadOnlyList<ApOpenItem> Items);
 
+public sealed record IntercompanySummaryQuery(
+    Guid TenantId,
+    Guid LegalEntityId,
+    DateOnly AsOfDate,
+    string Currency);
+
+public sealed record IntercompanySummaryItem(
+    Guid PartnerId,
+    Guid CounterpartLegalEntityId,
+    string Currency,
+    decimal InvoicedSalesAmount,
+    decimal OpenReceivableAmount,
+    decimal InvoicedPurchasesAmount,
+    decimal OpenPayableAmount);
+
+public sealed record IntercompanySummaryResult(
+    Guid LegalEntityId,
+    DateOnly AsOfDate,
+    string Currency,
+    IReadOnlyList<IntercompanySummaryItem> Items);
+
 public interface IAccountingReporting
 {
     Task<TrialBalanceResult> GetTrialBalance(TrialBalanceQuery query, CancellationToken cancellationToken);
@@ -318,6 +339,6 @@ public interface IAccountingReporting
     Task<ControlBalancesResult> GetControlBalances(ControlBalancesQuery query, CancellationToken cancellationToken);
 
     Task<ArOpenItemsResult> GetArOpenItems(ArOpenItemsQuery query, CancellationToken cancellationToken);
-
     Task<ApOpenItemsResult> GetApOpenItems(ApOpenItemsQuery query, CancellationToken cancellationToken);
+    Task<IntercompanySummaryResult> GetIntercompanySummary(IntercompanySummaryQuery query, CancellationToken cancellationToken);
 }

@@ -1,0 +1,230 @@
+using System.Security.Claims;
+using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.SharedKernel;
+using Microsoft.AspNetCore.Http;
+
+namespace ManufacturingWorks.Reporting;
+
+internal static partial class GroupReports
+{
+    internal static async Task<IResult> Intercompany(
+        ReportingDbContext database,
+        ILegalEntityDirectory legalEntities,
+        IPermissionEvaluator permissions,
+        IAccountingReporting accounting,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        DateOnly? asOf,
+        CancellationToken cancellationToken)
+    {
+        var session = ReportScope.Demand(principal);
+        var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
+        var entities = scope.Entities;
+        var tenantId = session.RequiredTenantId;
+        var reportDate = ReportScope.AsOfOrFallback(asOf);
+
+        IntercompanyReport Build(IReadOnlyList<IntercompanyPairRow> rows) =>
+            new(
+                ReportScope.Envelope(tenantId, entities, "Accounting", reportDate, rows.Count),
+                reportDate,
+                rows,
+                false,
+                "intercompany_balances");
+
+        if (scope.Forbidden)
+        {
+            return ReportFailures.ScopeForbidden(
+                Build([]),
+                entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
+        var included = entities.Select(entity => entity.LegalEntityId).ToHashSet();
+        var pairs = new Dictionary<(Guid Seller, Guid Buyer, string Currency), PairAccumulator>();
+
+        foreach (var entity in entities)
+        {
+            var entityDate = ReportScope.AsOf(asOf, entity.TimeZone);
+            reportDate = entityDate > reportDate ? entityDate : reportDate;
+
+            var read = await AccountingSource.ReadAsync(
+                token => accounting.GetIntercompanySummary(
+                    new IntercompanySummaryQuery(
+                        tenantId,
+                        entity.LegalEntityId,
+                        entityDate,
+                        entity.BaseCurrency),
+                    token),
+                cancellationToken);
+
+            if (!read.Available || read.Value is null)
+            {
+                return ReportFailures.SourceUnavailable(Build([]));
+            }
+
+            foreach (var item in read.Value.Items)
+            {
+                if (!included.Contains(item.CounterpartLegalEntityId))
+                {
+                    continue;
+                }
+
+                var asSeller = Accumulator(pairs, entity.LegalEntityId, item.CounterpartLegalEntityId, item.Currency);
+                asSeller.Sales += item.InvoicedSalesAmount;
+                asSeller.Receivable += item.OpenReceivableAmount;
+
+                var asBuyer = Accumulator(pairs, item.CounterpartLegalEntityId, entity.LegalEntityId, item.Currency);
+                asBuyer.Purchases += item.InvoicedPurchasesAmount;
+                asBuyer.Payable += item.OpenPayableAmount;
+            }
+        }
+
+        var linkedPairs = await LinkedPairsAsync(database, tenantId, cancellationToken);
+
+        foreach (var (seller, buyer) in linkedPairs)
+        {
+            if (!included.Contains(seller) || !included.Contains(buyer))
+            {
+                continue;
+            }
+
+            var sellerEntity = entities.First(x => x.LegalEntityId == seller);
+            Accumulator(pairs, seller, buyer, sellerEntity.BaseCurrency);
+        }
+
+        var labels = await EntityLabelsAsync(
+            database,
+            tenantId,
+            entities.Select(entity => entity.LegalEntityId).ToList(),
+            cancellationToken);
+
+        var rows = new List<IntercompanyPairRow>();
+
+        foreach (var ((seller, buyer, currency), pair) in pairs
+            .OrderBy(x => x.Key.Seller)
+            .ThenBy(x => x.Key.Buyer)
+            .ThenBy(x => x.Key.Currency, StringComparer.Ordinal))
+        {
+            var counts = await LinkedOrderCountsAsync(database, tenantId, seller, buyer, cancellationToken);
+
+            if (pair.Sales == 0m && pair.Purchases == 0m && pair.Receivable == 0m && pair.Payable == 0m
+                && counts.SalesOrders == 0 && counts.PurchaseOrders == 0)
+            {
+                continue;
+            }
+
+            var receivable = Amounts.RoundMoney(pair.Receivable);
+            var payable = Amounts.RoundMoney(pair.Payable);
+            var elimination = Amounts.RoundMoney(Math.Min(receivable, payable));
+
+            rows.Add(new IntercompanyPairRow(
+                seller,
+                labels.GetValueOrDefault(seller)?.Code ?? "",
+                buyer,
+                labels.GetValueOrDefault(buyer)?.Code ?? "",
+                currency,
+                ReportFormat.Money(Amounts.RoundMoney(pair.Sales), currency),
+                ReportFormat.Money(Amounts.RoundMoney(pair.Purchases), currency),
+                ReportFormat.Money(receivable, currency),
+                ReportFormat.Money(payable, currency),
+                ReportFormat.Money(elimination, currency),
+                ReportFormat.Money(Amounts.RoundMoney(receivable - elimination), currency),
+                ReportFormat.Money(Amounts.RoundMoney(payable - elimination), currency),
+                counts.SalesOrders,
+                counts.PurchaseOrders));
+        }
+
+        return Results.Ok(Build(rows));
+    }
+
+    private static async Task<List<(Guid Seller, Guid Buyer)>> LinkedPairsAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT legal_entity_id, counterpart_legal_entity_id
+            FROM sales.sales_orders
+            WHERE tenant_id = @tenantId
+              AND counterpart_legal_entity_id IS NOT NULL
+              AND intercompany_purchase_order_id IS NOT NULL
+            UNION
+            SELECT counterpart_legal_entity_id, legal_entity_id
+            FROM procurement.purchase_orders
+            WHERE tenant_id = @tenantId
+              AND counterpart_legal_entity_id IS NOT NULL
+              AND intercompany_sales_order_id IS NOT NULL
+            """;
+
+        return await ReportingQuery.ReadAsync(
+            database,
+            sql,
+            [new ReportParameter("@tenantId", tenantId)],
+            reader => (reader.Identifier(0), reader.Identifier(1)),
+            cancellationToken);
+    }
+
+    private static PairAccumulator Accumulator(
+        Dictionary<(Guid Seller, Guid Buyer, string Currency), PairAccumulator> pairs,
+        Guid seller,
+        Guid buyer,
+        string currency)
+    {
+        var key = (seller, buyer, currency);
+
+        if (!pairs.TryGetValue(key, out var pair))
+        {
+            pair = new PairAccumulator();
+            pairs[key] = pair;
+        }
+
+        return pair;
+    }
+
+    private static async Task<(int SalesOrders, int PurchaseOrders)> LinkedOrderCountsAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        Guid sellerLegalEntityId,
+        Guid buyerLegalEntityId,
+        CancellationToken cancellationToken)
+    {
+        const string sql =
+            """
+            SELECT
+              (SELECT COUNT(*)::int
+               FROM sales.sales_orders so
+               WHERE so.tenant_id = @tenantId
+                 AND so.legal_entity_id = @seller
+                 AND so.counterpart_legal_entity_id = @buyer
+                 AND so.intercompany_purchase_order_id IS NOT NULL),
+              (SELECT COUNT(*)::int
+               FROM procurement.purchase_orders po
+               WHERE po.tenant_id = @tenantId
+                 AND po.legal_entity_id = @buyer
+                 AND po.counterpart_legal_entity_id = @seller
+                 AND po.intercompany_sales_order_id IS NOT NULL)
+            """;
+
+        var rows = await ReportingQuery.ReadAsync(
+            database,
+            sql,
+            [
+                new ReportParameter("@tenantId", tenantId),
+                new ReportParameter("@seller", sellerLegalEntityId),
+                new ReportParameter("@buyer", buyerLegalEntityId),
+            ],
+            reader => (reader.Integer(0), reader.Integer(1)),
+            cancellationToken);
+
+        return rows.Count > 0 ? rows[0] : (0, 0);
+    }
+
+    private sealed class PairAccumulator
+    {
+        internal decimal Sales;
+        internal decimal Purchases;
+        internal decimal Receivable;
+        internal decimal Payable;
+    }
+}

@@ -692,7 +692,7 @@ Retry and reconciliation stay mandatory for the outbox-driven reporting path, an
 
 ### 11.5 Intercompany accounting
 
-Intercompany transactions are a later-release capability but affect the model now. Each side of an intercompany transaction must be recorded in the books of the relevant legal entity. Group consolidation is a separate reporting process and must not replace each entity's statutory ledger.
+A business partner may represent a legal entity of the same tenant (`legalEntityId` on the partner). A sales order whose customer represents another legal entity, or a purchase order whose supplier represents another legal entity, may record that counterpart legal entity and the mirror order's identifier; link endpoints set the pair after both orders exist under `If-Match`. Each side is recorded in the books of its own legal entity through its own documents; no module writes another module's documents. The intercompany report (§34, REQ-RPT-011) proposes receivable/payable eliminations per legal-entity pair from Accounting open items; group consolidation remains a reporting presentation and never replaces an entity's statutory ledger (DEC-44).
 
 ---
 
@@ -1398,6 +1398,7 @@ The decisions below are normative for the whole product. Every requirement confo
 | DEC-41 | Demonstration workspace: in Development, with the `Demo:Enabled` switch on, the API seeds one tenant with two legal entities in different base currencies, an operator and a second approver, master data, and documents spread across every lifecycle stage; the seed converges, so a rerun issues reads only, and no other environment seeds. |
 | DEC-42 | Directed warehouse work: storage locations carry a zone, an optional capacity, and putaway/pick priorities (lower preferred). Putaway suggestions rank active locations by preferred location, putaway priority, then occupancy, excluding locations without capacity. Pick tasks allocate available owned stock by pick priority then lot expiry and post their goods issue on completion; allocations are advisory until completion posts. |
 | DEC-43 | Fixed assets live in Accounting: a register records cost, salvage, useful life in months, and the asset, accumulated depreciation, and depreciation expense accounts per asset. Straight-line depreciation runs through a date post one journal per run; registration posts nothing (acquisition is booked through payables or a manual journal). Disposal catches up depreciation through the disposal month, then posts proceeds, accumulated depreciation, and the gain or loss against net book value. |
+| DEC-44 | Intercompany trading links by reference: a partner may represent a legal entity of the tenant, and a sales or purchase order may record the counterpart legal entity plus the mirror order identifier at creation or through its link endpoint under `If-Match`. The intercompany report proposes receivable/payable eliminations (the lesser open balance per pair and currency) with unmatched remainders; revenue and purchase eliminations beyond open balances, profit-in-inventory elimination, and group currency translation remain out of scope. Group summaries keep arithmetic aggregation (REQ-RPT-005); the separate intercompany report carries `consolidation: false`. |
 
 #### 24.3 Identifier scheme
 
@@ -6767,6 +6768,18 @@ A KPI-bearing report loads the requested `kpi` code, or the report's default cod
 - The reporting API exposes 0 operations that write `reporting.kpi_definitions`; definitions load through module migration only.
 **Source.** §12.1; DEC-24; UC-RPT-03; UC-RPT-05
 
+#### REQ-RPT-011 — Intercompany balances propose eliminations per legal-entity pair
+
+**Requirement.** The system shall compute, for each ordered pair of included legal entities and currency, the gross intercompany invoiced sales and purchases, the open receivable and payable, the receivable/payable elimination as the lesser open balance, the unmatched remainders, and the linked sales and purchase order counts, labelled `consolidation: false` and `eliminations: intercompany_balances`.
+**Priority.** MVP
+**Verification.** Test
+**Acceptance.**
+- With seller A invoicing buyer B 1,000.0000 still open on both books, the A→B row reports sales 1,000.0000, purchases 1,000.0000, elimination 1,000.0000, and both unmatched remainders 0.0000.
+- With receivable 1,000.0000 and payable 700.0000, the elimination is 700.0000 and the unmatched receivable is 300.0000.
+- An order linked through the counterpart fields counts once in `linkedSalesOrderCount` on the seller row and once in `linkedPurchaseOrderCount` when the mirror purchase order links back.
+- A pair whose counterpart legal entity is outside the requested scope produces no row.
+**Source.** §11.5; DEC-44; OI-002
+
 #### 34.5 Module invariants
 
 - Reporting owns no business fact and exposes no write path: every reporting route is a read, and no module treats a reporting table as authority.
@@ -7223,7 +7236,7 @@ An open issue is a product or commercial decision that is still owned by a named
 | ID | Question | Owner role | Proposed default | Blocking status |
 |---|---|---|---|---|
 | OI-001 | Which jurisdiction, localization, and base currency does the first customer use? | Product owner with finance lead | Single jurisdiction, en-US, one base currency per legal entity (DEC-07, DEC-22, DEC-27) | Blocks Stage 5: tax codes, tax reporting, and statement formats cannot be finalized |
-| OI-002 | Is group consolidation with intercompany eliminations required, or is cross-entity aggregation sufficient? | Product owner with group controller | Aggregation only; no eliminations in the MVP (DEC-24) | Reversal scheduled by Stage-6 step S83 (intercompany + elimination); that step closes this row with its commit hash. Until then consolidation is excluded by `REPORTING_CONSOLIDATION_UNSUPPORTED` |
+| OI-002 | Is group consolidation with intercompany eliminations required, or is cross-entity aggregation sufficient? | Product owner with group controller | Aggregation only; no eliminations in the MVP (DEC-24) | Closed by Stage-6 step S83 (intercompany linked orders + elimination report, DEC-44, REQ-RPT-011). Aggregation remains the group-summary rule; eliminations are proposed per pair by the intercompany report with `consolidation: false` |
 | OI-003 | Is landed cost included in MVP inventory valuation? | Finance lead with procurement lead | Included (DEC-09): a goods receipt line carries a landed cost amount that posting capitalizes into the moving average; the receipt journal credits the full capitalized amount to GR-IR (§6.5) | Closed by S73: landed cost in receipt valuation |
 | OI-004 | How deep does capacity planning and scheduling go in the first commercial release? | Product owner with operations lead | Load-versus-available capacity (DEC-19): work-center calendars, planned operation load, and recorded actuals per date; no finite scheduling | Closed by S79: capacity planning with work-center calendars |
 | OI-005 | Is single sign-on over OIDC required for the first customer? | Security lead | OIDC available when configured (§25.2): authorization-code flow with a one-time bridge code; password plus optional TOTP remains. Invitation creation emails the accept link when SMTP is configured. | Closed by S77: OIDC sign-in and invitation email |
@@ -7489,6 +7502,7 @@ Every identifier in this matrix is defined in a clause: requirement blocks in §
 | `REQ-RPT-008` | UC-RPT-01, UC-RPT-03 | §14.3 | — | Test |
 | `REQ-RPT-009` | UC-RPT-02, UC-RPT-06 | §6.5, §11.3 | IV-ACC-05, IV-INV-06 | Test |
 | `REQ-RPT-010` | UC-RPT-03, UC-RPT-04, UC-RPT-05 | §12.1 | — | Inspection |
+| `REQ-RPT-011` | UC-RPT-07 | §11.5 | DEC-44 | Test |
 
 #### 38.11 Non-functional requirements
 

@@ -94,7 +94,8 @@ internal sealed record BusinessPartnerResponse(
     bool HasCustomerProfile,
     bool HasSupplierProfile,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    Guid? LegalEntityId);
 
 internal sealed record BusinessPartnerPageResponse(
     IReadOnlyList<BusinessPartnerResponse> Items,

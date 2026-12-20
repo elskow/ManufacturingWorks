@@ -58,6 +58,10 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_supplier");
 
+                    b.Property<Guid?>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)

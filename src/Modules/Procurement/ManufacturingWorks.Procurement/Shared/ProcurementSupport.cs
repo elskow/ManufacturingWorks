@@ -268,6 +268,48 @@ internal static class ProcurementFormat
 
 internal static class ProcurementItems
 {
+    internal static void EnsureIntercompanyPair(
+        Guid? counterpartLegalEntityId,
+        Guid? intercompanyDocumentId,
+        string documentField)
+    {
+        if (counterpartLegalEntityId is null == intercompanyDocumentId is null)
+        {
+            return;
+        }
+
+        throw new Rejection(
+            RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+            "An intercompany link names both the counterpart legal entity and its document.",
+            new Dictionary<string, string>
+            {
+                ["counterpartLegalEntityId"] = "Required together with the counterpart document.",
+                [documentField] = "Required together with counterpartLegalEntityId.",
+            });
+    }
+
+    internal static void EnsureIntercompanyLink(
+        BusinessPartnerSnapshot supplier,
+        Guid counterpartLegalEntityId,
+        Guid legalEntityId)
+    {
+        if (counterpartLegalEntityId == legalEntityId)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "An intercompany counterpart is another legal entity.",
+                new Dictionary<string, string> { ["counterpartLegalEntityId"] = "Must differ from the order legal entity." });
+        }
+
+        if (supplier.LegalEntityId != counterpartLegalEntityId)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "The supplier is not linked to the counterpart legal entity.",
+                new Dictionary<string, string> { ["counterpartLegalEntityId"] = "The supplier partner must represent this legal entity." });
+        }
+    }
+
     internal static async Task<BusinessPartnerSnapshot> EnsureSupplierAsync(
         IBusinessPartnerDirectory partners,
         Guid supplierId,

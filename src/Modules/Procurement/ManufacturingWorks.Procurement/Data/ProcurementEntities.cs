@@ -96,6 +96,8 @@ public sealed record PurchaseOrder
     public string Status { get; init; } = "";
     public Guid LegalEntityId { get; init; }
     public Guid SupplierId { get; init; }
+    public Guid? CounterpartLegalEntityId { get; init; }
+    public Guid? IntercompanySalesOrderId { get; init; }
     public string Currency { get; init; } = "";
     public string SourceType { get; init; } = "";
     public Guid SourceDocumentId { get; init; }

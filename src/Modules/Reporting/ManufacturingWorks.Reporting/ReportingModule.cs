@@ -46,6 +46,7 @@ public static class ReportingModule
         group.MapGet("/reports/production-scrap", ManufacturingReports.ProductionScrap);
         group.MapGet("/reports/quality-metrics", QualityReports.QualityMetrics);
         group.MapGet("/reports/group-summary", GroupReports.GroupSummary);
+        group.MapGet("/reports/intercompany", GroupReports.Intercompany);
         group.MapGet("/reports/group-financials", GroupReports.GroupFinancials);
         group.MapGet("/reports/lot-genealogy", InventoryReports.LotGenealogy);
         group.MapGet("/reports/financial-statements/{statement}", FinancialReports.FinancialStatement);

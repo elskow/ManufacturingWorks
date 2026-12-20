@@ -45,6 +45,7 @@ public static class SalesModule
         group.MapGet("/sales-orders", SalesOrdersEndpoints.List);
         group.MapPost("/sales-orders", SalesOrdersEndpoints.Create);
         group.MapGet("/sales-orders/{salesOrderId:guid}", SalesOrdersEndpoints.Get);
+        group.MapPost("/sales-orders/{salesOrderId:guid}/link-purchase-order", SalesOrdersEndpoints.LinkPurchaseOrder);
         group.MapPost("/sales-orders/{salesOrderId:guid}/confirm", OrderLifecycleEndpoints.Confirm);
         group.MapPost("/sales-orders/{salesOrderId:guid}/reserve", OrderLifecycleEndpoints.Reserve);
         group.MapPost("/sales-orders/{salesOrderId:guid}/cancel", OrderLifecycleEndpoints.Cancel);

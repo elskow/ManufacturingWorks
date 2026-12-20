@@ -37,6 +37,10 @@
                             </select>
                         </div>
                         <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="order-mirror-so">Mirror sales order <span class="font-normal text-muted">(intercompany, optional)</span></label>
+                            <input id="order-mirror-so" @bind="_orderMirrorSalesOrderId" placeholder="Sales order identifier in the counterpart legal entity" />
+                        </div>
+                        <div class="min-w-0">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="order-promised">Promised date</label>
                             <input id="order-promised" type="date" value="@_orderPromisedDate" @onchange="e => _orderPromisedDate = e.Value?.ToString() ?? string.Empty" required />
                         </div>

@@ -24,6 +24,11 @@
                     </select>
                 </div>
                 <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="order-mirror-po">Mirror purchase order <span class="font-normal text-muted">(intercompany, optional)</span></label>
+                    <input id="order-mirror-po" @bind="_mirrorPurchaseOrderId" placeholder="Purchase order identifier in the counterpart legal entity" />
+                    <span class="block mt-1 text-[0.6875rem] text-muted">Set when the customer represents another legal entity; the link endpoint can set it later.</span>
+                </div>
+                <div class="min-w-0">
                     <label class="block mb-1 text-xs font-semibold text-ink" for="order-date">Order date</label>
                     <input id="order-date" type="date" value="@_date" @onchange="e => _date = e.Value?.ToString() ?? string.Empty" required />
                     <span class="block mt-1 text-[0.6875rem] text-muted">Recorded as YYYY-MM-DD</span>

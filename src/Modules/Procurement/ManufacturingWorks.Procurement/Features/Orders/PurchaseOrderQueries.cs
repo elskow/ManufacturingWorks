@@ -124,7 +124,9 @@ internal static class PurchaseOrderQueries
         order.CreatedBy,
         order.CreatedAt,
         order.UpdatedAt,
-        lines.OrderBy(x => x.LineNumber).Select(line => LineView(line, order.Currency)).ToList());
+        lines.OrderBy(x => x.LineNumber).Select(line => LineView(line, order.Currency)).ToList(),
+        order.CounterpartLegalEntityId,
+        order.IntercompanySalesOrderId);
 
     private sealed record SnapshotLine(
         Guid LineId,

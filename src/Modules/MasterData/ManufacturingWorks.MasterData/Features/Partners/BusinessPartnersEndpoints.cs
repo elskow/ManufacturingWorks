@@ -11,6 +11,7 @@ internal sealed record BusinessPartnerCreateRequest(
     string? CountryCode,
     bool? IsCustomer,
     bool? IsSupplier,
+    Guid? LegalEntityId,
     IReadOnlyList<AddressCreateRequest>? Addresses,
     IReadOnlyList<ContactCreateRequest>? Contacts);
 
@@ -19,7 +20,8 @@ internal sealed record BusinessPartnerPatchRequest(
     string? CountryCode,
     bool? IsCustomer,
     bool? IsSupplier,
-    bool? IsActive);
+    bool? IsActive,
+    Guid? LegalEntityId);
 
 internal static class BusinessPartnersListEndpoint
 {
@@ -147,6 +149,11 @@ internal static class BusinessPartnersCreateEndpoint
         var countryCode = MasterDataSupport.CountryCode(request.CountryCode);
         var now = DateTimeOffset.UtcNow;
 
+        if (request.LegalEntityId is { } linkedEntityId)
+        {
+            await legalEntities.GetForTenant(tenantId, linkedEntityId, cancellationToken);
+        }
+
         var partner = new BusinessPartner
         {
             Id = Guid.NewGuid(),
@@ -157,6 +164,7 @@ internal static class BusinessPartnersCreateEndpoint
             CountryCode = countryCode,
             IsCustomer = request.IsCustomer ?? false,
             IsSupplier = request.IsSupplier ?? false,
+            LegalEntityId = request.LegalEntityId,
             IsActive = true,
             CreatedAt = now,
             UpdatedAt = now,
@@ -268,6 +276,8 @@ internal static class BusinessPartnersPatchEndpoint
         MasterDataDbContext database,
         HttpContext httpContext,
         IAuditTrail auditTrail,
+        ILegalEntityDirectory legalEntities,
+        IScopeAuthorizer scopeAuthorizer,
         CancellationToken cancellationToken)
     {
         var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PartnerManage);
@@ -275,11 +285,23 @@ internal static class BusinessPartnersPatchEndpoint
         var partner = await MasterDataSupport.RequirePartner(database, tenantId, partnerId, cancellationToken);
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, partner.Version);
 
+        if (request.LegalEntityId is { } linkedEntityId)
+        {
+            await MasterDataSupport.AuthorizeLegalEntity(
+                legalEntities,
+                scopeAuthorizer,
+                tenantId,
+                linkedEntityId,
+                MasterDataPermissions.PartnerManage,
+                cancellationToken);
+        }
+
         if (request.Name is null
             && request.CountryCode is null
             && request.IsCustomer is null
             && request.IsSupplier is null
-            && request.IsActive is null)
+            && request.IsActive is null
+            && request.LegalEntityId is null)
         {
             throw new Rejection(RejectionCodes.MASTERDATA_VALUE_INVALID, "A business partner update carries at least one field.");
         }
@@ -291,6 +313,7 @@ internal static class BusinessPartnersPatchEndpoint
         var isCustomer = request.IsCustomer ?? partner.IsCustomer;
         var isSupplier = request.IsSupplier ?? partner.IsSupplier;
         var isActive = request.IsActive ?? partner.IsActive;
+        var legalEntityId = request.LegalEntityId ?? partner.LegalEntityId;
 
         if (!isCustomer)
         {
@@ -333,7 +356,8 @@ internal static class BusinessPartnersPatchEndpoint
             || countryCode != partner.CountryCode
             || isCustomer != partner.IsCustomer
             || isSupplier != partner.IsSupplier
-            || isActive != partner.IsActive;
+            || isActive != partner.IsActive
+            || legalEntityId != partner.LegalEntityId;
 
         if (!changed)
         {
@@ -349,6 +373,7 @@ internal static class BusinessPartnersPatchEndpoint
             IsCustomer = isCustomer,
             IsSupplier = isSupplier,
             IsActive = isActive,
+            LegalEntityId = legalEntityId,
             Version = partner.Version + 1,
             UpdatedAt = now,
         };
@@ -364,6 +389,7 @@ internal static class BusinessPartnersPatchEndpoint
                     .SetProperty(x => x.IsCustomer, after.IsCustomer)
                     .SetProperty(x => x.IsSupplier, after.IsSupplier)
                     .SetProperty(x => x.IsActive, after.IsActive)
+                    .SetProperty(x => x.LegalEntityId, after.LegalEntityId)
                     .SetProperty(x => x.Version, after.Version)
                     .SetProperty(x => x.UpdatedAt, after.UpdatedAt),
                 cancellationToken);

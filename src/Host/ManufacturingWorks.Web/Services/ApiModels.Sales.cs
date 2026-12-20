@@ -81,7 +81,9 @@ public sealed record SalesOrder(
     DateTimeOffset? ConfirmedAt,
     DateTimeOffset? CancelledAt,
     IReadOnlyList<SalesOrderLine> Lines,
-    int Version);
+    int Version,
+    Guid? CounterpartLegalEntityId,
+    Guid? IntercompanyPurchaseOrderId);
 
 public sealed record DeliveryRequestLine(
     Guid Id,

@@ -1,10 +1,13 @@
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Accounting;
 
-public sealed class AccountingReporting(AccountingDbContext database) : IAccountingReporting
+public sealed class AccountingReporting(
+    AccountingDbContext database,
+    IBusinessPartnerDirectory partners) : IAccountingReporting
 {
     private const string IncomeStatement = "income-statement";
     private const string BalanceSheet = "balance-sheet";
@@ -447,6 +450,94 @@ public sealed class AccountingReporting(AccountingDbContext database) : IAccount
             query.AsOfDate,
             query.Currency,
             items);
+    }
+
+    public async Task<IntercompanySummaryResult> GetIntercompanySummary(
+        IntercompanySummaryQuery query,
+        CancellationToken cancellationToken)
+    {
+        var salesRows = await database.CustomerInvoices
+            .AsNoTracking()
+            .Where(x => x.TenantId == query.TenantId
+                && x.LegalEntityId == query.LegalEntityId
+                && x.Status != SubledgerStatuses.Draft
+                && x.InvoiceDate <= query.AsOfDate)
+            .Select(x => new { x.CustomerId, x.Currency, x.GrossAmount })
+            .ToListAsync(cancellationToken);
+        var purchaseRows = await database.SupplierInvoices
+            .AsNoTracking()
+            .Where(x => x.TenantId == query.TenantId
+                && x.LegalEntityId == query.LegalEntityId
+                && x.Status != SubledgerStatuses.Draft
+                && x.InvoiceDate <= query.AsOfDate)
+            .Select(x => new { x.SupplierId, x.Currency, x.GrossAmount })
+            .ToListAsync(cancellationToken);
+        var receivables = await GetArOpenItems(
+            new ArOpenItemsQuery(query.TenantId, query.LegalEntityId, query.AsOfDate, null, query.Currency),
+            cancellationToken);
+        var payables = await GetApOpenItems(
+            new ApOpenItemsQuery(query.TenantId, query.LegalEntityId, query.AsOfDate, null, query.Currency),
+            cancellationToken);
+
+        var invoicedSales = GroupAmounts(salesRows.Select(x => (x.CustomerId, x.Currency, x.GrossAmount)));
+        var invoicedPurchases = GroupAmounts(purchaseRows.Select(x => (x.SupplierId, x.Currency, x.GrossAmount)));
+        var openReceivables = GroupAmounts(receivables.Items.Select(x => (x.CustomerId, x.Currency, x.OpenAmount)));
+        var openPayables = GroupAmounts(payables.Items.Select(x => (x.SupplierId, x.Currency, x.OpenAmount)));
+
+        var keys = new HashSet<(Guid PartnerId, string Currency)>(invoicedSales.Keys);
+        keys.UnionWith(invoicedPurchases.Keys);
+        keys.UnionWith(openReceivables.Keys);
+        keys.UnionWith(openPayables.Keys);
+
+        var items = new List<IntercompanySummaryItem>();
+
+        foreach (var (partnerId, currency) in keys)
+        {
+            Guid? counterpart;
+
+            try
+            {
+                counterpart = (await partners.Get(partnerId, cancellationToken)).LegalEntityId;
+            }
+            catch (Rejection)
+            {
+                counterpart = null;
+            }
+
+            if (counterpart is null || counterpart.Value == query.LegalEntityId)
+            {
+                continue;
+            }
+
+            items.Add(new IntercompanySummaryItem(
+                partnerId,
+                counterpart.Value,
+                currency,
+                Amounts.RoundMoney(invoicedSales.GetValueOrDefault((partnerId, currency))),
+                Amounts.RoundMoney(openReceivables.GetValueOrDefault((partnerId, currency))),
+                Amounts.RoundMoney(invoicedPurchases.GetValueOrDefault((partnerId, currency))),
+                Amounts.RoundMoney(openPayables.GetValueOrDefault((partnerId, currency)))));
+        }
+
+        return new IntercompanySummaryResult(
+            query.LegalEntityId,
+            query.AsOfDate,
+            query.Currency,
+            items.OrderBy(x => x.PartnerId).ThenBy(x => x.Currency, StringComparer.Ordinal).ToList());
+    }
+
+    private static Dictionary<(Guid PartnerId, string Currency), decimal> GroupAmounts(
+        IEnumerable<(Guid PartnerId, string Currency, decimal Amount)> rows)
+    {
+        var totals = new Dictionary<(Guid PartnerId, string Currency), decimal>();
+
+        foreach (var (partnerId, currency, amount) in rows)
+        {
+            var key = (partnerId, currency.Trim().ToUpperInvariant());
+            totals[key] = totals.GetValueOrDefault(key) + amount;
+        }
+
+        return totals;
     }
 
     private async Task<FinancialStatementResult> CashFlowAsync(

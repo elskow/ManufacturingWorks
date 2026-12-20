@@ -315,6 +315,52 @@ internal static class SalesSettings
 
 internal static class SalesPartners
 {
+    internal static void EnsureIntercompanyPair(
+        Guid? counterpartLegalEntityId,
+        Guid? intercompanyDocumentId,
+        string documentField)
+    {
+        if (counterpartLegalEntityId is null == intercompanyDocumentId is null)
+        {
+            return;
+        }
+
+        throw new Rejection(
+            RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+            "An intercompany link names both the counterpart legal entity and its document.",
+            new Dictionary<string, string>
+            {
+                ["counterpartLegalEntityId"] = "Required together with the counterpart document.",
+                [documentField] = "Required together with counterpartLegalEntityId.",
+            });
+    }
+
+    internal static async Task EnsureIntercompanyAsync(
+        IBusinessPartnerDirectory partners,
+        Guid customerId,
+        Guid counterpartLegalEntityId,
+        Guid legalEntityId,
+        CancellationToken cancellationToken)
+    {
+        if (counterpartLegalEntityId == legalEntityId)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "An intercompany counterpart is another legal entity.",
+                new Dictionary<string, string> { ["counterpartLegalEntityId"] = "Must differ from the order legal entity." });
+        }
+
+        var partner = await partners.Get(customerId, cancellationToken);
+
+        if (partner.LegalEntityId != counterpartLegalEntityId)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "The customer is not linked to the counterpart legal entity.",
+                new Dictionary<string, string> { ["counterpartLegalEntityId"] = "The customer partner must represent this legal entity." });
+        }
+    }
+
     internal static async Task EnsureCustomerAsync(
         IBusinessPartnerDirectory partners,
         ICustomerCreditSettings creditSettings,

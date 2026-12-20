@@ -9,7 +9,7 @@ public sealed record PurchaseRequisition(Guid Id, int Version, string DocumentNu
 
 public sealed record PurchaseRequisitionLine(Guid Id, int LineNumber, Guid ItemId, QuantityValue Quantity, MoneyValue EstimatedUnitPrice, DateOnly NeedDate, string? PeggedDemandRef);
 
-public sealed record PurchaseOrder(Guid Id, int Version, string DocumentNumber, string Status, Guid LegalEntityId, Guid SupplierId, string Currency, PurchaseOrderSource Source, string? PaymentTermsCode, DateOnly PromisedDate, MoneyValue OrderedTotal, Guid? ApprovalInstanceId, int ApprovalInstanceNumber, string? RejectionReason, DateTimeOffset? IssuedAt, DateTimeOffset? ClosedAt, Guid CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<PurchaseOrderLine> Lines);
+public sealed record PurchaseOrder(Guid Id, int Version, string DocumentNumber, string Status, Guid LegalEntityId, Guid SupplierId, string Currency, PurchaseOrderSource Source, string? PaymentTermsCode, DateOnly PromisedDate, MoneyValue OrderedTotal, Guid? ApprovalInstanceId, int ApprovalInstanceNumber, string? RejectionReason, DateTimeOffset? IssuedAt, DateTimeOffset? ClosedAt, Guid CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<PurchaseOrderLine> Lines, Guid? CounterpartLegalEntityId, Guid? IntercompanySalesOrderId);
 
 public sealed record PurchaseOrderSource(string Type, Guid DocumentId, string? DocumentNumber);
 

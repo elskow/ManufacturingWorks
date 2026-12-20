@@ -50,6 +50,7 @@ public static class ProcurementModule
         group.MapGet("/purchase-orders", PurchaseOrdersEndpoints.List);
         group.MapPost("/purchase-orders", PurchaseOrdersEndpoints.Create);
         group.MapGet("/purchase-orders/{purchaseOrderId:guid}", PurchaseOrdersEndpoints.Get);
+        group.MapPost("/purchase-orders/{purchaseOrderId:guid}/link-sales-order", PurchaseOrdersEndpoints.LinkSalesOrder);
         group.MapGet("/purchase-orders/{purchaseOrderId:guid}/versions", PurchaseOrdersEndpoints.GetVersions);
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/issue", PurchaseOrderLifecycleEndpoints.Issue);
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/reject", PurchaseOrderLifecycleEndpoints.Reject);

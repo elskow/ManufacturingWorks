@@ -52,6 +52,7 @@ public partial class Reports
         new("quality-metrics", "Quality metrics", "Inspection pass rate, nonconformances, and corrective actions per item over a date range.", ReportFilter.Period, false),
         new("group-summary", "Group summary", "Inventory value and open document counts per legal entity.", ReportFilter.None, false),
         new("group-financials", "Group financial summary", "Inventory value, WIP, receivables, payables, and revenue per legal entity with arithmetic group total; no elimination or translation.", ReportFilter.AsOf, false),
+        new("intercompany", "Intercompany eliminations", "Open receivable and payable balances per legal-entity pair with the proposed elimination and linked order counts; ledgers stay untouched.", ReportFilter.AsOf, false),
         new("lot-genealogy", "Lot genealogy", "Parent and child lots traced through production and goods flows.", ReportFilter.Lot, true),
         new("financial-statements", "Financial statements", "Trial balance, income statement, or balance sheet derived from posted entries.", ReportFilter.Period, true, Statement: true),
     ];
@@ -149,9 +150,9 @@ public partial class Reports
     private string? CurrentCurrency =>
         SelectedEntityId is { } id ? _entities.FirstOrDefault(entity => entity.Id == id)?.BaseCurrency : null;
 
-    private bool IsGroupReport => SelectedReport.Key is "group-summary" or "group-financials";
+    private bool IsGroupReport => SelectedReport.Key is "group-summary" or "group-financials" or "intercompany";
 
-    private static bool IsGroupKey(string key) => key is "group-summary" or "group-financials";
+    private static bool IsGroupKey(string key) => key is "group-summary" or "group-financials" or "intercompany";
 
     protected override async Task OnInitializedAsync()
     {
@@ -900,6 +901,21 @@ public partial class Reports
             new("Accounts receivable", "accountsReceivable"),
             new("Accounts payable", "accountsPayable"),
             new("Revenue", "revenue"),
+        ],
+        "intercompany" =>
+        [
+            new("Seller", "sellerLegalEntityCode"),
+            new("Buyer", "buyerLegalEntityCode"),
+            new("Currency", "currency"),
+            new("Intercompany sales", "intercompanySales"),
+            new("Intercompany purchases", "intercompanyPurchases"),
+            new("Open receivable", "openReceivable"),
+            new("Open payable", "openPayable"),
+            new("Elimination", "receivablePayableElimination"),
+            new("Unmatched receivable", "unmatchedReceivable"),
+            new("Unmatched payable", "unmatchedPayable"),
+            new("Linked sales orders", "linkedSalesOrderCount"),
+            new("Linked purchase orders", "linkedPurchaseOrderCount"),
         ],
         "financial-statements" =>
         [

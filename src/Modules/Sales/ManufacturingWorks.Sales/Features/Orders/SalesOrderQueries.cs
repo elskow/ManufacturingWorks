@@ -176,7 +176,9 @@ internal static class SalesOrderQueries
                 line.Currency,
                 Format.Money(line.LineAmount, line.Currency)))
             .ToList(),
-        order.Version);
+        order.Version,
+        order.CounterpartLegalEntityId,
+        order.IntercompanyPurchaseOrderId);
 
     internal static async Task<SalesOrderView> ViewAsync(
         SalesDbContext database,

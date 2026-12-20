@@ -393,6 +393,16 @@ else
                                                 <label class="block mb-1 text-xs font-semibold text-ink" for="partner-edit-country">Country code</label>
                                                 <input id="partner-edit-country" @bind="_editCountry" maxlength="2" required />
                                             </div>
+                                            <div class="min-w-0">
+                                                <label class="block mb-1 text-xs font-semibold text-ink" for="partner-edit-legal-entity">Represents legal entity</label>
+                                                <select id="partner-edit-legal-entity" @bind="_editLegalEntityId">
+                                                    <option value="">External partner</option>
+                                                    @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                                                    {
+                                                        <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                                                    }
+                                                </select>
+                                            </div>
                                         </div>
 
                                         <div class="grid gap-2 rounded-control border border-line bg-page p-3">
@@ -433,6 +443,7 @@ else
                                         <div><dt>Code</dt><dd class="font-mono text-[0.82em]">@selected.Code</dd></div>
                                         <div><dt>Name</dt><dd>@selected.Name</dd></div>
                                         <div><dt>Country</dt><dd>@selected.CountryCode</dd></div>
+                                        <div><dt>Represents legal entity</dt><dd>@(selected.LegalEntityId is { } linked ? (_entities.FirstOrDefault(x => x.Id == linked) is { } entity ? $"{entity.Code} · {entity.Name}" : linked.ToString()) : "External partner")</dd></div>
                                         <div><dt>Customer role</dt><dd>@(selected.IsCustomer ? "Yes" : "No")</dd></div>
                                         <div><dt>Supplier role</dt><dd>@(selected.IsSupplier ? "Yes" : "No")</dd></div>
                                     </dl>
@@ -1396,6 +1407,16 @@ else
                         <div class="min-w-0">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="partner-country">Country code</label>
                             <input id="partner-country" @bind="_newCountry" maxlength="2" placeholder="ID" required />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="partner-legal-entity">Represents legal entity <span class="font-normal text-muted">(intercompany, optional)</span></label>
+                            <select id="partner-legal-entity" @bind="_newLegalEntityId">
+                                <option value="">External partner</option>
+                                @foreach (var entity in _entities.Where(x => x.Status == "active"))
+                                {
+                                    <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                                }
+                            </select>
                         </div>
                     </div>
 

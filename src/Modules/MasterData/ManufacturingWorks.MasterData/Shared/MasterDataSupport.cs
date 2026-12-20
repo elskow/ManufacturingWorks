@@ -479,7 +479,8 @@ internal static class MasterDataSupport
         hasCustomerProfile,
         hasSupplierProfile,
         partner.CreatedAt,
-        partner.UpdatedAt);
+        partner.UpdatedAt,
+        partner.LegalEntityId);
 
     internal static PartnerAddressResponse AddressView(PartnerAddress address) => new(
         address.Id,

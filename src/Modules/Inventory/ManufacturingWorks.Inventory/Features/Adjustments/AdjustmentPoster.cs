@@ -65,6 +65,8 @@ internal static class AdjustmentPoster
                 new Dictionary<string, string> { ["quantityDelta"] = "Non-zero." });
         }
 
+        StockLedgerEntry? originalEntry = null;
+
         if (instruction.ReversalOfEntryId is { } reversalOf)
         {
             var original = await database.StockLedgerEntries
@@ -89,6 +91,56 @@ internal static class AdjustmentPoster
                     "The reversal must target the same stock key as the original ledger entry.",
                     new Dictionary<string, string> { ["reversalOf"] = reversalOf.ToString() });
             }
+
+            if (instruction.QuantityDelta != -original.Quantity)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_REVERSAL_QUANTITY_MISMATCH,
+                    "A reversal must negate the original entry quantity exactly.",
+                    new Dictionary<string, string>
+                    {
+                        ["reversalOf"] = reversalOf.ToString(),
+                        ["quantityDelta"] = $"The exact data is {-original.Quantity:0.######}.",
+                    });
+            }
+
+            var alreadyReversed = await database.StockLedgerEntries
+                .AsNoTracking()
+                .AnyAsync(
+                    x => x.TenantId == tenantId
+                        && x.LegalEntityId == instruction.LegalEntityId
+                        && x.ReversalOfEntryId == reversalOf,
+                    cancellationToken);
+
+            if (!alreadyReversed)
+            {
+                var pendingAdjustmentIds = await database.StockAdjustmentLines
+                    .AsNoTracking()
+                    .Where(x => x.TenantId == tenantId
+                        && x.ReversalOfEntryId == reversalOf
+                        && x.AdjustmentId != instruction.AdjustmentId)
+                    .Select(x => x.AdjustmentId)
+                    .ToListAsync(cancellationToken);
+
+                alreadyReversed = pendingAdjustmentIds.Count > 0
+                    && await database.StockAdjustments
+                        .AsNoTracking()
+                        .AnyAsync(
+                            x => x.TenantId == tenantId
+                                && pendingAdjustmentIds.Contains(x.Id)
+                                && x.Status != AdjustmentStatuses.Rejected,
+                            cancellationToken);
+            }
+
+            if (alreadyReversed)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_REVERSAL_ALREADY_POSTED,
+                    "The original ledger entry has already been reversed.",
+                    new Dictionary<string, string> { ["reversalOf"] = reversalOf.ToString() });
+            }
+
+            originalEntry = original;
         }
 
         var valuation = await InventoryValuations.LockAsync(
@@ -111,7 +163,9 @@ internal static class AdjustmentPoster
             instruction.LegalEntityId,
             key,
             cancellationToken);
-        var computation = Compute(instruction, valuation, balance, now);
+        var computation = originalEntry is not null
+            ? ComputeReversal(instruction, originalEntry, valuation, balance, now)
+            : Compute(instruction, valuation, balance, now);
 
         return new AdjustmentPreview(valuation, balance, computation);
     }
@@ -342,6 +396,90 @@ internal static class AdjustmentPoster
         Outbox.Add(database, outbox);
 
         return new AdjustmentOutcome(header, line, posting, outbox);
+    }
+
+    private static AdjustmentComputation ComputeReversal(
+        AdjustmentInstruction instruction,
+        StockLedgerEntry original,
+        StockValuation valuation,
+        StockBalance balance,
+        DateTimeOffset now)
+    {
+        var quantityDelta = -original.Quantity;
+        var valueDelta = -original.Value;
+        var affectsValuation = !string.Equals(instruction.StockStatus, StockStatuses.InTransit, StringComparison.Ordinal)
+            && !string.Equals(instruction.StockStatus, StockStatuses.Scrap, StringComparison.Ordinal);
+
+        if (quantityDelta < 0)
+        {
+            var required = -quantityDelta;
+
+            if (balance.Quantity < required)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                    "The reversal exceeds the on-hand quantity of the stock key.",
+                    new Dictionary<string, string>
+                    {
+                        ["onHand"] = balance.Quantity.ToString("0.000000"),
+                        ["requested"] = required.ToString("0.000000"),
+                    });
+            }
+
+            if (affectsValuation && valuation.Quantity < required)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                    "The reversal exceeds the legal-entity quantity.",
+                    new Dictionary<string, string>
+                    {
+                        ["onHand"] = valuation.Quantity.ToString("0.000000"),
+                        ["requested"] = required.ToString("0.000000"),
+                    });
+            }
+        }
+
+        StockValuation? updatedValuation = null;
+        var displayAverage = InventoryValuations.DisplayAverage(valuation);
+
+        if (affectsValuation)
+        {
+            var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + quantityDelta);
+            var average = quantityAfter == 0
+                ? 0
+                : quantityDelta > 0
+                    ? Valuation.MovingAverage(valuation.Quantity, valuation.Value, quantityDelta, valueDelta)
+                    : original.UnitCost;
+            updatedValuation = valuation with
+            {
+                Quantity = quantityAfter,
+                Value = quantityAfter == 0 ? 0 : Valuation.RoundValue(valuation.Value + valueDelta),
+                AverageCost = average,
+                Version = valuation.Version + 1,
+                UpdatedAt = now,
+            };
+            displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
+        }
+
+        var remaining = Amounts.RoundQuantity(balance.Quantity + quantityDelta);
+        var updated = balance with
+        {
+            Quantity = remaining,
+            Value = remaining == 0 ? 0 : Math.Max(0, Valuation.RoundValue(balance.Value + valueDelta)),
+            AverageCost = remaining == 0 ? 0 : displayAverage,
+            Version = balance.Version + 1,
+        };
+
+        var threshold = Math.Abs(balance.Value) * AdjustmentStatuses.ApprovalRatio;
+        var requiresApproval = valueDelta != 0m && Math.Abs(valueDelta) > threshold;
+
+        return new AdjustmentComputation(
+            original.UnitCost,
+            valueDelta,
+            displayAverage,
+            requiresApproval,
+            updatedValuation,
+            updated);
     }
 
     private static AdjustmentComputation Compute(

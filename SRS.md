@@ -3366,6 +3366,8 @@ The module does not own purchase orders, sales orders, production orders, inspec
 **Verification.** Test
 **Acceptance.**
 - A reversal of a 10.000000 receipt writes 1 new entry with quantity −10.000000 and `reverses_entry_id` set to the original, while the original keeps quantity 10.000000 and its created timestamp.
+- A reversal whose quantity delta does not exactly negate the original entry quantity is rejected with `INVENTORY_REVERSAL_QUANTITY_MISMATCH`, and a reversal of an entry that already carries a posted or pending reversal is rejected with `INVENTORY_REVERSAL_ALREADY_POSTED`; both write 0 entries.
+- A reversal entry carries the exact negated value and unit cost of the original entry, not a recomputation at the current valuation.
 - An adjustment with no original entry reference is rejected with `INVENTORY_REVERSAL_SOURCE_REQUIRED` and writes 0 entries.
 - A direct update or delete against a posted entry modifies 0 rows and leaves the ledger checksum unchanged.
 **Source.** §6.4 rules 1–2; DEC-28; IV-INV-01; IV-WF-05

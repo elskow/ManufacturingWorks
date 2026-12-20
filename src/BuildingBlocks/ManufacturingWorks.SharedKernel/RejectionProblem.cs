@@ -106,6 +106,7 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_BASE_CURRENCY_LOCKED
             or RejectionCodes.PLATFORM_HIERARCHY_DEPTH_INVALID
             or RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_RETRYABLE or RejectionCodes.PLATFORM_WEBHOOK_SUBSCRIPTION_INACTIVE
+            or RejectionCodes.PLATFORM_PERMISSION_CATALOG_READ_ONLY
             or RejectionCodes.WORKFLOW_APPROVAL_INSTANCE_NOT_PENDING => StatusCodes.Status409Conflict,
         RejectionCodes.PLATFORM_INVITATION_EXPIRED => StatusCodes.Status410Gone,
         RejectionCodes.PLATFORM_PRECONDITION_REQUIRED => StatusCodes.Status428PreconditionRequired,
@@ -123,7 +124,8 @@ public static class RejectionProblem
             or RejectionCodes.QUALITY_HISTORY_RANGE_INVALID
             or RejectionCodes.PLATFORM_PERMISSION_UNKNOWN or RejectionCodes.PLATFORM_ROLE_UNKNOWN or RejectionCodes.PLATFORM_SETTING_UNKNOWN => StatusCodes.Status400BadRequest,
         RejectionCodes.REPORTING_KPI_UNDEFINED or RejectionCodes.PLATFORM_ATTACHMENT_INVALID
-            or RejectionCodes.PROCUREMENT_DEPARTMENT_INVALID or RejectionCodes.MANUFACTURING_DEPARTMENT_INVALID => StatusCodes.Status422UnprocessableEntity,
+            or RejectionCodes.PROCUREMENT_DEPARTMENT_INVALID or RejectionCodes.MANUFACTURING_DEPARTMENT_INVALID
+            or RejectionCodes.PLATFORM_CURRENCY_INVALID => StatusCodes.Status422UnprocessableEntity,
         RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE or RejectionCodes.SALES_INVOICE_UNAVAILABLE or RejectionCodes.REPORTING_DATA_UNAVAILABLE
             or RejectionCodes.REPORTING_SOURCE_UNAVAILABLE => StatusCodes.Status503ServiceUnavailable,
         RejectionCodes.INVENTORY_DEMAND_INVALID or RejectionCodes.INVENTORY_LOCATION_INVALID or RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH

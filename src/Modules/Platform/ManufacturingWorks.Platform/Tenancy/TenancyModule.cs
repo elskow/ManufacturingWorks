@@ -40,10 +40,12 @@ public static class TenancyModule
         app.MapPost("/api/v1/warehouses/{warehouseId:guid}/storage-locations", CreateStorageLocation.Handle);
         app.MapGet("/api/v1/warehouses/{warehouseId:guid}/storage-locations", ListStorageLocations.Handle);
         app.MapPost("/api/v1/storage-locations/{storageLocationId:guid}/deactivate", DeactivateStorageLocation.Handle);
+        app.MapPatch("/api/v1/storage-locations/{storageLocationId:guid}", PatchStorageLocation.Handle);
 
         app.MapPost("/api/v1/departments", CreateDepartment.Handle);
         app.MapGet("/api/v1/departments", ListDepartments.Handle);
         app.MapPost("/api/v1/departments/{departmentId:guid}/deactivate", DeactivateDepartment.Handle);
+        app.MapPatch("/api/v1/departments/{departmentId:guid}", PatchDepartment.Handle);
 
         return app;
     }

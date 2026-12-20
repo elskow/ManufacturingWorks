@@ -1000,6 +1000,48 @@ public partial class Structure
         await LoadAllAsync();
     }
 
+    private async Task ReactivateDepartmentAsync(Department department)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+        var result = await Api.PatchAsync<Department>(
+            $"departments/{department.Id}",
+            new { status = "active" },
+            department.Version);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Department {department.Code} reactivated.";
+        await LoadAllAsync();
+    }
+
+    private async Task ReactivateLocationAsync(StorageLocation location)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+        var result = await Api.PatchAsync<StorageLocation>(
+            $"storage-locations/{location.Id}",
+            new { status = "active" },
+            location.Version);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Storage location {location.Code} reactivated.";
+        await LoadAllAsync();
+    }
+
     private async Task ReactivateWarehouseAsync(Warehouse warehouse)
     {
         _actionProblem = null;

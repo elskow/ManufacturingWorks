@@ -233,7 +233,7 @@ paths:
           x-error-codes: [PLATFORM_CODE_INVALID, PLATFORM_HIERARCHY_INVALID, PLATFORM_SETTING_VALUE_INVALID]
         '422':
           $ref: '#/components/responses/Problem'
-          x-error-codes: [PLATFORM_HIERARCHY_DEPTH_INVALID]
+          x-error-codes: [PLATFORM_HIERARCHY_DEPTH_INVALID, PLATFORM_CURRENCY_INVALID]
   /legal-entities/{legalEntityId}:
     get:
       tags: [Platform]
@@ -691,6 +691,47 @@ paths:
         '400':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_CODE_INVALID, PLATFORM_HIERARCHY_INVALID]
+  /storage-locations/{storageLocationId}:
+    patch:
+      tags: [Platform]
+      summary: Update or reactivate a storage location
+      operationId: platform.patchStorageLocation
+      x-permission: platform.structure.manage
+      x-requirement: [REQ-PLT-002]
+      parameters:
+        - name: storageLocationId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StorageLocationPatch'}
+      responses:
+        '200':
+          description: The updated storage location.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StorageLocation'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID, PLATFORM_DEFAULT_LOCATION_REQUIRED]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          x-error-codes: [PLATFORM_SESSION_EXPIRED, PLATFORM_SESSION_REVOKED]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_ACCESS_DENIED, PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT, PLATFORM_SCOPE_IN_USE]
   /storage-locations/{storageLocationId}/deactivate:
     post:
       tags: [Platform]
@@ -783,6 +824,47 @@ paths:
         '400':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_CODE_INVALID, PLATFORM_HIERARCHY_INVALID]
+  /departments/{departmentId}:
+    patch:
+      tags: [Platform]
+      summary: Update or reactivate a department
+      operationId: platform.patchDepartment
+      x-permission: platform.structure.manage
+      x-requirement: [REQ-PLT-001]
+      parameters:
+        - name: departmentId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DepartmentPatch'}
+      responses:
+        '200':
+          description: The updated department.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Department'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          x-error-codes: [PLATFORM_SESSION_EXPIRED, PLATFORM_SESSION_REVOKED]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_ACCESS_DENIED, PLATFORM_PERMISSION_DENIED, PLATFORM_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
   /departments/{departmentId}/deactivate:
     post:
       tags: [Platform]
@@ -1323,6 +1405,18 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PermissionCatalog'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          x-error-codes: [PLATFORM_SESSION_EXPIRED, PLATFORM_SESSION_REVOKED]
+    post:
+      tags: [Platform]
+      summary: Reject permission creation (the catalog is release-defined)
+      operationId: platform.createPermission
+      x-requirement: [REQ-PLT-004]
+      responses:
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_CATALOG_READ_ONLY]
         '401':
           $ref: '#/components/responses/Unauthorized'
           x-error-codes: [PLATFORM_SESSION_EXPIRED, PLATFORM_SESSION_REVOKED]
@@ -9984,6 +10078,21 @@ components:
             city: {type: string, minLength: 1, maxLength: 100}
             postalCode: {type: string, maxLength: 32}
             countryCode: {type: string, pattern: '^[A-Z]{2}$'}
+    DepartmentPatch:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        costCenterCode: {type: ['string', 'null'], maxLength: 64}
+        status: {type: string, enum: [active, inactive]}
+    StorageLocationPatch:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        status: {type: string, enum: [active, inactive]}
     FacilityPatch:
       type: object
       additionalProperties: false

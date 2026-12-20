@@ -276,3 +276,79 @@ internal static class DeactivateDepartment
         return Results.Ok(DepartmentView.From(updated));
     }
 }
+
+internal static class PatchDepartment
+{
+    internal sealed record Request(string? Name, string? CostCenterCode, string? Status);
+
+    internal static async Task<IResult> Handle(
+        Guid departmentId,
+        Request request,
+        PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ClaimsPrincipal principal,
+        HttpContext http,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+
+        var department = await database.Departments
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == departmentId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No department matches the identifier.");
+
+        await scopeAuthorizer.Demand(TenancySupport.StructureManage, department.LegalEntityId, cancellationToken);
+        var version = http.Request.RequireVersion(department.Version);
+        var name = request.Name is null ? department.Name : TenancySupport.Name(request.Name);
+        var costCenterCode = request.CostCenterCode is null
+            ? department.CostCenterCode
+            : string.IsNullOrWhiteSpace(request.CostCenterCode) ? null : request.CostCenterCode.Trim();
+        var now = DateTimeOffset.UtcNow;
+        var status = request.Status is null ? department.Status : DepartmentStatus(request.Status);
+        var deactivatedAt = status == PlatformStatuses.Inactive
+            ? department.Status == PlatformStatuses.Inactive ? department.DeactivatedAt : now
+            : null;
+
+        if (name == department.Name
+            && costCenterCode == department.CostCenterCode
+            && status == department.Status
+            && deactivatedAt == department.DeactivatedAt)
+        {
+            return Results.Ok(DepartmentView.From(department));
+        }
+
+        var updated = department with
+        {
+            Name = name,
+            CostCenterCode = costCenterCode,
+            Status = status,
+            DeactivatedAt = deactivatedAt,
+            Version = version + 1,
+        };
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var changeType = status == department.Status
+            ? "updated"
+            : status == PlatformStatuses.Active ? "reactivated" : "deactivated";
+        TenancySupport.AddStructureEvent(database, http, tenantId, "department", departmentId, department.FacilityId ?? department.LegalEntityId, changeType, department.LegalEntityId, now);
+        await TenancySupport.AuditAsync(database, http, tenantId, department.LegalEntityId, TenancySupport.Actor(principal), "department", departmentId, "updated", "Department", departmentId, department, updated, cancellationToken);
+        database.Entry(department).CurrentValues.SetValues(updated);
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        http.SetVersionHeader(updated.Version);
+
+        return Results.Ok(DepartmentView.From(updated));
+    }
+
+    private static string DepartmentStatus(string status) => status.Trim().ToLowerInvariant() switch
+    {
+        PlatformStatuses.Active => PlatformStatuses.Active,
+        PlatformStatuses.Inactive => PlatformStatuses.Inactive,
+        _ => throw new Rejection(
+            RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+            "status must be active or inactive.",
+            new Dictionary<string, string> { ["status"] = "active or inactive." }),
+    };
+}

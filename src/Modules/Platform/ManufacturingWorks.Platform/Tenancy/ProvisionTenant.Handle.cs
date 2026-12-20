@@ -136,7 +136,7 @@ internal static partial class ProvisionTenant
             TenantId = tenantId,
             WarehouseId = warehouseId,
             Version = 1,
-            Code = "DEFAULT",
+            Code = $"{warehouse.Code}-DEFAULT",
             Name = "Default",
             IsDefault = true,
             Status = PlatformStatuses.Active,

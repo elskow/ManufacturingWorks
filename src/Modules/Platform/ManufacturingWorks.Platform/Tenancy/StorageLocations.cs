@@ -188,3 +188,91 @@ internal static class DeactivateStorageLocation
         return Results.Ok(StorageLocationView.From(updated));
     }
 }
+
+internal static class PatchStorageLocation
+{
+    internal sealed record Request(string? Name, string? Status);
+
+    internal static async Task<IResult> Handle(
+        Guid storageLocationId,
+        Request request,
+        PlatformDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IEnumerable<IOpenScopeTransactionReader> openScopeReaders,
+        ClaimsPrincipal principal,
+        HttpContext http,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+
+        var location = await database.StorageLocations
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == storageLocationId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No storage location matches the identifier.");
+
+        await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureManage, location.WarehouseId, cancellationToken);
+        var version = http.Request.RequireVersion(location.Version);
+        var warehouse = await database.Warehouses
+            .AsNoTracking()
+            .FirstAsync(x => x.Id == location.WarehouseId, cancellationToken);
+        var name = request.Name is null ? location.Name : TenancySupport.Name(request.Name);
+        var now = DateTimeOffset.UtcNow;
+        var status = request.Status is null ? location.Status : LocationStatus(request.Status);
+        var deactivatedAt = status == PlatformStatuses.Inactive
+            ? location.Status == PlatformStatuses.Inactive ? location.DeactivatedAt : now
+            : null;
+
+        if (status == PlatformStatuses.Inactive && location.Status != PlatformStatuses.Inactive)
+        {
+            if (location.IsDefault && warehouse.Status != PlatformStatuses.Inactive)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_DEFAULT_LOCATION_REQUIRED,
+                    "The default storage location of an active warehouse cannot be deactivated.",
+                    new Dictionary<string, string> { ["storageLocationId"] = storageLocationId.ToString() });
+            }
+
+            await ScopeUsage.EnsureUnusedAsync(openScopeReaders, tenantId, ScopeType.StorageLocation, storageLocationId, cancellationToken);
+        }
+
+        if (name == location.Name
+            && status == location.Status
+            && deactivatedAt == location.DeactivatedAt)
+        {
+            return Results.Ok(StorageLocationView.From(location));
+        }
+
+        var updated = location with
+        {
+            Name = name,
+            Status = status,
+            DeactivatedAt = deactivatedAt,
+            Version = version + 1,
+        };
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var changeType = status == location.Status
+            ? "updated"
+            : status == PlatformStatuses.Active ? "reactivated" : "deactivated";
+        TenancySupport.AddStructureEvent(database, http, tenantId, "storage_location", location.Id, location.WarehouseId, changeType, warehouse.LegalEntityId, now);
+        await TenancySupport.AuditAsync(database, http, tenantId, warehouse.LegalEntityId, TenancySupport.Actor(principal), "storage-location", location.Id, "updated", "StorageLocation", location.Id, location, updated, cancellationToken);
+        database.Entry(location).CurrentValues.SetValues(updated);
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        http.SetVersionHeader(updated.Version);
+
+        return Results.Ok(StorageLocationView.From(updated));
+    }
+
+    private static string LocationStatus(string status) => status.Trim().ToLowerInvariant() switch
+    {
+        PlatformStatuses.Active => PlatformStatuses.Active,
+        PlatformStatuses.Inactive => PlatformStatuses.Inactive,
+        _ => throw new Rejection(
+            RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+            "status must be active or inactive.",
+            new Dictionary<string, string> { ["status"] = "active or inactive." }),
+    };
+}

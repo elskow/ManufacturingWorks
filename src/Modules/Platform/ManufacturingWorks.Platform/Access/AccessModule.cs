@@ -36,6 +36,7 @@ public static class AccessModule
 
         group.MapGet("/roles", CatalogEndpoints.ListRoles.Handle);
         group.MapGet("/permissions", CatalogEndpoints.ListPermissions.Handle);
+        group.MapPost("/permissions", CatalogEndpoints.CreatePermission.Handle);
 
         group.MapPatch("/users/{userId:guid}", Users.Update.Handle);
         group.MapPost("/users/{userId:guid}/deactivate", Users.Deactivate.Handle);

@@ -72,6 +72,14 @@ internal static class TenancySupport
                 new Dictionary<string, string> { [field] = "Three letters." });
         }
 
+        if (!CurrencyCodes.IsIso4217(code))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_CURRENCY_INVALID,
+                $"{code} is not an ISO 4217 currency code.",
+                new Dictionary<string, string> { [field] = "An ISO 4217 currency code is required." });
+        }
+
         return code;
     }
 

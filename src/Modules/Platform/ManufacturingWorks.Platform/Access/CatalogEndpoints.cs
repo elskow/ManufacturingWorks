@@ -16,6 +16,13 @@ internal sealed record PermissionCatalogView(string CatalogVersion, IReadOnlyLis
 
 internal static class CatalogEndpoints
 {
+    internal static class CreatePermission
+    {
+        internal static Task<IResult> Handle() =>
+            throw new Rejection(
+                RejectionCodes.PLATFORM_PERMISSION_CATALOG_READ_ONLY,
+                "The permission catalog is defined by the release and cannot be extended.");
+    }
     private const string CatalogVersion = "24.1";
 
     internal static class ListRoles

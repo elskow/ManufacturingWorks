@@ -37,6 +37,8 @@ public partial class MaterialPlanningPanel
     private string _planningStart = "";
     private string _planningEnd = "";
     private List<DemandLineDraft> _demandLines = [new()];
+
+    private List<SupplyLineDraft> _supplyLines = [];
     private string? _planningKey;
     private Guid? _plannedOrderBusyId;
     private bool _suggestionBusy;
@@ -211,6 +213,10 @@ public partial class MaterialPlanningPanel
         _lastPlan = result.Value;
     }
 
+    private void AddSupplyLine() => _supplyLines.Add(new SupplyLineDraft());
+
+    private void RemoveSupplyLine(SupplyLineDraft line) => _supplyLines.Remove(line);
+
     private void AddDemandLine() => _demandLines.Add(new DemandLineDraft());
 
     private void RemoveDemandLine(DemandLineDraft line)
@@ -284,6 +290,50 @@ public partial class MaterialPlanningPanel
             });
         }
 
+        var supply = new List<object>();
+
+        foreach (var line in _supplyLines)
+        {
+            if (line.ItemId is null && string.IsNullOrWhiteSpace(line.Quantity) && string.IsNullOrWhiteSpace(line.SourceReference))
+            {
+                continue;
+            }
+
+            if (line.ItemId is not { } supplyItemId)
+            {
+                _actionProblem = Missing("supply.itemId", "Choose an item on every supply line.");
+                return;
+            }
+
+            if (!TryQuantity(line.Quantity, out var supplyQuantity))
+            {
+                _actionProblem = Missing("supply.quantity", "Enter a quantity greater than zero on every supply line.");
+                return;
+            }
+
+            if (!DateOnly.TryParse(line.DueDate, CultureInfo.InvariantCulture, out _))
+            {
+                _actionProblem = Missing("supply.dueDate", "Enter a due date on every supply line.");
+                return;
+            }
+
+            var supplyItem = _items.FirstOrDefault(x => x.Id == supplyItemId);
+
+            if (supplyItem is null)
+            {
+                _actionProblem = Missing("supply.itemId", "A supply item is no longer in this list.");
+                return;
+            }
+
+            supply.Add(new
+            {
+                itemId = supplyItemId,
+                quantity = new { value = supplyQuantity, uom = supplyItem.BaseUom },
+                dueDate = line.DueDate,
+                sourceReference = NullIfEmpty(line.SourceReference),
+            });
+        }
+
         _busy = true;
         _planningKey ??= NewKey("material_plan");
 
@@ -293,6 +343,11 @@ public partial class MaterialPlanningPanel
             ["runKey"] = _planningRunKey.Trim(),
             ["demand"] = demand,
         };
+
+        if (supply.Count > 0)
+        {
+            body["supply"] = supply;
+        }
 
         if (hasStart)
         {
@@ -567,6 +622,17 @@ public partial class MaterialPlanningPanel
         public string Quantity { get; set; } = "";
 
         public string NeedDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
+
+        public string SourceReference { get; set; } = "";
+    }
+
+    private sealed class SupplyLineDraft
+    {
+        public Guid? ItemId { get; set; }
+
+        public string Quantity { get; set; } = "";
+
+        public string DueDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7)).ToString("yyyy-MM-dd");
 
         public string SourceReference { get; set; } = "";
     }

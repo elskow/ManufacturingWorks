@@ -41,6 +41,8 @@ public partial class ProductionReportDialog
     private List<StorageLocation> _consumptionLocations = [];
     private List<ConsumptionDraft> _consumptions = [];
     private readonly Dictionary<Guid, List<LotView>> _lotsByItem = [];
+
+    private readonly Dictionary<Guid, List<SerialView>> _serialsByItem = [];
     private readonly Dictionary<Guid, List<LotView>> _outputLotsByItem = [];
     private readonly Dictionary<Guid, List<SerialView>> _outputSerialsByItem = [];
 
@@ -100,10 +102,12 @@ public partial class ProductionReportDialog
             })
             .ToList();
         _lotsByItem.Clear();
+        _serialsByItem.Clear();
 
         foreach (var itemId in _consumptions.Select(line => line.ItemId).Distinct())
         {
             _lotsByItem[itemId] = await Api.GetLotsAsync(itemId);
+            _serialsByItem[itemId] = await Api.GetSerialsAsync(itemId);
         }
     }
 
@@ -213,6 +217,33 @@ public partial class ProductionReportDialog
 
     private List<LotView> LotsForItem(Guid itemId) =>
         _lotsByItem.TryGetValue(itemId, out var lots) ? lots : [];
+
+    private List<SerialView> SerialsForItem(Guid itemId) =>
+        _serialsByItem.TryGetValue(itemId, out var serials) ? serials : [];
+
+    private async Task ConsumptionLineWarehouseChangedAsync(ConsumptionDraft draft)
+    {
+        _problem = null;
+        draft.Locations = [];
+        draft.StorageLocationId = null;
+
+        if (draft.WarehouseId is not { } warehouseId)
+        {
+            return;
+        }
+
+        var result = await Api.GetAllAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        draft.Locations = result.Value.Where(location => location.Status == "active").ToList();
+        draft.StorageLocationId = draft.Locations.FirstOrDefault(location => location.IsDefault)?.Id
+            ?? draft.Locations.FirstOrDefault()?.Id;
+    }
 
     private List<LotView> LotsForOutput(Guid itemId) =>
         _outputLotsByItem.TryGetValue(itemId, out var lots) ? lots : [];
@@ -376,7 +407,7 @@ public partial class ProductionReportDialog
 
         if (consumptionDrafts.Count > 0)
         {
-            if (_consumptionWarehouseId is not { } consumptionWarehouseId || _consumptionLocationId is not { } consumptionLocationId)
+            if (_consumptionWarehouseId is null && consumptionDrafts.Any(draft => draft.WarehouseId is null))
             {
                 _problem = Missing("consumptions.stock", "Choose a warehouse and storage location for material consumption.");
                 return;
@@ -400,15 +431,25 @@ public partial class ProductionReportDialog
 
                 var requirement = Order.MaterialRequirements.FirstOrDefault(x => x.Id == draft.MaterialLineId);
 
+                var effectiveWarehouseId = draft.WarehouseId ?? _consumptionWarehouseId;
+                var effectiveLocationId = draft.StorageLocationId ?? _consumptionLocationId;
+
+                if (effectiveWarehouseId is null || effectiveLocationId is null)
+                {
+                    _problem = Missing("consumptions.stock", "Choose a warehouse and storage location for material consumption.");
+                    return;
+                }
+
                 consumptions.Add(new
                 {
                     materialLineId = draft.MaterialLineId,
                     itemId = draft.ItemId,
                     operationSequence = consumptionSequence,
                     quantity = new { value = consumptionQuantity, uom = requirement?.RequiredQuantity.Uom ?? Order.PlannedQuantity.Uom },
-                    warehouseId = consumptionWarehouseId,
-                    storageLocationId = consumptionLocationId,
+                    warehouseId = effectiveWarehouseId,
+                    storageLocationId = effectiveLocationId,
                     lotId = draft.LotId,
+                    serialId = draft.SerialId,
                     overrideReason = string.IsNullOrWhiteSpace(draft.OverrideReason) ? null : draft.OverrideReason.Trim(),
                 });
             }
@@ -505,6 +546,14 @@ public partial class ProductionReportDialog
         public string Quantity { get; set; } = "";
 
         public Guid? LotId { get; set; }
+
+        public Guid? SerialId { get; set; }
+
+        public Guid? WarehouseId { get; set; }
+
+        public Guid? StorageLocationId { get; set; }
+
+        public List<StorageLocation> Locations { get; set; } = [];
 
         public string OverrideReason { get; set; } = "";
     }

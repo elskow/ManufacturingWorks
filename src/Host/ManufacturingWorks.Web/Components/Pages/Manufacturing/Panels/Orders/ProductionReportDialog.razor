@@ -95,6 +95,9 @@
                                     <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Operation</th>
                                     <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Quantity</th>
                                     <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Lot</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Serial</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Warehouse</th>
+                                    <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Location</th>
                                     <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Override reason</th>
                                 </tr>
                             </thead>
@@ -112,6 +115,33 @@
                                                 @foreach (var lot in LotsForItem(line.ItemId))
                                                 {
                                                     <option value="@lot.Id">@lot.Code</option>
+                                                }
+                                            </select>
+                                        </td>
+                                        <td class="border-b border-line px-2.5 py-2.5 align-top">
+                                            <select @bind="line.SerialId" aria-label="Consumption serial">
+                                                <option value="">No serial</option>
+                                                @foreach (var serial in SerialsForItem(line.ItemId))
+                                                {
+                                                    <option value="@serial.Id">@serial.Code</option>
+                                                }
+                                            </select>
+                                        </td>
+                                        <td class="border-b border-line px-2.5 py-2.5 align-top">
+                                            <select @bind="line.WarehouseId" @bind:after="() => ConsumptionLineWarehouseChangedAsync(line)" aria-label="Consumption warehouse">
+                                                <option value="">Consumption default</option>
+                                                @foreach (var warehouse in Warehouses)
+                                                {
+                                                    <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
+                                                }
+                                            </select>
+                                        </td>
+                                        <td class="border-b border-line px-2.5 py-2.5 align-top">
+                                            <select @bind="line.StorageLocationId" disabled="@(line.WarehouseId is null)" aria-label="Consumption storage location">
+                                                <option value="">Line default</option>
+                                                @foreach (var location in line.Locations)
+                                                {
+                                                    <option value="@location.Id">@location.Code · @location.Name@(location.IsDefault ? " (default)" : "")</option>
                                                 }
                                             </select>
                                         </td>

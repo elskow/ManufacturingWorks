@@ -128,8 +128,88 @@
                         }
                     </ul>
 
+                    <h3>Supply <span class="font-normal text-muted">(optional manual supply lines)</span></h3>
+                    @if (_supplyLines.Count > 0)
+                    {
+                        <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden mb-3">
+                            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected [&_th:first-child]:min-w-36 [&_td:first-child]:font-medium">
+                                <caption class="sr-only">Supply lines</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Item</th>
+                                        <th scope="col" class="text-right tabular-nums">Quantity</th>
+                                        <th scope="col">Due date</th>
+                                        <th scope="col">Source reference</th>
+                                        <th scope="col">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (var index = 0; index < _supplyLines.Count; index++)
+                                    {
+                                        var line = _supplyLines[index];
+                                        <tr @key="line">
+                                            <td>
+                                                <select @bind="line.ItemId" aria-label="@($"Supply line {index + 1} item")">
+                                                    <option value="">Choose an item</option>
+                                                    @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                                    {
+                                                        <option value="@item.Id">@item.Code · @item.Name</option>
+                                                    }
+                                                </select>
+                                            </td>
+                                            <td><input @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" aria-label="@($"Supply line {index + 1} quantity")" /></td>
+                                            <td><input type="date" value="@line.DueDate" @onchange="e => line.DueDate = e.Value?.ToString() ?? string.Empty" aria-label="@($"Supply line {index + 1} due date")" /></td>
+                                            <td><input @bind="line.SourceReference" maxlength="128" aria-label="@($"Supply line {index + 1} source reference")" /></td>
+                                            <td class="flex flex-wrap gap-1.5" @onclick:stopPropagation>
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveSupplyLine(line)">Remove</button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <ul class="m-0 grid list-none gap-2 p-0 sm:hidden mb-3">
+                            @for (var index = 0; index < _supplyLines.Count; index++)
+                            {
+                                var line = _supplyLines[index];
+                                <li @key="line" class="grid gap-2 rounded-panel border border-line bg-surface p-3">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-xs font-semibold text-muted">Supply line @(index + 1)</span>
+                                        <button type="button" class="inline-flex items-center justify-between gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveSupplyLine(line)">Remove</button>
+                                    </div>
+                                    <label class="grid gap-1 text-xs font-semibold text-ink">
+                                        Item
+                                        <select @bind="line.ItemId" aria-label="@($"Supply line {index + 1} item")">
+                                            <option value="">Choose an item</option>
+                                            @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                            {
+                                                <option value="@item.Id">@item.Code · @item.Name</option>
+                                            }
+                                        </select>
+                                    </label>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <label class="grid gap-1 text-xs font-semibold text-ink">
+                                            Quantity
+                                            <input @bind="line.Quantity" inputmode="decimal" placeholder="1.000000" aria-label="@($"Supply line {index + 1} quantity")" />
+                                        </label>
+                                        <label class="grid gap-1 text-xs font-semibold text-ink">
+                                            Due date
+                                            <input type="date" value="@line.DueDate" @onchange="e => line.DueDate = e.Value?.ToString() ?? string.Empty" aria-label="@($"Supply line {index + 1} due date")" />
+                                        </label>
+                                    </div>
+                                    <label class="grid gap-1 text-xs font-semibold text-ink">
+                                        Source reference
+                                        <input @bind="line.SourceReference" maxlength="128" aria-label="@($"Supply line {index + 1} source reference")" />
+                                    </label>
+                                </li>
+                            }
+                        </ul>
+                    }
+
                     <div class="flex flex-wrap items-end gap-2">
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddDemandLine">Add demand line</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddSupplyLine">Add supply line</button>
                         <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
                             @(_busy ? "Working…" : "Run material planning")
                         </button>

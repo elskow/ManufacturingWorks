@@ -6093,6 +6093,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 **Acceptance.**
 - An update request against posted entry `MJ-2026-000042` fails with `ACCOUNTING_POSTED_IMMUTABLE` and the stored amounts remain 500.0000 debit and 500.0000 credit.
 - A reversal of `MJ-2026-000042` creates entry `MJ-2026-000057` with `reverses_entry_id` = the original and the original status stays `Posted`.
+- Reversing a system-generated entry (for example a goods-receipt posting) through this endpoint is rejected with `ACCOUNTING_POSTED_IMMUTABLE`; system entries are corrected through their source document.
 **Source.** §16.2; DEC-28; IV-ACC-02
 
 #### REQ-ACC-003 — No posting outside the single open period

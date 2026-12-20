@@ -117,6 +117,18 @@ internal static partial class JournalEntriesEndpoints
                 new Dictionary<string, string> { ["status"] = original.Status });
         }
 
+        if (original.SourceModule != "Accounting" || original.SourceType != "manual_journal")
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_POSTED_IMMUTABLE,
+                "Only a manual journal entry can be reversed directly; system-generated entries are corrected through their source document.",
+                new Dictionary<string, string>
+                {
+                    ["sourceModule"] = original.SourceModule,
+                    ["sourceType"] = original.SourceType,
+                });
+        }
+
         request.RequireVersion(original.Version);
 
         var period = await AccountingPeriods.LockForDateAsync(

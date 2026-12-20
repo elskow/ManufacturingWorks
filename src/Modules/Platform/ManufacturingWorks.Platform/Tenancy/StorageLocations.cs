@@ -8,7 +8,13 @@ namespace ManufacturingWorks.Platform.Tenancy;
 
 internal static class CreateStorageLocation
 {
-    internal sealed record Request(string? Code, string? Name);
+    internal sealed record Request(
+        string? Code,
+        string? Name,
+        string? Zone = null,
+        decimal? CapacityQuantity = null,
+        int PutawayPriority = 0,
+        int PickPriority = 0);
 
     internal static async Task<IResult> Handle(
         Guid warehouseId,
@@ -57,6 +63,10 @@ internal static class CreateStorageLocation
             Version = 1,
             Code = code,
             Name = name,
+            Zone = TenancySupport.WarehouseZone(request.Zone),
+            CapacityQuantity = TenancySupport.CapacityQuantity(request.CapacityQuantity),
+            PutawayPriority = TenancySupport.Priority(request.PutawayPriority, "putawayPriority"),
+            PickPriority = TenancySupport.Priority(request.PickPriority, "pickPriority"),
             IsDefault = false,
             Status = PlatformStatuses.Active,
             CreatedAt = DateTimeOffset.UtcNow,
@@ -191,7 +201,13 @@ internal static class DeactivateStorageLocation
 
 internal static class PatchStorageLocation
 {
-    internal sealed record Request(string? Name, string? Status);
+    internal sealed record Request(
+        string? Name,
+        string? Status,
+        string? Zone = null,
+        decimal? CapacityQuantity = null,
+        int? PutawayPriority = null,
+        int? PickPriority = null);
 
     internal static async Task<IResult> Handle(
         Guid storageLocationId,
@@ -216,6 +232,16 @@ internal static class PatchStorageLocation
             .AsNoTracking()
             .FirstAsync(x => x.Id == location.WarehouseId, cancellationToken);
         var name = request.Name is null ? location.Name : TenancySupport.Name(request.Name);
+        var zone = request.Zone is null ? location.Zone : TenancySupport.WarehouseZone(request.Zone);
+        var capacityQuantity = request.CapacityQuantity is null
+            ? location.CapacityQuantity
+            : TenancySupport.CapacityQuantity(request.CapacityQuantity);
+        var putawayPriority = request.PutawayPriority is null
+            ? location.PutawayPriority
+            : TenancySupport.Priority(request.PutawayPriority.Value, "putawayPriority");
+        var pickPriority = request.PickPriority is null
+            ? location.PickPriority
+            : TenancySupport.Priority(request.PickPriority.Value, "pickPriority");
         var now = DateTimeOffset.UtcNow;
         var status = request.Status is null ? location.Status : LocationStatus(request.Status);
         var deactivatedAt = status == PlatformStatuses.Inactive
@@ -236,6 +262,10 @@ internal static class PatchStorageLocation
         }
 
         if (name == location.Name
+            && zone == location.Zone
+            && capacityQuantity == location.CapacityQuantity
+            && putawayPriority == location.PutawayPriority
+            && pickPriority == location.PickPriority
             && status == location.Status
             && deactivatedAt == location.DeactivatedAt)
         {
@@ -245,6 +275,10 @@ internal static class PatchStorageLocation
         var updated = location with
         {
             Name = name,
+            Zone = zone,
+            CapacityQuantity = capacityQuantity,
+            PutawayPriority = putawayPriority,
+            PickPriority = pickPriority,
             Status = status,
             DeactivatedAt = deactivatedAt,
             Version = version + 1,

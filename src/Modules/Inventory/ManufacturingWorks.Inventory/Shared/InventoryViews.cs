@@ -192,6 +192,43 @@ internal sealed record StockLedgerEntryView(
     string Ownership,
     Guid? OwnerPartyId);
 
+internal sealed record PutawaySuggestionRowView(
+    Guid StorageLocationId,
+    string Code,
+    string? Zone,
+    int PutawayPriority,
+    decimal CurrentQuantity,
+    decimal? CapacityQuantity,
+    bool IsDefault);
+
+internal sealed record PutawaySuggestionView(
+    Guid WarehouseId,
+    IReadOnlyList<PutawaySuggestionRowView> Suggestions);
+
+internal sealed record PickTaskLineView(
+    Guid Id,
+    int LineNumber,
+    Guid StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    QuantityView Quantity,
+    QuantityView? PickedQuantity);
+
+internal sealed record PickTaskView(
+    Guid Id,
+    string Number,
+    Guid LegalEntityId,
+    Guid WarehouseId,
+    Guid ItemId,
+    QuantityView Quantity,
+    string Status,
+    Guid? StockPostingId,
+    string? CancelReason,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? CompletedAt,
+    int Version,
+    IReadOnlyList<PickTaskLineView> Lines);
+
 internal sealed record StockTransferView(
     Guid Id,
     string Reference,

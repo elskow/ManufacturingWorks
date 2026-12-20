@@ -7,6 +7,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 {
     public DbSet<StockLedgerEntry> StockLedgerEntries => Set<StockLedgerEntry>();
     public DbSet<StockBalance> StockBalances => Set<StockBalance>();
+    public DbSet<PickTask> PickTasks => Set<PickTask>();
+    public DbSet<PickTaskLine> PickTaskLines => Set<PickTaskLine>();
     public DbSet<StockValuation> StockValuations => Set<StockValuation>();
     public DbSet<InventorySetting> InventorySettings => Set<InventorySetting>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
@@ -86,6 +88,22 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.Property(x => x.Reserved).HasPrecision(18, 6);
             entity.Property(x => x.Value).HasPrecision(18, 6);
             entity.Property(x => x.AverageCost).HasPrecision(18, 6);
+        });
+
+        modelBuilder.Entity<PickTask>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status });
+            entity.Property(x => x.Number).HasMaxLength(32);
+            entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+        });
+
+        modelBuilder.Entity<PickTaskLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.PickTaskId, x.LineNumber }).IsUnique();
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.PickedQuantity).HasPrecision(18, 6);
         });
 
         modelBuilder.Entity<StockValuation>(entity =>

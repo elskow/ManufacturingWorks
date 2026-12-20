@@ -1377,6 +1377,11 @@ namespace ManufacturingWorks.Platform.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<decimal?>("CapacityQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("capacity_quantity");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1399,6 +1404,14 @@ namespace ManufacturingWorks.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
+                    b.Property<int>("PickPriority")
+                        .HasColumnType("integer")
+                        .HasColumnName("pick_priority");
+
+                    b.Property<int>("PutawayPriority")
+                        .HasColumnType("integer")
+                        .HasColumnName("putaway_priority");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1416,6 +1429,11 @@ namespace ManufacturingWorks.Platform.Migrations
                     b.Property<Guid>("WarehouseId")
                         .HasColumnType("uuid")
                         .HasColumnName("warehouse_id");
+
+                    b.Property<string>("Zone")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("zone");
 
                     b.HasKey("Id")
                         .HasName("pk_storage_locations");

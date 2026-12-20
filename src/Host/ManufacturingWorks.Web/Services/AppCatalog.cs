@@ -88,6 +88,7 @@ public static class AppCatalog
                     new("Transfers", "/stock/transfers"),
                     new("Stock moves", "/stock/moves"),
                     new("Reservations", "/stock/reservations"),
+                    new("Pick tasks", "/stock/pick-tasks"),
                     new("Reconciliation", "/stock/reconciliation"),
                     new("Inventory settings", "/stock/settings")
                 ])

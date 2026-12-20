@@ -15,6 +15,57 @@ internal static class TenancySupport
     internal const string StructureManage = "platform.structure.manage";
     internal const string StructureRead = "platform.tenant.read";
 
+    internal static string? WarehouseZone(string? value)
+    {
+        var zone = (value ?? "").Trim().ToUpperInvariant();
+
+        if (zone.Length == 0)
+        {
+            return null;
+        }
+
+        if (zone.Length > 32 || zone.Any(character => !(char.IsLetterOrDigit(character) || character is '-' or '_')))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A storage zone is at most 32 letters, digits, dashes, or underscores.",
+                new Dictionary<string, string> { ["zone"] = "Up to 32 letters, digits, dashes, or underscores." });
+        }
+
+        return zone;
+    }
+
+    internal static decimal? CapacityQuantity(decimal? value)
+    {
+        if (value is not { } quantity)
+        {
+            return null;
+        }
+
+        if (quantity < 0 || decimal.Round(quantity, 6) != quantity)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "Capacity quantity is a non-negative amount with at most six decimal places.",
+                new Dictionary<string, string> { ["capacityQuantity"] = "Non-negative, at most six decimal places." });
+        }
+
+        return ManufacturingWorks.SharedKernel.Amounts.RoundQuantity(quantity);
+    }
+
+    internal static int Priority(int value, string field)
+    {
+        if (value is < 0 or > 999)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                $"{field} is between 0 and 999 (lower is preferred).",
+                new Dictionary<string, string> { [field] = "0 to 999." });
+        }
+
+        return value;
+    }
+
     internal static string Code(string? value, string field = "code")
     {
         var code = value?.Trim().ToUpperInvariant() ?? "";
@@ -442,7 +493,11 @@ internal sealed record StorageLocationView(
     bool IsDefault,
     string Status,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? DeactivatedAt)
+    DateTimeOffset? DeactivatedAt,
+    string? Zone,
+    decimal? CapacityQuantity,
+    int PutawayPriority,
+    int PickPriority)
 {
     internal static StorageLocationView From(StorageLocation location) => new(
         location.Id,
@@ -453,7 +508,11 @@ internal sealed record StorageLocationView(
         location.IsDefault,
         location.Status,
         location.CreatedAt,
-        location.DeactivatedAt);
+        location.DeactivatedAt,
+        location.Zone,
+        location.CapacityQuantity,
+        location.PutawayPriority,
+        location.PickPriority);
 }
 
 internal sealed record DepartmentView(

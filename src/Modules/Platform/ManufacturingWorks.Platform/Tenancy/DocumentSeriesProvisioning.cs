@@ -9,6 +9,7 @@ internal static class DocumentSeriesProvisioning
         ("Inventory", "stock_transfer", "TRF", false),
         ("Inventory", "stock_adjustment", "ADJ", false),
         ("Inventory", "cycle_count", "CC", false),
+        ("Inventory", "pick_task", "PICK", false),
         ("Procurement", "purchase_requisition", "PRQ", false),
         ("Procurement", "purchase_order", "PO", false),
         ("Procurement", "rfq", "RFQ", false),

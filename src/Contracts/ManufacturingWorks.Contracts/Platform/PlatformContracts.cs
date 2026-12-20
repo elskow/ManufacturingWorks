@@ -272,7 +272,13 @@ public sealed record StorageLocationSnapshot(
     Guid StorageLocationId,
     Guid WarehouseId,
     bool IsDefault,
-    bool IsActive);
+    bool IsActive,
+    string? Zone = null,
+    decimal? CapacityQuantity = null,
+    int PutawayPriority = 0,
+    int PickPriority = 0,
+    string Code = "",
+    string Name = "");
 
 public sealed record WarehouseLocationSnapshot(
     Guid WarehouseId,
@@ -296,5 +302,9 @@ public interface IWarehouseDirectory
     Task<WarehouseLocationSnapshot?> FindDefault(
         Guid legalEntityId,
         Guid? facilityId,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<StorageLocationSnapshot>> ListLocationsAsync(
+        Guid warehouseId,
         CancellationToken cancellationToken);
 }

@@ -41,7 +41,7 @@ public partial class Stock : IDisposable
     private static readonly string[] KnownSections =
     [
         "availability", "balances", "ledger", "adjustments",
-        "cycle-counts", "transfers", "reservations", "reconciliation", "settings",
+        "cycle-counts", "transfers", "reservations", "pick-tasks", "reconciliation", "settings",
     ];
 
     private static readonly string[] StockStatuses =
@@ -104,6 +104,11 @@ public partial class Stock : IDisposable
     private Guid? _itemFilterId;
     private Guid? _toWarehouseId;
     private Guid? _toLocationId;
+
+    private List<PickTask> _pickTasks = [];
+    private Guid? _pickItemId;
+    private string _pickQuantity = "";
+    private bool _pickBusy;
 
     private List<StockAvailabilityRow> _availability = [];
     private bool _availabilityTruncated;
@@ -206,6 +211,19 @@ public partial class Stock : IDisposable
     private bool CanTransfer => Session.HasPermission("inventory.transfer.manage");
 
     private bool CanReserve => Session.HasPermission("inventory.reservation.manage");
+
+    private bool CanPick => Session.HasPermission("inventory.stock.post");
+
+    private static ApiProblem Missing(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+
+    private static string ShortId(Guid id) => id.ToString()[..8];
+
+    private string WarehouseLabel(Guid warehouseId) =>
+        _warehouses.FirstOrDefault(x => x.Id == warehouseId)?.Code ?? ShortId(warehouseId);
+
+    private string LocationLabel(Guid locationId) =>
+        _locations.FirstOrDefault(x => x.Id == locationId)?.Code ?? ShortId(locationId);
 
     private IEnumerable<Item> ActiveItems => _items.Where(x => x.IsActive).OrderBy(x => x.Code);
 
@@ -712,7 +730,126 @@ public partial class Stock : IDisposable
         await LoadTransfersAsync();
         await LoadCycleCountsAsync();
         await LoadAdjustmentsAsync();
+        await LoadPickTasksAsync();
         await LoadReconciliationAsync();
+    }
+
+    private async Task LoadPickTasksAsync()
+    {
+        if (_entityId is not { } entityId)
+        {
+            _pickTasks = [];
+            return;
+        }
+
+        var result = await Api.GetAllAsync<PickTask>($"pick-tasks?legalEntityId={entityId}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pickTasks = [];
+            return;
+        }
+
+        _pickTasks = result.Value.ToList();
+    }
+
+    private async Task CreatePickTaskAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_entityId is not { } entityId || _warehouseId is not { } warehouseId || _pickItemId is not { } itemId)
+        {
+            _actionProblem = Missing("pickTask", "Choose a legal entity, warehouse, and item.");
+            return;
+        }
+
+        if (!decimal.TryParse(_pickQuantity.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var quantity)
+            || quantity <= 0)
+        {
+            _actionProblem = Missing("quantity", "Enter a pick quantity greater than zero.");
+            return;
+        }
+
+        _pickBusy = true;
+
+        var result = await Api.PostAsync<PickTask>(
+            "pick-tasks",
+            new
+            {
+                legalEntityId = entityId,
+                warehouseId,
+                itemId,
+                quantity,
+            },
+            idempotencyKey: $"pick-task-{Guid.NewGuid():N}");
+
+        _pickBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Pick task {result.Value.Number} created with {result.Value.Lines.Count} directed line(s).";
+        _pickQuantity = "";
+        await LoadPickTasksAsync();
+    }
+
+    private async Task CompletePickTaskAsync(PickTask task)
+    {
+        _actionProblem = null;
+        _success = null;
+        _pickBusy = true;
+
+        var result = await Api.PostAsync<PickTask>(
+            $"pick-tasks/{task.Id}/complete",
+            new
+            {
+                lines = task.Lines.Select(line => new
+                {
+                    lineId = line.Id,
+                    pickedQuantity = line.Quantity.Value,
+                }).ToList(),
+            },
+            idempotencyKey: $"pick-complete-{Guid.NewGuid():N}");
+
+        _pickBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Pick task {task.Number} completed and posted to stock.";
+        await LoadPickTasksAsync();
+        await LoadBalancesAsync();
+        await LoadLedgerAsync();
+    }
+
+    private async Task CancelPickTaskAsync(PickTask task)
+    {
+        _actionProblem = null;
+        _success = null;
+        _pickBusy = true;
+
+        var result = await Api.PostAsync<PickTask>(
+            $"pick-tasks/{task.Id}/cancel",
+            new { reason = "Cancelled from the stock workspace." },
+            idempotencyKey: $"pick-cancel-{Guid.NewGuid():N}");
+
+        _pickBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Pick task {task.Number} cancelled.";
+        await LoadPickTasksAsync();
     }
 
     private IEnumerable<StockReconciliationBalanceRow> DiscrepantBalances =>

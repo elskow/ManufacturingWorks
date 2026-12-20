@@ -51,7 +51,40 @@ internal sealed class WarehouseDirectory(PlatformDbContext database, IHttpContex
                 location.Id,
                 location.WarehouseId,
                 location.IsDefault,
-                location.Status == PlatformStatuses.Active);
+                location.Status == PlatformStatuses.Active,
+                location.Zone,
+                location.CapacityQuantity,
+                location.PutawayPriority,
+                location.PickPriority,
+                location.Code,
+                location.Name);
+    }
+
+    public async Task<IReadOnlyList<StorageLocationSnapshot>> ListLocationsAsync(
+        Guid warehouseId,
+        CancellationToken cancellationToken)
+    {
+        var session = RequireSession();
+        var tenantId = session.RequiredTenantId;
+        var locations = await database.StorageLocations
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.WarehouseId == warehouseId)
+            .OrderBy(x => x.Code)
+            .ToListAsync(cancellationToken);
+
+        return locations
+            .Select(location => new StorageLocationSnapshot(
+                location.Id,
+                location.WarehouseId,
+                location.IsDefault,
+                location.Status == PlatformStatuses.Active,
+                location.Zone,
+                location.CapacityQuantity,
+                location.PutawayPriority,
+                location.PickPriority,
+                location.Code,
+                location.Name))
+            .ToList();
     }
 
     public async Task<WarehouseLocationSnapshot?> FindDefault(
@@ -145,7 +178,13 @@ internal sealed class WarehouseDirectory(PlatformDbContext database, IHttpContex
                     location.Id,
                     location.WarehouseId,
                     location.IsDefault,
-                    location.Status == PlatformStatuses.Active);
+                    location.Status == PlatformStatuses.Active,
+                    location.Zone,
+                    location.CapacityQuantity,
+                    location.PutawayPriority,
+                    location.PickPriority,
+                    location.Code,
+                    location.Name);
             }
         }
 

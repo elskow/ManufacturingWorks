@@ -50,6 +50,37 @@ public sealed record StockBalance
     public int Version { get; init; }
 }
 
+public sealed record PickTask
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public string Number { get; init; } = "";
+    public Guid LegalEntityId { get; init; }
+    public Guid WarehouseId { get; init; }
+    public Guid ItemId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Status { get; init; } = "";
+    public Guid? StockPostingId { get; init; }
+    public string? CancelReason { get; init; }
+    public Guid CreatedByUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset? CompletedAt { get; init; }
+}
+
+public sealed record PickTaskLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid PickTaskId { get; init; }
+    public int LineNumber { get; init; }
+    public Guid StorageLocationId { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
+    public decimal Quantity { get; init; }
+    public decimal? PickedQuantity { get; init; }
+}
+
 public sealed record InventorySetting
 {
     public Guid Id { get; init; }

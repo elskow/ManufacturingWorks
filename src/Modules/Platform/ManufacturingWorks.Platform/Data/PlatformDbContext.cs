@@ -75,6 +75,8 @@ public sealed class PlatformDbContext(
         {
             entity.HasIndex(x => new { x.WarehouseId, x.Code }).IsUnique();
             entity.HasIndex(x => new { x.WarehouseId, x.IsDefault }).IsUnique().HasFilter("is_default");
+            entity.Property(x => x.Zone).HasMaxLength(32);
+            entity.Property(x => x.CapacityQuantity).HasPrecision(18, 6);
         });
 
         modelBuilder.Entity<Department>(entity =>

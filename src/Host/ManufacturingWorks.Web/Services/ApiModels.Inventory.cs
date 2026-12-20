@@ -60,6 +60,27 @@ public sealed record StockLedgerEntry(
     string Ownership,
     Guid? OwnerPartyId);
 
+public sealed record PutawaySuggestionRow(Guid StorageLocationId, string Code, string? Zone, int PutawayPriority, decimal CurrentQuantity, decimal? CapacityQuantity, bool IsDefault);
+
+public sealed record PutawaySuggestion(Guid WarehouseId, IReadOnlyList<PutawaySuggestionRow> Suggestions);
+
+public sealed record PickTaskLine(Guid Id, int LineNumber, Guid StorageLocationId, Guid? LotId, Guid? SerialId, QuantityValue Quantity, QuantityValue? PickedQuantity);
+
+public sealed record PickTask(
+    Guid Id,
+    string Number,
+    Guid LegalEntityId,
+    Guid WarehouseId,
+    Guid ItemId,
+    QuantityValue Quantity,
+    string Status,
+    Guid? StockPostingId,
+    string? CancelReason,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? CompletedAt,
+    int Version,
+    IReadOnlyList<PickTaskLine> Lines);
+
 public sealed record InventorySettings(
     Guid LegalEntityId,
     int TransitTimeoutDays,

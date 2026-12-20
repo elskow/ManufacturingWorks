@@ -67,6 +67,12 @@ public static class InventoryModule
         group.MapGet("/stock-transfers", StockTransfers.List);
         group.MapGet("/stock-transfers/{stockTransferId:guid}", StockTransfers.Get);
         group.MapPost("/stock-transfers/{stockTransferId:guid}/receive", StockTransfers.Receive);
+        group.MapGet("/warehouses/{warehouseId:guid}/putaway-suggestion", PickTaskEndpoints.SuggestPutaway);
+        group.MapPost("/pick-tasks", PickTaskEndpoints.Create);
+        group.MapGet("/pick-tasks", PickTaskEndpoints.List);
+        group.MapGet("/pick-tasks/{pickTaskId:guid}", PickTaskEndpoints.Get);
+        group.MapPost("/pick-tasks/{pickTaskId:guid}/complete", PickTaskEndpoints.Complete);
+        group.MapPost("/pick-tasks/{pickTaskId:guid}/cancel", PickTaskEndpoints.Cancel);
 
         group.MapPost("/stock-adjustments", StockAdjustmentsEndpoints.Create);
         group.MapGet("/stock-adjustments", StockAdjustmentsEndpoints.List);

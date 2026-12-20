@@ -83,6 +83,10 @@ public sealed record StorageLocation
     public int Version { get; init; }
     public string Code { get; init; } = "";
     public string Name { get; init; } = "";
+    public string? Zone { get; init; }
+    public decimal? CapacityQuantity { get; init; }
+    public int PutawayPriority { get; init; }
+    public int PickPriority { get; init; }
     public bool IsDefault { get; init; }
     public string Status { get; init; } = PlatformStatuses.Active;
     public DateTimeOffset CreatedAt { get; init; }

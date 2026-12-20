@@ -247,6 +247,45 @@ public partial class ReceiptCreate
         _receiptLocationId = _receiptLocations.FirstOrDefault(x => x.IsDefault)?.Id ?? _receiptLocations.FirstOrDefault()?.Id;
     }
 
+    private async Task SuggestLocationAsync()
+    {
+        _actionProblem = null;
+
+        if (_receiptWarehouseId is not { } warehouseId)
+        {
+            _actionProblem = Missing("warehouseId", "Choose a warehouse first.");
+            return;
+        }
+
+        var firstLine = _drafts.FirstOrDefault(x => x.LineId is not null);
+        var quantityText = firstLine is null ? "" : firstLine.Quantity.Trim();
+
+        if (!decimal.TryParse(quantityText, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var quantity)
+            || quantity < 0)
+        {
+            quantity = 1m;
+        }
+
+        var result = await Api.GetAsync<PutawaySuggestion>(
+            $"warehouses/{warehouseId}/putaway-suggestion?quantity={quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        var top = result.Value.Suggestions.FirstOrDefault();
+
+        if (top is null)
+        {
+            _actionProblem = Missing("storageLocationId", "No storage location has capacity for this receipt.");
+            return;
+        }
+
+        _receiptLocationId = top.StorageLocationId;
+    }
+
     private async Task PostReceiptAsync()
     {
         _actionProblem = null;

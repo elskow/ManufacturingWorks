@@ -6315,6 +6315,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 **Acceptance.**
 - Valuation 250,000.0000 against account `1200` at 250,000.0100 writes 0 discrepancy lines.
 - Valuation 250,000.0000 against account `1200` at 250,000.0200 writes 1 line with `ACCOUNTING_CONTROL_MISMATCH` naming both balances.
+- A scheduled background reconciliation runs every five minutes for each open fiscal period, replacing that period's discrepancy lines and publishing `ControlMismatchDetected` for mismatches without waiting for a period-close attempt.
 **Source.** §11.4; DEC-20; IV-ACC-05
 
 #### REQ-ACC-022 — Every entry is traceable to its source

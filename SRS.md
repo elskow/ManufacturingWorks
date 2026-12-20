@@ -4010,6 +4010,7 @@ This clause defines the behaviour of the Procurement module for the MVP stages a
 - A line ordered 10.000000 at 12.5000, received 10.000000, and invoiced 10.000000 at 12.5000 returns result `matched` with quantity variance 0.000000, price variance 0.0000, and amount variance 0.0000.
 - A line invoiced at 13.0000 against a unit price of 12.5000 for 10.000000 returns result `exception` with price variance 0.5000 and amount variance 5.0000.
 - A supplier B invoice referencing a supplier A purchase order is rejected with `PROCUREMENT_SUPPLIER_ORDER_MISMATCH`.
+- Fetching the match result of a draft supplier invoice evaluates the three-way match on demand and returns the per-line variances before posting; posting re-evaluates the persisted result.
 - A supplier invoice in `DOZ` for 1.000000 against a purchase order line in `EA` at 12.0000 converts to 12.000000 `EA` at 1.0000 per `EA` and matches the line without over-invoicing.
 **Source.** §7.4; IV-ACC-04
 

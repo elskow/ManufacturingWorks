@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts;
+using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Procurement;
 using ManufacturingWorks.SharedKernel;
@@ -12,18 +13,45 @@ internal static class MatchResultEndpoint
     internal static async Task<IResult> Get(
         Guid supplierInvoiceId,
         IProcurementMatching procurementMatching,
+        ISupplierInvoiceReader supplierInvoices,
         IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
         var result = await procurementMatching.GetMatchResult(
-            session.RequiredTenantId,
+            tenantId,
             supplierInvoiceId,
-            cancellationToken)
-            ?? throw new Rejection(
-                RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
-                "No supplier invoice match matches the identifier.");
+            cancellationToken);
+
+        if (result is null)
+        {
+            var invoice = await supplierInvoices.GetForMatching(tenantId, supplierInvoiceId, cancellationToken)
+                ?? throw new Rejection(
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                    "No supplier invoice matches the identifier.");
+
+            await scopeAuthorizer.Demand(ProcurementPermissions.Read, invoice.LegalEntityId, cancellationToken);
+
+            result = await procurementMatching.Evaluate(
+                new SupplierInvoiceMatchRequest(
+                    tenantId,
+                    invoice.Id,
+                    invoice.Number,
+                    invoice.LegalEntityId,
+                    invoice.SupplierId,
+                    invoice.PurchaseOrderId,
+                    invoice.GoodsReceiptId,
+                    invoice.Lines
+                        .Select(x => new SupplierInvoiceLineMatch(x.ItemId, x.Quantity, x.UnitPrice, x.Uom, x.LineId))
+                        .ToList(),
+                    invoice.Currency,
+                    invoice.InvoiceDate),
+                cancellationToken);
+
+            return Results.Ok(View(result));
+        }
 
         await scopeAuthorizer.Demand(ProcurementPermissions.Read, result.LegalEntityId, cancellationToken);
 

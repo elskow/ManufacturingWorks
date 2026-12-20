@@ -25,6 +25,7 @@ public static class AccountingModule
         services.AddScoped<IAccountingPosting>(provider => provider.GetRequiredService<AccountingPosting>());
         services.AddScoped<ICustomerInvoicing, CustomerInvoicing>();
         services.AddScoped<ICreditExposureReader, CreditExposureReader>();
+        services.AddScoped<ISupplierInvoiceReader, SupplierInvoiceReader>();
         services.AddScoped<IPurchaseReturnCrediting, PurchaseReturnCrediting>();
         services.AddScoped<ICustomerReturnCrediting, CustomerReturnCrediting>();
         services.AddScoped<ITenantAccountingProvisioning, TenantAccountingProvisioning>();

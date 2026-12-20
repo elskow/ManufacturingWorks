@@ -42,6 +42,29 @@ public interface ICreditExposureReader
     Task<CreditExposure> Get(Guid customerId, Guid legalEntityId, CancellationToken cancellationToken);
 }
 
+public sealed record SupplierInvoiceMatchLineSource(
+    Guid ItemId,
+    decimal Quantity,
+    decimal? UnitPrice,
+    string? Uom,
+    Guid LineId);
+
+public sealed record SupplierInvoiceForMatching(
+    Guid Id,
+    string Number,
+    Guid LegalEntityId,
+    Guid SupplierId,
+    Guid? PurchaseOrderId,
+    Guid? GoodsReceiptId,
+    string Currency,
+    DateOnly InvoiceDate,
+    IReadOnlyList<SupplierInvoiceMatchLineSource> Lines);
+
+public interface ISupplierInvoiceReader
+{
+    Task<SupplierInvoiceForMatching?> GetForMatching(Guid tenantId, Guid supplierInvoiceId, CancellationToken cancellationToken);
+}
+
 public sealed record CustomerInvoiceLine(
     Guid ItemId,
     decimal Quantity,

@@ -5447,7 +5447,8 @@ paths:
   /supplier-invoices/{supplierInvoiceId}/match-result:
     get:
       tags: [Procurement]
-      summary: Fetch the three-way match result of a supplier invoice
+      summary: Fetch the three-way match result of a supplier invoice, evaluating it on demand for a draft
+      description: Returns the persisted match result when one exists. For a draft supplier invoice with no stored result, evaluates the three-way match on demand from the invoice lines and persists the result, so variances are visible before posting. Posting re-evaluates and still blocks open exceptions.
       operationId: procurement.getMatchResult
       x-requirement: [REQ-PRC-009, REQ-PRC-010, REQ-PRC-011, REQ-PRC-018]
       parameters:

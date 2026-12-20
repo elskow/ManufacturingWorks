@@ -6236,6 +6236,7 @@ Out of scope for MVP: multi-currency translation and revaluation, standard-cost 
 - Posting a supplier invoice, a customer invoice, and a customer credit note each persists tax transaction rows keyed by journal entry, tax code, and source line with the applied account; a report for the period sums those posted rows and excludes unposted documents.
 - Two output tax codes mapped to different active accounts post their tax journal lines to their respective accounts; a tax code with no configured account falls back to the legal entity `tax_output` control account, and an account that is not active for the tenant is rejected with `ACCOUNTING_ACCOUNT_MISSING`.
 - A document line without a tax code is rejected with `ACCOUNTING_TAX_CODE_MISSING` and writes no journal line or tax transaction.
+- Correcting a tax code rate or routing account through `PUT /tax-codes/{id}` stores the new values under optimistic concurrency, and `GET /tax-reports` writes no outbox, audit, or ledger rows.
 **Source.** §11.2; DEC-06; DEC-22
 
 #### REQ-ACC-015 — Non-base currency amounts are rejected

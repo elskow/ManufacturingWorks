@@ -98,6 +98,7 @@ public sealed record TaxCode
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
     public Guid LegalEntityId { get; init; }
+    public int Version { get; init; }
     public string Code { get; init; } = "";
     public decimal Rate { get; init; }
     public string Kind { get; init; } = "";

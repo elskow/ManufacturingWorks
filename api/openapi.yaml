@@ -9309,6 +9309,50 @@ paths:
         '422':
           $ref: '#/components/responses/Problem'
           x-error-codes: [ACCOUNTING_ACCOUNT_MISSING]
+  /tax-codes/{taxCodeId}:
+    put:
+      tags: [Accounting]
+      summary: Correct a tax code rate, routing account, or active state
+      description: Requires accounting.subledger.manage in the legal-entity scope and If-Match with the current version. Null fields keep their current values; an empty accountId clears the configured routing account so postings fall back to the legal entity tax control account.
+      operationId: accounting.updateTaxCode
+      x-requirement: [REQ-ACC-014]
+      parameters:
+        - name: taxCodeId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                rate: {type: [number, 'null'], minimum: 0, maximum: 1}
+                kind: {type: [string, 'null'], enum: [input, output]}
+                accountId: {type: [string, 'null'], format: uuid}
+                recoverable: {type: [boolean, 'null']}
+                isInclusive: {type: [boolean, 'null']}
+                isActive: {type: [boolean, 'null']}
+      responses:
+        '200':
+          description: The corrected tax code.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TaxCode'}
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [ACCOUNTING_ACCOUNT_MISSING]
   /tax-reports:
     get:
       tags: [Accounting]
@@ -15247,6 +15291,7 @@ components:
         recoverable: {type: boolean}
         isInclusive: {type: boolean}
         active: {type: boolean}
+        version: {type: integer, minimum: 1}
     TaxCodePage:
       type: object
       additionalProperties: false

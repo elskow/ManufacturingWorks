@@ -108,6 +108,7 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.Property(x => x.Kind).HasMaxLength(16);
             entity.Property(x => x.Rate).HasPrecision(18, 8);
             entity.Property(x => x.IsInclusive).HasDefaultValue(false);
+            entity.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<TaxTransaction>(entity =>

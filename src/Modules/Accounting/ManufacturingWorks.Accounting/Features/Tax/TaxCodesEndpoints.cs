@@ -25,7 +25,16 @@ internal sealed record TaxCodeView(
     Guid? AccountId,
     bool Recoverable,
     bool IsInclusive,
-    bool Active);
+    bool Active,
+    int Version);
+
+internal sealed record TaxCodeUpdateRequest(
+    decimal? Rate,
+    string? Kind,
+    Guid? AccountId,
+    bool? Recoverable,
+    bool? IsInclusive,
+    bool? IsActive);
 
 internal sealed record ScopeView(
     Guid TenantId,
@@ -105,12 +114,13 @@ internal static class TaxCodesEndpoints
                 .AsNoTracking()
                 .FirstOrDefaultAsync(
                     x => x.TenantId == tenantId
+                        && x.LegalEntityId == body.LegalEntityId
                         && x.Id == accountId
                         && x.IsActive,
                     cancellationToken)
                 ?? throw new Rejection(
                     RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
-                    "No active account matches accountId in the tenant chart of accounts.",
+                    "No active account matches accountId in the legal entity chart of accounts.",
                     new Dictionary<string, string> { ["accountId"] = accountId.ToString() });
         }
 
@@ -119,6 +129,7 @@ internal static class TaxCodesEndpoints
             Id = Guid.NewGuid(),
             TenantId = tenantId,
             LegalEntityId = body.LegalEntityId,
+            Version = 1,
             Code = code,
             Rate = Amounts.RoundRate(rate),
             Kind = kind,
@@ -208,5 +219,161 @@ internal static class TaxCodesEndpoints
         taxCode.AccountId,
         taxCode.Recoverable,
         taxCode.IsInclusive,
-        taxCode.IsActive);
+        taxCode.IsActive,
+        taxCode.Version);
+
+    internal static async Task<IResult> Update(
+        Guid taxCodeId,
+        TaxCodeUpdateRequest body,
+        AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        await database.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            SELECT id FROM accounting.tax_codes
+            WHERE tenant_id = {tenantId} AND id = {taxCodeId}
+            FOR UPDATE
+            """,
+            cancellationToken);
+
+        var taxCode = await database.TaxCodes
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == taxCodeId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No tax code matches the identifier.");
+
+        await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, taxCode.LegalEntityId, cancellationToken);
+        request.RequireVersion(taxCode.Version);
+
+        var rate = body.Rate ?? taxCode.Rate;
+
+        if (body.Rate is { } requestedRate && (requestedRate < 0m || requestedRate > 1m))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "rate must be between 0 and 1.",
+                new Dictionary<string, string> { ["rate"] = "Between 0 and 1." });
+        }
+
+        rate = Amounts.RoundRate(rate);
+
+        var kind = taxCode.Kind;
+
+        if (body.Kind is not null)
+        {
+            kind = body.Kind.Trim().ToLowerInvariant();
+
+            if (kind is not "input" and not "output")
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "kind must be input or output.",
+                    new Dictionary<string, string> { ["kind"] = "input or output." });
+            }
+        }
+
+        var accountId = taxCode.AccountId;
+
+        if (body.AccountId is { } requestedAccountId)
+        {
+            if (requestedAccountId == Guid.Empty)
+            {
+                accountId = null;
+            }
+            else
+            {
+                var account = await database.Accounts
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        x => x.TenantId == tenantId
+                            && x.LegalEntityId == taxCode.LegalEntityId
+                            && x.Id == requestedAccountId
+                            && x.IsActive,
+                        cancellationToken)
+                    ?? throw new Rejection(
+                        RejectionCodes.ACCOUNTING_ACCOUNT_MISSING,
+                        "No active account matches accountId in the legal entity chart of accounts.",
+                        new Dictionary<string, string> { ["accountId"] = requestedAccountId.ToString() });
+                accountId = account.Id;
+            }
+        }
+
+        var recoverable = body.Recoverable ?? taxCode.Recoverable;
+        var isInclusive = body.IsInclusive ?? taxCode.IsInclusive;
+        var isActive = body.IsActive ?? taxCode.IsActive;
+
+        if (rate == taxCode.Rate
+            && kind == taxCode.Kind
+            && accountId == taxCode.AccountId
+            && recoverable == taxCode.Recoverable
+            && isInclusive == taxCode.IsInclusive
+            && isActive == taxCode.IsActive)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            context.SetVersionHeader(taxCode.Version);
+            return Results.Ok(View(taxCode));
+        }
+
+        var updated = taxCode with
+        {
+            Rate = rate,
+            Kind = kind,
+            AccountId = accountId,
+            Recoverable = recoverable,
+            IsInclusive = isInclusive,
+            IsActive = isActive,
+            Version = taxCode.Version + 1,
+        };
+
+        database.Entry(taxCode).CurrentValues.SetValues(updated);
+
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "The tax code changed while the request was processed.");
+        }
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "accounting.taxcode.update",
+                "TaxCode",
+                taxCode.Id,
+                taxCode.LegalEntityId,
+                new
+                {
+                    taxCode.Code,
+                    taxCode.Rate,
+                    taxCode.Kind,
+                    taxCode.AccountId,
+                    taxCode.Recoverable,
+                    taxCode.IsInclusive,
+                    taxCode.IsActive,
+                },
+                new
+                {
+                    updated.Code,
+                    updated.Rate,
+                    updated.Kind,
+                    updated.AccountId,
+                    updated.Recoverable,
+                    updated.IsInclusive,
+                    updated.IsActive,
+                    updated.Version,
+                }),
+            cancellationToken);
+
+        context.SetVersionHeader(updated.Version);
+        return Results.Ok(View(updated));
+    }
 }

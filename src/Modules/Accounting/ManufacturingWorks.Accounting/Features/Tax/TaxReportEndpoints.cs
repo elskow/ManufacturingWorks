@@ -13,9 +13,7 @@ internal static class TaxReportsEndpoints
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
-        IAuditTrail auditTrail,
         ClaimsPrincipal principal,
-        HttpContext httpContext,
         Guid? legalEntityId,
         DateOnly? periodFrom,
         DateOnly? periodTo,
@@ -109,49 +107,6 @@ internal static class TaxReportsEndpoints
             Format.Money(totalTax, legalEntity.BaseCurrency),
             Format.Money(Amounts.RoundMoney(totalNet + totalTax), legalEntity.BaseCurrency),
             lines);
-
-        var eventId = Guid.NewGuid();
-
-        Outbox.Add(
-            database,
-            Outbox.Create(
-                tenantId,
-                eventId,
-                "TaxReportGenerated",
-                new
-                {
-                    eventId,
-                    tenantId,
-                    legalEntityId = entity,
-                    periodFrom = start,
-                    periodTo = end,
-                    currency = legalEntity.BaseCurrency,
-                    lineCount = lines.Count,
-                    totalNet,
-                    totalTax,
-                    generatedAt = now,
-                },
-                now,
-                httpContext.TraceIdentifier));
-
-        await database.SaveChangesAsync(cancellationToken);
-
-        await auditTrail.Append(
-            new AuditEntry(
-                "accounting.tax_report.generate",
-                "TaxReport",
-                eventId,
-                entity,
-                null,
-                new
-                {
-                    periodFrom = start,
-                    periodTo = end,
-                    lineCount = lines.Count,
-                    totalNet,
-                    totalTax,
-                }),
-            cancellationToken);
 
         return Results.Ok(report);
     }

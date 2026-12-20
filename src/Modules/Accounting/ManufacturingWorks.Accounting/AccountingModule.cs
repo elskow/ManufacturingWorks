@@ -68,6 +68,7 @@ public static class AccountingModule
 
         group.MapGet("/tax-codes", TaxCodesEndpoints.List);
         group.MapPost("/tax-codes", TaxCodesEndpoints.Create);
+        group.MapPut("/tax-codes/{taxCodeId:guid}", TaxCodesEndpoints.Update);
 
         group.MapGet("/supplier-invoices", SupplierInvoicesEndpoints.List);
         group.MapPost("/supplier-invoices", SupplierInvoicesEndpoints.Create);

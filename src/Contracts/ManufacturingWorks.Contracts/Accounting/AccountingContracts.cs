@@ -282,6 +282,33 @@ public sealed record ArOpenItemsResult(
     string Currency,
     IReadOnlyList<ArOpenItem> Items);
 
+public sealed record ApOpenItemsQuery(
+    Guid TenantId,
+    Guid LegalEntityId,
+    DateOnly AsOfDate,
+    DateOnly? InvoiceDateTo,
+    string Currency);
+
+public sealed record ApOpenItem(
+    Guid LegalEntityId,
+    Guid SupplierInvoiceId,
+    Guid SupplierId,
+    string DocumentNumber,
+    string SupplierInvoiceNumber,
+    DateOnly InvoiceDate,
+    DateOnly DueDate,
+    string Currency,
+    string Status,
+    int DaysOverdue,
+    decimal GrossAmount,
+    decimal OpenAmount);
+
+public sealed record ApOpenItemsResult(
+    Guid LegalEntityId,
+    DateOnly AsOfDate,
+    string Currency,
+    IReadOnlyList<ApOpenItem> Items);
+
 public interface IAccountingReporting
 {
     Task<TrialBalanceResult> GetTrialBalance(TrialBalanceQuery query, CancellationToken cancellationToken);
@@ -291,4 +318,6 @@ public interface IAccountingReporting
     Task<ControlBalancesResult> GetControlBalances(ControlBalancesQuery query, CancellationToken cancellationToken);
 
     Task<ArOpenItemsResult> GetArOpenItems(ArOpenItemsQuery query, CancellationToken cancellationToken);
+
+    Task<ApOpenItemsResult> GetApOpenItems(ApOpenItemsQuery query, CancellationToken cancellationToken);
 }

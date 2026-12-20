@@ -10093,7 +10093,7 @@ paths:
         - name: statement
           in: path
           required: true
-          schema: {type: string, enum: [trial-balance, income-statement, balance-sheet]}
+          schema: {type: string, enum: [trial-balance, income-statement, balance-sheet, cash-flow]}
         - name: legalEntityId
           in: query
           required: true
@@ -10123,6 +10123,39 @@ paths:
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '422':
           $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [REPORTING_DATA_UNAVAILABLE, REPORTING_SOURCE_UNAVAILABLE]
+  /reports/ap-aging:
+    get:
+      tags: [Reporting]
+      summary: List open supplier invoices with amounts still payable
+      operationId: reporting.getApAgingReport
+      x-requirement: [REQ-RPT-001, REQ-RPT-002]
+      parameters:
+        - name: legalEntityIds
+          in: query
+          required: true
+          schema:
+            type: array
+            minItems: 1
+            items: {type: string, format: uuid}
+        - $ref: '#/components/parameters/AsOf'
+      responses:
+        '200':
+          description: AP open items obtained from Accounting at request time.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApAgingReport'}
+        '400':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_SETTING_VALUE_INVALID]
+        '403':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_PERMISSION_DENIED, REPORTING_SCOPE_FORBIDDEN]
+        '404':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
         '503':
           $ref: '#/components/responses/Problem'
           x-error-codes: [REPORTING_DATA_UNAVAILABLE, REPORTING_SOURCE_UNAVAILABLE]
@@ -15649,6 +15682,35 @@ components:
         customerCode: {type: string}
         customerName: {type: string}
         documentNumber: {type: string}
+        invoiceDate: {type: string, format: date}
+        dueDate: {type: string, format: date}
+        currency: {type: string}
+        status: {type: string}
+        daysOverdue: {type: integer, minimum: 0}
+        grossAmount: {$ref: '#/components/schemas/Money'}
+        openAmount: {$ref: '#/components/schemas/Money'}
+    ApAgingReport:
+      type: object
+      additionalProperties: false
+      required: [envelope, asOf, rows]
+      properties:
+        envelope: {$ref: '#/components/schemas/ReportEnvelope'}
+        asOf: {type: string, format: date}
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/ApAgingRow'}
+    ApAgingRow:
+      type: object
+      additionalProperties: false
+      required: [legalEntityId, supplierInvoiceId, supplierId, supplierCode, supplierName, documentNumber, supplierInvoiceNumber, invoiceDate, dueDate, currency, status, daysOverdue, grossAmount, openAmount]
+      properties:
+        legalEntityId: {type: string, format: uuid}
+        supplierInvoiceId: {type: string, format: uuid}
+        supplierId: {type: string, format: uuid}
+        supplierCode: {type: string}
+        supplierName: {type: string}
+        documentNumber: {type: string}
+        supplierInvoiceNumber: {type: string}
         invoiceDate: {type: string, format: date}
         dueDate: {type: string, format: date}
         currency: {type: string}

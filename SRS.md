@@ -6661,6 +6661,7 @@ A KPI-bearing report loads the requested `kpi` code, or the report's default cod
 - A balance sheet request returns HTTP 200 with `source: Accounting` and the Accounting read timestamp in `as_of`.
 - With the Accounting contract answering HTTP 503 or failing, the request answers HTTP 503 with `REPORTING_SOURCE_UNAVAILABLE`, an envelope `rowCount: 0`, and 0 statement lines.
 - With the Accounting projection 10 minutes behind, a statement requested 30 s after a journal posting still shows that posting.
+- A cash-flow statement classifies bank-control movements by counterpart (AR, AP, tax, inventory, WIP, and GR/IR control accounts and revenue and expense accounts to operating; non-cash assets to investing; non-AP liabilities and equity to financing) and its closing cash equals opening cash plus the net change; an AP aging request lists posted supplier invoices net of posted payments and supplier notes effective on or before the as-of date through the Accounting contract.
 **Source.** §12.2; §11.4; DEC-24; UC-RPT-06
 
 #### REQ-RPT-003 — Every report response carries a scope envelope

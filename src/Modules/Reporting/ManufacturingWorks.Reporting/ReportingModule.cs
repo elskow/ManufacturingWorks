@@ -49,6 +49,7 @@ public static class ReportingModule
         group.MapGet("/reports/group-financials", GroupReports.GroupFinancials);
         group.MapGet("/reports/lot-genealogy", InventoryReports.LotGenealogy);
         group.MapGet("/reports/financial-statements/{statement}", FinancialReports.FinancialStatement);
+        group.MapGet("/reports/ap-aging", FinancialReports.ApAging);
 
         return app;
     }

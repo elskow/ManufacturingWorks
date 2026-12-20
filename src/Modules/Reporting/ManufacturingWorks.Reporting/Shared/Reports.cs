@@ -295,6 +295,27 @@ internal sealed record OutstandingInvoiceReport(
     DateOnly AsOf,
     IReadOnlyList<OutstandingInvoiceRow> Rows);
 
+internal sealed record ApAgingRow(
+    Guid LegalEntityId,
+    Guid SupplierInvoiceId,
+    Guid SupplierId,
+    string SupplierCode,
+    string SupplierName,
+    string DocumentNumber,
+    string SupplierInvoiceNumber,
+    DateOnly InvoiceDate,
+    DateOnly DueDate,
+    string Currency,
+    string Status,
+    int DaysOverdue,
+    MoneyValue GrossAmount,
+    MoneyValue OpenAmount);
+
+internal sealed record ApAgingReport(
+    ReportEnvelope Envelope,
+    DateOnly AsOf,
+    IReadOnlyList<ApAgingRow> Rows);
+
 internal sealed record ProductionOutputRow(
     Guid LegalEntityId,
     Guid ProductionOrderId,

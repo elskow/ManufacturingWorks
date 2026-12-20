@@ -96,13 +96,7 @@ internal static partial class SalesReports
         var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
-        var reportDate = ReportScope.RetainedFrom;
-
-        foreach (var entity in entities)
-        {
-            var entityDate = ReportScope.AsOf(asOf, entity.TimeZone);
-            reportDate = entityDate > reportDate ? entityDate : reportDate;
-        }
+        var reportDate = ReportScope.AsOfOrFallback(asOf);
 
         OutstandingInvoiceReport Build(IReadOnlyList<OutstandingInvoiceRow> rows) =>
             new(
@@ -115,6 +109,12 @@ internal static partial class SalesReports
             return ReportFailures.ScopeForbidden(
                 Build([]),
                 entities.Select(entity => entity.LegalEntityId).ToList());
+        }
+
+        foreach (var entity in entities)
+        {
+            var entityDate = ReportScope.AsOf(asOf, entity.TimeZone);
+            reportDate = entityDate > reportDate ? entityDate : reportDate;
         }
 
         var entries = new List<ArOpenItem>();

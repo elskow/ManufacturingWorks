@@ -8,6 +8,7 @@ public sealed class AccountingReporting(AccountingDbContext database) : IAccount
 {
     private const string IncomeStatement = "income-statement";
     private const string BalanceSheet = "balance-sheet";
+    private const string CashFlow = "cash-flow";
     private const string ZeroBalanceReason = "zero_balance";
 
     public async Task<TrialBalanceResult> GetTrialBalance(
@@ -71,14 +72,21 @@ public sealed class AccountingReporting(AccountingDbContext database) : IAccount
         {
             IncomeStatement => IncomeStatement,
             BalanceSheet => BalanceSheet,
+            CashFlow => CashFlow,
             _ => throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "statement must be income-statement or balance-sheet.",
+                "statement must be income-statement, balance-sheet, or cash-flow.",
                 new Dictionary<string, string>
                 {
-                    ["statement"] = "income-statement or balance-sheet.",
+                    ["statement"] = "income-statement, balance-sheet, or cash-flow.",
                 }),
         };
+
+        if (statement == CashFlow)
+        {
+            return await CashFlowAsync(query, cancellationToken);
+        }
+
         var balanceSheet = statement == BalanceSheet;
         var accounts = await AccountsAsync(query.TenantId, cancellationToken);
         var totals = await AccountTotalsAsync(
@@ -355,6 +363,267 @@ public sealed class AccountingReporting(AccountingDbContext database) : IAccount
             query.AsOfDate,
             query.Currency,
             items);
+    }
+
+    public async Task<ApOpenItemsResult> GetApOpenItems(
+        ApOpenItemsQuery query,
+        CancellationToken cancellationToken)
+    {
+        var cutoff = query.InvoiceDateTo ?? query.AsOfDate;
+        var rows = await database.SupplierInvoices
+            .AsNoTracking()
+            .Where(x => x.TenantId == query.TenantId
+                && x.LegalEntityId == query.LegalEntityId
+                && x.Status != SubledgerStatuses.Draft
+                && x.InvoiceDate <= cutoff)
+            .OrderBy(x => x.DueDate)
+            .ThenBy(x => x.Number)
+            .ToListAsync(cancellationToken);
+        var invoiceIds = rows.Select(row => row.Id).ToArray();
+        var allocations = invoiceIds.Length == 0
+            ? new Dictionary<Guid, decimal>()
+            : await (
+                    from allocation in database.SupplierPaymentAllocations.AsNoTracking()
+                    join payment in database.SupplierPayments.AsNoTracking()
+                        on allocation.SupplierPaymentId equals payment.Id
+                    where allocation.TenantId == query.TenantId
+                        && payment.TenantId == query.TenantId
+                        && invoiceIds.Contains(allocation.SupplierInvoiceId)
+                        && payment.Status == SubledgerStatuses.Posted
+                        && payment.PaymentDate <= query.AsOfDate
+                    group allocation by allocation.SupplierInvoiceId into grouped
+                    select new
+                    {
+                        InvoiceId = grouped.Key,
+                        Amount = grouped.Sum(x => x.Amount),
+                    })
+                .ToDictionaryAsync(x => x.InvoiceId, x => x.Amount, cancellationToken);
+        var notes = invoiceIds.Length == 0
+            ? new Dictionary<Guid, decimal>()
+            : await database.SupplierNotes
+                .AsNoTracking()
+                .Where(x => x.TenantId == query.TenantId
+                    && x.Status == SubledgerStatuses.Posted
+                    && x.NoteDate <= query.AsOfDate
+                    && invoiceIds.Contains(x.CorrectsInvoiceId))
+                .GroupBy(x => x.CorrectsInvoiceId)
+                .Select(grouped => new
+                {
+                    InvoiceId = grouped.Key,
+                    Amount = grouped.Sum(x => x.Kind == SupplierNoteKinds.Debit ? x.GrossAmount : -x.GrossAmount),
+                })
+                .ToDictionaryAsync(x => x.InvoiceId, x => x.Amount, cancellationToken);
+        var items = new List<ApOpenItem>(rows.Count);
+
+        foreach (var invoice in rows)
+        {
+            var allocated = Amounts.RoundMoney(allocations.GetValueOrDefault(invoice.Id));
+            var noted = Amounts.RoundMoney(notes.GetValueOrDefault(invoice.Id));
+            var settled = Amounts.RoundMoney(allocated - noted);
+            var open = Amounts.RoundMoney(invoice.GrossAmount - settled);
+
+            if (open <= 0m)
+            {
+                continue;
+            }
+
+            items.Add(new ApOpenItem(
+                invoice.LegalEntityId,
+                invoice.Id,
+                invoice.SupplierId,
+                invoice.Number,
+                invoice.SupplierInvoiceNumber,
+                invoice.InvoiceDate,
+                invoice.DueDate,
+                string.IsNullOrWhiteSpace(invoice.Currency) ? query.Currency : invoice.Currency,
+                settled > 0m ? SubledgerStatuses.PartiallyPaid : SubledgerStatuses.Posted,
+                Math.Max(0, query.AsOfDate.DayNumber - invoice.DueDate.DayNumber),
+                Amounts.RoundMoney(invoice.GrossAmount),
+                open));
+        }
+
+        return new ApOpenItemsResult(
+            query.LegalEntityId,
+            query.AsOfDate,
+            query.Currency,
+            items);
+    }
+
+    private async Task<FinancialStatementResult> CashFlowAsync(
+        FinancialStatementQuery query,
+        CancellationToken cancellationToken)
+    {
+        var accounts = await AccountsAsync(query.TenantId, cancellationToken);
+        var cashAccounts = accounts
+            .Where(account => string.Equals(account.ControlKind?.Trim(), "bank", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var cashIds = cashAccounts.Select(account => account.Id).ToHashSet();
+        var byId = accounts.ToDictionary(account => account.Id);
+
+        if (cashAccounts.Count == 0)
+        {
+            return new FinancialStatementResult(
+                query.LegalEntityId,
+                CashFlow,
+                query.From,
+                query.To,
+                "period",
+                query.Currency,
+                [],
+                [
+                    new AccountingReportSection("operating", 0m),
+                    new AccountingReportSection("investing", 0m),
+                    new AccountingReportSection("financing", 0m),
+                    new AccountingReportSection("net_change_cash", 0m),
+                    new AccountingReportSection("opening_cash", 0m),
+                    new AccountingReportSection("closing_cash", 0m),
+                ],
+                0m,
+                0m,
+                0m);
+        }
+
+        var openingTotals = await AccountTotalsAsync(
+            query.TenantId,
+            query.LegalEntityId,
+            query.From,
+            query.From.AddDays(-1),
+            true,
+            cancellationToken);
+        var openingByAccount = openingTotals
+            .Where(total => cashIds.Contains(total.AccountId))
+            .ToDictionary(total => total.AccountId);
+        var opening = Amounts.RoundMoney(cashAccounts.Sum(account =>
+            SignedAmount(account.NormalBalance, openingByAccount.GetValueOrDefault(account.Id)?.Debit ?? 0m, openingByAccount.GetValueOrDefault(account.Id)?.Credit ?? 0m)));
+
+        var entries = database.JournalEntries
+            .AsNoTracking()
+            .Where(x => x.TenantId == query.TenantId
+                && x.LegalEntityId == query.LegalEntityId
+                && x.Status == JournalStatuses.Posted
+                && x.EntryDate >= query.From
+                && x.EntryDate <= query.To);
+        var cashLines = await (
+                from line in database.JournalLines.AsNoTracking()
+                join entry in entries on line.JournalEntryId equals entry.Id
+                where line.TenantId == query.TenantId
+                    && entry.TenantId == query.TenantId
+                    && cashIds.Contains(line.AccountId)
+                select new
+                {
+                    line.JournalEntryId,
+                    line.AccountId,
+                    line.Debit,
+                    line.Credit,
+                })
+            .ToListAsync(cancellationToken);
+        var entryIds = cashLines.Select(line => line.JournalEntryId).Distinct().ToArray();
+        var counterpartLines = entryIds.Length == 0
+            ? []
+            : await database.JournalLines
+                .AsNoTracking()
+                .Where(x => x.TenantId == query.TenantId && entryIds.Contains(x.JournalEntryId) && !cashIds.Contains(x.AccountId))
+                .Select(x => new { x.JournalEntryId, x.AccountId, x.Debit, x.Credit })
+                .ToListAsync(cancellationToken);
+        var counterpartsByEntry = counterpartLines
+            .GroupBy(line => line.JournalEntryId)
+            .ToDictionary(group => group.Key, group => group.ToList());
+
+        var buckets = new Dictionary<string, decimal>(StringComparer.Ordinal)
+        {
+            ["operating"] = 0m,
+            ["investing"] = 0m,
+            ["financing"] = 0m,
+        };
+        var perAccount = cashAccounts.ToDictionary(
+            account => account.Id,
+            _ => (Debit: 0m, Credit: 0m));
+        var totalDebit = 0m;
+        var totalCredit = 0m;
+
+        foreach (var line in cashLines)
+        {
+            var account = byId[line.AccountId];
+            var signed = SignedAmount(account.NormalBalance, line.Debit, line.Credit);
+            totalDebit += line.Debit;
+            totalCredit += line.Credit;
+            var current = perAccount[account.Id];
+            perAccount[account.Id] = (
+                Amounts.RoundMoney(current.Debit + line.Debit),
+                Amounts.RoundMoney(current.Credit + line.Credit));
+
+            var counterparts = counterpartsByEntry.GetValueOrDefault(line.JournalEntryId, []);
+            var dominant = counterparts.Count == 0
+                ? null
+                : counterparts.OrderByDescending(x => Math.Abs(x.Debit - x.Credit)).First();
+            var bucket = dominant is null || !byId.TryGetValue(dominant.AccountId, out var counterpartAccount)
+                ? "operating"
+                : ClassifyCashFlow(counterpartAccount);
+            buckets[bucket] = Amounts.RoundMoney(buckets[bucket] + signed);
+        }
+
+        var operating = Amounts.RoundMoney(buckets["operating"]);
+        var investing = Amounts.RoundMoney(buckets["investing"]);
+        var financing = Amounts.RoundMoney(buckets["financing"]);
+        var netChange = Amounts.RoundMoney(operating + investing + financing);
+
+        var lines = cashAccounts
+            .Select(account =>
+            {
+                var totals = perAccount[account.Id];
+                var amount = SignedAmount(account.NormalBalance, totals.Debit, totals.Credit);
+                return new AccountingReportLine(
+                    account.Id,
+                    account.Code,
+                    account.Name,
+                    account.AccountType,
+                    account.NormalBalance,
+                    account.ControlKind,
+                    totals.Debit,
+                    totals.Credit,
+                    Amounts.RoundMoney(totals.Debit - totals.Credit),
+                    amount,
+                    amount == 0m,
+                    amount == 0m ? ZeroBalanceReason : null);
+            })
+            .ToList();
+
+        return new FinancialStatementResult(
+            query.LegalEntityId,
+            CashFlow,
+            query.From,
+            query.To,
+            "period",
+            query.Currency,
+            lines,
+            [
+                new AccountingReportSection("operating", operating),
+                new AccountingReportSection("investing", investing),
+                new AccountingReportSection("financing", financing),
+                new AccountingReportSection("net_change_cash", netChange),
+                new AccountingReportSection("opening_cash", opening),
+                new AccountingReportSection("closing_cash", Amounts.RoundMoney(opening + netChange)),
+            ],
+            Amounts.RoundMoney(totalDebit),
+            Amounts.RoundMoney(totalCredit),
+            netChange);
+    }
+
+    private static string ClassifyCashFlow(Account counterpart)
+    {
+        var kind = counterpart.ControlKind?.Trim().ToLowerInvariant();
+
+        if (kind is "ar" or "ap" or "tax" or "tax_output" or "tax_input" or "inventory" or "wip" or "gr_ir")
+        {
+            return "operating";
+        }
+
+        return counterpart.AccountType switch
+        {
+            AccountTypes.Asset => "investing",
+            AccountTypes.Liability or AccountTypes.Equity => "financing",
+            _ => "operating",
+        };
     }
 
     private Task<List<Account>> AccountsAsync(Guid tenantId, CancellationToken cancellationToken) =>

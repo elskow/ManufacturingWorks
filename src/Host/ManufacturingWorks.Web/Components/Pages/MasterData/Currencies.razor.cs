@@ -18,6 +18,10 @@ public partial class Currencies
 
     private List<Currency> _currencies = [];
 
+    private string _newCode = "";
+    private string _newMinorUnits = "2";
+    private bool _newIsActive = true;
+
     private string? _editingCode;
     private string _editMinorUnits = "";
     private bool _editIsActive;
@@ -49,6 +53,42 @@ public partial class Currencies
         }
 
         _currencies = currencies.Value.OrderBy(x => x.Code, StringComparer.Ordinal).ToList();
+    }
+
+    private async Task CreateAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (!int.TryParse(_newMinorUnits, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minorUnits)
+            || minorUnits is < 0 or > 3)
+        {
+            _actionProblem = FieldProblem("minorUnits", "Minor units are between 0 and 3.");
+            return;
+        }
+
+        _busy = true;
+        var result = await Api.PostAsync<Currency>(
+            "currencies",
+            new
+            {
+                code = _newCode.Trim().ToUpperInvariant(),
+                minorUnits,
+                isActive = _newIsActive,
+            });
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Currency {result.Value.Code} created.";
+        _newCode = "";
+        _newMinorUnits = "2";
+        _newIsActive = true;
+        await LoadAsync();
     }
 
     private void StartEdit(Currency currency)

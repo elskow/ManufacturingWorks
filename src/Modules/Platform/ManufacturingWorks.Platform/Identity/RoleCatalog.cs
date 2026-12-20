@@ -76,6 +76,7 @@ public static class RoleCatalog
             ],
             ["procurement-buyer"] =
             [
+                "masterdata.payment-term.read",
                 "accounting.read",
                 "masterdata.item.read",
                 "masterdata.partner.read",
@@ -89,6 +90,7 @@ public static class RoleCatalog
             ],
             ["procurement-manager"] =
             [
+                "masterdata.payment-term.read",
                 "accounting.read",
                 "masterdata.item.read",
                 "masterdata.partner.read",
@@ -144,6 +146,7 @@ public static class RoleCatalog
             ],
             ["sales-representative"] =
             [
+                "masterdata.payment-term.read",
                 "sales.read",
                 "sales.order.manage",
                 "sales.delivery.manage",
@@ -151,6 +154,7 @@ public static class RoleCatalog
             ],
             ["sales-manager"] =
             [
+                "masterdata.payment-term.read",
                 "sales.read",
                 "sales.order.manage",
                 "sales.discount.override",
@@ -160,6 +164,7 @@ public static class RoleCatalog
             ],
             ["accountant"] =
             [
+                "masterdata.payment-term.read",
                 "accounting.read",
                 "accounting.journal.manage",
                 "accounting.subledger.manage",
@@ -170,6 +175,7 @@ public static class RoleCatalog
             ],
             ["controller"] =
             [
+                "masterdata.payment-term.read",
                 "accounting.read",
                 "manufacturing.read",
                 "manufacturing.order.close",
@@ -195,6 +201,7 @@ public static class RoleCatalog
                 "masterdata.uom.manage",
                 "masterdata.partner.manage",
                 "masterdata.payment-term.manage",
+                "masterdata.payment-term.read",
                 "platform.approval.configure",
                 "platform.audit.read",
                 "platform.integration.manage",

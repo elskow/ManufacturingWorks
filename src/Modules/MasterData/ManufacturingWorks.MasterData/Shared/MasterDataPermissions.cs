@@ -17,5 +17,6 @@ internal static class MasterDataPermissions
     internal const string PartnerRead = "masterdata.partner.read";
     internal const string PartnerManage = "masterdata.partner.manage";
     internal const string PaymentTermManage = "masterdata.payment-term.manage";
+    internal const string PaymentTermRead = "masterdata.payment-term.read";
 }
 

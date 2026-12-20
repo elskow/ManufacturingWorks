@@ -76,6 +76,85 @@ internal static class CurrencyCatalog
     }
 }
 
+internal sealed record CurrencyCreateRequest(string Code, int? MinorUnits, bool? IsActive);
+
+internal static class CurrenciesCreateEndpoint
+{
+    internal static async Task<IResult> Handle(
+        CurrencyCreateRequest request,
+        MasterDataDbContext database,
+        HttpContext httpContext,
+        IAuditTrail auditTrail,
+        CancellationToken cancellationToken)
+    {
+        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.ItemManage);
+        var code = (request.Code ?? "").Trim().ToUpperInvariant();
+
+        if (!CurrencyCodes.IsIso4217(code))
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_CURRENCY_INVALID,
+                "The currency code is not an ISO 4217 alphabetic code.",
+                new Dictionary<string, string> { ["code"] = "A three-letter ISO 4217 code." });
+        }
+
+        var minorUnits = request.MinorUnits ?? 2;
+
+        if (minorUnits is < 0 or > 3)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "Minor units are between 0 and 3.",
+                new Dictionary<string, string> { ["minorUnits"] = "0 to 3." });
+        }
+
+        await CurrencyCatalog.SeedAsync(database, tenantId, cancellationToken);
+
+        var exists = await database.Currencies
+            .AsNoTracking()
+            .AnyAsync(x => x.TenantId == tenantId && x.Code == code, cancellationToken);
+
+        if (exists)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_CODE_DUPLICATE,
+                "A currency with this code already exists.",
+                new Dictionary<string, string> { ["code"] = "A currency code not used by this tenant." });
+        }
+
+        var currency = new Currency
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            Code = code,
+            MinorUnits = minorUnits,
+            IsActive = request.IsActive ?? true,
+            Version = 1,
+        };
+        database.Currencies.Add(currency);
+
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_CODE_DUPLICATE,
+                "A currency with this code already exists.",
+                new Dictionary<string, string> { ["code"] = "A currency code not used by this tenant." });
+        }
+
+        var after = new CurrencyResponse(currency.Code, currency.MinorUnits, currency.IsActive, currency.Version);
+        await auditTrail.Append(
+            new AuditEntry("currency.create", "currency", currency.Id, Guid.Empty, null, after),
+            cancellationToken);
+        httpContext.SetVersionHeader(after.Version);
+
+        return Results.Created($"/api/v1/currencies/{currency.Code}", after);
+    }
+}
+
 internal static class CurrenciesListEndpoint
 {
     internal static async Task<IResult> Handle(

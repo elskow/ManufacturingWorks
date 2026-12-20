@@ -161,6 +161,8 @@ public partial class Partners
 
     private bool _canManageTerms => Session.HasPermission("masterdata.payment-term.manage");
 
+    private bool _canReadTerms => Session.HasPermission("masterdata.payment-term.read") || _canManageTerms;
+
     private IEnumerable<PartnerAddress> VisibleAddresses =>
         _addresses.Where(x => _showInactiveAddresses || x.IsActive);
 
@@ -285,7 +287,7 @@ public partial class Partners
 
     private async Task LoadTermsAsync()
     {
-        if (!_canManageTerms)
+        if (!_canReadTerms)
         {
             return;
         }

@@ -169,7 +169,7 @@ internal static class PaymentTermsListEndpoint
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PaymentTermManage);
+        var (_, tenantId) = MasterDataSupport.Authenticate(httpContext, MasterDataPermissions.PaymentTermRead);
         var limit = httpContext.Request.Limit();
 
         var query = database.PaymentTerms

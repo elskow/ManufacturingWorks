@@ -3757,6 +3757,33 @@ paths:
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_CONCURRENCY_CONFLICT]
   /currencies:
+    post:
+      tags: [MasterData]
+      summary: Create a tenant currency
+      description: Creates a tenant currency with an ISO 4217 code. The code must be an ISO 4217 alphabetic code, minorUnits defaults to 2 and ranges 0 to 3. A duplicate code answers MASTERDATA_CODE_DUPLICATE. [REQ-MDM-005]
+      operationId: masterdata.createCurrency
+      x-requirement: [REQ-MDM-005]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CurrencyCreate'}
+      responses:
+        '201':
+          description: The created currency.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Currency'}
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [MASTERDATA_CODE_DUPLICATE]
+        '422':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [MASTERDATA_CURRENCY_INVALID, MASTERDATA_VALUE_INVALID]
     get:
       tags: [MasterData]
       summary: List the tenant currency catalog
@@ -11238,6 +11265,14 @@ components:
         minorUnits: {type: integer, minimum: 0, maximum: 4}
         isActive: {type: boolean}
         version: {type: integer, minimum: 1, description: Optimistic concurrency version sent back in `If-Match` on updates and deactivation.}
+    CurrencyCreate:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: {type: string, minLength: 3, maxLength: 3, pattern: '^[A-Za-z]{3}$', description: ISO 4217 alphabetic code}
+        minorUnits: {type: integer, minimum: 0, maximum: 3, default: 2}
+        isActive: {type: boolean, default: true}
     CurrencyUpdate:
       type: object
       additionalProperties: false

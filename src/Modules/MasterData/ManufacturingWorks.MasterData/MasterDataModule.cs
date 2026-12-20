@@ -67,6 +67,7 @@ public static class MasterDataModule
         group.MapPut("/uoms/{uomCode}/conversions", UomConversionsPutEndpoint.Handle);
         group.MapDelete("/uoms/{uomCode}/conversions", UomConversionsDeleteEndpoint.Handle);
 
+        group.MapPost("/currencies", CurrenciesCreateEndpoint.Handle);
         group.MapGet("/currencies", CurrenciesListEndpoint.Handle);
         group.MapPatch("/currencies/{code}", CurrenciesUpdateEndpoint.Handle);
         group.MapPost("/currencies/{code}/deactivate", CurrenciesDeactivateEndpoint.Handle);

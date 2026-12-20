@@ -24,6 +24,8 @@ public sealed class PlatformDbContext(
     public DbSet<Membership> Memberships => Set<Membership>();
     public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
     public DbSet<Invitation> Invitations => Set<Invitation>();
+    public DbSet<ExternalIdentity> ExternalIdentities => Set<ExternalIdentity>();
+    public DbSet<OidcLoginCode> OidcLoginCodes => Set<OidcLoginCode>();
     public DbSet<UserSession> Sessions => Set<UserSession>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<TenantSettings> TenantSettings => Set<TenantSettings>();
@@ -114,6 +116,19 @@ public sealed class PlatformDbContext(
         {
             entity.HasIndex(x => x.TokenHash).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.Email });
+        });
+
+        modelBuilder.Entity<ExternalIdentity>(entity =>
+        {
+            entity.HasIndex(x => new { x.Provider, x.Subject }).IsUnique();
+            entity.HasIndex(x => x.UserId);
+            entity.Property(x => x.Provider).HasMaxLength(512);
+            entity.Property(x => x.Subject).HasMaxLength(255);
+        });
+
+        modelBuilder.Entity<OidcLoginCode>(entity =>
+        {
+            entity.HasIndex(x => x.CodeHash).IsUnique();
         });
 
         modelBuilder.Entity<UserSession>(entity =>

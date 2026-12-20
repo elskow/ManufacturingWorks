@@ -6,6 +6,7 @@ using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace ManufacturingWorks.Platform.Access;
 
@@ -19,7 +20,8 @@ internal sealed record InvitationView(
     DateTimeOffset ExpiresAt,
     DateTimeOffset? AcceptedAt,
     Guid InvitedByUserId,
-    string? Token);
+    string? Token,
+    bool EmailSent);
 
 internal static class Invitations
 {
@@ -31,6 +33,8 @@ internal static class Invitations
             Request request,
             PlatformDbContext database,
             IPermissionEvaluator evaluator,
+            IInvitationMailer mailer,
+            ILoggerFactory loggerFactory,
             ClaimsPrincipal principal,
             HttpContext http,
             CancellationToken cancellationToken)
@@ -121,6 +125,17 @@ internal static class Invitations
             await database.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
+            var emailSent = false;
+
+            try
+            {
+                emailSent = await mailer.SendAsync(invitation.Email, invitation.Id, token, invitation.ExpiresAt, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                loggerFactory.CreateLogger("Invitations").LogWarning(exception, "Invitation email to {Email} failed.", invitation.Email);
+            }
+
             return Results.Created(
                 $"/api/v1/user-invitations/{invitation.Id}",
                 new InvitationView(
@@ -133,7 +148,8 @@ internal static class Invitations
                     invitation.ExpiresAt,
                     null,
                     session.UserId,
-                    token));
+                    token,
+                    emailSent));
         }
     }
 
@@ -187,7 +203,8 @@ internal static class Invitations
                     x.ExpiresAt,
                     null,
                     x.InvitedByUserId,
-                    null))
+                    null,
+                    false))
                 .ToList();
 
             return Results.Ok(new PageView<InvitationView>(views, page));

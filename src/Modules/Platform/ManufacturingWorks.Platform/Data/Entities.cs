@@ -136,6 +136,27 @@ public sealed record AuditRecord
     public DateTimeOffset OccurredAt { get; init; }
 }
 
+public sealed record ExternalIdentity
+{
+    public Guid Id { get; init; }
+    public string Provider { get; init; } = "";
+    public string Subject { get; init; } = "";
+    public Guid UserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record OidcLoginCode
+{
+    public Guid Id { get; init; }
+    public string CodeHash { get; init; } = "";
+    public Guid UserId { get; init; }
+    public Guid? TenantId { get; init; }
+    public bool TenantSelectionRequired { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset ExpiresAt { get; init; }
+    public DateTimeOffset? ConsumedAt { get; init; }
+}
+
 public sealed record AppUser
 {
     public Guid Id { get; init; }

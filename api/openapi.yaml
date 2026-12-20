@@ -1476,6 +1476,75 @@ paths:
         '404':
           $ref: '#/components/responses/Problem'
           x-error-codes: [PLATFORM_RESOURCE_NOT_FOUND]
+  /sessions/exchange:
+    post:
+      tags: [Platform]
+      summary: Exchange a one-time OIDC sign-in code for a session
+      description: 'Redeems the two-minute single-use bridge code issued by the OIDC callback. A consumed or expired code answers PLATFORM_CREDENTIALS_INVALID; an ambiguous tenant answers PLATFORM_MEMBERSHIP_SELECTION_REQUIRED.'
+      operationId: platform.exchangeOidcCode
+      x-requirement: [REQ-SYS-004]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OidcExchangeRequest'}
+      responses:
+        '200':
+          description: The issued session and the user email.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OidcExchangeResponse'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          x-error-codes: [PLATFORM_CREDENTIALS_INVALID]
+        '409':
+          $ref: '#/components/responses/Problem'
+          x-error-codes: [PLATFORM_MEMBERSHIP_SELECTION_REQUIRED]
+  /auth/oidc/login:
+    get:
+      tags: [Platform]
+      summary: Start single sign-on with the configured identity provider
+      description: 'Redirects to the provider authorization endpoint with a state and nonce cookie. Optional tenantId selects the tenant when the account holds several memberships. Answers 422 PLATFORM_SETTING_VALUE_INVALID when single sign-on is not configured.'
+      operationId: platform.oidcLogin
+      x-requirement: [REQ-SYS-004]
+      security: []
+      parameters:
+        - name: tenantId
+          in: query
+          required: false
+          schema: {type: string, format: uuid}
+      responses:
+        '302':
+          description: Redirect to the identity provider.
+          headers:
+            Location: {schema: {type: string}}
+  /auth/oidc/callback:
+    get:
+      tags: [Platform]
+      summary: Complete single sign-on and hand a one-time code to the web workspace
+      description: 'Validates state, exchanges the authorization code, verifies the identity token signature, issuer, audience, lifetime, and nonce, links or creates the user by verified email, stores a two-minute single-use sign-in code, and redirects to the web completion endpoint. Failures redirect to the web sign-in page with an error.'
+      operationId: platform.oidcCallback
+      x-requirement: [REQ-SYS-004]
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema: {type: string}
+        - name: state
+          in: query
+          required: false
+          schema: {type: string}
+        - name: error
+          in: query
+          required: false
+          schema: {type: string}
+      responses:
+        '302':
+          description: Redirect to the web completion endpoint or sign-in page.
+          headers:
+            Location: {schema: {type: string}}
   /sessions/refresh:
     post:
       tags: [Platform]
@@ -10790,6 +10859,7 @@ components:
         expiresAt: {type: string, format: date-time}
         acceptedAt: {type: [string, 'null'], format: date-time}
         invitedByUserId: {type: string, format: uuid}
+        emailSent: {type: boolean, description: 'True only on the creation response when the invitation email was sent; false in lists and when SMTP is not configured or sending failed.'}
     UserInvitationCreate:
       type: object
       additionalProperties: false
@@ -10969,6 +11039,19 @@ components:
         expiresAt: {type: string, format: date-time}
         idleExpiresAt: {type: string, format: date-time}
         revokedAt: {type: [string, 'null'], format: date-time}
+    OidcExchangeRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: {type: string}
+    OidcExchangeResponse:
+      type: object
+      additionalProperties: false
+      required: [session, email]
+      properties:
+        session: {$ref: '#/components/schemas/Session'}
+        email: {type: string, format: email}
     Session:
       type: object
       additionalProperties: false

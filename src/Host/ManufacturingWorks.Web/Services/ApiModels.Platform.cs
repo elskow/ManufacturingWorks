@@ -106,7 +106,10 @@ public sealed record Invitation(
     DateTimeOffset IssuedAt,
     DateTimeOffset ExpiresAt,
     DateTimeOffset? AcceptedAt,
-    Guid InvitedByUserId);
+    Guid InvitedByUserId,
+    bool EmailSent);
+
+public sealed record OidcExchangeResponse(SessionResponse Session, string Email);
 
 public sealed record InvitationCreated(
     Guid Id,
@@ -118,6 +121,7 @@ public sealed record InvitationCreated(
     DateTimeOffset IssuedAt,
     DateTimeOffset ExpiresAt,
     DateTimeOffset? AcceptedAt,
+    bool EmailSent,
     Guid InvitedByUserId);
 
 public sealed record RoleCatalog(string CatalogVersion, IReadOnlyList<Role> Items);

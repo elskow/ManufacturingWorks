@@ -102,19 +102,63 @@ internal static class AuthEndpoints
                     returnUrl));
             }
 
-            var sid = sessions.Create(session, email);
-
-            var principal = new ClaimsPrincipal(new ClaimsIdentity(
-                new[] { new Claim("sid", sid.ToString()), new Claim("email", email) },
-                "web"));
-
-            await http.SignInAsync("web", principal, new AuthenticationProperties
-            {
-                IsPersistent = true,
-                ExpiresUtc = DateTimeOffset.UtcNow.AddDays(7),
-            });
+            await EstablishSessionAsync(http, sessions, session, email);
 
             return Results.Redirect(returnUrl ?? (platformSession ? "/platform" : "/"));
+        }).AllowAnonymous();
+
+        app.MapGet("/auth/oidc/start", (
+            HttpContext http,
+            IConfiguration configuration,
+            string? tenantId) =>
+        {
+            var apiBase = (configuration["ApiBaseUrl"] ?? "").TrimEnd('/');
+            var target = $"{apiBase}/auth/oidc/login";
+
+            if (Guid.TryParse(tenantId, out var parsedTenant))
+            {
+                target += $"?tenantId={parsedTenant}";
+            }
+
+            return Results.Redirect(target);
+        }).AllowAnonymous();
+
+        app.MapGet("/auth/oidc/complete", async (
+            HttpContext http,
+            WebSessionStore sessions,
+            IHttpClientFactory clients,
+            string? code) =>
+        {
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                return Results.Redirect(SignInUrl("OIDC_FAILED", "Single sign-on failed.", "", "", null));
+            }
+
+            using var client = clients.CreateClient("auth");
+            using var response = await client.PostAsJsonAsync("sessions/exchange", new { code }, ApiJson.Options);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var problem = await ReadProblemAsync(response);
+                return Results.Redirect(SignInUrl(problem.Code, problem.Detail, "", "", null));
+            }
+
+            var exchange = await response.Content.ReadFromJsonAsync<OidcExchangeResponse>(ApiJson.Options);
+
+            if (exchange is null)
+            {
+                return Results.Redirect(SignInUrl(
+                    "WEB_API_RESPONSE_INVALID",
+                    "The API answered with a body this workspace cannot read.",
+                    "",
+                    "",
+                    null));
+            }
+
+            await EstablishSessionAsync(http, sessions, exchange.Session, exchange.Email);
+
+            var platformSession = string.Equals(exchange.Session.Scope, "platform", StringComparison.OrdinalIgnoreCase);
+            return Results.Redirect(platformSession ? "/platform" : "/");
         }).AllowAnonymous();
 
         app.MapPost("/auth/sign-out", async (
@@ -256,6 +300,25 @@ internal static class AuthEndpoints
         + $"&token={Uri.EscapeDataString(token)}"
         + $"&error={Uri.EscapeDataString(code)}"
         + $"&detail={Uri.EscapeDataString(detail)}";
+
+    private static async Task EstablishSessionAsync(
+        HttpContext http,
+        WebSessionStore sessions,
+        SessionResponse session,
+        string email)
+    {
+        var sid = sessions.Create(session, email);
+
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            new[] { new Claim("sid", sid.ToString()), new Claim("email", email) },
+            "web"));
+
+        await http.SignInAsync("web", principal, new AuthenticationProperties
+        {
+            IsPersistent = true,
+            ExpiresUtc = DateTimeOffset.UtcNow.AddDays(7),
+        });
+    }
 
     static async Task<(string Code, string Detail)> ReadProblemAsync(HttpResponseMessage response)
     {

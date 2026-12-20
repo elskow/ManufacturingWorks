@@ -1,3 +1,4 @@
+using ManufacturingWorks.Platform.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -10,6 +11,8 @@ public static class AccessModule
     public static IServiceCollection AddAccessModule(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<SessionValidator>();
+        services.AddSingleton(_ => configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions());
+        services.AddScoped<IInvitationMailer, SmtpInvitationMailer>();
         SessionValidation.Configure(services);
 
         return services;

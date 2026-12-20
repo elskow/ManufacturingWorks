@@ -32,6 +32,7 @@ public partial class ReceiptCreate
         public string Quantity = "";
         public string RejectedQuantity = "0.000000";
         public string UnitCost = "";
+        public string LandedCost = "0";
         public string LotChoice = "";
         public string NewLotCode = "";
         public string LotExpiresAt = "";
@@ -121,6 +122,7 @@ public partial class ReceiptCreate
             draft.Quantity = "";
             draft.RejectedQuantity = "0.000000";
             draft.UnitCost = "";
+            draft.LandedCost = "0";
             draft.LotChoice = "";
             draft.NewLotCode = "";
             draft.SerialChoice = "";
@@ -298,6 +300,23 @@ public partial class ReceiptCreate
                 return;
             }
 
+            var landedCost = 0m;
+
+            if (!string.IsNullOrWhiteSpace(draft.LandedCost))
+            {
+                if (!TryMoney(draft.LandedCost, out var landedText))
+                {
+                    _actionProblem = Missing($"{field}.landedCostAmount", "Enter a landed cost of zero or more.");
+                    return;
+                }
+
+                landedCost = decimal.Parse(landedText, CultureInfo.InvariantCulture);
+            }
+
+            object? landedPayload = landedCost > 0
+                ? new { amount = landedCost, currency = _receiptCurrency.Trim().ToUpperInvariant() }
+                : null;
+
             if ((!string.IsNullOrWhiteSpace(draft.SerialChoice) || !string.IsNullOrWhiteSpace(draft.NewSerialCode))
                 && (!decimal.TryParse(quantity, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var serialQuantity) || serialQuantity != 1m))
             {
@@ -348,6 +367,7 @@ public partial class ReceiptCreate
                 quantity = new { value = quantity, uom = line.Uom },
                 rejectedQuantity = new { value = rejectedQuantity, uom = line.Uom },
                 unitCost = new { amount = unitCost, currency = _receiptCurrency.Trim().ToUpperInvariant() },
+                landedCostAmount = landedPayload,
                 lotId,
                 lotCode = newLotCode,
                 lotExpiresAt,

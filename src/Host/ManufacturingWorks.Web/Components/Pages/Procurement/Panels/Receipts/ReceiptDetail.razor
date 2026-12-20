@@ -47,6 +47,7 @@
                                             <th scope="col" class="text-right tabular-nums">Quantity</th>
                                             <th scope="col" class="text-right tabular-nums">Rejected</th>
                                             <th scope="col" class="text-right tabular-nums">Unit cost</th>
+                                            <th scope="col" class="text-right tabular-nums">Landed cost</th>
                                             <th scope="col">Location</th>
                                         </tr>
                                     </thead>
@@ -60,6 +61,7 @@
                                                 <td class="text-right tabular-nums">@Display.Quantity(line.Quantity)</td>
                                                 <td class="text-right tabular-nums">@Display.Quantity(line.RejectedQuantity)</td>
                                                 <td class="text-right tabular-nums">@Display.Money(line.UnitCost)</td>
+                                                <td class="text-right tabular-nums">@Display.Money(line.LandedCostAmount)</td>
                                                 <td class="font-mono text-[0.82em]">@LocationCode(line.StorageLocationId)</td>
                                             </tr>
                                         }

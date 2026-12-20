@@ -12099,7 +12099,7 @@ components:
     GoodsReceiptLine:
       type: object
       additionalProperties: false
-      required: [id, lineNumber, purchaseOrderLineId, itemId, serialIds, quantity, rejectedQuantity, unitCost, storageLocationId]
+      required: [id, lineNumber, purchaseOrderLineId, itemId, serialIds, quantity, rejectedQuantity, unitCost, storageLocationId, landedCostAmount]
       properties:
         id: {type: string, format: uuid}
         lineNumber: {type: integer, minimum: 1}
@@ -12113,6 +12113,7 @@ components:
         rejectedQuantity: {$ref: '#/components/schemas/Quantity'}
         unitCost: {$ref: '#/components/schemas/Money'}
         storageLocationId: {type: [string, 'null'], format: uuid}
+        landedCostAmount: {$ref: '#/components/schemas/Money'}
     GoodsReceiptPage:
       type: object
       additionalProperties: false
@@ -12153,6 +12154,10 @@ components:
                   - $ref: '#/components/schemas/Quantity'
                   - type: 'null'
               unitCost:
+                oneOf:
+                  - $ref: '#/components/schemas/Money'
+                  - type: 'null'
+              landedCostAmount:
                 oneOf:
                   - $ref: '#/components/schemas/Money'
                   - type: 'null'

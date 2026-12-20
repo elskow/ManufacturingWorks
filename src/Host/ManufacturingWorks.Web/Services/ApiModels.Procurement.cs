@@ -21,7 +21,7 @@ public sealed record PurchaseOrderVersionHistory(Guid PurchaseOrderId, string Do
 
 public sealed record GoodsReceipt(Guid Id, string Number, Guid LegalEntityId, Guid PurchaseOrderId, Guid WarehouseId, Guid? StorageLocationId, DateTimeOffset ReceivedAt, Guid ActorUserId, Guid? StockPostingId, string Status, DateTimeOffset? PostedAt, DateTimeOffset CreatedAt, IReadOnlyList<GoodsReceiptLine> Lines);
 
-public sealed record GoodsReceiptLine(Guid Id, int LineNumber, Guid PurchaseOrderLineId, Guid ItemId, Guid? LotId, IReadOnlyList<Guid> SerialIds, QuantityValue Quantity, QuantityValue RejectedQuantity, MoneyValue UnitCost, Guid? StorageLocationId);
+public sealed record GoodsReceiptLine(Guid Id, int LineNumber, Guid PurchaseOrderLineId, Guid ItemId, Guid? LotId, IReadOnlyList<Guid> SerialIds, QuantityValue Quantity, QuantityValue RejectedQuantity, MoneyValue UnitCost, Guid? StorageLocationId, MoneyValue LandedCostAmount);
 
 public sealed record PurchaseReturn(Guid Id, string DocumentNumber, Guid PurchaseOrderId, Guid PurchaseOrderLineId, string Status, QuantityValue Quantity, string ReasonCode, Guid StorageLocationId, IReadOnlyList<Guid> InventoryMovementRefs, string? AccountingReference, Guid CreatedBy, DateTimeOffset CreatedAt);
 

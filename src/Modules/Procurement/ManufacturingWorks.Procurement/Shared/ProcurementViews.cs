@@ -174,7 +174,8 @@ internal sealed record CreateGoodsReceiptLinePayload(
     string? LotCode = null,
     DateTimeOffset? LotExpiresAt = null,
     string? SerialCode = null,
-    QuantityPayload? RejectedQuantity = null);
+    QuantityPayload? RejectedQuantity = null,
+    MoneyPayload? LandedCostAmount = null);
 
 internal sealed record CreatePurchaseReturnRequest(
     Guid PurchaseOrderId,
@@ -263,7 +264,8 @@ internal sealed record GoodsReceiptLineView(
     QuantityView Quantity,
     QuantityView RejectedQuantity,
     MoneyView UnitCost,
-    Guid? StorageLocationId);
+    Guid? StorageLocationId,
+    MoneyView LandedCostAmount);
 
 internal sealed record PurchaseReturnView(
     Guid Id,

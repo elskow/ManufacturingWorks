@@ -156,7 +156,8 @@ public sealed record StockMovementLine(
     DateTimeOffset? LotExpiresAt = null,
     string? SerialCode = null,
     Guid? ReservationId = null,
-    decimal? RejectedQuantity = null);
+    decimal? RejectedQuantity = null,
+    decimal? LandedCostAmount = null);
 
 public sealed record StockMovementRequest(
     string IdempotencyKey,

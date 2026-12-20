@@ -186,6 +186,10 @@ namespace ManufacturingWorks.Procurement.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("item_id");
 
+                    b.Property<decimal>("LandedCostAmount")
+                        .HasColumnType("numeric")
+                        .HasColumnName("landed_cost_amount");
+
                     b.Property<int>("LineNumber")
                         .HasColumnType("integer")
                         .HasColumnName("line_number");

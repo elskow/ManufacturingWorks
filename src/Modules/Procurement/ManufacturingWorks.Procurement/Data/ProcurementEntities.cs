@@ -182,6 +182,7 @@ public sealed record GoodsReceiptLine
     public Guid? LotId { get; init; }
     public Guid[] SerialIds { get; init; } = [];
     public Guid? StorageLocationId { get; init; }
+    public decimal LandedCostAmount { get; init; }
 }
 
 public sealed record PurchaseReturn

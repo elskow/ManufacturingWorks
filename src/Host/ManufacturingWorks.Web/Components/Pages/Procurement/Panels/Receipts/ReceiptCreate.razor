@@ -70,6 +70,10 @@
                             <input id="receipt-unit-cost-@lineIndex" @bind="draft.UnitCost" inputmode="decimal" placeholder="0.0000" required />
                         </div>
                         <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-landed-cost-@lineIndex">Landed cost <span class="font-normal text-muted">freight and duties on this line, capitalized into valuation</span></label>
+                            <input id="receipt-landed-cost-@lineIndex" @bind="draft.LandedCost" inputmode="decimal" placeholder="0.00" />
+                        </div>
+                        <div class="min-w-0">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="receipt-lot-@lineIndex">Lot / batch <span class="font-normal text-muted">existing lot, or create a new one</span></label>
                             <select id="receipt-lot-@lineIndex" @bind="draft.LotChoice">
                                 <option value="">No lot</option>

@@ -70,7 +70,8 @@ public sealed class StockMovementPostings(
         Guid? ReservationId,
         int LineNumber,
         decimal ResultAcceptedQuantity,
-        decimal ResultRejectedQuantity);
+        decimal ResultRejectedQuantity,
+        decimal? LandedCostAmount);
 
     public Task<StockMovement> PostGoodsReceipt(
         StockMovementRequest request,
@@ -369,7 +370,10 @@ public sealed class StockMovementPostings(
                 reservationId,
                 lineNumber,
                 resultAcceptedQuantity,
-                resultRejectedQuantity));
+                resultRejectedQuantity,
+                line.LandedCostAmount is { } landedAmount
+                    ? Valuation.RoundValue(landedAmount * acceptedQuantity / quantity)
+                    : null));
         }
 
         var postingKey = new PostingKey
@@ -504,6 +508,11 @@ public sealed class StockMovementPostings(
                 {
                     var receiptUnitCost = line.UnitCost ?? currentUnitCost;
                     signedValue = Valuation.ReceiptValue(line.Quantity, receiptUnitCost);
+
+                    if (line.LandedCostAmount is { } landedCost && landedCost > 0)
+                    {
+                        signedValue = Valuation.RoundValue(signedValue + landedCost);
+                    }
                     var average = Valuation.MovingAverage(
                         valuation.Quantity,
                         valuation.Value,

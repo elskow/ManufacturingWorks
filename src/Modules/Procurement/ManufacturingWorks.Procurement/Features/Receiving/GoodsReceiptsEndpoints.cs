@@ -21,7 +21,8 @@ internal static class GoodsReceiptsEndpoints
         decimal UnitCost,
         Guid? LotId,
         Guid[] SerialIds,
-        Guid? StorageLocationId);
+        Guid? StorageLocationId,
+        decimal LandedCostAmount);
 
     internal static async Task<IResult> Create(
         ProcurementDbContext database,
@@ -249,6 +250,16 @@ internal static class GoodsReceiptsEndpoints
 
             ProcurementFormat.EnsureCurrency(unitCost, costCurrency, order.Currency, "lines.unitCost.currency");
 
+            var landedCostAmount = 0m;
+
+            if (line.LandedCostAmount is not null)
+            {
+                var (landedAmount, landedCurrency) = ProcurementFormat.ParseMoney(line.LandedCostAmount, "lines.landedCostAmount");
+                ProcurementFormat.EnsureCurrency(landedAmount, landedCurrency, order.Currency, "lines.landedCostAmount.currency");
+
+                landedCostAmount = Amounts.RoundMoney(landedAmount);
+            }
+
             if (line.LotId is not null && !string.IsNullOrWhiteSpace(line.LotCode))
             {
                 throw new Rejection(
@@ -344,7 +355,8 @@ internal static class GoodsReceiptsEndpoints
                 unitCost,
                 lotId,
                 serialIds,
-                storageLocationId));
+                storageLocationId,
+                landedCostAmount));
 
             acceptedByOrderLine[orderLine.Id] = Amounts.RoundQuantity(
                 acceptedByOrderLine.GetValueOrDefault(orderLine.Id) + acceptedOrdered);
@@ -415,6 +427,7 @@ internal static class GoodsReceiptsEndpoints
                 LotId = line.LotId,
                 SerialIds = line.SerialIds,
                 StorageLocationId = line.StorageLocationId,
+                LandedCostAmount = line.LandedCostAmount,
             })
             .ToList();
 
@@ -844,12 +857,26 @@ internal static class GoodsReceiptsEndpoints
                     line.StorageLocationId,
                     line.UnitCost,
                     line.LotId,
-                    RejectedQuantity: line.RejectedQuantity > 0 ? line.RejectedQuantity : null));
+                    RejectedQuantity: line.RejectedQuantity > 0 ? line.RejectedQuantity : null,
+                    LandedCostAmount: line.LandedCostAmount > 0 ? line.LandedCostAmount : null));
                 continue;
             }
 
-            foreach (var serialId in line.SerialIds)
+            var serialLanded = line.LandedCostAmount > 0
+                ? Amounts.RoundMoney(line.LandedCostAmount / line.SerialIds.Length)
+                : 0m;
+            var allocatedLanded = 0m;
+
+            foreach (var (serialId, serialIndex) in line.SerialIds.Select((id, index) => (id, index)))
             {
+                var landed = serialLanded;
+
+                if (serialIndex == line.SerialIds.Length - 1)
+                {
+                    landed = Amounts.RoundMoney(line.LandedCostAmount - allocatedLanded);
+                }
+
+                allocatedLanded = Amounts.RoundMoney(allocatedLanded + landed);
                 movementLines.Add(new StockMovementLine(
                     line.ItemId,
                     1m,
@@ -858,7 +885,8 @@ internal static class GoodsReceiptsEndpoints
                     line.StorageLocationId,
                     line.UnitCost,
                     line.LotId,
-                    serialId));
+                    serialId,
+                    LandedCostAmount: landed > 0 ? landed : null));
             }
         }
 

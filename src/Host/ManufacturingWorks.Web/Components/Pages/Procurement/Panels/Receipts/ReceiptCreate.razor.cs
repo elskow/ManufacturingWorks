@@ -26,33 +26,46 @@ public partial class ReceiptCreate
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
+    private sealed class ReceiptLineDraft
+    {
+        public Guid? LineId;
+        public string Quantity = "";
+        public string RejectedQuantity = "0.000000";
+        public string UnitCost = "";
+        public string LotChoice = "";
+        public string NewLotCode = "";
+        public string LotExpiresAt = "";
+        public string SerialChoice = "";
+        public string NewSerialCode = "";
+        public List<LotView> Lots = [];
+        public List<SerialView> Serials = [];
+        public ItemCompanySettings? Settings;
+    }
+
     private ApiProblem? _actionProblem;
     private bool _busy;
     private Guid? _receiptOrderId;
-    private Guid? _receiptLineId;
     private Guid? _receiptWarehouseId;
     private Guid? _receiptLocationId;
     private List<StorageLocation> _receiptLocations = [];
-    private string _receiptQuantity = "";
-    private string _receiptRejectedQuantity = "0.000000";
-    private string _receiptUnitCost = "";
     private string _receiptCurrency = "";
-    private string _receiptLotChoice = "";
-    private string _receiptNewLotCode = "";
-    private List<LotView> _receiptLots = [];
-    private string _receiptLotExpiresAt = "";
-    private string _receiptSerialChoice = "";
-    private string _receiptNewSerialCode = "";
-    private List<SerialView> _receiptSerials = [];
+    private List<ReceiptLineDraft> _drafts = [new()];
     private string? _receiptKey;
     private Guid? _appliedReceiptPreselect;
     private bool _openPanel;
+    private bool _warehouseTouched;
+
+    private PurchaseOrder? SelectedOrder =>
+        Orders.FirstOrDefault(x => x.Id == _receiptOrderId);
 
     private List<PurchaseOrderLine> ReceiptLines =>
-        Orders.FirstOrDefault(x => x.Id == _receiptOrderId)?.Lines
+        SelectedOrder?.Lines
             .Where(x => x.RemainingQuantity.Amount > 0)
             .OrderBy(x => x.LineNumber)
             .ToList() ?? [];
+
+    private bool HasUnchosenLine =>
+        ReceiptLines.Any(line => _drafts.All(draft => draft.LineId != line.Id));
 
     protected override async Task OnInitializedAsync()
     {
@@ -86,73 +99,127 @@ public partial class ReceiptCreate
 
     private async Task ReceiptOrderChangedAsync()
     {
-        _receiptLineId = null;
-        _receiptQuantity = "";
-        _receiptRejectedQuantity = "0.000000";
-        _receiptLotChoice = "";
-        _receiptNewLotCode = "";
-        _receiptLots = [];
-        _receiptLotExpiresAt = "";
-        _receiptSerialChoice = "";
-        _receiptNewSerialCode = "";
-        _receiptSerials = [];
+        _drafts = [new()];
+        _receiptCurrency = SelectedOrder?.Currency ?? "";
 
-        var order = Orders.FirstOrDefault(x => x.Id == _receiptOrderId);
+        var first = ReceiptLines.FirstOrDefault();
 
-        if (order is not null)
+        if (first is not null)
         {
-            _receiptCurrency = order.Currency;
-            var line = order.Lines.FirstOrDefault(x => x.RemainingQuantity.Amount > 0);
-            _receiptLineId = line?.Id;
-            ApplyReceiptLine(line);
-            await LoadReceiptTrackingAsync(line);
+            await SelectDraftLineAsync(_drafts[0], first);
         }
 
         await ReceiptWarehouseChangedAsync();
     }
 
-    private async Task ReceiptLineChangedAsync()
+    private async Task DraftLineChangedAsync(ReceiptLineDraft draft)
     {
-        var line = ReceiptLines.FirstOrDefault(x => x.Id == _receiptLineId);
-        ApplyReceiptLine(line);
-        await LoadReceiptTrackingAsync(line);
-    }
-
-    private async Task LoadReceiptTrackingAsync(PurchaseOrderLine? line)
-    {
-        _receiptLotChoice = "";
-        _receiptNewLotCode = "";
-        _receiptSerialChoice = "";
-        _receiptNewSerialCode = "";
+        var line = ReceiptLines.FirstOrDefault(x => x.Id == draft.LineId);
 
         if (line is null)
         {
-            _receiptLots = [];
-            _receiptSerials = [];
+            draft.Quantity = "";
+            draft.RejectedQuantity = "0.000000";
+            draft.UnitCost = "";
+            draft.LotChoice = "";
+            draft.NewLotCode = "";
+            draft.SerialChoice = "";
+            draft.NewSerialCode = "";
+            draft.Lots = [];
+            draft.Serials = [];
+            draft.Settings = null;
             return;
         }
 
-        _receiptLots = await Api.GetLotsAsync(line.ItemId);
-        _receiptSerials = await Api.GetSerialsAsync(line.ItemId);
+        await SelectDraftLineAsync(draft, line);
     }
 
-    private void ApplyReceiptLine(PurchaseOrderLine? line)
+    private async Task SelectDraftLineAsync(ReceiptLineDraft draft, PurchaseOrderLine line)
     {
-        if (line is null)
-        {
-            _receiptQuantity = "";
-            _receiptRejectedQuantity = "0.000000";
-            _receiptUnitCost = "";
-            return;
-        }
+        draft.LineId = line.Id;
+        draft.LotChoice = "";
+        draft.NewLotCode = "";
+        draft.LotExpiresAt = "";
+        draft.SerialChoice = "";
+        draft.NewSerialCode = "";
+        draft.RejectedQuantity = "0.000000";
 
         var item = Items.FirstOrDefault(x => x.Id == line.ItemId);
-        _receiptQuantity = item?.TrackingPolicy == "serial"
+        draft.Quantity = item?.TrackingPolicy == "serial"
             ? "1.000000"
             : line.RemainingQuantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture);
-        _receiptUnitCost = line.UnitPrice.AmountValue.ToString("0.0000", CultureInfo.InvariantCulture);
-        _receiptCurrency = line.UnitPrice.Currency;
+        draft.UnitCost = line.UnitPrice.AmountValue.ToString("0.0000", CultureInfo.InvariantCulture);
+
+        draft.Lots = await Api.GetLotsAsync(line.ItemId);
+        draft.Serials = await Api.GetSerialsAsync(line.ItemId);
+        draft.Settings = await LoadSettingsAsync(line.ItemId);
+        await ApplySettingsDefaultsAsync(draft.Settings);
     }
+
+    private async Task<ItemCompanySettings?> LoadSettingsAsync(Guid itemId)
+    {
+        var result = await Api.GetAsync<ItemCompanySettings>(
+            $"items/{itemId}/company-settings/{EntityId}");
+
+        return result.Ok ? result.Value : null;
+    }
+
+    private async Task ApplySettingsDefaultsAsync(ItemCompanySettings? settings)
+    {
+        if (settings is null || _warehouseTouched)
+        {
+            return;
+        }
+
+        if (settings.DefaultWarehouseId is { } defaultWarehouse
+            && defaultWarehouse != Guid.Empty
+            && Warehouses.Any(x => x.Id == defaultWarehouse)
+            && _receiptWarehouseId != defaultWarehouse)
+        {
+            _receiptWarehouseId = defaultWarehouse;
+            await ReceiptWarehouseChangedAsync();
+        }
+
+        if (settings.DefaultStorageLocationId is { } defaultLocation
+            && _receiptLocations.Any(x => x.Id == defaultLocation))
+        {
+            _receiptLocationId = defaultLocation;
+        }
+    }
+
+    private async Task AddDraftLineAsync()
+    {
+        var next = ReceiptLines.FirstOrDefault(line => _drafts.All(draft => draft.LineId != line.Id));
+
+        if (next is null)
+        {
+            return;
+        }
+
+        var draft = new ReceiptLineDraft();
+        _drafts.Add(draft);
+        await SelectDraftLineAsync(draft, next);
+    }
+
+    private void RemoveDraftLine(ReceiptLineDraft draft)
+    {
+        if (_drafts.Count > 1)
+        {
+            _drafts.Remove(draft);
+        }
+    }
+
+    private bool LineChosenElsewhere(Guid lineId, ReceiptLineDraft except) =>
+        _drafts.Any(draft => !ReferenceEquals(draft, except) && draft.LineId == lineId);
+
+    private static string ReceiptStatusHint(ReceiptLineDraft draft) =>
+        draft.Settings?.ReceiptStockStatus switch
+        {
+            "quality_hold" => "Receives into quality hold; the inspection gate decides release.",
+            "blocked" => "Receives into blocked stock per item settings.",
+            "scrap" => "Receives into scrap per item settings.",
+            _ => "Receives into available stock unless an inspection plan holds it.",
+        };
 
     private async Task ReceiptWarehouseChangedAsync()
     {
@@ -180,90 +247,113 @@ public partial class ReceiptCreate
     {
         _actionProblem = null;
 
-        if (_receiptOrderId is not { } orderId
-            || _receiptLineId is not { } lineId
-            || _receiptWarehouseId is not { } warehouseId)
+        if (_receiptOrderId is not { } orderId || _receiptWarehouseId is not { } warehouseId)
         {
-            _actionProblem = Missing("receipt", "Choose a purchase order, line, and warehouse.");
+            _actionProblem = Missing("receipt", "Choose a purchase order and warehouse.");
             return;
         }
 
-        Guid? locationId = _receiptLocationId;
+        var payloadLines = new List<object>();
 
-        var line = ReceiptLines.FirstOrDefault(x => x.Id == lineId);
-
-        if (line is null)
+        for (var index = 0; index < _drafts.Count; index++)
         {
-            _actionProblem = Missing("lines.purchaseOrderLineId", "The line is no longer receivable.");
-            return;
-        }
+            var draft = _drafts[index];
+            var field = $"lines[{index}]";
 
-        if (!TryQuantity(_receiptQuantity, out var quantity))
-        {
-            _actionProblem = Missing("quantity", "Enter a quantity greater than zero.");
-            return;
-        }
-
-        if (!TryNonNegativeQuantity(_receiptRejectedQuantity, out var rejectedQuantity))
-        {
-            _actionProblem = Missing("rejectedQuantity", "Enter a rejected quantity of zero or more.");
-            return;
-        }
-
-        if (decimal.Parse(rejectedQuantity, CultureInfo.InvariantCulture) > decimal.Parse(quantity, CultureInfo.InvariantCulture))
-        {
-            _actionProblem = Missing("rejectedQuantity", "The rejected quantity must not exceed the received quantity.");
-            return;
-        }
-
-        if (!TryMoney(_receiptUnitCost, out var unitCost))
-        {
-            _actionProblem = Missing("unitCost", "Enter a unit cost of zero or more.");
-            return;
-        }
-
-        if ((!string.IsNullOrWhiteSpace(_receiptSerialChoice) || !string.IsNullOrWhiteSpace(_receiptNewSerialCode))
-            && (!decimal.TryParse(quantity, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var serialQuantity) || serialQuantity != 1m))
-        {
-            _actionProblem = Missing("quantity", "A receipt that names a serial carries a quantity of exactly one.");
-            return;
-        }
-
-        var lotId = Guid.TryParse(_receiptLotChoice, out var selectedLotId) ? selectedLotId : (Guid?)null;
-        var newLotCode = _receiptLotChoice == "new" && !string.IsNullOrWhiteSpace(_receiptNewLotCode)
-            ? _receiptNewLotCode.Trim()
-            : null;
-
-        if (_receiptLotChoice == "new" && newLotCode is null)
-        {
-            _actionProblem = Missing("lotCode", "Enter the new lot code.");
-            return;
-        }
-
-        var serialIds = Guid.TryParse(_receiptSerialChoice, out var selectedSerialId)
-            ? new[] { selectedSerialId }
-            : null;
-        var newSerialCode = _receiptSerialChoice == "new" && !string.IsNullOrWhiteSpace(_receiptNewSerialCode)
-            ? _receiptNewSerialCode.Trim()
-            : null;
-
-        if (_receiptSerialChoice == "new" && newSerialCode is null)
-        {
-            _actionProblem = Missing("serialCode", "Enter the new serial code.");
-            return;
-        }
-
-        DateTimeOffset? lotExpiresAt = null;
-
-        if (_receiptLotChoice == "new" && !string.IsNullOrWhiteSpace(_receiptLotExpiresAt))
-        {
-            if (!DateOnly.TryParseExact(_receiptLotExpiresAt, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiry))
+            if (draft.LineId is not { } lineId)
             {
-                _actionProblem = Missing("lotExpiresAt", "Enter a valid expiry date.");
+                _actionProblem = Missing($"{field}.purchaseOrderLineId", "Choose a purchase order line for every receipt line.");
                 return;
             }
 
-            lotExpiresAt = new DateTimeOffset(expiry.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
+            var line = ReceiptLines.FirstOrDefault(x => x.Id == lineId);
+
+            if (line is null)
+            {
+                _actionProblem = Missing($"{field}.purchaseOrderLineId", "The line is no longer receivable.");
+                return;
+            }
+
+            if (!TryQuantity(draft.Quantity, out var quantity))
+            {
+                _actionProblem = Missing($"{field}.quantity", "Enter a quantity greater than zero.");
+                return;
+            }
+
+            if (!TryNonNegativeQuantity(draft.RejectedQuantity, out var rejectedQuantity))
+            {
+                _actionProblem = Missing($"{field}.rejectedQuantity", "Enter a rejected quantity of zero or more.");
+                return;
+            }
+
+            if (decimal.Parse(rejectedQuantity, CultureInfo.InvariantCulture) > decimal.Parse(quantity, CultureInfo.InvariantCulture))
+            {
+                _actionProblem = Missing($"{field}.rejectedQuantity", "The rejected quantity must not exceed the received quantity.");
+                return;
+            }
+
+            if (!TryMoney(draft.UnitCost, out var unitCost))
+            {
+                _actionProblem = Missing($"{field}.unitCost", "Enter a unit cost of zero or more.");
+                return;
+            }
+
+            if ((!string.IsNullOrWhiteSpace(draft.SerialChoice) || !string.IsNullOrWhiteSpace(draft.NewSerialCode))
+                && (!decimal.TryParse(quantity, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var serialQuantity) || serialQuantity != 1m))
+            {
+                _actionProblem = Missing($"{field}.quantity", "A receipt that names a serial carries a quantity of exactly one.");
+                return;
+            }
+
+            var lotId = Guid.TryParse(draft.LotChoice, out var selectedLotId) ? selectedLotId : (Guid?)null;
+            var newLotCode = draft.LotChoice == "new" && !string.IsNullOrWhiteSpace(draft.NewLotCode)
+                ? draft.NewLotCode.Trim()
+                : null;
+
+            if (draft.LotChoice == "new" && newLotCode is null)
+            {
+                _actionProblem = Missing($"{field}.lotCode", "Enter the new lot code.");
+                return;
+            }
+
+            var serialIds = Guid.TryParse(draft.SerialChoice, out var selectedSerialId)
+                ? new[] { selectedSerialId }
+                : null;
+            var newSerialCode = draft.SerialChoice == "new" && !string.IsNullOrWhiteSpace(draft.NewSerialCode)
+                ? draft.NewSerialCode.Trim()
+                : null;
+
+            if (draft.SerialChoice == "new" && newSerialCode is null)
+            {
+                _actionProblem = Missing($"{field}.serialCode", "Enter the new serial code.");
+                return;
+            }
+
+            DateTimeOffset? lotExpiresAt = null;
+
+            if (draft.LotChoice == "new" && !string.IsNullOrWhiteSpace(draft.LotExpiresAt))
+            {
+                if (!DateOnly.TryParseExact(draft.LotExpiresAt, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiry))
+                {
+                    _actionProblem = Missing($"{field}.lotExpiresAt", "Enter a valid expiry date.");
+                    return;
+                }
+
+                lotExpiresAt = new DateTimeOffset(expiry.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
+            }
+
+            payloadLines.Add(new
+            {
+                purchaseOrderLineId = lineId,
+                quantity = new { value = quantity, uom = line.Uom },
+                rejectedQuantity = new { value = rejectedQuantity, uom = line.Uom },
+                unitCost = new { amount = unitCost, currency = _receiptCurrency.Trim().ToUpperInvariant() },
+                lotId,
+                lotCode = newLotCode,
+                lotExpiresAt,
+                serialIds,
+                serialCode = newSerialCode,
+            });
         }
 
         _busy = true;
@@ -276,23 +366,9 @@ public partial class ReceiptCreate
                 legalEntityId = EntityId,
                 purchaseOrderId = orderId,
                 warehouseId,
-                storageLocationId = locationId,
+                storageLocationId = _receiptLocationId,
                 receivedAt = DateTimeOffset.UtcNow,
-                lines = new object[]
-                {
-                    new
-                    {
-                        purchaseOrderLineId = lineId,
-                        quantity = new { value = quantity, uom = line.Uom },
-                        rejectedQuantity = new { value = rejectedQuantity, uom = line.Uom },
-                        unitCost = new { amount = unitCost, currency = _receiptCurrency.Trim().ToUpperInvariant() },
-                        lotId,
-                        lotCode = newLotCode,
-                        lotExpiresAt,
-                        serialIds,
-                        serialCode = newSerialCode,
-                    },
-                },
+                lines = payloadLines,
             },
             idempotencyKey: _receiptKey);
 
@@ -306,11 +382,7 @@ public partial class ReceiptCreate
         }
 
         _receiptKey = null;
-        _receiptLotChoice = "";
-        _receiptNewLotCode = "";
-        _receiptLotExpiresAt = "";
-        _receiptSerialChoice = "";
-        _receiptNewSerialCode = "";
+        _drafts = [new()];
         await OnCreated.InvokeAsync(result.Value);
         _receiptOrderId = null;
         await ReceiptOrderChangedAsync();

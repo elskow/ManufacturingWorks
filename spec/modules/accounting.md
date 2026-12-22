@@ -1,0 +1,451 @@
+# Accounting
+
+## Scope
+
+Accounting owns the chart of accounts, posting rules, journals, general ledger, supplier and customer subledgers, bank reconciliation, and tax postings. It also owns fiscal periods, control reconciliation, fixed assets, FX revaluation, and financial statements. Accounting is the only writer of financial records. Modules post through `IAccountingPosting`; Reporting reads through `IAccountingReporting`. Accounting does not own operational documents. OpenAPI tag: `Accounting`.
+
+Accounting implements transaction-currency postings, FX settlement and revaluation, fixed assets, and tax jurisdiction mapping. Payroll, budgeting, and group consolidation stay outside.
+
+## Domain model
+
+### Aggregates
+
+- `Account`: unique entity `code`, `name`, `accountType`, `normalBalance`, optional `controlKind`, `isActive`, `version`.
+- `PostingRule`: entity, event type, `ruleId`, `version`, debit/credit accounts, optional control account, effective/superseded times, active flag.
+- `FiscalPeriod`: entity, month, `status`, closer, `closedAt`, `version`.
+- `JournalEntry`: source, event type, status, currencies, rate, references, rule version, reversal, reason, key; `JournalLine`: account, debit, credit, dimensions.
+- `TaxCode`: code, rate, kind, inclusive, recoverable, routing account, jurisdiction, report code; `TaxTransaction`: entry, code, rate, direction, amounts, account, snapshots, source.
+- Subledgers: `SupplierInvoice`, `SupplierNote`, `SupplierPayment`, `CustomerInvoice`, `CustomerCreditNote`, `CustomerReceipt` hold partner, entity, totals, status, lines/allocations, journal.
+- `BankStatement`: balances, status, lines with date, direction, amount, match, reconciled flag.
+- `FixedAsset`, `FxRevaluationCarrying`, `ReconciliationDiscrepancy`, `IdempotencyKey`: fields from rules.
+
+### States
+
+- Journal: `draft` → `posted`; reversal creates a new `posted` entry.
+- Subledgers: `draft` → `posted` → `partially_paid` → `paid`; customer credit notes start `posted`.
+- Bank statement: `open` → `closed`.
+- Fiscal period: `open` ↔ `closed`.
+- Fixed asset: `active` → `retired` → `disposed`, or `active` → `disposed`.
+
+### Invariants
+
+- Posted entries balance in base currency, have ≥ 2 lines, and one direction per line.
+- Posted entries are immutable; corrections use a reversal or new entry.
+- Every entry references its source; manual journals store a reason.
+- Posting dates fall in the entity's single open period.
+- Source type/id and key are unique per tenant; replays return the original with no second entry or allocation.
+- One customer invoice exists per delivery and posts no cost of goods sold.
+- Each tax-bearing posted line writes one tax transaction per entry, tax code, and source line.
+- Posted-line accounts must not deactivate; active-rule control accounts keep role and stay active.
+- Period close needs no draft journals, no pending stock postings, configured controls, and differences ≤ 0.0100.
+- AP/AR control balances equal subledger balances per partner within 0.0100.
+- Money rounds to 4 decimals, quantity 6, rate 8, half away from zero.
+
+## Workflows
+
+### Provision an entity
+
+1. Platform calls `ITenantAccountingProvisioning.Provision`; Accounting seeds accounts, rules, 12 periods, and the provision month.
+
+### Configure accounts and rules
+
+1. Accounting manager creates accounts and rules; Accounting validates and supersedes.
+
+### Post an operational event
+
+1. A source module calls `IAccountingPosting.Post` in its transaction; Accounting replays, validates, and posts.
+
+### Manual journals
+
+1. Financial accountant creates, posts, or reverses a journal; Accounting validates, posts, or mirrors it.
+
+### Supplier invoice
+
+1. Clerk creates and posts an invoice; Procurement matches; Accounting posts AP, expense or GR/IR, and tax.
+
+### Supplier payment
+
+1. Clerk creates and posts a payment; Accounting reduces invoices and posts AP and bank.
+
+### Supplier note
+
+1. Clerk creates and posts a credit or debit note; Accounting updates the invoice.
+
+### Customer invoice
+
+1. Clerk creates a draft, or Sales calls `ICustomerInvoicing.RequestInvoice`; posting debits AR and credits revenue and tax.
+
+### Customer receipt
+
+1. Clerk creates and posts a receipt; Accounting reduces invoices and posts bank and AR.
+
+### Customer credit note
+
+1. Clerk creates a credit note; Accounting posts it against AR and updates the invoice.
+
+### Bank reconciliation
+
+1. Financial accountant imports, matches, and closes a statement; Accounting computes the difference and writes `BankStatementClosed`.
+
+### Fiscal periods
+
+1. Controller closes, opens, or reopens; Accounting runs checks and writes `PeriodClosed` or `PeriodReopened`.
+
+### Fixed assets
+
+1. Accounting manager registers an asset; financial accountant runs depreciation, retires, or disposes it.
+
+### FX revaluation
+
+1. Financial accountant runs revaluation; Accounting posts one journal and stores carrying rows.
+
+## Rules
+
+### Permissions
+
+| Capability | Permission |
+|---|---|
+| Read accounting data and reports | `accounting.read` |
+| Create/update accounts and posting rules | `accounting.account.manage` |
+| Create/update draft manual journals | `accounting.journal.manage` |
+| Post/reverse journals, run FX revaluation or depreciation, dispose assets | `accounting.journal.post` |
+| Post subledger documents | `accounting.ledger.post` |
+| Create subledger documents, tax codes, bank statements; register/retire assets | `accounting.subledger.manage` |
+| Open or close fiscal periods | `accounting.period.close` |
+| Reopen a fiscal period | `accounting.period.reopen` |
+
+Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. Missing permission returns `PLATFORM_PERMISSION_DENIED`. Mutable resources need `If-Match`. Stale versions fail `PLATFORM_CONCURRENCY_CONFLICT`.
+
+### Subledger conventions
+
+- Create needs table permission, active entity, key 1–200, and a `draft` number unless noted.
+- Same key and payload returns the original; another operation fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
+- Post needs `accounting.ledger.post`, `If-Match`, and key; same key returns original result.
+- Non-draft fails `ACCOUNTING_ENTRY_IMMUTABLE` unless replayed.
+- Foreign currency needs a rate effective ≤ document date (`ACCOUNTING_CURRENCY_UNSUPPORTED`).
+- Allocations use distinct invoices, positive parent-currency amounts, total ≤ parent amount (`ACCOUNTING_ALLOCATION_INVALID`).
+- Allocated invoices match partner, entity, currency, are not `draft`, and have enough open amount (`PLATFORM_RESOURCE_NOT_FOUND`, `ACCOUNTING_ALLOCATION_INVALID`, `ACCOUNTING_ALLOCATION_EXCEEDS_OPEN`).
+
+### Chart of accounts and control accounts
+
+- `code` is uppercase 1–32, unique per entity (`ACCOUNTING_ACCOUNT_CODE_DUPLICATE`). `name` is 1–128.
+- `type` is `asset`, `liability`, `equity`, `revenue`, or `expense` (`ACCOUNTING_ACCOUNT_TYPE_INVALID`).
+- `normalBalance` is `debit` for asset/expense, `credit` for liability/equity/revenue (`ACCOUNTING_NORMAL_BALANCE_INVALID`).
+- `controlRole` is `inventory`, `wip`, `production_variance`, `ap`, `ar`, `tax`, `tax_output`, `tax_input`, `revenue`, `expense`, `gr_ir`, `bank`, or `fx_gain_loss` (`ACCOUNTING_CONTROL_ROLE_INVALID`).
+- Update changes `name`, `controlRole`, and `active`; needs `active` and `If-Match`; null keeps a field; empty `controlRole` clears it.
+- Active-rule control accounts keep role and stay active (`ACCOUNTING_CONTROL_ACCOUNT_IN_USE`); posted-line accounts stay active (`ACCOUNTING_ACCOUNT_IN_USE`).
+- Provision seeds assets/liabilities: `1010` bank, `1100` cash, `1200` ar, `1210` gr_ir, `1300` inventory, `1310` wip, `2100` ap, `2200` tax_output, `2210` tax_input.
+- Provision seeds revenue/expense: `4000` revenue, `4100` expense, `4101` expense control, `4900` fx_gain_loss, `5100` cost of goods sold, `5200` inventory adjustment, `5300` scrap expense.
+- Provision seeds rules: `inventory.goods_receipt`, `inventory.goods_issue`, `inventory.production_output`, `inventory.production_issue`, `inventory.sales_return_receipt`, `inventory.adjustment_gain`, `inventory.adjustment_loss`, `inventory.scrap`, `manufacturing.wip_absorption`, `manufacturing.wip_variance_gain`, `manufacturing.wip_variance_loss`.
+
+### Posting rules and account determination
+
+- Registered event types only (`PLATFORM_SETTING_VALUE_INVALID`).
+- Rule accounts are active in the entity chart (`ACCOUNTING_ACCOUNT_MISSING`, `ACCOUNTING_ACCOUNT_INACTIVE`). Control accounts are active and control-role (`ACCOUNTING_CONTROL_ACCOUNT_MISSING`).
+- Create supersedes the active version; first version is 1. Concurrent activation fails `ACCOUNTING_POSTING_RULE_VERSION_CONFLICT`.
+- New version needs `If-Match`. No active version fails `ACCOUNTING_POSTING_RULE_SUPERSEDED`; unknown rule fails `PLATFORM_RESOURCE_NOT_FOUND`.
+- Version query needs `accounting.read`; returns versions with account codes, times, active flag.
+- Posting resolves the active entity rule and stores `postingRuleVersion` (`ACCOUNTING_POSTING_RULE_MISSING` when absent). Other journals store 1.
+
+### Operational posting contract
+
+- Request: tenant, actor, entity, source module 1–48, source type 1–64, source id, event type 1–64, key 1–200.
+- Missing fields fail `ACCOUNTING_POSTING_REQUEST_INVALID`; bad key fails `PLATFORM_SETTING_VALUE_INVALID`.
+- Key replay must match source (`ACCOUNTING_IDEMPOTENCY_KEY_REUSED`); source replay returns original; neither creates a second entry.
+- Active entity (`ACCOUNTING_LEGAL_ENTITY_INACTIVE`); 3-letter uppercase currency; foreign currency needs rate ≤ date (`ACCOUNTING_CURRENCY_UNSUPPORTED`).
+- Date in open period (`ACCOUNTING_PERIOD_CLOSED`).
+- ≥ 1 amount (`ACCOUNTING_POSTING_AMOUNT_MISSING`), each positive (`ACCOUNTING_AMOUNT_SIGN_INVALID`).
+- Each amount writes base-currency debit and credit on rule accounts with dimensions.
+- Entry balances (`ACCOUNTING_UNBALANCED`); rule accounts active (`ACCOUNTING_ACCOUNT_INACTIVE`).
+- `LockPeriod` converts instant to entity local date, locks period, requires `open`, returns disposable lock; disposal rolls back.
+- Callers post in transaction; rejection rolls back caller; goods receipt and supplier invoice lock period before order row.
+- Inventory commits `accountingStatus = pending`, calls Accounting later; success sets `posted` with journal reference.
+- Failure sets `failed`, stores code, returns `409 INVENTORY_ACCOUNTING_PENDING` with `accountingCode`.
+- Retry reuses stored event type, source, amount, key; scrap uses `inventory.scrap` and `inventory:scrap:{dispositionId}`.
+- Inventory sweeper (`Inventory:AccountingRetryMinutes`, default 2) retries pending/failed postings in posting order; failures log for next sweep.
+- Rejected postings persist with typed codes.
+
+### Manual journals and reversals
+
+- Create needs active entity, currency, reason 1–512 (`ACCOUNTING_REASON_REQUIRED`), ≥ 2 lines (`ACCOUNTING_UNBALANCED`); date in open period (`ACCOUNTING_PERIOD_CLOSED`).
+- Line account exists (`ACCOUNTING_ACCOUNT_MISSING`) and is active (`ACCOUNTING_ACCOUNT_INACTIVE`).
+- Restricted controls `ar`, `ap`, `inventory`, `wip`, `gr_ir`, `production_variance` fail `ACCOUNTING_MANUAL_JOURNAL_ACCOUNT_RESTRICTED`.
+- Amounts ≥ 0 (`ACCOUNTING_AMOUNT_SIGN_INVALID`); each line has one direction (`ACCOUNTING_ENTRY_DIRECTION_INVALID`), journal currency (`ACCOUNTING_CURRENCY_UNSUPPORTED`), equal debit/credit totals (`ACCOUNTING_UNBALANCED`).
+- Line description ≤ 256; journal description/reason ≤ 512; number collision fails `ACCOUNTING_JOURNAL_NUMBER_CONFLICT`.
+- Create stores `draft`, source `Accounting`/`manual_journal`, number, reason.
+- Update changes `description`, `reason`, or `entryDate`; null keeps a value; empty description or missing reason fails.
+- Posted update fails `ACCOUNTING_POSTED_IMMUTABLE`; date change needs open period (`ACCOUNTING_PERIOD_CLOSED`).
+- Post needs key 1–200 and `If-Match`; same-key replay returns entry; another entry fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
+- Non-draft fails `ACCOUNTING_ENTRY_IMMUTABLE`; post revalidates reason, period, active accounts, restriction, balance.
+- Separate poster needed when active `journal_entry` approval has `segregation_required = true` effective ≤ entry date; self-post fails `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
+- Foreign currency converts lines at effective-date rate (`ACCOUNTING_CURRENCY_UNSUPPORTED`); post adjusts largest line for rounding.
+- Post stores `posted`, `currency`, `transactionCurrency`, `exchangeRate`, poster, time; writes `JournalEntryPosted`.
+- Reverse needs `If-Match`, key, date, reason 1–512.
+- Only posted manual journals (`sourceModule = Accounting`, `sourceType = manual_journal`) reverse; draft fails `ACCOUNTING_ENTRY_NOT_POSTED`.
+- System entries/existing reversals fail `ACCOUNTING_POSTED_IMMUTABLE` unless same key replays.
+- Reversal date in open period (`ACCOUNTING_PERIOD_CLOSED`); original currency equals base (`ACCOUNTING_CURRENCY_UNSUPPORTED`).
+- Reversal mirrors lines; stores `posted`, `reversalOfEntryId`, source `Accounting`/`journal_entry` with original id, event `journal_reversal`, plus rule, delivery, and match references.
+- Reverse writes `JournalEntryReversed`; original unchanged.
+
+### Supplier invoices and three-way match
+
+- Create needs supplier (`PLATFORM_RESOURCE_NOT_FOUND`), number 1–64, due date ≥ invoice date.
+- Identity: tenant, supplier, number. Same gross/currency returns original with `duplicate = true`; other gross/currency fails `ACCOUNTING_DUPLICATE_INVOICE`.
+- Lines need item, positive quantity, uom 1–16, non-negative price, active `input` tax code, description ≤ 256, role `expense`/`gr_ir` (default `expense`). Bad role: `PLATFORM_SETTING_VALUE_INVALID`.
+- Tax errors: missing `ACCOUNTING_TAX_CODE_MISSING`; unknown/inactive `ACCOUNTING_TAX_CODE_NOT_FOUND`; wrong kind `ACCOUNTING_TAX_CODE_INVALID`. Gross positive (`ACCOUNTING_AMOUNT_SIGN_INVALID`).
+- Draft stores `openAmount = 0`, `supplier_invoice` number, `matchReferenceId` from request or receipt; `overrideReason` stored but ignored on post.
+- Post calls `IProcurementMatching.Evaluate`; `exception` fails `PROCUREMENT_MATCH_EXCEPTION_OPEN` with no AP entry.
+- Procurement clears exceptions only with `procurement.match.override` and a line reason.
+- Post debits net to `expense`/`gr_ir`, tax to tax route, credits AP gross, stores match reference on journal.
+- Post stores `posted`, `openAmount = gross`, journal reference, one `input` tax transaction per line.
+- Post writes `SupplierInvoicePosted` (`outstandingAmount = gross`) and calls `IPurchaseOrderInvoicing.RecordSupplierInvoice` when order or receipt links.
+- Concurrent duplicate fails `ACCOUNTING_POSTING_CONFLICT` or returns posted invoice.
+
+### Supplier payments
+
+- Create needs supplier, bank code 1–32, positive amount (`ACCOUNTING_AMOUNT_SIGN_INVALID`), and ≥ 1 allocation.
+- Draft stores a `supplier_payment` number and allocations.
+- Post locks/revalidates invoices, reduces open amounts, sets `partially_paid` or `paid`.
+- Post stores `posted` with journal reference and writes `SupplierPaymentPosted` with `paidAmount` and `allocationCount`.
+
+### Supplier notes
+
+- Kind `credit`/`debit` (`PLATFORM_SETTING_VALUE_INVALID`); create needs supplier and `correctsInvoiceId` (`ACCOUNTING_NOTE_SOURCE_REQUIRED`).
+- Invoice matches supplier, entity, currency; status `posted`/`partially_paid`, or `paid` for debit; else `ACCOUNTING_NOTE_INVOICE_INVALID`.
+- Credit gross ≤ open amount (`ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE`).
+- Lines: positive quantity, unit price, net; active `input` tax code; description 1–256; role `expense`/`gr_ir`; reason 1–512; gross > 0.
+- Draft stores `supplier_credit_note`/`supplier_debit_note` number; post revalidates invoice and credit limit under lock.
+- Credit debits AP gross (partner dimension), credits role accounts net and tax route, reduces open amount.
+- Debit debits role accounts and tax route, credits AP gross (partner dimension), increases open amount.
+- Tax transactions use direction `input`, negative for credit, positive for debit.
+- Post updates open amount/status, stores `posted`, writes `SupplierNotePosted` with `invoiceOpenAmount` and `invoiceStatus`.
+
+### Customer invoices and receipts
+
+- Create needs customer (`PLATFORM_RESOURCE_NOT_FOUND`) and lines: item, positive quantity, uom 1–16, non-negative price, active `output` tax code, description ≤ 256.
+- Tax errors match supplier invoices; gross > 0.
+- Term from request or customer credit profile; unknown/inactive term fails `MASTERDATA_PAYMENT_TERM_UNKNOWN`.
+- Due date from invoice date and term, else invoice date; number uses `customer_invoice` type.
+- Invoice stores delivery id and number; one invoice per tenant and delivery.
+- Repeat after posting returns original; repeat with draft fails `ACCOUNTING_DUPLICATE_INVOICE`.
+- Direct create stores `draft` with `openAmount = 0`; `ICustomerInvoicing.RequestInvoice` creates and posts in one transaction, returning id, number, net, tax, total, currency.
+- Post debits AR gross, credits `revenue` net and tax routes per line.
+- Post stores `posted`, `openAmount = gross`, journal reference, one `output` tax transaction per line.
+- Post stores `sourceDeliveryId`, no cost of goods sold; foreign currency stores `transactionCurrency` and `exchangeRate`.
+- Post writes `CustomerInvoicePosted` (`outstandingAmount = gross`, delivery, due date, terms, tax registration).
+- Receipt create needs customer, bank code 1–32, value date, positive amount, optional allocations.
+- Draft stores `customer_receipt` number, allocations, `unappliedAmount = amount - allocated`.
+- Post locks/revalidates invoices, reduces open amounts, sets `partially_paid`/`paid`, leaves unapplied remainder.
+- Post stores `posted`, journal reference; writes `CustomerReceiptPosted` with `receivedAmount`, `unappliedAmount`, `allocationCount`.
+
+### Customer credit notes and return crediting
+
+- Create needs customer and `correctsInvoiceId` (`ACCOUNTING_NOTE_SOURCE_REQUIRED`).
+- Invoice matches customer, entity, currency; status `posted`/`partially_paid`; else `ACCOUNTING_CREDIT_NOTE_INVOICE_INVALID`.
+- Gross ≤ `grossAmount - creditedAmount` (`ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE` with `remainingCreditableAmount`).
+- Reason 1–512; lines: positive quantity, unit price, net; active `output` tax code; description ≤ 256.
+- Create posts immediately as `posted`: debit `revenue` net, debit tax route, credit AR gross; write one negative `output` tax transaction per line.
+- Post increases `creditedAmount`, reduces `openAmount` to ≥ 0, sets status `paid`/`partially_paid`/`posted`, writes `CustomerCreditNotePosted` with amounts, currency, status.
+- Replay key matches customer, entity, invoice, date, currency, reason, lines (`ACCOUNTING_IDEMPOTENCY_KEY_REUSED`).
+- `ICustomerReturnCrediting.CreditReturn` finds latest `posted`/`partially_paid` delivery invoice, credits matching lines (invoice price, tax code, description), skips absent items.
+- Returns null for missing invoice, no lines, `ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE`, `ACCOUNTING_CREDIT_NOTE_INVOICE_INVALID`, or `ACCOUNTING_TAX_CODE_NOT_FOUND`.
+
+### Purchase return crediting
+
+- `IPurchaseReturnCrediting.CreditReturn` posts journal, tax reversal, invoice update atomically.
+- Finds latest `posted`/`partially_paid` supplier invoice for supplier, entity, order, item; uses invoice price/tax code else fallback price/request tax code.
+- Debits AP (partner dimension) when invoice exists, else `gr_ir`; credits `inventory` net.
+- Tax: credits tax route, writes one `input` tax transaction with negative taxable/tax.
+- Reduces invoice open amount by gross when invoice exists; idempotent by `purchase_return` source and key; replay returns original journal id/number.
+
+### Tax and jurisdiction mapping
+
+- Create needs active entity, code 1–32, rate 0–1, kind `input`/`output`; code uppercase, unique per tenant/entity/code (`ACCOUNTING_TAX_CODE_DUPLICATE`). `recoverable` and `isInclusive` default false; account starts active.
+- `accountId` references active same-entity account (`ACCOUNTING_ACCOUNT_MISSING`); without it, use `tax_output`/`tax_input` (`ACCOUNTING_CONTROL_ACCOUNT_MISSING`).
+- `jurisdiction`: two uppercase country letters, default entity country; `reportCode`: ≤ 32 of `A-Z`, `0-9`, `.`, `_`, `-`, default code; invalid values fail `PLATFORM_SETTING_VALUE_INVALID`.
+- Update needs `If-Match`; changes rate, kind, routing, recoverable, inclusive, active flag, jurisdiction, report code; null keeps field. Empty `accountId` clears routing; version increments; no-op unchanged.
+- Rates round to 8 decimal places; outside 0–1 fails `PLATFORM_SETTING_VALUE_INVALID`.
+- Exclusive: `net = round(quantity * price)`, `tax = round(net * rate)`, `gross = round(net + tax)`.
+- Inclusive: `gross = round(quantity * price)`, `net = round(gross / (1 + rate))`, `tax = round(gross - net)`.
+- Every posted tax-bearing line writes one tax transaction keyed by tenant, entry, tax code, source line.
+- Stores direction, rate, recoverable, taxable, tax, account, jurisdiction/report-code snapshots, source document, source line.
+- Sources: posted supplier invoices, customer invoices, customer credit notes, supplier notes, purchase returns; corrections affect later postings only.
+- `GET /api/v1/tax-reports` needs `accounting.read`, `legalEntityId`, `periodFrom`, `periodTo` (`periodTo ≥ periodFrom`).
+- Report reads posted transactions in range; groups by jurisdiction, report code, tax code, rate, direction, recoverable; returns net, tax, gross, count, totals, jurisdiction, `netPayable`.
+- `netPayable = output tax - recoverable input tax`; report writes no data.
+
+### Transaction currency and FX
+
+- Currency: 3 uppercase letters (`PLATFORM_SETTING_VALUE_INVALID`).
+- Base postings store `currency = baseCurrency`, `transactionCurrency = currency`, `exchangeRate = 1`.
+- Foreign postings resolve rate to base ≤ date (`ACCOUNTING_CURRENCY_UNSUPPORTED`), store base currency, transaction currency, rate, converted base amounts.
+- Conversion multiplies by rate, rounds to 4 decimal places; imbalance adjusts largest debit/credit line.
+- Base settlement debits AP/credits bank for payments; debits bank/credits AR for receipts.
+- Foreign settlement values AP/AR at booked rate, bank at settlement rate; difference posts to active `fx_gain_loss` (`ACCOUNTING_CONTROL_ACCOUNT_MISSING`).
+
+### FX revaluation
+
+- `POST /api/v1/fx-revaluations/run` needs active entity and as-of date.
+- Selects supplier/customer invoices with `openAmount > 0`, status `posted`/`partially_paid`, non-base currency.
+- Booked rate from invoice journal, closing rate effective ≤ as-of; missing either fails `ACCOUNTING_CURRENCY_UNSUPPORTED`.
+- First run carrying = open amount × booked rate; later = prior carrying minus later payments/receipts at booked rate.
+- Target = open amount × closing rate; difference = target minus carrying.
+- One journal on as-of; AP loss debits `fx_gain_loss`, credits AP; AP gain debits AP, credits `fx_gain_loss`.
+- AR gain debits AR, credits `fx_gain_loss`; AR loss debits `fx_gain_loss`, credits AR.
+- Source `fx_revaluation`, event `fx_revalued`, stable source per entity/date; key `fx-revaluation:{legalEntityId:N}:{asOfDate:yyyy-MM-dd}`.
+- One `FxRevaluationCarrying` per document stores open amount, target carrying, date, journal; rates return 8 decimals, amounts 4.
+- Same entity/date repeat returns the same journal.
+
+### Fixed assets
+
+- Code is uppercase 1–32, unique per entity; name 1–128; `category` ≤ 64; `locationNote` ≤ 256.
+- `placedInServiceDate` ≥ `acquisitionDate`; cost > 0; salvage 0 to cost; life ≥ 1 month.
+- Cost/salvage in base currency; asset, accumulated, expense accounts are 3 distinct active entity accounts.
+- Create stores `active`, posts no journal.
+- Depreciation needs as-of date; applies to `active` assets only.
+- Base = cost - salvage; months elapsed = service month through as-of inclusive, clamped 0 to life.
+- Target = base at full life, else `min(base, round(base * months / life))`; charge = target minus accumulated, minimum 0.
+- Run posts one journal for positive charges (debit expense, credit accumulated); source `fixed_asset_depreciation`, event `fixed_asset_depreciated`, key `depreciation:{legalEntityId:N}:{asOfDate:yyyy-MM-dd}`.
+- Run updates accumulated and `lastDepreciatedThrough`; same-date replay idempotent.
+- Retire needs `If-Match`, reason 1–512; only `active` assets retire (`ACCOUNTING_ASSET_NOT_ACTIVE`); sets `retired`, stops depreciation, keeps register row.
+- Dispose needs `If-Match`, date, non-negative base proceeds, proceeds account; `active`/`retired` only (`ACCOUNTING_ASSET_NOT_ACTIVE`).
+- Disposal date ≥ `placedInServiceDate`; active assets catch up depreciation through disposal month.
+- Book value = cost - accumulated including catch-up; result = proceeds - book value.
+- Disposal journal debits expense and credits accumulated for catch-up, debits accumulated total, and debits proceeds for positive proceeds.
+- Disposal debits expense for loss or credits expense for gain, and credits asset cost.
+- Source `fixed_asset`, event `fixed_asset_disposed`, key `fixed-asset-disposal:{fixedAssetId:N}`; stores `disposed`, accumulated, last date, disposal date, proceeds.
+
+### Bank statements and reconciliation
+
+- Import needs active entity, bank code 1–32, base currency (`ACCOUNTING_CURRENCY_UNSUPPORTED`).
+- Import accepts signed opening/closing balances and ≥ 1 line: value date, direction `in`/`out`, positive amount, reference ≤ 140.
+- Import stores `open`, `matchedTotal = 0`, `difference = closingBalance`, all lines unmatched.
+- Match needs `If-Match`; closed fails `ACCOUNTING_BANK_STATEMENT_CLOSED`; empty fails `ACCOUNTING_BANK_STATEMENT_OPEN_LINES`.
+- Non-empty list applies explicit matches only; else auto-match.
+- Auto `in`: oldest posted customer receipt with same entity, bank code, currency, exact amount; auto `out`: oldest posted supplier payment with same fields.
+- One document per line; duplicate line/document fails `ACCOUNTING_BANK_ALREADY_MATCHED`.
+- Explicit match: line + type `supplier_payment`/`customer_receipt`; payment matches `out`, receipt `in`.
+- Document must be posted and match entity, bank code, currency, amount (`ACCOUNTING_BANK_MATCH_INVALID`).
+- Matched total sums matched `in` positive, `out` negative; difference = closing - matched; writes `BankStatementMatched`.
+- Closed statement returns unchanged; close fails `ACCOUNTING_BANK_STATEMENT_OPEN_LINES` when empty; total uses matched and reconciled lines.
+- Non-zero difference fails `ACCOUNTING_RECONCILIATION_DIFFERENCE`, stays `open`; zero closes even with unmatched lines.
+- Close stores `closed`, `closedAt`, closer, matched total, difference; writes `BankStatementClosed` with `unmatchedLineCount`.
+- View lists unmatched lines with date, direction, amount, reference.
+
+### Fiscal periods and period close
+
+- Month: `YYYY-MM`, year 2000–9999 (`PLATFORM_SETTING_VALUE_INVALID`); provision creates 12 monthly rows per entity/year; list returns status range.
+- Close checklist needs `accounting.read`, writes no data.
+- Checks: `draft_journals` (blocking, Financial accountant), `unposted_posting_requests` (blocking, Inventory), `ap_control_reconciliation`, `ar_control_reconciliation`, `inventory_control_reconciliation`, `wip_control_reconciliation` (blocking), `bank_reconciliation` (advisory, Finance).
+- Rows expose key, label, owner, status, blocking flag, count, detail; `canClose` true only for open period with zero blocking rows.
+- `POST /api/v1/fiscal-periods` needs `accounting.period.close`, locks entity period sequence.
+- New month follows open period, or latest signed-closed period if none open (`ACCOUNTING_PERIOD_OPEN_EXISTS`).
+- Open target fails `ACCOUNTING_PERIOD_OPEN_EXISTS`; a closed target reuses only with no journal entries and no signed close (`ACCOUNTING_PERIOD_EXISTS`).
+- Opening with another open evaluates open checklist in same transaction.
+- Blocked checklist stores discrepancies, fails `ACCOUNTING_PERIOD_NOT_CLOSABLE`; clear closes open period, writes `PeriodClosed`, opens target.
+- New year creates 12 months; target `open`, others `closed`.
+- Close needs `If-Match`; closed fails `ACCOUNTING_PERIOD_NOT_CLOSABLE`.
+- Close runs checks, stores discrepancies, publishes `ControlMismatchDetected` per mismatch.
+- Blocked close commits discrepancies, fails `ACCOUNTING_PERIOD_NOT_CLOSABLE` with blocked names/counts.
+- Clear close stores `closed`, `closedAt`, closer, version; writes `PeriodClosed`.
+- Reopen needs `If-Match`; open/unsigned fails `ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED`.
+- With another open, target is preceding month (`ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED`).
+- Open checklist must pass (`ACCOUNTING_PERIOD_NOT_CLOSABLE`, no change); success closes open period in same transaction.
+- No open period: only latest signed-closed period reopens (`ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED`).
+- Reopen sets `open`, clears close fields, writes `accounting.period.reopen` audit and `PeriodReopened`.
+
+### Control reconciliation
+
+- Covers active control accounts (`ap`, `ar`, `inventory`, `wip`, other roles); period end is month end.
+- AP subledger: non-draft gross supplier invoices ≤ period end, minus posted payments/credit notes, plus posted debit notes, minus posted purchase-return AP debits (partner dimensions).
+- AR subledger: non-draft gross customer invoices ≤ period end, minus posted credit notes and receipts by value date.
+- Control balance: posted journal lines ≤ period end, signed by normal balance (debit - credit for debit accounts; credit - debit for credit accounts).
+- Partner: `partnerId` line dimension first, else source document.
+- Inventory: `IInventoryControlFactsReader.Get` (valuation, pending count); WIP: `IWipControlFactsReader.GetWipValue`.
+- Missing control account: `ACCOUNTING_CONTROL_ACCOUNT_MISSING`, difference negative subledger, status `control_account_missing`.
+- Difference = control - subledger; absolute > 0.0100 yields `ACCOUNTING_CONTROL_MISMATCH`, status `mismatch`; else `reconciled`.
+- Output: one row per AP/AR partner, one per other control role, residual unattributed row, zero row when empty.
+- Control-balance endpoint needs `accounting.read`, `legalEntityId`, `periodMonth`; hides zero-zero rows unless all zero; overall `mismatch` with any code, else `reconciled`.
+- Close/open/reopen replaces discrepancies; each has code `ACCOUNTING_CONTROL_MISMATCH`, publishes `ControlMismatchDetected`.
+- Sweeper reconciles every open period every 5 minutes, replaces discrepancies, publishes mismatches before close.
+
+### Financial statements and read contracts
+
+- Financial reports read posted entries only.
+- Trial balance returns account debit/credit totals for the entity and range; balance is debit minus credit, signed by normal balance.
+- A zero line has `excluded = true` and reason `zero_balance`.
+- `statement` is `income-statement`, `balance-sheet`, or `cash-flow` (`PLATFORM_SETTING_VALUE_INVALID`).
+- Income statement uses period range, revenue/expense accounts, basis `period`, and `revenue`, `expense`, `net_income = revenue - expense` sections.
+- Balance sheet reads entries ≤ `to`, uses basis `cumulative_to`, and includes asset, liability, and equity accounts.
+- Non-zero earnings add a `3999` Current earnings equity line; sections are `assets`, `liabilities`, `equity`, `liabilities_and_equity`.
+- Cash flow uses `bank` controls; opening cash sums signed bank balances before `from`; closing equals opening plus net change.
+- Cash flow classifies bank lines by dominant counterpart: `ar`, `ap`, `tax`, `tax_output`, `tax_input`, `inventory`, `wip`, `gr_ir` are operating.
+- Other assets are investing; liabilities/equity are financing; other accounts are operating.
+- Sections are `operating`, `investing`, `financing`, `net_change_cash`, `opening_cash`, `closing_cash`; no bank account yields zeros.
+- `GetControlBalances` returns posted control balances as of a date, signed by normal balance, optionally filtered by kind.
+- `GetArOpenItems` selects non-draft customer invoices ≤ as-of; open is gross minus posted receipt allocations and credit notes ≤ as-of.
+- `GetApOpenItems` selects non-draft supplier invoices ≤ cutoff; open is gross minus posted payment allocations and credit notes plus debit notes ≤ as-of.
+- Open items skip open ≤ 0; status is `partially_paid` when settled, else `posted`; days overdue ≥ 0.
+- `GetIntercompanySummary` returns invoiced sales, purchases, open receivables, and open payables per partner and currency as of date.
+- It uses non-draft invoices ≤ date, resolves partners via `IBusinessPartnerDirectory`, skips absent or same-entity partners, and orders by partner and currency.
+- `ICreditExposureReader.Get` sums open `posted`/`partially_paid` invoices plus confirmed order commitments.
+- Limit is profile limit or 0; currency is entity base; `customerInactive` reflects inactive profile; `blocked` means exposure > limit.
+- `ITaxCodeDirectory.Find` and `ISupplierInvoiceReader.GetForMatching` return a code snapshot or invoice with lines, or null.
+- `IPostedJournalReader.HasPostedJournal` is true only for posted entries.
+
+### Precision and general validation
+
+- Money rounds to 4 decimal places, quantity 6, rate 8, half away from zero.
+- Currency is 3 ASCII letters, uppercase. Quantity > 0; unit price ≥ 0; tax rate 0–1.
+- Monetary payload currency equals document currency (`ACCOUNTING_CURRENCY_UNSUPPORTED`).
+- Subledger create records key and operation; reuse fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
+- Successful mutations audit; permission/scope failures do not.
+- Create/post needs active legal entity (`ACCOUNTING_LEGAL_ENTITY_INACTIVE`).
+
+## Contracts
+
+Outbound: Accounting emits or calls; Inbound: Accounting implements or accepts.
+
+| Contract or event | Direction | Counterpart | Meaning |
+|---|---|---|---|
+| `JournalEntryPosted` | Outbound | Reporting, source modules | Entry posted. |
+| `JournalEntryReversed` | Outbound | Reporting | Reversal posted. |
+| `SupplierInvoicePosted` | Outbound | Reporting, Procurement | Invoice posted. |
+| `SupplierPaymentPosted` | Outbound | Reporting, Procurement | Payment posted. |
+| `SupplierNotePosted` | Outbound | Reporting, Procurement | Note posted. |
+| `CustomerInvoicePosted` | Outbound | Reporting | Invoice posted. |
+| `CustomerReceiptPosted` | Outbound | Reporting, Sales | Receipt posted. |
+| `CustomerCreditNotePosted` | Outbound | Reporting, Sales | Credit note. |
+| `PeriodClosed` | Outbound | Reporting, Platform | Period closed. |
+| `PeriodReopened` | Outbound | Reporting, Platform | Period reopened. |
+| `ControlMismatchDetected` | Outbound | Reporting, Platform | Control mismatch. |
+| `BankStatementMatched` | Outbound | Platform | Statement matched. |
+| `BankStatementClosed` | Outbound | Platform | Statement closed. |
+| `TaxReportGenerated` | Outbound | Reporting | Tax report. |
+| `IAccountingPosting` | Inbound | Procurement, Inventory, Manufacturing | Posting. |
+| `IAccountingPeriodLock` | Inbound | Procurement, Inventory | Period lock. |
+| `ITenantAccountingProvisioning` | Inbound | Platform | Entities provisioned. |
+| `ICustomerInvoicing` | Inbound | Sales | Delivery invoice. |
+| `IPurchaseReturnCrediting` | Inbound | Procurement | Return credit. |
+| `ICustomerReturnCrediting` | Inbound | Sales | Sales return credit. |
+| `IAccountingReporting` | Inbound | Reporting | Read reports. |
+| `ICreditExposureReader` | Inbound | Sales | Credit exposure. |
+| `ITaxCodeDirectory` | Inbound | MasterData, Procurement | Tax codes. |
+| `ISupplierInvoiceReader` | Inbound | Procurement | Matching invoice. |
+| `IPostedJournalReader` | Inbound | Platform | Check. |
+| `IExchangeRateReader` | Outbound | MasterData | Exchange rates. |
+| `IApprovalWorkflow` | Outbound | Platform | Segregation check. |
+| `IProcurementMatching` | Outbound | Procurement | Match. |
+| `IPurchaseOrderInvoicing` | Outbound | Procurement | Invoiced quantity. |
+| `IInventoryControlFactsReader` | Outbound | Inventory | Inventory facts. |
+| `IWipControlFactsReader` | Outbound | Manufacturing | WIP value. |
+| `ISalesOrderCommitmentReader` | Outbound | Sales | Order commitments. |
+| `ICustomerCreditSettings` | Outbound | MasterData | Credit settings. |
+| `IPaymentTermsDirectory` | Outbound | MasterData | Payment terms. |
+| `IBusinessPartnerDirectory` | Outbound | MasterData | Partners. |
+| `ILegalEntityDirectory` | Outbound | Platform | Entities. |
+| `IDocumentNumbering` | Outbound | Platform | Numbers. |
+| `IAuditTrail` | Outbound | Platform | Audit trail. |
+| `IUserDirectory` | Outbound | Platform | Users. |
+| `IScopeAuthorizer` | Outbound | Platform | Scope. |
+| `IOpenScopeTransactionReader` | Outbound | Platform | Reader. |

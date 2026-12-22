@@ -7,6 +7,7 @@ using ManufacturingWorks.Contracts.Quality;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using ReservationEntity = ManufacturingWorks.Inventory.Reservation;
 
@@ -75,6 +76,34 @@ public sealed class StockMovementPostings(
         string Ownership,
         Guid? OwnerPartyId);
 
+    private sealed record PostingContext(
+        Guid TenantId,
+        Guid ActorUserId,
+        string CorrelationId);
+
+    private sealed record PreparedPosting(
+        LegalEntitySnapshot Entity,
+        List<PostingLine> Lines);
+
+    private sealed record ReservationLocks(
+        Dictionary<Guid, ReservationEntity> Locked,
+        Dictionary<Guid, ReservationEntity> Tracked);
+
+    private sealed record MovementApplication(
+        List<StockLedgerEntry> Entries,
+        Dictionary<int, StockLedgerEntry> EntryByLineNumber,
+        Dictionary<ValuationKey, StockValuation> LockedValuations,
+        Dictionary<ValuationKey, StockValuation> Valuations);
+
+    private sealed record PostingDraft(
+        bool AccountingRequired,
+        StockPosting Posting,
+        OutboxMessage Outbox);
+
+    private sealed record PostingCompletion(
+        StockPosting Posting,
+        IReadOnlyDictionary<Guid, Guid> InspectionReferences);
+
     public Task<StockMovement> PostGoodsReceipt(
         StockMovementRequest request,
         CancellationToken cancellationToken) =>
@@ -110,14 +139,16 @@ public sealed class StockMovementPostings(
         PostingDefinition definition,
         CancellationToken cancellationToken)
     {
-        var session = InventoryRequestContext.Session(httpContextAccessor);
-        var tenantId = session.RequiredTenantId;
-        var actorUserId = session.UserId;
-        var correlationId = InventoryRequestContext.CorrelationId(httpContextAccessor.HttpContext);
+        var context = ReadPostingContext();
 
         ValidateRequest(request);
 
-        var replay = await LoadReplayAsync(tenantId, definition, request.IdempotencyKey, request, cancellationToken);
+        var replay = await LoadReplayAsync(
+            context.TenantId,
+            definition,
+            request.IdempotencyKey,
+            request,
+            cancellationToken);
 
         if (replay is not null)
         {
@@ -126,6 +157,112 @@ public sealed class StockMovementPostings(
 
         var postingId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
+        var prepared = await PreparePostingAsync(request, definition, context.TenantId, now, cancellationToken);
+
+        var postingKey = new PostingKey
+        {
+            Id = Guid.NewGuid(),
+            TenantId = context.TenantId,
+            Kind = definition.Kind,
+            IdempotencyKey = request.IdempotencyKey,
+            PostingId = postingId,
+            CreatedAt = now,
+        };
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var reservedReplay = await TryReservePostingKeyAsync(
+            postingKey,
+            context.TenantId,
+            definition,
+            request,
+            transaction,
+            cancellationToken);
+
+        if (reservedReplay is not null)
+        {
+            return reservedReplay;
+        }
+
+        var reservations = await LockReservationsAsync(
+            context.TenantId,
+            definition,
+            prepared.Lines,
+            cancellationToken);
+        var documentNumber = await ResolveDocumentNumberAsync(request, definition, cancellationToken);
+        var eventId = Guid.NewGuid();
+        var movement = await ApplyStockMovementsAsync(
+            context,
+            request,
+            definition,
+            prepared.Entity,
+            prepared.Lines,
+            postingId,
+            now,
+            documentNumber,
+            eventId,
+            reservations,
+            cancellationToken);
+
+        RecordValuationAndGenealogyChanges(
+            movement,
+            prepared.Lines,
+            context,
+            request.LegalEntityId,
+            request.Source,
+            documentNumber,
+            now);
+
+        var draft = QueuePosting(
+            movement,
+            context,
+            request,
+            definition,
+            prepared.Entity,
+            postingId,
+            eventId,
+            now,
+            documentNumber);
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        var completion = await CompletePostingAsync(
+            draft,
+            movement,
+            request,
+            definition,
+            prepared.Entity,
+            postingId,
+            documentNumber,
+            cancellationToken);
+
+        return BuildMovement(
+            movement,
+            completion,
+            prepared.Entity,
+            prepared.Lines,
+            postingId,
+            documentNumber);
+    }
+
+    private PostingContext ReadPostingContext()
+    {
+        var session = InventoryRequestContext.Session(httpContextAccessor);
+        var tenantId = session.RequiredTenantId;
+        var actorUserId = session.UserId;
+        var correlationId = InventoryRequestContext.CorrelationId(httpContextAccessor.HttpContext);
+
+        return new PostingContext(tenantId, actorUserId, correlationId);
+    }
+
+    private async Task<PreparedPosting> PreparePostingAsync(
+        StockMovementRequest request,
+        PostingDefinition definition,
+        Guid tenantId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
         var entity = await legalEntities.Get(request.LegalEntityId, cancellationToken);
         InventoryFormat.EnsureActive(entity);
 
@@ -381,26 +518,34 @@ public sealed class StockMovementPostings(
                 ownerPartyId));
         }
 
-        var postingKey = new PostingKey
+        return new PreparedPosting(entity, lines);
+    }
+
+    private async Task<StockMovement?> TryReservePostingKeyAsync(
+        PostingKey postingKey,
+        Guid tenantId,
+        PostingDefinition definition,
+        StockMovementRequest request,
+        IDbContextTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        if (await InventoryPostingKeys.TryReserveAsync(database, postingKey, cancellationToken))
         {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            Kind = definition.Kind,
-            IdempotencyKey = request.IdempotencyKey,
-            PostingId = postingId,
-            CreatedAt = now,
-        };
-
-        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-
-        if (!await InventoryPostingKeys.TryReserveAsync(database, postingKey, cancellationToken))
-        {
-            await transaction.RollbackAsync(cancellationToken);
-
-            return await LoadReplayAsync(tenantId, definition, request.IdempotencyKey, request, cancellationToken)
-                ?? throw new Rejection(RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED, "The posting key exists without its posting.");
+            return null;
         }
 
+        await transaction.RollbackAsync(cancellationToken);
+
+        return await LoadReplayAsync(tenantId, definition, request.IdempotencyKey, request, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED, "The posting key exists without its posting.");
+    }
+
+    private async Task<ReservationLocks> LockReservationsAsync(
+        Guid tenantId,
+        PostingDefinition definition,
+        IReadOnlyList<PostingLine> lines,
+        CancellationToken cancellationToken)
+    {
         var lockedReservations = new Dictionary<Guid, ReservationEntity>();
         var trackedReservations = new Dictionary<Guid, ReservationEntity>();
 
@@ -445,19 +590,41 @@ public sealed class StockMovementPostings(
             }
         }
 
-        var documentNumber = string.IsNullOrWhiteSpace(request.DocumentNumber)
+        return new ReservationLocks(lockedReservations, trackedReservations);
+    }
+
+    private async Task<string> ResolveDocumentNumberAsync(
+        StockMovementRequest request,
+        PostingDefinition definition,
+        CancellationToken cancellationToken)
+    {
+        return string.IsNullOrWhiteSpace(request.DocumentNumber)
             ? (await numbering.Allocate(
                 new DocumentNumberRequest("Inventory", definition.DocumentType, request.LegalEntityId),
                 cancellationToken)).Value
             : request.DocumentNumber.Trim();
-        var eventId = Guid.NewGuid();
+    }
+
+    private async Task<MovementApplication> ApplyStockMovementsAsync(
+        PostingContext context,
+        StockMovementRequest request,
+        PostingDefinition definition,
+        LegalEntitySnapshot entity,
+        IReadOnlyList<PostingLine> lines,
+        Guid postingId,
+        DateTimeOffset now,
+        string documentNumber,
+        Guid eventId,
+        ReservationLocks reservations,
+        CancellationToken cancellationToken)
+    {
         var entries = new List<StockLedgerEntry>(lines.Count);
         var entryByLineNumber = new Dictionary<int, StockLedgerEntry>(lines.Count);
         var balances = new Dictionary<StockKey, StockBalance>();
         var activeLines = lines.Where(x => x.Quantity > 0).ToList();
         var lockedValuations = await InventoryValuations.LockManyAsync(
             database,
-            tenantId,
+            context.TenantId,
             request.LegalEntityId,
             activeLines.Select(x => new ValuationKey(x.ItemId, x.Ownership, x.OwnerPartyId)),
             now,
@@ -474,12 +641,12 @@ public sealed class StockMovementPostings(
         {
             foreach (var key in group.Select(Key).Distinct().OrderBy(x => x.Order))
             {
-                await InventoryBalances.UpsertAsync(database, tenantId, request.LegalEntityId, key, cancellationToken);
+                await InventoryBalances.UpsertAsync(database, context.TenantId, request.LegalEntityId, key, cancellationToken);
             }
 
             var rows = await InventoryBalances.LockGroupAsync(
                 database,
-                tenantId,
+                context.TenantId,
                 request.LegalEntityId,
                 group.Key.ItemId,
                 group.Key.WarehouseId,
@@ -552,7 +719,7 @@ public sealed class StockMovementPostings(
 
                     if (line.ReservationId is { } reservationId)
                     {
-                        if (!lockedReservations.TryGetValue(reservationId, out var matched))
+                        if (!reservations.Locked.TryGetValue(reservationId, out var matched))
                         {
                             throw new Rejection(
                                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
@@ -562,7 +729,7 @@ public sealed class StockMovementPostings(
 
                         reservation = matched;
 
-                        if (matched.TenantId != tenantId
+                        if (matched.TenantId != context.TenantId
                             || matched.LegalEntityId != request.LegalEntityId
                             || matched.ItemId != line.ItemId
                             || matched.WarehouseId != line.WarehouseId
@@ -676,12 +843,12 @@ public sealed class StockMovementPostings(
                             Version = reservation.Version + 1,
                         };
 
-                        database.Entry(trackedReservations[reservation.Id]).CurrentValues.SetValues(updatedReservation);
-                        lockedReservations[reservation.Id] = updatedReservation;
+                        database.Entry(reservations.Tracked[reservation.Id]).CurrentValues.SetValues(updatedReservation);
+                        reservations.Locked[reservation.Id] = updatedReservation;
                         database.ReservationConsumptions.Add(new ReservationConsumptionRecord
                         {
                             Id = Guid.NewGuid(),
-                            TenantId = tenantId,
+                            TenantId = context.TenantId,
                             IdempotencyKey = $"posting:{postingId:N}:{line.LineNumber}:{reservation.Id:N}",
                             ReservationId = reservation.Id,
                             Quantity = reservationQuantity,
@@ -694,13 +861,13 @@ public sealed class StockMovementPostings(
                         Outbox.Add(
                             database,
                             Outbox.Create(
-                                tenantId,
+                                context.TenantId,
                                 consumedEventId,
                                 "ReservationConsumed",
                                 new
                                 {
                                     eventId = consumedEventId,
-                                    tenantId,
+                                    tenantId = context.TenantId,
                                     legalEntityId = reservation.LegalEntityId,
                                     reservationId = reservation.Id,
                                     reservation.ItemId,
@@ -722,7 +889,7 @@ public sealed class StockMovementPostings(
                                     occurredAt = now,
                                 },
                                 now,
-                                correlationId));
+                                context.CorrelationId));
                     }
 
                     var quantityAfter = Amounts.RoundQuantity(valuation.Quantity - line.Quantity);
@@ -758,7 +925,7 @@ public sealed class StockMovementPostings(
                 var entry = new StockLedgerEntry
                 {
                     Id = Guid.NewGuid(),
-                    TenantId = tenantId,
+                    TenantId = context.TenantId,
                     LegalEntityId = request.LegalEntityId,
                     PostingId = postingId,
                     ItemId = line.ItemId,
@@ -777,9 +944,9 @@ public sealed class StockMovementPostings(
                     SourceType = request.Source.DocumentType,
                     SourceId = request.Source.DocumentId,
                     DocumentNumber = documentNumber,
-                    ActorUserId = actorUserId,
+                    ActorUserId = context.ActorUserId,
                     EventId = eventId,
-                    CorrelationId = correlationId,
+                    CorrelationId = context.CorrelationId,
                     PostedAt = now,
                 };
                 entries.Add(entry);
@@ -787,19 +954,31 @@ public sealed class StockMovementPostings(
             }
         }
 
-        var beforeValuations = lockedValuations.ToDictionary(x => x.Key, x => x.Value with { });
-        InventoryValuations.Commit(database, lockedValuations, valuations);
+        return new MovementApplication(entries, entryByLineNumber, lockedValuations, valuations);
+    }
 
-        foreach (var (valuationKey, updatedValuation) in valuations)
+    private void RecordValuationAndGenealogyChanges(
+        MovementApplication movement,
+        IReadOnlyList<PostingLine> lines,
+        PostingContext context,
+        Guid legalEntityId,
+        DocumentReference source,
+        string documentNumber,
+        DateTimeOffset now)
+    {
+        var beforeValuations = movement.LockedValuations.ToDictionary(x => x.Key, x => x.Value with { });
+        InventoryValuations.Commit(database, movement.LockedValuations, movement.Valuations);
+
+        foreach (var (valuationKey, updatedValuation) in movement.Valuations)
         {
             InventoryValuations.EnqueueChanged(
                 database,
-                tenantId,
+                context.TenantId,
                 beforeValuations[valuationKey],
                 updatedValuation,
                 documentNumber,
                 now,
-                correlationId);
+                context.CorrelationId);
         }
 
         foreach (var line in lines.Where(x => x.LotConsumptions is { Count: > 0 } && x.LotId is not null))
@@ -809,21 +988,34 @@ public sealed class StockMovementPostings(
                 database.LotGenealogy.Add(new LotGenealogy
                 {
                     Id = Guid.NewGuid(),
-                    TenantId = tenantId,
-                    LegalEntityId = request.LegalEntityId,
+                    TenantId = context.TenantId,
+                    LegalEntityId = legalEntityId,
                     InputLotId = consumption.LotId,
                     OutputLotId = line.LotId!.Value,
-                    ProductionOrderId = ProductionOrderId(request.Source),
-                    SourceModule = request.Source.Module,
-                    SourceType = request.Source.DocumentType,
-                    SourceId = request.Source.DocumentId,
+                    ProductionOrderId = ProductionOrderId(source),
+                    SourceModule = source.Module,
+                    SourceType = source.DocumentType,
+                    SourceId = source.DocumentId,
                     Quantity = consumption.Quantity,
                     Uom = consumption.Uom,
                     CreatedAt = now,
                 });
             }
         }
+    }
 
+    private PostingDraft QueuePosting(
+        MovementApplication movement,
+        PostingContext context,
+        StockMovementRequest request,
+        PostingDefinition definition,
+        LegalEntitySnapshot entity,
+        Guid postingId,
+        Guid eventId,
+        DateTimeOffset now,
+        string documentNumber)
+    {
+        var entries = movement.Entries;
         var totalValue = entries
             .Where(x => string.Equals(x.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
             .Sum(x => Math.Abs(x.Value));
@@ -835,7 +1027,7 @@ public sealed class StockMovementPostings(
         var posting = new StockPosting
         {
             Id = postingId,
-            TenantId = tenantId,
+            TenantId = context.TenantId,
             LegalEntityId = request.LegalEntityId,
             Kind = definition.Kind,
             DocumentNumber = documentNumber,
@@ -846,21 +1038,21 @@ public sealed class StockMovementPostings(
             TotalValue = Valuation.RoundValue(totalValue),
             Currency = entity.BaseCurrency,
             PostedAt = now,
-            ActorUserId = actorUserId,
-            CorrelationId = correlationId,
+            ActorUserId = context.ActorUserId,
+            CorrelationId = context.CorrelationId,
             IdempotencyKey = request.IdempotencyKey,
             AccountingEventType = definition.AccountingEventType,
             AccountingStatus = initialAccountingStatus,
         };
 
         var outbox = Outbox.Create(
-            tenantId,
+            context.TenantId,
             eventId,
             definition.EventType,
             new
             {
                 eventId,
-                tenantId,
+                tenantId = context.TenantId,
                 legalEntityId = request.LegalEntityId,
                 postingId,
                 documentNumber,
@@ -885,17 +1077,27 @@ public sealed class StockMovementPostings(
                 occurredAt = now,
             },
             now,
-            correlationId);
+            context.CorrelationId);
 
         database.StockLedgerEntries.AddRange(entries);
         database.StockPostings.Add(posting);
         Outbox.Add(database, outbox);
 
-        await database.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        return new PostingDraft(accountingRequired, posting, outbox);
+    }
 
+    private async Task<PostingCompletion> CompletePostingAsync(
+        PostingDraft draft,
+        MovementApplication movement,
+        StockMovementRequest request,
+        PostingDefinition definition,
+        LegalEntitySnapshot entity,
+        Guid postingId,
+        string documentNumber,
+        CancellationToken cancellationToken)
+    {
         var inspectionReferences = await OpenInspectionsAsync(
-            entries,
+            movement.Entries,
             definition,
             request.LegalEntityId,
             request.Source.DocumentId,
@@ -912,12 +1114,14 @@ public sealed class StockMovementPostings(
                 {
                     kind = definition.Kind,
                     documentNumber,
-                    totalValue = posting.TotalValue,
+                    totalValue = draft.Posting.TotalValue,
                     currency = entity.BaseCurrency,
                 }),
             cancellationToken);
 
-        if (accountingRequired)
+        var posting = draft.Posting;
+
+        if (draft.AccountingRequired)
         {
             posting = await InventoryAccounting.PostAsync(
                 accounting,
@@ -930,15 +1134,26 @@ public sealed class StockMovementPostings(
                 InventoryAccounting.StockPostingKey(postingId),
                 InventoryAccounting.PostingAmountCode,
                 posting.TotalValue,
-                outbox,
+                draft.Outbox,
                 cancellationToken);
         }
 
+        return new PostingCompletion(posting, inspectionReferences);
+    }
+
+    private static StockMovement BuildMovement(
+        MovementApplication movement,
+        PostingCompletion completion,
+        LegalEntitySnapshot entity,
+        IReadOnlyList<PostingLine> lines,
+        Guid postingId,
+        string documentNumber)
+    {
         return new StockMovement(
             postingId,
             documentNumber,
-            entries.Select(x => x.Id).ToList(),
-            posting.TotalValue,
+            movement.Entries.Select(x => x.Id).ToList(),
+            completion.Posting.TotalValue,
             entity.BaseCurrency,
             lines.Select(x => x.StorageLocationId).ToList(),
             lines
@@ -953,8 +1168,8 @@ public sealed class StockMovementPostings(
                     x.LotId,
                     x.SerialId,
                     x.ReservationId,
-                    entryByLineNumber.TryGetValue(x.LineNumber, out var entry)
-                        && inspectionReferences.TryGetValue(entry.Id, out var inspectionId)
+                    movement.EntryByLineNumber.TryGetValue(x.LineNumber, out var entry)
+                        && completion.InspectionReferences.TryGetValue(entry.Id, out var inspectionId)
                             ? inspectionId.ToString()
                             : null))
                 .ToList());

@@ -59,5 +59,10 @@ internal sealed class LegalEntityDirectory(PlatformDbContext database, IHttpCont
             entity.CountryCode,
             entity.BaseCurrency,
             entity.TimeZone,
-            entity.Status == PlatformStatuses.Active);
+            entity.Status == PlatformStatuses.Active,
+            entity.TaxRegistrationNumber,
+            entity.IsVatRegistered,
+            entity.TaxOfficeCode,
+            entity.RegisteredAddress,
+            entity.Name);
 }

@@ -110,7 +110,21 @@ public sealed record ApprovalInstanceSnapshot(
     DateTimeOffset? DecidedAt,
     int CurrentStepOrder = 1,
     int TotalSteps = 1,
-    IReadOnlyList<ApprovalStepSnapshot>? Steps = null);
+    IReadOnlyList<ApprovalStepSnapshot>? Steps = null,
+    int Version = 1);
+
+public sealed record ApprovalInstanceFilter(
+    string? Status = null,
+    string? DocumentType = null,
+    Guid? LegalEntityId = null,
+    Guid? DocumentId = null,
+    DateTimeOffset? BeforeCreatedAt = null,
+    Guid? BeforeId = null,
+    int Limit = 50);
+
+public sealed record ApprovalInstancePage(
+    IReadOnlyList<ApprovalInstanceSnapshot> Items,
+    bool HasMore);
 
 public interface IApprovalWorkflow
 {
@@ -134,11 +148,23 @@ public interface IApprovalWorkflow
         DateOnly date,
         CancellationToken cancellationToken);
 
-    Task<ApprovalInstanceSnapshot> Approve(Guid instanceId, string? reason, CancellationToken cancellationToken);
+    Task<ApprovalInstanceSnapshot> Approve(
+        Guid instanceId,
+        string? reason,
+        CancellationToken cancellationToken,
+        int? expectedVersion = null);
 
-    Task<ApprovalInstanceSnapshot> Reject(Guid instanceId, string reason, CancellationToken cancellationToken);
+    Task<ApprovalInstanceSnapshot> Reject(
+        Guid instanceId,
+        string reason,
+        CancellationToken cancellationToken,
+        int? expectedVersion = null);
 
     Task<ApprovalInstanceSnapshot> Get(Guid instanceId, CancellationToken cancellationToken);
+
+    Task<ApprovalInstanceSnapshot?> GetVisible(Guid instanceId, CancellationToken cancellationToken);
+
+    Task<ApprovalInstancePage> List(ApprovalInstanceFilter filter, CancellationToken cancellationToken);
 
     Task<bool> RequiresSegregation(
         Guid legalEntityId,
@@ -206,7 +232,12 @@ public sealed record LegalEntitySnapshot(
     string CountryCode,
     string BaseCurrency,
     string TimeZone,
-    bool IsActive);
+    bool IsActive,
+    string? TaxRegistrationNumber = null,
+    bool IsVatRegistered = false,
+    string? TaxOfficeCode = null,
+    string? RegisteredAddress = null,
+    string? LegalEntityName = null);
 
 public interface ILegalEntityDirectory
 {

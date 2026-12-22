@@ -69,6 +69,10 @@ public partial class Structure
     private string _newEntityCountry = "";
     private string _newEntityTimeZone = "";
     private string _newEntityCurrency = "";
+    private string _newEntityTaxRegistrationNumber = "";
+    private bool _newEntityVatRegistered;
+    private string _newEntityTaxOfficeCode = "";
+    private string _newEntityRegisteredAddress = "";
     private ApiProblem? _entityFormProblem;
 
     private Guid? _newFacilityEntityId;
@@ -109,6 +113,10 @@ public partial class Structure
     private string _editEntityName = "";
     private string _editEntityTimeZone = "";
     private string _editEntityCurrency = "";
+    private string _editEntityTaxRegistrationNumber = "";
+    private bool _editEntityVatRegistered;
+    private string _editEntityTaxOfficeCode = "";
+    private string _editEntityRegisteredAddress = "";
 
     private string _editFacilityName = "";
     private string _editFacilityLine1 = "";
@@ -265,7 +273,7 @@ public partial class Structure
             }
 
             return _entities
-                .Where(entity => Contains(token, entity.Code, entity.Name, entity.CountryCode, entity.TimeZone, entity.BaseCurrency, Display.Label(entity.Status)))
+                .Where(entity => Contains(token, entity.Code, entity.Name, entity.CountryCode, entity.TimeZone, entity.BaseCurrency, entity.TaxRegistrationNumber, entity.TaxOfficeCode, entity.RegisteredAddress, entity.IsVatRegistered ? "vat registered pkp" : "not vat registered", Display.Label(entity.Status)))
                 .ToList();
         }
     }
@@ -521,6 +529,10 @@ public partial class Structure
             countryCode = _newEntityCountry.Trim(),
             timeZone = _newEntityTimeZone.Trim(),
             baseCurrency = _newEntityCurrency.Trim(),
+            taxRegistrationNumber = NullIfEmpty(_newEntityTaxRegistrationNumber),
+            isVatRegistered = _newEntityVatRegistered,
+            taxOfficeCode = NullIfEmpty(_newEntityTaxOfficeCode),
+            registeredAddress = NullIfEmpty(_newEntityRegisteredAddress),
         });
 
         _busy = false;
@@ -537,6 +549,10 @@ public partial class Structure
         _newEntityCountry = "";
         _newEntityTimeZone = "";
         _newEntityCurrency = "";
+        _newEntityTaxRegistrationNumber = "";
+        _newEntityVatRegistered = false;
+        _newEntityTaxOfficeCode = "";
+        _newEntityRegisteredAddress = "";
         await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-legal-entity");
         await LoadAllAsync();
     }
@@ -681,6 +697,10 @@ public partial class Structure
         _editEntityName = entity.Name;
         _editEntityTimeZone = entity.TimeZone;
         _editEntityCurrency = entity.BaseCurrency;
+        _editEntityTaxRegistrationNumber = entity.TaxRegistrationNumber ?? "";
+        _editEntityVatRegistered = entity.IsVatRegistered;
+        _editEntityTaxOfficeCode = entity.TaxOfficeCode ?? "";
+        _editEntityRegisteredAddress = entity.RegisteredAddress ?? "";
         _actionProblem = null;
         _success = null;
     }
@@ -728,6 +748,13 @@ public partial class Structure
         _editWarehouseProblem = null;
     }
 
+    private static string TaxIdentity(LegalEntity entity)
+    {
+        var taxRegistration = string.IsNullOrWhiteSpace(entity.TaxRegistrationNumber) ? "None" : entity.TaxRegistrationNumber;
+
+        return entity.IsVatRegistered ? $"{taxRegistration} · VAT registered" : taxRegistration;
+    }
+
     private async Task SaveEntityAsync()
     {
         if (_editingEntity is not { } entity)
@@ -742,7 +769,16 @@ public partial class Structure
 
         var result = await Api.PatchAsync<LegalEntity>(
             $"legal-entities/{entity.Id}",
-            new { name = _editEntityName.Trim(), timeZone = _editEntityTimeZone.Trim(), baseCurrency = _editEntityCurrency.Trim() },
+            new
+            {
+                name = _editEntityName.Trim(),
+                timeZone = _editEntityTimeZone.Trim(),
+                baseCurrency = _editEntityCurrency.Trim(),
+                taxRegistrationNumber = _editEntityTaxRegistrationNumber.Trim(),
+                isVatRegistered = _editEntityVatRegistered,
+                taxOfficeCode = _editEntityTaxOfficeCode.Trim(),
+                registeredAddress = _editEntityRegisteredAddress.Trim(),
+            },
             entity.Version);
 
         _busy = false;

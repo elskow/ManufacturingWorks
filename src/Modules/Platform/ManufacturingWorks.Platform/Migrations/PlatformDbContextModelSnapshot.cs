@@ -18,7 +18,7 @@ namespace ManufacturingWorks.Platform.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("platform")
-                .HasAnnotation("ProductVersion", "9.0.4")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -319,6 +319,9 @@ namespace ManufacturingWorks.Platform.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_approval_instances");
+
+                    b.HasIndex("TenantId", "Status", "CreatedAt")
+                        .HasDatabaseName("ix_approval_instances_inbox");
 
                     b.HasIndex("TenantId", "DocumentType", "DocumentId", "InstanceNumber")
                         .IsUnique()
@@ -1086,6 +1089,12 @@ namespace ManufacturingWorks.Platform.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deactivated_at");
 
+                    b.Property<bool>("IsVatRegistered")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_vat_registered");
+
                     b.Property<bool>("LegalHold")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -1101,10 +1110,25 @@ namespace ManufacturingWorks.Platform.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("organization_id");
 
+                    b.Property<string>("RegisteredAddress")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("registered_address");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("status");
+
+                    b.Property<string>("TaxOfficeCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("tax_office_code");
+
+                    b.Property<string>("TaxRegistrationNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("tax_registration_number");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")

@@ -238,7 +238,8 @@ public static class AppCatalog
                     new("Departments", "/structure/departments", "platform.structure.manage")
                 ]),
                 new("Governance", [
-                    new("Approval configurations", "/platform/approvals", "platform.approval.configure"),
+                    new("Approvals", "/platform/approvals"),
+                    new("Approval configurations", "/platform/approval-configurations", "platform.approval.configure"),
                     new("Document series", "/platform/document-series", "platform.series.manage"),
                     new("Access", "/access", "platform.user.manage"),
                     new("Audit", "/audit", "platform.audit.read"),
@@ -476,7 +477,8 @@ public static class AppCatalog
         "/structure/warehouses" => Lucide.Warehouse,
         "/structure/locations" => Lucide.MapPin,
         "/structure/departments" => Lucide.Users,
-        "/platform/approvals" => Lucide.Shield,
+        "/platform/approvals" => Lucide.Inbox,
+        "/platform/approval-configurations" => Lucide.Shield,
         "/platform/document-series" => Lucide.FileText,
         "/platform/security" => Lucide.KeyRound,
         "/platform/settings" => Lucide.Settings,

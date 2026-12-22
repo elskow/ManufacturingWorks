@@ -37,6 +37,10 @@ public sealed record LegalEntity
     public string CountryCode { get; init; } = "";
     public string BaseCurrency { get; init; } = "";
     public string TimeZone { get; init; } = "";
+    public string? TaxRegistrationNumber { get; init; }
+    public bool IsVatRegistered { get; init; }
+    public string? TaxOfficeCode { get; init; }
+    public string? RegisteredAddress { get; init; }
     public string Status { get; init; } = PlatformStatuses.Active;
     public bool LegalHold { get; init; }
     public DateTimeOffset CreatedAt { get; init; }

@@ -58,6 +58,10 @@ public sealed class PlatformDbContext(
         modelBuilder.Entity<LegalEntity>(entity =>
         {
             entity.Property(x => x.LegalHold).HasDefaultValue(false);
+            entity.Property(x => x.IsVatRegistered).HasDefaultValue(false);
+            entity.Property(x => x.TaxRegistrationNumber).HasMaxLength(32);
+            entity.Property(x => x.TaxOfficeCode).HasMaxLength(8);
+            entity.Property(x => x.RegisteredAddress).HasMaxLength(512);
             entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
         });
 
@@ -246,6 +250,8 @@ public sealed class PlatformDbContext(
                 .HasDatabaseName("ix_approval_instances_number");
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.DocumentType, x.DocumentId })
                 .HasDatabaseName("ix_approval_instances_document");
+            entity.HasIndex(x => new { x.TenantId, x.Status, x.CreatedAt })
+                .HasDatabaseName("ix_approval_instances_inbox");
             entity.Property(x => x.DocumentType).HasMaxLength(64);
             entity.Property(x => x.Currency).HasMaxLength(3);
             entity.Property(x => x.Status).HasMaxLength(16);

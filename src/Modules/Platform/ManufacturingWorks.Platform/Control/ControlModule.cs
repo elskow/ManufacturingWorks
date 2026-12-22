@@ -57,6 +57,24 @@ public static class ControlModule
         group.MapPost("/approval-bands", ApprovalConfigurationEndpoints.CreateBand)
             .Produces<ApprovalConfigurationEndpoints.ApprovalBandResponse>(StatusCodes.Status201Created)
             .WithETag();
+        group.MapGet("/approval-instances", ApprovalInstanceEndpoints.List)
+            .Produces<ApprovalInstancePageResponse>()
+            .WithPaging()
+            .WithQueryParameter("status")
+            .WithQueryParameter("documentType")
+            .WithQueryParameter("legalEntityId", format: "uuid")
+            .WithQueryParameter("documentId", format: "uuid");
+        group.MapGet("/approval-instances/{instanceId:guid}", ApprovalInstanceEndpoints.Get)
+            .Produces<ApprovalInstanceSnapshot>()
+            .WithETag();
+        group.MapPost("/approval-instances/{instanceId:guid}/approve", ApprovalInstanceEndpoints.Approve)
+            .Produces<ApprovalInstanceSnapshot>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/approval-instances/{instanceId:guid}/reject", ApprovalInstanceEndpoints.Reject)
+            .Produces<ApprovalInstanceSnapshot>()
+            .WithIfMatch()
+            .WithETag();
         group.MapPost("/attachments", AttachmentEndpoints.Upload)
             .Produces<AttachmentEndpoints.AttachmentView>(StatusCodes.Status201Created);
         group.MapGet("/attachments", AttachmentEndpoints.ListByEntity)

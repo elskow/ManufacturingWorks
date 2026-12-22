@@ -27,6 +27,7 @@ internal static class DocumentSeriesProvisioning
         ("Accounting", "customer_credit_note", "CRN", true),
         ("Accounting", "supplier_credit_note", "SCN", true),
         ("Accounting", "supplier_debit_note", "SDN", true),
+        ("Accounting", "tax_invoice", "FKT", true),
         ("Quality", "inspection_plan", "QLP", false),
         ("Quality", "inspection", "QIN", false),
         ("Quality", "nonconformance", "QNC", false),

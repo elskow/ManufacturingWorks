@@ -81,6 +81,32 @@ internal static class TenancySupport
         return code;
     }
 
+    internal static string? TaxRegistrationNumber(string? value) => OptionalText(value, 32, "taxRegistrationNumber");
+
+    internal static string? TaxOfficeCode(string? value) => OptionalText(value, 8, "taxOfficeCode");
+
+    internal static string? RegisteredAddress(string? value) => OptionalText(value, 512, "registeredAddress");
+
+    private static string? OptionalText(string? value, int maxLength, string field)
+    {
+        var text = value?.Trim();
+
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        if (text.Length > maxLength)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                $"{field} may not exceed {maxLength} characters.",
+                new Dictionary<string, string> { [field] = $"At most {maxLength} characters." });
+        }
+
+        return text;
+    }
+
     internal static string Name(string? value, string field = "name")
     {
         var name = value?.Trim() ?? "";
@@ -411,6 +437,10 @@ internal sealed record LegalEntityView(
     string CountryCode,
     string TimeZone,
     string BaseCurrency,
+    string? TaxRegistrationNumber,
+    bool IsVatRegistered,
+    string? TaxOfficeCode,
+    string? RegisteredAddress,
     string Status,
     bool LegalHold,
     DateTimeOffset CreatedAt,
@@ -425,6 +455,10 @@ internal sealed record LegalEntityView(
         entity.CountryCode,
         entity.TimeZone,
         entity.BaseCurrency,
+        entity.TaxRegistrationNumber,
+        entity.IsVatRegistered,
+        entity.TaxOfficeCode,
+        entity.RegisteredAddress,
         entity.Status,
         entity.LegalHold,
         entity.CreatedAt,

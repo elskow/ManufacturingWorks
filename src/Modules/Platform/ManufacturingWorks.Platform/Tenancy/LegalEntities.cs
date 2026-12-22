@@ -15,7 +15,11 @@ internal static class CreateLegalEntity
         string? Name,
         string? CountryCode,
         string? TimeZone,
-        string? BaseCurrency);
+        string? BaseCurrency,
+        string? TaxRegistrationNumber = null,
+        bool? IsVatRegistered = null,
+        string? TaxOfficeCode = null,
+        string? RegisteredAddress = null);
 
     internal static async Task<IResult> Handle(
         Request request,
@@ -55,6 +59,10 @@ internal static class CreateLegalEntity
         var countryCode = TenancySupport.CountryCode(request.CountryCode);
         var timeZone = TenancySupport.TimeZone(request.TimeZone);
         var baseCurrency = TenancySupport.Currency(request.BaseCurrency);
+        var taxRegistrationNumber = TenancySupport.TaxRegistrationNumber(request.TaxRegistrationNumber);
+        var isVatRegistered = request.IsVatRegistered ?? false;
+        var taxOfficeCode = TenancySupport.TaxOfficeCode(request.TaxOfficeCode);
+        var registeredAddress = TenancySupport.RegisteredAddress(request.RegisteredAddress);
 
         if (await database.LegalEntities.AnyAsync(x => x.TenantId == tenantId && x.Code == code, cancellationToken))
         {
@@ -75,6 +83,10 @@ internal static class CreateLegalEntity
             CountryCode = countryCode,
             BaseCurrency = baseCurrency,
             TimeZone = timeZone,
+            TaxRegistrationNumber = taxRegistrationNumber,
+            IsVatRegistered = isVatRegistered,
+            TaxOfficeCode = taxOfficeCode,
+            RegisteredAddress = registeredAddress,
             Status = PlatformStatuses.Active,
             CreatedAt = DateTimeOffset.UtcNow,
         };
@@ -213,7 +225,16 @@ internal static class GetLegalEntity
 
 internal static class PatchLegalEntity
 {
-    internal sealed record Request(string? Name, string? TimeZone, string? BaseCurrency, string? Status, bool? LegalHold);
+    internal sealed record Request(
+        string? Name,
+        string? TimeZone,
+        string? BaseCurrency,
+        string? Status,
+        bool? LegalHold,
+        string? TaxRegistrationNumber = null,
+        bool? IsVatRegistered = null,
+        string? TaxOfficeCode = null,
+        string? RegisteredAddress = null);
 
     internal static async Task<IResult> Handle(
         Guid legalEntityId,
@@ -242,6 +263,16 @@ internal static class PatchLegalEntity
         var name = request.Name is null ? legalEntity.Name : TenancySupport.Name(request.Name);
         var timeZone = request.TimeZone is null ? legalEntity.TimeZone : TenancySupport.TimeZone(request.TimeZone);
         var baseCurrency = request.BaseCurrency is null ? legalEntity.BaseCurrency : TenancySupport.Currency(request.BaseCurrency);
+        var taxRegistrationNumber = request.TaxRegistrationNumber is null
+            ? legalEntity.TaxRegistrationNumber
+            : TenancySupport.TaxRegistrationNumber(request.TaxRegistrationNumber);
+        var isVatRegistered = request.IsVatRegistered ?? legalEntity.IsVatRegistered;
+        var taxOfficeCode = request.TaxOfficeCode is null
+            ? legalEntity.TaxOfficeCode
+            : TenancySupport.TaxOfficeCode(request.TaxOfficeCode);
+        var registeredAddress = request.RegisteredAddress is null
+            ? legalEntity.RegisteredAddress
+            : TenancySupport.RegisteredAddress(request.RegisteredAddress);
 
         if (baseCurrency != legalEntity.BaseCurrency
             && await postedJournals.HasPostedJournal(tenantId, legalEntityId, cancellationToken))
@@ -268,6 +299,10 @@ internal static class PatchLegalEntity
         if (name == legalEntity.Name
             && timeZone == legalEntity.TimeZone
             && baseCurrency == legalEntity.BaseCurrency
+            && taxRegistrationNumber == legalEntity.TaxRegistrationNumber
+            && isVatRegistered == legalEntity.IsVatRegistered
+            && taxOfficeCode == legalEntity.TaxOfficeCode
+            && registeredAddress == legalEntity.RegisteredAddress
             && status == legalEntity.Status
             && legalHold == legalEntity.LegalHold
             && deactivatedAt == legalEntity.DeactivatedAt)
@@ -280,6 +315,10 @@ internal static class PatchLegalEntity
             Name = name,
             TimeZone = timeZone,
             BaseCurrency = baseCurrency,
+            TaxRegistrationNumber = taxRegistrationNumber,
+            IsVatRegistered = isVatRegistered,
+            TaxOfficeCode = taxOfficeCode,
+            RegisteredAddress = registeredAddress,
             Status = status,
             LegalHold = legalHold,
             CreatedAt = legalEntity.CreatedAt,

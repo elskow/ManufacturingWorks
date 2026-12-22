@@ -10,7 +10,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 
 - Tenant: unique `ProvisioningRequestKey`, legal name, country, time zone, base currency, status.
 - Organization: one per tenant, code unique per tenant; provisioning creates `HQ`.
-- Legal entity: one organization, code unique per tenant; provisioning creates `LE1`; country, base currency, time zone, `LegalHold`, status.
+- Legal entity: one organization, code unique per tenant; provisioning creates `LE1`; country, base currency, time zone, `LegalHold`, status, optional `TaxRegistrationNumber` (≤32), `IsVatRegistered` (default false), optional `TaxOfficeCode` (≤8), optional `RegisteredAddress` (≤512).
 - Facility: one legal entity, code unique per legal entity, address.
 - Warehouse: one legal entity and facility, code unique per legal entity, `DefaultStorageLocationId`.
 - Storage location: one warehouse, code unique per warehouse, `IsDefault`, zone, capacity, priorities.
@@ -146,7 +146,10 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 
 - One organization per tenant; second returns `PLATFORM_HIERARCHY_DEPTH_INVALID`.
 - Legal-entity creation needs `platform.structure.manage` at tenant scope and organization in tenant else `PLATFORM_HIERARCHY_INVALID`; it creates default series, enqueues `LegalEntityProvisioningRequested`.
-- Legal-entity patch changes name, time zone, base currency, status, `legalHold`. Base currency after posted journal returns 409 `PLATFORM_BASE_CURRENCY_LOCKED`; drafts do not lock.
+- Legal-entity create and patch accept optional `taxRegistrationNumber` (trimmed, 0 or up to 32 chars), `isVatRegistered` (create defaults false), optional `taxOfficeCode` (trimmed, up to 8 chars), and optional `registeredAddress` (trimmed, up to 512 chars). Blank values store null; overlong values return 400 `PLATFORM_SETTING_VALUE_INVALID` with the field.
+- Legal-entity patch changes name, time zone, base currency, tax fields, status, `legalHold`. Omitted tax strings leave the stored value; an empty string clears a nullable tax field. Base currency after posted journal returns 409 `PLATFORM_BASE_CURRENCY_LOCKED`; drafts do not lock.
+- Legal-entity GET/list responses include `taxRegistrationNumber`, `isVatRegistered`, `taxOfficeCode`, and `registeredAddress`.
+- `ILegalEntityDirectory` snapshots carry the tax fields and legal entity name after the existing fields; existing snapshot construction remains valid.
 - Legal-entity deactivation is blocked by active facility/warehouse with `PLATFORM_SCOPE_IN_USE` and open documents.
 - Deactivating legal entity, facility, warehouse, or storage location is blocked by open documents with 409 `PLATFORM_SCOPE_IN_USE`.
 - `fields["documents"]` lists distinct sorted `Module:Type:Number`; blank number uses document id.
@@ -254,7 +257,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Prefix change with `NextNumber` above 1 returns 409 `PLATFORM_DOCUMENT_SERIES_IN_USE`.
 - `NextNumber`: 1-999999; above returns `PLATFORM_DOCUMENT_SERIES_EXHAUSTED`, below current after allocation returns `PLATFORM_DOCUMENT_SERIES_IN_USE`; no-op returns current.
 - Provisioning/legal-entity creation creates default current-year series for Inventory, Procurement, Sales, Manufacturing, Accounting, Quality.
-- Accounting series `journal_entry`, `supplier_invoice`, `customer_invoice`, `payment`, `receipt`, `customer_credit_note`, `supplier_credit_note`, `supplier_debit_note` are financial.
+- Accounting series `journal_entry`, `supplier_invoice`, `customer_invoice`, `payment`, `receipt`, `customer_credit_note`, `supplier_credit_note`, `supplier_debit_note`, `tax_invoice` are financial. Default prefixes include `FKT` for `tax_invoice`.
 - Allocation resolves legal-entity time zone, year; missing year copies latest prior year with `NextNumber=1`, conflict-safe insert; no prior returns `PLATFORM_DOCUMENT_SERIES_MISSING`.
 - Allocation increments `NextNumber` under row lock in caller/own transaction, returns sequence; caller rollback releases it.
 - Sequence above 999999 returns `PLATFORM_DOCUMENT_SERIES_EXHAUSTED`; format `{Prefix}-{Year:D4}-{Sequence:D6}`.
@@ -282,7 +285,12 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Single-step needs configured approver role at tenant/organization/legal entity scope; without config, only `stock_adjustment`, `cycle_count`, `purchase_requisition` valid.
 - Without config, `purchase_requisition` needs `procurement.requisition.approve` at legal entity; the other two need `inventory.adjust.approve`. Other types return `WORKFLOW_APPROVAL_CONFIGURATION_INVALID`.
 - Decisions store decider, reason, time, version, audit `platform.approval.approve` or `platform.approval.reject` in transaction.
-- `Get` returns tenant instance with steps. `RequiresSegregation` returns active config flag for legal entity, type, date.
+- `Get` returns tenant instance with steps for module callers. `RequiresSegregation` returns active config flag for legal entity, type, date. Inbox detail and decision endpoints use the visibility rule below.
+- `ApprovalInstanceSnapshot` includes `version`. `Approve` and `Reject` accept an optional expected version; a mismatch under the row lock returns 409 `PLATFORM_CONCURRENCY_CONFLICT` with the current `version` field.
+- `GET /api/v1/approval-instances` is tenant scoped and returns approval instances newest first (`CreatedAt` desc, id desc), with optional filters `status` (`pending`, `approved`, `rejected`), `documentType`, `legalEntityId`, `documentId`. Unknown status or invalid UUID returns `PLATFORM_SETTING_VALUE_INVALID`; invalid document type returns `WORKFLOW_APPROVAL_CONFIGURATION_INVALID`; limits follow the shared 1-200 page ceiling; cursor encodes created timestamp and id, invalid cursor returns `PLATFORM_CURSOR_INVALID`.
+- Approval-inbox visibility includes instances requested by the caller and instances whose legal entity is covered by the caller's active role assignment matching a step approver role or a configured approver role for the document type. Config-less `purchase_requisition` needs `procurement.requisition.approve` at the legal entity; config-less `stock_adjustment` and `cycle_count` need `inventory.adjust.approve`. Other instances are omitted from list and detail. The legality check for approval decisions still applies the exact pending, self-approval, step-role, and fallback rules.
+- `GET /api/v1/approval-instances/{instanceId}` returns a visible instance with steps and `ETag`; missing, foreign-tenant, or non-visible returns 404 `PLATFORM_RESOURCE_NOT_FOUND`.
+- `POST /api/v1/approval-instances/{instanceId}/approve` accepts optional `{reason}`; `POST /api/v1/approval-instances/{instanceId}/reject` requires `{reason}` 1-512 chars else 400 `PLATFORM_SETTING_VALUE_INVALID`. Both need `If-Match` for the current instance version (428 `PLATFORM_PRECONDITION_REQUIRED` when missing, 409 `PLATFORM_CONCURRENCY_CONFLICT` when stale), apply the existing pending/self-approval/step-role/fallback rules, write the existing approval audit action, return the updated instance with `ETag`, and reject non-visible instances as 404.
 
 ### Tenant settings
 
@@ -351,8 +359,8 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 | `IScopeAuthorizer` | Outbound | All modules | Demands scope permission; returns allowed legal-entity scopes. |
 | `AuthorizationCheck` (`POST /api/v1/authorization/check`) | Outbound | All modules; clients | HTTP permission check. |
 | `IDocumentNumbering` | Outbound | Inventory, Procurement, Manufacturing, Sales, Accounting, Quality | Allocates number. |
-| `IApprovalWorkflow` | Outbound | Inventory, Procurement, Accounting | Rule resolution and decisions. |
-| `ILegalEntityDirectory` | Outbound | Accounting, Inventory, Manufacturing, MasterData, Procurement, Quality, Reporting, Sales | Country, currency, time zone, active. |
+| `IApprovalWorkflow` | Outbound | Inventory, Procurement, Accounting; Web | Rule resolution, instance decisions, visible inbox list/detail. |
+| `ILegalEntityDirectory` | Outbound | Accounting, Inventory, Manufacturing, MasterData, Procurement, Quality, Reporting, Sales | Country, currency, time zone, active, name, tax profile. |
 | `IFacilityDirectory` | Outbound | Manufacturing | Facility snapshot. |
 | `IWarehouseDirectory` | Outbound | Inventory, Manufacturing, MasterData, Procurement | Warehouse/location snapshots. |
 | `IDepartmentDirectory` | Outbound | Manufacturing, Procurement | Department snapshots, active validation. |

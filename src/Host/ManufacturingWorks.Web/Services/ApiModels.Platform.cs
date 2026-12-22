@@ -34,7 +34,20 @@ public sealed record Attachment(
 
 public sealed record Organization(Guid Id, int Version, string Code, string Name, string Status);
 
-public sealed record LegalEntity(Guid Id, int Version, Guid OrganizationId, string Code, string Name, string CountryCode, string TimeZone, string BaseCurrency, string Status);
+public sealed record LegalEntity(
+    Guid Id,
+    int Version,
+    Guid OrganizationId,
+    string Code,
+    string Name,
+    string CountryCode,
+    string TimeZone,
+    string BaseCurrency,
+    string Status,
+    string? TaxRegistrationNumber,
+    bool IsVatRegistered,
+    string? TaxOfficeCode,
+    string? RegisteredAddress);
 
 public sealed record Address(string Line1, string? Line2, string City, string? PostalCode, string CountryCode);
 
@@ -56,6 +69,34 @@ public sealed record ApprovalBand(
     DateOnly EffectiveFrom,
     IReadOnlyList<ApprovalBandStep> Steps,
     DateTimeOffset CreatedAt,
+    int Version);
+
+public sealed record ApprovalStepSnapshot(
+    int StepOrder,
+    string ApproverRoleCode,
+    string Status,
+    Guid? DecidedByUserId,
+    string? Reason,
+    DateTimeOffset? DecidedAt);
+
+public sealed record ApprovalInstance(
+    Guid InstanceId,
+    Guid TenantId,
+    Guid LegalEntityId,
+    string DocumentType,
+    Guid DocumentId,
+    decimal Amount,
+    string Currency,
+    int InstanceNumber,
+    string Status,
+    Guid RequestedByUserId,
+    Guid? DecidedByUserId,
+    string? Reason,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? DecidedAt,
+    int CurrentStepOrder,
+    int TotalSteps,
+    IReadOnlyList<ApprovalStepSnapshot>? Steps,
     int Version);
 
 public sealed record ApprovalConfiguration(

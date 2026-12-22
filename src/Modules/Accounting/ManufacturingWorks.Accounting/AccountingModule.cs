@@ -239,6 +239,31 @@ public static class AccountingModule
             .WithIfMatch()
             .WithETag();
 
+        group.MapPost("/customer-invoices/{customerInvoiceId:guid}/tax-invoice", TaxInvoicesEndpoints.Issue)
+            .Produces<TaxInvoiceView>()
+            .Produces<TaxInvoiceView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
+        group.MapPost("/tax-invoices/{taxInvoiceId:guid}/cancel", TaxInvoicesEndpoints.Cancel)
+            .Produces<TaxInvoiceView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/tax-invoices/{taxInvoiceId:guid}/replace", TaxInvoicesEndpoints.Replace)
+            .Produces<TaxInvoiceView>()
+            .Produces<TaxInvoiceView>(StatusCodes.Status201Created)
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
+        group.MapGet("/tax-invoices", TaxInvoicesEndpoints.List)
+            .Produces<PageView<TaxInvoiceView>>()
+            .WithPaging();
+        group.MapGet("/tax-invoices/{taxInvoiceId:guid}", TaxInvoicesEndpoints.Get)
+            .Produces<TaxInvoiceView>();
+        group.MapGet("/tax-invoices/{taxInvoiceId:guid}/export", TaxInvoicesEndpoints.Export)
+            .Produces<TaxInvoiceView>()
+            .Produces<string>(StatusCodes.Status200OK, "text/csv")
+            .WithQueryParameter("format", false, null, "json or csv; defaults to json.");
+
         group.MapGet("/tax-reports", TaxReportsEndpoints.Get)
             .Produces<TaxReportView>();
 

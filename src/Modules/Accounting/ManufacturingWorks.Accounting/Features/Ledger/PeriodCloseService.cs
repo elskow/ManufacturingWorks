@@ -16,7 +16,9 @@ internal sealed record ReconciliationRowData(
     decimal SubledgerBalance,
     decimal Difference,
     string Status,
-    string? Code);
+    string? Code,
+    decimal? OpenReceiptValue = null,
+    decimal? InvoiceClearing = null);
 
 internal sealed record ReconciliationReport(
     Guid LegalEntityId,
@@ -27,7 +29,16 @@ internal sealed record ReconciliationReport(
     IReadOnlyList<ReconciliationRowData> Rows,
     int DraftJournalCount,
     int PendingPostingRequestCount,
-    int OpenBankStatementCount);
+    int OpenBankStatementCount,
+    decimal GrIrReceiptValue,
+    decimal GrIrInvoiceClearing,
+    decimal GrIrReturnClearing);
+
+internal sealed record GrIrReconciliation(
+    decimal ReceiptValue,
+    decimal InvoiceClearing,
+    decimal ReturnClearing,
+    ReconciliationRowData Row);
 
 internal sealed record CloseChecklistEvaluation(
     CloseChecklistView View,
@@ -153,6 +164,15 @@ internal sealed class PeriodCloseService(
             asOfDate,
             cancellationToken));
 
+        var grIrAccount = FindControl(accounts, ControlRoles.GrIr);
+        var grIr = await GrIrReconcileAsync(
+            tenantId,
+            period.LegalEntityId,
+            grIrAccount,
+            asOfDate,
+            cancellationToken);
+        rows.Add(grIr.Row);
+
         var draftJournals = await database.JournalEntries
             .AsNoTracking()
             .CountAsync(
@@ -178,7 +198,10 @@ internal sealed class PeriodCloseService(
             rows,
             draftJournals,
             inventory.PendingPostingCount,
-            openBankStatements);
+            openBankStatements,
+            grIr.ReceiptValue,
+            grIr.InvoiceClearing,
+            grIr.ReturnClearing);
     }
 
     internal CloseChecklistEvaluation BuildChecklist(FiscalPeriod period, ReconciliationReport report)
@@ -211,6 +234,7 @@ internal sealed class PeriodCloseService(
         checks.Add(ReconciliationCheck(report, ControlRoles.Ar, "AR control reconciled to open items", "Accounts receivable"));
         checks.Add(ReconciliationCheck(report, "inventory", "Inventory valuation reconciled to control", "Cost accountant"));
         checks.Add(ReconciliationCheck(report, ControlRoles.Wip, "WIP value reconciled to control", "Cost accountant"));
+        checks.Add(GrIrReconciliationCheck(report));
         checks.Add(new CloseCheckItemView(
             "bank_reconciliation",
             "Bank statements reconciled",
@@ -396,6 +420,35 @@ internal sealed class PeriodCloseService(
             detail);
     }
 
+    private static CloseCheckItemView GrIrReconciliationCheck(ReconciliationReport report)
+    {
+        var rows = report.Rows
+            .Where(x => string.Equals(x.ControlKind, ControlRoles.GrIr, StringComparison.Ordinal))
+            .ToList();
+        var controlTotal = Amounts.RoundMoney(rows.Sum(x => x.ControlBalance));
+        var subledgerTotal = Amounts.RoundMoney(rows.Sum(x => x.SubledgerBalance));
+        var differenceTotal = Amounts.RoundMoney(rows.Sum(x => x.Difference));
+        var missingAccount = rows.Any(x => string.Equals(x.Code, RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_MISSING, StringComparison.Ordinal));
+        var mismatches = rows.Count(x => string.Equals(x.Code, RejectionCodes.ACCOUNTING_CONTROL_MISMATCH, StringComparison.Ordinal));
+        var blocked = missingAccount || mismatches > 0;
+        var blockerCount = missingAccount ? 1 : mismatches;
+
+        var detail = missingAccount
+            ? "No active control account is configured for this role."
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"Open receipt value {report.GrIrReceiptValue:0.0000}, posted supplier invoice clearing {report.GrIrInvoiceClearing:0.0000}, purchase return clearing {report.GrIrReturnClearing:0.0000}; open GR/IR {subledgerTotal:0.0000}, control {controlTotal:0.0000}, difference {differenceTotal:0.0000}.");
+
+        return new CloseCheckItemView(
+            "gr_ir_control_reconciliation",
+            "GR/IR reconciled to receipts and invoice clearing",
+            "Accounts payable",
+            blocked ? "blocked" : "clear",
+            true,
+            blockerCount,
+            detail);
+    }
+
     private static ControlReconciliationRowView ToView(ReconciliationRowData row, string currency) =>
         new(
             row.ControlKind,
@@ -405,7 +458,9 @@ internal sealed class PeriodCloseService(
             Format.Money(row.SubledgerBalance, currency),
             Format.Money(row.Difference, currency),
             row.Status,
-            row.Code);
+            row.Code,
+            row.OpenReceiptValue is { } receipt ? Format.Money(receipt, currency) : null,
+            row.InvoiceClearing is { } clearing ? Format.Money(clearing, currency) : null);
 
     private static Account? FindControl(IReadOnlyList<Account> accounts, string kind) =>
         accounts.FirstOrDefault(x => string.Equals(x.ControlKind?.Trim(), kind, StringComparison.OrdinalIgnoreCase));
@@ -507,6 +562,95 @@ internal sealed class PeriodCloseService(
         }
 
         return rows;
+    }
+
+    private async Task<GrIrReconciliation> GrIrReconcileAsync(
+        Guid tenantId,
+        Guid legalEntityId,
+        Account? account,
+        DateOnly asOfDate,
+        CancellationToken cancellationToken)
+    {
+        if (account is null)
+        {
+            var missing = new ReconciliationRowData(
+                ControlRoles.GrIr,
+                null,
+                null,
+                0m,
+                0m,
+                0m,
+                "control_account_missing",
+                RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_MISSING,
+                0m,
+                0m);
+
+            return new GrIrReconciliation(0m, 0m, 0m, missing);
+        }
+
+        var rows = await (
+                from line in database.JournalLines.AsNoTracking()
+                join entry in database.JournalEntries.AsNoTracking() on line.JournalEntryId equals entry.Id
+                where line.TenantId == tenantId
+                    && line.AccountId == account.Id
+                    && entry.TenantId == tenantId
+                    && entry.LegalEntityId == legalEntityId
+                    && entry.Status == JournalStatuses.Posted
+                    && entry.EntryDate <= asOfDate
+                select new
+                {
+                    line.Debit,
+                    line.Credit,
+                    entry.SourceType,
+                    entry.EventType,
+                })
+            .ToListAsync(cancellationToken);
+
+        var receiptValue = 0m;
+        var invoiceClearing = 0m;
+        var returnClearing = 0m;
+        var control = 0m;
+
+        foreach (var row in rows)
+        {
+            control += Signed(row.Debit, row.Credit, account.NormalBalance);
+
+            if (string.Equals(row.EventType, "inventory.goods_receipt", StringComparison.Ordinal))
+            {
+                receiptValue += row.Credit - row.Debit;
+            }
+            else if (row.SourceType is SubledgerDocuments.SupplierInvoice
+                or SubledgerDocuments.SupplierCreditNote
+                or SubledgerDocuments.SupplierDebitNote)
+            {
+                invoiceClearing += row.Debit - row.Credit;
+            }
+            else if (string.Equals(row.SourceType, SubledgerDocuments.PurchaseReturn, StringComparison.Ordinal))
+            {
+                returnClearing += row.Debit - row.Credit;
+            }
+        }
+
+        receiptValue = Amounts.RoundMoney(receiptValue);
+        invoiceClearing = Amounts.RoundMoney(invoiceClearing);
+        returnClearing = Amounts.RoundMoney(returnClearing);
+        var controlBalance = Amounts.RoundMoney(control);
+        var subledgerBalance = Amounts.RoundMoney(receiptValue - invoiceClearing - returnClearing);
+        var difference = Amounts.RoundMoney(controlBalance - subledgerBalance);
+        var mismatch = Math.Abs(difference) > Tolerance;
+        var data = new ReconciliationRowData(
+            ControlRoles.GrIr,
+            account.Code,
+            null,
+            controlBalance,
+            subledgerBalance,
+            difference,
+            mismatch ? "mismatch" : "reconciled",
+            mismatch ? RejectionCodes.ACCOUNTING_CONTROL_MISMATCH : null,
+            receiptValue,
+            invoiceClearing);
+
+        return new GrIrReconciliation(receiptValue, invoiceClearing, returnClearing, data);
     }
 
     private async Task<decimal> ControlBalanceAsync(

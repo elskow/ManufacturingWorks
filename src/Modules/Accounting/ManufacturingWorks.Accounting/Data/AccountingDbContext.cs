@@ -22,6 +22,8 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
     public DbSet<CustomerInvoiceLine> CustomerInvoiceLines => Set<CustomerInvoiceLine>();
     public DbSet<CustomerCreditNote> CustomerCreditNotes => Set<CustomerCreditNote>();
     public DbSet<CustomerCreditNoteLine> CustomerCreditNoteLines => Set<CustomerCreditNoteLine>();
+    public DbSet<TaxInvoice> TaxInvoices => Set<TaxInvoice>();
+    public DbSet<TaxInvoiceLine> TaxInvoiceLines => Set<TaxInvoiceLine>();
     public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
     public DbSet<SupplierPaymentAllocation> SupplierPaymentAllocations => Set<SupplierPaymentAllocation>();
     public DbSet<CustomerReceipt> CustomerReceipts => Set<CustomerReceipt>();
@@ -288,6 +290,51 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
             entity.Property(x => x.NetAmount).HasPrecision(19, 4);
             entity.Property(x => x.TaxRate).HasPrecision(18, 8);
+            entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
+            entity.Property(x => x.GrossAmount).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<TaxInvoice>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Number }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.CustomerInvoiceId, x.Status });
+            entity.HasIndex(x => new { x.TenantId, x.CustomerInvoiceId })
+                .IsUnique()
+                .HasFilter("status = 'issued'");
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.CustomerId, x.Status });
+            entity.HasIndex(x => new { x.TenantId, x.IssuedAt, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.ReplacesTaxInvoiceId });
+            entity.HasIndex(x => new { x.TenantId, x.Id });
+            entity.Property(x => x.CustomerInvoiceNumber).HasMaxLength(32);
+            entity.Property(x => x.Number).HasMaxLength(32);
+            entity.Property(x => x.TransactionCode).HasMaxLength(16);
+            entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.SellerLegalEntityName).HasMaxLength(128);
+            entity.Property(x => x.SellerTaxRegistrationNumber).HasMaxLength(64);
+            entity.Property(x => x.SellerTaxOfficeCode).HasMaxLength(64);
+            entity.Property(x => x.SellerRegisteredAddress).HasMaxLength(512);
+            entity.Property(x => x.BuyerName).HasMaxLength(128);
+            entity.Property(x => x.BuyerTaxRegistrationNumber).HasMaxLength(64);
+            entity.Property(x => x.ReplacementReason).HasMaxLength(512);
+            entity.Property(x => x.CancellationReason).HasMaxLength(512);
+            entity.Property(x => x.NetAmount).HasPrecision(19, 4);
+            entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
+            entity.Property(x => x.GrossAmount).HasPrecision(19, 4);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<TaxInvoiceLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.TaxInvoiceId, x.LineNo }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.ItemId });
+            entity.Property(x => x.Description).HasMaxLength(256);
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.TaxCode).HasMaxLength(32);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            entity.Property(x => x.TaxRate).HasPrecision(18, 8);
+            entity.Property(x => x.NetAmount).HasPrecision(19, 4);
             entity.Property(x => x.TaxAmount).HasPrecision(19, 4);
             entity.Property(x => x.GrossAmount).HasPrecision(19, 4);
         });

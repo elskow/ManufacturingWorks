@@ -195,6 +195,7 @@ public static class AppCatalog
                 ]),
                 new("Subledgers", [
                     new("Customer invoices", "/accounting/customer-invoices"),
+                    new("Tax invoices", "/accounting/tax-invoices"),
                     new("Customer credit notes", "/accounting/customer-credit-notes"),
                     new("Supplier invoices", "/accounting/supplier-invoices"),
                     new("Supplier notes", "/accounting/supplier-notes"),
@@ -462,6 +463,7 @@ public static class AppCatalog
         "/accounting/periods" => Lucide.Calendar,
         "/accounting/journals" => Lucide.Book,
         "/accounting/customer-invoices" => Lucide.FileText,
+        "/accounting/tax-invoices" => Lucide.Receipt,
         "/accounting/customer-credit-notes" => Lucide.FileMinus,
         "/accounting/supplier-invoices" => Lucide.Receipt,
         "/accounting/supplier-notes" => Lucide.FileMinus,

@@ -153,7 +153,7 @@ internal static partial class SupplierInvoicesEndpoints
         var roles = new List<string> { ControlRoles.Ap };
 
         roles.AddRange(lines
-            .Select(x => x.AccountRole.Length > 0 ? x.AccountRole : ControlRoles.Expense)
+            .Select(x => EffectiveAccountRole(x.AccountRole, invoice))
             .Distinct(StringComparer.Ordinal));
 
         var accounts = await Subledger.ControlAccountsAsync(
@@ -167,7 +167,7 @@ internal static partial class SupplierInvoicesEndpoints
 
         foreach (var line in lines)
         {
-            var role = line.AccountRole.Length > 0 ? line.AccountRole : ControlRoles.Expense;
+            var role = EffectiveAccountRole(line.AccountRole, invoice);
             var debitAccount = accounts[role];
 
             if (line.NetAmount > 0m)

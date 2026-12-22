@@ -89,6 +89,7 @@ internal static partial class SupplierInvoicesEndpoints
             body.LegalEntityId,
             currency,
             body.Lines,
+            body.PurchaseOrderId is not null || body.GoodsReceiptId is not null,
             cancellationToken);
 
         var duplicate = await database.SupplierInvoices

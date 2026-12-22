@@ -13,6 +13,7 @@
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.SupplierInvoices
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.SupplierNotes
 @using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.SupplierPayments
+@using ManufacturingWorks.Web.Components.Pages.Accounting.Panels.TaxInvoices
 
 <PageTitle>@(AppCatalog.TitleFor("accounting", Section)) · ManufacturingWorks</PageTitle>
 
@@ -104,5 +105,9 @@ else
     else if (_canRead && IsSection("fixed-assets"))
     {
         <FixedAssetsPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" />
+    }
+    else if (_canRead && IsSection("tax-invoices"))
+    {
+        <TaxInvoicesPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" />
     }
 }

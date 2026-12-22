@@ -115,7 +115,9 @@ internal sealed record ControlReconciliationRowView(
     MoneyView SubledgerBalance,
     MoneyView Difference,
     string Status,
-    string? Code);
+    string? Code,
+    MoneyView? OpenReceiptValue = null,
+    MoneyView? InvoiceClearing = null);
 
 internal sealed record CloseChecklistView(
     Guid FiscalPeriodId,

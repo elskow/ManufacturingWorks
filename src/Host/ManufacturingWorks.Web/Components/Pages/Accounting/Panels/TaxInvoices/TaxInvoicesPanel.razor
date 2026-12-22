@@ -1,0 +1,475 @@
+@inject ApiClient Api
+@inject SessionStore Session
+@inject IJSRuntime JS
+@using System.Globalization
+@using System.Text
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+        <h2 id="tax-invoices">Tax invoice list</h2>
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@FilteredInvoices.Count</span>
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ReloadAsync" disabled="@_loading">
+                @(_loading ? "Refreshing…" : "Refresh")
+            </button>
+        </div>
+    </div>
+
+    @if (_invoices.Count > 0)
+    {
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+            <label class="sr-only" for="tax-invoice-search">Filter tax invoices</label>
+            <input id="tax-invoice-search" type="search" placeholder="Filter by number, invoice, or buyer" @bind="_filter" @bind:event="oninput" class="min-w-[16rem] max-sm:min-w-0 max-sm:flex-1" />
+            <label class="sr-only" for="tax-invoice-status">Filter tax invoices by status</label>
+            <select id="tax-invoice-status" @bind="_statusFilter" class="min-w-[10rem]">
+                <option value="">All statuses</option>
+                <option value="issued">Issued</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="replaced">Replaced</option>
+            </select>
+        </div>
+    }
+
+    @if (_invoices.Count == 0)
+    {
+        <EmptyState Icon="Lucide.FileText"
+                    Title="No tax invoices"
+                    Description="Issue a tax invoice from a posted customer invoice detail." />
+    }
+    else if (FilteredInvoices.Count == 0)
+    {
+        <p class="m-0 py-4 text-sm text-muted">No tax invoice matches the current filter.</p>
+    }
+    else
+    {
+        <div class="w-full overflow-auto rounded-control border border-line">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                <caption class="sr-only">Tax invoices</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Tax invoice</th>
+                        <th scope="col">Customer invoice</th>
+                        <th scope="col">Buyer</th>
+                        <th scope="col">Issue date</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="text-right tabular-nums">Gross</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var invoice in FilteredInvoices)
+                    {
+                        <tr @key="invoice.Id" class="cursor-pointer" tabindex="0" data-row-click @onclick="() => OpenInvoice(invoice)">
+                            <td class="font-mono text-xs font-semibold">@invoice.DocumentNumber</td>
+                            <td class="font-mono text-xs">@invoice.CustomerInvoiceNumber</td>
+                            <td>@(invoice.BuyerName ?? AccountingInputs.ShortId(invoice.CustomerId))</td>
+                            <td>@invoice.IssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(invoice.Status)">@Display.Label(invoice.Status)</span></td>
+                            <td class="text-right font-semibold tabular-nums">@Display.Money(invoice.GrossAmount)</td>
+                            <td @onclick:stopPropagation>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenInvoice(invoice)">Details</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (_selected is { } selectedInvoice)
+    {
+        <DetailPanel Eyebrow="Tax invoice" Title="@selectedInvoice.DocumentNumber" Status="@selectedInvoice.Status" OnClose="CloseInvoice">
+            <Facts>
+                <div><dt>Customer invoice</dt><dd><a class="font-mono text-xs font-semibold text-accent underline" href="@($"/accounting/customer-invoices?entity={selectedInvoice.LegalEntityId}&document={selectedInvoice.CustomerInvoiceId}")">@selectedInvoice.CustomerInvoiceNumber</a></dd></div>
+                <div><dt>Issue date</dt><dd>@selectedInvoice.IssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd></div>
+                <div><dt>Transaction code</dt><dd class="font-mono">@selectedInvoice.TransactionCode</dd></div>
+                <div><dt>Seller</dt><dd>@selectedInvoice.SellerLegalEntityName</dd></div>
+                <div><dt>Seller tax registration</dt><dd>@(selectedInvoice.SellerTaxRegistrationNumber ?? "—")</dd></div>
+                <div><dt>Seller tax office</dt><dd>@(selectedInvoice.SellerTaxOfficeCode ?? "—")</dd></div>
+                <div><dt>Seller VAT registered</dt><dd>@(selectedInvoice.SellerIsVatRegistered ? "Yes" : "No")</dd></div>
+                <div><dt>Seller registered address</dt><dd>@(selectedInvoice.SellerRegisteredAddress ?? "—")</dd></div>
+                <div><dt>Buyer</dt><dd>@(selectedInvoice.BuyerName ?? "—")</dd></div>
+                <div><dt>Buyer tax registration</dt><dd>@(selectedInvoice.BuyerTaxRegistrationNumber ?? "—")</dd></div>
+                <div><dt>Issued at</dt><dd>@AccountingInputs.Timestamp(selectedInvoice.IssuedAt)</dd></div>
+                @if (selectedInvoice.ReplacesTaxInvoiceId is { } replacesId)
+                {
+                    <div>
+                        <dt>Replaces</dt>
+                        <dd>
+                            <button type="button" class="font-mono text-xs font-semibold text-accent underline bg-transparent border-0 p-0 cursor-pointer" @onclick="() => SelectByIdAsync(replacesId)">@AccountingInputs.ShortId(replacesId)</button>
+                            · @(selectedInvoice.ReplacementReason ?? "—")
+                        </dd>
+                    </div>
+                }
+                @if (selectedInvoice.ReplacedByTaxInvoiceId is { } replacedById)
+                {
+                    <div>
+                        <dt>Replaced by</dt>
+                        <dd>
+                            <button type="button" class="font-mono text-xs font-semibold text-accent underline bg-transparent border-0 p-0 cursor-pointer" @onclick="() => SelectByIdAsync(replacedById)">@AccountingInputs.ShortId(replacedById)</button>
+                            · @(selectedInvoice.ReplacementReason ?? "—")
+                        </dd>
+                    </div>
+                }
+                @if (selectedInvoice.CancellationReason is not null)
+                {
+                    <div><dt>Cancellation reason</dt><dd>@selectedInvoice.CancellationReason</dd></div>
+                    <div><dt>Cancelled at</dt><dd>@AccountingInputs.Timestamp(selectedInvoice.CancelledAt)</dd></div>
+                }
+            </Facts>
+            <ChildContent>
+                <div class="grid grid-cols-3 gap-3 rounded-control border border-line bg-field p-3 text-xs">
+                    <div><p class="m-0 text-muted">Net</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedInvoice.NetAmount)</p></div>
+                    <div><p class="m-0 text-muted">Tax</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedInvoice.TaxAmount)</p></div>
+                    <div><p class="m-0 text-muted">Gross</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedInvoice.GrossAmount)</p></div>
+                </div>
+
+                <p class="m-0 mt-4 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Tax invoice lines</p>
+                <div class="divide-y divide-line rounded-control border border-line">
+                    @foreach (var line in selectedInvoice.Lines)
+                    {
+                        <div class="px-3 py-2.5">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="m-0 text-xs font-semibold text-ink">@(string.IsNullOrWhiteSpace(line.Description) ? AccountingInputs.ShortId(line.ItemId) : line.Description)</p>
+                                    <p class="m-0 mt-0.5 text-xs text-muted">@Display.Number(line.Quantity) @line.Uom × @Display.Money(line.UnitPrice) · tax @line.TaxCode @(line.TaxRate.ToString("0.####", CultureInfo.InvariantCulture))</p>
+                                </div>
+                                <div class="shrink-0 text-right text-xs tabular-nums">
+                                    <p class="m-0 font-semibold text-ink">@Display.Money(line.GrossAmount)</p>
+                                    <p class="m-0 text-muted">Net @Display.Money(line.NetAmount) · Tax @Display.Money(line.TaxAmount)</p>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <div class="mt-4 flex flex-wrap items-center gap-2">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick='() => DownloadAsync(selectedInvoice, "csv")' disabled="@_busy">Export CSV</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick='() => DownloadAsync(selectedInvoice, "json")' disabled="@_busy">Export JSON</button>
+                    @if (_canManage && selectedInvoice.Status == "issued")
+                    {
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick='() => BeginAction("cancel")' disabled="@_busy">Cancel tax invoice</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick='() => BeginAction("replace")' disabled="@_busy">Replace tax invoice</button>
+                    }
+                </div>
+
+                @if (_action is not null && selectedInvoice.Status == "issued")
+                {
+                    <form class="mt-4 grid gap-3 rounded-control border border-line bg-field p-3" @onsubmit="SubmitActionAsync" @onsubmit:preventDefault novalidate>
+                        <p class="m-0 text-sm font-semibold text-ink">@(_action == "cancel" ? "Cancel tax invoice" : "Replace tax invoice")</p>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="tax-invoice-reason">Reason <span class="text-danger-text">*</span></label>
+                            <input id="tax-invoice-reason" @bind="_reason" maxlength="512" required />
+                        </div>
+                        @if (_action == "replace")
+                        {
+                            <div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-3">
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-invoice-code">Transaction code</label>
+                                    <input id="tax-invoice-code" @bind="_transactionCode" maxlength="16" placeholder="@selectedInvoice.TransactionCode" />
+                                </div>
+                                <div class="min-w-0">
+                                    <label class="block mb-1 text-xs font-semibold text-ink" for="tax-invoice-date">Issue date</label>
+                                    <input id="tax-invoice-date" type="date" value="@_issueDate" @onchange="e => _issueDate = e.Value?.ToString() ?? string.Empty" />
+                                </div>
+                            </div>
+                        }
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">
+                                @(_busy ? "Working…" : _action == "cancel" ? "Confirm cancellation" : "Confirm replacement")
+                            </button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="CancelAction" disabled="@_busy">Back</button>
+                        </div>
+                    </form>
+                }
+            </ChildContent>
+        </DetailPanel>
+    }
+</section>
+
+@code {
+    [Parameter] public Guid? EntityId { get; set; }
+    [Parameter] public string Currency { get; set; } = "";
+    [Parameter] public bool Active { get; set; }
+
+    private List<TaxInvoice> _invoices = [];
+    private TaxInvoice? _selected;
+    private bool _loading;
+    private bool _busy;
+    private string _filter = "";
+    private string? _statusFilter;
+    private string? _action;
+    private string _reason = "";
+    private string _transactionCode = "";
+    private string _issueDate = "";
+    private ApiProblem? _pageProblem;
+    private ApiProblem? _actionProblem;
+    private string? _success;
+    private Guid? _loadedEntityId;
+    private int _loadVersion;
+    private bool _wasActive;
+
+    private bool _canManage => Session.HasPermission("accounting.subledger.manage");
+
+    private IReadOnlyList<TaxInvoice> FilteredInvoices
+    {
+        get
+        {
+            var token = _filter.Trim();
+
+            return _invoices
+                .Where(invoice => string.IsNullOrEmpty(_statusFilter) || invoice.Status == _statusFilter)
+                .Where(invoice => token.Length == 0
+                    || invoice.DocumentNumber.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || invoice.CustomerInvoiceNumber.Contains(token, StringComparison.OrdinalIgnoreCase)
+                    || (invoice.BuyerName ?? "").Contains(token, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        var entityChanged = _loadedEntityId != entityId;
+
+        if (!entityChanged && !(Active && !_wasActive))
+        {
+            _wasActive = Active;
+            return;
+        }
+
+        _wasActive = Active;
+
+        if (entityChanged)
+        {
+            _loadedEntityId = entityId;
+            _invoices = [];
+            _selected = null;
+            _filter = "";
+            _statusFilter = null;
+            _action = null;
+            _actionProblem = null;
+            _success = null;
+        }
+
+        await LoadAsync(entityId);
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (EntityId is { } entityId)
+        {
+            await LoadAsync(entityId);
+        }
+    }
+
+    private async Task LoadAsync(Guid entityId)
+    {
+        var version = ++_loadVersion;
+        var selectedId = _selected?.Id;
+        _loading = true;
+        _pageProblem = null;
+
+        var result = await Api.GetAllAsync<TaxInvoice>($"tax-invoices?legalEntityId={entityId}");
+
+        if (version != _loadVersion)
+        {
+            return;
+        }
+
+        _loading = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return;
+        }
+
+        _invoices = result.Value
+            .OrderByDescending(x => x.IssuedAt)
+            .ThenByDescending(x => x.DocumentNumber, StringComparer.Ordinal)
+            .ToList();
+        _selected = selectedId is { } id
+            ? _invoices.FirstOrDefault(x => x.Id == id)
+            : null;
+    }
+
+    private void OpenInvoice(TaxInvoice invoice)
+    {
+        _selected = invoice;
+        _action = null;
+        _actionProblem = null;
+        _success = null;
+    }
+
+    private void CloseInvoice()
+    {
+        _selected = null;
+        _action = null;
+        _actionProblem = null;
+    }
+
+    private void BeginAction(string action)
+    {
+        _action = action;
+        _reason = "";
+        _transactionCode = "";
+        _issueDate = "";
+        _actionProblem = null;
+        _success = null;
+    }
+
+    private void CancelAction()
+    {
+        _action = null;
+        _actionProblem = null;
+    }
+
+    private async Task SelectByIdAsync(Guid invoiceId)
+    {
+        if (_invoices.FirstOrDefault(x => x.Id == invoiceId) is { } invoice)
+        {
+            OpenInvoice(invoice);
+            return;
+        }
+
+        if (EntityId is not { } entityId)
+        {
+            return;
+        }
+
+        _actionProblem = null;
+        var result = await Api.GetAsync<TaxInvoice>($"tax-invoices/{invoiceId}");
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        if (_invoices.All(x => x.Id != result.Value.Id))
+        {
+            _invoices.Add(result.Value);
+        }
+
+        _selected = result.Value;
+        _action = null;
+        await LoadAsync(entityId);
+    }
+
+    private async Task SubmitActionAsync()
+    {
+        if (_selected is not { } invoice || _action is null)
+        {
+            return;
+        }
+
+        var reason = _reason.Trim();
+
+        if (reason.Length is 0 or > 512)
+        {
+            _actionProblem = AccountingInputs.Missing("reason", "Enter a reason of at most 512 characters.");
+            return;
+        }
+
+        if (_action == "replace" && !string.IsNullOrWhiteSpace(_issueDate)
+            && !DateOnly.TryParseExact(_issueDate.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        {
+            _actionProblem = AccountingInputs.Missing("issueDate", "Enter a valid date.");
+            return;
+        }
+
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+        var action = _action;
+
+        ApiResponse<TaxInvoice> result;
+
+        if (action == "cancel")
+        {
+            result = await Api.PostAsync<TaxInvoice>(
+                $"tax-invoices/{invoice.Id}/cancel",
+                new { reason },
+                ifMatch: invoice.Version);
+        }
+        else
+        {
+            DateOnly? issueDate = string.IsNullOrWhiteSpace(_issueDate)
+                ? null
+                : DateOnly.ParseExact(_issueDate.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            result = await Api.PostAsync<TaxInvoice>(
+                $"tax-invoices/{invoice.Id}/replace",
+                new
+                {
+                    reason,
+                    transactionCode = AccountingInputs.NullIfEmpty(_transactionCode),
+                    issueDate,
+                },
+                idempotencyKey: AccountingInputs.NewKey("tax_invoice_replace"),
+                ifMatch: invoice.Version);
+        }
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        var saved = result.Value;
+        _action = null;
+        _reason = "";
+        _transactionCode = "";
+        _issueDate = "";
+        _success = action == "cancel"
+            ? $"Tax invoice {saved.DocumentNumber} cancelled."
+            : $"Tax invoice {saved.DocumentNumber} issued as a replacement.";
+
+        if (EntityId is { } entityId)
+        {
+            await LoadAsync(entityId);
+            _selected = _invoices.FirstOrDefault(x => x.Id == saved.Id) ?? saved;
+        }
+        else
+        {
+            _selected = saved;
+        }
+    }
+
+    private async Task DownloadAsync(TaxInvoice invoice, string format)
+    {
+        _actionProblem = null;
+        _busy = true;
+
+        var result = await Api.GetBytesAsync($"tax-invoices/{invoice.Id}/export?format={format}");
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        var mime = format == "csv" ? "text/csv;charset=utf-8" : "application/json;charset=utf-8";
+        await JS.InvokeVoidAsync(
+            "mwShell.downloadText",
+            $"tax-invoice-{invoice.DocumentNumber}.{format}",
+            Encoding.UTF8.GetString(result.Value),
+            mime);
+    }
+}

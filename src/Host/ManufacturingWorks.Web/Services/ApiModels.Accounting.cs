@@ -17,7 +17,7 @@ public sealed record FiscalPeriod(Guid Id, Guid LegalEntityId, string PeriodMont
 
 public sealed record CloseCheckItem(string Key, string Label, string Owner, string Status, bool Blocking, int BlockerCount, string Detail);
 
-public sealed record ControlReconciliationRow(string ControlKind, string? ControlAccountCode, Guid? PartnerId, MoneyValue ControlBalance, MoneyValue SubledgerBalance, MoneyValue Difference, string Status, string? Code);
+public sealed record ControlReconciliationRow(string ControlKind, string? ControlAccountCode, Guid? PartnerId, MoneyValue ControlBalance, MoneyValue SubledgerBalance, MoneyValue Difference, string Status, string? Code, MoneyValue? OpenReceiptValue = null, MoneyValue? InvoiceClearing = null);
 
 public sealed record CloseChecklist(Guid FiscalPeriodId, Guid LegalEntityId, string PeriodMonth, string Status, string Currency, DateOnly AsOfDate, bool CanClose, int Version, IReadOnlyList<CloseCheckItem> Checks, IReadOnlyList<ControlReconciliationRow> Reconciliations);
 
@@ -294,4 +294,50 @@ public sealed record FixedAsset(
 public sealed record FixedAssetDepreciationLine(Guid AssetId, string Code, MoneyValue Charge, MoneyValue AccumulatedAfter);
 
 public sealed record FixedAssetDepreciationRun(Guid LegalEntityId, string AsOfDate, string BaseCurrency, Guid? JournalEntryId, string? JournalNumber, IReadOnlyList<FixedAssetDepreciationLine> Lines);
+
+public sealed record TaxInvoiceLine(
+    Guid Id,
+    Guid CustomerInvoiceLineId,
+    Guid ItemId,
+    string? Description,
+    decimal Quantity,
+    string Uom,
+    MoneyValue UnitPrice,
+    string TaxCode,
+    decimal TaxRate,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount);
+
+public sealed record TaxInvoice(
+    Guid Id,
+    string DocumentNumber,
+    string Status,
+    Guid LegalEntityId,
+    Guid CustomerInvoiceId,
+    string CustomerInvoiceNumber,
+    Guid CustomerId,
+    DateOnly IssueDate,
+    string TransactionCode,
+    string Currency,
+    string SellerLegalEntityName,
+    string? SellerTaxRegistrationNumber,
+    bool SellerIsVatRegistered,
+    string? SellerTaxOfficeCode,
+    string? SellerRegisteredAddress,
+    string? BuyerName,
+    string? BuyerTaxRegistrationNumber,
+    MoneyValue NetAmount,
+    MoneyValue TaxAmount,
+    MoneyValue GrossAmount,
+    Guid? ReplacesTaxInvoiceId,
+    Guid? ReplacedByTaxInvoiceId,
+    string? ReplacementReason,
+    string? CancellationReason,
+    DateTimeOffset? CancelledAt,
+    DateTimeOffset? ReplacedAt,
+    DateTimeOffset IssuedAt,
+    Guid IssuedByUserId,
+    int Version,
+    IReadOnlyList<TaxInvoiceLine> Lines);
 

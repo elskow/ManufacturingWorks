@@ -58,6 +58,8 @@ internal static class SubledgerOperations
     internal const string CustomerCreditNoteCreate = "customer_credit_note.create";
     internal const string SupplierPaymentCreate = "supplier_payment.create";
     internal const string CustomerReceiptCreate = "customer_receipt.create";
+    internal const string TaxInvoiceIssue = "tax_invoice.issue";
+    internal const string TaxInvoiceReplace = "tax_invoice.replace";
 }
 
 internal static class SubledgerDocuments
@@ -70,6 +72,7 @@ internal static class SubledgerDocuments
     internal const string SupplierPayment = "supplier_payment";
     internal const string CustomerReceipt = "customer_receipt";
     internal const string PurchaseReturn = "purchase_return";
+    internal const string TaxInvoice = "tax_invoice";
 }
 
 internal static class SubledgerEvents
@@ -487,6 +490,21 @@ internal static class Subledger
                 $"""
                 SELECT * FROM accounting.customer_receipts
                 WHERE tenant_id = {tenantId} AND id = {receiptId}
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .FirstOrDefaultAsync(cancellationToken);
+
+    internal static Task<TaxInvoice?> LockTaxInvoiceAsync(
+        AccountingDbContext database,
+        Guid tenantId,
+        Guid taxInvoiceId,
+        CancellationToken cancellationToken) =>
+        database.TaxInvoices
+            .FromSqlInterpolated(
+                $"""
+                SELECT * FROM accounting.tax_invoices
+                WHERE tenant_id = {tenantId} AND id = {taxInvoiceId}
                 FOR UPDATE
                 """)
             .AsTracking()

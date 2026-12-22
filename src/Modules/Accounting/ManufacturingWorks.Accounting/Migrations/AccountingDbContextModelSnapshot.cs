@@ -18,7 +18,7 @@ namespace ManufacturingWorks.Accounting.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("accounting")
-                .HasAnnotation("ProductVersion", "9.0.4")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -2162,6 +2162,277 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasDatabaseName("ix_tax_codes_tenant_id_legal_entity_id_is_active");
 
                     b.ToTable("tax_codes", "accounting");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Accounting.TaxInvoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BuyerName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("buyer_name");
+
+                    b.Property<string>("BuyerTaxRegistrationNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("buyer_tax_registration_number");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("cancellation_reason");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelled_by_user_id");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<Guid>("CustomerInvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_invoice_id");
+
+                    b.Property<string>("CustomerInvoiceNumber")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("customer_invoice_number");
+
+                    b.Property<decimal>("GrossAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("gross_amount");
+
+                    b.Property<DateOnly>("IssueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("issue_date");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issued_at");
+
+                    b.Property<Guid>("IssuedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issued_by_user_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("net_amount");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("number");
+
+                    b.Property<DateTimeOffset?>("ReplacedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("replaced_at");
+
+                    b.Property<Guid?>("ReplacedByTaxInvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaced_by_tax_invoice_id");
+
+                    b.Property<Guid?>("ReplacedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaced_by_user_id");
+
+                    b.Property<string>("ReplacementReason")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("replacement_reason");
+
+                    b.Property<Guid?>("ReplacesTaxInvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replaces_tax_invoice_id");
+
+                    b.Property<bool>("SellerIsVatRegistered")
+                        .HasColumnType("boolean")
+                        .HasColumnName("seller_is_vat_registered");
+
+                    b.Property<string>("SellerLegalEntityName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("seller_legal_entity_name");
+
+                    b.Property<string>("SellerRegisteredAddress")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("seller_registered_address");
+
+                    b.Property<string>("SellerTaxOfficeCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("seller_tax_office_code");
+
+                    b.Property<string>("SellerTaxRegistrationNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("seller_tax_registration_number");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("TransactionCode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("transaction_code");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tax_invoices");
+
+                    b.HasIndex("TenantId", "CustomerInvoiceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tax_invoices_tenant_id_customer_invoice_id")
+                        .HasFilter("status = 'issued'");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_tax_invoices_tenant_id_id");
+
+                    b.HasIndex("TenantId", "ReplacesTaxInvoiceId")
+                        .HasDatabaseName("ix_tax_invoices_tenant_id_replaces_tax_invoice_id");
+
+                    b.HasIndex("TenantId", "CustomerInvoiceId", "Status")
+                        .HasDatabaseName("ix_tax_invoices_tenant_id_customer_invoice_id_status");
+
+                    b.HasIndex("TenantId", "IssuedAt", "Id")
+                        .HasDatabaseName("ix_tax_invoices_tenant_id_issued_at_id");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tax_invoices_tenant_id_legal_entity_id_number");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "CustomerId", "Status")
+                        .HasDatabaseName("ix_tax_invoices_tenant_id_legal_entity_id_customer_id_status");
+
+                    b.ToTable("tax_invoices", "accounting");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Accounting.TaxInvoiceLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CustomerInvoiceLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_invoice_line_id");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("description");
+
+                    b.Property<decimal>("GrossAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("gross_amount");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<int>("LineNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_no");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("net_amount");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<string>("TaxCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("tax_code");
+
+                    b.Property<Guid>("TaxInvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tax_invoice_id");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("tax_rate");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("unit_price");
+
+                    b.Property<string>("Uom")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("uom");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tax_invoice_lines");
+
+                    b.HasIndex("TenantId", "ItemId")
+                        .HasDatabaseName("ix_tax_invoice_lines_tenant_id_item_id");
+
+                    b.HasIndex("TenantId", "TaxInvoiceId", "LineNo")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tax_invoice_lines_tenant_id_tax_invoice_id_line_no");
+
+                    b.ToTable("tax_invoice_lines", "accounting");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Accounting.TaxTransaction", b =>

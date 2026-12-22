@@ -81,6 +81,7 @@ internal static partial class SupplierInvoicesEndpoints
         Guid legalEntityId,
         string currency,
         List<SupplierInvoiceLineRequest>? bodyLines,
+        bool linkedToProcurement,
         CancellationToken cancellationToken)
     {
         if (bodyLines is not { Count: > 0 })
@@ -136,7 +137,7 @@ internal static partial class SupplierInvoicesEndpoints
             var taxCode = taxCodes[NormalizeTaxCode(line.TaxCode)];
 
             var (net, tax, grossLine) = TaxCalculation.Compute(quantity, unitPrice, taxCode);
-            var role = NormalizeAccountRole(line.AccountRole, index);
+            var role = NormalizeAccountRole(line.AccountRole, index, linkedToProcurement);
 
             netTotal += net;
             taxTotal += tax;
@@ -184,10 +185,10 @@ internal static partial class SupplierInvoicesEndpoints
         return code;
     }
 
-    private static string NormalizeAccountRole(string? value, int index)
+    private static string NormalizeAccountRole(string? value, int index, bool linkedToProcurement)
     {
         var role = string.IsNullOrWhiteSpace(value)
-            ? ControlRoles.Expense
+            ? linkedToProcurement ? ControlRoles.GrIr : ControlRoles.Expense
             : value.Trim().ToLowerInvariant();
 
         if (role is not ControlRoles.Expense and not ControlRoles.GrIr)
@@ -200,6 +201,13 @@ internal static partial class SupplierInvoicesEndpoints
 
         return role;
     }
+
+    private static string EffectiveAccountRole(string? value, SupplierInvoice invoice) =>
+        !string.IsNullOrWhiteSpace(value)
+            ? value.Trim().ToLowerInvariant()
+            : invoice.PurchaseOrderId is not null || invoice.GoodsReceiptId is not null
+                ? ControlRoles.GrIr
+                : ControlRoles.Expense;
 
     private static string? NormalizeOptional(string? value, string field, int maxLength)
     {
@@ -292,7 +300,7 @@ internal static partial class SupplierInvoicesEndpoints
             Format.Money(line.NetAmount, invoice.Currency),
             Format.Money(line.TaxAmount, invoice.Currency),
             Format.Money(line.GrossAmount, invoice.Currency),
-            line.AccountRole)).ToList());
+            EffectiveAccountRole(line.AccountRole, invoice))).ToList());
 
     private sealed record PreparedSupplierInvoice(
         IReadOnlyList<PreparedSupplierLine> Lines,

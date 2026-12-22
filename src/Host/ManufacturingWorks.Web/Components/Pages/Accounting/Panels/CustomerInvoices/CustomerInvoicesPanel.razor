@@ -186,6 +186,14 @@
                 <div><p class="m-0 text-muted">Outstanding</p><p class="m-0 mt-1 font-semibold tabular-nums text-ink">@Display.Money(selectedInvoice.OutstandingAmount)</p></div>
             </div>
 
+            <div class="mt-4 flex flex-wrap items-center gap-2">
+                @if (_canSubledgerManage && selectedInvoice.Status is "posted" or "partially_paid" or "paid")
+                {
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick='() => IssueTaxInvoiceAsync(selectedInvoice)' disabled="@_busy">Issue tax invoice</button>
+                }
+                <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" href="@($"/accounting/tax-invoices?entity={selectedInvoice.LegalEntityId}")">Tax invoices</a>
+            </div>
+
             <p class="m-0 mt-4 mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-muted">Invoice lines</p>
             @if (selectedInvoice.Lines.Count == 0)
             {
@@ -509,6 +517,28 @@
         {
             _exporting = false;
         }
+    }
+
+    private async Task IssueTaxInvoiceAsync(CustomerInvoice invoice)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<TaxInvoice>(
+            $"customer-invoices/{invoice.Id}/tax-invoice",
+            new { transactionCode = "01" },
+            idempotencyKey: AccountingInputs.NewKey("tax_invoice"));
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Tax invoice {result.Value.DocumentNumber} issued.";
     }
 
     private async Task RecordCustomerReceiptAsync(CustomerInvoice invoice)

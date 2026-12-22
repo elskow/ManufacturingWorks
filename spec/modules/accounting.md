@@ -16,6 +16,7 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 - `JournalEntry`: source, event type, status, currencies, rate, references, rule version, reversal, reason, key; `JournalLine`: account, debit, credit, dimensions.
 - `TaxCode`: code, rate, kind, inclusive, recoverable, routing account, jurisdiction, report code; `TaxTransaction`: entry, code, rate, direction, amounts, account, snapshots, source.
 - Subledgers: `SupplierInvoice`, `SupplierNote`, `SupplierPayment`, `CustomerInvoice`, `CustomerCreditNote`, `CustomerReceipt` hold partner, entity, totals, status, lines/allocations, journal.
+- `TaxInvoice`, `TaxInvoiceLine`: tax invoice linked to a `CustomerInvoice`, customer, and legal entity; immutable issued content, number, issue date, transaction code, seller and buyer tax snapshots, totals, status, replacement and cancellation links and reasons, version.
 - `BankStatement`: balances, status, lines with date, direction, amount, match, reconciled flag.
 - `FixedAsset`, `FxRevaluationCarrying`, `ReconciliationDiscrepancy`, `IdempotencyKey`: fields from rules.
 
@@ -23,6 +24,7 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 
 - Journal: `draft` → `posted`; reversal creates a new `posted` entry.
 - Subledgers: `draft` → `posted` → `partially_paid` → `paid`; customer credit notes start `posted`.
+- Tax invoice: `issued` → `cancelled` or `issued` → `replaced`; a replacement is a new `issued` tax invoice linked to the replaced original.
 - Bank statement: `open` → `closed`.
 - Fiscal period: `open` ↔ `closed`.
 - Fixed asset: `active` → `retired` → `disposed`, or `active` → `disposed`.
@@ -35,6 +37,7 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 - Posting dates fall in the entity's single open period.
 - Source type/id and key are unique per tenant; replays return the original with no second entry or allocation.
 - One customer invoice exists per delivery and posts no cost of goods sold.
+- A customer invoice has at most one active (`issued`) tax invoice; issued tax-invoice content is immutable.
 - Each tax-bearing posted line writes one tax transaction per entry, tax code, and source line.
 - Posted-line accounts must not deactivate; active-rule control accounts keep role and stay active.
 - Period close needs no draft journals, no pending stock postings, configured controls, and differences ≤ 0.0100.
@@ -83,6 +86,11 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 
 1. Clerk creates a credit note; Accounting posts it against AR and updates the invoice.
 
+### Tax invoice
+
+1. Accounting clerk issues a tax invoice for a posted customer invoice; Accounting snapshots seller, buyer, and lines, allocates a `tax_invoice` number, and writes `TaxInvoiceIssued`.
+2. Accounting clerk cancels or replaces an issued tax invoice with a reason; replacement allocates a new number, links both records, and marks the original `replaced`.
+
 ### Bank reconciliation
 
 1. Financial accountant imports, matches, and closes a statement; Accounting computes the difference and writes `BankStatementClosed`.
@@ -110,7 +118,7 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 | Create/update draft manual journals | `accounting.journal.manage` |
 | Post/reverse journals, run FX revaluation or depreciation, dispose assets | `accounting.journal.post` |
 | Post subledger documents | `accounting.ledger.post` |
-| Create subledger documents, tax codes, bank statements; register/retire assets | `accounting.subledger.manage` |
+| Create subledger documents, tax codes, and bank statements; issue, cancel, or replace tax invoices; register or retire assets | `accounting.subledger.manage` |
 | Open or close fiscal periods | `accounting.period.close` |
 | Reopen a fiscal period | `accounting.period.reopen` |
 
@@ -191,7 +199,8 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 
 - Create needs supplier (`PLATFORM_RESOURCE_NOT_FOUND`), number 1–64, due date ≥ invoice date.
 - Identity: tenant, supplier, number. Same gross/currency returns original with `duplicate = true`; other gross/currency fails `ACCOUNTING_DUPLICATE_INVOICE`.
-- Lines need item, positive quantity, uom 1–16, non-negative price, active `input` tax code, description ≤ 256, role `expense`/`gr_ir` (default `expense`). Bad role: `PLATFORM_SETTING_VALUE_INVALID`.
+- Lines need item, positive quantity, uom 1–16, non-negative price, active `input` tax code, description ≤ 256, role `expense`/`gr_ir` (default `gr_ir` when the invoice references a purchase order or goods receipt, else `expense`; explicit roles are honored). Bad role: `PLATFORM_SETTING_VALUE_INVALID`.
+- Post resolves an empty line role with the same default before selecting the debit account.
 - Tax errors: missing `ACCOUNTING_TAX_CODE_MISSING`; unknown/inactive `ACCOUNTING_TAX_CODE_NOT_FOUND`; wrong kind `ACCOUNTING_TAX_CODE_INVALID`. Gross positive (`ACCOUNTING_AMOUNT_SIGN_INVALID`).
 - Draft stores `openAmount = 0`, `supplier_invoice` number, `matchReferenceId` from request or receipt; `overrideReason` stored but ignored on post.
 - Post calls `IProcurementMatching.Evaluate`; `exception` fails `PROCUREMENT_MATCH_EXCEPTION_OPEN` with no AP entry.
@@ -241,14 +250,19 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 ### Customer credit notes and return crediting
 
 - Create needs customer and `correctsInvoiceId` (`ACCOUNTING_NOTE_SOURCE_REQUIRED`).
-- Invoice matches customer, entity, currency; status `posted`/`partially_paid`; else `ACCOUNTING_CREDIT_NOTE_INVOICE_INVALID`.
+- Invoice matches customer, entity, currency; status `posted`/`partially_paid`/`paid`; else `ACCOUNTING_CREDIT_NOTE_INVOICE_INVALID`.
 - Gross ≤ `grossAmount - creditedAmount` (`ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE` with `remainingCreditableAmount`).
 - Reason 1–512; lines: positive quantity, unit price, net; active `output` tax code; description ≤ 256.
 - Create posts immediately as `posted`: debit `revenue` net, debit tax route, credit AR gross; write one negative `output` tax transaction per line.
 - Post increases `creditedAmount`, reduces `openAmount` to ≥ 0, sets status `paid`/`partially_paid`/`posted`, writes `CustomerCreditNotePosted` with amounts, currency, status.
 - Replay key matches customer, entity, invoice, date, currency, reason, lines (`ACCOUNTING_IDEMPOTENCY_KEY_REUSED`).
-- `ICustomerReturnCrediting.CreditReturn` finds latest `posted`/`partially_paid` delivery invoice, credits matching lines (invoice price, tax code, description), skips absent items.
-- Returns null for missing invoice, no lines, `ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE`, `ACCOUNTING_CREDIT_NOTE_INVOICE_INVALID`, or `ACCOUNTING_TAX_CODE_NOT_FOUND`.
+- `ICustomerReturnCrediting.CreditReturn` finds the latest `posted`, `partially_paid`, or `paid` delivery invoice for the customer, entity, and delivery.
+- Return lines with no matching invoice line, or with no remaining quantity for the item, are skipped; returns null only when no line maps.
+- Computes remaining quantity per invoice line from invoice quantity less credited quantities on existing credit notes for that invoice; distributes prior credit quantities across same-item invoice lines in line order.
+- Maps return lines by item in line order; allocates requested quantity across remaining same-item invoice lines deterministically by line number.
+- Uses each invoice line unit price, tax code, and description; when the item has multiple invoice lines, the credit line description appends the selected invoice line number.
+- Rejects a line whose quantity exceeds the remaining creditable quantity for the item with `ACCOUNTING_CREDIT_NOTE_EXCEEDS_INVOICE`; other errors propagate.
+- A paid invoice is credited through the credit note writer and returns the new credit note id and number; replay returns the existing credit note.
 
 ### Purchase return crediting
 
@@ -273,6 +287,31 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - `GET /api/v1/tax-reports` needs `accounting.read`, `legalEntityId`, `periodFrom`, `periodTo` (`periodTo ≥ periodFrom`).
 - Report reads posted transactions in range; groups by jurisdiction, report code, tax code, rate, direction, recoverable; returns net, tax, gross, count, totals, jurisdiction, `netPayable`.
 - `netPayable = output tax - recoverable input tax`; report writes no data.
+
+### Tax invoices
+
+- Issue needs `accounting.subledger.manage`, an active legal entity with `isVatRegistered = true`, and a customer invoice in `posted`, `partially_paid`, or `paid`; otherwise fail `ACCOUNTING_TAX_INVOICE_SELLER_NOT_VAT_REGISTERED` or `ACCOUNTING_TAX_INVOICE_INVOICE_INVALID`.
+- Issue needs `Idempotency-Key`; the same key returns the original tax invoice for the same customer invoice; another customer invoice fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
+- Issue rejects when the customer invoice already has an `issued` tax invoice (`ACCOUNTING_TAX_INVOICE_ACTIVE_EXISTS`); cancelled and replaced tax invoices do not block a new issue.
+- Issue allocates `Number` through `IDocumentNumbering` with module `Accounting` and document type `tax_invoice`.
+- Issue date defaults to the customer invoice date; a zero date fails `PLATFORM_SETTING_VALUE_INVALID`. Transaction code is 1–16 trimmed characters and defaults to `01`.
+- Seller snapshot stores legal entity name, tax registration number, VAT registration flag, tax office code, and registered address at issue time.
+- Buyer snapshot stores partner name and buyer tax registration from the customer invoice `taxRegistration`, else the customer credit settings tax registration.
+- Lines copy customer invoice lines in line order: source line, item, description, quantity, UOM, unit price, net, tax code, rate, tax, and gross; totals copy invoice net, tax, and gross.
+- Issued tax invoice and line content is immutable; status is `issued`, `cancelled`, or `replaced`.
+- Cancel needs `If-Match`, a reason 1–512 (`ACCOUNTING_REASON_REQUIRED`), and status `issued`; else `ACCOUNTING_TAX_INVOICE_STATUS_INVALID`.
+- Cancel sets `cancelled`, stores reason, time, actor, increments version, and writes `TaxInvoiceCancelled`.
+- Replace needs `If-Match`, `Idempotency-Key`, a reason 1–512, and status `issued`; else `ACCOUNTING_TAX_INVOICE_STATUS_INVALID`.
+- Replace requires an active VAT-registered seller and a source customer invoice in `posted`, `partially_paid`, or `paid`.
+- Replace allocates a new `tax_invoice` number and creates a new `issued` tax invoice with fresh seller, buyer, and line snapshots; transaction code and issue date default to the original values.
+- Replace marks the original `replaced`, stores `replacedByTaxInvoiceId`, reason, time, actor, increments version, and links the replacement through `replacesTaxInvoiceId`.
+- Replace replay with the same key returns the original replacement; another original fails `ACCOUNTING_IDEMPOTENCY_KEY_REUSED`.
+- Issue and replacement write `TaxInvoiceIssued`; cancellation writes `TaxInvoiceCancelled`.
+- `GET /api/v1/tax-invoices` needs `accounting.read` and `legalEntityId`; filters `customerId`, `customerInvoiceId`, and `status`, and uses cursor pagination ordered by issue time and id.
+- `GET /api/v1/tax-invoices/{taxInvoiceId}` needs `accounting.read`; absence in the tenant answers `PLATFORM_RESOURCE_NOT_FOUND`.
+- `GET /api/v1/tax-invoices/{taxInvoiceId}/export` needs `accounting.read`; `format` is `json` (default) or `csv`, else `ACCOUNTING_TAX_INVOICE_EXPORT_FORMAT_INVALID`.
+- JSON export returns the tax invoice view; CSV export returns UTF-8 with BOM, one row per line, and invoice columns repeated per line.
+- Tax invoices write no journal entry or tax transaction; the posted customer invoice remains the ledger record.
 
 ### Transaction currency and FX
 
@@ -336,7 +375,8 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 
 - Month: `YYYY-MM`, year 2000–9999 (`PLATFORM_SETTING_VALUE_INVALID`); provision creates 12 monthly rows per entity/year; list returns status range.
 - Close checklist needs `accounting.read`, writes no data.
-- Checks: `draft_journals` (blocking, Financial accountant), `unposted_posting_requests` (blocking, Inventory), `ap_control_reconciliation`, `ar_control_reconciliation`, `inventory_control_reconciliation`, `wip_control_reconciliation` (blocking), `bank_reconciliation` (advisory, Finance).
+- Checks: `draft_journals` (blocking, Financial accountant), `unposted_posting_requests` (blocking, Inventory), `ap_control_reconciliation`, `ar_control_reconciliation`, `inventory_control_reconciliation`, `wip_control_reconciliation`, `gr_ir_control_reconciliation` (blocking), `bank_reconciliation` (advisory, Finance).
+- GR/IR checklist detail reports open receipt value, posted supplier invoice clearing, purchase return clearing, open GR/IR, control balance, and difference.
 - Rows expose key, label, owner, status, blocking flag, count, detail; `canClose` true only for open period with zero blocking rows.
 - `POST /api/v1/fiscal-periods` needs `accounting.period.close`, locks entity period sequence.
 - New month follows open period, or latest signed-closed period if none open (`ACCOUNTING_PERIOD_OPEN_EXISTS`).
@@ -356,12 +396,14 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 
 ### Control reconciliation
 
-- Covers active control accounts (`ap`, `ar`, `inventory`, `wip`, other roles); period end is month end.
+- Covers active control accounts (`ap`, `ar`, `inventory`, `wip`, `gr_ir`, other roles); period end is month end.
 - AP subledger: non-draft gross supplier invoices ≤ period end, minus posted payments/credit notes, plus posted debit notes, minus posted purchase-return AP debits (partner dimensions).
 - AR subledger: non-draft gross customer invoices ≤ period end, minus posted credit notes and receipts by value date.
 - Control balance: posted journal lines ≤ period end, signed by normal balance (debit - credit for debit accounts; credit - debit for credit accounts).
 - Partner: `partnerId` line dimension first, else source document.
 - Inventory: `IInventoryControlFactsReader.Get` (valuation, pending count); WIP: `IWipControlFactsReader.GetWipValue`.
+- GR/IR subledger: credits less debits on the `gr_ir` account from posted `inventory.goods_receipt` journals up to period end, less debits less credits from posted supplier invoice and supplier note journals (posted supplier invoice clearing), less debits less credits from posted purchase return journals.
+- GR/IR row exposes open receipt value and supplier invoice clearing; difference compares the `gr_ir` control balance with the GR/IR subledger.
 - Missing control account: `ACCOUNTING_CONTROL_ACCOUNT_MISSING`, difference negative subledger, status `control_account_missing`.
 - Difference = control - subledger; absolute > 0.0100 yields `ACCOUNTING_CONTROL_MISMATCH`, status `mismatch`; else `reconciled`.
 - Output: one row per AP/AR partner, one per other control role, residual unattributed row, zero row when empty.
@@ -422,6 +464,8 @@ Outbound: Accounting emits or calls; Inbound: Accounting implements or accepts.
 | `BankStatementMatched` | Outbound | Platform | Statement matched. |
 | `BankStatementClosed` | Outbound | Platform | Statement closed. |
 | `TaxReportGenerated` | Outbound | Reporting | Tax report. |
+| `TaxInvoiceIssued` | Outbound | Reporting, Platform | Tax invoice issued or replaced. |
+| `TaxInvoiceCancelled` | Outbound | Reporting, Platform | Tax invoice cancelled. |
 | `IAccountingPosting` | Inbound | Procurement, Inventory, Manufacturing | Posting. |
 | `IAccountingPeriodLock` | Inbound | Procurement, Inventory | Period lock. |
 | `ITenantAccountingProvisioning` | Inbound | Platform | Entities provisioned. |

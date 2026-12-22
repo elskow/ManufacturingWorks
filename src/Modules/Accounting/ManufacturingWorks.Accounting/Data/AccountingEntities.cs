@@ -355,6 +355,61 @@ public sealed record CustomerCreditNoteLine
     public decimal GrossAmount { get; init; }
 }
 
+public sealed record TaxInvoice
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid CustomerInvoiceId { get; init; }
+    public string CustomerInvoiceNumber { get; init; } = "";
+    public Guid CustomerId { get; init; }
+    public string Number { get; init; } = "";
+    public DateOnly IssueDate { get; init; }
+    public string TransactionCode { get; init; } = "01";
+    public string Status { get; init; } = "";
+    public string Currency { get; init; } = "";
+    public string SellerLegalEntityName { get; init; } = "";
+    public string? SellerTaxRegistrationNumber { get; init; }
+    public bool SellerIsVatRegistered { get; init; }
+    public string? SellerTaxOfficeCode { get; init; }
+    public string? SellerRegisteredAddress { get; init; }
+    public string? BuyerName { get; init; }
+    public string? BuyerTaxRegistrationNumber { get; init; }
+    public decimal NetAmount { get; init; }
+    public decimal TaxAmount { get; init; }
+    public decimal GrossAmount { get; init; }
+    public Guid? ReplacesTaxInvoiceId { get; init; }
+    public Guid? ReplacedByTaxInvoiceId { get; init; }
+    public string? ReplacementReason { get; init; }
+    public string? CancellationReason { get; init; }
+    public DateTimeOffset? CancelledAt { get; init; }
+    public Guid? CancelledByUserId { get; init; }
+    public DateTimeOffset? ReplacedAt { get; init; }
+    public Guid? ReplacedByUserId { get; init; }
+    public Guid IssuedByUserId { get; init; }
+    public DateTimeOffset IssuedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record TaxInvoiceLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid TaxInvoiceId { get; init; }
+    public int LineNo { get; init; }
+    public Guid CustomerInvoiceLineId { get; init; }
+    public Guid ItemId { get; init; }
+    public string? Description { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal UnitPrice { get; init; }
+    public decimal NetAmount { get; init; }
+    public string TaxCode { get; init; } = "";
+    public decimal TaxRate { get; init; }
+    public decimal TaxAmount { get; init; }
+    public decimal GrossAmount { get; init; }
+}
+
 public sealed record SupplierPayment
 {
     public Guid Id { get; init; }

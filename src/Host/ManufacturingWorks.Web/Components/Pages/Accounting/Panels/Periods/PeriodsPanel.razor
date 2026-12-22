@@ -216,7 +216,13 @@
                                     @foreach (var (row, index) in _checklist.Reconciliations.Select((row, index) => (row, index)))
                                     {
                                         <tr @key="@($"{row.ControlKind}-{row.PartnerId}-{index}")">
-                                            <td class="font-semibold text-ink">@ControlKindLabel(row.ControlKind)</td>
+                                            <td>
+                                                <div class="font-semibold text-ink">@ControlKindLabel(row.ControlKind)</div>
+                                                @if (row.ControlKind == "gr_ir" && row.OpenReceiptValue is { } receipts && row.InvoiceClearing is { } clearing)
+                                                {
+                                                    <div class="text-[0.6875rem] text-muted">Receipts @Display.Money(receipts) · Invoice clearing @Display.Money(clearing)</div>
+                                                }
+                                            </td>
                                             <td class="font-mono text-xs">@(row.ControlAccountCode ?? "—")@(row.PartnerId is { } partner ? $" · {AccountingInputs.ShortId(partner)}" : "")</td>
                                             <td>@Display.Money(row.ControlBalance)</td>
                                             <td>@Display.Money(row.SubledgerBalance)</td>
@@ -578,6 +584,7 @@
         "ar" => "AR",
         "inventory" => "Inventory",
         "wip" => "WIP",
+        "gr_ir" => "GR/IR",
         _ => kind.ToUpperInvariant(),
     };
 

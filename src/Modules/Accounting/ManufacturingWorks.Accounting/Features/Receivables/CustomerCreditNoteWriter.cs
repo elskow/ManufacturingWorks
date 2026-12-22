@@ -103,14 +103,14 @@ internal static class CustomerCreditNoteWriter
         }
 
         if (invoice is null
-            || invoice.Status is not (SubledgerStatuses.Posted or SubledgerStatuses.PartiallyPaid)
+            || invoice.Status is not (SubledgerStatuses.Posted or SubledgerStatuses.PartiallyPaid or SubledgerStatuses.Paid)
             || invoice.CustomerId != command.CustomerId
             || invoice.LegalEntityId != command.LegalEntityId
             || !string.Equals(invoice.Currency, currency, StringComparison.Ordinal))
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_CREDIT_NOTE_INVOICE_INVALID,
-                "The corrected invoice must be posted or partially paid and match the credit note customer, legal entity, and currency.",
+                "The corrected invoice must be posted, partially paid, or paid and match the credit note customer, legal entity, and currency.",
                 new Dictionary<string, string> { ["correctsInvoiceId"] = command.CorrectsInvoiceId.ToString() });
         }
 

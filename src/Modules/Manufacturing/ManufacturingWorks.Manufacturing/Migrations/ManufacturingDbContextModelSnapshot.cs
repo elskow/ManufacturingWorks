@@ -18,7 +18,7 @@ namespace ManufacturingWorks.Manufacturing.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("manufacturing")
-                .HasAnnotation("ProductVersion", "9.0.4")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -979,10 +979,18 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
                     b.Property<decimal>("CompletedQuantity")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("completed_quantity");
+
+                    b.Property<Guid?>("OperatorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operator_user_id");
 
                     b.Property<decimal>("PlannedQuantity")
                         .HasPrecision(18, 6)
@@ -1010,6 +1018,10 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                     b.Property<int>("SetupMinutes")
                         .HasColumnType("integer")
                         .HasColumnName("setup_minutes");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
 
                     b.Property<decimal>("StartedQuantity")
                         .HasPrecision(18, 6)

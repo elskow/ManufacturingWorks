@@ -113,6 +113,12 @@ public static class ManufacturingModule
             .Produces<ProductionReportView>(StatusCodes.Status201Created)
             .WithIdempotencyKey()
             .WithETag(StatusCodes.Status201Created);
+        group.MapGet("/production-orders/{productionOrderId:guid}/reports", ProductionReportsEndpoints.ListReports)
+            .Produces<PageView<ProductionReportView>>()
+            .WithPaging();
+        group.MapGet("/production-orders/{productionOrderId:guid}/scrap", ProductionReportsEndpoints.ListScrap)
+            .Produces<PageView<ScrapHistoryView>>()
+            .WithPaging();
         group.MapPost("/production-orders/{productionOrderId:guid}/complete", ProductionOrderLifecycle.Complete)
             .Produces<ProductionOrderView>()
             .WithIfMatch()

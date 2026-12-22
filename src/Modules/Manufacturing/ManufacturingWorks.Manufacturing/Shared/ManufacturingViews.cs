@@ -211,7 +211,26 @@ internal sealed record ProductionOrderOperationView(
     QuantityView StartedQuantity,
     QuantityView CompletedQuantity,
     QuantityView RejectedQuantity,
-    string Status);
+    string Status,
+    DateTimeOffset? StartedAt,
+    DateTimeOffset? CompletedAt,
+    Guid? OperatorUserId);
+
+internal sealed record ScrapHistoryView(
+    Guid Id,
+    Guid ProductionOrderId,
+    Guid ReportId,
+    string? ReportNumber,
+    string ReportType,
+    int OperationSequence,
+    Guid ItemId,
+    QuantityView Quantity,
+    string Kind,
+    string ReasonCode,
+    string? Note,
+    Guid ReportedBy,
+    DateTimeOffset ReportedAt,
+    DateTimeOffset CreatedAt);
 
 internal sealed record MaterialIssueRequest(IReadOnlyList<MaterialIssueLinePayload>? Lines);
 

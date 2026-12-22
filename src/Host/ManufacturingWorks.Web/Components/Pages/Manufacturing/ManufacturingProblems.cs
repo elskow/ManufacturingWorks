@@ -46,6 +46,8 @@ internal static class ManufacturingProblems
         {
             "MANUFACTURING_RELEASE_VALIDATION_FAILED" => "Some release checks did not pass. Review the items below.",
             "MANUFACTURING_ORDER_INCOMPLETE" => "The order still has unfinished items.",
+            "MANUFACTURING_OPERATION_SEQUENCE_INVALID" => "Finish the earlier operations before reporting this one.",
+            "MANUFACTURING_OPERATIONS_INCOMPLETE" => "Every routing operation must be completed before the order can complete.",
             _ => "Check the listed items.",
         };
     }
@@ -82,6 +84,17 @@ internal static class ManufacturingProblems
         if (key.StartsWith("operations.", StringComparison.Ordinal))
         {
             return IndexedLabel("Operation", key["operations.".Length..], sequence: true);
+        }
+
+        if (key.StartsWith("definitionRevisionIds.", StringComparison.Ordinal))
+        {
+            return key["definitionRevisionIds.".Length..] switch
+            {
+                "formulaRevisionId" => "Formula revision",
+                "bomRevisionId" => "BOM revision",
+                "routingRevisionId" => "Routing revision",
+                _ => "Definition revisions",
+            };
         }
 
         if (key.StartsWith("lines.", StringComparison.Ordinal))

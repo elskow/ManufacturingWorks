@@ -125,6 +125,7 @@ internal static partial class ProductionOrderLifecycle
                 .ToListAsync(cancellationToken);
 
         var checks = new Dictionary<string, string>(StringComparer.Ordinal);
+        var revisionEffectivity = new Dictionary<string, string>(StringComparer.Ordinal);
         if (missingReworkSequences.Count > 0)
         {
             checks["operations.sequence"] = $"unknown operation sequences: {string.Join(", ", missingReworkSequences)}";
@@ -206,6 +207,22 @@ internal static partial class ProductionOrderLifecycle
         if (order.PlannedStart > order.PlannedFinish)
         {
             checks["dates"] = "plannedStart is later than plannedFinish";
+        }
+
+        var isProcessModel = string.Equals(order.ProductionModel, ProductionModels.Process, StringComparison.Ordinal);
+        RevisionEffectivity.AddFailure(
+            revisionEffectivity,
+            isProcessModel ? "definitionRevisionIds.formulaRevisionId" : "definitionRevisionIds.bomRevisionId",
+            revision,
+            order.PlannedStart);
+
+        if (!isProcessModel && routingRevision is not null)
+        {
+            RevisionEffectivity.AddFailure(
+                revisionEffectivity,
+                "definitionRevisionIds.routingRevisionId",
+                routingRevision,
+                order.PlannedStart);
         }
 
         if (lines.Count == 0)
@@ -358,6 +375,14 @@ internal static partial class ProductionOrderLifecycle
                 RejectionCodes.MANUFACTURING_RELEASE_VALIDATION_FAILED,
                 $"Release validation failed: {string.Join(", ", checks.Keys)}.",
                 checks.ToDictionary(x => x.Key, x => x.Value));
+        }
+
+        if (revisionEffectivity.Count > 0)
+        {
+            throw new Rejection(
+                ManufacturingRejectionCodes.RevisionNotEffective,
+                "The pinned definition revisions are not effective on the planned start date.",
+                revisionEffectivity);
         }
 
         var materials = isRework
@@ -698,6 +723,9 @@ internal static partial class ProductionOrderLifecycle
                 CompletedQuantity = 0,
                 RejectedQuantity = 0,
                 Status = OperationStatuses.Pending,
+                StartedAt = null,
+                CompletedAt = null,
+                OperatorUserId = null,
             })
             .ToList();
 

@@ -131,6 +131,96 @@ internal static class ProductionReportQueries
                 .ToList());
     }
 
+    internal static async Task<List<ProductionReportView>> ViewsAsync(
+        ManufacturingDbContext database,
+        Guid tenantId,
+        ProductionOrder order,
+        IReadOnlyList<ProductionReport> reports,
+        CancellationToken cancellationToken)
+    {
+        if (reports.Count == 0)
+        {
+            return [];
+        }
+
+        var reportIds = reports.Select(x => x.Id).Distinct().ToList();
+        var consumptions = await database.ProductionReportConsumptions
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && reportIds.Contains(x.ReportId))
+            .OrderBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+        var outputs = await database.ProductionReportOutputs
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && reportIds.Contains(x.ReportId))
+            .OrderBy(x => x.LineNumber)
+            .ToListAsync(cancellationToken);
+        var scrap = await database.ScrapRecords
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && reportIds.Contains(x.ReportId))
+            .OrderBy(x => x.OperationSequence)
+            .ToListAsync(cancellationToken);
+        var consumptionsByReport = consumptions
+            .GroupBy(x => x.ReportId)
+            .ToDictionary(x => x.Key, x => x.ToList());
+        var outputsByReport = outputs
+            .GroupBy(x => x.ReportId)
+            .ToDictionary(x => x.Key, x => x.ToList());
+        var scrapByReport = scrap
+            .GroupBy(x => x.ReportId)
+            .ToDictionary(x => x.Key, x => x.ToList());
+
+        return reports
+            .Select(report => View(
+                report,
+                order.Uom,
+                order.Currency,
+                consumptionsByReport.GetValueOrDefault(report.Id, []),
+                outputsByReport.GetValueOrDefault(report.Id, []),
+                scrapByReport.GetValueOrDefault(report.Id, [])))
+            .ToList();
+    }
+
+    internal static async Task<List<ScrapHistoryView>> ScrapHistoryAsync(
+        ManufacturingDbContext database,
+        Guid tenantId,
+        IReadOnlyList<ScrapRecord> records,
+        CancellationToken cancellationToken)
+    {
+        if (records.Count == 0)
+        {
+            return [];
+        }
+
+        var reportIds = records.Select(x => x.ReportId).Distinct().ToList();
+        var reports = await database.ProductionReports
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && reportIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+
+        return records
+            .Select(record =>
+            {
+                var report = reports[record.ReportId];
+
+                return new ScrapHistoryView(
+                    record.Id,
+                    record.ProductionOrderId,
+                    record.ReportId,
+                    report.ReportNumber,
+                    report.ReportType,
+                    record.OperationSequence,
+                    record.ItemId,
+                    Format.Quantity(record.Quantity, record.Uom),
+                    record.Kind,
+                    record.ReasonCode,
+                    record.Note,
+                    report.ReportedBy,
+                    report.ReportedAt,
+                    record.CreatedAt);
+            })
+            .ToList();
+    }
+
     internal static async Task<ProductionReportView> ViewAsync(
         ManufacturingDbContext database,
         Guid tenantId,

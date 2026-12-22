@@ -392,6 +392,76 @@ internal static class ProductionReportsEndpoints
             ProductionReportQueries.View(report, order.Uom, order.Currency, consumptions, [], []));
     }
 
+    internal static async Task<IResult> ListReports(
+        Guid productionOrderId,
+        ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var order = await ProductionOrderQueries.FindAsync(database, tenantId, productionOrderId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.Read, order.LegalEntityId, cancellationToken);
+
+        var limit = request.Limit();
+        var cursor = request.Cursor();
+        var query = database.ProductionReports
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ProductionOrderId == productionOrderId);
+
+        if (cursor is { } after)
+        {
+            query = query.Where(x => x.Id > after);
+        }
+
+        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
+        var views = await ProductionReportQueries.ViewsAsync(database, tenantId, order, rows, cancellationToken);
+        var page = new PageMetaView(
+            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
+            hasMore);
+
+        return Results.Ok(new PageView<ProductionReportView>(views, page));
+    }
+
+    internal static async Task<IResult> ListScrap(
+        Guid productionOrderId,
+        ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var order = await ProductionOrderQueries.FindAsync(database, tenantId, productionOrderId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.Read, order.LegalEntityId, cancellationToken);
+
+        var limit = request.Limit();
+        var cursor = request.Cursor();
+        var query = database.ScrapRecords
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ProductionOrderId == productionOrderId);
+
+        if (cursor is { } after)
+        {
+            query = query.Where(x => x.Id > after);
+        }
+
+        var (rows, hasMore) = await Paging.PageAsync(query.OrderBy(x => x.Id), limit, cancellationToken);
+        var views = await ProductionReportQueries.ScrapHistoryAsync(database, tenantId, rows, cancellationToken);
+        var page = new PageMetaView(
+            hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
+            hasMore);
+
+        return Results.Ok(new PageView<ScrapHistoryView>(views, page));
+    }
+
     internal static Task<IResult> Report(
         Guid productionOrderId,
         ProductionReportRequest body,

@@ -107,6 +107,7 @@ internal static class ProductionOrdersEndpoints
         }
 
         ProductionDefinitionRevision revision;
+        ProductionDefinitionRevision? routingRevision = null;
         ProductionDefinition definition;
         Guid? routingRevisionId;
 
@@ -182,7 +183,7 @@ internal static class ProductionOrdersEndpoints
                     RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                     "The selected BOM revision does not exist.",
                     new Dictionary<string, string> { ["definitionRevisionIds.bomRevisionId"] = bomRevisionId.ToString() });
-            var routingRevision = requestedRoutingRevisionId == bomRevisionId
+            routingRevision = requestedRoutingRevisionId == bomRevisionId
                 ? revision
                 : await database.ProductionDefinitionRevisions
                     .AsNoTracking()
@@ -238,6 +239,32 @@ internal static class ProductionOrdersEndpoints
                 RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
                 "The selected revisions are not active revisions of the item and scope.",
                 new Dictionary<string, string> { ["definitionRevisionIds"] = "Active revisions of the item and scope." });
+        }
+
+        var effectiveFields = new Dictionary<string, string>(StringComparer.Ordinal);
+        RevisionEffectivity.AddFailure(
+            effectiveFields,
+            string.Equals(productionModel, ProductionModels.Process, StringComparison.Ordinal)
+                ? "definitionRevisionIds.formulaRevisionId"
+                : "definitionRevisionIds.bomRevisionId",
+            revision,
+            plannedStart);
+
+        if (routingRevision is not null)
+        {
+            RevisionEffectivity.AddFailure(
+                effectiveFields,
+                "definitionRevisionIds.routingRevisionId",
+                routingRevision,
+                plannedStart);
+        }
+
+        if (effectiveFields.Count > 0)
+        {
+            throw new Rejection(
+                ManufacturingRejectionCodes.RevisionNotEffective,
+                "The selected definition revisions are not effective on the planned start date.",
+                effectiveFields);
         }
 
         var allocated = await numbering.Allocate(

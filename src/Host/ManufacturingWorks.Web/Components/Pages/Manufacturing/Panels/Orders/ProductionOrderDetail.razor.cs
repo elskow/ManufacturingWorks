@@ -56,6 +56,8 @@ public partial class ProductionOrderDetail
     private List<MaterialIssueDraft> _issueLines = [];
     private Dictionary<Guid, List<LotView>> _issueLots = [];
     private Dictionary<Guid, List<SerialView>> _issueSerials = [];
+    private List<ProductionReport> _reports = [];
+    private List<ScrapHistory> _scrapHistory = [];
     private ProductionOrder? _preparedOrder;
 
     private bool _canOrderManage => Session.HasPermission("manufacturing.order.manage");
@@ -87,14 +89,14 @@ public partial class ProductionOrderDetail
         {
             var blockers = new List<string>();
 
-            var unreported = Order.Operations
-                .Where(operation => operation.CompletedQuantity.Amount + operation.RejectedQuantity.Amount <= 0)
+            var incomplete = Order.Operations
+                .Where(operation => operation.Status != "completed")
                 .Select(operation => operation.Sequence)
                 .ToList();
 
-            if (unreported.Count > 0)
+            if (incomplete.Count > 0)
             {
-                blockers.Add($"Operation {string.Join(", ", unreported)} still needs a reported quantity.");
+                blockers.Add($"Operation {string.Join(", ", incomplete)} is not completed.");
             }
 
             if (Order.OutputQuantity.Amount <= 0)
@@ -166,6 +168,33 @@ public partial class ProductionOrderDetail
 
         _preparedOrder = Order;
         await PrepareIssueAsync();
+        await LoadHistoryAsync();
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        _reports = [];
+        _scrapHistory = [];
+
+        var reports = await Api.GetAsync<Page<ProductionReport>>($"production-orders/{Order.Id}/reports?limit=50");
+
+        if (reports.Ok && reports.Value is not null)
+        {
+            _reports = reports.Value.Items
+                .OrderByDescending(x => x.ReportedAt)
+                .ThenBy(x => x.CreatedAt)
+                .ToList();
+        }
+
+        var scrap = await Api.GetAsync<Page<ScrapHistory>>($"production-orders/{Order.Id}/scrap?limit=50");
+
+        if (scrap.Ok && scrap.Value is not null)
+        {
+            _scrapHistory = scrap.Value.Items
+                .OrderByDescending(x => x.ReportedAt)
+                .ThenBy(x => x.Id)
+                .ToList();
+        }
     }
 
     private async Task PrepareIssueAsync()

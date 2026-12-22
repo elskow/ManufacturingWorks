@@ -334,6 +334,30 @@ internal static class ProductionReportRecorder
                     });
             }
 
+            var incompletePredecessors = operations
+                .Where(x => x.Sequence < operation.Sequence
+                    && !string.Equals(x.Status, OperationStatuses.Completed, StringComparison.Ordinal))
+                .OrderBy(x => x.Sequence)
+                .ToList();
+
+            if (incompletePredecessors.Count > 0)
+            {
+                var fields = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["operationSequence"] = $"Operation {operation.Sequence} requires predecessor operations {string.Join(", ", incompletePredecessors.Select(x => x.Sequence.ToString(CultureInfo.InvariantCulture)))} to be completed first.",
+                };
+
+                foreach (var predecessor in incompletePredecessors)
+                {
+                    fields[$"operations.{predecessor.Sequence.ToString(CultureInfo.InvariantCulture)}.status"] = predecessor.Status;
+                }
+
+                throw new Rejection(
+                    ManufacturingRejectionCodes.OperationSequenceInvalid,
+                    $"Operation {operation.Sequence} cannot record progress before its predecessors are completed.",
+                    fields);
+            }
+
             startedQuantity = body.StartedQuantity is null
                 ? operation.StartedQuantity
                 : ManufacturingFormat.ParseNonNegativeQuantity(body.StartedQuantity, "startedQuantity", order.Uom);
@@ -1168,7 +1192,8 @@ internal static class ProductionReportRecorder
 
         if (context.ReportedOperation is { } reportedOperation)
         {
-            var status = context.CompletedQuantity!.Value + context.RejectedQuantity!.Value >= order.PlannedQuantity
+            var completed = context.CompletedQuantity!.Value + context.RejectedQuantity!.Value >= order.PlannedQuantity;
+            var status = completed
                 ? OperationStatuses.Completed
                 : OperationStatuses.InProgress;
 
@@ -1178,6 +1203,11 @@ internal static class ProductionReportRecorder
                 CompletedQuantity = context.CompletedQuantity!.Value,
                 RejectedQuantity = context.RejectedQuantity!.Value,
                 Status = status,
+                StartedAt = reportedOperation.StartedAt ?? input.ReportedAt,
+                CompletedAt = completed
+                    ? reportedOperation.CompletedAt ?? input.ReportedAt
+                    : reportedOperation.CompletedAt,
+                OperatorUserId = reportedOperation.OperatorUserId ?? command.UserId,
             });
         }
 

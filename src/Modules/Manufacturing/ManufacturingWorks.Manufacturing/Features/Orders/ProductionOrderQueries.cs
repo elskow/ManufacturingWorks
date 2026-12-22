@@ -185,7 +185,10 @@ internal static class ProductionOrderQueries
                     Format.Quantity(operation.StartedQuantity, order.Uom),
                     Format.Quantity(operation.CompletedQuantity, order.Uom),
                     Format.Quantity(operation.RejectedQuantity, order.Uom),
-                    operation.Status))
+                    operation.Status,
+                    operation.StartedAt,
+                    operation.CompletedAt,
+                    operation.OperatorUserId))
                 .ToList(),
             resolvedOutputLines
                 .Select(line => new ProductionOrderOutputLineView(

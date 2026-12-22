@@ -174,6 +174,17 @@ internal static partial class ProductionOrderLifecycle
                 new Dictionary<string, string> { ["dates"] = "plannedStart is on or before plannedFinish." });
         }
 
+        var effectiveFields = new Dictionary<string, string>(StringComparer.Ordinal);
+        RevisionEffectivity.AddFailure(effectiveFields, "definitionRevisionId", revision, plannedStart);
+
+        if (effectiveFields.Count > 0)
+        {
+            throw new Rejection(
+                ManufacturingRejectionCodes.RevisionNotEffective,
+                "The selected definition revision is not effective on the planned start date.",
+                effectiveFields);
+        }
+
         var allocated = await numbering.Allocate(
             new DocumentNumberRequest("Manufacturing", "production_order", parent.LegalEntityId),
             cancellationToken);

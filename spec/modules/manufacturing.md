@@ -17,7 +17,7 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - `WorkCenter`: legal entity, facility, unique per-entity code, name, status, version, rates. `WorkCenterRate`: labor and machine rates, overhead percentage, currency, effective dates. `WorkCenterCalendarDay`: weekday `1` to `7`, minutes. `WorkCenterCalendarException`: date, minutes, note.
 - `MaterialPlan`: legal entity, unique run key, horizon, status, counts, suggestion status and failure, warning codes, times. `MaterialPlanLine`: item, bucket, demand, supply, net requirement, action `produce`, `purchase`, or `none`, pegs, source reference, need date, order links. `PlannedOrder`: item, quantity, unit, need date, pegged demand, action, status, model, definition, revision, facility, dates, order link, version.
 - `ProductionOrder`: unique per-entity order number, legal entity, facility, optional department, output item, planned quantity and unit. It stores model, revision references, snapshot, status, planned dates, output, scrap, loss, and yield. It also stores parent order and lot, output lot, rework sequences, material plan, reasons, costs, variance, currency, posting reference, times, creator, and version.
-- `ProductionOrderMaterial`: line number, BOM line, item, required, issued, consumed, over-consumed quantities, unit, scrap factor, issue policy, reservation identifier. `ProductionOrderOperation`: sequence, work center, setup and run time, planned, started, completed, rejected quantities, status.
+- `ProductionOrderMaterial`: line number, BOM line, item, required, issued, consumed, over-consumed quantities, unit, scrap factor, issue policy, reservation identifier. `ProductionOrderOperation`: sequence, work center, setup and run time, planned, started, completed, rejected quantities, status, `StartedAt`, `CompletedAt`, and `OperatorUserId`.
 - `ProductionReport`: type `material_issue` or `production`, number, operation, work center, quantities, minutes, applied rates, movement and consumption values, currency, reporter, reported time. `ProductionReportConsumption`: material line, operation, item, lot, quantity, planned and over-consumed quantities, override reason, movement reference. `ProductionReportOutput`: line, item, lot, serial, quantity, unit, planned and yield percentages, quality status, movement reference. `ScrapRecord`: operation, item, quantity, unit, kind, reason code, note.
 - `IdempotencyKey`: tenant, operation, key, resource identifier for issue, report, and close replays.
 
@@ -27,7 +27,7 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - `ProductionDefinitionRevision`: created `draft`; activation stores `active` and sets other active revisions of the definition to `inactive`; an `inactive` revision can activate again. Only unlocked `draft` revisions with no referencing order outside `draft`, `planned`, or `cancelled` change.
 - `PlannedOrder`: `planned` → `confirmed` or `ignored`.
 - `ProductionOrder`: `draft` → `planned` → `released` → `in_progress` → `completed` → `closed`. `released` or `in_progress` → `on_hold`; `on_hold` → `in_progress`. `draft`, `planned`, `released`, `in_progress`, or `on_hold` → `cancelled` only before consumption or output. `completed` and `closed` cannot cancel. `plan`, `release`, `complete`, `close`, and `cancel` return HTTP 200 in their target state and publish no extra event.
-- `ProductionOrderOperation`: `pending` → `in_progress` → `completed`. Completed when completed plus rejected reaches planned quantity.
+- `ProductionOrderOperation`: `pending` → `in_progress` → `completed`. Completed when completed plus rejected reaches planned quantity. Progress requires every lower-sequence operation completed. The first progress stores `StartedAt` and `OperatorUserId`; completion stores `CompletedAt`.
 
 ### Invariants
 
@@ -35,13 +35,14 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - Process definitions use output lines and total `100.0000` yield; discrete definitions use component lines only. Both require at least one operation with unique sequences.
 - Definitions cannot consume their own item.
 - One active revision exists per definition. Definition scope item, model, legal entity, and facility is unique.
+- Selected revisions must be effective on the order planned start date or planning need date: `EffectiveFrom <= date` and `EffectiveTo` null or `>= date`.
 - Release pins definition and discrete routing revisions, locks them, and stores a snapshot. Later revision changes do not alter the order.
 - Quantities store six decimals; money and percentages four; rates eight; minutes four; yield four; unit cost six, rounded half away from zero.
 - Manufacturing never writes stock quantity, status, or movement.
 - Over-consumption requires permission and reason and stores separately from planned quantity.
 - Scrap and loss require a quantity, reason, and operation reference.
-- Production output posts `available` and is not inspected automatically.
-- Completion requires consumed quantity at least required and accounted output at least expected. Quality-held or blocked stock on the order's own output lots blocks completion.
+- Production output posts `quality_hold` and auto-opens an inspection when an active `production_output` inspection plan exists for the item and legal entity; otherwise it posts `available`.
+- Completion requires every routing operation `completed`, consumed quantity at least required, and accounted output at least expected. Quality-held or blocked stock on the order's own output lots blocks completion.
 - Report rates are effective values for the report business date and never change.
 - WIP equals material plus labor, machine, and overhead. Close posts conversion and residual variance through Accounting.
 
@@ -80,18 +81,23 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 
 1. Supervisor → material issue → post through Inventory; store report.
 2. System → update quantities; move order to `in_progress`.
-3. Operator → report production → post consumption and output; store facts.
+3. Operator → report production → require completed predecessor operations; post consumption and output; store facts and operation timestamps.
 4. System → update order, yield, and operation status.
 
 ### Complete and close a production order
 
-1. Planner → complete order → validate and store `completed`.
+1. Planner → complete order → validate every operation completed, materials, and output; store `completed`.
 2. Cost accountant → close order → compute WIP; post absorption and variance; store `closed`.
 
 ### Create and release a rework order
 
 1. Planner → create rework order → store `draft` child with parent lot.
 2. Planner and operator → release and report child → reserve parent lot; materialize selected operations; record new lot.
+
+### Query production history
+
+1. Planner or auditor → `GET /api/v1/production-orders/{productionOrderId}/reports` → cursor page of stored reports with consumption, output, and scrap lines.
+2. Planner or auditor → `GET /api/v1/production-orders/{productionOrderId}/scrap` → cursor page of stored scrap and loss records.
 
 ### Hold, resume, or cancel a production order
 
@@ -145,11 +151,11 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - Request lines clamp dates to horizon start and skip later dates. Items must exist and be active; failures use `PLATFORM_RESOURCE_NOT_FOUND` or `MANUFACTURING_ITEM_INACTIVE`.
 - Open production orders are `planned`, `released`, `in_progress`, and `on_hold`. Material demand at planned start is remaining required minus issued, reduced by active reservation remaining base quantity. Output supply at planned finish is planned minus output quantity.
 - Quantities convert to base unit and round six decimals. Weekly buckets start on the first Monday on or after horizon start and cover seven days through horizon end.
-- Definition selection prefers active, legal-entity-specific, then oldest. Revision selection uses the active revision with latest effective start.
+- Definition selection prefers active, legal-entity-specific, then oldest. Revision selection uses the active revision with latest effective start. A produce planned order requires that revision effective on the need date; otherwise the run adds `MANUFACTURING_REVISION_NOT_EFFECTIVE` and sets action `none`.
 - Make items explode recursively through active input lines. A cycle adds `MANUFACTURING_BOM_CYCLE_INVALID` and avoids recursion.
 - Item settings provide safety stock, minimum order quantity, and lot multiple. Stock availability carries between buckets and adds bucket supply.
 - Buckets net `max(0, demand + safety stock - available)` with six-decimal rounding. Safety stock adds a `safety_stock` demand peg in the first bucket without demand. Lot size is `max(net, minimumOrderQuantity)` rounded up to `LotMultipleQuantity` when positive.
-- Missing definition creates a `purchase` planned order. Active definition, revision, and facility create a `produce` planned order. Missing revision adds `MANUFACTURING_REVISION_NOT_ACTIVE`; missing facility adds `MANUFACTURING_FACILITY_MISSING`. Warnings or zero net set action `none`.
+- Missing definition creates a `purchase` planned order. Active definition, revision, and facility create a `produce` planned order. Missing revision adds `MANUFACTURING_REVISION_NOT_ACTIVE`; inactive revision adds the same warning; an active revision not effective on the need date adds `MANUFACTURING_REVISION_NOT_EFFECTIVE`; missing facility adds `MANUFACTURING_FACILITY_MISSING`. Warnings or zero net set action `none`.
 - Produce orders carry definition, revision, facility, model, and bucket dates. Component demand in the same bucket is planned quantity times quantity per parent times one plus scrap factor divided by 100.
 - Purchase orders carry no definition, facility, or dates. Planned orders store item, base quantity, unit, earliest need date, sorted joined pegs in `peggedDemandDocument`, action, status `planned`, and version.
 - A run creates no production order, purchase order, reservation, or stock movement. It stores plan status `completed`, lines with pegs, counts, and warnings, and publishes `MaterialPlanCompleted`.
@@ -163,7 +169,7 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 
 - Confirm and ignore require `manufacturing.planning.run` at the plan legal entity and `If-Match` version. Missing version rejects `PLATFORM_PRECONDITION_REQUIRED`; stale version rejects `PLATFORM_CONCURRENCY_CONFLICT`.
 - Confirmed confirm returns the order. Confirming `ignored` rejects `MANUFACTURING_PLANNED_ORDER_STATE_INVALID`; non-`produce` action rejects `MANUFACTURING_PLANNED_ORDER_ACTION_INVALID`.
-- Confirm requires active definition, revision, legal entity, and facility for the item and scope, production item type, and valid dates. Failures use `MANUFACTURING_REVISION_NOT_ACTIVE`, `MANUFACTURING_TYPE_MISMATCH`, `PLATFORM_SETTING_VALUE_INVALID`, or `MANUFACTURING_RELEASE_VALIDATION_FAILED`.
+- Confirm requires active definition, revision, legal entity, and facility for the item and scope, production item type, and valid dates. The revision must be effective on planned start, defaulting to need date; failure rejects `MANUFACTURING_REVISION_NOT_EFFECTIVE` with `definitionRevisionId`. Failures use `MANUFACTURING_REVISION_NOT_ACTIVE`, `MANUFACTURING_TYPE_MISMATCH`, `PLATFORM_SETTING_VALUE_INVALID`, or `MANUFACTURING_RELEASE_VALIDATION_FAILED`.
 - Confirm creates one `draft` order with plan entity, facility, item, base quantity, unit, model, revision, dates, and plan link; missing dates use need date. It links plan lines, increments version, stores `confirmed`, and publishes `ProductionOrderCreated`.
 - Ignoring `ignored` returns it; ignoring `confirmed` rejects `MANUFACTURING_PLANNED_ORDER_STATE_INVALID`. Ignore increments version and creates no order.
 
@@ -172,11 +178,12 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - Create requires `manufacturing.order.create` at the legal entity, active legal entity and facility in that entity, and active optional department (`MANUFACTURING_DEPARTMENT_INVALID`). It also requires active production item, positive quantity, and start on or before finish.
 - `definitionRevisionIds` is required. Process uses `formulaRevisionId` only; discrete uses `bomRevisionId` and `routingRevisionId` from one definition. Wrong shape rejects `PLATFORM_SETTING_VALUE_INVALID`.
 - Revision and definition must be active and match item, model, and scope; failure rejects `MANUFACTURING_REVISION_NOT_ACTIVE`. Planned quantity zero or less rejects `MANUFACTURING_PLANNED_QUANTITY_INVALID`.
+- Create, plan, release, and rework enforce each pinned revision effective on the order's planned start date; failure rejects `MANUFACTURING_REVISION_NOT_EFFECTIVE` with `definitionRevisionIds.formulaRevisionId`, `definitionRevisionIds.bomRevisionId`, `definitionRevisionIds.routingRevisionId`, or `definitionRevisionId`, including the revision code and effective window. Create, plan, and rework run ineffective checks after active revision checks; release runs them after release validation checks.
 - Create allocates an order number per legal entity, starts `draft` with zero quantities and costs, and publishes `ProductionOrderCreated`.
 - Read and list require `manufacturing.read`. List filters status, legal entity, facility, and item and uses cursor pagination.
-- Plan requires `manufacturing.order.manage`, `If-Match` version, and `draft` status. It increments version, stores `planned`, appends audit, and publishes `ProductionOrderPlanned`.
+- Plan requires `manufacturing.order.manage`, `If-Match` version, and `draft` status. It also enforces pinned revisions effective on `plannedStart`; failure rejects `MANUFACTURING_REVISION_NOT_EFFECTIVE`. It increments version, stores `planned`, appends audit, and publishes `ProductionOrderPlanned`.
 - Release requires `If-Match` version and `planned` status. `released`, `in_progress`, and `on_hold` return HTTP 200; other statuses reject `MANUFACTURING_ORDER_STATE_INVALID`.
-- Release collects every failed check and rejects `MANUFACTURING_RELEASE_VALIDATION_FAILED`. Keys are `definition`, `revision`, `routingRevision`, `model`, `item`, `legalEntity`, `facility`, `dates`, `materials`, `operations`, `authorization`, `output.*`, `operations.{sequence}.workCenterId`, and `materials.{lineNumber}.*`. Missing `manufacturing.order.release` is `authorization`.
+- Release collects every failed check and rejects `MANUFACTURING_RELEASE_VALIDATION_FAILED`. Keys are `definition`, `revision`, `routingRevision`, `model`, `item`, `legalEntity`, `facility`, `dates`, `materials`, `operations`, `authorization`, `output.*`, `operations.{sequence}.workCenterId`, and `materials.{lineNumber}.*`. Missing `manufacturing.order.release` is `authorization`. After those checks pass, release enforces pinned revisions effective on `plannedStart`; failure rejects `MANUFACTURING_REVISION_NOT_EFFECTIVE`.
 - Release requires active definition, revision, routing revision, and work centers in the order legal entity. It also requires at least one component line and operation, active stock-managed items, and serial-tracked quantities equal one.
 - Requirements equal `plannedQuantity × quantityPerParent × (1 + scrapFactor / 100)`, rounded six decimals, one per input line. Rework reuses or creates one parent-lot requirement.
 - Stock selection prefers a row available at least required. It uses item default warehouse and location, else preferred stock row, else default legal-entity and facility warehouse. Missing warehouse or location rejects `MANUFACTURING_RELEASE_VALIDATION_FAILED`.
@@ -204,11 +211,12 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - Progress requires `manufacturing.progress.record`; other facts require `manufacturing.consumption.record`. Both apply when both appear.
 - The order requires a readable snapshot; missing rejects `MANUFACTURING_DEFINITION_SNAPSHOT_INVALID`.
 - Progress requires an operation sequence on the order; unknown rejects `PLATFORM_RESOURCE_NOT_FOUND`. Quantities use order unit; other unit rejects `MANUFACTURING_UOM_CONVERSION_MISSING`; negative rejects `MANUFACTURING_QUANTITY_INVALID`.
+- Progress requires every lower-sequence operation of the order to be `completed`; otherwise rejects `MANUFACTURING_OPERATION_SEQUENCE_INVALID` with `operationSequence` and `operations.{sequence}.status` fields naming the unfinished predecessors.
 - Omitted quantities retain stored values. Started must cover completed plus rejected, must not exceed planned quantity, and quantities must not decrease; failure rejects `MANUFACTURING_OPERATION_QUANTITY_INVALID`.
 - Rate lookup uses the report business date in the legal entity time zone; missing rate rejects `MANUFACTURING_RATE_MISSING`.
 - Omitted minutes default to setup plus run time times completed delta on the first report; later reports use zero setup. Actual minutes are `0` to `100000` with at most four decimals and require progress; invalid rejects `PLATFORM_SETTING_VALUE_INVALID`.
-- The report stores applied rates and overhead. Operation status becomes `completed` when completed plus rejected reaches planned quantity; otherwise `in_progress`.
-- Output lines require item, positive quantity, warehouse, and location. Quality status comes from `IInspectionGate.RequiresInspection`; production output returns `available`.
+- The report stores applied rates and overhead. Operation status becomes `completed` when completed plus rejected reaches planned quantity; otherwise `in_progress`. The first progress stores `StartedAt` and `OperatorUserId` from the reporter and reported time; completion stores `CompletedAt`. Production order views expose operation `StartedAt`, `CompletedAt`, and `OperatorUserId`.
+- Output lines require item, positive quantity, warehouse, and location. Quality status comes from `IInspectionGate.RequiresInspection`: production output posts `quality_hold` and auto-opens an inspection when an active `production_output` inspection plan exists for the item and legal entity; otherwise it posts `available`.
 - Discrete output must match order output item, and optional planned percentage must be `100.0000`; failure rejects `MANUFACTURING_TYPE_MISMATCH`.
 - Process output must match a pinned output line; other item rejects `MANUFACTURING_TYPE_MISMATCH`. Planned percentage override requires `manufacturing.order.approve`; otherwise `MANUFACTURING_OVERRIDE_FORBIDDEN`. Percentage is `0.0001` to `100`.
 - Output yield percentage is base quantity divided by planned quantity times 100, rounded four decimals. Cumulative cap is planned quantity for discrete or planned quantity times planned percentage divided by 100 for process; excess rejects `MANUFACTURING_OPERATION_QUANTITY_INVALID`.
@@ -222,9 +230,16 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - Success publishes `ProductionReportRecorded`, plus `MaterialConsumed`, `ProductionOutputRecorded`, and `ScrapRecorded` when present.
 - Same idempotency key returns HTTP 200 with the original report; reuse for another order rejects `MANUFACTURING_IDEMPOTENCY_KEY_REUSED`.
 
+### Production report and scrap history
+
+- `GET /api/v1/production-orders/{productionOrderId}/reports` requires `manufacturing.read` at the order legal entity and tenant isolation, returning cursor-paginated rows ordered by identifier with default limit 50 and limit 1 to 200. Each row carries report identifier, report number, type, operation sequence, work center, started, completed, and rejected quantities, labor and machine minutes, applied rates, movement and consumption values, computed labor, machine, and overhead values, reporter, reported time, creation time, consumption lines, output lines, and scrap lines.
+- `GET /api/v1/production-orders/{productionOrderId}/scrap` uses the same scope and paging, ordered by identifier, and returns scrap and loss records with record identifier, order identifier, report identifier, report number, report type, operation sequence, item, quantity, kind, reason code, note, reporter, reported time, and creation time.
+- Unknown orders, including orders of another tenant, reject `PLATFORM_RESOURCE_NOT_FOUND`. Invalid cursors reject `PLATFORM_CURSOR_INVALID`; invalid limits reject `PLATFORM_PAGE_SIZE_EXCEEDED`.
+
 ### Completion
 
 - Complete requires `manufacturing.order.complete`, `If-Match` version, and `in_progress`; `completed` returns HTTP 200; other statuses reject `MANUFACTURING_ORDER_STATE_INVALID`.
+- Every routing operation must be `completed`; otherwise rejects `MANUFACTURING_OPERATIONS_INCOMPLETE` listing `operations.{sequence}` with the current status.
 - Every material line requires consumed quantity at least required; otherwise `MANUFACTURING_COMPLETION_INCOMPLETE` lists `materials.{lineNumber}.quantity`.
 - Expected output is planned quantity for discrete, or planned quantity times planned yield percentage divided by 100 per process line. Received plus scrap or loss must reach expected; otherwise `MANUFACTURING_COMPLETION_INCOMPLETE` lists `outputs.{lineNumber}`.
 - Discrete equivalent consumption is planned quantity times consumed divided by required per line. Maximum equivalent consumption above accounted output rejects `MANUFACTURING_SCRAP_REASON_REQUIRED` with the unexplained quantity.
@@ -246,7 +261,7 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - Rework create requires `manufacturing.order.create` at the parent legal entity. Parent must be `in_progress` or `completed`; other statuses reject `MANUFACTURING_ORDER_STATE_INVALID`.
 - Parent lot is required and must be a parent output lot; otherwise `MANUFACTURING_REWORK_LOT_INVALID`. Rework quantity is required, positive, and converted to base unit.
 - `operationSequences` omitted defaults to all parent sequences. Supplied values must be non-empty, unique parent sequences; otherwise `PLATFORM_SETTING_VALUE_INVALID`.
-- `outputLotId` is optional and must differ from parent lot. `definitionRevisionId` defaults to parent; revision and definition must be active for parent output item and scope. Failures use `MANUFACTURING_REWORK_LOT_INVALID` or `MANUFACTURING_REVISION_NOT_ACTIVE`.
+- `outputLotId` is optional and must differ from parent lot. `definitionRevisionId` defaults to parent; revision and definition must be active for parent output item and scope. Failures use `MANUFACTURING_REWORK_LOT_INVALID` or `MANUFACTURING_REVISION_NOT_ACTIVE`. The revision must be effective on the child planned start; failure rejects `MANUFACTURING_REVISION_NOT_EFFECTIVE` with `definitionRevisionId`.
 - Dates default to parent dates; start after finish rejects `MANUFACTURING_RELEASE_VALIDATION_FAILED`. Child starts `draft` with parent model, facility, output item, sequences, and parent-lot requirement; publishes `ProductionOrderCreated`.
 - Release materializes selected sequences only and reserves the parent lot; shortage rejects `MANUFACTURING_RELEASE_VALIDATION_FAILED`. Consumption must use parent lot or reject `MANUFACTURING_REWORK_LOT_INVALID`.
 - Child output passes consumed parent-lot quantities into Inventory genealogy and records the first new output lot as `outputLotId`. The parent lot reduces only by consumed quantity.
@@ -278,7 +293,7 @@ Published events also reach platform webhooks.
 |`ITrackingDirectory.ResolveLot` / `ResolveSerial`|Inbound|Inventory|Resolve or create lots and serials.|
 |`IWarehouseDirectory.Resolve` / `FindDefault`|Inbound|Platform|Resolve warehouse and default location.|
 |`IInventorySettingsReader.Get`|Inbound|Inventory|Read reservation expiry days.|
-|`IInspectionGate.RequiresInspection`|Inbound|Quality|Output quality check; production output is false.|
+|`IInspectionGate.RequiresInspection`|Inbound|Quality|Output quality check from the active inspection plan; production output requires inspection when an active `production_output` plan exists.|
 |`IAccountingPosting.Post`|Inbound|Accounting|Post WIP absorption and variance.|
 |`IPurchaseRequisitionSuggester.Suggest`|Inbound|Procurement|Suggest requisitions for purchase planned orders.|
 |`IItemCatalog`|Inbound|Master Data|Read items, tracking, stock management, settings.|

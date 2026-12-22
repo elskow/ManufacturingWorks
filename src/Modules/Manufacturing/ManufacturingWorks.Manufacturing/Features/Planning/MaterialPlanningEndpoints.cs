@@ -722,6 +722,10 @@ internal static partial class MaterialPlanningEndpoints
                         {
                             warnings.Add(RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE);
                         }
+                        else if (!RevisionEffectivity.IsEffective(revision, demandAccumulator.NeedDate))
+                        {
+                            warnings.Add(ManufacturingRejectionCodes.RevisionNotEffective);
+                        }
                         else if (definition.FacilityId is not { } facilityId || facilityId == Guid.Empty)
                         {
                             warnings.Add("MANUFACTURING_FACILITY_MISSING");

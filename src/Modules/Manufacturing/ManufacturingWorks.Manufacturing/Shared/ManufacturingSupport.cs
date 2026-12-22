@@ -41,6 +41,38 @@ internal static class ManufacturingPermissions
     internal const string ProgressRecord = "manufacturing.progress.record";
 }
 
+internal static class ManufacturingRejectionCodes
+{
+    internal const string RevisionNotEffective = "MANUFACTURING_REVISION_NOT_EFFECTIVE";
+    internal const string OperationSequenceInvalid = "MANUFACTURING_OPERATION_SEQUENCE_INVALID";
+    internal const string OperationsIncomplete = "MANUFACTURING_OPERATIONS_INCOMPLETE";
+}
+
+internal static class RevisionEffectivity
+{
+    internal static bool IsEffective(ProductionDefinitionRevision revision, DateOnly date) =>
+        revision.EffectiveFrom <= date
+        && (revision.EffectiveTo is null || revision.EffectiveTo >= date);
+
+    internal static void AddFailure(
+        IDictionary<string, string> fields,
+        string field,
+        ProductionDefinitionRevision revision,
+        DateOnly date)
+    {
+        if (IsEffective(revision, date))
+        {
+            return;
+        }
+
+        var from = revision.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var to = revision.EffectiveTo is { } end
+            ? end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : "open";
+        fields[field] = $"Revision {revision.RevisionCode} is effective {from} to {to}, not on {date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.";
+    }
+}
+
 internal static class ProductionOrderStatuses
 {
     internal const string Draft = "draft";

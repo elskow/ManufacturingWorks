@@ -364,6 +364,9 @@
                         <th scope="col">Completed</th>
                         <th scope="col">Rejected</th>
                         <th scope="col">Status</th>
+                        <th scope="col">Started at</th>
+                        <th scope="col">Completed at</th>
+                        <th scope="col">Operator</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -377,6 +380,9 @@
                             <td class="text-right tabular-nums">@Display.Quantity(operation.CompletedQuantity)</td>
                             <td class="text-right tabular-nums">@Display.Quantity(operation.RejectedQuantity)</td>
                             <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(operation.Status)">@Display.Label(operation.Status)</span></td>
+                            <td>@Display.Timestamp(operation.StartedAt)</td>
+                            <td>@Display.Timestamp(operation.CompletedAt)</td>
+                            <td class="font-mono text-[0.82em]">@ShortId(operation.OperatorUserId)</td>
                         </tr>
                     }
                 </tbody>
@@ -394,6 +400,11 @@
                     <div class="grid gap-0.5 text-xs text-muted">
                         <span class="tabular-nums">Planned @Display.Quantity(operation.PlannedQuantity)</span>
                         <span class="tabular-nums">Started @Display.Quantity(operation.StartedQuantity) · completed @Display.Quantity(operation.CompletedQuantity)</span>
+                        <span>Started @Display.Timestamp(operation.StartedAt) · completed @Display.Timestamp(operation.CompletedAt)</span>
+                        @if (operation.OperatorUserId is { } operatorId)
+                        {
+                            <span class="font-mono">Operator @ShortId(operatorId)</span>
+                        }
                         @if (operation.RejectedQuantity.Amount > 0)
                         {
                             <span class="tabular-nums text-danger-text">Rejected @Display.Quantity(operation.RejectedQuantity)</span>
@@ -402,6 +413,105 @@
                 </li>
             }
         </ul>
+    }
+
+    @if (_reports.Count > 0 || _scrapHistory.Count > 0)
+    {
+        <h4>Production history</h4>
+        @if (_reports.Count > 0)
+        {
+            <ul class="m-0 grid list-none gap-2 p-0">
+                @foreach (var report in _reports)
+                {
+                    <li @key="report.Id" class="grid gap-1 rounded-panel border border-line bg-surface p-3">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <span class="text-sm font-semibold">@Display.Label(report.ReportType) · @(report.ReportNumber ?? "No number")</span>
+                            <span class="text-xs text-muted">@Display.Timestamp(report.ReportedAt)</span>
+                        </div>
+                        <div class="grid gap-0.5 text-xs text-muted">
+                            <span class="tabular-nums">
+                                @if (report.OperationSequence is { } sequence)
+                                {
+                                    <text>Operation @sequence · </text>
+                                }
+                                Reporter @ShortId(report.ReportedBy)
+                                @if (report.LaborMinutes is { } laborMinutes)
+                                {
+                                    <text> · labor @laborMinutes min</text>
+                                }
+                                @if (report.MachineMinutes is { } machineMinutes)
+                                {
+                                    <text> · machine @machineMinutes min</text>
+                                }
+                            </span>
+                            @if (report.StartedQuantity is not null || report.CompletedQuantity is not null || report.RejectedQuantity is not null)
+                            {
+                                <span class="tabular-nums">
+                                    @(report.StartedQuantity is { } started ? $"Started {Display.Quantity(started)}" : "")
+                                    @(report.CompletedQuantity is { } completed ? $" · completed {Display.Quantity(completed)}" : "")
+                                    @(report.RejectedQuantity is { } rejected ? $" · rejected {Display.Quantity(rejected)}" : "")
+                                </span>
+                            }
+                            @if (report.MovementValue is not null || report.ConsumptionValue is not null)
+                            {
+                                <span class="tabular-nums">
+                                    @(report.MovementValue is { } movement ? $"Output value {Display.Money(movement)}" : "")
+                                    @(report.ConsumptionValue is { } consumption ? $" · consumption {Display.Money(consumption)}" : "")
+                                </span>
+                            }
+                            @foreach (var line in report.Consumptions)
+                            {
+                                <span class="tabular-nums">
+                                    Consumed @ItemLabel(line.ItemId) · @Display.Quantity(line.Quantity)
+                                    @if (line.OperationSequence is { } consumptionSequence)
+                                    {
+                                        <text> at operation @consumptionSequence</text>
+                                    }
+                                    @if (line.OverConsumptionQuantity.Amount > 0)
+                                    {
+                                        <text> · over @Display.Quantity(line.OverConsumptionQuantity)</text>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(line.OverrideReason))
+                                    {
+                                        <text> · @line.OverrideReason</text>
+                                    }
+                                </span>
+                            }
+                            @foreach (var line in report.Outputs)
+                            {
+                                <span class="tabular-nums">
+                                    Output @ItemLabel(line.ItemId) · @Display.Quantity(line.Quantity) ·
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(line.QualityStatus)">@Display.Label(line.QualityStatus)</span>
+                                    @if (line.LotId is { } lotId)
+                                    {
+                                        <text> · lot @ShortId(lotId)</text>
+                                    }
+                                </span>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+        @if (_scrapHistory.Count > 0)
+        {
+            <ul class="m-0 grid list-none gap-2 p-0">
+                @foreach (var scrap in _scrapHistory)
+                {
+                    <li @key="scrap.Id" class="grid gap-0.5 rounded-panel border border-line bg-surface p-3 text-xs text-muted">
+                        <div class="flex flex-wrap items-start justify-between gap-2 text-sm font-semibold text-ink">
+                            <span>@Display.Label(scrap.Kind) · @ItemLabel(scrap.ItemId) · @Display.Quantity(scrap.Quantity)</span>
+                            <span class="text-xs font-normal text-muted">@Display.Timestamp(scrap.ReportedAt)</span>
+                        </div>
+                        <span>Reason @scrap.ReasonCode · operation @scrap.OperationSequence · report @(scrap.ReportNumber ?? ShortId(scrap.ReportId))</span>
+                        @if (!string.IsNullOrWhiteSpace(scrap.Note))
+                        {
+                            <span>@scrap.Note</span>
+                        }
+                    </li>
+                }
+            </ul>
+        }
     }
 
     @if (Order.CostFacts is { } cost)

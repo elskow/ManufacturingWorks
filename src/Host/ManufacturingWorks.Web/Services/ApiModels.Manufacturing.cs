@@ -63,7 +63,7 @@ public sealed record ProductionOrderOutputLine(Guid ItemId, string Uom, string? 
 
 public sealed record ProductionRequirement(Guid Id, int LineNumber, Guid ItemId, QuantityValue RequiredQuantity, QuantityValue IssuedQuantity, QuantityValue ConsumedQuantity, QuantityValue OverConsumedQuantity, string ScrapFactor, string IssuePolicy, Guid? ReservationId);
 
-public sealed record ProductionOperation(Guid Id, int Sequence, Guid WorkCenterId, int SetupMinutes, string RunTimeMinutesPerUnit, QuantityValue PlannedQuantity, QuantityValue StartedQuantity, QuantityValue CompletedQuantity, QuantityValue RejectedQuantity, string Status);
+public sealed record ProductionOperation(Guid Id, int Sequence, Guid WorkCenterId, int SetupMinutes, string RunTimeMinutesPerUnit, QuantityValue PlannedQuantity, QuantityValue StartedQuantity, QuantityValue CompletedQuantity, QuantityValue RejectedQuantity, string Status, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, Guid? OperatorUserId);
 
 public sealed record ProductionCostFacts(MoneyValue MaterialValue, MoneyValue LaborValue, MoneyValue MachineValue, MoneyValue OverheadValue, MoneyValue WipValue, Guid ProductionOrderId = default, int OrderVersion = default);
 
@@ -74,3 +74,5 @@ public sealed record ProductionReportConsumption(Guid Id, Guid MaterialLineId, i
 public sealed record ProductionReportOutput(Guid Id, int LineNumber, Guid ItemId, Guid? LotId, Guid? SerialId, QuantityValue Quantity, string PlannedOutputPercentage, string YieldPercentage, string QualityStatus, string MovementReference);
 
 public sealed record ProductionScrapRecord(Guid Id, int OperationSequence, Guid ItemId, QuantityValue Quantity, string Kind, string ReasonCode, string? Note);
+
+public sealed record ScrapHistory(Guid Id, Guid ProductionOrderId, Guid ReportId, string? ReportNumber, string ReportType, int OperationSequence, Guid ItemId, QuantityValue Quantity, string Kind, string ReasonCode, string? Note, Guid ReportedBy, DateTimeOffset ReportedAt, DateTimeOffset CreatedAt);

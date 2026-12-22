@@ -56,6 +56,22 @@ internal static partial class ProductionOrderLifecycle
         }
 
         var materials = await ProductionOrderQueries.LockMaterialsAsync(database, tenantId, order.Id, cancellationToken);
+        var operations = await ProductionOrderQueries.LockOperationsAsync(database, tenantId, order.Id, cancellationToken);
+        var incompleteOperations = operations
+            .Where(x => !string.Equals(x.Status, OperationStatuses.Completed, StringComparison.Ordinal))
+            .OrderBy(x => x.Sequence)
+            .ToList();
+
+        if (incompleteOperations.Count > 0)
+        {
+            throw new Rejection(
+                ManufacturingRejectionCodes.OperationsIncomplete,
+                $"Every routing operation must be completed before the order can complete: {string.Join(", ", incompleteOperations.Select(x => x.Sequence.ToString(CultureInfo.InvariantCulture)))}.",
+                incompleteOperations.ToDictionary(
+                    x => $"operations.{x.Sequence.ToString(CultureInfo.InvariantCulture)}",
+                    x => $"status is {x.Status}"));
+        }
+
         var snapshot = ProductionDefinitionSnapshots.Parse(
             order.DefinitionSnapshot
             ?? throw new Rejection(

@@ -192,6 +192,9 @@ public sealed record ProductionOrderOperation
     public decimal CompletedQuantity { get; init; }
     public decimal RejectedQuantity { get; init; }
     public string Status { get; init; } = "";
+    public DateTimeOffset? StartedAt { get; init; }
+    public DateTimeOffset? CompletedAt { get; init; }
+    public Guid? OperatorUserId { get; init; }
 }
 
 public sealed record ProductionReport

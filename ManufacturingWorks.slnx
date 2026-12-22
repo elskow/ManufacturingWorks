@@ -12,6 +12,7 @@
   </Folder>
   <Folder Name="/src/Host/">
     <Project Path="src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj" />
+    <Project Path="src/Host/ManufacturingWorks.AppHost/ManufacturingWorks.AppHost.csproj" />
     <Project Path="src/Host/ManufacturingWorks.Web/ManufacturingWorks.Web.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Accounting/">

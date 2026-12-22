@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ManufacturingWorks.AppHost</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../ManufacturingWorks.Api/ManufacturingWorks.Api.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../ManufacturingWorks.Web/ManufacturingWorks.Web.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

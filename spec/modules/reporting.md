@@ -1,0 +1,385 @@
+# Reporting
+
+## Scope
+
+Reporting owns the `Reporting` OpenAPI tag and 19 read-only GET endpoints under `/api/v1/reports/...`. It covers inventory, procurement, sales, manufacturing, quality, financial, group, intercompany, and KPI reports.
+
+Reporting reads live data and performs no writes. It stores no projection and owns no business fact. It owns only the `reporting` schema and `reporting.kpi_definitions` table. It publishes no integration events.
+
+Reporting can read module schemas, including `accounting`, by read-only SQL or read contracts. It does not own stock, documents, journals, financial arithmetic, subledgers, tax, exchange rates, or entity records.
+
+## Domain model
+
+### Aggregates
+
+- `KpiDefinition`: `reporting.kpi_definitions` row keyed by `code`. API fields are `code`, `formula`, `sourceModule`, `grain`, `refreshIntervalSeconds`, `version`, and `updatedAt`.
+- `ReportEnvelope`: payload fields `tenantId`, `legalEntityIds`, `currency`, `asOf`, `source`, `rowCount`, `freshness`, and `retainedFrom`.
+
+### States
+
+- `KpiDefinition` rows are read-only and migration-seeded at `version` 1.
+- `freshness` is always `live`.
+- Inventory statuses: `available`, `quality_hold`, `blocked`, `in_transit`, `scrap`. Aging buckets: `0_30`, `31_60`, `61_90`, `91_180`, `over_180`.
+- Reconciliation uses `reconciled` and optional `REPORTING_RECONCILIATION_MISMATCH` code.
+- Group financials and intercompany set `consolidation: false` with `eliminations` `none` and `intercompany_balances`.
+- Purchase order lines use `deliveryState` `open`, `due_today`, `overdue`, and status `issued`, `partially_received`, `cancelled`.
+
+### Invariants
+
+- Reporting reads only.
+- Every payload carries one `ReportEnvelope`; denial or source failure returns `rowCount: 0` and empty collections.
+- Every figure comes from live reads; no projection, replay, or report event exists.
+- Identical requests reproduce identical figures; later postings do not change earlier as-of results.
+- One `reporting.view` assignment must cover all requested entities.
+- As-of dates before `2021-01-01` fail; cutoffs use next local day start.
+- Group totals are arithmetic sums without elimination or translation.
+
+## Workflows
+
+### View inventory balances and movements
+
+1. Warehouse manager requests inventory balances or movements for one entity.
+2. Reporting authorizes scope and returns balances with reconciliation or movements with running balances.
+
+### View stock aging and valuation
+
+1. Controller requests stock aging for one entity.
+2. Reporting authorizes scope and returns buckets, totals, and reconciliation.
+
+### Review procurement spend, performance, and open orders
+
+1. Procurement manager requests spend, supplier performance, or open purchase orders.
+2. Reporting authorizes scope, resolves KPI, and returns rows, metadata, or open lines.
+
+### Review sales fulfillment and margin
+
+1. Sales operations analyst requests fulfillment or margin for scope and period.
+2. Reporting authorizes scope and returns quantities or margin rows.
+
+### Review receivables and payables
+
+1. Sales operations analyst requests outstanding invoices; controller requests AP aging.
+2. Reporting authorizes scope and returns open Accounting rows.
+
+### Review production output, scrap, and variance
+
+1. Production planner requests output, scrap, or variance.
+2. Reporting authorizes scope, resolves KPI definitions, and returns output, scrap, cost, WIP, or variance.
+
+### Review quality metrics
+
+1. Quality engineer requests quality metrics.
+2. Reporting authorizes scope and returns per-item metrics.
+
+### View financial statements
+
+1. Controller requests a statement for one entity, period, and optional presentation currency.
+2. Reporting authorizes scope, applies optional translation, and returns lines, sections, and totals.
+
+### Review group summary and group financials
+
+1. Controller requests group summary or group financials.
+2. Reporting authorizes scope, validates currencies and closed months, and returns counts or totals.
+
+### Review intercompany balances
+
+1. Controller requests intercompany balances.
+2. Reporting authorizes scope and returns proposed eliminations and linked counts.
+
+### Trace a lot
+
+1. Quality engineer requests lot genealogy for one entity and `lotId`.
+2. Reporting authorizes scope and returns the lot, links, depth, and truncation.
+
+## Rules
+
+### Request, authorization, and envelope
+
+- Routes are GET under `/api/v1` and require `reporting.view`; missing permission returns 403 `PLATFORM_PERMISSION_DENIED`.
+- Single-entity routes need `legalEntityId`; missing or empty returns 400 `PLATFORM_SETTING_VALUE_INVALID`.
+- Multi-entity routes accept repeated or comma-separated UUID `legalEntityIds`; empty or invalid returns 400 `PLATFORM_SETTING_VALUE_INVALID`.
+- Duplicates are removed and response identifiers sort ascending.
+- Entities resolve through `ILegalEntityDirectory`; unknown or cross-tenant return 404 `PLATFORM_RESOURCE_NOT_FOUND`.
+- `IPermissionEvaluator.EvaluateCovering` checks `reporting.view` across all entities; one assignment must cover all.
+- Denied scope returns 403 `REPORTING_SCOPE_FORBIDDEN` with the envelope, `rowCount: 0`, and empty collections.
+- Required envelope fields: `tenantId`, `legalEntityIds`, `currency`, `asOf`, `source`, `rowCount`, `freshness`, `retainedFrom`. `retainedFrom` is `2021-01-01`.
+- `source` is `Inventory`, `Procurement`, `Sales`, `Manufacturing`, `Quality`, `Accounting`, or `Reporting`.
+- `currency` is the single distinct base currency or null when mixed; translated statements use presentation currency.
+- `asOf` is the effective date: requested date, `to` for periods, or first entity local today for group summary.
+- `rowCount` counts primary rows or lines, or parent plus child links for lot genealogy.
+- Money uses `{amount, currency}` with four decimals; quantities use `{value, uom}` with six; percentages use two rounded away from zero.
+- Period reports need `from` and `to`; missing values or `from > to` return 400 `PLATFORM_SETTING_VALUE_INVALID`.
+- Omitted `asOf` uses entity-local today; dates before `2021-01-01` return 503 `REPORTING_DATA_UNAVAILABLE` with fields `retainedFrom: 2021-01-01` and the date field.
+- Cutoff is next local day start in entity time zone; `Asia/Jakarta` on `2024-01-15` yields `2024-01-15T17:00:00Z`.
+- Period timestamp ranges use start of `from` to start of day after `to`; specified date filters are inclusive.
+- Multi-entity as-of reports use each entity's local date when `asOf` is omitted; envelope `asOf` is latest.
+- Accounting reads time out after five seconds; failure, timeout, null, or unavailable returns 503 `REPORTING_SOURCE_UNAVAILABLE` with empty payload.
+- `REPORTING_KPI_UNDEFINED`, `REPORTING_CONSOLIDATION_UNSUPPORTED`, `REPORTING_CURRENCY_MIXED`, and `ACCOUNTING_CURRENCY_UNSUPPORTED` return 422; invalid input returns 400.
+
+### Inventory reports
+
+#### Inventory balances
+
+- Parameters: `legalEntityId` required; `warehouseId`, `itemId`, `asOf` optional.
+- Reporting sums `inventory.stock_ledger_entries` before cutoff by item, warehouse, storage location, lot, and serial. Keys need positive total quantity. Rows carry `itemCategoryId` and order by item code, warehouse, location, lot, serial.
+- Per key, quantities cover `available`, `quality_hold`, `blocked`, `in_transit`, and `scrap`. `onHand` is available plus quality hold plus blocked.
+- Row `stockStatus` priority is `available`, `quality_hold`, `blocked`, `in_transit`, then `scrap`. Separate fields carry `qualityHold`, `blocked`, `inTransit`, and `scrap` quantities.
+- Row `value` sums value for the four non-scrap statuses; `scrap` has zero value.
+- `unitCost` is as-of item value divided by quantity for those statuses, or zero; warehouse filter does not change it.
+- `reserved` sums pre-cutoff reservations minus pre-cutoff consumptions and releases, floored per reservation at zero; `warehouseId` and `itemId` filters apply.
+- `lastReceiptDate` is the local date of the latest positive entry before cutoff with posting kind `goods_receipt`, `production_output`, or `sales_return_receipt`.
+- `totalsByStatus` lists positive statuses with row count, quantity, and value. `available` is on-hand minus quality hold and blocked; `scrap` value is zero; mixed units use `mixed`; `totalValue` rounds row values.
+- Reconciliation calls `GetControlBalances` for `inventory` at as-of date and currency, summing rows with `controlKind` `inventory`.
+- `difference` is `roundMoney(valuationTotal - controlBalance)`. Zero sets `reconciled: true` and `code: null`; otherwise `reconciled: false` and `code: REPORTING_RECONCILIATION_MISMATCH` with HTTP 200. Envelope source is `Inventory`; reconciliation source is `Accounting`.
+- Unavailable Accounting returns 503 `REPORTING_SOURCE_UNAVAILABLE` with empty rows and totals, zero total value, and zero reconciliation.
+- No stock returns HTTP 200 with empty rows, empty totals, and zero total value.
+
+#### Inventory movements
+
+- Parameters: `legalEntityId`, `from`, `to` required; `itemId`, `warehouseId` optional.
+- Reporting reads entries before the day after `to`, ordered by `posted_at` and identifier. Running quantity is cumulative per item, warehouse, location, lot, serial, and status.
+- Reporting returns rows with `posted_at` on or after start of `from`.
+- `direction` is `in` for non-negative quantity, `out` for negative; `movementType` is posting kind, else source type.
+- Rows carry movement ID, `stockStatus`, source and document references, quantity, value, running balance, and timestamp. `occurredAt` and `postedAt` equal ledger `posted_at`; row value uses ledger currency.
+- Envelope source is `Inventory`; `asOf` is `to`.
+
+#### Stock aging and valuation
+
+- Parameters: `legalEntityId` required; `warehouseId`, `itemId`, `asOf` optional.
+- Reporting groups pre-cutoff entries by stock key and `stockStatus`, excluding `in_transit` and keeping positive quantity.
+- Rows carry `itemCategoryId` and `stockStatus`, and order by item code, warehouse, location, lot, serial, status. Row value rounds; `scrap` value is zero; quantity rounds to six decimals.
+- `lastReceiptDate` uses positive receipt entries before cutoff for the same key and status; `daysSinceReceipt` is non-negative days to `asOf`, or zero.
+- Buckets: `0_30` 0 to 30, `31_60` 31 to 60, `61_90` 61 to 90, `91_180` 91 to 180, `over_180` above 180.
+- All five buckets return in order with count, quantity, and value; mixed units use `mixed` and empty buckets are zero.
+- Reconciliation uses inventory-balances rules for the same entity and date, comparing row-value sum with control balance. Envelope source is `Inventory`; reconciliation source is `Accounting`.
+- Unavailable Accounting returns 503 `REPORTING_SOURCE_UNAVAILABLE` with empty rows and buckets and zero reconciliation.
+- No stock returns HTTP 200 with empty rows, five zero buckets, zero valuation, and reconciliation.
+
+#### Lot genealogy
+
+- Parameters: `legalEntityId` and `lotId` required; `asOf` optional. Missing or empty `lotId` returns 400 `PLATFORM_SETTING_VALUE_INVALID`.
+- The lot lookup uses tenant and `lotId` only. Absent lots or lots created at or after cutoff return 404 `PLATFORM_RESOURCE_NOT_FOUND`.
+- Report fields are `lot`, `parents`, `children`, `truncated`, and `maxDepthReached`; envelope source is `Inventory`.
+- `lot` carries `lotId`, `code`, `itemId`, `itemCode`, `itemName`, `createdAt`, `expiresAt`, `quantity`, `stockStatus`, `sourceModule`, `sourceType`, and `sourceId`.
+- Lot quantity sums pre-cutoff ledger quantity; `stockStatus` is latest entry status; source fields are earliest entry.
+- Genealogy walks `inventory.lot_genealogy` before cutoff for the requested entity. Parents are backward links; children are forward links.
+- Traversal stops at depth 20, prevents cycles, and keeps one link per lot at shortest depth.
+- Links carry `direction` (`parent` or `child`), `depth`, `lotId`, `lotCode`, `itemId`, `itemCode`, `itemName`, `quantity`, `sourceModule`, `sourceType`, `sourceId`, optional `productionOrderId`, and `createdAt`.
+- `maxDepthReached` is largest depth or zero; `truncated` is true at 20 or more. Links order by depth then lot code; `rowCount` is parents plus children.
+
+### Procurement reports
+
+#### Procurement spend
+
+- Parameters: `legalEntityIds`, `from`, `to` required; `supplierId` optional.
+- Ordered value sums `purchase_orders.ordered_total` for scope. Statuses are `approved`, `issued`, `partially_received`, `fully_received`, and `closed`.
+- Effective order time is `COALESCE(issued_at, created_at)` within the entity-time-zone period.
+- Received value uses posted receipt lines with accepted `quantity - rejected_quantity` above zero; business date is entity-local `COALESCE(posted_at, received_at)` within `from` and `to` inclusive.
+- Received value is accepted quantity times line `unit_cost`; receipt currency is line currency when non-empty, else order currency.
+- Draft and unposted receipts and fully rejected lines contribute zero.
+- Rows group by supplier and uppercase currency, carry `orderedValue` and `receivedValue`, and order by supplier code then currency; source is `Procurement`.
+
+#### Supplier performance
+
+- Parameters: `legalEntityIds`, `from`, `to` required; `supplierId`, `kpi` optional. Default KPI is `supplier_on_time_delivery`.
+- Reporting resolves the KPI before the source query. Unknown or missing definition returns 422 `REPORTING_KPI_UNDEFINED` with field `kpi` and no figures.
+- Candidates are active suppliers and inactive suppliers with accepted posted receipts in period.
+- Counts use posted receipt lines with `quantity` above `rejected_quantity` and entity-local business date in period; each line counts once.
+- A line is on time when received date is on or before line `promised_date`; days late is positive difference or zero.
+- Counts and late days sum per supplier across entities; `onTimePercentage` is `onTimeCount * 100 / receiptCount` rounded to two decimals.
+- `averageDaysLate` is late days divided by `receiptCount`, rounded to two decimals; zero receipts gives nulls and `reason: no_receipts`.
+- Rows order by supplier code. Response includes resolved `kpi`. Source is `Procurement`.
+
+#### Open purchase orders
+
+- Parameters: `legalEntityIds` required; `supplierId`, `asOf` optional; each entity uses local as-of date.
+- Lines exist at cutoff when order status is `approved`, `issued`, `partially_received`, `fully_received`, `closed`, or `cancelled`; issue, else creation, precedes cutoff.
+- Received quantity sums accepted posted receipt lines before cutoff, subtracts completed returns before cutoff, and floors at zero; accepted is `GREATEST(quantity - rejected_quantity, 0)`.
+- Invoiced quantity sums `purchase_order_invoice_lines.quantity` with `effective_date` on or before entity as-of date; it does not reduce open quantity.
+- Cancelled quantity applies when `cancelled_at` precedes cutoff; waived quantity applies when `waived_at` precedes cutoff.
+- Open quantity is ordered minus received minus cancelled minus waived; lines need positive open quantity. `openValue` is `roundMoney(openQuantity * unitPrice)`.
+- Line status is `cancelled` when received is zero and cancelled positive, `partially_received` when received positive, else `issued`.
+- `deliveryState` is `overdue` before `promisedDate`, `due_today` when equal, and `open` later relative to entity as-of date; `daysOverdue` is the positive difference or zero.
+- Line currency is order currency when non-empty, else entity base; rows order by document number then line; source is `Procurement`.
+
+### Sales reports
+
+#### Sales fulfillment
+
+- Parameters: `legalEntityIds`, `from`, `to` required. Period selects sales orders with `order_date` from `from` to `to` inclusive.
+- `ordered` is line ordered quantity; `status` is current sales order status.
+- `reserved` reconstructs at end of `to` in entity time zone by summing unexpired pre-cutoff reservations. Each adds quantity minus pre-cutoff consumptions and releases, floored at zero.
+- `delivered` sums confirmed delivery line delivered quantity with stock posting and `confirmed_at` before period end.
+- `invoiced` sums posted invoice request lines linked to posted `accounting.customer_invoices` with `posted_at` before period end, via direct read-only SQL.
+- `leadTimeDays` is null without confirmation or qualifying delivery; otherwise it is whole days from confirmation to earliest confirmed delivery, floored at zero.
+- Rows order by sales order number then line number. Source is `Sales`; `asOf` is `to`.
+
+#### Sales margin
+
+- Parameters: `legalEntityIds`, `from`, `to` required. Period selects confirmed delivery requests with `confirmed_at` inside entity-time-zone range.
+- Rows group delivery lines by delivery, item, and unit. Quantity sums requested quantity; revenue sums line `line_amount`; unit falls back to item base. Row money uses entity base currency.
+- Cost sums negated Inventory ledger value per delivery and item for source module `Sales`, source type `delivery`, and matching identifier.
+- `margin` is rounded revenue minus cost. `marginPercentage` is `margin * 100 / revenue` rounded to two decimals when revenue is positive, else null.
+- `deliveryDate` is local date of `confirmed_at`. Rows order by delivery date, delivery number, then item code. Source is `Sales`.
+
+#### Outstanding invoices
+
+- Parameters: `legalEntityIds` required; `asOf` optional. Reporting calls `GetArOpenItems` per entity with entity date for as-of and invoice cutoff and entity base currency.
+- Contract selects non-draft customer invoices with `invoice_date` on or before cutoff.
+- It subtracts posted receipt allocations with `value_date` on or before as-of and posted credit notes with `credit_date` on or before as-of.
+- Open amount is rounded gross minus rounded allocated and credited amounts; zero or negative open amounts are omitted.
+- Status is `partially_paid` when settled amount is positive, else `posted`. `daysOverdue` is positive day difference to as-of date, or zero.
+- Rows carry invoice, customer, document, dates, currency, status, gross, and open fields. Reporting fills customer code and name. Rows order by due date then document number.
+- Source is `Accounting`. Contract failure follows the shared 503 rule.
+
+### Manufacturing reports
+
+#### Production output
+
+- Parameters: `legalEntityIds`, `from`, `to` required; `kpi` optional. Default KPI is `production_yield`; Reporting also resolves `scrap_rate` as `scrapKpi`.
+- Selected orders are created in period or have a production report in period, using entity time zone.
+- Output lines use production report outputs in period, grouped by order, item, lot, serial, and unit, with positive quantity; planned percentage is group maximum.
+- Input basis is order consumption sum when consumption has one distinct non-empty unit equal to output unit; else order planned quantity in order unit.
+- Planned output is order planned quantity times percentage; zero percentage defaults to 100 for main output item, else 0, rounded to six decimals.
+- One output unit makes all output quantity the basis. Mixed units use main-output-item lines in order unit, else output lines in order unit.
+- Order yield is output basis divided by input basis times 100, rounded to two decimals, when both are positive; otherwise null.
+- Orders without positive output skip when `closed` or `cancelled`; others increment `openOrders` and return zero actual quantity, null yield, and matching scrap.
+- `yieldPercentage` repeats order yield per row; report `yieldPercent` divides total output basis by total input basis across yielded orders, rounded to two decimals.
+- Scrap quantity sums `scrap_records` created in period for matching order, item, and unit.
+- Response includes `kpi` and `scrapKpi`; rows order by order number, item code, lot code, then serial code; source is `Manufacturing`.
+
+#### Production variance
+
+- Parameters: `legalEntityIds`, `from`, `to` required. Orders follow production output period rules.
+- Material lines group `production_order_materials` by item and unit; planned sums required quantity; consumed sums consumed quantity.
+- `materialVariance` is consumed minus planned rounded to six decimals. `materialUom` is order unit with no lines, single material unit, or `mixed`.
+- `outputVariance` is reported output minus planned quantity, rounded to six decimals.
+- An order is closed only when status is `closed` and stored `variance_value` is not null.
+- Closed orders use stored material, labor, machine, overhead, WIP, and variance values. Output value is stored WIP minus variance.
+- Open material cost sums material-issue movement values plus production report consumption values. Labor cost sums labor minutes / 60 times labor rate.
+- Machine cost sums machine minutes / 60 times machine rate. Overhead cost sums each report's overhead percentage on its labor plus machine cost.
+- Open output value sums production report movement values. Open WIP is rounded sum of four costs. Open variance value is null.
+- Order currency is order currency when non-empty, else entity base currency. Rows order by order number.
+- `residualWipTreatment` is `Residual WIP posts to the variance account on order close.` Source is `Manufacturing`.
+
+#### Production scrap
+
+- Parameters: `legalEntityIds`, `from`, `to` required; `kpi` optional. Default KPI is `scrap_rate`.
+- Reporting groups `scrap_records` created in period by order, operation sequence, item, unit, kind, and reason code.
+- Groups include `recordCount`, quantity rounded to six decimals, and `lastRecordedAt`. Unit falls back to item base unit.
+- Rate percentage is quantity divided by order planned quantity times 100, rounded to two decimals. Zero planned quantity gives zero.
+- Rows order by order number, operation sequence, reason code, then item code. Operations without records emit no row. Response includes resolved `kpi`. Source is `Manufacturing`.
+
+### Quality metrics
+
+- Parameters: `legalEntityIds`, `from`, `to` required; period uses entity time zone; rows aggregate by item across entities.
+- Inspections use `opened_at` in period; `inspectionCount` counts them. `passedInspectionCount` counts `passed` with `completed_at` before period end; `failedInspectionCount` counts `failed` with `completed_at` before period end.
+- `openInspectionCount` counts inspections without completion or with completion at or after period end.
+- Nonconformances use `detected_at` in period; `nonconformanceCount` counts them; `openNonconformanceCount` counts reports without close or with close at or after period end.
+- `affectedQuantity` sums affected quantity; `remainingQuantity` subtracts dispositions decided before period end and not reversed by then.
+- Corrective actions link to nonconformances and group by nonconformance item; `correctiveActionCount` counts actions created in period.
+- `openCorrectiveActionCount` counts actions created before period end and open at period end; `overdueCorrectiveActionCount` counts those with due date before `to`.
+- Counts are distinct per action for an item; groups with zero counts are omitted.
+- `uom` is the single unit or `mixed`. `passRatePercentage` is passed times 100 divided by passed plus failed, rounded to two decimals, or null at zero completed.
+- Rows order by item code then identifier; source is `Quality`.
+
+### Financial reports
+
+#### Financial statements and trial balance
+
+- Parameters: `statement`, `legalEntityId`, `from`, `to` required; `presentationCurrency` optional. Statements: `trial-balance`, `income-statement`, `balance-sheet`, `cash-flow`.
+- Reporting normalizes case and underscores; `profit-and-loss` maps to `income-statement`. Invalid statements, dates, or currency return 400 `PLATFORM_SETTING_VALUE_INVALID`.
+- Presentation currency needs three uppercase ASCII letters; `basis` is `cumulative_to` for balance sheet and `period` otherwise.
+- Reporting maps contract lines, sections, and totals without recalculation. Trial balance calls `GetTrialBalance`; others call `GetFinancialStatement`.
+- Trial balance emits every tenant account line with debit, credit, balance, and signed amount. Zero lines use `excluded: true` and `zero_balance`; sections are empty and `netAmount` is null.
+- Income statement emits revenue and expense lines; zero amounts use `excluded: true` and `zero_balance`. Sections are `revenue`, `expense`, `net_income`; `netAmount` is net income.
+- Balance sheet emits asset, liability, and equity lines; zero amounts are excluded with `zero_balance`. It adds current earnings line `3999` when revenue minus expense is non-zero. Sections are `assets`, `liabilities`, `equity`, `liabilities_and_equity`; equity includes current earnings; `netAmount` is null.
+- Cash flow uses `bank` control accounts and returns bank movement lines. Sections are `operating`, `investing`, `financing`, `net_change_cash`, `opening_cash`, `closing_cash`; `netAmount` is net change.
+- Opening cash sums bank balances through the day before `from`; net change is operating plus investing plus financing; closing is opening plus net change. Without bank accounts, lines are empty and sections zero.
+- Cash flow classifies each bank line by the counterpart with largest absolute debit-minus-credit difference. Operating covers counterpart control kinds `ar`, `ap`, `tax`, `tax_output`, `tax_input`, `inventory`, `wip`, `gr_ir`.
+- Operating also covers revenue, expense, and counterpartless lines; investing covers other assets; financing covers liabilities and equity.
+- Without `presentationCurrency`, amounts stay in base currency and both `presentationCurrency`, `exchangeRate` are null. Equal base echoes it with `exchangeRate` 1.
+- Different presentation currency reads latest `IExchangeRateReader` rate effective on or before `to`; missing rate returns 422 `ACCOUNTING_CURRENCY_UNSUPPORTED`.
+- Translation multiplies money amounts by the rate and rounds to four decimals; envelope `currency` becomes presentation currency and `exchangeRate` holds the rate.
+- Source is `Accounting`. Failure returns 503 `REPORTING_SOURCE_UNAVAILABLE` with zero lines, sections, and totals; denied scope returns 403 with the same empty shape.
+
+#### AP aging
+
+- Parameters: `legalEntityIds` required; `asOf` optional. Reporting calls `GetApOpenItems` per entity with entity date for as-of and invoice cutoff and entity base currency.
+- Contract uses non-draft supplier invoices with `invoice_date` on or before cutoff. It subtracts posted payment allocations with `payment_date` and adjusts posted supplier notes with `note_date`, both on or before as-of date.
+- Supplier notes sum positive for `debit` and negative for `credit`. Open amount is `roundMoney(grossAmount - (allocations - notes))`; zero or negative amounts are omitted.
+- Status is `partially_paid` when `allocations - notes` is positive, else `posted`; `daysOverdue` is positive day difference to as-of date, or zero.
+- Rows carry invoice, supplier, document, dates, currency, status, gross, and open fields. Supplier code and name come from Master Data; rows order by due date then document number.
+- Source is `Accounting`. Contract failure follows the shared 503 rule.
+
+### Group reports
+
+#### Group summary
+
+- Parameters: `legalEntityIds` required. Source is `Reporting`; envelope `asOf` is first entity local current date.
+- Rows return entity code, name, currency, `activeItemCount`, `openPurchaseOrderCount`, `openSalesOrderCount`, `productionOrdersInProgress`, and `inventoryValue`.
+- `activeItemCount` counts active tenant items and repeats for each entity; `openPurchaseOrderCount` counts `approved`, `issued`, `partially_received`, `fully_received`.
+- `openSalesOrderCount` counts `confirmed`, `partially_reserved`, `reserved`, `partially_delivered`, `delivered`, `partially_invoiced`, or `invoiced`.
+- `productionOrdersInProgress` counts `released`, `in_progress`, or `on_hold`.
+- `inventoryValue` sums current `inventory.stock_balances.value`, excluding `in_transit` and `scrap`; rows order by legal entity code. No totals or consolidation fields exist.
+
+#### Group financials
+
+- Parameters: `legalEntityIds` required; `asOf`, `consolidate` optional. Invalid `consolidate` returns 400 `PLATFORM_SETTING_VALUE_INVALID`.
+- `consolidate: true` returns 422 `REPORTING_CONSOLIDATION_UNSUPPORTED`. Mixed base currencies after trim and uppercase return 422 `REPORTING_CURRENCY_MIXED`.
+- Each entity's as-of month needs a `closed` row in `accounting.fiscal_periods`, read directly; missing months return 503 `REPORTING_DATA_UNAVAILABLE` with fields `legalEntityIds`, `periodMonths`.
+- Per entity, Reporting reads control balances for `inventory`, `wip`, `ar`, and `ap` at entity date and base currency.
+- Reporting reads income statement from first day of entity as-of month through entity date; revenue is section `revenue`.
+- Row fields `inventoryValue`, `workInProgress`, `accountsReceivable`, `accountsPayable`, `revenue` sum control kinds and section `revenue`; missing values give zero; rows order by legal entity code.
+- `total` sums lines across entities in one currency and carries `currency` plus the five money fields. `periodStart` is first day of envelope as-of month; `consolidation` is false, `eliminations` is `none`, source `Accounting`.
+
+#### Intercompany eliminations
+
+- Parameters: `legalEntityIds` required; `asOf` optional. Reporting calls `GetIntercompanySummary` per entity at entity date and base currency.
+- Contract uses non-draft customer and supplier invoices through as-of date; invoiced uses gross amounts and open uses Accounting open-item reconstruction.
+- Contract maps partners to counterpart entities and excludes missing or self counterparts.
+- Reporting keeps pairs for included counterparts and builds directed seller-to-buyer currency keys. `intercompanySales` and `openReceivable` come from seller books; `intercompanyPurchases` and `openPayable` come from buyer books.
+- Linked order pairs also create seller-currency pairs when no amount exists; `linkedSalesOrderCount` counts seller orders with buyer counterpart and linked purchase order.
+- `linkedPurchaseOrderCount` counts buyer orders with seller counterpart and linked sales order; rows with zero amounts and zero counts are omitted.
+- Rows order by seller identifier, buyer identifier, then currency.
+- `receivablePayableElimination` is lesser of `openReceivable` and `openPayable`; `unmatchedReceivable` is `openReceivable` minus elimination; `unmatchedPayable` is `openPayable` minus elimination.
+- Report sets `consolidation: false`, `eliminations: intercompany_balances`, source `Accounting`; it never alters ledgers.
+
+### KPI registry
+
+- `reporting.kpi_definitions` uses `code` primary key; migration seeds three rows at `version` 1 and 300-second refresh.
+- KPI operations: supplier performance defaults to `supplier_on_time_delivery`; production output defaults to `production_yield` and resolves `scrap_rate` as `scrapKpi`; production scrap defaults to `scrap_rate`.
+- Requested `kpi` trims whitespace; blank or absent uses default. Unknown or missing definition returns 422 `REPORTING_KPI_UNDEFINED` with field `kpi` and no figures.
+- Responses include resolved `code`, `formula`, `sourceModule`, `grain`, `refreshIntervalSeconds`, `version`, and `updatedAt`.
+- Registry stores metadata only; calculations follow this file. No API operation writes definitions.
+
+| Code | Formula | Source module | Grain | Refresh (seconds) |
+|---|---|---|---|---|
+| `supplier_on_time_delivery` | `on_time_receipts / posted_receipts * 100` | Procurement | `supplier-month` | 300 |
+| `production_yield` | `total_output / total_actual_input * 100` | Manufacturing | `production-order` | 300 |
+| `scrap_rate` | `scrap_quantity / planned_output_quantity * 100` | Manufacturing | `production-order-operation` | 300 |
+
+### CSV export
+
+- No server CSV route exists; the web Reports page builds CSV from displayed results.
+- Files use UTF-8 BOM and quote all cells; cells starting with `=`, `+`, or `@` get a leading apostrophe.
+- A `Field,Value` block lists report, entities, currency, scope, source, freshness, time, and visible metrics.
+- Lot genealogy uses headers `Relation`, `Depth`, `Lot`, `Item`, `Quantity`, `Source`, `Production order`, `Created`; other reports use visible headers and rows.
+- Empty generic results contain metadata only; lot genealogy appends headers with zero links. File names include report key, optional statement, entity or `group`, and UTC timestamp.
+
+## Contracts
+
+Reporting publishes no integration events, consumes none, and issues no outbound contract.
+
+| Contract or event | Direction | Counterpart | Meaning |
+|---|---|---|---|
+| `IAccountingReporting.GetTrialBalance` | Inbound | Accounting | Trial balance lines and totals. |
+| `IAccountingReporting.GetFinancialStatement` | Inbound | Accounting | Statement lines, sections, totals. |
+| `IAccountingReporting.GetControlBalances` | Inbound | Accounting | Control-account balances by `controlKind`. |
+| `IAccountingReporting.GetArOpenItems` | Inbound | Accounting | Open customer invoices. |
+| `IAccountingReporting.GetApOpenItems` | Inbound | Accounting | Open supplier invoices. |
+| `IAccountingReporting.GetIntercompanySummary` | Inbound | Accounting | Invoiced and open intercompany balances by counterpart and currency. |
+| `ILegalEntityDirectory.Get` | Inbound | Platform | Legal entity, base currency, time zone. |
+| `IPermissionEvaluator.EvaluateCovering` | Inbound | Platform | Covering `reporting.view` decision for entities. |
+| `IExchangeRateReader.GetRateAsync` | Inbound | Master Data | Latest base-to-presentation rate on or before date. |
+| Module schemas (direct SQL) | Inbound | Inventory, Procurement, Manufacturing, Sales, Quality, Accounting, Master Data, Platform | Read-only source and lookup tables queried live by report operations. |

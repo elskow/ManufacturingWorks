@@ -86,6 +86,7 @@ public sealed class DemoWorkspaceSeeder(
             await RunPhaseAsync("structure", SeedStructureAsync);
             await RunPhaseAsync("master-data", SeedMasterDataAsync);
             await RunPhaseAsync("quality-plans", SeedQualityPlansAsync);
+            await RunPhaseAsync("accounting-ready", WaitForAccountingProvisioningAsync);
             await RunPhaseAsync("procurement", SeedProcurementAsync);
             await RunPhaseAsync("manufacturing", SeedManufacturingAsync);
             await RunPhaseAsync("inventory", SeedInventoryAsync);
@@ -611,10 +612,10 @@ public sealed class DemoWorkspaceSeeder(
 
         private async Task EnsureItemSettingsAsync(Guid legalEntityId, ItemSettingRecipe recipe)
         {
-            var existing = await demo.TryGetAsync<ItemReadView>(
+            var existing = await demo.TryGetAsync<ItemSettingsView>(
                 $"/api/v1/items/{RequireItem(recipe.ItemCode)}/company-settings/{legalEntityId}");
 
-            if (existing?.Settings is not null)
+            if (existing is not null)
             {
                 return;
             }
@@ -809,6 +810,32 @@ public sealed class DemoWorkspaceSeeder(
                         throw new DemoException("POST", "/api/v1/inspection-plans", problem ?? new DemoProblem(null, "The inspection plan is missing.", 500));
                     }
                 }
+            }
+        }
+
+        private async Task WaitForAccountingProvisioningAsync()
+        {
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+
+            while (true)
+            {
+                var one = await demo.GetAllAsync<FiscalPeriod>($"/api/v1/fiscal-periods?legalEntityId={state.EntityOne}");
+                var two = await demo.GetAllAsync<FiscalPeriod>($"/api/v1/fiscal-periods?legalEntityId={state.EntityTwo}");
+
+                if (one.Count > 0 && two.Count > 0)
+                {
+                    return;
+                }
+
+                if (DateTimeOffset.UtcNow >= deadline)
+                {
+                    throw new DemoException(
+                        "GET",
+                        "/api/v1/fiscal-periods",
+                        new DemoProblem(null, "Accounting periods were not provisioned for the demo legal entities.", 500));
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(200));
             }
         }
 
@@ -1084,20 +1111,69 @@ public sealed class DemoWorkspaceSeeder(
             }
 
             var rfqLine = rfq.Lines![0];
+            Guid quotationId;
 
-            if (rfq.Quotations?.Any(x => x.SupplierId == supplierId) != true)
+            if (rfq.Status == "issued")
+            {
+                if (rfq.Quotations?.Any(x => x.SupplierId == supplierId) != true)
+                {
+                    await demo.SendAsync(
+                        HttpMethod.Post,
+                        $"/api/v1/rfqs/{rfq.Id}/quotations",
+                        new
+                        {
+                            supplierId,
+                            rfqLineId = rfqLine.Id,
+                            unitPrice = Money(recipe.UnitPrice, currency),
+                            uom = recipe.Uom,
+                            deliveryDate = Clamp(today.AddDays(7)),
+                            paymentTermsCode = DemoRecipe.PaymentTermsNet30,
+                        });
+                }
+
+                var comparison = await demo.GetAsync<QuotationComparison>($"/api/v1/rfqs/{rfq.Id}/comparison");
+                var ranking = comparison.Lines?
+                    .SelectMany(line => line.Rankings ?? [])
+                    .Where(x => x.Eligible && x.Rank == 1)
+                    .FirstOrDefault()
+                    ?? throw new DemoException("GET", $"/api/v1/rfqs/{rfq.Id}/comparison", new DemoProblem("PROCUREMENT_QUOTATION_MISSING", "The RFQ comparison carries no eligible quotation.", 404));
+                quotationId = ranking.QuotationId;
+            }
+            else
+            {
+                quotationId = rfq.Quotations?
+                    .FirstOrDefault(x => x.SupplierId == supplierId)?.SupplierQuotationId
+                    ?? throw new DemoException("GET", $"/api/v1/rfqs/{rfq.Id}/quotations", new DemoProblem("PROCUREMENT_QUOTATION_MISSING", "The closed RFQ carries no supplier quotation.", 404));
+            }
+
+            var orders = await demo.GetAllAsync<PurchaseOrder>($"/api/v1/purchase-orders?legalEntityId={legalEntityId}");
+
+            if (!orders.Any(x => x.Source?.Type == "supplier_quotation" && x.Source.DocumentId == quotationId))
             {
                 await demo.SendAsync(
                     HttpMethod.Post,
-                    $"/api/v1/rfqs/{rfq.Id}/quotations",
+                    "/api/v1/purchase-orders",
                     new
                     {
+                        legalEntityId,
                         supplierId,
-                        rfqLineId = rfqLine.Id,
-                        unitPrice = Money(recipe.UnitPrice, currency),
-                        uom = recipe.Uom,
-                        deliveryDate = Clamp(today.AddDays(7)),
+                        currency,
+                        source = new
+                        {
+                            type = "supplier_quotation",
+                            documentId = quotationId,
+                        },
                         paymentTermsCode = DemoRecipe.PaymentTermsNet30,
+                        promisedDate = Clamp(today.AddDays(14)),
+                        lines = new[]
+                        {
+                            new
+                            {
+                                itemId,
+                                quantity = Quantity(recipe.Quantity, recipe.Uom),
+                                unitPrice = Money(recipe.UnitPrice, currency),
+                            },
+                        },
                     });
             }
 
@@ -1105,46 +1181,6 @@ public sealed class DemoWorkspaceSeeder(
             {
                 await demo.SendAsync(HttpMethod.Post, $"/api/v1/rfqs/{rfq.Id}/close", new { }, ifMatch: rfq.Version);
             }
-
-            var comparison = await demo.GetAsync<QuotationComparison>($"/api/v1/rfqs/{rfq.Id}/comparison");
-            var ranking = comparison.Lines?
-                .SelectMany(line => line.Rankings ?? [])
-                .Where(x => x.Eligible && x.Rank == 1)
-                .FirstOrDefault()
-                ?? throw new DemoException("GET", $"/api/v1/rfqs/{rfq.Id}/comparison", new DemoProblem("PROCUREMENT_QUOTATION_MISSING", "The RFQ comparison carries no eligible quotation.", 404));
-
-            var orders = await demo.GetAllAsync<PurchaseOrder>($"/api/v1/purchase-orders?legalEntityId={legalEntityId}");
-
-            if (orders.Any(x => x.Source?.Type == "supplier_quotation" && x.Source.DocumentId == ranking.QuotationId))
-            {
-                return;
-            }
-
-            await demo.SendAsync(
-                HttpMethod.Post,
-                "/api/v1/purchase-orders",
-                new
-                {
-                    legalEntityId,
-                    supplierId,
-                    currency,
-                    source = new
-                    {
-                        type = "supplier_quotation",
-                        documentId = ranking.QuotationId,
-                    },
-                    paymentTermsCode = DemoRecipe.PaymentTermsNet30,
-                    promisedDate = Clamp(today.AddDays(14)),
-                    lines = new[]
-                    {
-                        new
-                        {
-                            itemId,
-                            quantity = Quantity(recipe.Quantity, recipe.Uom),
-                            unitPrice = Money(recipe.UnitPrice, currency),
-                        },
-                    },
-                });
         }
 
         private async Task EnsureSubmittedRequisitionAsync() =>

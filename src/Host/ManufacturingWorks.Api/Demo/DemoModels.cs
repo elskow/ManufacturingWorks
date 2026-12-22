@@ -91,6 +91,8 @@ internal sealed record TaxCode(Guid Id, Guid LegalEntityId, string Code, decimal
 
 internal sealed record PaymentTerm(Guid Id, string Code, string Name, int NetDays);
 
+internal sealed record FiscalPeriod(Guid Id, Guid LegalEntityId, string PeriodMonth, string Status);
+
 internal sealed record DocumentSeries(Guid Id, Guid LegalEntityId, string Module, string DocumentType, int Year);
 
 internal sealed record PurchaseRequisition(
@@ -127,6 +129,7 @@ internal sealed record RfqLine(
 
 internal sealed record SupplierQuotation(
     Guid Id,
+    Guid SupplierQuotationId,
     Guid RfqLineId,
     Guid SupplierId,
     MoneyView UnitPrice,

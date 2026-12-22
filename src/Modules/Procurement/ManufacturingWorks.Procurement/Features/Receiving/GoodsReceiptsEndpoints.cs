@@ -386,6 +386,12 @@ internal static class GoodsReceiptsEndpoints
                 acceptedByOrderLine.GetValueOrDefault(orderLine.Id) + acceptedOrdered);
         }
 
+        var receiptSettings = await database.ProcurementSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.LegalEntityId == body.LegalEntityId,
+                cancellationToken);
+        var overReceiptTolerancePercent = receiptSettings?.OverReceiptTolerancePercent ?? 0m;
         var pendingByOrderLine = await PendingOpenAcceptedAsync(
             database,
             tenantId,
@@ -397,18 +403,22 @@ internal static class GoodsReceiptsEndpoints
             var orderLine = orderLineById[orderLineId];
             var remaining = PurchaseOrderQueries.Remaining(orderLine);
             var pending = pendingByOrderLine.GetValueOrDefault(orderLineId);
-            var available = Amounts.RoundQuantity(remaining - pending);
+            var tolerance = ProcurementTolerances.OverReceiptAllowance(
+                orderLine.OrderedQuantity,
+                overReceiptTolerancePercent);
+            var available = Amounts.RoundQuantity(remaining + tolerance - pending);
 
             if (accepted > available)
             {
                 throw new Rejection(
                     RejectionCodes.PROCUREMENT_OVER_RECEIPT,
-                    "The accepted quantity exceeds the remaining quantity of the purchase order line.",
+                    "The accepted quantity exceeds the remaining quantity plus the legal-entity over-receipt tolerance of the purchase order line.",
                     new Dictionary<string, string>
                     {
                         ["purchaseOrderLineId"] = orderLineId.ToString(),
                         ["remaining"] = available.ToString("0.000000"),
                         ["requested"] = accepted.ToString("0.000000"),
+                        ["overReceiptTolerancePercent"] = overReceiptTolerancePercent.ToString("0.0000"),
                     });
             }
         }
@@ -719,6 +729,12 @@ internal static class GoodsReceiptsEndpoints
             order.Id,
             cancellationToken);
         var orderLineById = orderLines.ToDictionary(x => x.Id);
+        var receiptSettings = await database.ProcurementSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.LegalEntityId == lockedReceipt.LegalEntityId,
+                cancellationToken);
+        var overReceiptTolerancePercent = receiptSettings?.OverReceiptTolerancePercent ?? 0m;
         var trackedLines = await database.GoodsReceiptLines
             .Where(x => x.TenantId == tenantId && x.GoodsReceiptId == goodsReceiptId)
             .OrderBy(x => x.LineNumber)
@@ -801,16 +817,21 @@ internal static class GoodsReceiptsEndpoints
             if (accepted > 0m)
             {
                 var remaining = PurchaseOrderQueries.Remaining(orderLine);
-                if (accepted > remaining)
+                var tolerance = ProcurementTolerances.OverReceiptAllowance(
+                    orderLine.OrderedQuantity,
+                    overReceiptTolerancePercent);
+                var allowed = Amounts.RoundQuantity(remaining + tolerance);
+                if (accepted > allowed)
                 {
                     throw new Rejection(
                         RejectionCodes.PROCUREMENT_OVER_RECEIPT,
-                        "The accepted quantity exceeds the remaining quantity of the purchase order line.",
+                        "The accepted quantity exceeds the remaining quantity plus the legal-entity over-receipt tolerance of the purchase order line.",
                         new Dictionary<string, string>
                         {
                             ["purchaseOrderLineId"] = orderLineId.ToString(),
-                            ["remaining"] = remaining.ToString("0.000000"),
+                            ["remaining"] = allowed.ToString("0.000000"),
                             ["requested"] = accepted.ToString("0.000000"),
+                            ["overReceiptTolerancePercent"] = overReceiptTolerancePercent.ToString("0.0000"),
                         });
                 }
             }

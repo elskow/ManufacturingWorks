@@ -259,6 +259,7 @@ public sealed record ProcurementSettings
     public Guid LegalEntityId { get; init; }
     public decimal PriceTolerance { get; init; }
     public decimal QuantityTolerance { get; init; }
+    public decimal OverReceiptTolerancePercent { get; init; }
     public int Version { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
     public Guid UpdatedByUserId { get; init; }

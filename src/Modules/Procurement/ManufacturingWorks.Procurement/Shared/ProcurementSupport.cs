@@ -35,6 +35,8 @@ internal static class ProcurementRejections
 {
     internal const string MatchOverrideForbidden = "PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN";
     internal const string MatchOverrideReasonRequired = "PROCUREMENT_MATCH_OVERRIDE_REASON_REQUIRED";
+    internal const string ReceiptNotPosted = "PROCUREMENT_RECEIPT_NOT_POSTED";
+    internal const string QuotationRejected = "PROCUREMENT_QUOTATION_REJECTED";
 }
 
 internal static class PurchaseOrderStatuses
@@ -56,6 +58,8 @@ internal static class PurchaseRequisitionStatuses
     internal const string Draft = "draft";
     internal const string Submitted = "submitted";
     internal const string Approved = "approved";
+    internal const string Rejected = "rejected";
+    internal const string Cancelled = "cancelled";
 }
 
 internal static class RfqStatuses
@@ -499,4 +503,20 @@ internal static class ProcurementTolerances
 
         return Amounts.RoundQuantity(value);
     }
+
+    internal static decimal EnsureOverReceiptTolerancePercent(decimal value)
+    {
+        if (value < 0 || value > 100 || Amounts.RoundMoney(value) != value)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "The over-receipt tolerance must be a percentage from 0 to 100 with at most four decimal places.",
+                new Dictionary<string, string> { ["overReceiptTolerancePercent"] = value.ToString(CultureInfo.InvariantCulture) });
+        }
+
+        return Amounts.RoundMoney(value);
+    }
+
+    internal static decimal OverReceiptAllowance(decimal orderedQuantity, decimal tolerancePercent) =>
+        Amounts.RoundQuantity(Amounts.RoundQuantity(orderedQuantity) * Amounts.RoundMoney(tolerancePercent) / 100m);
 }

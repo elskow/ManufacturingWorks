@@ -49,6 +49,14 @@ public static class ProcurementModule
             .Produces<PurchaseRequisitionView>()
             .WithIfMatch()
             .WithETag();
+        group.MapPut("/purchase-requisitions/{purchaseRequisitionId:guid}", PurchaseRequisitionsEndpoints.Revise)
+            .Produces<PurchaseRequisitionView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/purchase-requisitions/{purchaseRequisitionId:guid}/cancel", PurchaseRequisitionsEndpoints.Cancel)
+            .Produces<PurchaseRequisitionView>()
+            .WithIfMatch()
+            .WithETag();
         group.MapPost("/purchase-requisitions/{purchaseRequisitionId:guid}/approve", PurchaseRequisitionsEndpoints.Approve)
             .Produces<PurchaseRequisitionView>()
             .WithIfMatch()
@@ -79,6 +87,10 @@ public static class ProcurementModule
             .Produces<PurchaseOrderView>()
             .WithETag();
         group.MapPost("/purchase-orders/{purchaseOrderId:guid}/link-sales-order", PurchaseOrdersEndpoints.LinkSalesOrder)
+            .Produces<PurchaseOrderView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPut("/purchase-orders/{purchaseOrderId:guid}", PurchaseOrdersEndpoints.Revise)
             .Produces<PurchaseOrderView>()
             .WithIfMatch()
             .WithETag();

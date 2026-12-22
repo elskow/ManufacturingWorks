@@ -22,6 +22,10 @@ public partial class RequisitionDetail
 
     [Parameter] public EventCallback<PurchaseRequisition> OnResubmit { get; set; }
 
+    [Parameter] public EventCallback<PurchaseRequisition> OnRevise { get; set; }
+
+    [Parameter] public EventCallback<PurchaseRequisition> OnCancel { get; set; }
+
     [Inject] private SessionStore Session { get; set; } = default!;
 
     private bool _canOrderManage => Session.HasPermission("procurement.order.manage");
@@ -30,6 +34,12 @@ public partial class RequisitionDetail
 
     private bool CanResubmit(PurchaseRequisition requisition) =>
         _canRequisitionManage && requisition.Status == "draft";
+
+    private bool CanRevise(PurchaseRequisition requisition) =>
+        _canRequisitionManage && requisition.Status is "draft" or "rejected";
+
+    private bool CanCancel(PurchaseRequisition requisition) =>
+        _canRequisitionManage && requisition.Status is "draft" or "rejected";
 
     private PurchaseOrder? LinkedPurchaseOrderFor(PurchaseRequisition requisition) =>
         Orders.FirstOrDefault(x => x.Source.DocumentId == requisition.Id && x.Status != "cancelled");
@@ -40,9 +50,9 @@ public partial class RequisitionDetail
         return item is null ? ShortId(itemId) : $"{item.Code} · {item.Name}";
     }
 
-    private string DepartmentLabel(Guid departmentId)
+    private string DepartmentLabel(Guid? departmentId)
     {
-        var department = Departments.FirstOrDefault(x => x.Id == departmentId);
+        var department = departmentId is { } id ? Departments.FirstOrDefault(x => x.Id == id) : null;
         return department is null ? ShortId(departmentId) : $"{department.Code} · {department.Name}";
     }
 

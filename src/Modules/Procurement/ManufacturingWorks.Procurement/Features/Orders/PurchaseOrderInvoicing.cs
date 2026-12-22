@@ -44,16 +44,62 @@ public sealed class PurchaseOrderInvoicing(
             return;
         }
 
-        var purchaseOrderId = request.PurchaseOrderId;
+        GoodsReceipt? receipt = null;
 
-        if (purchaseOrderId is null && request.GoodsReceiptId is { } goodsReceiptId)
+        if (request.GoodsReceiptId is { } goodsReceiptId)
         {
-            purchaseOrderId = await database.GoodsReceipts
+            if (goodsReceiptId == Guid.Empty)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "A goods receipt identifier must not be empty.",
+                    new Dictionary<string, string> { ["goodsReceiptId"] = "Omit or supply a non-empty identifier." });
+            }
+
+            receipt = await database.GoodsReceipts
                 .AsNoTracking()
-                .Where(x => x.TenantId == request.TenantId && x.Id == goodsReceiptId)
-                .Select(x => (Guid?)x.PurchaseOrderId)
-                .FirstOrDefaultAsync(cancellationToken);
+                .FirstOrDefaultAsync(
+                    x => x.TenantId == request.TenantId && x.Id == goodsReceiptId,
+                    cancellationToken)
+                ?? throw new Rejection(
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                    "No goods receipt matches the identifier.",
+                    new Dictionary<string, string> { ["goodsReceiptId"] = goodsReceiptId.ToString() });
+
+            if (receipt.LegalEntityId != request.LegalEntityId)
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_LEGAL_ENTITY_MISMATCH,
+                    "The goods receipt belongs to another legal entity.",
+                    new Dictionary<string, string> { ["goodsReceiptId"] = receipt.Id.ToString() });
+            }
+
+            if (request.PurchaseOrderId is { } explicitOrderId && explicitOrderId != receipt.PurchaseOrderId)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "The goods receipt belongs to another purchase order.",
+                    new Dictionary<string, string>
+                    {
+                        ["goodsReceiptId"] = receipt.Id.ToString(),
+                        ["purchaseOrderId"] = explicitOrderId.ToString(),
+                    });
+            }
+
+            if (!string.Equals(receipt.Status, GoodsReceiptStatuses.Posted, StringComparison.Ordinal))
+            {
+                throw new Rejection(
+                    ProcurementRejections.ReceiptNotPosted,
+                    "A supplier invoice references a goods receipt that is not posted.",
+                    new Dictionary<string, string>
+                    {
+                        ["goodsReceiptId"] = receipt.Id.ToString(),
+                        ["status"] = receipt.Status,
+                    });
+            }
         }
+
+        var purchaseOrderId = request.PurchaseOrderId ?? receipt?.PurchaseOrderId;
 
         if (purchaseOrderId is null)
         {
@@ -97,6 +143,26 @@ public sealed class PurchaseOrderInvoicing(
             request.TenantId,
             order.Id,
             cancellationToken);
+        if (receipt is not null)
+        {
+            var orderLineIds = lines.Select(x => x.Id).ToHashSet();
+            var receiptOrderLineIds = await database.GoodsReceiptLines
+                .AsNoTracking()
+                .Where(x => x.TenantId == request.TenantId && x.GoodsReceiptId == receipt.Id)
+                .Select(x => x.PurchaseOrderLineId)
+                .ToListAsync(cancellationToken);
+            if (receiptOrderLineIds.Any(x => !orderLineIds.Contains(x)))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "A goods receipt line belongs to another purchase order.",
+                    new Dictionary<string, string>
+                    {
+                        ["goodsReceiptId"] = receipt.Id.ToString(),
+                        ["purchaseOrderId"] = receipt.PurchaseOrderId.ToString(),
+                    });
+            }
+        }
         var itemIds = request.Lines.Select(x => x.ItemId).Distinct().ToArray();
         var snapshots = itemIds.Length == 0
             ? new Dictionary<Guid, ItemSnapshot>()

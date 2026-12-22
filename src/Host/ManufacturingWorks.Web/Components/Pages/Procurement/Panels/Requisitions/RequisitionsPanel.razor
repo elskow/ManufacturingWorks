@@ -104,9 +104,21 @@
                                                            Disabled="@_busy"
                                                            OnConfirm="@(() => ResubmitRequisitionAsync(requisition))" />
                                         }
+                                        @if (CanReviseRequisition(requisition))
+                                        {
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" disabled="@_busy" @onclick="() => BeginRevise(requisition)">Revise</button>
+                                        }
+                                        @if (CanCancelRequisition(requisition))
+                                        {
+                                            <ConfirmAction Label="Cancel" Variant="secondary"
+                                                           Prompt="@($"Cancel {requisition.DocumentNumber}? This cannot be undone.")"
+                                                           ConfirmLabel="Cancel requisition"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => CancelRequisitionAsync(requisition))" />
+                                        }
                                         @if (CanApproveRequisition(requisition))
                                         {
-                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" disabled="@_busy" @onclick="() => BeginReject(requisition)">Return</button>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" disabled="@_busy" @onclick="() => BeginReject(requisition)">Reject</button>
                                             <ConfirmAction Label="Approve" Variant="primary"
                                                            Prompt="@($"Approve {requisition.DocumentNumber} · {DepartmentLabel(requisition.DepartmentId)} · {Display.Money(requisition.EstimatedTotal)}?")"
                                                            ConfirmLabel="Approve"
@@ -142,7 +154,9 @@
                                    Flow="RequisitionFlow(requisitionDetail)"
                                    RequestedBy="@RequestedByLabel(requisitionDetail.RequesterId)"
                                    OnClose="() => _selectedRequisition = null"
-                                   OnResubmit="ResubmitRequisitionAsync" />
+                                   OnResubmit="ResubmitRequisitionAsync"
+                                   OnRevise="BeginRevise"
+                                   OnCancel="CancelRequisitionAsync" />
             }
 
             @if (_rejecting is { } rejecting)
@@ -150,8 +164,8 @@
                 <div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CancelReject">
                     <section class="grid w-[min(30rem,100%)] gap-3 rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="reject-title" @onclick:stopPropagation>
                         <header class="grid gap-1">
-                            <h2 id="reject-title" class="m-0 text-base">Return @rejecting.DocumentNumber</h2>
-                            <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">The requester sees this reason. The requisition returns to draft and can be resubmitted for approval.</p>
+                            <h2 id="reject-title" class="m-0 text-base">Reject @rejecting.DocumentNumber</h2>
+                            <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">The requester sees this reason. The requisition is rejected and can be revised back to draft before resubmission.</p>
                         </header>
                         <ProblemAlert Problem="@_rejectProblem" />
                         <label class="grid gap-1 text-xs font-semibold text-ink" for="reject-reason">
@@ -160,7 +174,84 @@
                         </label>
                         <div class="flex justify-end gap-2">
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" disabled="@_rejectBusy" @onclick="CancelReject">Cancel</button>
-                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg" disabled="@(_rejectBusy || string.IsNullOrWhiteSpace(_rejectReason))" @onclick="ConfirmRejectAsync">@(_rejectBusy ? "Returning…" : "Return requisition")</button>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg" disabled="@(_rejectBusy || string.IsNullOrWhiteSpace(_rejectReason))" @onclick="ConfirmRejectAsync">@(_rejectBusy ? "Rejecting…" : "Reject requisition")</button>
+                        </div>
+                    </section>
+                </div>
+            }
+
+            @if (_revising is { } revising)
+            {
+                <div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CancelRevise">
+                    <section class="grid max-h-[calc(100dvh-2rem)] w-[min(52rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="revise-requisition-title" @onclick:stopPropagation>
+                        <header class="grid gap-1">
+                            <h2 id="revise-requisition-title" class="m-0 text-base">Revise @revising.DocumentNumber</h2>
+                            <p class="m-0 text-[0.8125rem] leading-[1.45] text-muted">Saving returns the requisition to draft and clears rejection and approval fields. Resubmit it separately when ready.</p>
+                        </header>
+                        <ProblemAlert Problem="@_reviseProblem" />
+                        <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4">
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="revise-requisition-department">Department <span class="font-normal text-muted">optional</span></label>
+                                <select id="revise-requisition-department" @bind="_reviseDepartmentId">
+                                    <option value="">No department</option>
+                                    @foreach (var department in DepartmentsForEntity)
+                                    {
+                                        <option value="@department.Id">@department.Code · @department.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="revise-requisition-required-date">Required date</label>
+                                <input id="revise-requisition-required-date" type="date" value="@_reviseRequiredDate" @onchange="e => _reviseRequiredDate = e.Value?.ToString() ?? string.Empty" required />
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="revise-requisition-peg">Pegged demand ref <span class="font-normal text-muted">optional</span></label>
+                                <input id="revise-requisition-peg" @bind="_revisePeggedDemandRef" maxlength="128" />
+                            </div>
+                        </div>
+                        <div class="w-full overflow-auto rounded-control border border-line">
+                            <table class="w-full border-collapse text-[0.8125rem] tabular-nums">
+                                <caption class="sr-only">Revise requisition lines</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Item</th>
+                                        <th scope="col" class="text-right">Quantity</th>
+                                        <th scope="col" class="text-right">Estimate @EntityCurrency</th>
+                                        <th scope="col">Need date</th>
+                                        <th scope="col">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (var index = 0; index < _reviseLines.Count; index++)
+                                    {
+                                        var line = _reviseLines[index];
+                                        <tr @key="line">
+                                            <td>
+                                                <select @bind="line.ItemId" aria-label="@($"Revise line {index + 1} item")">
+                                                    <option value="">Choose an item</option>
+                                                    @foreach (var item in _items.Where(x => x.IsActive).OrderBy(x => x.Code))
+                                                    {
+                                                        <option value="@item.Id">@item.Code · @item.Name</option>
+                                                    }
+                                                </select>
+                                            </td>
+                                            <td><input @bind="line.Quantity" inputmode="decimal" aria-label="@($"Revise line {index + 1} quantity")" /></td>
+                                            <td><input @bind="line.EstimatedUnitPrice" inputmode="decimal" placeholder="Resolve default price" aria-label="@($"Revise line {index + 1} estimated unit price")" /></td>
+                                            <td><input type="date" value="@line.NeedDate" @onchange="e => line.NeedDate = e.Value?.ToString() ?? string.Empty" aria-label="@($"Revise line {index + 1} need date")" /></td>
+                                            <td class="flex flex-wrap gap-1.5">
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => RemoveReviseLine(line)" disabled="@(_reviseLines.Count == 1)">Remove</button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddReviseLine">Add line</button>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" disabled="@_reviseBusy" @onclick="CancelRevise">Cancel</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_reviseBusy" @onclick="ConfirmReviseAsync">@(_reviseBusy ? "Saving…" : "Save revision")</button>
+                            </div>
                         </div>
                     </section>
                 </div>

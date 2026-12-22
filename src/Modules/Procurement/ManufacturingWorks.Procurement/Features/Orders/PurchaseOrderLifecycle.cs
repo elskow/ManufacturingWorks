@@ -14,7 +14,7 @@ internal static class PurchaseOrderLifecycle
         {
             [PurchaseOrderStatuses.Draft] = [PurchaseOrderStatuses.Submitted, PurchaseOrderStatuses.Cancelled],
             [PurchaseOrderStatuses.Submitted] =
-                [PurchaseOrderStatuses.Draft, PurchaseOrderStatuses.PendingApproval, PurchaseOrderStatuses.Approved, PurchaseOrderStatuses.Cancelled],
+                [PurchaseOrderStatuses.Draft, PurchaseOrderStatuses.PendingApproval, PurchaseOrderStatuses.Approved, PurchaseOrderStatuses.Rejected, PurchaseOrderStatuses.Cancelled],
             [PurchaseOrderStatuses.PendingApproval] =
                 [PurchaseOrderStatuses.Draft, PurchaseOrderStatuses.Approved, PurchaseOrderStatuses.Rejected],
             [PurchaseOrderStatuses.Approved] = [PurchaseOrderStatuses.Issued, PurchaseOrderStatuses.Cancelled],
@@ -23,7 +23,7 @@ internal static class PurchaseOrderLifecycle
             [PurchaseOrderStatuses.PartiallyReceived] =
                 [PurchaseOrderStatuses.FullyReceived, PurchaseOrderStatuses.Closed, PurchaseOrderStatuses.Cancelled],
             [PurchaseOrderStatuses.FullyReceived] = [PurchaseOrderStatuses.Closed],
-            [PurchaseOrderStatuses.Rejected] = [],
+            [PurchaseOrderStatuses.Rejected] = [PurchaseOrderStatuses.Draft, PurchaseOrderStatuses.Cancelled],
             [PurchaseOrderStatuses.Cancelled] = [],
             [PurchaseOrderStatuses.Closed] = [],
         };

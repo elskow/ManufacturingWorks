@@ -21,6 +21,7 @@ public partial class ProcurementSettingsPanel
     private ProcurementSettings? _settings;
     private string _priceTolerance = "0.0000";
     private string _quantityTolerance = "0.000000";
+    private string _overReceiptTolerancePercent = "0.0000";
 
     private bool _canManage => Session.HasPermission("procurement.match.override");
 
@@ -55,6 +56,7 @@ public partial class ProcurementSettingsPanel
         _settings = settings;
         _priceTolerance = settings.PriceTolerance.ToString("0.0000", CultureInfo.InvariantCulture);
         _quantityTolerance = settings.QuantityTolerance.ToString("0.000000", CultureInfo.InvariantCulture);
+        _overReceiptTolerancePercent = settings.OverReceiptTolerancePercent.ToString("0.0000", CultureInfo.InvariantCulture);
     }
 
     private async Task SaveAsync()
@@ -74,6 +76,13 @@ public partial class ProcurementSettingsPanel
             return;
         }
 
+        if (!TryTolerance(_overReceiptTolerancePercent, 4, out var overReceiptTolerancePercent)
+            || overReceiptTolerancePercent > 100m)
+        {
+            _actionProblem = Missing("overReceiptTolerancePercent", "Enter an over-receipt tolerance from 0 to 100 with at most four decimal places.");
+            return;
+        }
+
         _saving = true;
 
         var result = await Api.PutAsync<ProcurementSettings>(
@@ -83,6 +92,7 @@ public partial class ProcurementSettingsPanel
                 legalEntityId = EntityId,
                 priceTolerance,
                 quantityTolerance,
+                overReceiptTolerancePercent,
             });
 
         _saving = false;

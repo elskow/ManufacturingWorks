@@ -18,7 +18,7 @@ namespace ManufacturingWorks.Procurement.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("procurement")
-                .HasAnnotation("ProductVersion", "9.0.4")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -360,6 +360,13 @@ namespace ManufacturingWorks.Procurement.Migrations
                     b.Property<Guid>("LegalEntityId")
                         .HasColumnType("uuid")
                         .HasColumnName("legal_entity_id");
+
+                    b.Property<decimal>("OverReceiptTolerancePercent")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("over_receipt_tolerance_percent");
 
                     b.Property<decimal>("PriceTolerance")
                         .HasPrecision(18, 4)

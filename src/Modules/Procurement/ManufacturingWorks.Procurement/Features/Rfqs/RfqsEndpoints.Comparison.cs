@@ -50,11 +50,17 @@ internal static partial class RfqsEndpoints
         {
             var candidates = quotationLines
                 .Where(x => x.RfqLineId == line.Id && quotationById.ContainsKey(x.SupplierQuotationId))
-                .Select(x => new
+                .Select(x =>
                 {
-                    Quotation = quotationById[x.SupplierQuotationId],
-                    Line = x,
-                    Eligible = string.Equals(x.Currency, entity.BaseCurrency, StringComparison.OrdinalIgnoreCase),
+                    var quotation = quotationById[x.SupplierQuotationId];
+                    var exclusionCode = ExclusionCode(rfq, quotation, x, entity.BaseCurrency);
+                    return new
+                    {
+                        Quotation = quotation,
+                        Line = x,
+                        Eligible = exclusionCode is null,
+                        exclusionCode,
+                    };
                 })
                 .ToList();
 
@@ -62,8 +68,10 @@ internal static partial class RfqsEndpoints
                 .Where(x => x.Eligible)
                 .OrderBy(x => x.Line.DeliveryDate)
                 .ThenBy(x => x.Line.UnitPrice)
+                .ThenBy(x => string.IsNullOrWhiteSpace(x.Line.PaymentTermsCode) ? 1 : 0)
                 .ThenBy(x => x.Line.PaymentTermsCode ?? "")
                 .ThenBy(x => x.Quotation.SupplierId)
+                .ThenBy(x => x.Quotation.Id)
                 .Select((x, index) => new QuotationRankingView(
                     x.Quotation.Id,
                     x.Quotation.SupplierId,
@@ -79,6 +87,8 @@ internal static partial class RfqsEndpoints
             ranked.AddRange(candidates
                 .Where(x => !x.Eligible)
                 .OrderBy(x => x.Quotation.SupplierId)
+                .ThenBy(x => x.Quotation.Id)
+                .ThenBy(x => x.Line.Id)
                 .Select(x => new QuotationRankingView(
                     x.Quotation.Id,
                     x.Quotation.SupplierId,
@@ -88,7 +98,7 @@ internal static partial class RfqsEndpoints
                     x.Line.PaymentTermsCode,
                     null,
                     false,
-                    "ACCOUNTING_CURRENCY_UNSUPPORTED")));
+                    x.exclusionCode)));
 
             result.Add(new QuotationComparisonLineView(
                 line.Id,
@@ -100,4 +110,32 @@ internal static partial class RfqsEndpoints
         return Results.Ok(new QuotationComparisonView(rfq.Id, DateTimeOffset.UtcNow, result));
     }
 
+    private static string? ExclusionCode(
+        Rfq rfq,
+        SupplierQuotation quotation,
+        SupplierQuotationLine line,
+        string baseCurrency)
+    {
+        if (!string.Equals(rfq.Status, RfqStatuses.Issued, StringComparison.Ordinal))
+        {
+            return RejectionCodes.PROCUREMENT_RFQ_CLOSED;
+        }
+
+        if (!string.Equals(quotation.Status, "received", StringComparison.Ordinal))
+        {
+            return ProcurementRejections.QuotationRejected;
+        }
+
+        if (quotation.ReceivedAt > rfq.ResponseDeadline)
+        {
+            return RejectionCodes.PROCUREMENT_RFQ_CLOSED;
+        }
+
+        if (!string.Equals(line.Currency, baseCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            return RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED;
+        }
+
+        return null;
+    }
 }

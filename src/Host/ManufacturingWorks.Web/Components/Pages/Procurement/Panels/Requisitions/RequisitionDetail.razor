@@ -22,6 +22,17 @@
                            ConfirmLabel="Resubmit"
                            OnConfirm="@(() => OnResubmit.InvokeAsync(Requisition))" />
         }
+        @if (CanRevise(Requisition))
+        {
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OnRevise.InvokeAsync(Requisition)">Revise</button>
+        }
+        @if (CanCancel(Requisition))
+        {
+            <ConfirmAction Label="Cancel requisition" Variant="secondary"
+                           Prompt="@($"Cancel {Requisition.DocumentNumber}? This cannot be undone.")"
+                           ConfirmLabel="Cancel requisition"
+                           OnConfirm="@(() => OnCancel.InvokeAsync(Requisition))" />
+        }
     </Actions>
     <ChildContent>
         <div class="mb-4 rounded-panel border border-line bg-surface-2/40 p-4">
@@ -65,7 +76,7 @@
         @if (!string.IsNullOrWhiteSpace(Requisition.RejectionReason))
         {
             <div class="mt-3 rounded-panel border border-danger-line bg-danger-bg px-4 py-3 text-[0.8125rem] text-danger-text" role="status">
-                <span class="font-semibold">Returned:</span> @Requisition.RejectionReason
+                <span class="font-semibold">Rejected:</span> @Requisition.RejectionReason
             </div>
         }
 

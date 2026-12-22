@@ -185,6 +185,47 @@ public sealed class ProcurementMatching(
             }
         }
 
+        Dictionary<Guid, decimal>? receiptAcceptedByOrderLine = null;
+        if (receipt is not null)
+        {
+            if (!string.Equals(receipt.Status, GoodsReceiptStatuses.Posted, StringComparison.Ordinal))
+            {
+                throw new Rejection(
+                    ProcurementRejections.ReceiptNotPosted,
+                    "A supplier invoice match references a goods receipt that is not posted.",
+                    new Dictionary<string, string>
+                    {
+                        ["goodsReceiptId"] = receipt.Id.ToString(),
+                        ["status"] = receipt.Status,
+                    });
+            }
+
+            var receiptLines = await database.GoodsReceiptLines
+                .AsNoTracking()
+                .Where(x => x.TenantId == request.TenantId && x.GoodsReceiptId == receipt.Id)
+                .ToListAsync(cancellationToken);
+            var orderLineIds = orderLines.Select(x => x.Id).ToHashSet();
+
+            if (receiptLines.Any(x => !orderLineIds.Contains(x.PurchaseOrderLineId)))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "A goods receipt line belongs to another purchase order.",
+                    new Dictionary<string, string>
+                    {
+                        ["goodsReceiptId"] = receipt.Id.ToString(),
+                        ["purchaseOrderId"] = receipt.PurchaseOrderId.ToString(),
+                    });
+            }
+
+            receiptAcceptedByOrderLine = receiptLines
+                .GroupBy(x => x.PurchaseOrderLineId)
+                .ToDictionary(
+                    group => group.Key,
+                    group => Amounts.RoundQuantity(
+                        group.Sum(line => Math.Max(0m, line.Quantity - line.RejectedQuantity))));
+        }
+
         var distinctItems = request.Lines.Select(x => x.ItemId).Distinct().ToArray();
         foreach (var itemId in distinctItems)
         {
@@ -427,7 +468,9 @@ public sealed class ProcurementMatching(
             }
 
             var ordered = Amounts.RoundQuantity(line.OrderedQuantity);
-            var received = Amounts.RoundQuantity(line.ReceivedQuantity);
+            var received = receiptAcceptedByOrderLine is null
+                ? Amounts.RoundQuantity(line.ReceivedQuantity)
+                : Amounts.RoundQuantity(receiptAcceptedByOrderLine.GetValueOrDefault(line.Id));
             var invoiced = Amounts.RoundQuantity(line.InvoicedQuantity + state.Quantity);
             var invoiceUnitPrice = Amounts.RoundMoney(state.Amount / state.Quantity);
             var orderUnitPrice = Amounts.RoundMoney(line.UnitPrice);

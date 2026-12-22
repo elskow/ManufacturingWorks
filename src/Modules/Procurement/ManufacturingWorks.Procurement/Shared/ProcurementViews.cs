@@ -328,12 +328,14 @@ internal sealed record MatchResultView(
 internal sealed record UpdateProcurementSettingsRequest(
     Guid LegalEntityId,
     decimal? PriceTolerance,
-    decimal? QuantityTolerance);
+    decimal? QuantityTolerance,
+    decimal? OverReceiptTolerancePercent = null);
 
 internal sealed record ProcurementSettingsView(
     Guid LegalEntityId,
     decimal PriceTolerance,
     decimal QuantityTolerance,
+    decimal OverReceiptTolerancePercent,
     int Version,
     DateTimeOffset? UpdatedAt,
     Guid? UpdatedByUserId);

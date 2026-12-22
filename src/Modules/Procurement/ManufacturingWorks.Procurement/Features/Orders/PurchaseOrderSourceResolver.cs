@@ -25,6 +25,7 @@ internal static class PurchaseOrderSourceResolver
         IReadOnlyList<(Guid ItemId, decimal BaseQuantity)> lines,
         IReadOnlyDictionary<Guid, string> baseUoms,
         IUomConverter converter,
+        Guid? excludeOrderId,
         CancellationToken cancellationToken)
     {
         if (source is null || source.DocumentId == Guid.Empty)
@@ -41,12 +42,12 @@ internal static class PurchaseOrderSourceResolver
 
         if (string.Equals(type, ProcurementSources.PurchaseRequisition, StringComparison.Ordinal))
         {
-            return await ResolveRequisitionAsync(database, tenantId, legalEntityId, source, itemIds, lines, baseUoms, converter, cancellationToken);
+            return await ResolveRequisitionAsync(database, tenantId, legalEntityId, source, itemIds, lines, baseUoms, converter, excludeOrderId, cancellationToken);
         }
 
         if (string.Equals(type, ProcurementSources.SupplierQuotation, StringComparison.Ordinal))
         {
-            return await ResolveQuotationAsync(database, tenantId, legalEntityId, supplierId, source, itemIds, lines, baseUoms, converter, cancellationToken);
+            return await ResolveQuotationAsync(database, tenantId, legalEntityId, supplierId, source, itemIds, lines, baseUoms, converter, excludeOrderId, cancellationToken);
         }
 
         throw new Rejection(
@@ -64,6 +65,7 @@ internal static class PurchaseOrderSourceResolver
         IReadOnlyList<(Guid ItemId, decimal BaseQuantity)> lines,
         IReadOnlyDictionary<Guid, string> baseUoms,
         IUomConverter converter,
+        Guid? excludeOrderId,
         CancellationToken cancellationToken)
     {
         var requisition = await database.PurchaseRequisitions
@@ -122,7 +124,7 @@ internal static class PurchaseOrderSourceResolver
             sourceQuantities,
             baseUoms,
             converter,
-            null,
+            excludeOrderId,
             cancellationToken);
 
         return new ResolvedPurchaseOrderSource(
@@ -141,6 +143,7 @@ internal static class PurchaseOrderSourceResolver
         IReadOnlyList<(Guid ItemId, decimal BaseQuantity)> lines,
         IReadOnlyDictionary<Guid, string> baseUoms,
         IUomConverter converter,
+        Guid? excludeOrderId,
         CancellationToken cancellationToken)
     {
         var quotation = await database.SupplierQuotations
@@ -224,7 +227,7 @@ internal static class PurchaseOrderSourceResolver
             sourceQuantities,
             baseUoms,
             converter,
-            null,
+            excludeOrderId,
             cancellationToken);
 
         return new ResolvedPurchaseOrderSource(

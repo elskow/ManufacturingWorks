@@ -5,7 +5,7 @@ namespace ManufacturingWorks.Web.Services;
 
 public sealed record Department(Guid Id, int Version, Guid LegalEntityId, Guid? FacilityId, string Code, string Name, string? CostCenterCode, string Status, DateTimeOffset CreatedAt);
 
-public sealed record PurchaseRequisition(Guid Id, int Version, string DocumentNumber, Guid LegalEntityId, Guid DepartmentId, Guid RequesterId, string Status, DateOnly RequiredDate, string Source, string? PeggedDemandRef, MoneyValue EstimatedTotal, Guid? ApprovalInstanceId, int ApprovalInstanceNumber, string? RejectionReason, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<PurchaseRequisitionLine> Lines);
+public sealed record PurchaseRequisition(Guid Id, int Version, string DocumentNumber, Guid LegalEntityId, Guid? DepartmentId, Guid RequesterId, string Status, DateOnly RequiredDate, string Source, string? PeggedDemandRef, MoneyValue EstimatedTotal, Guid? ApprovalInstanceId, int ApprovalInstanceNumber, string? RejectionReason, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<PurchaseRequisitionLine> Lines);
 
 public sealed record PurchaseRequisitionLine(Guid Id, int LineNumber, Guid ItemId, QuantityValue Quantity, MoneyValue EstimatedUnitPrice, DateOnly NeedDate, string? PeggedDemandRef);
 
@@ -29,7 +29,7 @@ public sealed record MatchResult(Guid Id, Guid SupplierInvoiceId, string Supplie
 
 public sealed record MatchResultLine(Guid Id, Guid? SupplierInvoiceLineId, Guid? PurchaseOrderLineId, Guid ItemId, string Uom, string Status, QuantityValue OrderedQuantity, QuantityValue ReceivedQuantity, QuantityValue InvoicedQuantity, MoneyValue InvoiceUnitPrice, MoneyValue OrderUnitPrice, QuantityValue QuantityVariance, MoneyValue PriceVariance, MoneyValue AmountVariance, bool WithinTolerance, string? OverrideReason, Guid? OverrideActorUserId, DateTimeOffset? OverriddenAt);
 
-public sealed record ProcurementSettings(Guid LegalEntityId, decimal PriceTolerance, decimal QuantityTolerance, int Version, DateTimeOffset? UpdatedAt, Guid? UpdatedByUserId);
+public sealed record ProcurementSettings(Guid LegalEntityId, decimal PriceTolerance, decimal QuantityTolerance, decimal OverReceiptTolerancePercent, int Version, DateTimeOffset? UpdatedAt, Guid? UpdatedByUserId);
 
 public sealed record DeliveryPerformance(Guid SupplierId, Guid? LegalEntityId, DateOnly? FromDate, DateOnly? ToDate, DeliveryPerformanceTotals Totals, IReadOnlyList<DeliveryPerformanceLine> Lines);
 

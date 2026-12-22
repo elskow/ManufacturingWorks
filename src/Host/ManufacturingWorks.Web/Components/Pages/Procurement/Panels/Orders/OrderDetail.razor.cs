@@ -11,6 +11,12 @@ public partial class OrderDetail
 
     [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
 
+    [Parameter] public IEnumerable<BusinessPartner> Suppliers { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<PaymentTerms> Terms { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<TaxCode> TaxCodes { get; set; } = [];
+
     [Parameter, EditorRequired] public IReadOnlyList<DocumentFlow.Step> Flow { get; set; } = [];
 
     [Parameter, EditorRequired] public string Supplier { get; set; } = "";
@@ -64,6 +70,14 @@ public partial class OrderDetail
     private bool _waiveBusy;
     private List<WaiveLineDraft> _waiveLines = [];
 
+    private bool _revising;
+    private bool _reviseBusy;
+    private Guid? _reviseSupplierId;
+    private string _reviseCurrency = "";
+    private string _revisePaymentTerms = "";
+    private string _revisePromisedDate = "";
+    private List<ReviseLineDraft> _reviseLines = [];
+
     private bool _canReceiptPost => Session.HasPermission("procurement.receipt.post");
     private bool _canOrderManage => Session.HasPermission("procurement.order.manage");
     private bool _canOrderApprove => Session.HasPermission("procurement.order.approve");
@@ -98,6 +112,7 @@ public partial class OrderDetail
         _rejecting = false;
         _amending = false;
         _waiving = false;
+        _revising = false;
         _versionHistory = null;
         _historyProblem = null;
 
@@ -136,6 +151,9 @@ public partial class OrderDetail
     private bool CanAmend(PurchaseOrder order) =>
         _canOrderAmend && order.Status is "approved" or "issued" or "partially_received";
 
+    private bool CanRevise(PurchaseOrder order) =>
+        _canOrderManage && order.Status is "draft" or "rejected";
+
     private bool _canOrderWaive => Session.HasPermission("procurement.po.waive");
 
     private bool CanWaive(PurchaseOrder order) =>
@@ -145,7 +163,7 @@ public partial class OrderDetail
 
     private bool CanCancel(PurchaseOrder order) =>
         _canOrderManage
-        && order.Status is "draft" or "submitted" or "approved" or "issued" or "partially_received"
+        && order.Status is "draft" or "rejected" or "submitted" or "approved" or "issued" or "partially_received"
         && (order.Lines.All(line => line.ReceivedQuantity.Amount == 0) || _canOrderApprove);
 
     private bool CanCloseOrder(PurchaseOrder order) =>
@@ -260,7 +278,184 @@ public partial class OrderDetail
 
         _rejecting = false;
         _rejectReason = "";
-        await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} returned to draft.");
+        await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} rejected.");
+    }
+
+    private void BeginRevise()
+    {
+        _actionProblem = null;
+        _formProblem = null;
+        _reviseSupplierId = Order.SupplierId;
+        _reviseCurrency = Order.Currency;
+        _revisePaymentTerms = Order.PaymentTermsCode ?? "";
+        _revisePromisedDate = Order.PromisedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        _reviseLines = Order.Lines
+            .OrderBy(line => line.LineNumber)
+            .Select(line => new ReviseLineDraft
+            {
+                ItemId = line.ItemId,
+                OriginalItemId = line.ItemId,
+                Uom = line.Uom,
+                Quantity = line.OrderedQuantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture),
+                UnitPrice = line.UnitPrice.AmountValue.ToString("0.0000", CultureInfo.InvariantCulture),
+                TaxCode = line.TaxCode,
+                PromisedDate = line.PromisedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            })
+            .ToList();
+        _revising = true;
+    }
+
+    private void CancelRevise()
+    {
+        if (_reviseBusy)
+        {
+            return;
+        }
+
+        _revising = false;
+        _reviseLines = [];
+        _formProblem = null;
+    }
+
+    private void AddReviseLine() =>
+        _reviseLines.Add(new ReviseLineDraft { PromisedDate = _revisePromisedDate });
+
+    private void RemoveReviseLine(ReviseLineDraft line)
+    {
+        if (_reviseLines.Count <= 1)
+        {
+            return;
+        }
+
+        _reviseLines.Remove(line);
+    }
+
+    private async Task ConfirmReviseAsync()
+    {
+        _formProblem = null;
+
+        if (_reviseSupplierId is not { } supplierId)
+        {
+            _formProblem = Missing("supplierId", "Choose a supplier.");
+            return;
+        }
+
+        var currency = _reviseCurrency.Trim().ToUpperInvariant();
+
+        if (currency.Length != 3)
+        {
+            _formProblem = Missing("currency", "Enter a three-letter currency code.");
+            return;
+        }
+
+        if (!DateOnly.TryParse(_revisePromisedDate, CultureInfo.InvariantCulture, out _))
+        {
+            _formProblem = Missing("promisedDate", "Enter the promised date as yyyy-MM-dd.");
+            return;
+        }
+
+        if (_reviseLines.Count == 0)
+        {
+            _formProblem = Missing("lines", "Add at least one line.");
+            return;
+        }
+
+        var lines = new List<object>();
+
+        foreach (var line in _reviseLines)
+        {
+            if (line.ItemId is not { } itemId)
+            {
+                _formProblem = Missing("lines.itemId", "Choose an item on every line.");
+                return;
+            }
+
+            var item = Items.FirstOrDefault(x => x.Id == itemId);
+
+            if (item is null)
+            {
+                _formProblem = Missing("lines.itemId", "An item is no longer in this list.");
+                return;
+            }
+
+            if (!decimal.TryParse(line.Quantity.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
+                || quantity <= 0)
+            {
+                _formProblem = Missing("lines.quantity", "Enter a quantity greater than zero on every line.");
+                return;
+            }
+
+            if (!decimal.TryParse(line.UnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var unitPrice)
+                || unitPrice < 0)
+            {
+                _formProblem = Missing("lines.unitPrice", "Enter a unit price of zero or more on every line.");
+                return;
+            }
+
+            if (!DateOnly.TryParse(line.PromisedDate, CultureInfo.InvariantCulture, out _))
+            {
+                _formProblem = Missing("lines.promisedDate", "Enter a promised date on every line.");
+                return;
+            }
+
+            if (line.TaxCode.Trim().Length > 32)
+            {
+                _formProblem = Missing("lines.taxCode", "A tax code may not exceed 32 characters.");
+                return;
+            }
+
+            lines.Add(new
+            {
+                itemId,
+                quantity = new
+                {
+                    value = quantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                    uom = line.OriginalItemId == line.ItemId && !string.IsNullOrWhiteSpace(line.Uom) ? line.Uom : item.BaseUom,
+                },
+                taxCode = line.TaxCode.Trim(),
+                promisedDate = line.PromisedDate,
+                unitPrice = new
+                {
+                    amount = unitPrice.ToString("0.0000", CultureInfo.InvariantCulture),
+                    currency,
+                },
+            });
+        }
+
+        _reviseBusy = true;
+
+        var result = await Api.PutAsync<PurchaseOrder>(
+            $"purchase-orders/{Order.Id}",
+            new
+            {
+                legalEntityId = Order.LegalEntityId,
+                supplierId,
+                counterpartLegalEntityId = Order.CounterpartLegalEntityId,
+                intercompanySalesOrderId = Order.IntercompanySalesOrderId,
+                currency,
+                source = new
+                {
+                    type = Order.Source.Type,
+                    documentId = Order.Source.DocumentId,
+                    documentNumber = Order.Source.DocumentNumber,
+                },
+                paymentTermsCode = string.IsNullOrWhiteSpace(_revisePaymentTerms) ? null : _revisePaymentTerms.Trim(),
+                promisedDate = _revisePromisedDate,
+                lines,
+            },
+            ifMatch: Order.Version);
+
+        _reviseBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _formProblem = result.Problem;
+            return;
+        }
+
+        _revising = false;
+        _reviseLines = [];
+        await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} revised to draft.");
     }
 
     private void BeginAmend()
@@ -531,6 +726,23 @@ public partial class OrderDetail
         public string Quantity { get; set; } = "";
 
         public string UnitPrice { get; set; } = "";
+
+        public string PromisedDate { get; set; } = "";
+    }
+
+    private sealed class ReviseLineDraft
+    {
+        public Guid? ItemId { get; set; }
+
+        public Guid? OriginalItemId { get; set; }
+
+        public string Uom { get; set; } = "";
+
+        public string Quantity { get; set; } = "";
+
+        public string UnitPrice { get; set; } = "";
+
+        public string TaxCode { get; set; } = "";
 
         public string PromisedDate { get; set; } = "";
     }

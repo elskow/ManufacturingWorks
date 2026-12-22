@@ -59,7 +59,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         var updated = order with
         {
             Version = order.Version + 1,
-            Status = PurchaseOrderStatuses.Draft,
+            Status = PurchaseOrderStatuses.Rejected,
             RejectionReason = reason,
             ApprovalInstanceId = null,
             UpdatedAt = now,

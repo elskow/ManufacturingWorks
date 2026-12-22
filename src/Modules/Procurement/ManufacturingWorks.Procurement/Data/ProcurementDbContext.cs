@@ -213,6 +213,7 @@ public sealed class ProcurementDbContext(DbContextOptions<ProcurementDbContext> 
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId }).IsUnique();
             entity.Property(x => x.PriceTolerance).HasPrecision(18, 4);
             entity.Property(x => x.QuantityTolerance).HasPrecision(18, 6);
+            entity.Property(x => x.OverReceiptTolerancePercent).HasPrecision(18, 4).HasDefaultValue(0m);
             entity.Property(x => x.Version).IsConcurrencyToken();
         });
 

@@ -305,7 +305,7 @@ public partial class OrdersPanel
         _rejectOrder = null;
         _rejectReason = "";
         _actionProblem = null;
-        _success = $"Purchase order {result.Value.DocumentNumber} returned to draft.";
+        _success = $"Purchase order {result.Value.DocumentNumber} rejected.";
         await LoadAsync();
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }

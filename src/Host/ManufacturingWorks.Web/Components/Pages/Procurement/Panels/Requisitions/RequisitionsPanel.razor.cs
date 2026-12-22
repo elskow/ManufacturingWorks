@@ -1,4 +1,5 @@
 using Blazicons;
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using ManufacturingWorks.Web.Components.Shared;
 using static Blazicons.Lucide;
@@ -24,6 +25,14 @@ public partial class RequisitionsPanel
     private ApiProblem? _pageProblem;
     private ApiProblem? _actionProblem;
     private string? _success;
+
+    private PurchaseRequisition? _revising;
+    private Guid? _reviseDepartmentId;
+    private string _reviseRequiredDate = "";
+    private string _revisePeggedDemandRef = "";
+    private List<ReviseLineDraft> _reviseLines = [];
+    private ApiProblem? _reviseProblem;
+    private bool _reviseBusy;
 
     private List<Department> _departments = [];
     private List<LegalEntity> _entities = [];
@@ -150,6 +159,198 @@ public partial class RequisitionsPanel
     private void SelectRequisition(PurchaseRequisition requisition) =>
         _selectedRequisition = _selectedRequisition?.Id == requisition.Id ? null : requisition;
 
+    private bool CanReviseRequisition(PurchaseRequisition requisition) =>
+        _canRequisitionManage && requisition.Status is "draft" or "rejected";
+
+    private bool CanCancelRequisition(PurchaseRequisition requisition) =>
+        _canRequisitionManage && requisition.Status is "draft" or "rejected";
+
+    private void BeginRevise(PurchaseRequisition requisition)
+    {
+        _revising = requisition;
+        _reviseProblem = null;
+        _reviseDepartmentId = requisition.DepartmentId;
+        _reviseRequiredDate = requisition.RequiredDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        _revisePeggedDemandRef = requisition.PeggedDemandRef ?? "";
+        _reviseLines = requisition.Lines
+            .OrderBy(line => line.LineNumber)
+            .Select(line => new ReviseLineDraft
+            {
+                ItemId = line.ItemId,
+                Quantity = line.Quantity.Amount.ToString("0.000000", CultureInfo.InvariantCulture),
+                EstimatedUnitPrice = line.EstimatedUnitPrice.AmountValue.ToString("0.0000", CultureInfo.InvariantCulture),
+                NeedDate = line.NeedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                PeggedDemandRef = line.PeggedDemandRef ?? "",
+            })
+            .ToList();
+
+        if (_reviseLines.Count == 0)
+        {
+            _reviseLines.Add(new ReviseLineDraft { NeedDate = _reviseRequiredDate });
+        }
+    }
+
+    private void CancelRevise()
+    {
+        if (_reviseBusy)
+        {
+            return;
+        }
+
+        _revising = null;
+        _reviseLines = [];
+        _reviseProblem = null;
+    }
+
+    private void AddReviseLine() =>
+        _reviseLines.Add(new ReviseLineDraft { NeedDate = _reviseRequiredDate });
+
+    private void RemoveReviseLine(ReviseLineDraft line)
+    {
+        if (_reviseLines.Count <= 1)
+        {
+            return;
+        }
+
+        _reviseLines.Remove(line);
+    }
+
+    private async Task ConfirmReviseAsync()
+    {
+        _reviseProblem = null;
+
+        if (_revising is not { } requisition)
+        {
+            return;
+        }
+
+        if (!DateOnly.TryParse(_reviseRequiredDate, CultureInfo.InvariantCulture, out _))
+        {
+            _reviseProblem = Missing("requiredDate", "Enter a required date.");
+            return;
+        }
+
+        if (_reviseLines.Count == 0)
+        {
+            _reviseProblem = Missing("lines", "Add at least one line.");
+            return;
+        }
+
+        var lines = new List<Dictionary<string, object?>>();
+
+        foreach (var draft in _reviseLines)
+        {
+            if (draft.ItemId is not { } itemId)
+            {
+                _reviseProblem = Missing("lines.itemId", "Choose an item on every line.");
+                return;
+            }
+
+            if (!TryQuantity(draft.Quantity, out var quantity))
+            {
+                _reviseProblem = Missing("lines.quantity", "Enter a quantity greater than zero on every line.");
+                return;
+            }
+
+            var item = _items.FirstOrDefault(x => x.Id == itemId);
+
+            if (item is null)
+            {
+                _reviseProblem = Missing("lines.itemId", "An item is no longer in this list.");
+                return;
+            }
+
+            if (!DateOnly.TryParse(draft.NeedDate, CultureInfo.InvariantCulture, out _))
+            {
+                _reviseProblem = Missing("lines.needDate", "Enter a need date on every line.");
+                return;
+            }
+
+            object? estimatedPrice = null;
+
+            if (!string.IsNullOrWhiteSpace(draft.EstimatedUnitPrice))
+            {
+                if (EntityCurrency.Length != 3
+                    || !decimal.TryParse(draft.EstimatedUnitPrice.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var price)
+                    || price < 0)
+                {
+                    _reviseProblem = Missing("lines.estimatedUnitPrice", "Enter an estimated unit price of zero or more.");
+                    return;
+                }
+
+                estimatedPrice = new
+                {
+                    amount = price.ToString("0.0000", CultureInfo.InvariantCulture),
+                    currency = EntityCurrency,
+                };
+            }
+
+            var line = new Dictionary<string, object?>
+            {
+                ["itemId"] = itemId,
+                ["quantity"] = new { value = quantity, uom = item.BaseUom },
+                ["needDate"] = draft.NeedDate,
+                ["peggedDemandRef"] = string.IsNullOrWhiteSpace(draft.PeggedDemandRef) ? null : draft.PeggedDemandRef.Trim(),
+            };
+
+            if (estimatedPrice is not null)
+            {
+                line["estimatedUnitPrice"] = estimatedPrice;
+            }
+
+            lines.Add(line);
+        }
+
+        _reviseBusy = true;
+
+        var result = await Api.PutAsync<PurchaseRequisition>(
+            $"purchase-requisitions/{requisition.Id}",
+            new
+            {
+                legalEntityId = requisition.LegalEntityId,
+                departmentId = _reviseDepartmentId,
+                requiredDate = _reviseRequiredDate,
+                peggedDemandRef = string.IsNullOrWhiteSpace(_revisePeggedDemandRef) ? null : _revisePeggedDemandRef.Trim(),
+                lines,
+            },
+            ifMatch: requisition.Version);
+
+        _reviseBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _reviseProblem = result.Problem;
+            return;
+        }
+
+        _revising = null;
+        _success = $"Requisition {result.Value.DocumentNumber} revised to draft.";
+        await LoadAsync();
+        _selectedRequisition = _requisitions.FirstOrDefault(x => x.Id == requisition.Id);
+    }
+
+    private async Task CancelRequisitionAsync(PurchaseRequisition requisition)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<PurchaseRequisition>(
+            $"purchase-requisitions/{requisition.Id}/cancel",
+            ifMatch: requisition.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Requisition {result.Value.DocumentNumber} cancelled.";
+        await LoadAsync();
+    }
+
     private async Task ApproveRequisitionAsync(PurchaseRequisition requisition)
     {
         _actionProblem = null;
@@ -213,7 +414,7 @@ public partial class RequisitionsPanel
             return;
         }
 
-        _success = $"Requisition {result.Value.DocumentNumber} returned.";
+        _success = $"Requisition {result.Value.DocumentNumber} rejected.";
         CancelReject();
         await LoadAsync();
     }
@@ -318,10 +519,12 @@ public partial class RequisitionsPanel
         || requisition.RequiredDate.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase)
         || Display.Money(requisition.EstimatedTotal).Contains(query, StringComparison.OrdinalIgnoreCase);
 
-    private string DepartmentLabel(Guid departmentId) =>
-        _departments.FirstOrDefault(department => department.Id == departmentId)?.Name
-        ?? _departments.FirstOrDefault(department => department.Id == departmentId)?.Code
-        ?? "No department";
+    private string DepartmentLabel(Guid? departmentId) =>
+        departmentId is { } id
+            ? _departments.FirstOrDefault(department => department.Id == id)?.Name
+                ?? _departments.FirstOrDefault(department => department.Id == id)?.Code
+                ?? "No department"
+            : "No department";
 
     private string RequestedByLabel(Guid userId) =>
         userId == Session.UserId
@@ -407,4 +610,33 @@ public partial class RequisitionsPanel
 
     private static string NewKey(string kind) =>
         $"web:{kind}:{Guid.NewGuid():N}:1";
+
+    private static bool TryQuantity(string raw, out string formatted)
+    {
+        formatted = "";
+
+        if (!decimal.TryParse(raw.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || value <= 0)
+        {
+            return false;
+        }
+
+        formatted = value.ToString("0.000000", CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    private static ApiProblem Missing(string field, string detail) =>
+        new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
+
+    private sealed class ReviseLineDraft
+    {
+        public Guid? ItemId { get; set; }
+
+        public string Quantity { get; set; } = "";
+
+        public string EstimatedUnitPrice { get; set; } = "";
+
+        public string NeedDate { get; set; } = "";
+
+        public string PeggedDemandRef { get; set; } = "";
+    }
 }

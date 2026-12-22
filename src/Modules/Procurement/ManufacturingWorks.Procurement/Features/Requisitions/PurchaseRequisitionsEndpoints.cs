@@ -41,103 +41,31 @@ internal static class PurchaseRequisitionsEndpoints
 
         await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, body.LegalEntityId, cancellationToken);
 
-        var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
-        ProcurementFormat.EnsureActive(entity);
-
-        if (body.DepartmentId is { } departmentId
-            && !await departments.EnsureActiveAsync(tenantId, departmentId, [body.LegalEntityId], cancellationToken))
-        {
-            throw new Rejection(
-                RejectionCodes.PROCUREMENT_DEPARTMENT_INVALID,
-                "The requesting department is unknown, inactive, or belongs to another legal entity.",
-                new Dictionary<string, string> { ["departmentId"] = "An active department of the legal entity is required." });
-        }
-        var pricingDate = ProcurementFormat.BusinessDate(entity.TimeZone, now);
-
-        var requiredDate = Format.EnsureDate(body.RequiredDate, "requiredDate");
-        var headerPeggedDemand = Format.Text(body.PeggedDemandRef, "peggedDemandRef", 128, false);
-
-        if (body.Lines is not { Count: > 0 })
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A purchase requisition requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
-        }
-
-        var converter = uomConverter;
-        var itemIds = body.Lines.Select(x => x.ItemId).Distinct().ToArray();
-        var purchasable = await ProcurementItems.LoadPurchasableAsync(items, body.LegalEntityId, itemIds, cancellationToken);
-        var prepared = new List<PurchaseRequisitionLine>(body.Lines.Count);
-        var lineNumber = 1;
-
-        foreach (var line in body.Lines)
-        {
-            var quantity = ProcurementFormat.ParseQuantity(line.Quantity, "lines.quantity");
-            var (_, _, baseQuantity) = await purchasable.EnsureAsync(
-                converter,
-                line.ItemId,
-                quantity.Value,
-                quantity.Uom,
-                cancellationToken);
-
-            decimal unitPrice;
-            string currency;
-            var explicitPrice = line.UnitPrice ?? line.EstimatedUnitPrice;
-
-            if (explicitPrice is not null)
-            {
-                var field = line.UnitPrice is not null ? "lines.unitPrice" : "lines.estimatedUnitPrice";
-                var price = ProcurementFormat.ParseMoney(explicitPrice, field);
-                ProcurementFormat.EnsureCurrency(price.Amount, price.Currency, entity.BaseCurrency, $"{field}.currency");
-                unitPrice = ProcurementFormat.ConvertedUnitPrice(quantity.Value, baseQuantity.Value, price.Amount);
-                currency = price.Currency;
-            }
-            else
-            {
-                var resolved = await ProcurementPricing.ResolvePurchaseAsync(
-                    priceResolver,
-                    new PriceQuery(
-                        tenantId,
-                        body.LegalEntityId,
-                        Guid.Empty,
-                        line.ItemId,
-                        pricingDate,
-                        baseQuantity.Uom),
-                    cancellationToken);
-                ProcurementFormat.EnsureCurrency(resolved.UnitPrice, resolved.CurrencyCode, entity.BaseCurrency, "lines.estimatedUnitPrice.currency");
-                unitPrice = resolved.UnitPrice;
-                currency = entity.BaseCurrency;
-            }
-
-            prepared.Add(new PurchaseRequisitionLine
-            {
-                Id = Guid.NewGuid(),
-                TenantId = tenantId,
-                PurchaseRequisitionId = Guid.Empty,
-                LineNumber = lineNumber++,
-                ItemId = line.ItemId,
-                Quantity = baseQuantity.Value,
-                Uom = baseQuantity.Uom,
-                EstimatedUnitPrice = unitPrice,
-                Currency = currency,
-                NeedDate = line.NeedDate ?? requiredDate,
-                PeggedDemandRef = Format.Text(line.PeggedDemandRef, "lines.peggedDemandRef", 128, false),
-            });
-        }
-
-        var total = Amounts.RoundMoney(prepared.Sum(x => x.Quantity * x.EstimatedUnitPrice));
+        var requisitionId = Guid.NewGuid();
+        var prepared = await PrepareAsync(
+            tenantId,
+            body.LegalEntityId,
+            body.DepartmentId,
+            body.RequiredDate,
+            body.PeggedDemandRef,
+            body.Lines,
+            requisitionId,
+            items,
+            priceResolver,
+            legalEntities,
+            departments,
+            uomConverter,
+            now,
+            cancellationToken);
         var allocated = await numbering.Allocate(
             new DocumentNumberRequest("Procurement", "purchase_requisition", body.LegalEntityId),
             cancellationToken);
-
-        var requisitionId = Guid.NewGuid();
         var approval = await approvalWorkflow.OpenRequired(
             "purchase_requisition",
             body.LegalEntityId,
             requisitionId,
-            total,
-            entity.BaseCurrency,
+            prepared.Total,
+            prepared.Currency,
             DateOnly.FromDateTime(now.UtcDateTime),
             cancellationToken);
         var requisition = new PurchaseRequisition
@@ -150,11 +78,11 @@ internal static class PurchaseRequisitionsEndpoints
             DepartmentId = body.DepartmentId,
             RequesterId = session.UserId,
             Status = PurchaseRequisitionStatuses.Submitted,
-            RequiredDate = requiredDate,
+            RequiredDate = prepared.RequiredDate,
             Source = ProcurementSources.Manual,
-            PeggedDemandRef = headerPeggedDemand.Length == 0 ? null : headerPeggedDemand,
-            EstimatedTotal = total,
-            Currency = entity.BaseCurrency,
+            PeggedDemandRef = prepared.PeggedDemandRef,
+            EstimatedTotal = prepared.Total,
+            Currency = prepared.Currency,
             ApprovalInstanceId = approval.InstanceId,
             ApprovalInstanceNumber = approval.InstanceNumber,
             RejectionReason = null,
@@ -162,9 +90,7 @@ internal static class PurchaseRequisitionsEndpoints
             UpdatedAt = now,
         };
 
-        var lines = prepared
-            .Select(line => line with { PurchaseRequisitionId = requisitionId })
-            .ToList();
+        var lines = prepared.Lines;
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         database.PurchaseRequisitions.Add(requisition);
@@ -269,9 +195,9 @@ internal static class PurchaseRequisitionsEndpoints
             Status = finalApproved
                 ? PurchaseRequisitionStatuses.Approved
                 : finalRejected
-                    ? PurchaseRequisitionStatuses.Draft
+                    ? PurchaseRequisitionStatuses.Rejected
                     : PurchaseRequisitionStatuses.Submitted,
-            ApprovalInstanceId = instance.InstanceId,
+            ApprovalInstanceId = finalRejected ? null : instance.InstanceId,
             ApprovalInstanceNumber = instance.InstanceNumber,
             RejectionReason = decision == "rejected" ? reason : null,
             UpdatedAt = now,
@@ -442,6 +368,330 @@ internal static class PurchaseRequisitionsEndpoints
         context.SetVersionHeader(updated.Version);
         return Results.Ok(await PurchaseRequisitionQueries.ViewAsync(database, tenantId, requisition.Id, cancellationToken));
     }
+
+    internal static async Task<IResult> Revise(
+        Guid purchaseRequisitionId,
+        CreatePurchaseRequisitionRequest body,
+        ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IItemCatalog items,
+        IPriceResolver priceResolver,
+        ILegalEntityDirectory legalEntities,
+        IDepartmentDirectory departments,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        IUomConverter uomConverter,
+        CancellationToken cancellationToken)
+    {
+        if (body is null)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A purchase requisition body is required.",
+                new Dictionary<string, string> { ["body"] = "Required." });
+        }
+
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var requisition = await PurchaseRequisitionQueries.LockAsync(
+            database,
+            tenantId,
+            purchaseRequisitionId,
+            cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase requisition matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, requisition.LegalEntityId, cancellationToken);
+        request.RequireVersion(requisition.Version);
+
+        if (body.LegalEntityId != requisition.LegalEntityId)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A purchase requisition cannot move to another legal entity.",
+                new Dictionary<string, string> { ["legalEntityId"] = requisition.LegalEntityId.ToString() });
+        }
+
+        if (requisition.Status is not (PurchaseRequisitionStatuses.Draft or PurchaseRequisitionStatuses.Rejected))
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_REQUISITION_TRANSITION_INVALID,
+                $"A purchase requisition in {requisition.Status} cannot be revised.");
+        }
+
+        var prepared = await PrepareAsync(
+            tenantId,
+            body.LegalEntityId,
+            body.DepartmentId,
+            body.RequiredDate,
+            body.PeggedDemandRef,
+            body.Lines,
+            requisition.Id,
+            items,
+            priceResolver,
+            legalEntities,
+            departments,
+            uomConverter,
+            now,
+            cancellationToken);
+
+        var existingLines = await database.PurchaseRequisitionLines
+            .Where(x => x.TenantId == tenantId && x.PurchaseRequisitionId == requisition.Id)
+            .ToListAsync(cancellationToken);
+        database.PurchaseRequisitionLines.RemoveRange(existingLines);
+        database.PurchaseRequisitionLines.AddRange(prepared.Lines);
+
+        var updated = requisition with
+        {
+            Version = requisition.Version + 1,
+            Status = PurchaseRequisitionStatuses.Draft,
+            DepartmentId = body.DepartmentId,
+            RequiredDate = prepared.RequiredDate,
+            PeggedDemandRef = prepared.PeggedDemandRef,
+            EstimatedTotal = prepared.Total,
+            Currency = prepared.Currency,
+            ApprovalInstanceId = null,
+            ApprovalInstanceNumber = 0,
+            RejectionReason = null,
+            UpdatedAt = now,
+        };
+        database.Entry(requisition).CurrentValues.SetValues(updated);
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "revised",
+                "PurchaseRequisition",
+                requisition.Id,
+                requisition.LegalEntityId,
+                new
+                {
+                    status = requisition.Status,
+                    version = requisition.Version,
+                    requisition.DepartmentId,
+                    requisition.RequiredDate,
+                    requisition.EstimatedTotal,
+                    requisition.RejectionReason,
+                    requisition.ApprovalInstanceId,
+                    requisition.ApprovalInstanceNumber,
+                    lineCount = existingLines.Count,
+                },
+                new
+                {
+                    updated.Status,
+                    updated.Version,
+                    updated.DepartmentId,
+                    updated.RequiredDate,
+                    updated.EstimatedTotal,
+                    updated.RejectionReason,
+                    updated.ApprovalInstanceId,
+                    updated.ApprovalInstanceNumber,
+                    lineCount = prepared.Lines.Count,
+                }),
+            cancellationToken);
+
+        context.SetVersionHeader(updated.Version);
+        return Results.Ok(await PurchaseRequisitionQueries.ViewAsync(database, tenantId, requisition.Id, cancellationToken));
+    }
+
+    internal static async Task<IResult> Cancel(
+        Guid purchaseRequisitionId,
+        ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var requisition = await PurchaseRequisitionQueries.LockAsync(
+            database,
+            tenantId,
+            purchaseRequisitionId,
+            cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase requisition matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, requisition.LegalEntityId, cancellationToken);
+        request.RequireVersion(requisition.Version);
+
+        if (requisition.Status is not (PurchaseRequisitionStatuses.Draft or PurchaseRequisitionStatuses.Rejected))
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_REQUISITION_TRANSITION_INVALID,
+                $"A purchase requisition in {requisition.Status} cannot be cancelled.");
+        }
+
+        var updated = requisition with
+        {
+            Version = requisition.Version + 1,
+            Status = PurchaseRequisitionStatuses.Cancelled,
+            ApprovalInstanceId = null,
+            ApprovalInstanceNumber = 0,
+            RejectionReason = null,
+            UpdatedAt = now,
+        };
+        database.Entry(requisition).CurrentValues.SetValues(updated);
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "cancelled",
+                "PurchaseRequisition",
+                requisition.Id,
+                requisition.LegalEntityId,
+                new
+                {
+                    status = requisition.Status,
+                    version = requisition.Version,
+                    requisition.ApprovalInstanceId,
+                    requisition.ApprovalInstanceNumber,
+                    requisition.RejectionReason,
+                },
+                new
+                {
+                    updated.Status,
+                    updated.Version,
+                    updated.ApprovalInstanceId,
+                    updated.ApprovalInstanceNumber,
+                    updated.RejectionReason,
+                }),
+            cancellationToken);
+
+        context.SetVersionHeader(updated.Version);
+        return Results.Ok(await PurchaseRequisitionQueries.ViewAsync(database, tenantId, requisition.Id, cancellationToken));
+    }
+
+    private static async Task<PreparedRequisition> PrepareAsync(
+        Guid tenantId,
+        Guid legalEntityId,
+        Guid? departmentId,
+        DateOnly requestedRequiredDate,
+        string? peggedDemandRef,
+        IReadOnlyList<PurchaseRequisitionLinePayload>? lines,
+        Guid requisitionId,
+        IItemCatalog items,
+        IPriceResolver priceResolver,
+        ILegalEntityDirectory legalEntities,
+        IDepartmentDirectory departments,
+        IUomConverter converter,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var entity = await legalEntities.Get(legalEntityId, cancellationToken);
+        ProcurementFormat.EnsureActive(entity);
+
+        if (departmentId is { } selectedDepartment
+            && !await departments.EnsureActiveAsync(tenantId, selectedDepartment, [legalEntityId], cancellationToken))
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_DEPARTMENT_INVALID,
+                "The requesting department is unknown, inactive, or belongs to another legal entity.",
+                new Dictionary<string, string> { ["departmentId"] = "An active department of the legal entity is required." });
+        }
+
+        var pricingDate = ProcurementFormat.BusinessDate(entity.TimeZone, now);
+        var requiredDate = Format.EnsureDate(requestedRequiredDate, "requiredDate");
+        var headerPeggedDemand = Format.Text(peggedDemandRef, "peggedDemandRef", 128, false);
+
+        if (lines is not { Count: > 0 })
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A purchase requisition requires at least one line.",
+                new Dictionary<string, string> { ["lines"] = "At least one line." });
+        }
+
+        var itemIds = lines.Select(x => x.ItemId).Distinct().ToArray();
+        var purchasable = await ProcurementItems.LoadPurchasableAsync(items, legalEntityId, itemIds, cancellationToken);
+        var prepared = new List<PurchaseRequisitionLine>(lines.Count);
+        var lineNumber = 1;
+
+        foreach (var line in lines)
+        {
+            var quantity = ProcurementFormat.ParseQuantity(line.Quantity, "lines.quantity");
+            var (_, _, baseQuantity) = await purchasable.EnsureAsync(
+                converter,
+                line.ItemId,
+                quantity.Value,
+                quantity.Uom,
+                cancellationToken);
+
+            decimal unitPrice;
+            string currency;
+            var explicitPrice = line.UnitPrice ?? line.EstimatedUnitPrice;
+
+            if (explicitPrice is not null)
+            {
+                var field = line.UnitPrice is not null ? "lines.unitPrice" : "lines.estimatedUnitPrice";
+                var price = ProcurementFormat.ParseMoney(explicitPrice, field);
+                ProcurementFormat.EnsureCurrency(price.Amount, price.Currency, entity.BaseCurrency, $"{field}.currency");
+                unitPrice = ProcurementFormat.ConvertedUnitPrice(quantity.Value, baseQuantity.Value, price.Amount);
+                currency = price.Currency;
+            }
+            else
+            {
+                var resolved = await ProcurementPricing.ResolvePurchaseAsync(
+                    priceResolver,
+                    new PriceQuery(
+                        tenantId,
+                        legalEntityId,
+                        Guid.Empty,
+                        line.ItemId,
+                        pricingDate,
+                        baseQuantity.Uom),
+                    cancellationToken);
+                ProcurementFormat.EnsureCurrency(resolved.UnitPrice, resolved.CurrencyCode, entity.BaseCurrency, "lines.estimatedUnitPrice.currency");
+                unitPrice = resolved.UnitPrice;
+                currency = entity.BaseCurrency;
+            }
+
+            prepared.Add(new PurchaseRequisitionLine
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                PurchaseRequisitionId = requisitionId,
+                LineNumber = lineNumber++,
+                ItemId = line.ItemId,
+                Quantity = baseQuantity.Value,
+                Uom = baseQuantity.Uom,
+                EstimatedUnitPrice = unitPrice,
+                Currency = currency,
+                NeedDate = line.NeedDate ?? requiredDate,
+                PeggedDemandRef = Format.Text(line.PeggedDemandRef, "lines.peggedDemandRef", 128, false),
+            });
+        }
+
+        var total = Amounts.RoundMoney(prepared.Sum(x => x.Quantity * x.EstimatedUnitPrice));
+
+        return new PreparedRequisition(
+            requiredDate,
+            headerPeggedDemand.Length == 0 ? null : headerPeggedDemand,
+            total,
+            entity.BaseCurrency,
+            prepared);
+    }
+
+    private sealed record PreparedRequisition(
+        DateOnly RequiredDate,
+        string? PeggedDemandRef,
+        decimal Total,
+        string Currency,
+        List<PurchaseRequisitionLine> Lines);
 
     internal static async Task<IResult> List(
         ProcurementDbContext database,

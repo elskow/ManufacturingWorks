@@ -45,7 +45,9 @@ internal sealed class ProcurementScopeTransactionReader(
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
                 && x.LegalEntityId == legalEntityId
-                && (x.Status == PurchaseRequisitionStatuses.Draft || x.Status == PurchaseRequisitionStatuses.Submitted))
+                && (x.Status == PurchaseRequisitionStatuses.Draft
+                    || x.Status == PurchaseRequisitionStatuses.Submitted
+                    || x.Status == PurchaseRequisitionStatuses.Rejected))
             .Select(x => new { x.Id, x.DocumentNumber, x.Status })
             .ToListAsync(cancellationToken);
         documents.AddRange(requisitions.Select(x => Document("purchase_requisition", x.Id, x.DocumentNumber, x.Status)));
@@ -55,7 +57,6 @@ internal sealed class ProcurementScopeTransactionReader(
             .Where(x => x.TenantId == tenantId
                 && x.LegalEntityId == legalEntityId
                 && x.Status != PurchaseOrderStatuses.Closed
-                && x.Status != PurchaseOrderStatuses.Rejected
                 && x.Status != PurchaseOrderStatuses.Cancelled)
             .Select(x => new { x.Id, x.DocumentNumber, x.Status })
             .ToListAsync(cancellationToken);

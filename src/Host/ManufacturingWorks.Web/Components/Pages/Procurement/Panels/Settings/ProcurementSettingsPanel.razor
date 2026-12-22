@@ -13,7 +13,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line">
         <div>
             <h2 id="procurement-settings">Procurement matching tolerances</h2>
-            <p class="m-0 text-muted">Tolerances allow supplier invoice lines to pass the three-way match without an override. Defaults are zero for both.</p>
+            <p class="m-0 text-muted">Tolerances allow supplier invoice lines to pass the three-way match without an override. Over-receipt tolerance permits receipt quantity above remaining. Defaults are zero for each.</p>
         </div>
         <span class="inline-flex items-center min-h-5 px-1.5 rounded border border-line bg-surface-2 text-xs font-semibold text-muted">Legal entity settings</span>
     </div>
@@ -39,6 +39,11 @@
                     <label class="block mb-1 text-xs font-semibold text-ink" for="settings-quantity-tolerance">Quantity tolerance <span class="font-normal text-muted">up to 6 decimal places</span></label>
                     <input id="settings-quantity-tolerance" @bind="_quantityTolerance" inputmode="decimal" placeholder="0.000000" aria-describedby="settings-quantity-tolerance-hint" required />
                     <span id="settings-quantity-tolerance-hint" class="mt-1 block text-[0.6875rem] text-muted">Maximum quantity variance accepted per line, in the item base unit.</span>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="settings-over-receipt-tolerance">Over-receipt tolerance (%) <span class="font-normal text-muted">0–100</span></label>
+                    <input id="settings-over-receipt-tolerance" @bind="_overReceiptTolerancePercent" inputmode="decimal" placeholder="0.0000" aria-describedby="settings-over-receipt-tolerance-hint" required />
+                    <span id="settings-over-receipt-tolerance-hint" class="mt-1 block text-[0.6875rem] text-muted">Percentage of ordered quantity that receipts may exceed the posted and open remaining quantity.</span>
                 </div>
             </div>
 

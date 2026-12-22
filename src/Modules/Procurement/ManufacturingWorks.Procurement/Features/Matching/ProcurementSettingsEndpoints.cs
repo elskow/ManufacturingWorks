@@ -38,6 +38,7 @@ internal static class ProcurementSettingsEndpoints
             legalEntityId,
             settings?.PriceTolerance ?? 0m,
             settings?.QuantityTolerance ?? 0m,
+            settings?.OverReceiptTolerancePercent ?? 0m,
             settings?.Version ?? 0,
             settings?.UpdatedAt,
             settings?.UpdatedByUserId));
@@ -84,6 +85,8 @@ internal static class ProcurementSettingsEndpoints
             body.PriceTolerance ?? existing?.PriceTolerance ?? 0m);
         var quantityTolerance = ProcurementTolerances.EnsureQuantityTolerance(
             body.QuantityTolerance ?? existing?.QuantityTolerance ?? 0m);
+        var overReceiptTolerancePercent = ProcurementTolerances.EnsureOverReceiptTolerancePercent(
+            body.OverReceiptTolerancePercent ?? existing?.OverReceiptTolerancePercent ?? 0m);
 
         ProcurementSettings updated;
         if (existing is null)
@@ -95,6 +98,7 @@ internal static class ProcurementSettingsEndpoints
                 LegalEntityId = body.LegalEntityId,
                 PriceTolerance = priceTolerance,
                 QuantityTolerance = quantityTolerance,
+                OverReceiptTolerancePercent = overReceiptTolerancePercent,
                 Version = 1,
                 UpdatedAt = now,
                 UpdatedByUserId = session.UserId,
@@ -107,6 +111,7 @@ internal static class ProcurementSettingsEndpoints
             {
                 PriceTolerance = priceTolerance,
                 QuantityTolerance = quantityTolerance,
+                OverReceiptTolerancePercent = overReceiptTolerancePercent,
                 Version = existing.Version + 1,
                 UpdatedAt = now,
                 UpdatedByUserId = session.UserId,
@@ -142,18 +147,20 @@ internal static class ProcurementSettingsEndpoints
                 "ProcurementSettings",
                 updated.Id,
                 body.LegalEntityId,
-                existing is null
+                    existing is null
                     ? null
                     : new
                     {
                         existing.PriceTolerance,
                         existing.QuantityTolerance,
+                        existing.OverReceiptTolerancePercent,
                         existing.Version,
                     },
                 new
                 {
                     updated.PriceTolerance,
                     updated.QuantityTolerance,
+                    updated.OverReceiptTolerancePercent,
                     updated.Version,
                 }),
             cancellationToken);
@@ -162,6 +169,7 @@ internal static class ProcurementSettingsEndpoints
             updated.LegalEntityId,
             updated.PriceTolerance,
             updated.QuantityTolerance,
+            updated.OverReceiptTolerancePercent,
             updated.Version,
             updated.UpdatedAt,
             updated.UpdatedByUserId));
@@ -171,6 +179,7 @@ internal static class ProcurementSettingsEndpoints
         Guid legalEntityId,
         decimal priceTolerance,
         decimal quantityTolerance,
+        decimal overReceiptTolerancePercent,
         int version,
         DateTimeOffset? updatedAt,
         Guid? updatedByUserId) =>
@@ -178,6 +187,7 @@ internal static class ProcurementSettingsEndpoints
             legalEntityId,
             Amounts.RoundMoney(priceTolerance),
             Amounts.RoundQuantity(quantityTolerance),
+            Amounts.RoundMoney(overReceiptTolerancePercent),
             version,
             updatedAt,
             updatedByUserId);

@@ -43,6 +43,280 @@ internal static class PurchaseOrdersEndpoints
 
         await scopeAuthorizer.Demand(ProcurementPermissions.OrderManage, body.LegalEntityId, cancellationToken);
 
+        var prepared = await PrepareAsync(
+            tenantId,
+            null,
+            body,
+            database,
+            items,
+            priceResolver,
+            taxCodes,
+            partners,
+            legalEntities,
+            uomConverter,
+            now,
+            cancellationToken);
+
+        var allocated = await numbering.Allocate(
+            new DocumentNumberRequest("Procurement", "purchase_order", body.LegalEntityId),
+            cancellationToken);
+
+        var orderId = Guid.NewGuid();
+        var order = new PurchaseOrder
+        {
+            Id = orderId,
+            TenantId = tenantId,
+            Version = 1,
+            DocumentNumber = allocated.Value,
+            Status = PurchaseOrderStatuses.Draft,
+            LegalEntityId = body.LegalEntityId,
+            SupplierId = body.SupplierId,
+            CounterpartLegalEntityId = body.CounterpartLegalEntityId,
+            IntercompanySalesOrderId = body.IntercompanySalesOrderId,
+            Currency = prepared.Currency,
+            SourceType = prepared.Source.Type,
+            SourceDocumentId = prepared.Source.DocumentId,
+            SourceDocumentNumber = prepared.SourceDocumentNumber,
+            PaymentTermsCode = prepared.PaymentTermsCode,
+            PromisedDate = prepared.PromisedDate,
+            OrderedTotal = prepared.OrderedTotal,
+            ApprovalInstanceId = null,
+            ApprovalInstanceNumber = 0,
+            IssuedAt = null,
+            ClosedAt = null,
+            CreatedAt = now,
+            UpdatedAt = now,
+            CreatedBy = session.UserId,
+        };
+
+        var lines = BuildLines(tenantId, orderId, prepared.Lines);
+
+        var version = new PurchaseOrderVersion
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            PurchaseOrderId = orderId,
+            Version = 1,
+            Status = order.Status,
+            Reason = null,
+            LinesJson = PurchaseOrderQueries.Snapshot(lines),
+            ActorUserId = session.UserId,
+            CreatedAt = now,
+        };
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        database.PurchaseOrders.Add(order);
+        database.PurchaseOrderLines.AddRange(lines);
+        database.PurchaseOrderVersions.Add(version);
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "created",
+                "PurchaseOrder",
+                order.Id,
+                order.LegalEntityId,
+                null,
+                new
+                {
+                    order.DocumentNumber,
+                    order.SupplierId,
+                    order.Currency,
+                    order.SourceType,
+                    order.SourceDocumentId,
+                    lineCount = lines.Count,
+                    order.OrderedTotal,
+                }),
+            cancellationToken);
+
+        context.SetVersionHeader(order.Version);
+        var view = PurchaseOrderQueries.View(order, lines);
+        return Results.Created($"/api/v1/purchase-orders/{order.Id}", view);
+    }
+
+    internal static async Task<IResult> Revise(
+        Guid purchaseOrderId,
+        CreatePurchaseOrderRequest body,
+        ProcurementDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IItemCatalog items,
+        IPriceResolver priceResolver,
+        ITaxCodeDirectory taxCodes,
+        IBusinessPartnerDirectory partners,
+        ILegalEntityDirectory legalEntities,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        IUomConverter uomConverter,
+        CancellationToken cancellationToken)
+    {
+        if (body is null)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A purchase order body is required.",
+                new Dictionary<string, string> { ["body"] = "Required." });
+        }
+
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var order = await PurchaseOrderQueries.LockAsync(database, tenantId, purchaseOrderId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
+
+        await scopeAuthorizer.Demand(ProcurementPermissions.OrderManage, order.LegalEntityId, cancellationToken);
+        request.RequireVersion(order.Version);
+
+        if (body.LegalEntityId != order.LegalEntityId)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A purchase order cannot move to another legal entity.",
+                new Dictionary<string, string> { ["legalEntityId"] = order.LegalEntityId.ToString() });
+        }
+
+        if (order.Status is not (PurchaseOrderStatuses.Draft or PurchaseOrderStatuses.Rejected))
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_PO_TRANSITION_INVALID,
+                $"A purchase order in {order.Status} cannot be revised.",
+                new Dictionary<string, string> { ["status"] = order.Status });
+        }
+
+        if (order.Status == PurchaseOrderStatuses.Rejected)
+        {
+            PurchaseOrderLifecycle.EnsureTransition(order.Status, PurchaseOrderStatuses.Draft);
+        }
+
+        var prepared = await PrepareAsync(
+            tenantId,
+            order.Id,
+            body,
+            database,
+            items,
+            priceResolver,
+            taxCodes,
+            partners,
+            legalEntities,
+            uomConverter,
+            now,
+            cancellationToken);
+
+        var existingLines = await PurchaseOrderQueries.LockLinesAsync(database, tenantId, order.Id, cancellationToken);
+        database.PurchaseOrderLines.RemoveRange(existingLines);
+        var lines = BuildLines(tenantId, order.Id, prepared.Lines);
+        database.PurchaseOrderLines.AddRange(lines);
+
+        var updated = order with
+        {
+            Version = order.Version + 1,
+            Status = PurchaseOrderStatuses.Draft,
+            SupplierId = body.SupplierId,
+            CounterpartLegalEntityId = body.CounterpartLegalEntityId,
+            IntercompanySalesOrderId = body.IntercompanySalesOrderId,
+            Currency = prepared.Currency,
+            SourceType = prepared.Source.Type,
+            SourceDocumentId = prepared.Source.DocumentId,
+            SourceDocumentNumber = prepared.SourceDocumentNumber,
+            PaymentTermsCode = prepared.PaymentTermsCode,
+            PromisedDate = prepared.PromisedDate,
+            OrderedTotal = prepared.OrderedTotal,
+            ApprovalInstanceId = null,
+            ApprovalInstanceNumber = 0,
+            RejectionReason = null,
+            IssuedAt = null,
+            ClosedAt = null,
+            UpdatedAt = now,
+        };
+        database.Entry(order).CurrentValues.SetValues(updated);
+
+        database.ApprovalActions.Add(new ApprovalAction
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            LegalEntityId = order.LegalEntityId,
+            EntityType = "PurchaseOrder",
+            EntityId = order.Id,
+            EntityVersion = updated.Version,
+            Action = "revised",
+            ActorUserId = session.UserId,
+            ApprovalInstanceId = null,
+            CreatedAt = now,
+        });
+
+        database.PurchaseOrderVersions.Add(new PurchaseOrderVersion
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            PurchaseOrderId = order.Id,
+            Version = updated.Version,
+            Status = updated.Status,
+            Reason = "revised",
+            LinesJson = PurchaseOrderQueries.Snapshot(lines),
+            ActorUserId = session.UserId,
+            CreatedAt = now,
+        });
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "revised",
+                "PurchaseOrder",
+                order.Id,
+                order.LegalEntityId,
+                new
+                {
+                    status = order.Status,
+                    version = order.Version,
+                    order.SupplierId,
+                    order.Currency,
+                    order.PromisedDate,
+                    order.OrderedTotal,
+                    order.ApprovalInstanceId,
+                    order.ApprovalInstanceNumber,
+                    order.RejectionReason,
+                    lineCount = existingLines.Count,
+                },
+                new
+                {
+                    updated.Status,
+                    updated.Version,
+                    updated.SupplierId,
+                    updated.Currency,
+                    updated.PromisedDate,
+                    updated.OrderedTotal,
+                    updated.ApprovalInstanceId,
+                    updated.ApprovalInstanceNumber,
+                    updated.RejectionReason,
+                    lineCount = lines.Count,
+                }),
+            cancellationToken);
+
+        context.SetVersionHeader(updated.Version);
+        return Results.Ok(await PurchaseOrderQueries.ViewAsync(database, tenantId, order.Id, cancellationToken));
+    }
+
+    private static async Task<PreparedPurchaseOrder> PrepareAsync(
+        Guid tenantId,
+        Guid? excludeOrderId,
+        CreatePurchaseOrderRequest body,
+        ProcurementDbContext database,
+        IItemCatalog items,
+        IPriceResolver priceResolver,
+        ITaxCodeDirectory taxCodes,
+        IBusinessPartnerDirectory partners,
+        ILegalEntityDirectory legalEntities,
+        IUomConverter converter,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         ProcurementFormat.EnsureActive(entity);
         var pricingDate = ProcurementFormat.BusinessDate(entity.TimeZone, now);
@@ -88,7 +362,6 @@ internal static class PurchaseOrdersEndpoints
         var headerPromised = Format.EnsureDate(body.PromisedDate, "promisedDate");
         var itemIds = body.Lines.Select(x => x.ItemId).Distinct().ToArray();
 
-        var converter = uomConverter;
         var purchasable = await ProcurementItems.LoadPurchasableAsync(items, body.LegalEntityId, itemIds, cancellationToken);
         var resolvedLines = new List<(CreatePurchaseOrderLinePayload Line, ItemSnapshot Item, ItemCompanySettings Settings, SerialQuantity BaseQuantity)>(body.Lines.Count);
 
@@ -113,6 +386,7 @@ internal static class PurchaseOrdersEndpoints
             resolvedLines.Select(x => (x.Line.ItemId, x.BaseQuantity.Value)).ToList(),
             resolvedLines.GroupBy(x => x.Line.ItemId).ToDictionary(x => x.Key, x => x.First().Item.BaseUom),
             converter,
+            excludeOrderId,
             cancellationToken);
 
         var prepared = new List<PreparedPurchaseOrderLine>(body.Lines.Count);
@@ -200,21 +474,18 @@ internal static class PurchaseOrdersEndpoints
                     });
             }
 
-            if (taxCode.Length > 0)
-            {
-                var taxCodeSnapshot = await taxCodes.Find(tenantId, body.LegalEntityId, taxCode, cancellationToken);
+            var taxCodeSnapshot = await taxCodes.Find(tenantId, body.LegalEntityId, taxCode, cancellationToken);
 
-                if (taxCodeSnapshot is null || !taxCodeSnapshot.IsActive)
-                {
-                    throw new Rejection(
-                        RejectionCodes.ACCOUNTING_TAX_CODE_NOT_FOUND,
-                        "No active tax code matches the selected tax code for this legal entity.",
-                        new Dictionary<string, string>
-                        {
-                            ["taxCode"] = taxCode,
-                            ["legalEntityId"] = body.LegalEntityId.ToString(),
-                        });
-                }
+            if (taxCodeSnapshot is null || !taxCodeSnapshot.IsActive)
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_TAX_CODE_NOT_FOUND,
+                    "No active tax code matches the selected tax code for this legal entity.",
+                    new Dictionary<string, string>
+                    {
+                        ["taxCode"] = taxCode,
+                        ["legalEntityId"] = body.LegalEntityId.ToString(),
+                    });
             }
 
             prepared.Add(new PreparedPurchaseOrderLine(
@@ -230,42 +501,25 @@ internal static class PurchaseOrdersEndpoints
 
         var orderedTotal = Amounts.RoundMoney(
             prepared.Sum(x => x.Quantity * x.UnitPrice));
+        var sourceDocumentNumber = string.IsNullOrWhiteSpace(body.Source?.DocumentNumber)
+            ? source.DocumentNumber
+            : body.Source!.DocumentNumber!.Trim();
 
-        var allocated = await numbering.Allocate(
-            new DocumentNumberRequest("Procurement", "purchase_order", body.LegalEntityId),
-            cancellationToken);
+        return new PreparedPurchaseOrder(
+            currency,
+            Format.Text(body.PaymentTermsCode, "paymentTermsCode", 32, false),
+            headerPromised,
+            orderedTotal,
+            source,
+            sourceDocumentNumber,
+            prepared);
+    }
 
-        var orderId = Guid.NewGuid();
-        var order = new PurchaseOrder
-        {
-            Id = orderId,
-            TenantId = tenantId,
-            Version = 1,
-            DocumentNumber = allocated.Value,
-            Status = PurchaseOrderStatuses.Draft,
-            LegalEntityId = body.LegalEntityId,
-            SupplierId = body.SupplierId,
-            CounterpartLegalEntityId = body.CounterpartLegalEntityId,
-            IntercompanySalesOrderId = body.IntercompanySalesOrderId,
-            Currency = currency,
-            SourceType = source.Type,
-            SourceDocumentId = source.DocumentId,
-            SourceDocumentNumber = string.IsNullOrWhiteSpace(body.Source?.DocumentNumber)
-                ? source.DocumentNumber
-                : body.Source!.DocumentNumber!.Trim(),
-            PaymentTermsCode = Format.Text(body.PaymentTermsCode, "paymentTermsCode", 32, false),
-            PromisedDate = headerPromised,
-            OrderedTotal = orderedTotal,
-            ApprovalInstanceId = null,
-            ApprovalInstanceNumber = 0,
-            IssuedAt = null,
-            ClosedAt = null,
-            CreatedAt = now,
-            UpdatedAt = now,
-            CreatedBy = session.UserId,
-        };
-
-        var lines = prepared.Select((line, index) => new PurchaseOrderLine
+    private static List<PurchaseOrderLine> BuildLines(
+        Guid tenantId,
+        Guid orderId,
+        IReadOnlyList<PreparedPurchaseOrderLine> lines) =>
+        lines.Select((line, index) => new PurchaseOrderLine
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
@@ -285,49 +539,14 @@ internal static class PurchaseOrdersEndpoints
             PromisedDate = line.PromisedDate,
         }).ToList();
 
-        var version = new PurchaseOrderVersion
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            PurchaseOrderId = orderId,
-            Version = 1,
-            Status = order.Status,
-            Reason = null,
-            LinesJson = PurchaseOrderQueries.Snapshot(lines),
-            ActorUserId = session.UserId,
-            CreatedAt = now,
-        };
-
-        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-        database.PurchaseOrders.Add(order);
-        database.PurchaseOrderLines.AddRange(lines);
-        database.PurchaseOrderVersions.Add(version);
-        await database.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-
-        await auditTrail.Append(
-            new AuditEntry(
-                "created",
-                "PurchaseOrder",
-                order.Id,
-                order.LegalEntityId,
-                null,
-                new
-                {
-                    order.DocumentNumber,
-                    order.SupplierId,
-                    order.Currency,
-                    order.SourceType,
-                    order.SourceDocumentId,
-                    lineCount = lines.Count,
-                    order.OrderedTotal,
-                }),
-            cancellationToken);
-
-        context.SetVersionHeader(order.Version);
-        var view = PurchaseOrderQueries.View(order, lines);
-        return Results.Created($"/api/v1/purchase-orders/{order.Id}", view);
-    }
+    private sealed record PreparedPurchaseOrder(
+        string Currency,
+        string PaymentTermsCode,
+        DateOnly PromisedDate,
+        decimal OrderedTotal,
+        ResolvedPurchaseOrderSource Source,
+        string? SourceDocumentNumber,
+        List<PreparedPurchaseOrderLine> Lines);
 
     internal static async Task<IResult> List(
         ProcurementDbContext database,

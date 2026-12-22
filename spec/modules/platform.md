@@ -1,0 +1,378 @@
+# Platform
+
+## Scope
+
+Platform owns tenant boundary, provisioning, organizational hierarchy, identities and sessions, OIDC sign-in, invitations and memberships, roles and permission decisions. It also owns document series and numbering, approval configuration and workflow, tenant settings, attachments, audit log, and outbound webhooks. It owns no business document lifecycle, stock, accounting posting, or master data. Platform endpoints carry the `Platform` tag in `api/openapi.yaml` under `/api/v1`.
+
+## Domain model
+
+### Aggregates
+
+- Tenant: unique `ProvisioningRequestKey`, legal name, country, time zone, base currency, status.
+- Organization: one per tenant, code unique per tenant; provisioning creates `HQ`.
+- Legal entity: one organization, code unique per tenant; provisioning creates `LE1`; country, base currency, time zone, `LegalHold`, status.
+- Facility: one legal entity, code unique per legal entity, address.
+- Warehouse: one legal entity and facility, code unique per legal entity, `DefaultStorageLocationId`.
+- Storage location: one warehouse, code unique per warehouse, `IsDefault`, zone, capacity, priorities.
+- Department: one legal entity, optional facility, code unique per legal entity, optional cost-center code.
+- Document series: unique `(TenantId, LegalEntityId, Module, DocumentType, Year)` with prefix, `NextNumber`, `Financial`.
+- Approval configuration: active single-step rule per legal entity and document type. Band: minimum amount, effective date, 1-5 ordered role steps. Instance: document approval with instance number, status, steps, requester, amount, currency.
+- User, membership, assignment, invitation: user has email, password hash, active flag, lock, TOTP. Membership `(TenantId, UserId)` unique. Assignment has role, scope, `EffectiveFrom`. Invitation has email, token hash, expiry, `ConsumedAt`.
+- Session, external identity, OIDC code: session has user, optional tenant/membership, scope, refresh hash, expiries, activity, `RevokedAt`. External identity links issuer, subject. OIDC code is hashed, single-use, two-minute.
+- Tenant settings: version, MFA policy, time zone, session limits, MIME allowlist.
+- Attachment: tenant, entity type/id, file name, type, size, SHA-256, storage key, uploader, time.
+- Audit record: tenant, legal entity, actor, scope, action, entity, before/after JSON, correlation ID, timestamp.
+- Webhook subscription: name, URL, secret, event types, active flag, version, timestamps. Delivery: subscription/module/event, status, attempts, retry times, response, error, completion. Dispatch mark: tenant/module/event.
+
+### States
+
+- Hierarchy nodes are `active` or `inactive` with `DeactivatedAt`; provisioning creates them active; organizations cannot deactivate.
+- Membership is `active` or `suspended`. User is active or inactive. Session is active, revoked, or expired.
+- Invitation stays pending until consumed or expired; acceptance sets `ConsumedAt`; revocation deletes it.
+- Approval configuration is active or inactive. Approval instance and steps are `pending`, `approved`, or `rejected`.
+- Webhook subscription is active or inactive. Delivery is `pending`, `succeeded`, or `failed`.
+
+### Invariants
+
+- Every transaction belongs to one tenant, one legal entity.
+- A transaction must not combine records from different tenants or legal entities unless an intercompany process allows.
+- Facility belongs to one legal entity; warehouse to one legal entity and facility; storage location to one warehouse and inherits its legal entity.
+- Every warehouse has one default location; location needs warehouse; warehouse needs facility.
+- Role assignment grants at its scope and descendants only, never ancestor or sibling.
+- Membership belongs to one tenant. Tenant session has one tenant and membership; platform session has none.
+- Deactivation preserves rows and identifiers; it never deletes. Warehouse deactivation changes location status only.
+- Evaluation uses tenant, organization, legal entity, facility, warehouse, storage location. Role assignments use the first five.
+- Provisioning creates `MAIN` facility before warehouse.
+- Base currency changes only without posted journals; drafts do not lock it.
+- Audit is append-only and records actor, tenant, before/after values, correlation ID.
+- Integration events enter outbox in state-change transaction; request trace ID is correlation ID.
+
+### Workflows
+
+### Provision a tenant
+
+1. Operator -> `POST /api/v1/tenants` with `Idempotency-Key` -> tenant, `HQ`, `LE1`, `MAIN` facility/warehouse, `MAIN-DEFAULT` location, `tenant-admin` assignment, settings, series, events, audits.
+2. Platform -> enqueues `TenantProvisioningRequested`; consumer -> `ITenantAccountingProvisioning` -> completion mark.
+3. Operator -> attaches signed order.
+
+### Configure the structure
+
+1. Administrator -> creates facility, warehouse, locations, departments -> events, audits.
+2. Administrator -> patches/deactivates with `If-Match` -> state, event, audit; open documents/dependents block.
+
+### Invite and accept a user
+
+1. Administrator -> creates invitation -> token once, email if enabled, audit.
+2. Invitee -> accepts within seven days with token and password -> user, zero-role membership, consumed invitation, audit.
+
+### Assign roles and check authorization
+
+1. Administrator -> creates membership with tenant role -> assignment, event, audit.
+2. Administrator -> creates assignment -> containment check.
+3. Caller -> contract or `/api/v1/authorization/check` -> decision, scope, reason.
+
+### Sign in and manage a session
+
+1. User -> enrolls/confirms TOTP.
+2. User -> `POST /api/v1/sessions` with credentials, optional tenant/scope/TOTP -> tokens.
+3. User -> protected call -> validation, idle extension.
+4. User -> refresh/sign-out -> rotate/revoke.
+
+### Sign in through OIDC
+
+1. User -> `GET /api/v1/auth/oidc/login` -> state, nonce, tenant cookies.
+2. Provider -> callback -> validate, link/create user, two-minute code, redirect.
+3. User -> `POST /api/v1/sessions/exchange` -> session.
+
+### Configure series and numbering
+
+1. Administrator -> create/patch series -> event, audit.
+2. Module -> `IDocumentNumbering` -> `{PREFIX}-{YEAR}-{NNNNNN}`.
+
+### Configure approval and decide
+
+1. Administrator -> save rule/band -> prior rule inactive; rule, event, audit.
+2. Module -> `IApprovalWorkflow` -> rule.
+3. Approver -> approve/reject -> step, instance, audit.
+
+### Change settings and manage attachments
+
+1. Administrator -> patch with `If-Match` -> version, audit, events.
+2. Caller -> upload file -> validation, content, metadata, audit.
+3. Caller -> list/read/download -> scope enforced; cross-tenant absent.
+
+### Query audit and manage webhooks
+
+1. Auditor -> query/export -> scoped rows; export count, checksum.
+2. Administrator -> create subscription -> version 1, secret.
+3. Administrator -> patch/rotate/test/list/retry -> state, audit.
+4. Dispatcher -> deliveries; worker signs, retries; attempt 8 fails.
+
+## Rules
+
+### Shared request conventions
+
+- Backend authorizes every protected operation. Protected endpoints need an active session. Tenant operations need a session tenant else `PLATFORM_TENANT_CONTEXT_MISSING`.
+- Session chooses tenant; `tenantId` header or query cannot switch a tenant session.
+- Missing or foreign records return 404 `PLATFORM_RESOURCE_NOT_FOUND` unless stated.
+- Mutable records carry a version; updates need `If-Match`; missing or invalid returns 428 `PLATFORM_PRECONDITION_REQUIRED`, stale returns 409 `PLATFORM_CONCURRENCY_CONFLICT`.
+- Successful mutation sets `ETag` when result has version; document-series patch returns `PLATFORM_CONCURRENCY_CONFLICT` for invalid `If-Match`.
+- Lists use cursor pagination, default 50, range 1-200; invalid limit returns `PLATFORM_PAGE_SIZE_EXCEEDED`, invalid cursor returns `PLATFORM_CURSOR_INVALID`.
+- Codes trim uppercase, 1-32 chars; invalid returns `PLATFORM_CODE_INVALID`, duplicate returns `PLATFORM_CODE_CONFLICT`.
+- Names trim 1-200 chars; invalid returns `PLATFORM_SETTING_VALUE_INVALID`.
+- Country is two ASCII letters, currency three ASCII letters (ISO 4217); invalid currency returns 422 `PLATFORM_CURRENCY_INVALID`; time zone must exist in IANA.
+- Address needs line 1 (≤200), optional line 2 (≤200), city (≤100), optional postal (≤32), country (2 letters).
+- Zone is optional uppercase ≤32 letters, digits, `-`, `_`; capacity optional, non-negative, ≤6 decimals; priorities 0-999, lower preferred.
+- Cost-center code is optional ≤32 chars.
+
+### Tenants and provisioning
+
+- `POST /api/v1/tenants` needs `platform.tenant.provision`; `Idempotency-Key` is 1-200 chars else `PLATFORM_SETTING_VALUE_INVALID`.
+- Platform validates legal name, country, IANA time zone, ISO 4217 currency.
+- Provisioning creates active tenant, `HQ` organization, `LE1` legal entity, `MAIN` facility/warehouse, `MAIN-DEFAULT` location, actor `tenant-admin` assignment.
+- Facility `MAIN` uses `Main Facility`, address line 1 legal name, city `Headquarters`, request country.
+- Defaults: MFA `optional`, requested time zone, 15-minute access, 8-hour refresh, 30-minute idle, allowlist `application/pdf`, `image/png`, `image/jpeg`.
+- Provisioning creates default series for current tenant-time-zone year.
+- Provisioning writes `TenantProvisioned`, `OrganizationStructureChanged` per node, `DocumentSeriesConfigured` per series, `RoleAssignmentChanged`, `TenantProvisioningRequested`.
+- Provisioning audits membership, tenant, organization, legal entity, facility, warehouse, each series.
+- Same-key replay with identical legal name, country, time zone, currency returns 200 with original ids and re-enqueues `TenantProvisioningRequested`.
+- Different payload returns 409 `PLATFORM_PROVISIONING_KEY_REUSED`; missing replay scope returns `PLATFORM_PROVISIONING_INCOMPLETE`.
+- Concurrent unique violation rolls back and replays by key; without key tenant, returns `PLATFORM_CODE_CONFLICT`.
+- Provisioning consumer processes both events in batches, retries failures.
+- Consumer calls `ITenantAccountingProvisioning` once per tenant and legal entity without `AccountingProvisioningMarks`; Accounting seeds accounts, rules, 12 monthly periods idempotently.
+- Tenant reads need `platform.tenant.read`; tenant sessions see own tenant, platform operators see all, other tenants return `PLATFORM_RESOURCE_NOT_FOUND`.
+
+### Organizational hierarchy
+
+- One organization per tenant; second returns `PLATFORM_HIERARCHY_DEPTH_INVALID`.
+- Legal-entity creation needs `platform.structure.manage` at tenant scope and organization in tenant else `PLATFORM_HIERARCHY_INVALID`; it creates default series, enqueues `LegalEntityProvisioningRequested`.
+- Legal-entity patch changes name, time zone, base currency, status, `legalHold`. Base currency after posted journal returns 409 `PLATFORM_BASE_CURRENCY_LOCKED`; drafts do not lock.
+- Legal-entity deactivation is blocked by active facility/warehouse with `PLATFORM_SCOPE_IN_USE` and open documents.
+- Deactivating legal entity, facility, warehouse, or storage location is blocked by open documents with 409 `PLATFORM_SCOPE_IN_USE`.
+- `fields["documents"]` lists distinct sorted `Module:Type:Number`; blank number uses document id.
+- Inventory blocks: in-transit transfers, pending adjustments, cycle counts, active reservations, non-zero balances.
+- Procurement blocks: draft/submitted requisitions, open orders, open goods receipts, draft returns.
+- Manufacturing blocks: open orders not completed, closed, cancelled; open material plans.
+- Sales blocks: orders not completed, cancelled, rejected; open delivery requests, draft returns, unposted invoice requests.
+- Accounting blocks: draft journals, draft invoices, notes, payments, receipts; open bank statements.
+- Quality blocks: pending/in-progress inspections, open nonconformances, open corrective actions.
+- Posted, completed, closed, cancelled, rejected history does not block. Open fiscal period alone does not block.
+- Facility creation needs legal entity in tenant, valid address; duplicate code returns `PLATFORM_CODE_CONFLICT`.
+- Warehouse creation needs active facility of same legal entity else `PLATFORM_HIERARCHY_INVALID`, and structure permission at legal entity or facility.
+- Warehouse creation stores warehouse and default location `<code>-DEFAULT`, `Default`, `IsDefault=true` in one transaction.
+- Storage-location creation needs active warehouse, warehouse permission; duplicate code returns `PLATFORM_CODE_CONFLICT`; new locations have `IsDefault=false`.
+- Default location cannot deactivate while warehouse active else `PLATFORM_DEFAULT_LOCATION_REQUIRED`.
+- Warehouse deactivation needs no open documents and cascades inactive status to active locations.
+- Warehouse reactivation restores default location; if missing, creates `<code>-DEFAULT`.
+- Department creation needs legal entity in tenant; optional facility must belong to it else `PLATFORM_HIERARCHY_INVALID`.
+- Department management needs structure permission at legal entity or facility else `PLATFORM_SCOPE_FORBIDDEN`; codes are unique per legal entity; cost center normalizes on create.
+- Department deactivation has no open-document guard; needs `If-Match`, sets `inactive`, audits, is idempotent.
+- Created, updated, deactivated, reactivated nodes publish `OrganizationStructureChanged` with node type, parent, legal entity, change type, effective time.
+- Structure mutations audit in state-change transaction.
+
+### Identity, sessions, and MFA
+
+- Email trims/lowercases; 3-254 chars, one `@`, no spaces. Password 12-256 chars else `PLATFORM_SETTING_VALUE_INVALID`. Argon2id: 65536 KiB, 3 iterations, parallelism 4, 16-byte salt, 32-byte hash.
+- TOTP enrollment: 20-byte Base32 secret, `otpauth://` URI; SHA1, six digits, 30 seconds, issuer `ManufacturingWorks`.
+- Code: six digits; matches 30-second step ±1; exceeds `LastTotpStep`.
+- Enrollment/confirmation after confirmation returns 409 `PLATFORM_MFA_ALREADY_ENROLLED`; confirmation before enrollment returns 409 `PLATFORM_MFA_NOT_ENROLLED`; bad/replayed code returns `PLATFORM_MFA_INVALID`.
+- `platform.user.manage` resets TOTP (secret, confirmation, last step), revokes user sessions.
+- Sign-in needs email and password; unknown/inactive user or wrong password returns 401 `PLATFORM_CREDENTIALS_INVALID`.
+- Five failed password/MFA attempts in 15 minutes lock 15 minutes with 401 `PLATFORM_AUTHENTICATION_LOCKED`; success clears failures.
+- `mfaPolicy=required` needs confirmed TOTP else 401 `PLATFORM_MFA_REQUIRED` (no failure counted). Invalid/replayed code returns 401 `PLATFORM_MFA_INVALID`, counts.
+- Tenant sign-in needs active membership and tenant; multiple without tenant returns 409 `PLATFORM_MEMBERSHIP_SELECTION_REQUIRED`.
+- Tenant id without active membership returns `PLATFORM_RESOURCE_NOT_FOUND`; valid tenant binds that membership.
+- Platform scope without platform role returns `PLATFORM_SCOPE_FORBIDDEN`; no membership/platform role returns `PLATFORM_CREDENTIALS_INVALID`.
+- Platform sessions: scope `platform`, null tenant/membership. Tenant sessions: scope `tenant`, one tenant/membership.
+- Tenant settings set access, refresh, idle limits; defaults 15 minutes, 8 hours, 30 minutes.
+- Access tokens are JWTs with user, scope, session, optional tenant/membership, permissions. Refresh tokens are random 64-byte values stored as SHA-256.
+- Missing session returns 401 `PLATFORM_SESSION_EXPIRED`. Revoked session, inactive user/tenant, suspended membership, mismatch returns 401 `PLATFORM_SESSION_REVOKED`.
+- Stored/policy expiry returns 401 `PLATFORM_SESSION_EXPIRED`; valid request updates activity, idle expiry.
+- Refresh rotates refresh hash, issues token with current roles, applies tenant policy.
+- Unknown/expired refresh returns `PLATFORM_SESSION_EXPIRED`; revoked session returns `PLATFORM_SESSION_REVOKED`.
+- Sign-out sets `RevokedAt`; read returns `PLATFORM_SESSION_REVOKED` after revocation, `PLATFORM_SESSION_EXPIRED` after expiry.
+- User deactivation revokes active sessions, publishes `UserDeactivated` with revoked session ids.
+- Reactivation audits, issues no session. Update changes email or sets `unlock=true` to clear failures; duplicate email returns 409 `PLATFORM_USER_EXISTS`.
+- User management needs `platform.user.manage` at tenant scope, target membership in tenant.
+- OIDC needs authority, client id, redirect URI, web base URL else login returns 422 `PLATFORM_SETTING_VALUE_INVALID`.
+- Discovery caches one hour; login redirects with code flow, `openid email profile`, state, nonce, optional tenant.
+- OIDC cookies: HTTP-only, secure on HTTPS, SameSite Lax, 10 minutes, path `/api/v1/auth/oidc`.
+- Callback needs matching state and error-free code; failure redirects to web sign-in with `error=OIDC_FAILED`.
+- ID token validates provider JWKS signature, issuer, client audience, lifetime with two-minute skew, nonce, subject, email, verified email when present.
+- OIDC links provider issuer/subject; inactive linked user is rejected. Otherwise find user by lowercase email or create active user with random password.
+- Callback stores two-minute single-use bridge code with user, optional tenant, selection flag; picks requested tenant, sole active membership, or marks selection required.
+- Exchange rejects missing/consumed/expired code with 401 `PLATFORM_CREDENTIALS_INVALID`; ambiguity returns 409 `PLATFORM_MEMBERSHIP_SELECTION_REQUIRED`.
+- Exchange tenant without active membership returns `PLATFORM_RESOURCE_NOT_FOUND`; no membership/platform role returns `PLATFORM_CREDENTIALS_INVALID`. Exchange consumes code atomically, issues session.
+
+### Invitations, memberships, and users
+
+- Invitation creation needs `platform.user.manage` at tenant scope only.
+- Existing membership email returns 409 `PLATFORM_MEMBERSHIP_EXISTS`; live unconsumed invitation returns 409 `PLATFORM_INVITATION_PENDING`.
+- Token: random 32-byte URL-safe; SHA-256 hash stored, constant-time compare; expires after seven days.
+- Create returns token once, `emailSent`. Email needs SMTP host, from address, web base URL; link holds invitation id, token.
+- Email failure keeps invitation, reports `emailSent=false`; list returns pending unexpired invitations, never tokens.
+- Revoke deletes unconsumed invitation, audits; consumed returns 409 `PLATFORM_INVITATION_CONSUMED`.
+- Acceptance is anonymous; wrong token returns 401 `PLATFORM_CREDENTIALS_INVALID`, consumed 409 `PLATFORM_INVITATION_CONSUMED`, expired 410 `PLATFORM_INVITATION_EXPIRED` with no membership.
+- Existing membership email returns `PLATFORM_MEMBERSHIP_EXISTS`; existing nonmember user returns `PLATFORM_USER_EXISTS`.
+- Acceptance creates active user, zero-role active membership, sets `ConsumedAt`, audits `invitation.accepted`.
+- Membership creation needs `platform.user.manage`, `platform.role.assign` at tenant scope, active user, one tenant role; stores tenant assignment, publishes `RoleAssignmentChanged`, audits.
+- Suspension needs `platform.user.manage`, sets `suspended`, revokes sessions, publishes `MembershipSuspended`, audits.
+- Own membership or platform-scope user membership returns 409 `PLATFORM_MEMBERSHIP_PROTECTED`.
+- Reactivation sets `active`, audits, publishes no event, keeps sessions revoked; repeat returns current view.
+
+### Roles, permissions, and authorization
+
+- Catalog is fixed with `catalogVersion` `24.1`. `POST /api/v1/permissions` returns 409 `PLATFORM_PERMISSION_CATALOG_READ_ONLY`.
+- Permission key is `<resource>.<action>`, kebab-case resource and lowercase action. Tenants assign roles and cannot define permissions.
+- Platform permissions include `platform.tenant.provision`, `platform.tenant.read`, `platform.structure.manage`, `platform.user.manage`, `platform.role.assign`, `platform.role.read`.
+- Platform permissions also include `platform.audit.read`, `platform.series.manage`, `platform.approval.configure`, `platform.settings.manage`, `platform.integration.manage`.
+- Catalog includes `procurement.match.override`, `procurement.requisition.approve`, `sales.credit.override`, `sales.discount.override`.
+- Roles include `platform-operator`, `tenant-admin`, `viewer`, `procurement-buyer`, `procurement-manager`, `production-planner`, `shop-floor`, `quality-inspector`.
+- More roles include `quality-manager`, `sales-representative`, `sales-manager`, `accountant`, `controller`.
+- `platform-operator` is platform role; tenant assignment returns `PLATFORM_SCOPE_FORBIDDEN`. Unknown role returns `PLATFORM_ROLE_UNKNOWN`.
+- Catalog reads need `platform.role.assign` at tenant scope or a platform session.
+- Assignment needs membership or user id, role, scope. Missing ids return `PLATFORM_MEMBERSHIP_REQUIRED`; missing membership returns `PLATFORM_RESOURCE_NOT_FOUND`.
+- Scopes are `tenant`, `organization`, `legal_entity`, `facility`, `warehouse`; missing non-tenant scope id returns `PLATFORM_SETTING_VALUE_INVALID`.
+- Target must exist in tenant; caller must hold `platform.role.assign` at target scope else `PLATFORM_SCOPE_FORBIDDEN`.
+- Duplicate membership, role, scope type, scope id returns 409 `PLATFORM_ROLE_ASSIGNMENT_EXISTS`. `EffectiveFrom` defaults now; future assignments grant nothing early.
+- Create and delete publish `RoleAssignmentChanged` (`created` or `deleted`) and audit; delete needs permission at assignment scope.
+- Deleting the last tenant assignment granting `platform.role.assign` returns 409 `PLATFORM_LAST_ADMINISTRATOR`.
+- Unknown permission returns 400 `PLATFORM_PERMISSION_UNKNOWN`. Evaluation loads session membership or platform assignments with `EffectiveFrom` ≤ now.
+- Evaluation resolves chain through organization, legal entity, facility, warehouse, storage location. Missing or foreign scope returns not permitted with `PLATFORM_RESOURCE_NOT_FOUND`.
+- Assignment covers target when scope is in chain; deepest covering granting assignment decides. Denial with a covering assignment returns `PLATFORM_ACCESS_DENIED` and nearest scope; without one, deciding scope is null.
+- `EvaluateForUser` uses one membership's effective assignments. `EvaluateCovering` needs one assignment covering all legal entities; empty list returns `PLATFORM_SETTING_VALUE_INVALID`.
+- `IScopeAuthorizer.DemandScope` returns 403 `PLATFORM_PERMISSION_DENIED` for no granting assignment, 404 for missing scope, 403 `PLATFORM_SCOPE_FORBIDDEN` for uncovered scope.
+- `POST /api/v1/authorization/check` needs permission, scope type, scope id, optional `userId`; returns `permitted`, `decidingScopeType`, `decidingScopeId`, `reasonCode`.
+- Omitting `userId` or naming caller evaluates caller. Another user needs `platform.role.read` at requested scope and membership in caller tenant.
+- Unknown target membership returns `PLATFORM_RESOURCE_NOT_FOUND`. Scope types are `tenant`, `organization`, `legal_entity`, `facility`, `warehouse`, `storage_location`.
+
+### Document series and numbering
+
+- Management needs `platform.series.manage` at legal entity; creation needs active legal entity, module 1-48 chars, type 1-64 chars, year at or after legal-entity current year.
+- Duplicate key returns 409 `PLATFORM_DOCUMENT_SERIES_DUPLICATE`; prefix 1-8 uppercase ASCII letters/digits, invalid returns `PLATFORM_DOCUMENT_SERIES_PREFIX_INVALID`.
+- Create/patch publish `DocumentSeriesConfigured`, audit in state-change transaction; patch needs `If-Match`, invalid version returns `PLATFORM_CONCURRENCY_CONFLICT`.
+- Prefix change with `NextNumber` above 1 returns 409 `PLATFORM_DOCUMENT_SERIES_IN_USE`.
+- `NextNumber`: 1-999999; above returns `PLATFORM_DOCUMENT_SERIES_EXHAUSTED`, below current after allocation returns `PLATFORM_DOCUMENT_SERIES_IN_USE`; no-op returns current.
+- Provisioning/legal-entity creation creates default current-year series for Inventory, Procurement, Sales, Manufacturing, Accounting, Quality.
+- Accounting series `journal_entry`, `supplier_invoice`, `customer_invoice`, `payment`, `receipt`, `customer_credit_note`, `supplier_credit_note`, `supplier_debit_note` are financial.
+- Allocation resolves legal-entity time zone, year; missing year copies latest prior year with `NextNumber=1`, conflict-safe insert; no prior returns `PLATFORM_DOCUMENT_SERIES_MISSING`.
+- Allocation increments `NextNumber` under row lock in caller/own transaction, returns sequence; caller rollback releases it.
+- Sequence above 999999 returns `PLATFORM_DOCUMENT_SERIES_EXHAUSTED`; format `{Prefix}-{Year:D4}-{Sequence:D6}`.
+
+### Approval configuration and workflow
+
+- Configuration needs `platform.approval.configure` at active legal entity. Invalid document type, negative/finer-than-four-decimal amount, missing effective date returns `WORKFLOW_APPROVAL_CONFIGURATION_INVALID`.
+- Single-step rule needs exactly one tenant catalog role; missing, multiple, mismatched, platform, unknown roles return `WORKFLOW_APPROVAL_CONFIGURATION_INVALID`.
+- With `segregationRequired=true`, caller's effective roles must exclude approver role else 403 `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
+- Saving deactivates prior active rows for tenant/legal entity/type, publishes `ApprovalConfigurationChanged`, audits in transaction; unique race returns 409 `PLATFORM_CONCURRENCY_CONFLICT`.
+- Band needs 1-5 ordered tenant roles, non-negative four-decimal minimum, effective date; duplicate key returns `WORKFLOW_APPROVAL_CONFIGURATION_INVALID`.
+- Band creation stores ordered steps, publishes `ApprovalBandChanged`, audits in transaction.
+- `Decide` rounds amount; highest band by `MinAmount`, effective date, creation time wins over single-step rule.
+- Band filter: `EffectiveFrom` ≤ date and `MinAmount` ≤ amount; returns `RequiresApproval=true`, threshold `MinAmount`, ordered roles.
+- Otherwise latest single-step rule with `EffectiveFrom` ≤ date applies by effective date, creation time. Approval needs rounded amount ≥ threshold. No config returns false, threshold zero.
+- `Open` opens only when approval required or band applies; `OpenRequired` returns `WORKFLOW_APPROVAL_CONFIGURATION_INVALID` when none opens.
+- Instance needs non-empty legal entity, non-negative rounded amount, three-letter uppercase currency; invalid returns `PLATFORM_SETTING_VALUE_INVALID`/`WORKFLOW_APPROVAL_CONFIGURATION_INVALID`.
+- Instance numbers increment per tenant, document type, document id under advisory lock.
+- Band instance creates pending ordered steps, `CurrentStepOrder=1`, requester session user; single-step starts pending, `TotalSteps=1`, no step rows.
+- Decision locks instance; non-pending returns 409 `WORKFLOW_APPROVAL_INSTANCE_NOT_PENDING`; requester on own instance returns 403 `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
+- Rejection needs reason 1-512 chars else `PLATFORM_SETTING_VALUE_INVALID`.
+- Band decision targets first pending step; same user cannot decide two approved steps else `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
+- Decider needs step role at tenant/organization/legal entity scope else 403 `PLATFORM_PERMISSION_DENIED`.
+- Rejected step rejects instance; final approved step approves; intermediate approval advances `CurrentStepOrder`, keeps pending.
+- Single-step needs configured approver role at tenant/organization/legal entity scope; without config, only `stock_adjustment`, `cycle_count`, `purchase_requisition` valid.
+- Without config, `purchase_requisition` needs `procurement.requisition.approve` at legal entity; the other two need `inventory.adjust.approve`. Other types return `WORKFLOW_APPROVAL_CONFIGURATION_INVALID`.
+- Decisions store decider, reason, time, version, audit `platform.approval.approve` or `platform.approval.reject` in transaction.
+- `Get` returns tenant instance with steps. `RequiresSegregation` returns active config flag for legal entity, type, date.
+
+### Tenant settings
+
+- Read and patch need `platform.settings.manage` at tenant scope. Fields: `mfaPolicy` (`optional` or `required`), IANA `defaultTimeZone`, `accessTokenMinutes` 1-1440, `refreshTokenHours` 1-720, `idleTimeoutMinutes` 1-10080.
+- `attachmentMimeAllowlist` holds at most 20 unique lowercase types matching `^[a-z]+/[a-z0-9.+-]+$`. Invalid values return `PLATFORM_SETTING_VALUE_INVALID`; unknown JSON fields return 400 `PLATFORM_SETTING_UNKNOWN`.
+- Patch needs `If-Match`; no-op returns current without audit or event.
+- Change increments version once, writes one audit and one `TenantSettingsChanged` per changed key with previous and new values, actor, timestamp, event id.
+- MFA applies at next sign-in. Shortened limits expire existing sessions on next request with `PLATFORM_SESSION_EXPIRED`; longer limits do not extend stored expiry.
+
+### Attachments
+
+- Upload is `multipart/form-data`: non-empty file, entity type 1-64 chars, UUID entity id; invalid returns 422 `PLATFORM_ATTACHMENT_INVALID`.
+- Tenant session needs `platform.settings.manage` at tenant scope; platform session needs `platform.tenant.provision`, existing tenant `tenantId` form value; mismatch returns `PLATFORM_RESOURCE_NOT_FOUND`.
+- Max size 26,214,400 bytes; larger returns 413 `PLATFORM_ATTACHMENT_TOO_LARGE` without metadata.
+- Entity resolves via `IAttachmentEntityValidator`; unsupported/missing returns `PLATFORM_ATTACHMENT_INVALID`; built-in supports `tenant`, `organization`, `legal_entity`, `facility`, `warehouse`, `storage_location`.
+- Allowlist from settings or defaults `application/pdf`, `image/png`, `image/jpeg`; sniff PNG/JPEG/PDF magic bytes; sniffed type overrides declared.
+- Unsniffed bytes declaring PNG/JPEG/PDF, or type outside allowlist, returns 415 `PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED`.
+- Store under `Storage:AttachmentRoot` key `{tenantId:N}/{attachmentId:N}`; outside Development missing root fails startup, Development uses temp fallback.
+- Failure removes content and metadata; metadata stores basename ≤255, type, size, lowercase SHA-256, uploader, time; upload audits `created`, entity `Attachment`.
+- List needs entity type/id, resolves owning scope, demands `platform.settings.manage`; missing entity returns `PLATFORM_RESOURCE_NOT_FOUND`.
+- Metadata/content reads enforce owning scope; cross-tenant or missing content returns `PLATFORM_RESOURCE_NOT_FOUND`; download returns type, filename, range support.
+- `IAttachmentDirectory.Get` returns tenant-scoped attachment snapshot.
+
+### Audit and retention
+
+- Query/export need `platform.audit.read`; platform operator supplies `tenantId`, tenant session uses own tenant.
+- Tenant assignments see all tenant records; organization/legal-entity/facility/warehouse assignments expand to covered records and `LegalEntityId` values.
+- Filters: `actorUserId`, exact `entityType`, `entityId`, exact `correlationId`, inclusive `from`, `to`; `from` after `to` returns `PLATFORM_AUDIT_RANGE_INVALID`.
+- Limit 1-200, default 50 else `PLATFORM_PAGE_SIZE_EXCEEDED`; order `OccurredAt` desc, id desc; cursor encodes both.
+- Responses include before/after JSON, actor email, legal-entity code/name, actor text when known.
+- Export CSV is UTF-8 with BOM, newest first, quoted cells, leading apostrophe for values starting `=`, `+`, `@`.
+- Counts above `Platform:AuditExportMaxRows` (default 100000) return `PLATFORM_AUDIT_EXPORT_LIMIT` with `rowCount`, `maxRows`.
+- Export ends with `row_count,<count>` and `sha256,<hex>` over prior bytes.
+- No update/delete endpoint; retention runs startup and daily, deletes records older than 7 years in batches of 5000.
+- `legalHold=true` legal entities are never purged; each batch writes one summary per tenant: `audit.retention.purge`, actor `system:audit-retention`, after `{purgedCount, cutoff}`.
+
+### Outbound webhooks
+
+- All endpoints need `platform.integration.manage` at tenant scope; tenant holds at most 20 subscriptions, twenty-first returns 409 `PLATFORM_WEBHOOK_LIMIT_REACHED` under advisory lock.
+- Name 1-80 chars else 400 `PLATFORM_WEBHOOK_NAME_INVALID`; URL absolute, 1-2048 chars, no userinfo/fragment else 400 `PLATFORM_WEBHOOK_URL_INVALID`.
+- HTTPS required outside Development; HTTP allowed only in Development for loopback/private addresses.
+- Event types: 1-64 trimmed unique entries; empty, unknown, or `*` with another type returns 400 `PLATFORM_WEBHOOK_EVENT_INVALID`.
+- `Module:Type` must exist in catalog; unqualified types expand per publishing module; stored unqualified values match sole owner.
+- Catalog groups Accounting, Inventory, Manufacturing, MasterData, Platform, Procurement, Quality, Sales; Platform lists eight domain events, two provisioning requests.
+- Create stores version 1, returns view and secret once, audits; active defaults true. Patch needs `If-Match`, updates fields/version, audits; no-op returns view.
+- Rotation generates secret, increments version/time, audits, returns secret once; no read returns secret; secrets are Data Protection encrypted.
+- List includes pending and failed counters.
+- Test creates `Platform` `WebhookTest` delivery with payload `{subscriptionId, test:true}`, sends immediately, returns `deliveryId`, `success`, `responseStatus`, `error`, updates last success/failure times, audits.
+- Delivery log filters optional `pending`, `succeeded`, `failed` else 400 `PLATFORM_WEBHOOK_STATUS_INVALID`; newest first, limited; missing subscription returns 404 `PLATFORM_WEBHOOK_NOT_FOUND`.
+- Retry accepts only `failed` else 409 `PLATFORM_WEBHOOK_DELIVERY_NOT_RETRYABLE`; missing/inactive subscription returns 409 `PLATFORM_WEBHOOK_SUBSCRIPTION_INACTIVE`; foreign delivery returns 404 `PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND`.
+- Retry sets `pending`, attempts 0, next now, clears last attempt, error, completion.
+- Dispatcher reads pending module outbox events via `IOutboxFeed`, creates delivery per matching active subscription, writes dispatch mark per tenant/module/event; skips marked events/existing deliveries.
+- Source outbox is marked dispatched only when at least one delivery exists or type is absent from module catalog.
+- Inactive subscription produces no new delivery; pending delivery becomes `failed` with reason `The subscription is inactive.`.
+- Request JSON `{id, type, module, occurredAt, correlationId, data}`; headers `X-ManufacturingWorks-Event`, `-Event-Id`, `-Delivery`, `-Timestamp`, `-Signature`, optional `X-Correlation-Id`.
+- Signature `sha256=<lowercase hex HMAC-SHA256>` over exact body bytes under secret; client timeout 10s, no redirects/cookies/proxies.
+- Outside Development, host must resolve to public addresses; blocked resolution records transport error.
+- 2xx succeeds; other response, transport failure, timeout retries; delays after attempts 1-7: 1m, 5m, 15m, 1h, 6h, 12h, 24h; attempt 8 fails terminally.
+- Delivery stores module, event id/type, status, attempts, next/last attempt, response status, last error ≤1000, created/completed time; at-least-once, receivers dedupe on event id.
+
+## Contracts
+
+| Contract or event | Direction | Counterpart | Meaning |
+|---|---|---|---|
+| `IPermissionEvaluator` | Outbound | All modules | Evaluates permission; returns decision and deciding scope. |
+| `IScopeAuthorizer` | Outbound | All modules | Demands scope permission; returns allowed legal-entity scopes. |
+| `AuthorizationCheck` (`POST /api/v1/authorization/check`) | Outbound | All modules; clients | HTTP permission check. |
+| `IDocumentNumbering` | Outbound | Inventory, Procurement, Manufacturing, Sales, Accounting, Quality | Allocates number. |
+| `IApprovalWorkflow` | Outbound | Inventory, Procurement, Accounting | Rule resolution and decisions. |
+| `ILegalEntityDirectory` | Outbound | Accounting, Inventory, Manufacturing, MasterData, Procurement, Quality, Reporting, Sales | Country, currency, time zone, active. |
+| `IFacilityDirectory` | Outbound | Manufacturing | Facility snapshot. |
+| `IWarehouseDirectory` | Outbound | Inventory, Manufacturing, MasterData, Procurement | Warehouse/location snapshots. |
+| `IDepartmentDirectory` | Outbound | Manufacturing, Procurement | Department snapshots, active validation. |
+| `IMembershipDirectory` | Outbound | Manufacturing | Finds active membership. |
+| `IUserDirectory` | Outbound | Accounting, Inventory | Emails for user ids. |
+| `IAuditTrail` | Outbound | Accounting, Inventory, Manufacturing, MasterData, Procurement, Quality, Sales | Appends audit entry. |
+| `IAttachmentDirectory` | Outbound | Inventory | Tenant-scoped attachment snapshot. |
+| `IAttachmentEntityValidator` | Inbound | Module validators | Resolves entity type/id to owning scope. |
+| `IOpenScopeTransactionReader` | Inbound | Inventory, Procurement, Manufacturing, Sales, Accounting, Quality | Open documents blocking deactivation. |
+| `IPostedJournalReader` | Inbound | Accounting | Reports posted journal for legal entity. |
+| `ITenantAccountingProvisioning` | Inbound | Accounting | Seeds accounts, posting rules, fiscal periods. |
+| `IOutboxFeed` | Inbound | Accounting, Inventory, Manufacturing, MasterData, Platform, Procurement, Quality, Sales | Reads pending module events; marks dispatched. |
+| `TenantProvisioned` | Outbound | All modules; Reporting | `tenantId`, `organizationId`, `legalEntityId`, `defaultWarehouseId`, `baseCurrency`, `fiscalCalendarId`, `eventId`, `occurredAt`. |
+| `OrganizationStructureChanged` | Outbound | All modules; Reporting | `tenantId`, `nodeType`, `nodeId`, `parentId`, `changeType`, `legalEntityId`, `effectiveFrom`, `eventId`. |
+| `UserDeactivated` | Outbound | All modules | `tenantId`, `userId`, `deactivatedAt`, `revokedSessionIds`, `actorId`, `eventId`. |
+| `MembershipSuspended` | Outbound | All modules | `tenantId`, `userId`, `membershipId`, `suspendedAt`, `reasonCode`, `eventId`. |
+| `RoleAssignmentChanged` | Outbound | All modules | `tenantId`, `userId`, `roleCode`, `scopeType`, `scopeId`, `changeType`, `effectiveFrom`, `eventId`. |
+| `DocumentSeriesConfigured` | Outbound | Procurement, Sales, Manufacturing, Accounting | `tenantId`, `legalEntityId`, `module`, `docType`, `prefix`, `isFinancial`, `seriesYear`, `eventId`. |
+| `ApprovalConfigurationChanged` | Outbound | Procurement, Sales, Manufacturing, Accounting | `tenantId`, `legalEntityId`, `docType`, `threshold`, `approverRole`, `effectiveFrom`, `eventId`. |
+| `ApprovalBandChanged` | Outbound | Approval-consuming modules | `tenantId`, `legalEntityId`, `docType`, `minAmount`, `steps`, `effectiveFrom`, `eventId`. |
+| `TenantSettingsChanged` | Outbound | All modules | `tenantId`, `settingKey`, `previousValue`, `newValue`, `actorId`, `eventId`, `occurredAt`. |
+| `TenantProvisioningRequested` | Outbound | Platform provisioning consumer; Accounting | `eventId`, `tenantId`, `legalEntityId`, `baseCurrency`, `timeZone`, `provisionDate`, `actorUserId`, `occurredAt`. |
+| `LegalEntityProvisioningRequested` | Outbound | Platform provisioning consumer; Accounting | `eventId`, `tenantId`, `legalEntityId`, `baseCurrency`, `timeZone`, `provisionDate`, `actorUserId`, `occurredAt`. |

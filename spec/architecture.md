@@ -4,7 +4,7 @@
 This file defines the ManufacturingWorks runtime, module ownership, dependency rules, integration patterns, data ownership, and HTTP and UI boundaries. Module specification files define module behavior. `api/openapi.yaml` is the normative contract for HTTP paths, payloads, status codes, error codes, and permissions.
 
 ## Runtime shape
-- The system is a .NET 9 modular monolith in `ManufacturingWorks.slnx`. It uses one PostgreSQL database with one schema per module.
+- The system is a .NET 10 modular monolith in `ManufacturingWorks.slnx`. It uses one PostgreSQL database with one schema per module.
 - The database has nine module schemas: `platform`, `masterdata`, `inventory`, `procurement`, `manufacturing`, `sales`, `quality`, `accounting`, and `reporting`.
 - The system is shared SaaS. One deployment serves multiple tenants, and every tenant-owned table carries a tenant boundary.
 - Each module is one project under `src/Modules/<Name>/ManufacturingWorks.<Name>`. Each module has one `*DbContext`. Business modules use `Data`, `Features`, `Shared`, and `Migrations` folders. Platform uses `Access`, `Control`, `Data`, `Identity`, `Integrations`, `Migrations`, and `Tenancy` folders.

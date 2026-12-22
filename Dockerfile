@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY Directory.Build.props Directory.Packages.props global.json ManufacturingWorks.slnx ./
@@ -20,7 +20,7 @@ RUN dotnet restore src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj
 COPY src/ src/
 RUN dotnet publish src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj --configuration Release --no-restore --output /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 
 COPY --from=build /app ./

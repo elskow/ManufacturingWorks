@@ -57,7 +57,7 @@ internal static partial class ProvisionTenant
             .Select(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
-    private sealed record ProvisioningResult(
+    internal sealed record ProvisioningResult(
         Guid TenantId,
         Guid OrganizationId,
         Guid LegalEntityId,

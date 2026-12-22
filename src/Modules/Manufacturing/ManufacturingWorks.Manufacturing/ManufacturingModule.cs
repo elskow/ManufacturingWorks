@@ -3,6 +3,7 @@ using ManufacturingWorks.Contracts.Manufacturing;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -39,54 +40,129 @@ public static class ManufacturingModule
     {
         var group = app.MapGroup("/api/v1").RequireAuthorization();
 
-        group.MapGet("/production-definitions", ProductionDefinitionsEndpoints.List);
-        group.MapPost("/production-definitions", ProductionDefinitionsEndpoints.Create);
-        group.MapGet("/production-definitions/{productionDefinitionId:guid}", ProductionDefinitionsEndpoints.Get);
+        group.MapGet("/production-definitions", ProductionDefinitionsEndpoints.List)
+            .Produces<PageView<ProductionDefinitionView>>()
+            .WithPaging();
+        group.MapPost("/production-definitions", ProductionDefinitionsEndpoints.Create)
+            .Produces<ProductionDefinitionView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/production-definitions/{productionDefinitionId:guid}", ProductionDefinitionsEndpoints.Get)
+            .Produces<ProductionDefinitionView>()
+            .WithETag();
         group.MapPost(
             "/production-definitions/{productionDefinitionId:guid}/revisions",
-            ProductionDefinitionsEndpoints.CreateRevision);
+            ProductionDefinitionsEndpoints.CreateRevision)
+            .Produces<ProductionDefinitionRevisionView>(StatusCodes.Status201Created)
+            .WithETag();
         group.MapPut(
             "/production-definitions/{productionDefinitionId:guid}/revisions/{revisionId:guid}",
-            ProductionDefinitionsEndpoints.UpdateRevision);
+            ProductionDefinitionsEndpoints.UpdateRevision)
+            .Produces<ProductionDefinitionRevisionView>()
+            .WithIfMatch()
+            .WithETag();
         group.MapPost(
             "/production-definitions/{productionDefinitionId:guid}/activate-revision",
-            ProductionDefinitionsEndpoints.ActivateRevision);
+            ProductionDefinitionsEndpoints.ActivateRevision)
+            .Produces<ProductionDefinitionView>()
+            .WithETag();
 
-        group.MapGet("/work-centers", WorkCentersEndpoints.List);
-        group.MapPost("/work-centers", WorkCentersEndpoints.Create);
-        group.MapGet("/work-centers/{workCenterId:guid}", WorkCentersEndpoints.Get);
-        group.MapPost("/work-centers/{workCenterId:guid}/rates", WorkCentersEndpoints.AddRate);
-        group.MapPut("/work-centers/{workCenterId:guid}/calendar", WorkCenterCalendarEndpoints.Put);
-        group.MapGet("/work-centers/{workCenterId:guid}/calendar", WorkCenterCalendarEndpoints.Get);
-        group.MapGet("/capacity", WorkCenterCalendarEndpoints.Capacity);
+        group.MapGet("/work-centers", WorkCentersEndpoints.List)
+            .Produces<PageView<WorkCenterView>>()
+            .WithPaging();
+        group.MapPost("/work-centers", WorkCentersEndpoints.Create)
+            .Produces<WorkCenterView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/work-centers/{workCenterId:guid}", WorkCentersEndpoints.Get)
+            .Produces<WorkCenterView>()
+            .WithETag();
+        group.MapPost("/work-centers/{workCenterId:guid}/rates", WorkCentersEndpoints.AddRate)
+            .Produces<WorkCenterView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPut("/work-centers/{workCenterId:guid}/calendar", WorkCenterCalendarEndpoints.Put)
+            .Produces<WorkCenterCalendarView>();
+        group.MapGet("/work-centers/{workCenterId:guid}/calendar", WorkCenterCalendarEndpoints.Get)
+            .Produces<WorkCenterCalendarRangeView>();
+        group.MapGet("/capacity", WorkCenterCalendarEndpoints.Capacity)
+            .Produces<CapacityReportView>();
 
-        group.MapGet("/production-orders", ProductionOrdersEndpoints.List);
-        group.MapPost("/production-orders", ProductionOrdersEndpoints.Create);
-        group.MapGet("/production-orders/{productionOrderId:guid}", ProductionOrdersEndpoints.Get);
-        group.MapPost("/production-orders/{productionOrderId:guid}/plan", ProductionOrderLifecycle.Plan);
-        group.MapPost("/production-orders/{productionOrderId:guid}/release", ProductionOrderLifecycle.Release);
-        group.MapPost("/production-orders/{productionOrderId:guid}/material-issue", ProductionReportsEndpoints.IssueMaterial);
-        group.MapPost("/production-orders/{productionOrderId:guid}/report", ProductionReportsEndpoints.Report);
-        group.MapPost("/production-orders/{productionOrderId:guid}/complete", ProductionOrderLifecycle.Complete);
-        group.MapPost("/production-orders/{productionOrderId:guid}/close", ProductionOrderLifecycle.Close);
-        group.MapPost("/production-orders/{productionOrderId:guid}/hold", ProductionOrderLifecycle.Hold);
-        group.MapPost("/production-orders/{productionOrderId:guid}/resume", ProductionOrderLifecycle.Resume);
-        group.MapPost("/production-orders/{productionOrderId:guid}/cancel", ProductionOrderLifecycle.Cancel);
-        group.MapPost("/production-orders/{productionOrderId:guid}/rework", ProductionOrderLifecycle.Rework);
+        group.MapGet("/production-orders", ProductionOrdersEndpoints.List)
+            .Produces<PageView<ProductionOrderView>>()
+            .WithPaging();
+        group.MapPost("/production-orders", ProductionOrdersEndpoints.Create)
+            .Produces<ProductionOrderView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/production-orders/{productionOrderId:guid}", ProductionOrdersEndpoints.Get)
+            .Produces<ProductionOrderView>()
+            .WithETag();
+        group.MapPost("/production-orders/{productionOrderId:guid}/plan", ProductionOrderLifecycle.Plan)
+            .Produces<ProductionOrderView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/production-orders/{productionOrderId:guid}/release", ProductionOrderLifecycle.Release)
+            .Produces<ProductionOrderView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/production-orders/{productionOrderId:guid}/material-issue", ProductionReportsEndpoints.IssueMaterial)
+            .Produces<ProductionReportView>()
+            .Produces<ProductionReportView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
+        group.MapPost("/production-orders/{productionOrderId:guid}/report", ProductionReportsEndpoints.Report)
+            .Produces<ProductionReportView>()
+            .Produces<ProductionReportView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
+        group.MapPost("/production-orders/{productionOrderId:guid}/complete", ProductionOrderLifecycle.Complete)
+            .Produces<ProductionOrderView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/production-orders/{productionOrderId:guid}/close", ProductionOrderLifecycle.Close)
+            .Produces<ProductionOrderView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
+        group.MapPost("/production-orders/{productionOrderId:guid}/hold", ProductionOrderLifecycle.Hold)
+            .Produces<ProductionOrderView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/production-orders/{productionOrderId:guid}/resume", ProductionOrderLifecycle.Resume)
+            .Produces<ProductionOrderView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/production-orders/{productionOrderId:guid}/cancel", ProductionOrderLifecycle.Cancel)
+            .Produces<ProductionOrderView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/production-orders/{productionOrderId:guid}/rework", ProductionOrderLifecycle.Rework)
+            .Produces<ProductionOrderView>(StatusCodes.Status201Created)
+            .WithETag();
 
-
-        group.MapGet("/material-plans", MaterialPlanningEndpoints.List);
-        group.MapPost("/material-plans", MaterialPlanningEndpoints.Create);
-        group.MapGet("/material-plans/{materialPlanId:guid}", MaterialPlanningEndpoints.Get);
+        group.MapGet("/material-plans", MaterialPlanningEndpoints.List)
+            .Produces<PageView<MaterialPlanView>>()
+            .WithPaging();
+        group.MapPost("/material-plans", MaterialPlanningEndpoints.Create)
+            .Produces<MaterialPlanView>()
+            .Produces<MaterialPlanView>(StatusCodes.Status201Created)
+            .WithETag(StatusCodes.Status201Created);
+        group.MapGet("/material-plans/{materialPlanId:guid}", MaterialPlanningEndpoints.Get)
+            .Produces<MaterialPlanView>();
         group.MapPost(
             "/material-plans/{materialPlanId:guid}/purchase-suggestions",
-            MaterialPlanningEndpoints.RetryPurchaseSuggestions);
+            MaterialPlanningEndpoints.RetryPurchaseSuggestions)
+            .Produces<MaterialPlanView>();
         group.MapPost(
             "/material-plans/{materialPlanId:guid}/planned-orders/{plannedOrderId:guid}/confirm",
-            PlannedOrdersEndpoints.Confirm);
+            PlannedOrdersEndpoints.Confirm)
+            .Produces<PlannedOrderView>()
+            .WithIfMatch()
+            .WithETag();
         group.MapPost(
             "/material-plans/{materialPlanId:guid}/planned-orders/{plannedOrderId:guid}/ignore",
-            PlannedOrdersEndpoints.Ignore);
+            PlannedOrdersEndpoints.Ignore)
+            .Produces<PlannedOrderView>()
+            .WithIfMatch()
+            .WithETag();
 
         return app;
     }

@@ -3,6 +3,7 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Sales;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -36,34 +37,94 @@ public static class SalesModule
     {
         var group = app.MapGroup("/api/v1").RequireAuthorization();
 
-        group.MapGet("/quotations", QuotationsEndpoints.List);
-        group.MapPost("/quotations", QuotationsEndpoints.Create);
-        group.MapGet("/quotations/{quotationId:guid}", QuotationsEndpoints.Get);
-        group.MapPost("/quotations/{quotationId:guid}/issue", QuotationsEndpoints.Issue);
-        group.MapPost("/quotations/{quotationId:guid}/accept", QuotationsEndpoints.Accept);
+        group.MapGet("/quotations", QuotationsEndpoints.List)
+            .Produces<PageView<QuotationView>>()
+            .WithPaging();
+        group.MapPost("/quotations", QuotationsEndpoints.Create)
+            .Produces<QuotationView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/quotations/{quotationId:guid}", QuotationsEndpoints.Get)
+            .Produces<QuotationView>()
+            .WithETag();
+        group.MapPost("/quotations/{quotationId:guid}/issue", QuotationsEndpoints.Issue)
+            .Produces<QuotationView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/quotations/{quotationId:guid}/accept", QuotationsEndpoints.Accept)
+            .Produces<QuotationView>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/sales-orders", SalesOrdersEndpoints.List);
-        group.MapPost("/sales-orders", SalesOrdersEndpoints.Create);
-        group.MapGet("/sales-orders/{salesOrderId:guid}", SalesOrdersEndpoints.Get);
-        group.MapPost("/sales-orders/{salesOrderId:guid}/link-purchase-order", SalesOrdersEndpoints.LinkPurchaseOrder);
-        group.MapPost("/sales-orders/{salesOrderId:guid}/confirm", OrderLifecycleEndpoints.Confirm);
-        group.MapPost("/sales-orders/{salesOrderId:guid}/reserve", OrderLifecycleEndpoints.Reserve);
-        group.MapPost("/sales-orders/{salesOrderId:guid}/cancel", OrderLifecycleEndpoints.Cancel);
-        group.MapPost("/sales-orders/{salesOrderId:guid}/reject", OrderLifecycleEndpoints.Reject);
-        group.MapPost("/sales-orders/{salesOrderId:guid}/lines/{lineId:guid}/cancel", OrderLifecycleEndpoints.CancelLine);
+        group.MapGet("/sales-orders", SalesOrdersEndpoints.List)
+            .Produces<PageView<SalesOrderView>>()
+            .WithPaging();
+        group.MapPost("/sales-orders", SalesOrdersEndpoints.Create)
+            .Produces<SalesOrderView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/sales-orders/{salesOrderId:guid}", SalesOrdersEndpoints.Get)
+            .Produces<SalesOrderView>()
+            .WithETag();
+        group.MapPost("/sales-orders/{salesOrderId:guid}/link-purchase-order", SalesOrdersEndpoints.LinkPurchaseOrder)
+            .Produces<SalesOrderView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
+        group.MapPost("/sales-orders/{salesOrderId:guid}/confirm", OrderLifecycleEndpoints.Confirm)
+            .Produces<SalesOrderView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/sales-orders/{salesOrderId:guid}/reserve", OrderLifecycleEndpoints.Reserve)
+            .Produces<SalesOrderView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/sales-orders/{salesOrderId:guid}/cancel", OrderLifecycleEndpoints.Cancel)
+            .Produces<SalesOrderView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/sales-orders/{salesOrderId:guid}/reject", OrderLifecycleEndpoints.Reject)
+            .Produces<SalesOrderView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/sales-orders/{salesOrderId:guid}/lines/{lineId:guid}/cancel", OrderLifecycleEndpoints.CancelLine)
+            .Produces<SalesOrderView>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/delivery-requests", DeliveryRequestsEndpoints.List);
-        group.MapPost("/delivery-requests", DeliveryRequestsEndpoints.Create);
-        group.MapGet("/delivery-requests/{deliveryRequestId:guid}", DeliveryRequestsEndpoints.Get);
-        group.MapPost("/delivery-requests/{deliveryRequestId:guid}/confirm", DeliveryPosting.Confirm);
+        group.MapGet("/delivery-requests", DeliveryRequestsEndpoints.List)
+            .Produces<PageView<DeliveryRequestView>>()
+            .WithPaging();
+        group.MapPost("/delivery-requests", DeliveryRequestsEndpoints.Create)
+            .Produces<DeliveryRequestView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/delivery-requests/{deliveryRequestId:guid}", DeliveryRequestsEndpoints.Get)
+            .Produces<DeliveryRequestView>()
+            .WithETag();
+        group.MapPost("/delivery-requests/{deliveryRequestId:guid}/confirm", DeliveryPosting.Confirm)
+            .Produces<DeliveryRequestView>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/customer-invoice-requests", CustomerInvoiceRequestsEndpoints.List);
-        group.MapPost("/customer-invoice-requests", CustomerInvoiceRequestsEndpoints.Create);
+        group.MapGet("/customer-invoice-requests", CustomerInvoiceRequestsEndpoints.List)
+            .Produces<PageView<CustomerInvoiceRequestView>>()
+            .WithPaging();
+        group.MapPost("/customer-invoice-requests", CustomerInvoiceRequestsEndpoints.Create)
+            .Produces<CustomerInvoiceRequestView>()
+            .Produces<CustomerInvoiceRequestView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey();
 
-        group.MapGet("/sales-returns", SalesReturnsEndpoints.List);
-        group.MapGet("/sales-returns/{salesReturnId:guid}", SalesReturnsEndpoints.Get);
-        group.MapPost("/sales-returns", SalesReturnsEndpoints.Create);
-        group.MapPost("/sales-returns/{salesReturnId:guid}/authorize", SalesReturnsEndpoints.Authorize);
+        group.MapGet("/sales-returns", SalesReturnsEndpoints.List)
+            .Produces<PageView<SalesReturnView>>()
+            .WithPaging();
+        group.MapGet("/sales-returns/{salesReturnId:guid}", SalesReturnsEndpoints.Get)
+            .Produces<SalesReturnView>()
+            .WithETag();
+        group.MapPost("/sales-returns", SalesReturnsEndpoints.Create)
+            .Produces<SalesReturnView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapPost("/sales-returns/{salesReturnId:guid}/authorize", SalesReturnsEndpoints.Authorize)
+            .Produces<SalesReturnView>()
+            .WithIfMatch()
+            .WithETag();
 
         return app;
     }

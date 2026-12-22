@@ -1,9 +1,11 @@
 using System.Globalization;
+using System.Reflection;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+using Scalar.AspNetCore;
 using ManufacturingWorks.Accounting;
 using ManufacturingWorks.Api;
 using ManufacturingWorks.Api.Demo;
@@ -26,6 +28,8 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
+var isDocumentGeneration = Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Logging.ClearProviders();
@@ -33,8 +37,9 @@ builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
 
 builder.Services
     .AddModules(builder.Configuration)
-    .AddJwtAuth(builder.Configuration, builder.Environment)
-    .AddAuthorization();
+    .AddJwtAuth(builder.Configuration, builder.Environment, isDocumentGeneration)
+    .AddAuthorization()
+    .AddApiOpenApi();
 
 var dataProtectionKeysPath = builder.Configuration["DataProtection:KeysPath"];
 
@@ -48,19 +53,34 @@ if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
 builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection("Demo"));
 builder.Services.AddSingleton<DemoWorkspaceSeeder>();
 
+if (isDocumentGeneration)
+{
+    foreach (var descriptor in builder.Services.Where(service => service.ServiceType == typeof(IHostedService)).ToArray())
+        builder.Services.Remove(descriptor);
+}
+
 var app = builder.Build();
 
 app.UseApiPipeline()
     .MapModules();
 
 if (app.Environment.IsDevelopment())
-    await app.Services.MigrateDatabasesAsync();
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference(options => options.WithTitle("ManufacturingWorks API"));
+}
 
-await app.Services.EnsureBootstrapOperatorAsync();
+if (!isDocumentGeneration)
+{
+    if (app.Environment.IsDevelopment())
+        await app.Services.MigrateDatabasesAsync();
+
+    await app.Services.EnsureBootstrapOperatorAsync();
+}
 
 await app.StartAsync();
 
-if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Demo:Enabled"))
+if (!isDocumentGeneration && app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Demo:Enabled"))
 {
     try
     {
@@ -130,10 +150,11 @@ file static class ProgramSetup
     public static IServiceCollection AddJwtAuth(
         this IServiceCollection services,
         IConfiguration configuration,
-        IHostEnvironment environment)
+        IHostEnvironment environment,
+        bool isDocumentGeneration)
     {
         var auth = configuration.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions();
-        auth.SigningKey = ResolveSigningKey(auth.SigningKey, environment);
+        auth.SigningKey = ResolveSigningKey(auth.SigningKey, environment, isDocumentGeneration);
 
         return services
             .AddSingleton(auth)
@@ -324,12 +345,12 @@ file static class ProgramSetup
         _ => null
     };
 
-    private static string ResolveSigningKey(string configured, IHostEnvironment environment)
+    private static string ResolveSigningKey(string configured, IHostEnvironment environment, bool isDocumentGeneration)
     {
         if (!string.IsNullOrWhiteSpace(configured))
             return configured;
 
-        if (!environment.IsDevelopment())
+        if (!environment.IsDevelopment() && !isDocumentGeneration)
             throw new InvalidOperationException("Auth:SigningKey is required outside Development.");
 
         return Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));

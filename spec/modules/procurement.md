@@ -2,7 +2,7 @@
 
 ## Scope
 
-Procurement owns the commercial commitment chain toward suppliers: purchase requisitions and approvals, RFQs and supplier quotations, purchase orders and versions, goods receipt requests, supplier invoice three-way match results, purchase returns, procurement match tolerances, supplier delivery performance, and purchase order quantity projections. The OpenAPI tag `Procurement` in `api/openapi.yaml` covers `/purchase-requisitions`, `/rfqs`, `/purchase-orders`, `/procurement/settings`, `/supplier-invoices/{supplierInvoiceId}/match-result`, `/goods-receipts`, `/purchase-returns`, and `/suppliers/{supplierId}/delivery-performance`.
+Procurement owns the commercial commitment chain toward suppliers: purchase requisitions and approvals, RFQs and supplier quotations, purchase orders and versions, goods receipt requests, supplier invoice three-way match results, purchase returns, procurement match tolerances, supplier delivery performance, and purchase order quantity projections. The `Procurement` tag in the generated OpenAPI contract covers `/purchase-requisitions`, `/rfqs`, `/purchase-orders`, `/procurement/settings`, `/supplier-invoices/{supplierInvoiceId}/match-result`, `/goods-receipts`, `/purchase-returns`, and `/suppliers/{supplierId}/delivery-performance`.
 
 Procurement owns ordered, received, invoiced, cancelled, waived, and remaining quantities as separate facts. Procurement does not own stock quantities, stock status, stock ledger entries, valuation, lot or serial master data, supplier invoices, supplier notes, payables, payments, journal entries, or item and tax master data. Stock effects travel to Inventory through `IStockMovementPostings`. Supplier invoices, supplier notes, payables, payments, and journals belong to Accounting.
 

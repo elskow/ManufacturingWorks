@@ -2,6 +2,7 @@ using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Quality;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -34,49 +35,113 @@ public static class QualityModule
     {
         var group = app.MapGroup("/api/v1").RequireAuthorization();
 
-        group.MapGet("/inspection-plans", InspectionPlanEndpoints.List);
-        group.MapPost("/inspection-plans", InspectionPlanEndpoints.Create);
-        group.MapGet("/inspection-plans/{inspectionPlanId:guid}", InspectionPlanEndpoints.Get);
+        group.MapGet("/inspection-plans", InspectionPlanEndpoints.List)
+            .Produces<PageView<InspectionPlanView>>()
+            .WithPaging();
+        group.MapPost("/inspection-plans", InspectionPlanEndpoints.Create)
+            .Produces<InspectionPlanView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/inspection-plans/{inspectionPlanId:guid}", InspectionPlanEndpoints.Get)
+            .Produces<InspectionPlanView>()
+            .WithETag();
         group.MapPost(
             "/inspection-plans/{inspectionPlanId:guid}/revisions",
-            InspectionPlanEndpoints.CreateRevision);
+            InspectionPlanEndpoints.CreateRevision)
+            .Produces<InspectionPlanRevisionView>(StatusCodes.Status201Created)
+            .WithIfMatch()
+            .WithETag();
         group.MapPut(
             "/inspection-plans/{inspectionPlanId:guid}/revisions/{revisionId:guid}",
-            InspectionPlanEndpoints.UpdateRevision);
+            InspectionPlanEndpoints.UpdateRevision)
+            .Produces<InspectionPlanRevisionView>()
+            .WithIfMatch()
+            .WithETag();
         group.MapPost(
             "/inspection-plans/{inspectionPlanId:guid}/deactivate",
-            InspectionPlanEndpoints.Deactivate);
+            InspectionPlanEndpoints.Deactivate)
+            .Produces<InspectionPlanView>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/inspections", InspectionEndpoints.List);
-        group.MapGet("/inspections/history", InspectionEndpoints.HistoryList);
-        group.MapGet("/inspections/history/export", InspectionEndpoints.HistoryExport);
-        group.MapGet("/inspections/source-events", InspectionEndpoints.ListSourceEvents);
-        group.MapPost("/inspections", InspectionEndpoints.Create);
-        group.MapGet("/inspections/{inspectionId:guid}", InspectionEndpoints.Get);
-        group.MapPost("/inspections/{inspectionId:guid}/results", InspectionEndpoints.RecordResult);
-        group.MapPost("/inspections/{inspectionId:guid}/release", DispositionEndpoints.Release);
-        group.MapPost("/inspections/{inspectionId:guid}/release/reverse", DispositionEndpoints.ReverseRelease);
+        group.MapGet("/inspections", InspectionEndpoints.List)
+            .Produces<PageView<InspectionView>>()
+            .WithPaging();
+        group.MapGet("/inspections/history", InspectionEndpoints.HistoryList)
+            .Produces<PageView<InspectionHistoryView>>()
+            .WithPaging();
+        group.MapGet("/inspections/history/export", InspectionEndpoints.HistoryExport)
+            .Produces<string>(StatusCodes.Status200OK, "text/csv");
+        group.MapGet("/inspections/source-events", InspectionEndpoints.ListSourceEvents)
+            .Produces<PageView<InspectionSourceEventView>>();
+        group.MapPost("/inspections", InspectionEndpoints.Create)
+            .Produces<InspectionView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/inspections/{inspectionId:guid}", InspectionEndpoints.Get)
+            .Produces<InspectionView>()
+            .WithETag();
+        group.MapPost("/inspections/{inspectionId:guid}/results", InspectionEndpoints.RecordResult)
+            .Produces<InspectionView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/inspections/{inspectionId:guid}/release", DispositionEndpoints.Release)
+            .Produces<DispositionView>()
+            .WithIdempotencyKey()
+            .WithETag();
+        group.MapPost("/inspections/{inspectionId:guid}/release/reverse", DispositionEndpoints.ReverseRelease)
+            .Produces<DispositionView>()
+            .WithIdempotencyKey()
+            .WithETag();
 
-        group.MapGet("/quality-reason-codes", QualityReasonCodeEndpoints.List);
-        group.MapPost("/quality-reason-codes", QualityReasonCodeEndpoints.Create);
-        group.MapGet("/quality-reason-codes/{reasonCodeId:guid}", QualityReasonCodeEndpoints.Get);
-        group.MapPut("/quality-reason-codes/{reasonCodeId:guid}", QualityReasonCodeEndpoints.Update);
-        group.MapGet("/nonconformances", NonconformanceEndpoints.List);
-        group.MapPost("/nonconformances", NonconformanceEndpoints.Create);
+        group.MapGet("/quality-reason-codes", QualityReasonCodeEndpoints.List)
+            .Produces<PageView<QualityReasonCodeView>>()
+            .WithPaging();
+        group.MapPost("/quality-reason-codes", QualityReasonCodeEndpoints.Create)
+            .Produces<QualityReasonCodeView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/quality-reason-codes/{reasonCodeId:guid}", QualityReasonCodeEndpoints.Get)
+            .Produces<QualityReasonCodeView>();
+        group.MapPut("/quality-reason-codes/{reasonCodeId:guid}", QualityReasonCodeEndpoints.Update)
+            .Produces<QualityReasonCodeView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet("/nonconformances", NonconformanceEndpoints.List)
+            .Produces<PageView<NonconformanceView>>()
+            .WithPaging();
+        group.MapPost("/nonconformances", NonconformanceEndpoints.Create)
+            .Produces<NonconformanceView>(StatusCodes.Status201Created)
+            .WithETag();
         group.MapPost(
             "/nonconformances/{nonconformanceId:guid}/correct",
-            NonconformanceEndpoints.Correct);
+            NonconformanceEndpoints.Correct)
+            .Produces<NonconformanceView>()
+            .WithIfMatch()
+            .WithETag();
         group.MapPost(
             "/nonconformances/{nonconformanceId:guid}/dispositions",
-            DispositionEndpoints.Create);
+            DispositionEndpoints.Create)
+            .Produces<DispositionView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
 
-        group.MapGet("/corrective-actions", CorrectiveActionEndpoints.List);
-        group.MapPost("/corrective-actions", CorrectiveActionEndpoints.Create);
-        group.MapGet("/corrective-actions/{correctiveActionId:guid}", CorrectiveActionEndpoints.Get);
-        group.MapPut("/corrective-actions/{correctiveActionId:guid}", CorrectiveActionEndpoints.Update);
+        group.MapGet("/corrective-actions", CorrectiveActionEndpoints.List)
+            .Produces<PageView<CorrectiveActionView>>()
+            .WithPaging();
+        group.MapPost("/corrective-actions", CorrectiveActionEndpoints.Create)
+            .Produces<CorrectiveActionView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/corrective-actions/{correctiveActionId:guid}", CorrectiveActionEndpoints.Get)
+            .Produces<CorrectiveActionView>();
+        group.MapPut("/corrective-actions/{correctiveActionId:guid}", CorrectiveActionEndpoints.Update)
+            .Produces<CorrectiveActionView>()
+            .WithIfMatch()
+            .WithETag();
         group.MapPost(
             "/corrective-actions/{correctiveActionId:guid}/close",
-            CorrectiveActionEndpoints.Close);
+            CorrectiveActionEndpoints.Close)
+            .Produces<CorrectiveActionView>()
+            .WithIfMatch()
+            .WithETag();
 
         return app;
     }

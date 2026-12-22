@@ -2,6 +2,7 @@ using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -35,78 +36,219 @@ public static class MasterDataModule
     {
         var group = app.MapGroup("/api/v1").RequireAuthorization();
 
-        group.MapGet("/items", ItemsListEndpoint.Handle);
-        group.MapPost("/items", ItemsCreateEndpoint.Handle);
-        group.MapGet("/items/{itemId:guid}", ItemsGetEndpoint.Handle);
-        group.MapPatch("/items/{itemId:guid}", ItemsPatchEndpoint.Handle);
-        group.MapPost("/items/{itemId:guid}/deactivate", ItemsDeactivateEndpoint.Handle);
-        group.MapPost("/items/{itemId:guid}/tracking-policy", ItemsTrackingPolicyEndpoint.Handle);
+        group.MapGet("/items", ItemsListEndpoint.Handle)
+            .Produces<ItemPageResponse>()
+            .WithPaging();
+        group.MapPost("/items", ItemsCreateEndpoint.Handle)
+            .Produces<ItemResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/items/{itemId:guid}", ItemsGetEndpoint.Handle)
+            .Produces<ItemReadResponse>()
+            .WithETag();
+        group.MapPatch("/items/{itemId:guid}", ItemsPatchEndpoint.Handle)
+            .Produces<ItemResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/items/{itemId:guid}/deactivate", ItemsDeactivateEndpoint.Handle)
+            .Produces<ItemResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/items/{itemId:guid}/tracking-policy", ItemsTrackingPolicyEndpoint.Handle)
+            .Produces<ItemResponse>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/items/{itemId:guid}/company-settings", ItemCompanySettingsGetEndpoint.Handle);
-        group.MapPut("/items/{itemId:guid}/company-settings", ItemCompanySettingsPutEndpoint.Handle);
-        group.MapGet("/items/{itemId:guid}/company-settings/{legalEntityId:guid}", ItemCompanySettingsGetByLegalEntityEndpoint.Handle);
-        group.MapPut("/items/{itemId:guid}/company-settings/{legalEntityId:guid}", ItemCompanySettingsPutByLegalEntityEndpoint.Handle);
+        group.MapGet("/items/{itemId:guid}/company-settings", ItemCompanySettingsGetEndpoint.Handle)
+            .Produces<ItemReadResponse>()
+            .WithETag();
+        group.MapPut("/items/{itemId:guid}/company-settings", ItemCompanySettingsPutEndpoint.Handle)
+            .Produces<ItemCompanySettingsResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet("/items/{itemId:guid}/company-settings/{legalEntityId:guid}", ItemCompanySettingsGetByLegalEntityEndpoint.Handle)
+            .Produces<ItemCompanySettingsResponse>()
+            .WithETag();
+        group.MapPut("/items/{itemId:guid}/company-settings/{legalEntityId:guid}", ItemCompanySettingsPutByLegalEntityEndpoint.Handle)
+            .Produces<ItemCompanySettingsResponse>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/item-categories", ItemCategoriesListEndpoint.Handle);
-        group.MapPost("/item-categories", ItemCategoriesCreateEndpoint.Handle);
-        group.MapPatch("/item-categories/{categoryId:guid}", ItemCategoriesUpdateEndpoint.Handle);
-        group.MapPost("/item-categories/{categoryId:guid}/deactivate", ItemCategoriesDeactivateEndpoint.Handle);
+        group.MapGet("/item-categories", ItemCategoriesListEndpoint.Handle)
+            .Produces<ItemCategoryPageResponse>()
+            .WithPaging();
+        group.MapPost("/item-categories", ItemCategoriesCreateEndpoint.Handle)
+            .Produces<ItemCategoryResponse>(StatusCodes.Status201Created);
+        group.MapPatch("/item-categories/{categoryId:guid}", ItemCategoriesUpdateEndpoint.Handle)
+            .Produces<ItemCategoryResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/item-categories/{categoryId:guid}/deactivate", ItemCategoriesDeactivateEndpoint.Handle)
+            .Produces<ItemCategoryResponse>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/price-lists", PriceListsListEndpoint.Handle);
-        group.MapPost("/price-lists", PriceListsCreateEndpoint.Handle);
-        group.MapPatch("/price-lists/{priceListId:guid}/deactivate", PriceListsDeactivateEndpoint.Handle);
-        group.MapGet("/price-lists/{priceListId:guid}/entries", PriceListEntriesListEndpoint.Handle);
-        group.MapPost("/price-lists/{priceListId:guid}/entries", PriceListEntriesCreateEndpoint.Handle);
-        group.MapPatch("/price-lists/{priceListId:guid}/entries/{entryId:guid}/deactivate", PriceListEntriesDeactivateEndpoint.Handle);
+        group.MapGet("/price-lists", PriceListsListEndpoint.Handle)
+            .Produces<PriceListPageResponse>()
+            .WithPaging();
+        group.MapPost("/price-lists", PriceListsCreateEndpoint.Handle)
+            .Produces<PriceListResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapPatch("/price-lists/{priceListId:guid}/deactivate", PriceListsDeactivateEndpoint.Handle)
+            .Produces<PriceListResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet("/price-lists/{priceListId:guid}/entries", PriceListEntriesListEndpoint.Handle)
+            .Produces<PriceListEntryPageResponse>()
+            .WithPaging();
+        group.MapPost("/price-lists/{priceListId:guid}/entries", PriceListEntriesCreateEndpoint.Handle)
+            .Produces<PriceListEntryResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapPatch("/price-lists/{priceListId:guid}/entries/{entryId:guid}/deactivate", PriceListEntriesDeactivateEndpoint.Handle)
+            .Produces<PriceListEntryResponse>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/supplier-item-prices", SupplierItemPricesListEndpoint.Handle);
-        group.MapPost("/supplier-item-prices", SupplierItemPricesCreateEndpoint.Handle);
-        group.MapPatch("/supplier-item-prices/{supplierItemPriceId:guid}/deactivate", SupplierItemPricesDeactivateEndpoint.Handle);
+        group.MapGet("/supplier-item-prices", SupplierItemPricesListEndpoint.Handle)
+            .Produces<SupplierItemPricePageResponse>()
+            .WithPaging();
+        group.MapPost("/supplier-item-prices", SupplierItemPricesCreateEndpoint.Handle)
+            .Produces<SupplierItemPriceResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapPatch("/supplier-item-prices/{supplierItemPriceId:guid}/deactivate", SupplierItemPricesDeactivateEndpoint.Handle)
+            .Produces<SupplierItemPriceResponse>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/uoms", UomsListEndpoint.Handle);
-        group.MapPost("/uoms", UomsCreateEndpoint.Handle);
-        group.MapGet("/uoms/{uomCode}/conversions", UomConversionsListEndpoint.Handle);
-        group.MapPost("/uoms/{uomCode}/conversions", UomConversionsCreateEndpoint.Handle);
-        group.MapPut("/uoms/{uomCode}/conversions", UomConversionsPutEndpoint.Handle);
-        group.MapDelete("/uoms/{uomCode}/conversions", UomConversionsDeleteEndpoint.Handle);
+        group.MapGet("/uoms", UomsListEndpoint.Handle)
+            .Produces<UomPageResponse>()
+            .WithPaging();
+        group.MapPost("/uoms", UomsCreateEndpoint.Handle)
+            .Produces<UomResponse>(StatusCodes.Status201Created);
+        group.MapGet("/uoms/{uomCode}/conversions", UomConversionsListEndpoint.Handle)
+            .Produces<UomConversionPageResponse>()
+            .WithPaging();
+        group.MapPost("/uoms/{uomCode}/conversions", UomConversionsCreateEndpoint.Handle)
+            .Produces<UomConversionResponse>(StatusCodes.Status201Created);
+        group.MapPut("/uoms/{uomCode}/conversions", UomConversionsPutEndpoint.Handle)
+            .Produces<UomConversionResponse>();
+        group.MapDelete("/uoms/{uomCode}/conversions", UomConversionsDeleteEndpoint.Handle)
+            .Produces(StatusCodes.Status204NoContent);
 
-        group.MapPost("/currencies", CurrenciesCreateEndpoint.Handle);
-        group.MapGet("/currencies", CurrenciesListEndpoint.Handle);
-        group.MapPatch("/currencies/{code}", CurrenciesUpdateEndpoint.Handle);
-        group.MapPost("/currencies/{code}/deactivate", CurrenciesDeactivateEndpoint.Handle);
-        group.MapPost("/exchange-rates", ExchangeRatesCreateEndpoint.Handle);
-        group.MapGet("/exchange-rates", ExchangeRatesListEndpoint.Handle);
-        group.MapPatch("/exchange-rates/{id:guid}", ExchangeRatesUpdateEndpoint.Handle);
+        group.MapPost("/currencies", CurrenciesCreateEndpoint.Handle)
+            .Produces<CurrencyResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/currencies", CurrenciesListEndpoint.Handle)
+            .Produces<CurrencyPageResponse>()
+            .WithPaging();
+        group.MapPatch("/currencies/{code}", CurrenciesUpdateEndpoint.Handle)
+            .Produces<CurrencyResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/currencies/{code}/deactivate", CurrenciesDeactivateEndpoint.Handle)
+            .Produces<CurrencyResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/exchange-rates", ExchangeRatesCreateEndpoint.Handle)
+            .Produces<ExchangeRateResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/exchange-rates", ExchangeRatesListEndpoint.Handle)
+            .Produces<PageView<ExchangeRateResponse>>()
+            .WithPaging()
+            .WithQueryParameter("fromCurrency")
+            .WithQueryParameter("toCurrency");
+        group.MapPatch("/exchange-rates/{id:guid}", ExchangeRatesUpdateEndpoint.Handle)
+            .Produces<ExchangeRateResponse>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/business-partners", BusinessPartnersListEndpoint.Handle);
-        group.MapPost("/business-partners", BusinessPartnersCreateEndpoint.Handle);
-        group.MapGet("/business-partners/{partnerId:guid}", BusinessPartnersGetEndpoint.Handle);
-        group.MapPatch("/business-partners/{partnerId:guid}", BusinessPartnersPatchEndpoint.Handle);
+        group.MapGet("/business-partners", BusinessPartnersListEndpoint.Handle)
+            .Produces<BusinessPartnerPageResponse>()
+            .WithPaging();
+        group.MapPost("/business-partners", BusinessPartnersCreateEndpoint.Handle)
+            .Produces<BusinessPartnerResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/business-partners/{partnerId:guid}", BusinessPartnersGetEndpoint.Handle)
+            .Produces<BusinessPartnerResponse>()
+            .WithETag();
+        group.MapPatch("/business-partners/{partnerId:guid}", BusinessPartnersPatchEndpoint.Handle)
+            .Produces<BusinessPartnerResponse>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/business-partners/{partnerId:guid}/customer-profile", CustomerProfileGetEndpoint.Handle);
-        group.MapPut("/business-partners/{partnerId:guid}/customer-profile", CustomerProfilePutEndpoint.Handle);
-        group.MapGet("/business-partners/{partnerId:guid}/supplier-profile", SupplierProfileGetEndpoint.Handle);
-        group.MapPut("/business-partners/{partnerId:guid}/supplier-profile", SupplierProfilePutEndpoint.Handle);
+        group.MapGet("/business-partners/{partnerId:guid}/customer-profile", CustomerProfileGetEndpoint.Handle)
+            .Produces<CustomerProfileResponse>()
+            .WithETag();
+        group.MapPut("/business-partners/{partnerId:guid}/customer-profile", CustomerProfilePutEndpoint.Handle)
+            .Produces<CustomerProfileResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet("/business-partners/{partnerId:guid}/supplier-profile", SupplierProfileGetEndpoint.Handle)
+            .Produces<SupplierProfileResponse>()
+            .WithETag();
+        group.MapPut("/business-partners/{partnerId:guid}/supplier-profile", SupplierProfilePutEndpoint.Handle)
+            .Produces<SupplierProfileResponse>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/business-partners/{partnerId:guid}/addresses", PartnerAddressesListEndpoint.Handle);
-        group.MapPost("/business-partners/{partnerId:guid}/addresses", PartnerAddressesCreateEndpoint.Handle);
-        group.MapPatch("/business-partners/{partnerId:guid}/addresses/{addressId:guid}", PartnerAddressesUpdateEndpoint.Handle);
-        group.MapPost("/business-partners/{partnerId:guid}/addresses/{addressId:guid}/deactivate", PartnerAddressesDeactivateEndpoint.Handle);
+        group.MapGet("/business-partners/{partnerId:guid}/addresses", PartnerAddressesListEndpoint.Handle)
+            .Produces<PartnerAddressPageResponse>()
+            .WithPaging();
+        group.MapPost("/business-partners/{partnerId:guid}/addresses", PartnerAddressesCreateEndpoint.Handle)
+            .Produces<PartnerAddressResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapPatch("/business-partners/{partnerId:guid}/addresses/{addressId:guid}", PartnerAddressesUpdateEndpoint.Handle)
+            .Produces<PartnerAddressResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/business-partners/{partnerId:guid}/addresses/{addressId:guid}/deactivate", PartnerAddressesDeactivateEndpoint.Handle)
+            .Produces<PartnerAddressResponse>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/business-partners/{partnerId:guid}/contacts", PartnerContactsListEndpoint.Handle);
-        group.MapPost("/business-partners/{partnerId:guid}/contacts", PartnerContactsCreateEndpoint.Handle);
-        group.MapPatch("/business-partners/{partnerId:guid}/contacts/{contactId:guid}", PartnerContactsUpdateEndpoint.Handle);
-        group.MapPost("/business-partners/{partnerId:guid}/contacts/{contactId:guid}/deactivate", PartnerContactsDeactivateEndpoint.Handle);
+        group.MapGet("/business-partners/{partnerId:guid}/contacts", PartnerContactsListEndpoint.Handle)
+            .Produces<PartnerContactPageResponse>()
+            .WithPaging();
+        group.MapPost("/business-partners/{partnerId:guid}/contacts", PartnerContactsCreateEndpoint.Handle)
+            .Produces<PartnerContactResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapPatch("/business-partners/{partnerId:guid}/contacts/{contactId:guid}", PartnerContactsUpdateEndpoint.Handle)
+            .Produces<PartnerContactResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/business-partners/{partnerId:guid}/contacts/{contactId:guid}/deactivate", PartnerContactsDeactivateEndpoint.Handle)
+            .Produces<PartnerContactResponse>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/business-partners/{partnerId:guid}/tax-registrations", TaxRegistrationsListEndpoint.Handle);
-        group.MapPost("/business-partners/{partnerId:guid}/tax-registrations", TaxRegistrationsCreateEndpoint.Handle);
-        group.MapPatch("/business-partners/{partnerId:guid}/tax-registrations/{registrationId:guid}", TaxRegistrationsUpdateEndpoint.Handle);
-        group.MapPost("/business-partners/{partnerId:guid}/tax-registrations/{registrationId:guid}/deactivate", TaxRegistrationsDeactivateEndpoint.Handle);
+        group.MapGet("/business-partners/{partnerId:guid}/tax-registrations", TaxRegistrationsListEndpoint.Handle)
+            .Produces<TaxRegistrationPageResponse>()
+            .WithPaging();
+        group.MapPost("/business-partners/{partnerId:guid}/tax-registrations", TaxRegistrationsCreateEndpoint.Handle)
+            .Produces<TaxRegistrationResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapPatch("/business-partners/{partnerId:guid}/tax-registrations/{registrationId:guid}", TaxRegistrationsUpdateEndpoint.Handle)
+            .Produces<TaxRegistrationResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/business-partners/{partnerId:guid}/tax-registrations/{registrationId:guid}/deactivate", TaxRegistrationsDeactivateEndpoint.Handle)
+            .Produces<TaxRegistrationResponse>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/payment-terms", PaymentTermsListEndpoint.Handle);
-        group.MapPost("/payment-terms", PaymentTermsCreateEndpoint.Handle);
-        group.MapPatch("/payment-terms/{paymentTermId:guid}", PaymentTermsUpdateEndpoint.Handle);
-        group.MapPost("/payment-terms/{paymentTermId:guid}/deactivate", PaymentTermsDeactivateEndpoint.Handle);
+        group.MapGet("/payment-terms", PaymentTermsListEndpoint.Handle)
+            .Produces<PaymentTermPageResponse>()
+            .WithPaging();
+        group.MapPost("/payment-terms", PaymentTermsCreateEndpoint.Handle)
+            .Produces<PaymentTermResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapPatch("/payment-terms/{paymentTermId:guid}", PaymentTermsUpdateEndpoint.Handle)
+            .Produces<PaymentTermResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/payment-terms/{paymentTermId:guid}/deactivate", PaymentTermsDeactivateEndpoint.Handle)
+            .Produces<PaymentTermResponse>()
+            .WithIfMatch()
+            .WithETag();
 
         return app;
     }

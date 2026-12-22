@@ -1,5 +1,6 @@
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Integrations;
+using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -27,30 +28,76 @@ public static class ControlModule
     {
         var group = app.MapGroup("/api/v1").RequireAuthorization();
 
-        group.MapPost("/authorization/check", AuthorizationCheckEndpoint.Handle);
-        group.MapGet("/audit-records", AuditRecordQueryEndpoint.Handle);
-        group.MapGet("/audit-records/export", AuditExportEndpoint.Handle);
-        group.MapGet("/document-series", DocumentSeriesListEndpoint.Handle);
-        group.MapPost("/document-series", DocumentSeriesCreateEndpoint.Handle);
-        group.MapPatch("/document-series/{documentSeriesId:guid}", DocumentSeriesPatchEndpoint.Handle);
-        group.MapGet("/approval-configurations", ApprovalConfigurationEndpoints.List);
-        group.MapPost("/approval-configurations", ApprovalConfigurationEndpoints.Create);
-        group.MapGet("/approval-bands", ApprovalConfigurationEndpoints.ListBands);
-        group.MapPost("/approval-bands", ApprovalConfigurationEndpoints.CreateBand);
-        group.MapPost("/attachments", AttachmentEndpoints.Upload);
-        group.MapGet("/attachments", AttachmentEndpoints.ListByEntity);
-        group.MapGet("/attachments/{attachmentId:guid}", AttachmentEndpoints.Get);
-        group.MapGet("/attachments/{attachmentId:guid}/content", AttachmentEndpoints.Content);
-        group.MapGet("/tenant-settings", TenantSettingsEndpoints.Get);
-        group.MapPatch("/tenant-settings", TenantSettingsEndpoints.Patch);
-        group.MapGet("/webhooks", WebhookSubscriptionEndpoints.List);
-        group.MapGet("/webhooks/events", WebhookSubscriptionEndpoints.Events);
-        group.MapPost("/webhooks", WebhookSubscriptionEndpoints.Create);
-        group.MapPatch("/webhooks/{webhookId:guid}", WebhookSubscriptionEndpoints.Patch);
-        group.MapPost("/webhooks/{webhookId:guid}/rotate-secret", WebhookSubscriptionEndpoints.RotateSecret);
-        group.MapPost("/webhooks/{webhookId:guid}/test", WebhookSubscriptionEndpoints.Test);
-        group.MapGet("/webhooks/{webhookId:guid}/deliveries", WebhookDeliveryEndpoints.List);
-        group.MapPost("/webhook-deliveries/{deliveryId:guid}/retry", WebhookDeliveryEndpoints.Retry);
+        group.MapPost("/authorization/check", AuthorizationCheckEndpoint.Handle)
+            .Produces<AuthorizationDecisionResponse>();
+        group.MapGet("/audit-records", AuditRecordQueryEndpoint.Handle)
+            .Produces<AuditRecordPage>()
+            .WithPaging();
+        group.MapGet("/audit-records/export", AuditExportEndpoint.Handle)
+            .Produces<string>(StatusCodes.Status200OK, "text/csv");
+        group.MapGet("/document-series", DocumentSeriesListEndpoint.Handle)
+            .Produces<DocumentSeriesPage>()
+            .WithPaging();
+        group.MapPost("/document-series", DocumentSeriesCreateEndpoint.Handle)
+            .Produces<DocumentSeriesResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapPatch("/document-series/{documentSeriesId:guid}", DocumentSeriesPatchEndpoint.Handle)
+            .Produces<DocumentSeriesResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet("/approval-configurations", ApprovalConfigurationEndpoints.List)
+            .Produces<ApprovalConfigurationPage>()
+            .WithPaging();
+        group.MapPost("/approval-configurations", ApprovalConfigurationEndpoints.Create)
+            .Produces<ApprovalConfigurationResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/approval-bands", ApprovalConfigurationEndpoints.ListBands)
+            .Produces<ApprovalConfigurationEndpoints.ApprovalBandPage>()
+            .WithPaging();
+        group.MapPost("/approval-bands", ApprovalConfigurationEndpoints.CreateBand)
+            .Produces<ApprovalConfigurationEndpoints.ApprovalBandResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapPost("/attachments", AttachmentEndpoints.Upload)
+            .Produces<AttachmentEndpoints.AttachmentView>(StatusCodes.Status201Created);
+        group.MapGet("/attachments", AttachmentEndpoints.ListByEntity)
+            .Produces<PageView<AttachmentEndpoints.AttachmentView>>()
+            .WithPaging()
+            .WithQueryParameter("entityType", required: true)
+            .WithQueryParameter("entityId", required: true, format: "uuid")
+            .WithQueryParameter("tenantId", format: "uuid");
+        group.MapGet("/attachments/{attachmentId:guid}", AttachmentEndpoints.Get)
+            .Produces<AttachmentEndpoints.AttachmentView>();
+        group.MapGet("/attachments/{attachmentId:guid}/content", AttachmentEndpoints.Content)
+            .Produces<byte[]>(StatusCodes.Status200OK, "application/octet-stream");
+        group.MapGet("/tenant-settings", TenantSettingsEndpoints.Get)
+            .Produces<TenantSettingsEndpoints.SettingsView>()
+            .WithETag();
+        group.MapPatch("/tenant-settings", TenantSettingsEndpoints.Patch)
+            .Produces<TenantSettingsEndpoints.SettingsView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet("/webhooks", WebhookSubscriptionEndpoints.List)
+            .Produces<WebhookSubscriptionView[]>();
+        group.MapGet("/webhooks/events", WebhookSubscriptionEndpoints.Events)
+            .Produces<IReadOnlyList<WebhookEventModule>>();
+        group.MapPost("/webhooks", WebhookSubscriptionEndpoints.Create)
+            .Produces<WebhookCreatedView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapPatch("/webhooks/{webhookId:guid}", WebhookSubscriptionEndpoints.Patch)
+            .Produces<WebhookSubscriptionView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/webhooks/{webhookId:guid}/rotate-secret", WebhookSubscriptionEndpoints.RotateSecret)
+            .Produces<WebhookSecretView>()
+            .WithETag();
+        group.MapPost("/webhooks/{webhookId:guid}/test", WebhookSubscriptionEndpoints.Test)
+            .Produces<WebhookTestView>();
+        group.MapGet("/webhooks/{webhookId:guid}/deliveries", WebhookDeliveryEndpoints.List)
+            .Produces<WebhookDeliveryView[]>()
+            .WithLimit()
+            .WithQueryParameter("status");
+        group.MapPost("/webhook-deliveries/{deliveryId:guid}/retry", WebhookDeliveryEndpoints.Retry)
+            .Produces<WebhookDeliveryView>();
 
         return app;
     }

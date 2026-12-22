@@ -1,6 +1,6 @@
 # ManufacturingWorks Specification
 
-ManufacturingWorks is a multi-tenant manufacturing ERP. It covers master data, inventory, procurement, manufacturing, sales, quality, accounting, and reporting in one modular monolith. `api/openapi.yaml` defines the HTTP contract.
+ManufacturingWorks is a multi-tenant manufacturing ERP. It covers master data, inventory, procurement, manufacturing, sales, quality, accounting, and reporting in one modular monolith. The HTTP contract is generated from endpoint metadata.
 
 This specification states current behavior only. Writing rules and canonical terms are in `spec/glossary.md`.
 
@@ -21,7 +21,7 @@ This specification states current behavior only. Writing rules and canonical ter
 | `spec/modules/quality.md` | Inspection plans, inspections, results, nonconformances, dispositions, corrective actions, and reason codes. |
 | `spec/modules/accounting.md` | Chart of accounts, posting rules, journal entries, periods, payables, receivables, tax, bank reconciliation, FX, fixed assets, and statements. |
 | `spec/modules/reporting.md` | Live operational and financial reports, group summaries, intercompany review, and lot traceability. |
-| `api/openapi.yaml` | HTTP contract under `/api/v1`: paths, payloads, schemas, responses, error codes, and permissions. |
+| Generated OpenAPI contract | HTTP contract under `/api/v1`: paths, payloads, schemas, and responses. Development serves it at `/openapi/v1.json` with Scalar at `/scalar`; the build emits it for CI artifacts and the API image. |
 
 ## Authority
 
@@ -30,8 +30,8 @@ This specification states current behavior only. Writing rules and canonical ter
 - `spec/architecture.md` defines module ownership, dependency directions, runtime flow, storage, and integration boundaries.
 - `spec/workflows.md` connects modules through end-to-end flows. Module files hold the detailed rules.
 - `spec/glossary.md` defines terms used across the specification.
-- `api/openapi.yaml` is normative for HTTP paths, payloads, status codes, error codes, and permissions.
-- When behavior changes, update the owning specification file and the contract together. Do not leave the documents contradicting the code.
+- The generated OpenAPI contract is normative for HTTP paths, payloads, and success responses. Rejection rules live in this specification and the module files.
+- When behavior changes, update the owning specification file and endpoint metadata together. Do not leave the documents contradicting the code.
 
 ## Reading order
 
@@ -40,4 +40,4 @@ This specification states current behavior only. Writing rules and canonical ter
 3. Read `spec/system.md` for system-wide rules.
 4. Read `spec/workflows.md` for cross-module flow.
 5. Read the module files for the modules in scope.
-6. Read `api/openapi.yaml` for HTTP details.
+6. Generate the OpenAPI contract at `/openapi/v1.json` in Development, or open Scalar at `/scalar`, for HTTP details.

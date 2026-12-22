@@ -1,4 +1,6 @@
+using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -32,25 +34,59 @@ public static class ReportingModule
     {
         var group = app.MapGroup("/api/v1").RequireAuthorization();
 
-        group.MapGet("/reports/inventory-balances", InventoryReports.InventoryBalances);
-        group.MapGet("/reports/inventory-movements", InventoryReports.InventoryMovements);
-        group.MapGet("/reports/stock-aging", InventoryReports.StockAging);
-        group.MapGet("/reports/procurement-spend", ProcurementReports.ProcurementSpend);
-        group.MapGet("/reports/supplier-performance", ProcurementReports.SupplierPerformance);
-        group.MapGet("/reports/open-purchase-orders", ProcurementReports.OpenPurchaseOrders);
-        group.MapGet("/reports/sales-fulfillment", SalesReports.SalesFulfillment);
-        group.MapGet("/reports/sales-margin", SalesReports.SalesMargin);
-        group.MapGet("/reports/outstanding-invoices", SalesReports.OutstandingInvoices);
-        group.MapGet("/reports/production-output", ManufacturingReports.ProductionOutput);
-        group.MapGet("/reports/production-variance", ManufacturingReports.ProductionVariance);
-        group.MapGet("/reports/production-scrap", ManufacturingReports.ProductionScrap);
-        group.MapGet("/reports/quality-metrics", QualityReports.QualityMetrics);
-        group.MapGet("/reports/group-summary", GroupReports.GroupSummary);
-        group.MapGet("/reports/intercompany", GroupReports.Intercompany);
-        group.MapGet("/reports/group-financials", GroupReports.GroupFinancials);
-        group.MapGet("/reports/lot-genealogy", InventoryReports.LotGenealogy);
-        group.MapGet("/reports/financial-statements/{statement}", FinancialReports.FinancialStatement);
-        group.MapGet("/reports/ap-aging", FinancialReports.ApAging);
+        group.MapGet("/reports/inventory-balances", InventoryReports.InventoryBalances)
+            .Produces<InventoryBalanceReport>();
+        group.MapGet("/reports/inventory-movements", InventoryReports.InventoryMovements)
+            .Produces<InventoryMovementReport>();
+        group.MapGet("/reports/stock-aging", InventoryReports.StockAging)
+            .Produces<StockAgingReport>();
+        group.MapGet("/reports/procurement-spend", ProcurementReports.ProcurementSpend)
+            .Produces<ProcurementSpendReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/supplier-performance", ProcurementReports.SupplierPerformance)
+            .Produces<SupplierPerformanceReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/open-purchase-orders", ProcurementReports.OpenPurchaseOrders)
+            .Produces<OpenPurchaseOrderReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/sales-fulfillment", SalesReports.SalesFulfillment)
+            .Produces<SalesFulfillmentReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/sales-margin", SalesReports.SalesMargin)
+            .Produces<SalesMarginReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/outstanding-invoices", SalesReports.OutstandingInvoices)
+            .Produces<OutstandingInvoiceReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/production-output", ManufacturingReports.ProductionOutput)
+            .Produces<ProductionOutputReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/production-variance", ManufacturingReports.ProductionVariance)
+            .Produces<ProductionVarianceReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/production-scrap", ManufacturingReports.ProductionScrap)
+            .Produces<ProductionScrapReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/quality-metrics", QualityReports.QualityMetrics)
+            .Produces<QualityMetricsReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/group-summary", GroupReports.GroupSummary)
+            .Produces<GroupSummaryReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/intercompany", GroupReports.Intercompany)
+            .Produces<IntercompanyReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/group-financials", GroupReports.GroupFinancials)
+            .Produces<GroupFinancialReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true)
+            .WithQueryParameter("consolidate", required: false, description: "When true, consolidates group financials across legal entities.", type: "boolean");
+        group.MapGet("/reports/lot-genealogy", InventoryReports.LotGenealogy)
+            .Produces<LotGenealogyReport>();
+        group.MapGet("/reports/financial-statements/{statement}", FinancialReports.FinancialStatement)
+            .Produces<FinancialStatementReport>();
+        group.MapGet("/reports/ap-aging", FinancialReports.ApAging)
+            .Produces<ApAgingReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
 
         return app;
     }

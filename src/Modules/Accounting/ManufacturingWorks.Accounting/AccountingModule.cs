@@ -2,6 +2,7 @@ using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -43,73 +44,203 @@ public static class AccountingModule
     {
         var group = app.MapGroup("/api/v1").RequireAuthorization();
 
-        group.MapGet("/accounts", AccountsEndpoints.List);
-        group.MapPost("/accounts", AccountsEndpoints.Create);
-        group.MapGet("/accounts/{accountId:guid}", AccountsEndpoints.Get);
-        group.MapPatch("/accounts/{accountId:guid}", AccountsEndpoints.Update);
+        group.MapGet("/accounts", AccountsEndpoints.List)
+            .Produces<PageView<AccountView>>()
+            .WithPaging();
+        group.MapPost("/accounts", AccountsEndpoints.Create)
+            .Produces<AccountView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/accounts/{accountId:guid}", AccountsEndpoints.Get)
+            .Produces<AccountView>()
+            .WithETag();
+        group.MapPatch("/accounts/{accountId:guid}", AccountsEndpoints.Update)
+            .Produces<AccountView>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/posting-rules", PostingRulesEndpoints.List);
-        group.MapGet("/posting-rules/events", PostingRulesEndpoints.Events);
-        group.MapPost("/posting-rules", PostingRulesEndpoints.Create);
-        group.MapGet("/posting-rules/{postingRuleId:guid}/versions", PostingRulesEndpoints.Versions);
-        group.MapPost("/posting-rules/{postingRuleId:guid}/versions", PostingRulesEndpoints.CreateVersion);
+        group.MapGet("/posting-rules", PostingRulesEndpoints.List)
+            .Produces<PageView<PostingRuleView>>()
+            .WithPaging();
+        group.MapGet("/posting-rules/events", PostingRulesEndpoints.Events)
+            .Produces<List<PostingEventView>>();
+        group.MapPost("/posting-rules", PostingRulesEndpoints.Create)
+            .Produces<PostingRuleView>(StatusCodes.Status201Created);
+        group.MapGet("/posting-rules/{postingRuleId:guid}/versions", PostingRulesEndpoints.Versions)
+            .Produces<List<PostingRuleHistoryVersionView>>();
+        group.MapPost("/posting-rules/{postingRuleId:guid}/versions", PostingRulesEndpoints.CreateVersion)
+            .Produces<PostingRuleVersionView>(StatusCodes.Status201Created)
+            .WithIfMatch();
 
-        group.MapGet("/journal-entries", JournalEntriesEndpoints.List);
-        group.MapPost("/journal-entries", JournalEntriesEndpoints.Create);
-        group.MapGet("/journal-entries/{journalEntryId:guid}", JournalEntriesEndpoints.Get);
-        group.MapPut("/journal-entries/{journalEntryId:guid}", JournalEntriesEndpoints.Update);
-        group.MapPost("/journal-entries/{journalEntryId:guid}/post", JournalEntriesEndpoints.Post);
-        group.MapPost("/journal-entries/{journalEntryId:guid}/reverse", JournalEntriesEndpoints.Reverse);
-        group.MapPost("/fx-revaluations/run", FxRevaluationsEndpoints.Run);
-        group.MapPost("/fixed-assets", FixedAssetsEndpoints.Create);
-        group.MapGet("/fixed-assets", FixedAssetsEndpoints.List);
-        group.MapGet("/fixed-assets/{fixedAssetId:guid}", FixedAssetsEndpoints.Get);
-        group.MapPost("/fixed-assets/depreciation/run", FixedAssetsEndpoints.RunDepreciation);
-        group.MapPost("/fixed-assets/{fixedAssetId:guid}/retire", FixedAssetsEndpoints.Retire);
-        group.MapPost("/fixed-assets/{fixedAssetId:guid}/dispose", FixedAssetsEndpoints.Dispose);
+        group.MapGet("/journal-entries", JournalEntriesEndpoints.List)
+            .Produces<PageView<JournalEntryView>>()
+            .WithPaging();
+        group.MapPost("/journal-entries", JournalEntriesEndpoints.Create)
+            .Produces<JournalEntryView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/journal-entries/{journalEntryId:guid}", JournalEntriesEndpoints.Get)
+            .Produces<JournalEntryView>()
+            .WithETag();
+        group.MapPut("/journal-entries/{journalEntryId:guid}", JournalEntriesEndpoints.Update)
+            .Produces<JournalEntryView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/journal-entries/{journalEntryId:guid}/post", JournalEntriesEndpoints.Post)
+            .Produces<JournalEntryView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
+        group.MapPost("/journal-entries/{journalEntryId:guid}/reverse", JournalEntriesEndpoints.Reverse)
+            .Produces<JournalEntryView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
+        group.MapPost("/fx-revaluations/run", FxRevaluationsEndpoints.Run)
+            .Produces<FxRevaluationRunView>();
+        group.MapPost("/fixed-assets", FixedAssetsEndpoints.Create)
+            .Produces<FixedAssetView>(StatusCodes.Status201Created);
+        group.MapGet("/fixed-assets", FixedAssetsEndpoints.List)
+            .Produces<PageView<FixedAssetView>>()
+            .WithPaging();
+        group.MapGet("/fixed-assets/{fixedAssetId:guid}", FixedAssetsEndpoints.Get)
+            .Produces<FixedAssetView>();
+        group.MapPost("/fixed-assets/depreciation/run", FixedAssetsEndpoints.RunDepreciation)
+            .Produces<FixedAssetDepreciationRunView>();
+        group.MapPost("/fixed-assets/{fixedAssetId:guid}/retire", FixedAssetsEndpoints.Retire)
+            .Produces<FixedAssetView>()
+            .WithIfMatch();
+        group.MapPost("/fixed-assets/{fixedAssetId:guid}/dispose", FixedAssetsEndpoints.Dispose)
+            .Produces<FixedAssetView>()
+            .WithIfMatch();
 
-        group.MapGet("/fiscal-periods", FiscalPeriodsEndpoints.List);
-        group.MapPost("/fiscal-periods", FiscalPeriodsEndpoints.Create);
-        group.MapGet("/fiscal-periods/{fiscalPeriodId:guid}/close-checklist", FiscalPeriodsEndpoints.CloseChecklist);
-        group.MapPost("/fiscal-periods/{fiscalPeriodId:guid}/close", FiscalPeriodsEndpoints.Close);
-        group.MapPost("/fiscal-periods/{fiscalPeriodId:guid}/reopen", FiscalPeriodsEndpoints.Reopen);
-        group.MapGet("/reconciliations/control-balances", ReconciliationEndpoints.Get);
+        group.MapGet("/fiscal-periods", FiscalPeriodsEndpoints.List)
+            .Produces<PageView<FiscalPeriodView>>()
+            .WithPaging();
+        group.MapPost("/fiscal-periods", FiscalPeriodsEndpoints.Create)
+            .Produces<FiscalPeriodView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/fiscal-periods/{fiscalPeriodId:guid}/close-checklist", FiscalPeriodsEndpoints.CloseChecklist)
+            .Produces<CloseChecklistView>();
+        group.MapPost("/fiscal-periods/{fiscalPeriodId:guid}/close", FiscalPeriodsEndpoints.Close)
+            .Produces<FiscalPeriodView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/fiscal-periods/{fiscalPeriodId:guid}/reopen", FiscalPeriodsEndpoints.Reopen)
+            .Produces<FiscalPeriodView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet("/reconciliations/control-balances", ReconciliationEndpoints.Get)
+            .Produces<ControlReconciliationView>();
 
-        group.MapGet("/tax-codes", TaxCodesEndpoints.List);
-        group.MapPost("/tax-codes", TaxCodesEndpoints.Create);
-        group.MapPut("/tax-codes/{taxCodeId:guid}", TaxCodesEndpoints.Update);
+        group.MapGet("/tax-codes", TaxCodesEndpoints.List)
+            .Produces<PageView<TaxCodeView>>()
+            .WithPaging();
+        group.MapPost("/tax-codes", TaxCodesEndpoints.Create)
+            .Produces<TaxCodeView>(StatusCodes.Status201Created);
+        group.MapPut("/tax-codes/{taxCodeId:guid}", TaxCodesEndpoints.Update)
+            .Produces<TaxCodeView>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/supplier-invoices", SupplierInvoicesEndpoints.List);
-        group.MapPost("/supplier-invoices", SupplierInvoicesEndpoints.Create);
-        group.MapPost("/supplier-invoices/{supplierInvoiceId:guid}/post", SupplierInvoicesEndpoints.Post);
+        group.MapGet("/supplier-invoices", SupplierInvoicesEndpoints.List)
+            .Produces<PageView<SupplierInvoiceView>>()
+            .WithPaging();
+        group.MapPost("/supplier-invoices", SupplierInvoicesEndpoints.Create)
+            .Produces<SupplierInvoiceView>()
+            .Produces<SupplierInvoiceView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
+        group.MapPost("/supplier-invoices/{supplierInvoiceId:guid}/post", SupplierInvoicesEndpoints.Post)
+            .Produces<SupplierInvoiceView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
 
-        group.MapGet("/supplier-notes", SupplierNotesEndpoints.List);
-        group.MapPost("/supplier-notes", SupplierNotesEndpoints.Create);
-        group.MapGet("/supplier-notes/{supplierNoteId:guid}", SupplierNotesEndpoints.Get);
-        group.MapPost("/supplier-notes/{supplierNoteId:guid}/post", SupplierNotesEndpoints.Post);
+        group.MapGet("/supplier-notes", SupplierNotesEndpoints.List)
+            .Produces<PageView<SupplierNoteView>>()
+            .WithPaging();
+        group.MapPost("/supplier-notes", SupplierNotesEndpoints.Create)
+            .Produces<SupplierNoteView>()
+            .Produces<SupplierNoteView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
+        group.MapGet("/supplier-notes/{supplierNoteId:guid}", SupplierNotesEndpoints.Get)
+            .Produces<SupplierNoteView>();
+        group.MapPost("/supplier-notes/{supplierNoteId:guid}/post", SupplierNotesEndpoints.Post)
+            .Produces<SupplierNoteView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
 
-        group.MapGet("/supplier-payments", SupplierPaymentsEndpoints.List);
-        group.MapPost("/supplier-payments", SupplierPaymentsEndpoints.Create);
-        group.MapPost("/supplier-payments/{supplierPaymentId:guid}/post", SupplierPaymentsEndpoints.Post);
+        group.MapGet("/supplier-payments", SupplierPaymentsEndpoints.List)
+            .Produces<PageView<SupplierPaymentView>>()
+            .WithPaging();
+        group.MapPost("/supplier-payments", SupplierPaymentsEndpoints.Create)
+            .Produces<SupplierPaymentView>()
+            .Produces<SupplierPaymentView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
+        group.MapPost("/supplier-payments/{supplierPaymentId:guid}/post", SupplierPaymentsEndpoints.Post)
+            .Produces<SupplierPaymentView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
 
-        group.MapGet("/customer-invoices", CustomerInvoicesEndpoints.List);
-        group.MapPost("/customer-invoices", CustomerInvoicesEndpoints.Create);
-        group.MapPost("/customer-invoices/{customerInvoiceId:guid}/post", CustomerInvoicesEndpoints.Post);
+        group.MapGet("/customer-invoices", CustomerInvoicesEndpoints.List)
+            .Produces<PageView<CustomerInvoiceView>>()
+            .WithPaging();
+        group.MapPost("/customer-invoices", CustomerInvoicesEndpoints.Create)
+            .Produces<CustomerInvoiceView>()
+            .Produces<CustomerInvoiceView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
+        group.MapPost("/customer-invoices/{customerInvoiceId:guid}/post", CustomerInvoicesEndpoints.Post)
+            .Produces<CustomerInvoiceView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
 
-        group.MapGet("/customer-credit-notes", CustomerCreditNotesEndpoints.List);
-        group.MapPost("/customer-credit-notes", CustomerCreditNotesEndpoints.Create);
-        group.MapGet("/customer-credit-notes/{customerCreditNoteId:guid}", CustomerCreditNotesEndpoints.Get);
+        group.MapGet("/customer-credit-notes", CustomerCreditNotesEndpoints.List)
+            .Produces<PageView<CustomerCreditNoteView>>()
+            .WithPaging();
+        group.MapPost("/customer-credit-notes", CustomerCreditNotesEndpoints.Create)
+            .Produces<CustomerCreditNoteView>()
+            .Produces<CustomerCreditNoteView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
+        group.MapGet("/customer-credit-notes/{customerCreditNoteId:guid}", CustomerCreditNotesEndpoints.Get)
+            .Produces<CustomerCreditNoteView>();
 
-        group.MapGet("/customer-receipts", CustomerReceiptsEndpoints.List);
-        group.MapPost("/customer-receipts", CustomerReceiptsEndpoints.Create);
-        group.MapPost("/customer-receipts/{customerReceiptId:guid}/post", CustomerReceiptsEndpoints.Post);
+        group.MapGet("/customer-receipts", CustomerReceiptsEndpoints.List)
+            .Produces<PageView<CustomerReceiptView>>()
+            .WithPaging();
+        group.MapPost("/customer-receipts", CustomerReceiptsEndpoints.Create)
+            .Produces<CustomerReceiptView>()
+            .Produces<CustomerReceiptView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
+        group.MapPost("/customer-receipts/{customerReceiptId:guid}/post", CustomerReceiptsEndpoints.Post)
+            .Produces<CustomerReceiptView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
 
-        group.MapGet("/bank-statements", BankStatementsEndpoints.List);
-        group.MapPost("/bank-statements", BankStatementsEndpoints.Create);
-        group.MapPost("/bank-statements/{bankStatementId:guid}/match", BankStatementsEndpoints.Match);
-        group.MapPost("/bank-statements/{bankStatementId:guid}/close", BankStatementsEndpoints.Close);
+        group.MapGet("/bank-statements", BankStatementsEndpoints.List)
+            .Produces<PageView<BankStatementView>>()
+            .WithPaging();
+        group.MapPost("/bank-statements", BankStatementsEndpoints.Create)
+            .Produces<BankStatementView>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapPost("/bank-statements/{bankStatementId:guid}/match", BankStatementsEndpoints.Match)
+            .Produces<BankStatementView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/bank-statements/{bankStatementId:guid}/close", BankStatementsEndpoints.Close)
+            .Produces<BankStatementView>()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/tax-reports", TaxReportsEndpoints.Get);
+        group.MapGet("/tax-reports", TaxReportsEndpoints.Get)
+            .Produces<TaxReportView>();
 
         return app;
     }

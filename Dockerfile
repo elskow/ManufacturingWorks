@@ -18,7 +18,8 @@ COPY src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj src/Host/Manu
 RUN dotnet restore src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj
 
 COPY src/ src/
-RUN dotnet publish src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj --configuration Release --no-restore --output /app
+RUN dotnet publish src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj --configuration Release --no-restore --output /app \
+    && cp src/Host/ManufacturingWorks.Api/obj/openapi/openapi.json /app/openapi.json
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app

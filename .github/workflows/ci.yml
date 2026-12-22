@@ -32,10 +32,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npx --yes @redocly/cli@2.88.0 lint api/openapi.yaml
+      - run: dotnet build src/Host/ManufacturingWorks.Api/ManufacturingWorks.Api.csproj --configuration Release
+      - run: npx --yes @redocly/cli@2.88.0 lint src/Host/ManufacturingWorks.Api/obj/openapi/openapi.json
+      - name: Stage OpenAPI contract artifact
+        run: |
+          mkdir -p artifacts
+          cp src/Host/ManufacturingWorks.Api/obj/openapi/openapi.json artifacts/openapi.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openapi-contract
+          path: artifacts/openapi.json
+          if-no-files-found: error
       - name: UI strings stay externalized (ratchet)
         run: |
           count=$(grep -rhoE '>[A-Za-z][^<{]*<' src/Host/ManufacturingWorks.Web/Components --include='*.razor' | wc -l)

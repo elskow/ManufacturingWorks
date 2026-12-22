@@ -1,7 +1,7 @@
 # Architecture
 
 ## Scope
-This file defines the ManufacturingWorks runtime, module ownership, dependency rules, integration patterns, data ownership, and HTTP and UI boundaries. Module specification files define module behavior. `api/openapi.yaml` is the normative contract for HTTP paths, payloads, status codes, error codes, and permissions.
+This file defines the ManufacturingWorks runtime, module ownership, dependency rules, integration patterns, data ownership, and HTTP and UI boundaries. Module specification files define module behavior. The OpenAPI contract is generated from endpoint metadata and is normative for HTTP paths, payloads, and success responses.
 
 ## Runtime shape
 - The system is a .NET 10 modular monolith in `ManufacturingWorks.slnx`. It uses one PostgreSQL database with one schema per module.
@@ -123,7 +123,8 @@ This file defines the ManufacturingWorks runtime, module ownership, dependency r
 - Posted financial and stock ledger records must be corrected by reversal or adjustment, not erased.
 
 ### HTTP and UI contract rules
-- `api/openapi.yaml` is normative for HTTP paths, payloads, status codes, error codes, and permissions. Module specifications define behavior.
+- The OpenAPI contract is generated from endpoint metadata under `/api/v1` and is normative for HTTP paths, payloads, and success responses. Module specifications define behavior and rejection rules.
+- Endpoint registrations declare success responses with `.Produces` or `.Produces<T>` and declare shared request conventions with the `SharedKernel` metadata helpers. In Development the API serves `/openapi/v1.json` and Scalar at `/scalar`; the build emits `obj/openapi/openapi.json` for CI artifacts and the API image.
 - Each module maps its endpoints through its module registration code under `/api/v1` with `RequireAuthorization`.
 - Errors must use `application/problem+json` with `code` and optional `fields`. `RejectionProblem.StatusFor` maps codes to HTTP status.
 - A missing, expired, or revoked session answers 401. A denied permission answers 403. A record of another tenant answers 404.

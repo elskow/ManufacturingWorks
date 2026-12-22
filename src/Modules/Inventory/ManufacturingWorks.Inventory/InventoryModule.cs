@@ -2,6 +2,7 @@ using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -54,46 +55,117 @@ public static class InventoryModule
     {
         var group = app.MapGroup("/api/v1").RequireAuthorization();
 
-        group.MapGet("/stock-availability", StockAvailabilityEndpoint.Handle);
-        group.MapGet("/stock-balances", StockBalancesEndpoint.Handle);
-        group.MapGet("/stock-ledger-entries", StockLedgerEntriesEndpoint.Handle);
-        group.MapGet("/stock-reconciliation", StockReconciliationEndpoint.Handle);
-        group.MapGet("/inventory-settings", InventorySettingsEndpoint.Get);
-        group.MapPut("/inventory-settings", InventorySettingsEndpoint.Update);
-        group.MapGet("/lots", LotsEndpoint.List);
-        group.MapGet("/serials", LotsEndpoint.ListSerials);
+        group.MapGet("/stock-availability", StockAvailabilityEndpoint.Handle)
+            .Produces<PageView<StockAvailabilityRowView>>()
+            .WithPaging();
+        group.MapGet("/stock-balances", StockBalancesEndpoint.Handle)
+            .Produces<PageView<StockBalanceView>>()
+            .WithPaging();
+        group.MapGet("/stock-ledger-entries", StockLedgerEntriesEndpoint.Handle)
+            .Produces<PageView<StockLedgerEntryView>>()
+            .WithPaging();
+        group.MapGet("/stock-reconciliation", StockReconciliationEndpoint.Handle)
+            .Produces<StockReconciliationView>();
+        group.MapGet("/inventory-settings", InventorySettingsEndpoint.Get)
+            .Produces<InventorySettingsView>();
+        group.MapPut("/inventory-settings", InventorySettingsEndpoint.Update)
+            .Produces<InventorySettingsView>();
+        group.MapGet("/lots", LotsEndpoint.List)
+            .Produces<PageView<LotView>>()
+            .WithPaging();
+        group.MapGet("/serials", LotsEndpoint.ListSerials)
+            .Produces<PageView<SerialNumberView>>()
+            .WithPaging();
 
-        group.MapPost("/stock-transfers", StockTransfers.Create);
-        group.MapGet("/stock-transfers", StockTransfers.List);
-        group.MapGet("/stock-transfers/{stockTransferId:guid}", StockTransfers.Get);
-        group.MapPost("/stock-transfers/{stockTransferId:guid}/receive", StockTransfers.Receive);
-        group.MapGet("/warehouses/{warehouseId:guid}/putaway-suggestion", PickTaskEndpoints.SuggestPutaway);
-        group.MapPost("/pick-tasks", PickTaskEndpoints.Create);
-        group.MapGet("/pick-tasks", PickTaskEndpoints.List);
-        group.MapGet("/pick-tasks/{pickTaskId:guid}", PickTaskEndpoints.Get);
-        group.MapPost("/pick-tasks/{pickTaskId:guid}/complete", PickTaskEndpoints.Complete);
-        group.MapPost("/pick-tasks/{pickTaskId:guid}/cancel", PickTaskEndpoints.Cancel);
+        group.MapPost("/stock-transfers", StockTransfers.Create)
+            .Produces<StockTransferView>()
+            .Produces<StockTransferView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey();
+        group.MapGet("/stock-transfers", StockTransfers.List)
+            .Produces<PageView<StockTransferView>>()
+            .WithPaging();
+        group.MapGet("/stock-transfers/{stockTransferId:guid}", StockTransfers.Get)
+            .Produces<StockTransferView>()
+            .WithETag();
+        group.MapPost("/stock-transfers/{stockTransferId:guid}/receive", StockTransfers.Receive)
+            .Produces<StockTransferView>()
+            .WithIdempotencyKey()
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet("/warehouses/{warehouseId:guid}/putaway-suggestion", PickTaskEndpoints.SuggestPutaway)
+            .Produces<PutawaySuggestionView>()
+            .WithQueryParameter("quantity", type: "number", minimum: "0")
+            .WithQueryParameter("preferredLocationId", format: "uuid");
+        group.MapPost("/pick-tasks", PickTaskEndpoints.Create)
+            .Produces<PickTaskView>(StatusCodes.Status201Created);
+        group.MapGet("/pick-tasks", PickTaskEndpoints.List)
+            .Produces<PageView<PickTaskView>>()
+            .WithPaging();
+        group.MapGet("/pick-tasks/{pickTaskId:guid}", PickTaskEndpoints.Get)
+            .Produces<PickTaskView>();
+        group.MapPost("/pick-tasks/{pickTaskId:guid}/complete", PickTaskEndpoints.Complete)
+            .Produces<PickTaskView>();
+        group.MapPost("/pick-tasks/{pickTaskId:guid}/cancel", PickTaskEndpoints.Cancel)
+            .Produces<PickTaskView>();
 
-        group.MapPost("/stock-adjustments", StockAdjustmentsEndpoints.Create);
-        group.MapGet("/stock-adjustments", StockAdjustmentsEndpoints.List);
-        group.MapGet("/stock-adjustments/{stockAdjustmentId:guid}", StockAdjustmentsEndpoints.Get);
-        group.MapPost("/stock-adjustments/{stockAdjustmentId:guid}/post", StockAdjustmentsEndpoints.Post);
+        group.MapPost("/stock-adjustments", StockAdjustmentsEndpoints.Create)
+            .Produces<StockAdjustmentView>()
+            .Produces<StockAdjustmentView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey();
+        group.MapGet("/stock-adjustments", StockAdjustmentsEndpoints.List)
+            .Produces<PageView<StockAdjustmentView>>()
+            .WithPaging();
+        group.MapGet("/stock-adjustments/{stockAdjustmentId:guid}", StockAdjustmentsEndpoints.Get)
+            .Produces<StockAdjustmentView>();
+        group.MapPost("/stock-adjustments/{stockAdjustmentId:guid}/post", StockAdjustmentsEndpoints.Post)
+            .Produces<StockAdjustmentView>()
+            .WithIdempotencyKey()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapPost("/reservations", ReservationsEndpoints.Create);
-        group.MapGet("/reservations", ReservationsEndpoints.List);
-        group.MapGet("/reservation-demands", ReservationsEndpoints.Demands);
-        group.MapGet("/reservations/{reservationId:guid}", ReservationsEndpoints.Get);
-        group.MapPost("/reservations/{reservationId:guid}/release", ReservationsEndpoints.Release);
-        group.MapPost("/reservations/{reservationId:guid}/consume", ReservationsEndpoints.Consume);
+        group.MapPost("/reservations", ReservationsEndpoints.Create)
+            .Produces<ReservationView>()
+            .Produces<ReservationView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey();
+        group.MapGet("/reservations", ReservationsEndpoints.List)
+            .Produces<PageView<ReservationView>>()
+            .WithPaging();
+        group.MapGet("/reservation-demands", ReservationsEndpoints.Demands)
+            .Produces<PageView<ReservationDemandView>>()
+            .WithLimit();
+        group.MapGet("/reservations/{reservationId:guid}", ReservationsEndpoints.Get)
+            .Produces<ReservationView>();
+        group.MapPost("/reservations/{reservationId:guid}/release", ReservationsEndpoints.Release)
+            .Produces<ReservationView>()
+            .WithIdempotencyKey()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/reservations/{reservationId:guid}/consume", ReservationsEndpoints.Consume)
+            .Produces<StockMovement>()
+            .WithIdempotencyKey();
 
-        group.MapPost("/stock-dispositions", StockDispositionsEndpoint.Create);
-        group.MapGet("/stock-dispositions/{dispositionId:guid}", StockDispositionsEndpoint.Get);
+        group.MapPost("/stock-dispositions", StockDispositionsEndpoint.Create)
+            .Produces<StockDispositionView>()
+            .Produces<StockDispositionView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey();
+        group.MapGet("/stock-dispositions/{dispositionId:guid}", StockDispositionsEndpoint.Get)
+            .Produces<StockDispositionView>();
 
-        group.MapPost("/cycle-counts", CycleCounts.Create);
-        group.MapGet("/cycle-counts", CycleCounts.List);
-        group.MapPost("/cycle-counts/{cycleCountId:guid}/post", CycleCounts.Post);
+        group.MapPost("/cycle-counts", CycleCounts.Create)
+            .Produces<CycleCountView>()
+            .Produces<CycleCountView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey();
+        group.MapGet("/cycle-counts", CycleCounts.List)
+            .Produces<PageView<CycleCountView>>()
+            .WithPaging();
+        group.MapPost("/cycle-counts/{cycleCountId:guid}/post", CycleCounts.Post)
+            .Produces<CycleCountView>()
+            .WithIdempotencyKey()
+            .WithIfMatch()
+            .WithETag();
 
-        group.MapGet("/lot-genealogy", LotGenealogyEndpoint.Handle);
+        group.MapGet("/lot-genealogy", LotGenealogyEndpoint.Handle)
+            .Produces<LotGenealogyGraphView>();
 
         return app;
     }

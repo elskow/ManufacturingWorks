@@ -2,7 +2,7 @@
 
 ## Scope
 
-Platform owns tenant boundary, provisioning, organizational hierarchy, identities and sessions, OIDC sign-in, invitations and memberships, roles and permission decisions. It also owns document series and numbering, approval configuration and workflow, tenant settings, attachments, audit log, and outbound webhooks. It owns no business document lifecycle, stock, accounting posting, or master data. Platform endpoints carry the `Platform` tag in `api/openapi.yaml` under `/api/v1`.
+Platform owns tenant boundary, provisioning, organizational hierarchy, identities and sessions, OIDC sign-in, invitations and memberships, roles and permission decisions. It also owns document series and numbering, approval configuration and workflow, tenant settings, attachments, audit log, and outbound webhooks. It owns no business document lifecycle, stock, accounting posting, or master data. Platform endpoints carry the `Platform` tag in the generated OpenAPI contract under `/api/v1`.
 
 ## Domain model
 

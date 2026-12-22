@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,13 +21,27 @@ public static class IdentityModule
 
     public static IEndpointRouteBuilder MapIdentityModule(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/v1/sessions", CreateSession.Handle).AllowAnonymous();
-        app.MapPost("/api/v1/sessions/exchange", OidcEndpoints.Exchange).AllowAnonymous();
-        app.MapGet("/api/v1/auth/oidc/login", OidcEndpoints.Login).AllowAnonymous();
-        app.MapGet("/api/v1/auth/oidc/callback", OidcEndpoints.Callback).AllowAnonymous();
-        app.MapPost("/api/v1/sessions/refresh", RefreshSession.Handle).AllowAnonymous();
-        app.MapGet("/api/v1/sessions/current", GetCurrentSession.Handle).RequireAuthorization();
-        app.MapDelete("/api/v1/sessions/current", RevokeCurrentSession.Handle).RequireAuthorization();
+        app.MapPost("/api/v1/sessions", CreateSession.Handle)
+            .Produces<SessionResponse>()
+            .AllowAnonymous();
+        app.MapPost("/api/v1/sessions/exchange", OidcEndpoints.Exchange)
+            .Produces<OidcExchangeResponse>()
+            .AllowAnonymous();
+        app.MapGet("/api/v1/auth/oidc/login", OidcEndpoints.Login)
+            .Produces(StatusCodes.Status302Found)
+            .AllowAnonymous();
+        app.MapGet("/api/v1/auth/oidc/callback", OidcEndpoints.Callback)
+            .Produces(StatusCodes.Status302Found)
+            .AllowAnonymous();
+        app.MapPost("/api/v1/sessions/refresh", RefreshSession.Handle)
+            .Produces<SessionTokensResponse>()
+            .AllowAnonymous();
+        app.MapGet("/api/v1/sessions/current", GetCurrentSession.Handle)
+            .Produces<CurrentSessionResponse>()
+            .RequireAuthorization();
+        app.MapDelete("/api/v1/sessions/current", RevokeCurrentSession.Handle)
+            .Produces(StatusCodes.Status204NoContent)
+            .RequireAuthorization();
 
         return app;
     }

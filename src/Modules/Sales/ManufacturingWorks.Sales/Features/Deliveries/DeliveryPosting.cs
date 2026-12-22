@@ -18,6 +18,7 @@ internal static class DeliveryPosting
         Guid deliveryRequestId,
         SalesDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities,
         IItemCatalog items,
         ICustomerCreditSettings creditSettings,
         ICustomerInvoicing invoicing,
@@ -38,6 +39,7 @@ internal static class DeliveryPosting
         List<DeliveryRequestLine> deliveryLines = null!;
         CustomerInvoicePreparation invoicePreparation = null!;
         ConfirmedDeliveryEvent confirmedEvent = null!;
+        DateTimeOffset goodsIssueAt = default;
 
         await using (var transaction = await database.Database.BeginTransactionAsync(cancellationToken))
         {
@@ -68,9 +70,12 @@ internal static class DeliveryPosting
                         tenantId,
                         pendingRequest.Id,
                         cancellationToken);
+                    var resumeEntity = await legalEntities.Get(pendingRequest.LegalEntityId, cancellationToken);
+                    var resumeBusinessDate = Format.BusinessDate(resumeEntity.TimeZone, now);
                     var resumeAttempt = await CustomerInvoiceWorkflow.AttemptAsync(
                         invoicing,
                         pendingRequest,
+                        resumeBusinessDate,
                         pendingLines,
                         delivery,
                         pendingRequest.FailureCode,
@@ -320,6 +325,7 @@ internal static class DeliveryPosting
                     },
                     movementLines),
                 cancellationToken);
+            goodsIssueAt = DateTimeOffset.UtcNow;
 
             if (movement.Lines.Count != movementLines.Count)
             {
@@ -371,9 +377,11 @@ internal static class DeliveryPosting
                 reservations,
                 items,
                 creditSettings,
+                legalEntities,
                 tenantId,
                 session.UserId,
                 now,
+                goodsIssueAt,
                 order,
                 delivery,
                 deliveryLines,
@@ -387,9 +395,12 @@ internal static class DeliveryPosting
             await transaction.CommitAsync(cancellationToken);
         }
 
+        var attemptEntity = await legalEntities.Get(delivery.LegalEntityId, cancellationToken);
+        var attemptBusinessDate = Format.BusinessDate(attemptEntity.TimeZone, goodsIssueAt);
         var attempt = await CustomerInvoiceWorkflow.AttemptAsync(
             invoicing,
             invoicePreparation.Request,
+            attemptBusinessDate,
             invoicePreparation.Lines,
             delivery,
             invoicePreparation.FailureCode,
@@ -417,6 +428,8 @@ internal static class DeliveryPosting
                 {
                     status = DeliveryRequestStatuses.Confirmed,
                     version = delivery.Version + 1,
+                    goodsIssueAt,
+                    goodsIssueDate = confirmedEvent.GoodsIssueDate,
                     stockPostingId = confirmedEvent.StockPostingId,
                     invoiceId = outcome.Request.InvoiceId,
                     orderStatus = outcome.OrderStatus,
@@ -460,9 +473,11 @@ internal static class DeliveryPosting
         IStockReservations reservations,
         IItemCatalog items,
         ICustomerCreditSettings creditSettings,
+        ILegalEntityDirectory legalEntities,
         Guid tenantId,
         Guid actorUserId,
         DateTimeOffset now,
+        DateTimeOffset goodsIssueAt,
         SalesOrder order,
         DeliveryRequest delivery,
         List<DeliveryRequestLine> deliveryLines,
@@ -519,12 +534,16 @@ internal static class DeliveryPosting
 
         database.Entry(order).CurrentValues.SetValues(updatedOrder);
 
+        var entity = await legalEntities.Get(delivery.LegalEntityId, cancellationToken);
+        var goodsIssueDate = Format.BusinessDate(entity.TimeZone, goodsIssueAt);
         var invoicePreparation = await CustomerInvoiceWorkflow.PrepareAsync(
             items,
             creditSettings,
             tenantId,
             actorUserId,
             now,
+            goodsIssueDate,
+            goodsIssueDate,
             order,
             delivery,
             deliveryLines,
@@ -542,8 +561,11 @@ internal static class DeliveryPosting
             Version = delivery.Version + 1,
             Status = DeliveryRequestStatuses.Confirmed,
             ConfirmedAt = now,
+            GoodsIssueAt = goodsIssueAt,
+            GoodsIssueDate = goodsIssueDate,
             StockPostingId = stockPostingId,
             StockPostingNumber = stockPostingNumber,
+            InvoiceDate = invoicePreparation.Request.InvoiceDate,
             UpdatedAt = now,
         };
 
@@ -561,6 +583,8 @@ internal static class DeliveryPosting
             stockPostingId,
             stockPostingNumber,
             now,
+            goodsIssueAt,
+            goodsIssueDate,
             deliveryLines.ToList());
 
         return (invoicePreparation, confirmedEvent);

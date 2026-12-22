@@ -21,6 +21,8 @@
     <ChildContent>
         @{
             var invoiceRequest = InvoiceRequests.FirstOrDefault(x => x.DeliveryRequestId == Delivery.Id);
+            var order = Orders.FirstOrDefault(x => x.Id == Delivery.SalesOrderId);
+            var displayInvoiceDate = Delivery.InvoiceDate ?? invoiceRequest?.InvoiceDate;
         }
         <dl class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 m-0 mb-3 text-[0.8125rem]">
             <div>
@@ -34,8 +36,38 @@
                 <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@WarehouseLabel(Delivery.WarehouseId)</dd>
             </div>
             <div>
-                <dt class="text-[0.6875rem] font-semibold text-muted">Ship date</dt>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Planned ship date</dt>
                 <dd class="m-0 mt-0.5 tabular-nums">@Delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Goods issue</dt>
+                <dd class="m-0 mt-0.5 tabular-nums">
+                    @if (Delivery.GoodsIssueDate is { } goodsIssueDate)
+                    {
+                        <span>@goodsIssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                        @if (Delivery.GoodsIssueAt is { } goodsIssueAt)
+                        {
+                            <span class="block text-[0.6875rem] text-muted">@Display.Timestamp(goodsIssueAt)</span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="text-muted">Not issued</span>
+                    }
+                </dd>
+            </div>
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Invoice date</dt>
+                <dd class="m-0 mt-0.5 tabular-nums">
+                    @if (displayInvoiceDate is { } invoiceDate)
+                    {
+                        <span>@invoiceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                    }
+                    else
+                    {
+                        <span class="text-muted">—</span>
+                    }
+                </dd>
             </div>
             <div>
                 <dt class="text-[0.6875rem] font-semibold text-muted">Invoice</dt>
@@ -64,6 +96,53 @@
                 <dd class="m-0 mt-0.5 tabular-nums">@Delivery.Version</dd>
             </div>
         </dl>
+
+        @if (!string.IsNullOrWhiteSpace(order?.CustomerPurchaseOrderNumber)
+            || order?.CustomerPurchaseOrderDate is not null
+            || Delivery.ShipTo is not null)
+        {
+            <dl class="grid grid-cols-1 gap-3 m-0 mb-3 text-[0.8125rem] sm:grid-cols-2">
+                <div>
+                    <dt class="text-[0.6875rem] font-semibold text-muted">Customer PO</dt>
+                    <dd class="m-0 mt-0.5 flex flex-wrap gap-x-2">
+                        @if (!string.IsNullOrWhiteSpace(order?.CustomerPurchaseOrderNumber))
+                        {
+                            <span class="font-mono font-medium">@(order!.CustomerPurchaseOrderNumber)</span>
+                        }
+                        @if (order?.CustomerPurchaseOrderDate is { } purchaseOrderDate)
+                        {
+                            <span class="tabular-nums text-muted">@purchaseOrderDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                        }
+                        @if (string.IsNullOrWhiteSpace(order?.CustomerPurchaseOrderNumber) && order?.CustomerPurchaseOrderDate is null)
+                        {
+                            <span class="text-muted">—</span>
+                        }
+                    </dd>
+                </div>
+                <div>
+                    <dt class="text-[0.6875rem] font-semibold text-muted">Ship-to</dt>
+                    <dd class="m-0 mt-0.5">
+                        @if (Delivery.ShipTo is { } shipTo)
+                        {
+                            <span class="block font-medium text-ink">@(shipTo.Name)</span>
+                            <span class="block text-muted">@(shipTo.Line1)@(string.IsNullOrWhiteSpace(shipTo.Line2) ? "" : $" · {shipTo.Line2}")</span>
+                            @if (!string.IsNullOrWhiteSpace(shipTo.City) || !string.IsNullOrWhiteSpace(shipTo.PostalCode) || !string.IsNullOrWhiteSpace(shipTo.CountryCode))
+                            {
+                                <span class="block text-muted">@(string.Join(" ", new[] { shipTo.City, shipTo.PostalCode, shipTo.CountryCode }.Where(value => !string.IsNullOrWhiteSpace(value))))</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(shipTo.ContactName) || !string.IsNullOrWhiteSpace(shipTo.ContactEmail) || !string.IsNullOrWhiteSpace(shipTo.ContactPhone))
+                            {
+                                <span class="block text-muted">@(string.Join(" · ", new[] { shipTo.ContactName, shipTo.ContactEmail, shipTo.ContactPhone }.Where(value => !string.IsNullOrWhiteSpace(value))))</span>
+                            }
+                        }
+                        else
+                        {
+                            <span class="text-muted">—</span>
+                        }
+                    </dd>
+                </div>
+            </dl>
+        }
 
         <StatusTrack Steps="DeliveryProgressSteps" CurrentIndex="DeliveryProgressIndex(Delivery.Status)" AriaLabel="Delivery progress" />
         <DocumentFlow Steps="DeliveryFlow(Delivery)" AriaLabel="Delivery document flow" />

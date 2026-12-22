@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
@@ -106,6 +107,7 @@ internal static class CustomerInvoiceRequestsEndpoints
         CreateCustomerInvoiceRequestRequest body,
         SalesDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities,
         IItemCatalog items,
         ICustomerCreditSettings creditSettings,
         ICustomerInvoicing invoicing,
@@ -165,6 +167,7 @@ internal static class CustomerInvoiceRequestsEndpoints
 
         CustomerInvoicePreparation preparation = null!;
         DeliveryRequest lockedDelivery = null!;
+        var businessDate = default(DateOnly);
         bool wasNew = false;
 
         await using (var transaction = await database.Database.BeginTransactionAsync(cancellationToken))
@@ -219,6 +222,9 @@ internal static class CustomerInvoiceRequestsEndpoints
                 tenantId,
                 lockedDelivery.Id,
                 cancellationToken);
+            var entity = await legalEntities.Get(lockedDelivery.LegalEntityId, cancellationToken);
+            businessDate = Format.BusinessDate(entity.TimeZone, now);
+            var invoiceDate = lockedDelivery.GoodsIssueDate ?? lockedDelivery.ShipDate;
 
             preparation = await CustomerInvoiceWorkflow.PrepareAsync(
                 items,
@@ -226,6 +232,8 @@ internal static class CustomerInvoiceRequestsEndpoints
                 tenantId,
                 session.UserId,
                 now,
+                invoiceDate,
+                businessDate,
                 order,
                 lockedDelivery,
                 deliveryLines,
@@ -281,6 +289,7 @@ internal static class CustomerInvoiceRequestsEndpoints
         var attempt = await CustomerInvoiceWorkflow.AttemptAsync(
             invoicing,
             preparation.Request,
+            businessDate,
             preparation.Lines,
             lockedDelivery,
             preparation.FailureCode,

@@ -65,6 +65,28 @@ internal sealed record CreateSalesOrderLinePayload(
     string? DiscountPercent,
     string? DiscountOverrideReason);
 
+internal sealed record ShipToSnapshotPayload(
+    string? Name = null,
+    string? Line1 = null,
+    string? Line2 = null,
+    string? City = null,
+    string? PostalCode = null,
+    string? CountryCode = null,
+    string? ContactName = null,
+    string? ContactEmail = null,
+    string? ContactPhone = null);
+
+internal sealed record ShipToView(
+    string Name,
+    string Line1,
+    string? Line2,
+    string? City,
+    string? PostalCode,
+    string? CountryCode,
+    string? ContactName,
+    string? ContactEmail,
+    string? ContactPhone);
+
 internal sealed record CreateSalesOrderRequest(
     Guid LegalEntityId,
     Guid CustomerId,
@@ -73,7 +95,10 @@ internal sealed record CreateSalesOrderRequest(
     Guid? SourceQuotationId,
     DateOnly OrderDate,
     DateOnly RequestedDeliveryDate,
-    IReadOnlyList<CreateSalesOrderLinePayload>? Lines);
+    IReadOnlyList<CreateSalesOrderLinePayload>? Lines,
+    string? CustomerPurchaseOrderNumber = null,
+    DateOnly? CustomerPurchaseOrderDate = null,
+    ShipToSnapshotPayload? ShipTo = null);
 
 internal sealed record ConfirmSalesOrderRequest(string? OverrideReason);
 
@@ -98,6 +123,7 @@ internal sealed record CancelSalesOrderLineRequest(string? Quantity, string? Rea
 internal sealed record SalesOrderLineView(
     Guid Id,
     int LineNumber,
+    Guid? SourceQuotationLineId,
     Guid ItemId,
     Guid WarehouseId,
     Guid? StorageLocationId,
@@ -145,7 +171,10 @@ internal sealed record SalesOrderView(
     IReadOnlyList<SalesOrderLineView> Lines,
     int Version,
     Guid? CounterpartLegalEntityId,
-    Guid? IntercompanyPurchaseOrderId);
+    Guid? IntercompanyPurchaseOrderId,
+    string? CustomerPurchaseOrderNumber,
+    DateOnly? CustomerPurchaseOrderDate,
+    ShipToView? ShipTo);
 
 internal sealed record CreateDeliveryRequestLinePayload(
     Guid SalesOrderLineId,
@@ -158,7 +187,8 @@ internal sealed record CreateDeliveryRequestRequest(
     Guid SalesOrderId,
     Guid WarehouseId,
     DateOnly ShipDate,
-    IReadOnlyList<CreateDeliveryRequestLinePayload>? Lines);
+    IReadOnlyList<CreateDeliveryRequestLinePayload>? Lines,
+    ShipToSnapshotPayload? ShipTo = null);
 
 internal sealed record DeliveryRequestLineView(
     Guid Id,
@@ -186,6 +216,10 @@ internal sealed record DeliveryRequestView(
     string? StockPostingNumber,
     Guid? InvoiceId,
     string? InvoiceNumber,
+    DateOnly? InvoiceDate,
+    DateTimeOffset? GoodsIssueAt,
+    DateOnly? GoodsIssueDate,
+    ShipToView? ShipTo,
     IReadOnlyList<DeliveryRequestLineView> Lines,
     int Version);
 
@@ -216,6 +250,7 @@ internal sealed record CustomerInvoiceRequestView(
     MoneyView TaxAmount,
     MoneyView TotalAmount,
     string Status,
+    DateOnly InvoiceDate,
     DateTimeOffset RequestedAt,
     string? FailureCode,
     Guid? InvoiceId,

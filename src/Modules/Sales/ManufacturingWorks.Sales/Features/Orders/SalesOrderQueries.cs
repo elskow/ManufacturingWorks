@@ -151,6 +151,7 @@ internal static class SalesOrderQueries
             .Select(line => new SalesOrderLineView(
                 line.Id,
                 line.LineNumber,
+                line.SourceQuotationLineId,
                 line.ItemId,
                 line.WarehouseId,
                 line.StorageLocationId,
@@ -178,7 +179,19 @@ internal static class SalesOrderQueries
             .ToList(),
         order.Version,
         order.CounterpartLegalEntityId,
-        order.IntercompanyPurchaseOrderId);
+        order.IntercompanyPurchaseOrderId,
+        order.CustomerPurchaseOrderNumber,
+        order.CustomerPurchaseOrderDate,
+        SalesShipTo.View(
+            order.ShipToName,
+            order.ShipToLine1,
+            order.ShipToLine2,
+            order.ShipToCity,
+            order.ShipToPostalCode,
+            order.ShipToCountryCode,
+            order.ShipToContactName,
+            order.ShipToContactEmail,
+            order.ShipToContactPhone));
 
     internal static async Task<SalesOrderView> ViewAsync(
         SalesDbContext database,

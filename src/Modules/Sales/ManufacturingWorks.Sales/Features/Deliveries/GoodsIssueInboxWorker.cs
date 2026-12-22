@@ -187,9 +187,13 @@ internal sealed class GoodsIssueInboxWorker(
         }
 
         var invoicing = scope.ServiceProvider.GetRequiredService<ICustomerInvoicing>();
+        var legalEntities = scope.ServiceProvider.GetRequiredService<ILegalEntityDirectory>();
+        var attemptEntity = await legalEntities.Get(lockedDelivery.LegalEntityId, cancellationToken);
+        var attemptBusinessDate = Format.BusinessDate(attemptEntity.TimeZone, DateTimeOffset.UtcNow);
         var attempt = await CustomerInvoiceWorkflow.AttemptAsync(
             invoicing,
             invoicePreparation.Request,
+            attemptBusinessDate,
             invoicePreparation.Lines,
             lockedDelivery,
             invoicePreparation.FailureCode,
@@ -299,7 +303,7 @@ internal sealed class GoodsIssueInboxWorker(
             var postingNumber = root.TryGetProperty("documentNumber", out var documentNumberElement)
                 ? documentNumberElement.GetString() ?? ""
                 : "";
-            return await ProjectDeliveryAsync(services, database, tenantId, documentId, postingId, postingNumber, eventLines, cancellationToken);
+            return await ProjectDeliveryAsync(services, database, tenantId, documentId, postingId, postingNumber, item.OccurredAt, eventLines, cancellationToken);
         }
 
         if (documentType is "sales_order")
@@ -317,6 +321,7 @@ internal sealed class GoodsIssueInboxWorker(
         Guid deliveryRequestId,
         Guid postingId,
         string postingNumber,
+        DateTimeOffset goodsIssueAt,
         List<(Guid ItemId, Guid WarehouseId, Guid? StorageLocationId, Guid? LotId, Guid? SerialId, decimal Quantity)> eventLines,
         CancellationToken cancellationToken)
     {
@@ -390,14 +395,17 @@ internal sealed class GoodsIssueInboxWorker(
         var reservations = services.GetRequiredService<IStockReservations>();
         var items = services.GetRequiredService<IItemCatalog>();
         var creditSettings = services.GetRequiredService<ICustomerCreditSettings>();
+        var legalEntities = services.GetRequiredService<ILegalEntityDirectory>();
         var (invoicePreparation, confirmedEvent) = await DeliveryPosting.FinalizeConfirmedDeliveryAsync(
             database,
             reservations,
             items,
             creditSettings,
+            legalEntities,
             tenantId,
             delivery.CreatedBy,
             DateTimeOffset.UtcNow,
+            goodsIssueAt,
             order,
             delivery,
             deliveryLines,

@@ -87,6 +87,19 @@ internal static class DeliveryRequestQueries
         delivery.StockPostingNumber,
         delivery.InvoiceId,
         delivery.InvoiceNumber,
+        delivery.InvoiceDate,
+        delivery.GoodsIssueAt,
+        delivery.GoodsIssueDate,
+        SalesShipTo.View(
+            delivery.ShipToName,
+            delivery.ShipToLine1,
+            delivery.ShipToLine2,
+            delivery.ShipToCity,
+            delivery.ShipToPostalCode,
+            delivery.ShipToCountryCode,
+            delivery.ShipToContactName,
+            delivery.ShipToContactEmail,
+            delivery.ShipToContactPhone),
         lines
             .OrderBy(x => x.LineNumber)
             .Select(line => new DeliveryRequestLineView(

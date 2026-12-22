@@ -20,6 +20,8 @@ internal static class OrderLifecycleEndpoints
         ILegalEntityDirectory legalEntities,
         IBusinessPartnerDirectory partners,
         ICustomerCreditSettings customerCreditSettings,
+        IWarehouseDirectory warehouses,
+        ILotContextReader lotContexts,
         IItemCatalog items,
         ICreditExposureReader creditExposure,
         IAuditTrail auditTrail,
@@ -83,9 +85,34 @@ internal static class OrderLifecycleEndpoints
             order.LegalEntityId,
             cancellationToken);
 
-        foreach (var line in lines)
+        for (var index = 0; index < lines.Count; index++)
         {
-            await SalesItems.EnsureSellableAsync(items, line.ItemId, order.LegalEntityId, cancellationToken);
+            var line = lines[index];
+            var field = $"lines[{index}]";
+            var item = await SalesItems.EnsureSellableAsync(items, line.ItemId, order.LegalEntityId, cancellationToken);
+            SalesItems.EnsureTrackingShape(
+                item,
+                line.OrderedQuantity,
+                line.LotId,
+                line.SerialId,
+                field);
+            await SalesOrderLineValidation.EnsureWarehouseAsync(
+                warehouses,
+                scopeAuthorizer,
+                SalesPermissions.OrderManage,
+                tenantId,
+                order.LegalEntityId,
+                line.WarehouseId,
+                line.StorageLocationId,
+                field,
+                cancellationToken);
+            await SalesOrderLineValidation.EnsureLotAsync(
+                lotContexts,
+                order.LegalEntityId,
+                line.ItemId,
+                line.LotId,
+                field,
+                cancellationToken);
         }
 
         var exposure = await CreditCheck.RequireAsync(
@@ -161,6 +188,8 @@ internal static class OrderLifecycleEndpoints
                     order.DocumentNumber,
                     order.LegalEntityId,
                     order.CustomerId,
+                    order.CustomerPurchaseOrderNumber,
+                    order.CustomerPurchaseOrderDate,
                     confirmedAt = now,
                     order.Currency,
                     order.TotalAmount,
@@ -176,6 +205,7 @@ internal static class OrderLifecycleEndpoints
                     },
                     lines = lines.Select(x => new
                     {
+                        x.SourceQuotationLineId,
                         x.ItemId,
                         quantity = x.OrderedQuantity,
                         x.LotId,

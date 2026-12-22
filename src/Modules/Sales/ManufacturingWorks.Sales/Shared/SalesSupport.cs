@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -74,6 +75,254 @@ internal static class SalesSources
 internal static class SalesRejections
 {
     internal const string OrderHasDeliveries = "SALES_ORDER_HAS_DELIVERIES";
+    internal const string QuotationAlreadyConverted = "SALES_QUOTATION_ALREADY_CONVERTED";
+    internal const string InvoiceDateFuture = "SALES_INVOICE_DATE_FUTURE";
+}
+
+internal static class SalesIndexes
+{
+    internal const string SourceQuotation = "ux_sales_orders_source_quotation";
+}
+
+internal sealed record SalesShipToValues(
+    string Name,
+    string Line1,
+    string? Line2,
+    string? City,
+    string? PostalCode,
+    string? CountryCode,
+    string? ContactName,
+    string? ContactEmail,
+    string? ContactPhone);
+
+internal static class SalesShipTo
+{
+    internal static SalesShipToValues? Parse(ShipToSnapshotPayload? payload, string field)
+    {
+        if (payload is null)
+        {
+            return null;
+        }
+
+        var any = new[]
+        {
+            payload.Name,
+            payload.Line1,
+            payload.Line2,
+            payload.City,
+            payload.PostalCode,
+            payload.CountryCode,
+            payload.ContactName,
+            payload.ContactEmail,
+            payload.ContactPhone,
+        }.Any(value => !string.IsNullOrWhiteSpace(value));
+
+        if (!any)
+        {
+            return null;
+        }
+
+        var name = Format.Text(payload.Name, $"{field}.name", 200, true);
+        var line1 = Format.Text(payload.Line1, $"{field}.line1", 200, true);
+        var line2 = OptionalText(payload.Line2, $"{field}.line2", 200);
+        var city = OptionalText(payload.City, $"{field}.city", 120);
+        var postalCode = OptionalText(payload.PostalCode, $"{field}.postalCode", 20);
+        var countryCode = OptionalText(payload.CountryCode, $"{field}.countryCode", 2)?.ToUpperInvariant();
+
+        if (countryCode is not null
+            && (countryCode.Length != 2 || !countryCode.All(char.IsLetter)))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "The country code must be a two-letter code.",
+                new Dictionary<string, string> { [$"{field}.countryCode"] = "Two letters." });
+        }
+
+        var contactName = OptionalText(payload.ContactName, $"{field}.contactName", 120);
+        var contactEmail = OptionalText(payload.ContactEmail, $"{field}.contactEmail", 254);
+
+        if (contactEmail is not null)
+        {
+            var at = contactEmail.IndexOf('@');
+
+            if (at <= 0
+                || at == contactEmail.Length - 1
+                || contactEmail.Any(character => char.IsWhiteSpace(character) || character == ','))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "The contact email address is not valid.",
+                    new Dictionary<string, string> { [$"{field}.contactEmail"] = "A valid email address." });
+            }
+        }
+
+        var contactPhone = OptionalText(payload.ContactPhone, $"{field}.contactPhone", 32);
+        return new SalesShipToValues(
+            name,
+            line1,
+            line2,
+            city,
+            postalCode,
+            countryCode,
+            contactName,
+            contactEmail,
+            contactPhone);
+    }
+
+    internal static SalesShipToValues? FromOrder(SalesOrder order) =>
+        string.IsNullOrWhiteSpace(order.ShipToName)
+            ? null
+            : new SalesShipToValues(
+                order.ShipToName,
+                order.ShipToLine1 ?? "",
+                order.ShipToLine2,
+                order.ShipToCity,
+                order.ShipToPostalCode,
+                order.ShipToCountryCode,
+                order.ShipToContactName,
+                order.ShipToContactEmail,
+                order.ShipToContactPhone);
+
+    internal static ShipToView? View(
+        string? name,
+        string? line1,
+        string? line2,
+        string? city,
+        string? postalCode,
+        string? countryCode,
+        string? contactName,
+        string? contactEmail,
+        string? contactPhone) =>
+        string.IsNullOrWhiteSpace(name)
+            ? null
+            : new ShipToView(
+                name,
+                line1 ?? "",
+                line2,
+                city,
+                postalCode,
+                countryCode,
+                contactName,
+                contactEmail,
+                contactPhone);
+
+    private static string? OptionalText(string? value, string field, int maxLength)
+    {
+        var text = Format.Text(value, field, maxLength, false);
+        return text.Length == 0 ? null : text;
+    }
+}
+
+internal static class SalesOrderLineValidation
+{
+    internal static async Task EnsureWarehouseAsync(
+        IWarehouseDirectory warehouses,
+        IScopeAuthorizer scopeAuthorizer,
+        string permission,
+        Guid tenantId,
+        Guid legalEntityId,
+        Guid warehouseId,
+        Guid? storageLocationId,
+        string field,
+        CancellationToken cancellationToken)
+    {
+        var warehouse = await warehouses.Find(warehouseId, cancellationToken);
+
+        if (warehouse is null || warehouse.TenantId != tenantId)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_LOCATION_INVALID,
+                "No warehouse matches the identifier.",
+                new Dictionary<string, string> { [$"{field}.warehouseId"] = "Unknown warehouse." });
+        }
+
+        if (warehouse.LegalEntityId != legalEntityId)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH,
+                "The warehouse belongs to another legal entity.",
+                new Dictionary<string, string>
+                {
+                    [$"{field}.warehouseId"] = "Must belong to the order legal entity.",
+                    ["legalEntityId"] = legalEntityId.ToString(),
+                });
+        }
+
+        if (!warehouse.IsActive)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_LOCATION_INVALID,
+                "The warehouse is inactive.",
+                new Dictionary<string, string> { [$"{field}.warehouseId"] = "Must be active." });
+        }
+
+        if (storageLocationId is { } locationId)
+        {
+            if (locationId == Guid.Empty)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LOCATION_INVALID,
+                    "No storage location matches the identifier.",
+                    new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Unknown storage location." });
+            }
+
+            var location = await warehouses.FindLocation(locationId, cancellationToken);
+
+            if (location is null)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LOCATION_INVALID,
+                    "No storage location matches the identifier.",
+                    new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Unknown storage location." });
+            }
+
+            if (location.WarehouseId != warehouseId)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LOCATION_WAREHOUSE_MISMATCH,
+                    "The storage location belongs to another warehouse.",
+                    new Dictionary<string, string>
+                    {
+                        [$"{field}.storageLocationId"] = "Must belong to the selected warehouse.",
+                        [$"{field}.warehouseId"] = warehouseId.ToString(),
+                    });
+            }
+
+            if (!location.IsActive)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LOCATION_INVALID,
+                    "The storage location is inactive.",
+                    new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Must be active." });
+            }
+        }
+
+        await scopeAuthorizer.DemandWarehouse(permission, warehouseId, cancellationToken);
+    }
+
+    internal static async Task EnsureLotAsync(
+        ILotContextReader lotContexts,
+        Guid legalEntityId,
+        Guid itemId,
+        Guid? lotId,
+        string field,
+        CancellationToken cancellationToken)
+    {
+        if (lotId is not { } id || id == Guid.Empty)
+        {
+            return;
+        }
+
+        var context = await lotContexts.GetLotContext(id, legalEntityId, cancellationToken);
+
+        if (context is not null && context.ItemId != itemId)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_LOT_ITEM_MISMATCH,
+                "The lot belongs to another item.",
+                new Dictionary<string, string> { [$"{field}.lotId"] = "Must belong to the selected item." });
+        }
+    }
 }
 
 internal static class SalesRequestContext
@@ -468,6 +717,22 @@ internal static class SalesItems
                 new Dictionary<string, string> { [$"{field}.serialId"] = "The item is not serial-tracked." });
         }
 
+        if (item.Tracking.LotTracked && lotId == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_LOT_NOT_FOUND,
+                "The lot identifier is empty.",
+                new Dictionary<string, string> { [$"{field}.lotId"] = "Unknown lot." });
+        }
+
+        if (item.Tracking.SerialTracked && serialId == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_SERIAL_NOT_FOUND,
+                "The serial identifier is empty.",
+                new Dictionary<string, string> { [$"{field}.serialId"] = "Unknown serial number." });
+        }
+
         if (item.Tracking.SerialTracked && baseQuantity != 1m)
         {
             throw new Rejection(
@@ -526,7 +791,7 @@ internal static class SalesItems
         return settings;
     }
 
-    internal static async Task EnsureSellableAsync(
+    internal static async Task<ItemSnapshot> EnsureSellableAsync(
         IItemCatalog items,
         Guid itemId,
         Guid legalEntityId,
@@ -565,5 +830,7 @@ internal static class SalesItems
                     ["legalEntityId"] = legalEntityId.ToString(),
                 });
         }
+
+        return item;
     }
 }

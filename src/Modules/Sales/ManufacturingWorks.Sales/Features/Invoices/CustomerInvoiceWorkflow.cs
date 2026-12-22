@@ -33,6 +33,8 @@ internal sealed record ConfirmedDeliveryEvent(
     Guid StockPostingId,
     string StockPostingNumber,
     DateTimeOffset ConfirmedAt,
+    DateTimeOffset GoodsIssueAt,
+    DateOnly GoodsIssueDate,
     IReadOnlyList<DeliveryRequestLine> Lines);
 
 internal static class CustomerInvoiceWorkflow
@@ -43,6 +45,8 @@ internal static class CustomerInvoiceWorkflow
         Guid tenantId,
         Guid userId,
         DateTimeOffset now,
+        DateOnly invoiceDate,
+        DateOnly businessDate,
         SalesOrder order,
         DeliveryRequest delivery,
         IReadOnlyList<DeliveryRequestLine> deliveryLines,
@@ -171,6 +175,7 @@ internal static class CustomerInvoiceWorkflow
             PaymentTermsCode = paymentTermsCode,
             TaxRegistration = taxRegistration,
             IdempotencyKey = idempotencyKey,
+            InvoiceDate = invoiceDate,
             NetAmount = netAmount,
             TaxAmount = 0m,
             TotalAmount = netAmount,
@@ -182,10 +187,11 @@ internal static class CustomerInvoiceWorkflow
             CreatedBy = existing?.CreatedBy ?? userId,
         };
 
+        var futureDateFailure = invoiceDate > businessDate ? SalesRejections.InvoiceDateFuture : null;
         return new CustomerInvoicePreparation(
             request,
             lines,
-            failureCode ?? (missingTaxCode ? RejectionCodes.SALES_TAX_CODE_MISSING : null));
+            failureCode ?? futureDateFailure ?? (missingTaxCode ? RejectionCodes.SALES_TAX_CODE_MISSING : null));
     }
 
     internal static async Task PersistRequestedAsync(
@@ -223,11 +229,17 @@ internal static class CustomerInvoiceWorkflow
     internal static async Task<CustomerInvoiceAttemptOutcome> AttemptAsync(
         ICustomerInvoicing invoicing,
         CustomerInvoiceRequest request,
+        DateOnly businessDate,
         IReadOnlyList<CustomerInvoiceRequestLine> lines,
         DeliveryRequest delivery,
         string? preparationFailureCode,
         CancellationToken cancellationToken)
     {
+        if (request.InvoiceDate > businessDate)
+        {
+            return new CustomerInvoiceAttemptOutcome(null, SalesRejections.InvoiceDateFuture);
+        }
+
         if (!string.IsNullOrWhiteSpace(preparationFailureCode))
         {
             return new CustomerInvoiceAttemptOutcome(null, preparationFailureCode);
@@ -244,7 +256,7 @@ internal static class CustomerInvoiceWorkflow
                     CustomerId: request.CustomerId,
                     DeliveryId: delivery.Id,
                     DeliveryNumber: delivery.DocumentNumber,
-                    InvoiceDate: delivery.ShipDate,
+                    InvoiceDate: request.InvoiceDate,
                     Currency: request.Currency,
                     PaymentTermsCode: request.PaymentTermsCode,
                     Lines: lines
@@ -316,6 +328,7 @@ internal static class CustomerInvoiceWorkflow
                 confirmedEvent,
                 request.InvoiceId,
                 request.InvoiceNumber,
+                request.InvoiceDate,
                 resolvedCorrelationId);
             await database.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -341,7 +354,7 @@ internal static class CustomerInvoiceWorkflow
             };
 
             database.Entry(request).CurrentValues.SetValues(failedRequest);
-            AddDeliveryConfirmed(database, tenantId, confirmedEvent, null, null, resolvedCorrelationId);
+            AddDeliveryConfirmed(database, tenantId, confirmedEvent, null, null, failedRequest.InvoiceDate, resolvedCorrelationId);
             await database.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             var orderStatus = await database.SalesOrders
@@ -437,6 +450,7 @@ internal static class CustomerInvoiceWorkflow
             Version = bumpDeliveryVersion ? delivery.Version + 1 : delivery.Version,
             InvoiceId = invoice.InvoiceId,
             InvoiceNumber = invoice.Number,
+            InvoiceDate = request.InvoiceDate,
             UpdatedAt = now,
         };
 
@@ -479,6 +493,7 @@ internal static class CustomerInvoiceWorkflow
                     taxRegistration = request.TaxRegistration,
                     invoiceId = invoice.InvoiceId,
                     invoiceNumber = invoice.Number,
+                    invoiceDate = request.InvoiceDate,
                     currency = invoice.Currency,
                     netAmount = invoice.NetAmount,
                     taxAmount = invoice.TaxAmount,
@@ -496,7 +511,7 @@ internal static class CustomerInvoiceWorkflow
                 },
                 now,
                 resolvedCorrelationId));
-        AddDeliveryConfirmed(database, tenantId, confirmedEvent, invoice.InvoiceId, invoice.Number, resolvedCorrelationId);
+        AddDeliveryConfirmed(database, tenantId, confirmedEvent, invoice.InvoiceId, invoice.Number, request.InvoiceDate, resolvedCorrelationId);
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -510,6 +525,7 @@ internal static class CustomerInvoiceWorkflow
         ConfirmedDeliveryEvent? confirmedEvent,
         Guid? invoiceId,
         string? invoiceNumber,
+        DateOnly invoiceDate,
         string correlationId)
     {
         if (confirmedEvent is null)
@@ -538,10 +554,13 @@ internal static class CustomerInvoiceWorkflow
                     warehouseId = confirmedEvent.WarehouseId,
                     shipDate = confirmedEvent.ShipDate,
                     confirmedAt = confirmedEvent.ConfirmedAt,
+                    goodsIssueAt = confirmedEvent.GoodsIssueAt,
+                    goodsIssueDate = confirmedEvent.GoodsIssueDate,
                     stockPostingId = confirmedEvent.StockPostingId,
                     stockPostingNumber = confirmedEvent.StockPostingNumber,
                     invoiceId,
                     invoiceNumber,
+                    invoiceDate,
                     lines = confirmedEvent.Lines.Select(x => new
                     {
                         x.SalesOrderLineId,

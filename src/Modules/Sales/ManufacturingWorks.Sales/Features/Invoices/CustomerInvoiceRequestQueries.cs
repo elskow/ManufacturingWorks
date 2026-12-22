@@ -60,6 +60,7 @@ internal static class CustomerInvoiceRequestQueries
         Format.Money(request.TaxAmount, request.Currency),
         Format.Money(request.TotalAmount, request.Currency),
         request.Status,
+        request.InvoiceDate,
         request.RequestedAt,
         request.FailureCode,
         request.InvoiceId,

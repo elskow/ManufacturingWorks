@@ -58,8 +58,21 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.DocumentNumber }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status, x.CreatedAt });
             entity.HasIndex(x => new { x.TenantId, x.CustomerId, x.CreatedAt });
-            entity.HasIndex(x => new { x.TenantId, x.SourceQuotationId });
+            entity.HasIndex(x => new { x.TenantId, x.SourceQuotationId })
+                .IsUnique()
+                .HasFilter("source_quotation_id IS NOT NULL")
+                .HasDatabaseName("ux_sales_orders_source_quotation");
             entity.Property(x => x.DocumentNumber).HasMaxLength(64);
+            entity.Property(x => x.CustomerPurchaseOrderNumber).HasMaxLength(64);
+            entity.Property(x => x.ShipToName).HasMaxLength(200);
+            entity.Property(x => x.ShipToLine1).HasMaxLength(200);
+            entity.Property(x => x.ShipToLine2).HasMaxLength(200);
+            entity.Property(x => x.ShipToCity).HasMaxLength(120);
+            entity.Property(x => x.ShipToPostalCode).HasMaxLength(20);
+            entity.Property(x => x.ShipToCountryCode).HasMaxLength(2);
+            entity.Property(x => x.ShipToContactName).HasMaxLength(120);
+            entity.Property(x => x.ShipToContactEmail).HasMaxLength(254);
+            entity.Property(x => x.ShipToContactPhone).HasMaxLength(32);
             entity.Property(x => x.Status).HasMaxLength(32);
             entity.Property(x => x.Currency).HasMaxLength(3);
             entity.Property(x => x.TotalAmount).HasPrecision(19, 4);
@@ -74,6 +87,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
         {
             entity.HasIndex(x => new { x.TenantId, x.SalesOrderId, x.LineNumber }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.ReservationId });
+            entity.HasIndex(x => new { x.TenantId, x.SourceQuotationLineId });
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.PriceSource).HasMaxLength(32);
             entity.Property(x => x.Currency).HasMaxLength(3);
@@ -113,6 +127,15 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.Property(x => x.Status).HasMaxLength(32);
             entity.Property(x => x.StockPostingNumber).HasMaxLength(64);
             entity.Property(x => x.InvoiceNumber).HasMaxLength(64);
+            entity.Property(x => x.ShipToName).HasMaxLength(200);
+            entity.Property(x => x.ShipToLine1).HasMaxLength(200);
+            entity.Property(x => x.ShipToLine2).HasMaxLength(200);
+            entity.Property(x => x.ShipToCity).HasMaxLength(120);
+            entity.Property(x => x.ShipToPostalCode).HasMaxLength(20);
+            entity.Property(x => x.ShipToCountryCode).HasMaxLength(2);
+            entity.Property(x => x.ShipToContactName).HasMaxLength(120);
+            entity.Property(x => x.ShipToContactEmail).HasMaxLength(254);
+            entity.Property(x => x.ShipToContactPhone).HasMaxLength(32);
             entity.HasOne<SalesOrder>().WithMany()
                 .HasForeignKey(x => x.SalesOrderId)
                 .OnDelete(DeleteBehavior.Restrict);

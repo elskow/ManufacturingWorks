@@ -52,6 +52,17 @@ public sealed record SalesOrder
     public Guid? CounterpartLegalEntityId { get; init; }
     public Guid? IntercompanyPurchaseOrderId { get; init; }
     public Guid? SourceQuotationId { get; init; }
+    public string? CustomerPurchaseOrderNumber { get; init; }
+    public DateOnly? CustomerPurchaseOrderDate { get; init; }
+    public string? ShipToName { get; init; }
+    public string? ShipToLine1 { get; init; }
+    public string? ShipToLine2 { get; init; }
+    public string? ShipToCity { get; init; }
+    public string? ShipToPostalCode { get; init; }
+    public string? ShipToCountryCode { get; init; }
+    public string? ShipToContactName { get; init; }
+    public string? ShipToContactEmail { get; init; }
+    public string? ShipToContactPhone { get; init; }
     public string Status { get; init; } = "";
     public DateOnly OrderDate { get; init; }
     public DateOnly RequestedDeliveryDate { get; init; }
@@ -79,6 +90,7 @@ public sealed record SalesOrderLine
     public Guid TenantId { get; init; }
     public Guid SalesOrderId { get; init; }
     public int LineNumber { get; init; }
+    public Guid? SourceQuotationLineId { get; init; }
     public Guid ItemId { get; init; }
     public Guid WarehouseId { get; init; }
     public Guid? StorageLocationId { get; init; }
@@ -130,10 +142,22 @@ public sealed record DeliveryRequest
     public string Status { get; init; } = "";
     public DateOnly ShipDate { get; init; }
     public DateTimeOffset? ConfirmedAt { get; init; }
+    public DateTimeOffset? GoodsIssueAt { get; init; }
+    public DateOnly? GoodsIssueDate { get; init; }
     public Guid? StockPostingId { get; init; }
     public string? StockPostingNumber { get; init; }
     public Guid? InvoiceId { get; init; }
     public string? InvoiceNumber { get; init; }
+    public DateOnly? InvoiceDate { get; init; }
+    public string? ShipToName { get; init; }
+    public string? ShipToLine1 { get; init; }
+    public string? ShipToLine2 { get; init; }
+    public string? ShipToCity { get; init; }
+    public string? ShipToPostalCode { get; init; }
+    public string? ShipToCountryCode { get; init; }
+    public string? ShipToContactName { get; init; }
+    public string? ShipToContactEmail { get; init; }
+    public string? ShipToContactPhone { get; init; }
     public Guid CreatedBy { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
@@ -171,6 +195,7 @@ public sealed record CustomerInvoiceRequest
     public string? PaymentTermsCode { get; init; }
     public string? TaxRegistration { get; init; }
     public string IdempotencyKey { get; init; } = "";
+    public DateOnly InvoiceDate { get; init; }
     public decimal NetAmount { get; init; }
     public decimal TaxAmount { get; init; }
     public decimal TotalAmount { get; init; }

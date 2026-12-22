@@ -135,6 +135,7 @@ internal static class DeliveryRequestsEndpoints
         }
 
         var shipDate = Format.EnsureDate(body.ShipDate, "shipDate");
+        var requestedShipTo = SalesShipTo.Parse(body.ShipTo, "shipTo");
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -300,6 +301,7 @@ internal static class DeliveryRequestsEndpoints
         var allocated = await numbering.Allocate(
             new DocumentNumberRequest("Sales", "delivery", order.LegalEntityId),
             cancellationToken);
+        var shipTo = requestedShipTo ?? SalesShipTo.FromOrder(order);
 
         var delivery = new DeliveryRequest
         {
@@ -312,6 +314,15 @@ internal static class DeliveryRequestsEndpoints
             WarehouseId = body.WarehouseId,
             Status = DeliveryRequestStatuses.Open,
             ShipDate = shipDate,
+            ShipToName = shipTo?.Name,
+            ShipToLine1 = shipTo?.Line1,
+            ShipToLine2 = shipTo?.Line2,
+            ShipToCity = shipTo?.City,
+            ShipToPostalCode = shipTo?.PostalCode,
+            ShipToCountryCode = shipTo?.CountryCode,
+            ShipToContactName = shipTo?.ContactName,
+            ShipToContactEmail = shipTo?.ContactEmail,
+            ShipToContactPhone = shipTo?.ContactPhone,
             CreatedBy = session.UserId,
             CreatedAt = now,
             UpdatedAt = now,
@@ -340,6 +351,16 @@ internal static class DeliveryRequestsEndpoints
                     order.CustomerId,
                     body.WarehouseId,
                     shipDate,
+                    shipTo = SalesShipTo.View(
+                        shipTo?.Name,
+                        shipTo?.Line1,
+                        shipTo?.Line2,
+                        shipTo?.City,
+                        shipTo?.PostalCode,
+                        shipTo?.CountryCode,
+                        shipTo?.ContactName,
+                        shipTo?.ContactEmail,
+                        shipTo?.ContactPhone),
                     lines = prepared.Select(x => new
                     {
                         x.SalesOrderLineId,

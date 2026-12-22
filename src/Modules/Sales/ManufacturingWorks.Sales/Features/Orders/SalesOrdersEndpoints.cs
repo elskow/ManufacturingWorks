@@ -109,6 +109,8 @@ internal static class SalesOrdersEndpoints
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         IBusinessPartnerDirectory partners,
+        IWarehouseDirectory warehouses,
+        ILotContextReader lotContexts,
         IItemCatalog items,
         IPriceResolver priceResolver,
         IUomConverter uomConverter,
@@ -205,6 +207,27 @@ internal static class SalesOrdersEndpoints
 
         var orderDate = Format.EnsureDate(body.OrderDate, "orderDate");
         var requestedDeliveryDate = Format.EnsureDate(body.RequestedDeliveryDate, "requestedDeliveryDate");
+        var customerPurchaseOrderNumber = Format.Text(
+            body.CustomerPurchaseOrderNumber,
+            "customerPurchaseOrderNumber",
+            64,
+            false);
+        DateOnly? customerPurchaseOrderDate = null;
+
+        if (body.CustomerPurchaseOrderDate is { } purchaseOrderDate)
+        {
+            if (purchaseOrderDate == default)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "customerPurchaseOrderDate is not a valid date.",
+                    new Dictionary<string, string> { ["customerPurchaseOrderDate"] = "A calendar date is required." });
+            }
+
+            customerPurchaseOrderDate = purchaseOrderDate;
+        }
+
+        var shipTo = SalesShipTo.Parse(body.ShipTo, "shipTo");
         var maxDiscount = SalesSettings.MaxDiscountPercent(configuration);
         var orderId = Guid.NewGuid();
         var lines = new List<SalesOrderLine>(body.Lines.Count);
@@ -242,6 +265,23 @@ internal static class SalesOrdersEndpoints
                 payload.LotId,
                 payload.SerialId,
                 field);
+            await SalesOrderLineValidation.EnsureWarehouseAsync(
+                warehouses,
+                scopeAuthorizer,
+                SalesPermissions.OrderManage,
+                tenantId,
+                body.LegalEntityId,
+                payload.WarehouseId,
+                payload.StorageLocationId,
+                field,
+                cancellationToken);
+            await SalesOrderLineValidation.EnsureLotAsync(
+                lotContexts,
+                body.LegalEntityId,
+                payload.ItemId,
+                payload.LotId,
+                field,
+                cancellationToken);
             var requiredDate = Format.EnsureDate(
                 payload.RequiredDate ?? body.RequestedDeliveryDate,
                 $"{field}.requiredDate");
@@ -358,6 +398,7 @@ internal static class SalesOrdersEndpoints
                 TenantId = tenantId,
                 SalesOrderId = orderId,
                 LineNumber = index + 1,
+                SourceQuotationLineId = quoted?.Id,
                 ItemId = payload.ItemId,
                 WarehouseId = payload.WarehouseId,
                 StorageLocationId = payload.StorageLocationId,
@@ -403,6 +444,33 @@ internal static class SalesOrdersEndpoints
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
+        if (quotation is not null)
+        {
+            var lockedQuotation = await QuotationQueries.LockAsync(database, tenantId, quotation.Id, cancellationToken);
+
+            if (lockedQuotation.Status != QuotationStatuses.Accepted)
+            {
+                throw new Rejection(
+                    RejectionCodes.SALES_QUOTATION_NOT_ACCEPTED,
+                    "A sales order can cite only an accepted quotation.",
+                    new Dictionary<string, string> { ["sourceQuotationId"] = quotation.Id.ToString() });
+            }
+
+            var alreadyConverted = await database.SalesOrders
+                .AsNoTracking()
+                .AnyAsync(
+                    x => x.TenantId == tenantId && x.SourceQuotationId == quotation.Id,
+                    cancellationToken);
+
+            if (alreadyConverted)
+            {
+                throw new Rejection(
+                    SalesRejections.QuotationAlreadyConverted,
+                    "The accepted quotation has already been converted to a sales order.",
+                    new Dictionary<string, string> { ["sourceQuotationId"] = quotation.Id.ToString() });
+            }
+        }
+
         var allocated = await numbering.Allocate(
             new DocumentNumberRequest("Sales", "sales_order", body.LegalEntityId),
             cancellationToken);
@@ -418,6 +486,17 @@ internal static class SalesOrdersEndpoints
             CounterpartLegalEntityId = body.CounterpartLegalEntityId,
             IntercompanyPurchaseOrderId = body.IntercompanyPurchaseOrderId,
             SourceQuotationId = body.SourceQuotationId,
+            CustomerPurchaseOrderNumber = customerPurchaseOrderNumber.Length == 0 ? null : customerPurchaseOrderNumber,
+            CustomerPurchaseOrderDate = customerPurchaseOrderDate,
+            ShipToName = shipTo?.Name,
+            ShipToLine1 = shipTo?.Line1,
+            ShipToLine2 = shipTo?.Line2,
+            ShipToCity = shipTo?.City,
+            ShipToPostalCode = shipTo?.PostalCode,
+            ShipToCountryCode = shipTo?.CountryCode,
+            ShipToContactName = shipTo?.ContactName,
+            ShipToContactEmail = shipTo?.ContactEmail,
+            ShipToContactPhone = shipTo?.ContactPhone,
             Status = SalesOrderStatuses.Draft,
             OrderDate = orderDate,
             RequestedDeliveryDate = requestedDeliveryDate,
@@ -449,12 +528,25 @@ internal static class SalesOrdersEndpoints
                     order.LegalEntityId,
                     order.CustomerId,
                     order.SourceQuotationId,
+                    order.CustomerPurchaseOrderNumber,
+                    order.CustomerPurchaseOrderDate,
+                    shipTo = SalesShipTo.View(
+                        shipTo?.Name,
+                        shipTo?.Line1,
+                        shipTo?.Line2,
+                        shipTo?.City,
+                        shipTo?.PostalCode,
+                        shipTo?.CountryCode,
+                        shipTo?.ContactName,
+                        shipTo?.ContactEmail,
+                        shipTo?.ContactPhone),
                     order.OrderDate,
                     order.RequestedDeliveryDate,
                     order.Currency,
                     order.TotalAmount,
                     lines = lines.Select(x => new
                     {
+                        x.SourceQuotationLineId,
                         x.ItemId,
                         x.WarehouseId,
                         quantity = x.OrderedQuantity,
@@ -471,8 +563,23 @@ internal static class SalesOrdersEndpoints
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
 
-        await database.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (quotation is not null
+            && DatabaseErrors.IsUniqueViolation(exception)
+            && string.Equals(
+                DatabaseErrors.UniqueViolationConstraint(exception),
+                SalesIndexes.SourceQuotation,
+                StringComparison.Ordinal))
+        {
+            throw new Rejection(
+                SalesRejections.QuotationAlreadyConverted,
+                "The accepted quotation has already been converted to a sales order.",
+                new Dictionary<string, string> { ["sourceQuotationId"] = quotation.Id.ToString() });
+        }
 
         await auditTrail.Append(
             new AuditEntry(

@@ -18,7 +18,7 @@ namespace ManufacturingWorks.Sales.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("sales")
-                .HasAnnotation("ProductVersion", "9.0.4")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -60,6 +60,10 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("character varying(200)")
                         .HasDefaultValue("")
                         .HasColumnName("idempotency_key");
+
+                    b.Property<DateOnly>("InvoiceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("invoice_date");
 
                     b.Property<Guid?>("InvoiceId")
                         .HasColumnType("uuid")
@@ -232,6 +236,18 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("document_number");
 
+                    b.Property<DateTimeOffset?>("GoodsIssueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("goods_issue_at");
+
+                    b.Property<DateOnly?>("GoodsIssueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("goods_issue_date");
+
+                    b.Property<DateOnly?>("InvoiceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("invoice_date");
+
                     b.Property<Guid?>("InvoiceId")
                         .HasColumnType("uuid")
                         .HasColumnName("invoice_id");
@@ -252,6 +268,51 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.Property<DateOnly>("ShipDate")
                         .HasColumnType("date")
                         .HasColumnName("ship_date");
+
+                    b.Property<string>("ShipToCity")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("ship_to_city");
+
+                    b.Property<string>("ShipToContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("ship_to_contact_email");
+
+                    b.Property<string>("ShipToContactName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("ship_to_contact_name");
+
+                    b.Property<string>("ShipToContactPhone")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("ship_to_contact_phone");
+
+                    b.Property<string>("ShipToCountryCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("ship_to_country_code");
+
+                    b.Property<string>("ShipToLine1")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("ship_to_line1");
+
+                    b.Property<string>("ShipToLine2")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("ship_to_line2");
+
+                    b.Property<string>("ShipToName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("ship_to_name");
+
+                    b.Property<string>("ShipToPostalCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("ship_to_postal_code");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -795,6 +856,15 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("customer_id");
 
+                    b.Property<DateOnly?>("CustomerPurchaseOrderDate")
+                        .HasColumnType("date")
+                        .HasColumnName("customer_purchase_order_date");
+
+                    b.Property<string>("CustomerPurchaseOrderNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("customer_purchase_order_number");
+
                     b.Property<string>("DocumentNumber")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -824,6 +894,51 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.Property<DateOnly>("RequestedDeliveryDate")
                         .HasColumnType("date")
                         .HasColumnName("requested_delivery_date");
+
+                    b.Property<string>("ShipToCity")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("ship_to_city");
+
+                    b.Property<string>("ShipToContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("ship_to_contact_email");
+
+                    b.Property<string>("ShipToContactName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("ship_to_contact_name");
+
+                    b.Property<string>("ShipToContactPhone")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("ship_to_contact_phone");
+
+                    b.Property<string>("ShipToCountryCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("ship_to_country_code");
+
+                    b.Property<string>("ShipToLine1")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("ship_to_line1");
+
+                    b.Property<string>("ShipToLine2")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("ship_to_line2");
+
+                    b.Property<string>("ShipToName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("ship_to_name");
+
+                    b.Property<string>("ShipToPostalCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("ship_to_postal_code");
 
                     b.Property<Guid?>("SourceQuotationId")
                         .HasColumnType("uuid")
@@ -859,7 +974,9 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasDatabaseName("ix_sales_orders_tenant_id_id");
 
                     b.HasIndex("TenantId", "SourceQuotationId")
-                        .HasDatabaseName("ix_sales_orders_tenant_id_source_quotation_id");
+                        .IsUnique()
+                        .HasDatabaseName("ux_sales_orders_source_quotation")
+                        .HasFilter("source_quotation_id IS NOT NULL");
 
                     b.HasIndex("TenantId", "CustomerId", "CreatedAt")
                         .HasDatabaseName("ix_sales_orders_tenant_id_customer_id_created_at");
@@ -989,6 +1106,10 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("serial_id");
 
+                    b.Property<Guid?>("SourceQuotationLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_quotation_line_id");
+
                     b.Property<Guid?>("StorageLocationId")
                         .HasColumnType("uuid")
                         .HasColumnName("storage_location_id");
@@ -1020,6 +1141,9 @@ namespace ManufacturingWorks.Sales.Migrations
 
                     b.HasIndex("TenantId", "ReservationId")
                         .HasDatabaseName("ix_sales_order_lines_tenant_id_reservation_id");
+
+                    b.HasIndex("TenantId", "SourceQuotationLineId")
+                        .HasDatabaseName("ix_sales_order_lines_tenant_id_source_quotation_line_id");
 
                     b.HasIndex("TenantId", "SalesOrderId", "LineNumber")
                         .IsUnique()

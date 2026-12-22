@@ -32,6 +32,17 @@ public partial class OrderCreate
     private Guid? _customerId;
     private Guid? _sourceQuotationId;
     private string _mirrorPurchaseOrderId = "";
+    private string _customerPurchaseOrderNumber = "";
+    private string _customerPurchaseOrderDate = "";
+    private string _shipToName = "";
+    private string _shipToLine1 = "";
+    private string _shipToLine2 = "";
+    private string _shipToCity = "";
+    private string _shipToPostalCode = "";
+    private string _shipToCountryCode = "";
+    private string _shipToContactName = "";
+    private string _shipToContactEmail = "";
+    private string _shipToContactPhone = "";
     private string _date = SalesPanelHelpers.Today();
     private string _deliveryDate = SalesPanelHelpers.Today(14);
     private List<OrderLineDraft> _lines = [new()];
@@ -313,6 +324,46 @@ public partial class OrderCreate
             return;
         }
 
+        DateOnly? customerPurchaseOrderDate = null;
+
+        if (!string.IsNullOrWhiteSpace(_customerPurchaseOrderDate))
+        {
+            if (!SalesPanelHelpers.TryDate(_customerPurchaseOrderDate, out var parsedPurchaseOrderDate))
+            {
+                _problem = SalesPanelHelpers.Missing("customerPurchaseOrderDate", "Enter the customer PO date as yyyy-MM-dd.");
+                return;
+            }
+
+            customerPurchaseOrderDate = parsedPurchaseOrderDate;
+        }
+
+        var shipToValues = new[]
+        {
+            _shipToName,
+            _shipToLine1,
+            _shipToLine2,
+            _shipToCity,
+            _shipToPostalCode,
+            _shipToCountryCode,
+            _shipToContactName,
+            _shipToContactEmail,
+            _shipToContactPhone,
+        };
+        object? shipTo = shipToValues.Any(value => !string.IsNullOrWhiteSpace(value))
+            ? new
+            {
+                name = _shipToName.Trim(),
+                line1 = _shipToLine1.Trim(),
+                line2 = _shipToLine2.Trim(),
+                city = _shipToCity.Trim(),
+                postalCode = _shipToPostalCode.Trim(),
+                countryCode = _shipToCountryCode.Trim(),
+                contactName = _shipToContactName.Trim(),
+                contactEmail = _shipToContactEmail.Trim(),
+                contactPhone = _shipToContactPhone.Trim(),
+            }
+            : null;
+
         var lines = new List<object>();
 
         foreach (var line in _lines)
@@ -447,6 +498,9 @@ public partial class OrderCreate
             sourceQuotationId = _sourceQuotationId,
             orderDate,
             requestedDeliveryDate = deliveryDate,
+            customerPurchaseOrderNumber = string.IsNullOrWhiteSpace(_customerPurchaseOrderNumber) ? null : _customerPurchaseOrderNumber.Trim(),
+            customerPurchaseOrderDate,
+            shipTo,
             lines,
         });
         _busy = false;
@@ -459,6 +513,17 @@ public partial class OrderCreate
 
         _sourceQuotationId = null;
         _mirrorPurchaseOrderId = "";
+        _customerPurchaseOrderNumber = "";
+        _customerPurchaseOrderDate = "";
+        _shipToName = "";
+        _shipToLine1 = "";
+        _shipToLine2 = "";
+        _shipToCity = "";
+        _shipToPostalCode = "";
+        _shipToCountryCode = "";
+        _shipToContactName = "";
+        _shipToContactEmail = "";
+        _shipToContactPhone = "";
         _lines = [new() { WarehouseId = DefaultWarehouseId() }];
         await EnsureLineLocationsAsync(_lines[0]);
         await OnCreated.InvokeAsync(result.Value);

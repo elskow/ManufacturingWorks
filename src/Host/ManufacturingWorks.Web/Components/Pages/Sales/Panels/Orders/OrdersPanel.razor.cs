@@ -294,6 +294,7 @@ public partial class OrdersPanel
         || Display.Label(order.Status).Contains(query, StringComparison.OrdinalIgnoreCase)
         || order.OrderDate.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase)
         || order.RequestedDeliveryDate.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase)
+        || (order.CustomerPurchaseOrderNumber?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
         || Display.Money(order.TotalAmount).Contains(query, StringComparison.OrdinalIgnoreCase);
 
     private Task ConfirmOrderAsync(SalesOrder order) => ConfirmOrderWithOverrideAsync(order, null);

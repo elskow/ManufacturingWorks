@@ -11,10 +11,10 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 ### Aggregates
 
 - `Quotation` and `QuotationLine`: customer, legal entity, dates, validity end, currency, total, status, version. Lines store item, base quantity and unit, price and discount fields, and amount.
-- `SalesOrder` and `SalesOrderLine`: customer, legal entity, optional source quotation and intercompany link, dates, currency, total, status, version, credit and cancellation or rejection fields. Lines store item, warehouse, location, lot, serial, required date, unit, ordered, reserved, delivered, invoiced, returned, cancelled, and backorder quantities, price fields, and amount.
+- `SalesOrder` and `SalesOrderLine`: customer, legal entity, optional source quotation and intercompany link, optional customer purchase order number and date, optional ship-to snapshot (name, address lines, city, postal code, country code, contact name, email, and phone), dates, currency, total, status, version, credit and cancellation or rejection fields. Lines store source quotation line, item, warehouse, location, lot, serial, required date, unit, ordered, reserved, delivered, invoiced, returned, cancelled, and backorder quantities, price fields, and amount.
 - `SalesOrderLineReservation`: order line, reservation identifier, remaining quantity, lot, and serial.
-- `DeliveryRequest` and `DeliveryRequestLine`: order, legal entity, warehouse, status, ship date, version, confirmed time, posting and invoice references. Lines store order line, item, location, lot, serial, requested and delivered quantities, price, discount, and amount.
-- `CustomerInvoiceRequest` and `CustomerInvoiceRequestLine`: one per delivery with order, delivery, customer, legal entity, currency, payment terms, tax registration, idempotency key, amounts, status, failure code, invoice references. Lines store order line, item, delivered quantity, net unit price, tax code, and amount.
+- `DeliveryRequest` and `DeliveryRequestLine`: order, legal entity, warehouse, optional ship-to snapshot, status, planned ship date, version, confirmed time, actual goods issue timestamp and entity-local business date, posting and invoice references, and invoice date. Lines store order line, item, location, lot, serial, requested and delivered quantities, price, discount, and amount.
+- `CustomerInvoiceRequest` and `CustomerInvoiceRequestLine`: one per delivery with order, delivery, customer, legal entity, currency, payment terms, tax registration, idempotency key, invoice date, amounts, status, failure code, invoice references. Lines store order line, item, delivered quantity, net unit price, tax code, and amount.
 - `SalesReturn` and `SalesReturnLine`: order, delivery, customer, legal entity, reason, status, version, authorized time, posting references, stock status, disposition reference, credit note, accounting reference. Lines store order line, delivery line, item, warehouse, location, lot, serial, quantity, pricing, stock status, and disposition reference.
 
 ### States
@@ -36,6 +36,10 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 ### Invariants
 
 - Confirmed order lines freeze price source, reference, currency, unit, discount, and applied maximum discount. Later catalogue changes affect later orders only.
+- An accepted quotation converts to at most one sales order regardless of order status. Converted order lines carry the matched `sourceQuotationLineId`.
+- Order lines reference an active warehouse of the order legal entity and, when present, an active storage location of that warehouse. The actor has `sales.order.manage` scope at every referenced warehouse.
+- Delivery confirmation records the actual goods issue timestamp and the legal entity business date of that timestamp. The customer invoice date equals the delivery goods issue business date, not the planned ship date. A future-dated invoice request date fails with `SALES_INVOICE_DATE_FUTURE` before Accounting.
+- Customer purchase order number and date are optional on an order. A supplied ship-to snapshot requires a name and first address line and is copied to a delivery request unless the delivery request supplies its own validated snapshot.
 - No delivery quantity exists without a same-line reservation.
 - Sales never writes stock or stock status. All stock effects use Inventory contracts.
 - No invoice request exists without posted goods issue quantity. Each delivery has one request.
@@ -57,8 +61,8 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 
 ### Sales order creation and confirmation
 
-1. Sales representative → `POST /api/v1/sales-orders` → store valid `draft` or quotation-derived order; publish `SalesOrderCreated`.
-2. Sales representative → `POST /api/v1/sales-orders/{salesOrderId}/confirm` → validate eligibility, items, and credit; apply override when allowed; store `confirmed`; publish `SalesOrderConfirmed`.
+1. Sales representative → `POST /api/v1/sales-orders` → validate warehouses, storage locations, tracking, warehouse scope, and one-time quotation conversion; store valid `draft` or quotation-derived order; publish `SalesOrderCreated`.
+2. Sales representative → `POST /api/v1/sales-orders/{salesOrderId}/confirm` → revalidate line warehouses, locations, and tracking; validate eligibility, items, and credit; apply override when allowed; store `confirmed`; publish `SalesOrderConfirmed`.
 
 ### Reservations
 
@@ -67,9 +71,9 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 
 ### Delivery and invoice
 
-1. Sales representative → `POST /api/v1/delivery-requests` → store valid `open` delivery; publish `DeliveryRequested`.
+1. Sales representative → `POST /api/v1/delivery-requests` → store valid `open` delivery with the order ship-to snapshot unless a validated snapshot is supplied; publish `DeliveryRequested`.
 2. Warehouse operator → `POST /api/v1/delivery-requests/{deliveryRequestId}/confirm` → post Inventory goods issue and accept returned quantities.
-3. System → confirm delivery, compute order status, store `CustomerInvoiceRequest` as `requested`, and publish `DeliveryConfirmed`.
+3. System → record actual goods issue timestamp and legal entity business date, confirm delivery, compute order status, store `CustomerInvoiceRequest` as `requested` with invoice date equal to the goods issue business date, and publish `DeliveryConfirmed`.
 4. System → call Accounting `RequestInvoice` → store `posted` or `failed`; publish `CustomerInvoiceRequested` when posted.
 
 ### Customer invoice request and retry
@@ -129,21 +133,27 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 
 ### Sales order creation and conversion
 
-- Creating an order requires `sales.order.manage` at the order legal entity and the quotation active entity and customer checks.
+- Creating an order requires `sales.order.manage` at the order legal entity and at every referenced line warehouse, plus the quotation active entity and customer checks.
 - Order needs at least one line with item, warehouse, positive quantity, and required date. Missing values reject with `PLATFORM_SETTING_VALUE_INVALID`.
 - Items must be active, sellable, and have company settings in the order legal entity. Non-sellable rejects with `SALES_ITEM_NOT_SELLABLE`. Inactive rejects with `SALES_ITEM_INACTIVE`.
+- Every line warehouse must exist in the tenant, belong to the order legal entity, and be active. Unknown, inactive, or foreign warehouses reject with `INVENTORY_LOCATION_INVALID` or `INVENTORY_WAREHOUSE_ENTITY_MISMATCH` and a line warehouse field.
+- Every supplied storage location must exist in the tenant, belong to the line warehouse, and be active. Unknown or inactive locations reject with `INVENTORY_LOCATION_INVALID`. A location of another warehouse rejects with `INVENTORY_LOCATION_WAREHOUSE_MISMATCH`.
 - Quotation-derived orders require an accepted `sourceQuotationId` for the same legal entity and customer. Different entity or customer rejects with `SALES_QUOTATION_MISMATCH`. Non-accepted rejects with `SALES_QUOTATION_NOT_ACCEPTED`.
-- Quotation-derived order requires one line per quotation line. Each line takes quotation item, effective unit price, price source, reference, and currency. Effective price equals quotation line amount divided by quoted quantity, or quoted unit price when quantity is zero.
+- Quotation conversion is exclusive. Order creation locks the source quotation row and checks for an existing order with that `sourceQuotationId`; a unique index on tenant and source quotation enforces the same rule concurrently. A duplicate or concurrent conversion rejects with `SALES_QUOTATION_ALREADY_CONVERTED`.
+- Quotation-derived order requires one line per quotation line and stores each matched `sourceQuotationLineId`. Each line takes quotation item, effective unit price, price source, reference, and currency. Effective price equals quotation line amount divided by quoted quantity, or quoted unit price when quantity is zero.
 - Quotation-derived line with the same base quantity takes the quotation line amount. Missing quotation lines or total difference rejects with `SALES_QUOTATION_MISMATCH`.
 - Manual lines with explicit price use `manual`. Omitted price resolves through `ResolveSales`. Both apply discount rules.
-- Line lot or serial must match item tracking. Non-lot items reject lots with `INVENTORY_LOT_NOT_APPLICABLE`. Non-serial items reject serials with `INVENTORY_SERIAL_NOT_APPLICABLE`. Serial-tracked items require quantity one and reject other quantities with `INVENTORY_SERIAL_QUANTITY_INVALID`.
-- New order stores `draft`, allocates a `sales_order` number, increments version, and publishes `SalesOrderCreated`.
+- Line lot or serial must match item tracking. Non-lot items reject lots with `INVENTORY_LOT_NOT_APPLICABLE`. Non-serial items reject serials with `INVENTORY_SERIAL_NOT_APPLICABLE`. Empty lot or serial identifiers reject with `INVENTORY_LOT_NOT_FOUND` or `INVENTORY_SERIAL_NOT_FOUND`. A lot resolved to another item rejects with `INVENTORY_LOT_ITEM_MISMATCH`. Serial-tracked items require quantity one and reject other quantities with `INVENTORY_SERIAL_QUANTITY_INVALID`.
+- Customer purchase order number is optional up to 64 characters. Customer purchase order date, when supplied, must be a valid calendar date.
+- Ship-to snapshot fields are validated when any field is supplied: name up to 200 characters and address line 1 up to 200 characters are required; line 2 up to 200; city up to 120; postal code up to 20; country code is two letters; contact name up to 120; email is a valid address up to 254 characters; phone up to 32 characters. A supplied partner address is validated against the customer when a partner address contract supports the lookup; otherwise structured snapshot fields are accepted as validated order data.
+- New order stores `draft`, customer purchase order and ship-to snapshot fields, allocates a `sales_order` number, increments version, and publishes `SalesOrderCreated` including source quotation line references, customer purchase order, and ship-to snapshot.
 - `counterpartLegalEntityId` and `intercompanyPurchaseOrderId` must be both present or both absent. Otherwise, reject with `PLATFORM_SETTING_VALUE_INVALID`.
 - Intercompany counterpart must differ from order legal entity and equal the customer partner legal entity. Otherwise, reject with `PLATFORM_SETTING_VALUE_INVALID`.
 
 ### Confirmation and credit control
 
-- Confirmation requires `sales.order.manage` at the order legal entity and matching version. `sales.credit.override` alone does not authorize confirmation.
+- Confirmation requires `sales.order.manage` at the order legal entity and at every line warehouse, and matching version. `sales.credit.override` alone does not authorize confirmation.
+- Confirmation revalidates every line warehouse, storage location, lot/serial tracking applicability, serial quantity one, and lot item match using the same rejection codes as creation.
 - Only `draft` confirms. Other statuses reject with `SALES_ORDER_TRANSITION_INVALID`.
 - Source quotation must be `accepted`. Otherwise, reject with `SALES_QUOTATION_NOT_ACCEPTED`. Legal entity business date must not exceed validity end. Otherwise, reject with `SALES_QUOTATION_EXPIRED`.
 - Confirmation requires active customer with active credit settings for the legal entity. Otherwise, reject with `SALES_CUSTOMER_INELIGIBLE`.
@@ -189,6 +199,7 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 
 - Creating or confirming a delivery requires `sales.delivery.manage` at the warehouse. Reading requires `sales.read` at the legal entity, or tenant-level `sales.read` for unfiltered lists.
 - Delivery request requires order, warehouse, ship date, and at least one line. Order status must be `partially_reserved`, `reserved`, `partially_delivered`, or `partially_invoiced`. Other statuses reject with `SALES_ORDER_TRANSITION_INVALID`.
+- A delivery request accepts an optional validated ship-to snapshot. When omitted, it copies the order ship-to snapshot. When supplied with any field, the same name, address, contact, country, and email rules as order creation apply.
 - Every delivery line must reference an order line. Foreign lines reject with `PLATFORM_RESOURCE_NOT_FOUND`.
 - Delivery warehouse must equal every order line warehouse. Otherwise, reject with `SALES_DELIVERY_WAREHOUSE_MISMATCH`.
 - Supplied lot or serial must match the order line value when present. Mismatch rejects with `INVENTORY_LOT_MISMATCH` or `INVENTORY_SERIAL_MISMATCH`. Tracking and serial quantity one rules apply.
@@ -204,9 +215,10 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 - Inventory rejections propagate unchanged and roll back Sales changes. Rejected issues change no delivered quantity.
 - Delivery line delivered quantity equals accepted Inventory quantity. Order line delivered quantity increments by accepted quantity.
 - After issue, reserved quantity recomputes from active reservations. Backorder equals ordered minus reserved minus delivered minus cancelled with zero floor. Order status follows fulfillment rules.
-- Confirmation stores `confirmed`, confirmed time, stock posting identifier and number, and increments delivery version.
-- Confirmation prepares one `CustomerInvoiceRequest` for lines with delivered quantity above zero and persists it as `requested` before commit and before Accounting.
-- Posted result sets request `posted` with invoice identifier, number, net, tax, and total. Delivery stores invoice references. Order lines increment invoiced quantity and status follows fulfillment. Publish `CustomerInvoiceRequested`.
+- Confirmation records `goodsIssueAt` as the actual goods issue instant and `goodsIssueDate` as the legal entity business date of that instant, stores `confirmed`, confirmed time, stock posting identifier and number, and increments delivery version.
+- Confirmation prepares one `CustomerInvoiceRequest` for lines with delivered quantity above zero and persists it as `requested` before commit and before Accounting. The request invoice date is the delivery `goodsIssueDate`, not the planned `shipDate`. The delivery stores the same invoice date.
+- Confirmation and goods issue events expose `goodsIssueAt`, `goodsIssueDate`, and `invoiceDate`. Delivery views expose `goodsIssueAt`, `goodsIssueDate`, `invoiceDate`, and the ship-to snapshot; order views expose customer purchase order fields, ship-to snapshot, and source quotation line references.
+- Posted result sets request `posted` with invoice identifier, number, net, tax, and total. Delivery stores invoice references and invoice date. Order lines increment invoiced quantity and status follows fulfillment. Publish `CustomerInvoiceRequested`.
 - Accounting failure sets request `failed` with failure code or `SALES_INVOICE_UNAVAILABLE`. Delivery stays `confirmed`, invoiced quantities and amounts stay unchanged, and `DeliveryConfirmed` is published.
 - Reconfirming a `confirmed` delivery with a `requested` request resumes Accounting with stored request and key. It keeps one request per delivery and creates no second invoice. A `posted` request returns HTTP 200 without an Accounting call.
 - Inventory `GoodsIssuePosted` events also project confirmation. Inbox discards duplicate event IDs. Matching delivery posting returns unchanged. Invalid status rejects with `SALES_DELIVERY_TRANSITION_INVALID`. Unmatched quantity rejects with `INVENTORY_LEDGER_PROJECTION_MISMATCH` and records failure code.
@@ -218,12 +230,13 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 - Create or retry requires `sales.delivery.manage` at delivery legal entity and HTTP `Idempotency-Key`. Replayed HTTP key returns stored request with HTTP 200.
 - Delivery must belong to supplied order. Otherwise, reject with `SALES_DELIVERY_ORDER_MISMATCH`. Delivery must be `confirmed`. Otherwise, reject with `SALES_DELIVERY_NOT_CONFIRMED`.
 - Delivery has one invoice request. A `posted` request returns HTTP 200 without Accounting call.
-- New, `requested`, and `failed` requests persist or replace as `requested` before Accounting. Concurrent unique conflict returns existing delivery request with HTTP 200.
+- New, `requested`, and `failed` requests persist or replace as `requested` before Accounting. The request invoice date is the delivery `goodsIssueDate`; a legacy confirmed delivery without a goods issue date uses its planned ship date as the fallback invoice date. Concurrent unique conflict returns existing delivery request with HTTP 200.
+- A request invoice date after the legal entity current business date is not sent to Accounting. The request stores `failed` with failure code `SALES_INVOICE_DATE_FUTURE`.
 - Request line quantity equals delivery line delivered quantity. Net unit price equals order line unit price multiplied by one minus discount divided by 100, rounded to four decimals. Line amount uses delivered quantity, order unit price, and discount.
 - Request currency is order currency. Payment terms code and tax registration come from customer credit settings for the delivery legal entity when non-empty.
 - Line tax code comes from item settings `SalesTaxCode`, then `DefaultTaxCode`. Missing both fails request with `SALES_TAX_CODE_MISSING` without incrementing invoiced quantity. Settings failure stores its code and skips Accounting.
 - Accounting idempotency key reuses the stored key when present. Otherwise it is `sales:CustomerInvoiceRequest:{deliveryRequestId}:{deliveryVersion}`.
-- `ICustomerInvoicing.RequestInvoice` receives the key, tenant, actor, legal entity, customer, delivery identifier, and delivery number. It also receives the invoice date equal to ship date, currency, payment terms, tax registration, and lines with tax code.
+- `ICustomerInvoicing.RequestInvoice` receives the key, tenant, actor, legal entity, customer, delivery identifier, and delivery number. It also receives the request invoice date equal to the actual goods issue business date, currency, payment terms, tax registration, and lines with tax code.
 - Accounting rejection stores its code as failure code. Unavailability stores `SALES_INVOICE_UNAVAILABLE`. Failure stores `failed` and changes no invoiced quantity or amount.
 - Posted result stores invoice identifier, number, currency, net, tax, and total. Invoiced quantity increments per order line. Net amount apportions by request line amount, with last group receiving rounding remainder.
 - Retrying a `failed` or `requested` request needs a fresh HTTP key, reuses the stored Accounting key, and returns HTTP 200. New request returns HTTP 201.
@@ -275,7 +288,8 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 | `IInventorySettingsReader.Get` | Inbound | Inventory | Read `ReservationExpiryDays`. |
 | `IStockMovementPostings.PostGoodsIssue` | Inbound | Inventory | Post goods issue and return accepted quantities. |
 | `IStockMovementPostings.PostSalesReturnReceipt` | Inbound | Inventory | Post return receipt and return status and disposition reference. |
-| `ILotContextReader.GetLotContext` | Inbound | Inventory | Read current lot status for return detail. |
+| `ILotContextReader.GetLotContext` | Inbound | Inventory | Read lot status for return detail and reject a lot resolved to another item on order lines. |
+| `IWarehouseDirectory` | Inbound | Platform | Validate warehouse legal entity and active state, and storage location warehouse and active state, for order lines. |
 | `GoodsIssuePosted` | Consumed | Inventory | Project delivery confirmation and invoice preparation. |
 | `ICreditExposureReader.Get` | Inbound | Accounting | Read exposure, limit, and inactive flag. |
 | `ICustomerInvoicing.RequestInvoice` | Inbound | Accounting | Issue idempotent invoice. |

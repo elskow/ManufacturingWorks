@@ -4,6 +4,17 @@ using System.Text.Json.Serialization;
 namespace ManufacturingWorks.Web.Services;
 public sealed record CreditCheckResult(MoneyValue? Exposure, MoneyValue? CreditLimit, string Decision, DateTimeOffset? ObservedAt);
 
+public sealed record ShipToSnapshot(
+    string Name,
+    string Line1,
+    string? Line2,
+    string? City,
+    string? PostalCode,
+    string? CountryCode,
+    string? ContactName,
+    string? ContactEmail,
+    string? ContactPhone);
+
 public sealed record QuotationLine(
     Guid Id,
     int LineNumber,
@@ -38,6 +49,7 @@ public sealed record Quotation(
 public sealed record SalesOrderLine(
     Guid Id,
     int LineNumber,
+    Guid? SourceQuotationLineId,
     Guid ItemId,
     Guid WarehouseId,
     Guid? StorageLocationId,
@@ -83,7 +95,10 @@ public sealed record SalesOrder(
     IReadOnlyList<SalesOrderLine> Lines,
     int Version,
     Guid? CounterpartLegalEntityId,
-    Guid? IntercompanyPurchaseOrderId);
+    Guid? IntercompanyPurchaseOrderId,
+    string? CustomerPurchaseOrderNumber,
+    DateOnly? CustomerPurchaseOrderDate,
+    ShipToSnapshot? ShipTo);
 
 public sealed record DeliveryRequestLine(
     Guid Id,
@@ -111,6 +126,10 @@ public sealed record DeliveryRequest(
     string? StockPostingNumber,
     Guid? InvoiceId,
     string? InvoiceNumber,
+    DateOnly? InvoiceDate,
+    DateTimeOffset? GoodsIssueAt,
+    DateOnly? GoodsIssueDate,
+    ShipToSnapshot? ShipTo,
     IReadOnlyList<DeliveryRequestLine> Lines,
     int Version);
 
@@ -137,6 +156,7 @@ public sealed record CustomerInvoiceRequest(
     MoneyValue TaxAmount,
     MoneyValue TotalAmount,
     string Status,
+    DateOnly InvoiceDate,
     DateTimeOffset RequestedAt,
     string? FailureCode,
     Guid? InvoiceId,

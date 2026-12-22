@@ -1,4 +1,4 @@
-<CreatePanel @ref="_panel" Id="create-nonconformance" Label="Record a nonconformance" Description="Item, inspection or lot, affected quantity, and reason." Icon="Lucide.TriangleExclamationPoint" Compact="@Compact">
+<CreatePanel @ref="_panel" Id="create-nonconformance" Label="Record a nonconformance" Description="Item, inspection or lot, affected quantity, reason, severity, source, owner, due date, and containment." Icon="Lucide.TriangleExclamationPoint" Compact="@Compact">
 <ProblemAlert Problem="@_problem" />
 <form @onsubmit="CreateNonconformanceAsync" @onsubmit:preventDefault>
     <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-3">
@@ -52,6 +52,47 @@
                 }
             </select>
             <span class="text-muted text-xs">Choose an active code from the tenant quality catalog.</span>
+        </div>
+        <div class="min-w-0">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-severity">Severity</label>
+            <select id="nonconformance-severity" @bind="_severity">
+                <option value="minor">Minor</option>
+                <option value="major">Major</option>
+                <option value="critical">Critical</option>
+            </select>
+        </div>
+        <div class="min-w-0">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-source">Source type</label>
+            <select id="nonconformance-source" @bind="_sourceType">
+                <option value="incoming">Incoming</option>
+                <option value="in_process">In process</option>
+                <option value="final">Final</option>
+                <option value="customer">Customer</option>
+                <option value="audit">Audit</option>
+                <option value="other">Other</option>
+            </select>
+        </div>
+        <div class="min-w-0">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-owner">Owner</label>
+            <select id="nonconformance-owner" @bind="_ownerId">
+                <option value="">Unassigned</option>
+                @if (Session.UserId is { } currentUserId && Members.All(x => x.UserId != currentUserId))
+                {
+                    <option value="@currentUserId">@Session.Email</option>
+                }
+                @foreach (var member in ActiveMembers)
+                {
+                    <option value="@member.UserId">@member.Email</option>
+                }
+            </select>
+        </div>
+        <div class="min-w-0">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-due">Due date</label>
+            <input id="nonconformance-due" type="date" value="@_dueDate" @onchange="e => _dueDate = e.Value?.ToString() ?? string.Empty" />
+        </div>
+        <div class="min-w-0">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="nonconformance-containment">Containment</label>
+            <textarea id="nonconformance-containment" rows="2" @bind="_containment" maxlength="1024" placeholder="Containment action taken"></textarea>
         </div>
     </div>
     <div class="flex flex-wrap items-end gap-2">

@@ -17,11 +17,15 @@ public partial class NonconformanceCreate
 
     [Parameter] public IReadOnlyList<QualityReasonCode> ReasonCodes { get; set; } = [];
 
+    [Parameter] public IReadOnlyList<Membership> Members { get; set; } = [];
+
     [Parameter] public bool Compact { get; set; }
 
     [Parameter] public EventCallback<Nonconformance> OnCreated { get; set; }
 
     [Inject] private ApiClient Api { get; set; } = default!;
+
+    [Inject] private SessionStore Session { get; set; } = default!;
 
     private CreatePanel? _panel;
     private bool _busy;
@@ -32,8 +36,16 @@ public partial class NonconformanceCreate
     private string _nonconformanceQuantity = "";
     private string _nonconformanceReason = "";
     private string _detectedAt = DefaultDetectedAt();
+    private string _severity = "major";
+    private string _sourceType = "other";
+    private Guid? _ownerId;
+    private string _dueDate = "";
+    private string _containment = "";
 
     private IEnumerable<Item> ActiveItems => Items.Where(x => x.IsActive).OrderBy(x => x.Code);
+
+    private IEnumerable<Membership> ActiveMembers =>
+        Members.Where(x => x.Status == "active").OrderBy(x => x.Email, StringComparer.OrdinalIgnoreCase);
 
     private IReadOnlyList<QualityReasonCode> ActiveReasonCodes =>
         ReasonCodes
@@ -198,6 +210,19 @@ public partial class NonconformanceCreate
             return;
         }
 
+        DateOnly? dueDate = null;
+
+        if (!string.IsNullOrWhiteSpace(_dueDate))
+        {
+            if (!QualitySupport.TryDate(_dueDate, out var parsedDueDate))
+            {
+                _problem = QualitySupport.Missing("dueDate", "Enter the due date as yyyy-MM-dd.");
+                return;
+            }
+
+            dueDate = parsedDueDate;
+        }
+
         _busy = true;
         var result = await Api.PostAsync<Nonconformance>("nonconformances", new
         {
@@ -208,6 +233,11 @@ public partial class NonconformanceCreate
             quantityAffected = new { value = _nonconformanceQuantity, uom = item.BaseUom },
             reasonCode = _nonconformanceReason.Trim(),
             detectedAt = detectedAtValue,
+            severity = _severity,
+            sourceType = _sourceType,
+            ownerId = _ownerId,
+            dueDate,
+            containment = string.IsNullOrWhiteSpace(_containment) ? null : _containment.Trim(),
         });
         _busy = false;
 
@@ -223,6 +253,11 @@ public partial class NonconformanceCreate
         _nonconformanceQuantity = "";
         _nonconformanceReason = "";
         _detectedAt = DefaultDetectedAt();
+        _severity = "major";
+        _sourceType = "other";
+        _ownerId = null;
+        _dueDate = "";
+        _containment = "";
         await OnCreated.InvokeAsync(result.Value);
     }
 }

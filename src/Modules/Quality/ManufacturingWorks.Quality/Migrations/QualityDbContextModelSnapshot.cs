@@ -18,7 +18,7 @@ namespace ManufacturingWorks.Quality.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("quality")
-                .HasAnnotation("ProductVersion", "9.0.4")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -634,6 +634,11 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("closed_at");
 
+                    b.Property<string>("Containment")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("containment");
+
                     b.Property<string>("CorrectionReasonCode")
                         .HasMaxLength(48)
                         .HasColumnType("character varying(48)")
@@ -652,6 +657,10 @@ namespace ManufacturingWorks.Quality.Migrations
                     b.Property<DateTimeOffset>("DetectedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("detected_at");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
 
                     b.Property<Guid?>("InspectionId")
                         .HasColumnType("uuid")
@@ -675,6 +684,10 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("nonconformance_number");
 
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
                     b.Property<decimal>("QuantityAffected")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
@@ -690,6 +703,18 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("remaining_quantity");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("severity");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("source_type");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -715,6 +740,15 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("version");
 
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("void_reason");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("voided_at");
+
                     b.HasKey("Id")
                         .HasName("pk_nonconformances");
 
@@ -723,6 +757,9 @@ namespace ManufacturingWorks.Quality.Migrations
 
                     b.HasIndex("TenantId", "LotId")
                         .HasDatabaseName("ix_nonconformances_lot");
+
+                    b.HasIndex("TenantId", "OwnerId")
+                        .HasDatabaseName("ix_nonconformances_owner");
 
                     b.HasIndex("TenantId", "InspectionId", "CharacteristicId")
                         .IsUnique()
@@ -735,6 +772,9 @@ namespace ManufacturingWorks.Quality.Migrations
 
                     b.HasIndex("TenantId", "LegalEntityId", "ItemId", "DetectedAt")
                         .HasDatabaseName("ix_nonconformances_history");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Severity", "SourceType")
+                        .HasDatabaseName("ix_nonconformances_lifecycle_filters");
 
                     b.ToTable("nonconformances", "quality");
                 });

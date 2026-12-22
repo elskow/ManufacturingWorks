@@ -346,12 +346,16 @@ internal static partial class InspectionEndpoints
                         x.NonconformanceNumber,
                         x.Status,
                         x.ReasonCode,
+                        string.IsNullOrWhiteSpace(x.Severity) ? QualityNonconformanceSeverities.Major : x.Severity,
+                        string.IsNullOrWhiteSpace(x.SourceType) ? QualityNonconformanceSourceTypes.Other : x.SourceType,
                         Format.Quantity(x.QuantityAffected, x.Uom),
                         Format.Quantity(x.RemainingQuantity, x.Uom),
                         x.LotId,
                         x.DetectedAt,
                         x.CorrectionReasonCode,
-                        x.SuccessorNonconformanceId))
+                        x.SuccessorNonconformanceId,
+                        x.VoidReason,
+                        x.VoidedAt is not null || x.VoidReason is not null))
                     .ToList(),
                 linkedDispositions,
                 linkedActions,

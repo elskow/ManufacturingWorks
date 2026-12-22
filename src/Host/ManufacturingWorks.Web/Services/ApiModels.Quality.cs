@@ -82,12 +82,16 @@ public sealed record InspectionHistoryNonconformance(
     string NonconformanceNumber,
     string Status,
     string ReasonCode,
+    string Severity,
+    string SourceType,
     QuantityValue QuantityAffected,
     QuantityValue RemainingQuantity,
     Guid? LotId,
     DateTimeOffset DetectedAt,
     string? CorrectionReasonCode,
-    Guid? SuccessorNonconformanceId);
+    Guid? SuccessorNonconformanceId,
+    string? VoidReason,
+    bool IsVoided);
 
 public sealed record InspectionHistory(
     Guid InspectionId,
@@ -124,11 +128,19 @@ public sealed record Nonconformance(
     QuantityValue QuantityAffected,
     QuantityValue RemainingQuantity,
     string ReasonCode,
+    string Severity,
+    string SourceType,
+    Guid? OwnerId,
+    DateOnly? DueDate,
+    string? Containment,
     DateTimeOffset DetectedAt,
     string Status,
     DateTimeOffset? ClosedAt,
     string? CorrectionReasonCode,
     Guid? SuccessorNonconformanceId,
+    string? VoidReason,
+    DateTimeOffset? VoidedAt,
+    bool IsVoided,
     IReadOnlyList<Disposition> Dispositions,
     int Version);
 

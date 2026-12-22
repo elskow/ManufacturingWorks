@@ -62,11 +62,19 @@ internal static class NonconformanceViews
         Format.Quantity(nonconformance.QuantityAffected, nonconformance.Uom),
         Format.Quantity(nonconformance.RemainingQuantity, nonconformance.Uom),
         nonconformance.ReasonCode,
+        string.IsNullOrWhiteSpace(nonconformance.Severity) ? QualityNonconformanceSeverities.Major : nonconformance.Severity,
+        string.IsNullOrWhiteSpace(nonconformance.SourceType) ? QualityNonconformanceSourceTypes.Other : nonconformance.SourceType,
+        nonconformance.OwnerId,
+        nonconformance.DueDate,
+        nonconformance.Containment,
         nonconformance.DetectedAt,
         nonconformance.Status,
         nonconformance.ClosedAt,
         nonconformance.CorrectionReasonCode,
         nonconformance.SuccessorNonconformanceId,
+        nonconformance.VoidReason,
+        nonconformance.VoidedAt,
+        nonconformance.VoidedAt is not null || nonconformance.VoidReason is not null,
         dispositions
             .Where(x => x.NonconformanceId == nonconformance.Id)
             .Select(QualityDispositions.View)
@@ -171,6 +179,12 @@ internal static partial class NonconformanceEndpoints
 
         var (quantity, uom) = QualityFormat.ParsePositiveQuantity(body.QuantityAffected, "quantityAffected");
         var reasonCode = QualityReasonCodes.NormalizeCode(body.ReasonCode, "reasonCode");
+        var severity = QualityNonconformanceSeverities.Ensure(body.Severity);
+        var sourceType = QualityNonconformanceSourceTypes.Ensure(body.SourceType);
+        var ownerId = body.OwnerId is { } owner && owner != Guid.Empty ? owner : (Guid?)null;
+        var dueDate = body.DueDate is { } due && due != default ? due : (DateOnly?)null;
+        var containmentText = Format.Text(body.Containment, "containment", 1024, false);
+        var containment = containmentText.Length == 0 ? null : containmentText;
         await QualityReasonCodes.EnsureSeededAsync(database, tenantId, cancellationToken);
         await QualityReasonCodes.RequireActiveAsync(database, tenantId, reasonCode, cancellationToken);
 
@@ -204,10 +218,19 @@ internal static partial class NonconformanceEndpoints
             RemainingQuantity = quantity,
             Uom = uom,
             ReasonCode = reasonCode,
+            Severity = severity,
+            SourceType = sourceType,
+            OwnerId = ownerId,
+            DueDate = dueDate,
+            Containment = containment,
             Status = QualityStatuses.NonconformanceOpen,
             DetectedAt = detectedAt,
             CreatedAt = now,
             ClosedAt = null,
+            CorrectionReasonCode = null,
+            SuccessorNonconformanceId = null,
+            VoidReason = null,
+            VoidedAt = null,
             Version = 1,
             ActorUserId = actorUserId,
             CorrelationId = correlationId,
@@ -238,6 +261,11 @@ internal static partial class NonconformanceEndpoints
                     nonconformance.RemainingQuantity,
                     nonconformance.Uom,
                     nonconformance.ReasonCode,
+                    nonconformance.Severity,
+                    nonconformance.SourceType,
+                    nonconformance.OwnerId,
+                    nonconformance.DueDate,
+                    nonconformance.Containment,
                     nonconformance.DetectedAt,
                     nonconformance.Status,
                 },
@@ -262,6 +290,10 @@ internal static partial class NonconformanceEndpoints
                     nonconformance.LotId,
                     nonconformance.QuantityAffected,
                     nonconformance.ReasonCode,
+                    nonconformance.Severity,
+                    nonconformance.SourceType,
+                    nonconformance.OwnerId,
+                    nonconformance.DueDate,
                 }),
             cancellationToken);
 
@@ -280,6 +312,9 @@ internal static partial class NonconformanceEndpoints
         Guid? itemId,
         Guid? lotId,
         string? status,
+        string? severity,
+        string? sourceType,
+        Guid? ownerId,
         DateOnly? fromDate,
         DateOnly? toDate,
         CancellationToken cancellationToken)
@@ -326,6 +361,23 @@ internal static partial class NonconformanceEndpoints
         if (lotId is { } lot)
         {
             query = query.Where(x => x.LotId == lot);
+        }
+
+        if (!string.IsNullOrWhiteSpace(severity))
+        {
+            var normalized = QualityNonconformanceSeverities.Ensure(severity);
+            query = query.Where(x => x.Severity == normalized);
+        }
+
+        if (!string.IsNullOrWhiteSpace(sourceType))
+        {
+            var normalized = QualityNonconformanceSourceTypes.Ensure(sourceType);
+            query = query.Where(x => x.SourceType == normalized);
+        }
+
+        if (ownerId is { } owner)
+        {
+            query = query.Where(x => x.OwnerId == owner);
         }
 
         if (!string.IsNullOrWhiteSpace(status))

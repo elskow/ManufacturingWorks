@@ -114,6 +114,80 @@ internal static class QualityStatuses
     internal const string CorrectiveActionClosed = "closed";
 }
 
+internal static class QualityNonconformanceSeverities
+{
+    internal const string Minor = "minor";
+    internal const string Major = "major";
+    internal const string Critical = "critical";
+
+    internal static readonly string[] All =
+    [
+        Minor,
+        Major,
+        Critical,
+    ];
+
+    internal static string Ensure(string? value, string field = "severity")
+    {
+        var normalized = (value ?? "").Trim().ToLowerInvariant();
+
+        if (normalized.Length == 0)
+        {
+            return Major;
+        }
+
+        if (!All.Contains(normalized, StringComparer.Ordinal))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "Severity must be minor, major, or critical.",
+                new Dictionary<string, string> { [field] = "minor, major, or critical." });
+        }
+
+        return normalized;
+    }
+}
+
+internal static class QualityNonconformanceSourceTypes
+{
+    internal const string Incoming = "incoming";
+    internal const string InProcess = "in_process";
+    internal const string Final = "final";
+    internal const string Customer = "customer";
+    internal const string Audit = "audit";
+    internal const string Other = "other";
+
+    internal static readonly string[] All =
+    [
+        Incoming,
+        InProcess,
+        Final,
+        Customer,
+        Audit,
+        Other,
+    ];
+
+    internal static string Ensure(string? value, string field = "sourceType")
+    {
+        var normalized = (value ?? "").Trim().ToLowerInvariant();
+
+        if (normalized.Length == 0)
+        {
+            return Other;
+        }
+
+        if (!All.Contains(normalized, StringComparer.Ordinal))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "Source type must be incoming, in_process, final, customer, audit, or other.",
+                new Dictionary<string, string> { [field] = "incoming, in_process, final, customer, audit, or other." });
+        }
+
+        return normalized;
+    }
+}
+
 internal static class QualityDecisions
 {
     internal const string Accept = "accept";

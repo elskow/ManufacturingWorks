@@ -27,6 +27,7 @@ public partial class NonconformancesPanel
     private List<Inspection> _inspections = [];
     private List<Nonconformance> _nonconformances = [];
     private List<QualityReasonCode> _reasonCodes = [];
+    private List<Membership> _members = [];
     private string _nonconformanceFilter = "";
     private string? _nonconformanceStatusFilter;
     private Nonconformance? _selectedNonconformance;
@@ -46,6 +47,8 @@ public partial class NonconformancesPanel
     private Nonconformance? _correctingNonconformance;
     private string _correctionReasonCode = "";
     private Guid? _correctionSuccessorId;
+    private Nonconformance? _voidingNonconformance;
+    private string _voidReason = "";
 
     private bool _canRecord => Session.HasPermission("quality.nonconformance.record");
 
@@ -68,6 +71,8 @@ public partial class NonconformancesPanel
             _selectedNonconformance = null;
             _dispositionNonconformance = null;
             _correctingNonconformance = null;
+            _voidingNonconformance = null;
+            _voidReason = "";
             _appliedPreselect = null;
             _nonconformanceStatusFilter = null;
             _nonconformanceFilter = "";
@@ -79,6 +84,7 @@ public partial class NonconformancesPanel
                 _inspections = [];
                 _nonconformances = [];
                 _reasonCodes = [];
+                _members = [];
             }
             else
             {
@@ -103,6 +109,7 @@ public partial class NonconformancesPanel
         var inspections = await Api.GetAllAsync<Inspection>($"inspections?legalEntityId={entityId}");
         var nonconformances = await Api.GetAllAsync<Nonconformance>($"nonconformances?legalEntityId={entityId}");
         var reasonCodes = await Api.GetAllAsync<QualityReasonCode>("quality-reason-codes");
+        var members = await Api.GetAllAsync<Membership>("memberships");
 
         if (EntityId != entityId)
         {
@@ -138,7 +145,15 @@ public partial class NonconformancesPanel
         _inspections = inspections.Value;
         _nonconformances = nonconformances.Value;
         _reasonCodes = reasonCodes.Value;
+        _members = members.Ok && members.Value is not null ? members.Value : [];
     }
+
+    private string OwnerLabel(Guid? ownerId) =>
+        ownerId is not { } owner
+            ? "Unassigned"
+            : _members.FirstOrDefault(x => x.UserId == owner)?.Email
+                ?? (owner == Session.UserId ? Session.Email : null)
+                ?? QualitySupport.ShortId(owner);
 
     private void ApplyPreselect()
     {
@@ -311,11 +326,69 @@ public partial class NonconformancesPanel
             .OrderBy(candidate => candidate.NonconformanceNumber, StringComparer.Ordinal)
             .ToArray();
 
+    private void StartVoid(Nonconformance nonconformance)
+    {
+        _actionProblem = null;
+        _selectedNonconformance = null;
+        _dispositionNonconformance = null;
+        _correctingNonconformance = null;
+        _voidReason = "";
+        _voidingNonconformance = nonconformance;
+    }
+
+    private void CancelVoid()
+    {
+        _voidingNonconformance = null;
+        _voidReason = "";
+    }
+
+    private async Task VoidNonconformanceAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_voidingNonconformance is not { } nonconformance)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_voidReason))
+        {
+            _actionProblem = QualitySupport.Missing("reason", "Enter a void reason.");
+            return;
+        }
+
+        if (_voidReason.Trim().Length > 512)
+        {
+            _actionProblem = QualitySupport.Missing("reason", "The void reason may not exceed 512 characters.");
+            return;
+        }
+
+        _busy = true;
+        var result = await Api.PostAsync<Nonconformance>(
+            $"nonconformances/{nonconformance.Id}/void",
+            new { reason = _voidReason.Trim() },
+            ifMatch: nonconformance.Version);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Nonconformance {nonconformance.NonconformanceNumber} voided and closed.";
+        CancelVoid();
+        await LoadAsync();
+    }
+
     private void StartCorrection(Nonconformance nonconformance)
     {
         _actionProblem = null;
         _selectedNonconformance = null;
         _dispositionNonconformance = null;
+        _voidingNonconformance = null;
+        _voidReason = "";
         _dispositionStockRows = [];
         _dispositionWarehouseCodes = [];
         _dispositionLocationCodes = [];
@@ -449,6 +522,12 @@ public partial class NonconformancesPanel
         || Display.Quantity(nonconformance.QuantityAffected).Contains(query, StringComparison.OrdinalIgnoreCase)
         || Display.Quantity(nonconformance.RemainingQuantity).Contains(query, StringComparison.OrdinalIgnoreCase)
         || nonconformance.ReasonCode.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || Display.Label(nonconformance.Severity).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || Display.Label(nonconformance.SourceType).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || OwnerLabel(nonconformance.OwnerId).Contains(query, StringComparison.OrdinalIgnoreCase)
+        || (nonconformance.DueDate?.ToString("yyyy-MM-dd").Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+        || (nonconformance.Containment?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+        || (nonconformance.VoidReason?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
         || Display.Label(nonconformance.Status).Contains(query, StringComparison.OrdinalIgnoreCase);
 
     private static string TargetStatus(string decision) => decision switch

@@ -76,12 +76,16 @@ internal sealed record InspectionHistoryNonconformanceView(
     string NonconformanceNumber,
     string Status,
     string ReasonCode,
+    string Severity,
+    string SourceType,
     QuantityView QuantityAffected,
     QuantityView RemainingQuantity,
     Guid? LotId,
     DateTimeOffset DetectedAt,
     string? CorrectionReasonCode,
-    Guid? SuccessorNonconformanceId);
+    Guid? SuccessorNonconformanceId,
+    string? VoidReason,
+    bool IsVoided);
 
 internal sealed record InspectionHistoryView(
     Guid InspectionId,
@@ -169,11 +173,19 @@ internal sealed record NonconformanceView(
     QuantityView QuantityAffected,
     QuantityView RemainingQuantity,
     string ReasonCode,
+    string Severity,
+    string SourceType,
+    Guid? OwnerId,
+    DateOnly? DueDate,
+    string? Containment,
     DateTimeOffset DetectedAt,
     string Status,
     DateTimeOffset? ClosedAt,
     string? CorrectionReasonCode,
     Guid? SuccessorNonconformanceId,
+    string? VoidReason,
+    DateTimeOffset? VoidedAt,
+    bool IsVoided,
     IReadOnlyList<DispositionView> Dispositions,
     int Version);
 
@@ -196,6 +208,8 @@ internal sealed record CorrectNonconformanceRequest(
     string? ReasonCode,
     Guid? SuccessorNonconformanceId);
 
+internal sealed record VoidNonconformanceRequest(string? Reason);
+
 internal sealed record CreateNonconformanceRequest(
     Guid ItemId,
     Guid LegalEntityId,
@@ -203,7 +217,12 @@ internal sealed record CreateNonconformanceRequest(
     Guid? LotId,
     QuantityPayload? QuantityAffected,
     string? ReasonCode,
-    DateTimeOffset? DetectedAt);
+    DateTimeOffset? DetectedAt,
+    string? Severity = null,
+    string? SourceType = null,
+    Guid? OwnerId = null,
+    DateOnly? DueDate = null,
+    string? Containment = null);
 
 internal sealed record CreateDispositionRequest(
     string? Decision,
@@ -241,3 +260,7 @@ internal sealed record UpdateCorrectiveActionRequest(
     string? RootCause,
     string? ActionTaken,
     string? VerificationNote);
+
+internal sealed record CorrectiveActionNonconformanceRequest(
+    Guid? NonconformanceId = null,
+    IReadOnlyList<Guid>? NonconformanceIds = null);

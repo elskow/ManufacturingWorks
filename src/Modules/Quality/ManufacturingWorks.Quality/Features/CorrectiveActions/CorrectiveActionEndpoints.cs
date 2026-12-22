@@ -3,6 +3,7 @@ using System.Security.Claims;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -395,6 +396,217 @@ internal static class CorrectiveActionEndpoints
 
         context.SetVersionHeader(updated.Version);
         return Results.Ok(CorrectiveActionViews.View(updated, links));
+    }
+
+    internal static Task<IResult> LinkNonconformance(
+        Guid correctiveActionId,
+        [FromBody] CorrectiveActionNonconformanceRequest body,
+        QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken) =>
+        ChangeNonconformanceLinksAsync(
+            correctiveActionId,
+            body,
+            adding: true,
+            database,
+            scopeAuthorizer,
+            auditTrail,
+            principal,
+            request,
+            context,
+            cancellationToken);
+
+    internal static Task<IResult> UnlinkNonconformance(
+        Guid correctiveActionId,
+        [FromBody] CorrectiveActionNonconformanceRequest body,
+        QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken) =>
+        ChangeNonconformanceLinksAsync(
+            correctiveActionId,
+            body,
+            adding: false,
+            database,
+            scopeAuthorizer,
+            auditTrail,
+            principal,
+            request,
+            context,
+            cancellationToken);
+
+    private static async Task<IResult> ChangeNonconformanceLinksAsync(
+        Guid correctiveActionId,
+        CorrectiveActionNonconformanceRequest body,
+        bool adding,
+        QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var actorUserId = session.UserId;
+        var correlationId = QualityRequestContext.CorrelationId(context);
+        var now = DateTimeOffset.UtcNow;
+        var requestedIds = NormalizeNonconformanceIds(body);
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        var action = await CorrectiveActionViews.LockAsync(database, tenantId, correctiveActionId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No corrective action matches the identifier.");
+
+        await scopeAuthorizer.Demand(QualityPermissions.CapaManage, action.LegalEntityId, cancellationToken);
+        request.RequireVersion(action.Version);
+
+        if (action.Status != QualityStatuses.CorrectiveActionOpen)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_CAPA_ALREADY_CLOSED,
+                "A closed corrective action cannot change its nonconformance links.",
+                new Dictionary<string, string> { ["status"] = action.Status });
+        }
+
+        var nonconformances = await database.Nonconformances
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && requestedIds.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+
+        if (nonconformances.Count != requestedIds.Count
+            || nonconformances.Any(x => x.LegalEntityId != action.LegalEntityId))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                "One or more nonconformances do not exist for this legal entity.",
+                new Dictionary<string, string> { ["nonconformanceIds"] = string.Join(",", requestedIds) });
+        }
+
+        if (nonconformances.Any(x => x.Status != QualityStatuses.NonconformanceOpen))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "Only open nonconformances can be linked to or removed from a corrective action.",
+                new Dictionary<string, string> { ["nonconformanceIds"] = "Only open nonconformances are valid." });
+        }
+
+        var links = await database.CorrectiveActionNonconformances
+            .Where(x => x.TenantId == tenantId && x.CorrectiveActionId == action.Id)
+            .ToListAsync(cancellationToken);
+        var linkedIds = links.Select(x => x.NonconformanceId).ToHashSet();
+        var currentIds = linkedIds.OrderBy(x => x).ToList();
+        List<Guid> changedIds;
+        List<Guid> updatedIds;
+
+        if (adding)
+        {
+            changedIds = requestedIds.Where(id => !linkedIds.Contains(id)).ToList();
+
+            if (changedIds.Count == 0)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                context.SetVersionHeader(action.Version);
+                return Results.Ok(CorrectiveActionViews.View(action, currentIds));
+            }
+
+            database.CorrectiveActionNonconformances.AddRange(changedIds.Select(nonconformanceId => new CorrectiveActionNonconformance
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                CorrectiveActionId = action.Id,
+                NonconformanceId = nonconformanceId,
+            }));
+            updatedIds = currentIds.Concat(changedIds).OrderBy(x => x).ToList();
+        }
+        else
+        {
+            var removedLinks = links.Where(x => requestedIds.Contains(x.NonconformanceId)).ToList();
+
+            if (removedLinks.Count == 0)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                context.SetVersionHeader(action.Version);
+                return Results.Ok(CorrectiveActionViews.View(action, currentIds));
+            }
+
+            database.CorrectiveActionNonconformances.RemoveRange(removedLinks);
+            changedIds = removedLinks.Select(x => x.NonconformanceId).ToList();
+            updatedIds = currentIds.Except(changedIds).OrderBy(x => x).ToList();
+        }
+
+        var priorVersion = action.Version;
+        var updated = action with { Version = action.Version + 1 };
+        database.Entry(action).CurrentValues.SetValues(updated);
+
+        var eventId = Guid.NewGuid();
+
+        Outbox.Add(
+            database,
+            Outbox.Create(
+                tenantId,
+                eventId,
+                "CorrectiveActionUpdated",
+                new
+                {
+                    eventId,
+                    tenantId,
+                    occurredAt = now,
+                    correctiveActionId = updated.Id,
+                    updated.ActionNumber,
+                    updated.LegalEntityId,
+                    updated.OwnerId,
+                    updated.DueDate,
+                    updated.RootCause,
+                    updated.ActionTaken,
+                    updated.VerificationNote,
+                    nonconformanceIds = updatedIds,
+                    updatedBy = actorUserId,
+                },
+                now,
+                correlationId));
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                adding ? "nonconformance-linked" : "nonconformance-unlinked",
+                "CorrectiveAction",
+                updated.Id,
+                updated.LegalEntityId,
+                new { nonconformanceIds = currentIds, version = priorVersion },
+                new { nonconformanceIds = updatedIds, version = updated.Version }),
+            cancellationToken);
+
+        context.SetVersionHeader(updated.Version);
+        return Results.Ok(CorrectiveActionViews.View(updated, updatedIds));
+    }
+
+    private static List<Guid> NormalizeNonconformanceIds(CorrectiveActionNonconformanceRequest body)
+    {
+        var ids = (body.NonconformanceIds ?? [])
+            .Concat(body.NonconformanceId is { } single && single != Guid.Empty ? [single] : [])
+            .Distinct()
+            .ToList();
+
+        if (ids.Count == 0 || ids.Any(id => id == Guid.Empty))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "At least one nonconformance identifier is required.",
+                new Dictionary<string, string> { ["nonconformanceIds"] = "At least one identifier is required." });
+        }
+
+        return ids;
     }
 
     private static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;

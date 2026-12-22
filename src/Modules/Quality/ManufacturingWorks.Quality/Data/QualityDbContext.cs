@@ -87,13 +87,19 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
                 .HasFilter("characteristic_id IS NOT NULL")
                 .HasDatabaseName("ix_nonconformances_inspection_characteristic");
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ItemId, x.DetectedAt }).HasDatabaseName("ix_nonconformances_history");
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Severity, x.SourceType }).HasDatabaseName("ix_nonconformances_lifecycle_filters");
+            entity.HasIndex(x => new { x.TenantId, x.OwnerId }).HasDatabaseName("ix_nonconformances_owner");
             entity.HasIndex(x => new { x.TenantId, x.LotId }).HasDatabaseName("ix_nonconformances_lot");
             entity.Property(x => x.NonconformanceNumber).HasMaxLength(64);
             entity.Property(x => x.QuantityAffected).HasPrecision(18, 6);
             entity.Property(x => x.RemainingQuantity).HasPrecision(18, 6);
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.ReasonCode).HasMaxLength(48);
+            entity.Property(x => x.Severity).HasMaxLength(16);
+            entity.Property(x => x.SourceType).HasMaxLength(32);
+            entity.Property(x => x.Containment).HasMaxLength(1024);
             entity.Property(x => x.CorrectionReasonCode).HasMaxLength(48);
+            entity.Property(x => x.VoidReason).HasMaxLength(512);
             entity.Property(x => x.Status).HasMaxLength(32);
             entity.Property(x => x.CorrelationId).HasMaxLength(128);
         });

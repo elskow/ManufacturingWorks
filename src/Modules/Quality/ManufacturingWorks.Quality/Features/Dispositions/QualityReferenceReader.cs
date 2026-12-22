@@ -105,8 +105,13 @@ public sealed class QualityReferenceReader(
                 }
                 else
                 {
-                    if (!string.IsNullOrWhiteSpace(reference.CurrentStatus)
-                        && !string.Equals(reference.CurrentStatus, StockStatuses.QualityHold, StringComparison.Ordinal))
+                    var releasing = string.IsNullOrWhiteSpace(reference.TargetStatus)
+                        || string.Equals(reference.TargetStatus, StockStatuses.Available, StringComparison.Ordinal);
+                    var currentAllowed = string.IsNullOrWhiteSpace(reference.CurrentStatus)
+                        || string.Equals(reference.CurrentStatus, StockStatuses.QualityHold, StringComparison.Ordinal)
+                        || (releasing && string.Equals(reference.CurrentStatus, StockStatuses.Blocked, StringComparison.Ordinal));
+
+                    if (!currentAllowed)
                     {
                         return false;
                     }

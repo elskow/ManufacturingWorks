@@ -2,7 +2,7 @@
 
 ## Scope
 
-Quality Management owns inspection plans, revisions, characteristics, inspections, results, nonconformances, the tenant quality reason code catalog, dispositions, and corrective actions. It provides `IInspectionGate` to Inventory for goods-receipt and sales-return posting and `IQualityReferenceReader` for disposition verification. Quality requests stock-status changes only through Inventory `IStockStatusApplier.ApplyDisposition`. Quality must not own stock quantity, stock status, valuation, supplier scoring, cost posting, or customer claim settlement. OpenAPI tag: `Quality`.
+Quality Management owns inspection plans, revisions, characteristics, inspections, results, nonconformances, the tenant quality reason code catalog, dispositions, and corrective actions. It provides `IInspectionGate` to Inventory for goods-receipt, production-output, and sales-return posting and `IQualityReferenceReader` for disposition verification. Quality requests stock-status changes only through Inventory `IStockStatusApplier.ApplyDisposition`. Quality must not own stock quantity, stock status, valuation, supplier scoring, cost posting, or customer claim settlement. OpenAPI tag: `Quality`.
 
 ## Domain model
 
@@ -13,7 +13,7 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - **Characteristic** (`InspectionCharacteristic`): line, uppercase code, type, unit, limits, precision.
 - **Inspection** (`Inspection`): number, plan, pinned revision, source type, `sourceEventId`, source document, lot, quantity, `releasedQuantity`, status, inspector, timestamps, results, version.
 - **Result** (`InspectionResult`): characteristic code, measured value, unit, observation (max 512 characters), pass flag, recorder, timestamp.
-- **Nonconformance** (`Nonconformance`): number, item, legal entity, inspection, characteristic, lot, `quantityAffected`, `remainingQuantity`, unit, reason code, detected and closed timestamps, correction reason, successor, status, version.
+- **Nonconformance** (`Nonconformance`): number, item, legal entity, inspection, characteristic, lot, `quantityAffected`, `remainingQuantity`, unit, reason code, severity (`minor`, `major`, `critical`), source type (`incoming`, `in_process`, `final`, `customer`, `audit`, `other`), optional owner, due date, containment (max 1024 characters), detected and closed timestamps, correction reason, successor, void reason (max 512 characters), voided timestamp, status, version.
 - **Reason code** (`QualityReasonCode`): tenant code (max 48 characters), description (max 256 characters), active flag, version.
 - **Disposition** (`Disposition`): nonconformance, inspection, decision, target status, quantity, unit, decider, timestamp, reversal timestamp, movement references.
 - **Corrective action** (`CorrectiveAction`): number, legal entity, owner, due date, status, root cause, action taken, verification note, linked nonconformances, closed timestamp, version.
@@ -22,7 +22,7 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 
 - **Inspection plan**: `active` to `inactive`. A plan starts active. No reactivation operation exists; a new plan can cover the same scope.
 - **Inspection**: `pending` to `in_progress` to `passed` or `failed`. A one-characteristic inspection completes on its first result. `passed` and `failed` are terminal.
-- **Nonconformance**: `open` to `closed`. Full disposition or correction closes it. It is never deleted.
+- **Nonconformance**: `open` to `closed`. Full disposition, correction, or void closes it. A voided nonconformance is closed with a void reason and voided timestamp. It is never deleted.
 - **Corrective action**: `open` to `closed`. A closed action must not change or close again.
 - **Decision targets**: `accept` targets `available`; `reject`, `rework`, and `return_to_supplier` target `blocked`; `scrap` targets `scrap`; `reverse_release` targets `quality_hold`.
 
@@ -47,18 +47,19 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 3. Quality engineer → `PUT /api/v1/inspection-plans/{inspectionPlanId}/revisions/{revisionId}` with `If-Match` → unpinned current revision replaced.
 4. Quality engineer → `POST /api/v1/inspection-plans/{inspectionPlanId}/deactivate` with `If-Match` → plan inactive.
 
-### Open an inspection for a held receipt or sales return
+### Open an inspection for a held receipt, production output, or sales return
 
 1. Quality inspector → `GET /api/v1/inspections/source-events` → quality-held source events with existing inspection references.
 2. Quality inspector → `POST /api/v1/inspections` with event identifier → active plan resolved, current revision pinned, inspection `pending`.
 3. System → publishes `InspectionOpened`.
 4. For a non-UUID legacy reference, the inspector supplies source document, owned lot, and positive quantity with unit.
 
-### Open an inspection for a production output
+### Gate and auto-open inspections for a production output
 
-1. Quality inspector → `POST /api/v1/inspections` with source type `production_output` → inspection `pending`.
-2. Inventory → production-output posting calls `RequiresInspection`, which returns false, so no hold or automatic inspection occurs.
-3. Quality inspector → opens production-output inspections on demand.
+1. Inventory → production-output posting calls `RequiresInspection` for the item, legal entity, and `production_output`.
+2. With an active `production_output` plan, the gate returns required; Inventory posts each output ledger entry as `quality_hold` and calls `OpenInspection` once per positive quality-held entry.
+3. Quality → opens one `pending` inspection per held output ledger entry with the pinned plan revision and publishes `InspectionOpened`.
+4. Without an active `production_output` plan, Inventory posts output as `available` and opens no inspection; the output source event reader lists only held entries, so no production-output event appears until a plan holds output.
 
 ### Record inspection results
 
@@ -67,11 +68,12 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 3. Failed result → system creates one open nonconformance with reason code `CHARACTERISTIC_FAILED` if none exists and publishes `NonconformanceRecorded`.
 4. System → publishes `InspectionResultRecorded` while open, or `InspectionCompleted` on completion.
 
-### Record and correct a nonconformance
+### Record, correct, or void a nonconformance
 
 1. Quality inspector → `POST /api/v1/nonconformances` → open nonconformance created; `NonconformanceRecorded` published.
 2. System → resolves lot, validates ownership and reason code, stores `detectedAt` in UTC.
 3. Quality inspector → `POST /api/v1/nonconformances/{nonconformanceId}/correct` with `If-Match` → original closed with correction reason and successor; `NonconformanceCorrected` published.
+4. Quality inspector → `POST /api/v1/nonconformances/{nonconformanceId}/void` with `If-Match` and a reason → original closed with remaining quantity zero, void reason, and voided timestamp; `NonconformanceVoided` published. The row is retained.
 
 ### Decide a disposition
 
@@ -84,7 +86,8 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 
 1. Quality manager → `POST /api/v1/corrective-actions` → open action linked to nonconformances; `CorrectiveActionOpened` published.
 2. Quality manager → `PUT /api/v1/corrective-actions/{correctiveActionId}` with `If-Match` → fields updated; `CorrectiveActionUpdated` published on change.
-3. Quality manager → `POST /api/v1/corrective-actions/{correctiveActionId}/close` with `If-Match` → action closed; `CorrectiveActionClosed` published.
+3. Quality manager → `POST` or `DELETE /api/v1/corrective-actions/{correctiveActionId}/nonconformances` with `If-Match` → open nonconformance links added or removed; `CorrectiveActionUpdated` published on change.
+4. Quality manager → `POST /api/v1/corrective-actions/{correctiveActionId}/close` with `If-Match` → action closed; `CorrectiveActionClosed` published.
 
 ### Query and export inspection history
 
@@ -124,13 +127,14 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 
 ### Inspection gate
 
-- `IInspectionGate.RequiresInspection(itemId, sourceType, legalEntityId)` must return false for `production_output`.
-- Otherwise it returns true with the matching plan identifier and current revision identifier when an active plan matches the scope.
+- `IInspectionGate.RequiresInspection(itemId, sourceType, legalEntityId)` returns true with the matching plan identifier and current revision identifier when an active plan matches the item, source type, legal entity, and tenant.
 - It returns false with null identifiers when no active plan matches. Inactive plans never satisfy the gate.
-- Inventory must use only this gate for goods-receipt and sales-return receipt posting. A true answer holds received quantity as `quality_hold`.
+- The gate applies to `goods_receipt`, `production_output`, and `sales_return` sources. A true answer holds posted quantity as `quality_hold`.
+- Inventory must use only this gate for goods-receipt, production-output, and sales-return receipt posting.
 - Gate failure during posting must return `INVENTORY_QUALITY_GATE_UNAVAILABLE`.
-- `IInspectionGate.OpenInspection` returns null for `production_output`, returns the existing inspection identifier for an existing source type and reference, and returns null without an active plan.
-- Inventory calls `OpenInspection` during goods-receipt and sales-return posting for each positive quality-held ledger entry.
+- `IInspectionGate.OpenInspection` returns the existing inspection identifier for an existing source type and reference, returns a newly opened inspection identifier when the matching plan is active, and returns null without an active plan.
+- Inventory calls `OpenInspection` during goods-receipt, production-output, and sales-return posting for each positive quality-held ledger entry.
+- Production-output quality-held ledger entries use Inventory source module `Manufacturing` and source type `production_order`; the quality source-event reader lists these entries for `production_output` and resolves each event by ledger entry identifier.
 
 ### Inspection opening and source events
 
@@ -182,14 +186,23 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - The effective lot must be owned by the item and legal entity. Otherwise return `QUALITY_SOURCE_INVALID`.
 - `quantityAffected` must be positive, rounded to 6 decimals, at least 0.000001, with a unit of 1–16 characters. Otherwise return `QUALITY_QUANTITY_INVALID`.
 - Reason codes must be nonblank, at most 48 characters, and use only letters, digits, `_`, `-`, and `.`. `QUALITY_REASON_CODE_INVALID` applies to invalid or inactive codes. Codes store uppercase.
+- `severity` defaults to `major` and accepts `minor`, `major`, or `critical`. Invalid values return `PLATFORM_SETTING_VALUE_INVALID`.
+- `sourceType` defaults to `other` and accepts `incoming`, `in_process`, `final`, `customer`, `audit`, or `other`. Invalid values return `PLATFORM_SETTING_VALUE_INVALID`.
+- `ownerId` is optional; an empty identifier stores null. `dueDate` is optional; a supplied default date stores null. `containment` is optional text of at most 1024 characters; blank text stores null.
 - `detectedAt` must be present and non-default. Otherwise return `QUALITY_DETECTED_AT_INVALID`. Timestamps store unchanged in UTC.
-- Creation allocates a number, stores `open` with remaining equal to affected quantity, and publishes `NonconformanceRecorded`.
-- Listing requires `quality.read`. Filters are `legalEntityId`, `itemId`, `lotId`, `status` (`open` or `closed`), and dates on `detectedAt`.
-- Invalid status returns `PLATFORM_SETTING_VALUE_INVALID`. A from-date after to-date returns `QUALITY_HISTORY_RANGE_INVALID`.
+- Creation allocates a number, stores `open` with remaining equal to affected quantity, severity, source type, optional owner, due date, and containment, and publishes `NonconformanceRecorded`.
+- Automatic inspection-failure nonconformances use severity `major` and source type `other`.
+- A single fetch using `GET /api/v1/nonconformances/{nonconformanceId}` requires `quality.read` at the nonconformance legal entity and returns the nonconformance view with dispositions and version metadata.
+- Listing requires `quality.read`. Filters are `legalEntityId`, `itemId`, `lotId`, `status` (`open` or `closed`), `severity`, `sourceType`, `ownerId`, and dates on `detectedAt`.
+- Invalid status, severity, or source type returns `PLATFORM_SETTING_VALUE_INVALID`. A from-date after to-date returns `QUALITY_HISTORY_RANGE_INVALID`.
 - Correction requires `quality.nonconformance.record` at the legal entity and `If-Match`. A closed nonconformance returns `QUALITY_NONCONFORMANCE_CORRECTION_INVALID`.
 - Correction requires an active catalog reason code (`QUALITY_REASON_CODE_INVALID`) and a successor identifier. A missing, empty, or self successor returns `QUALITY_NONCONFORMANCE_CORRECTION_INVALID`.
 - The successor must exist in the tenant and match legal entity and item. Missing successors return 404; mismatches return `QUALITY_NONCONFORMANCE_CORRECTION_INVALID`.
 - Correction closes the original, sets remaining to 0, stores `correctionReasonCode`, `successorNonconformanceId`, and `closedAt`, keeps the row, and publishes `NonconformanceCorrected`.
+- Void requires `quality.nonconformance.record` at the legal entity and `If-Match`. A closed nonconformance returns `QUALITY_NONCONFORMANCE_CORRECTION_INVALID`.
+- Void requires a nonblank reason of at most 512 characters; missing or blank text returns `QUALITY_NONCONFORMANCE_CORRECTION_INVALID` and over-length text returns `PLATFORM_SETTING_VALUE_INVALID`.
+- Void closes the original, sets remaining to 0, stores `voidReason`, `voidedAt`, and `closedAt`, keeps the row without a successor, and publishes `NonconformanceVoided`.
+- Nonconformance views expose severity, source type, owner, due date, containment, correction reason, successor, void reason, voided timestamp, and `isVoided`.
 - Dispositions reduce remaining quantity. Reaching 0 closes the nonconformance. Nonconformances are never deleted.
 
 ### Reason code catalog
@@ -232,6 +245,7 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - `IQualityReferenceReader.VerifyDisposition` returns false when both references are absent, legal entity or item is empty, quantity is not positive, or the item is missing.
 - For lot-tracked items, the reference lot must be present and equal the entity lot. For non-lot-tracked items, the entity lot must be null or equal the reference lot.
 - For an inspection-only reference, the inspection must be `passed` and match tenant, legal entity, item, and lot.
+- For inspection-only release to `available`, the current stock status may be `quality_hold`, reworked `blocked`, or null. For reversal to `quality_hold`, the current stock status must be `available` or null.
 - For inspection-only release, quantity must fit unreleased quantity. For reversal to `quality_hold`, quantity must fit released quantity.
 - A nonconformance reference must be `open` and match scope and lot. Its target must not be `quality_hold`, its current status must not be `available`, and its remaining base quantity must cover the request.
 - With both references, the inspection must exist with matching scope and lot, and nonconformance checks apply.
@@ -268,6 +282,11 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - Missing owner or due date returns `QUALITY_CAPA_OWNER_REQUIRED`. Missing nonconformance identifiers return `PLATFORM_SETTING_VALUE_INVALID`.
 - Linked nonconformances must exist in the tenant and same legal entity. Otherwise return 404 `PLATFORM_RESOURCE_NOT_FOUND`.
 - Creation deduplicates links, allocates a number, starts `open`, and stores optional root cause and action taken up to 1024 characters. Empty text stores null.
+- Adding or removing nonconformance links requires `quality.capa.manage` at the legal entity and `If-Match`. A closed action returns `QUALITY_CAPA_ALREADY_CLOSED`.
+- Link changes accept `nonconformanceId` or `nonconformanceIds`, deduplicate identifiers, and return `PLATFORM_SETTING_VALUE_INVALID` when no identifier is supplied.
+- Every referenced nonconformance must exist in the same legal entity and be `open`; missing or cross-entity identifiers return 404 and closed nonconformances return `PLATFORM_SETTING_VALUE_INVALID`.
+- Adding an already linked nonconformance or removing an unlinked identifier returns the unchanged action and version without an event.
+- A change adds or removes links, increments action version, publishes `CorrectiveActionUpdated` with the full linked identifier list, and appends an audit entry.
 - Update requires `If-Match`. Null fields keep current values. Empty root cause, action taken, or verification note clears the field.
 - Update with an explicit empty owner or default due date returns `QUALITY_CAPA_OWNER_REQUIRED`. A closed action returns `QUALITY_CAPA_ALREADY_CLOSED`.
 - An unchanged update returns the action without version increment. A changed update increments version and publishes `CorrectiveActionUpdated`.
@@ -293,9 +312,9 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - `quality.read`: list and fetch plans, inspections, source events, nonconformances, corrective actions, and reason codes.
 - `quality.plan.manage`: manage plans and revisions at legal-entity scope; create and update reason codes at tenant scope.
 - `quality.inspection.record`: open inspections and record results.
-- `quality.nonconformance.record`: record and correct nonconformances.
+- `quality.nonconformance.record`: record, correct, and void nonconformances.
 - `quality.disposition.decide`: decide dispositions, release stock, and reverse releases.
-- `quality.capa.manage`: create, update, and close corrective actions at legal-entity scope.
+- `quality.capa.manage`: create, update, close, and change nonconformance links on corrective actions at legal-entity scope.
 - `quality.history.read`: query and export history within authorized legal-entity scope.
 - A role with only `quality.plan.manage` cannot create or close a corrective action.
 
@@ -312,8 +331,8 @@ Direction is from Quality: outbound contracts and events are provided or sent by
 
 | Contract or event | Direction | Counterpart | Meaning |
 |---|---|---|---|
-| `IInspectionGate.RequiresInspection` | Outbound | Inventory | Inspection requirement, plan, and revision; false for production output. |
-| `IInspectionGate.OpenInspection` | Outbound | Inventory | Opens one inspection per quality-held receipt or return ledger entry. |
+| `IInspectionGate.RequiresInspection` | Outbound | Inventory | Inspection requirement, plan, and revision for goods receipt, production output, and sales return. |
+| `IInspectionGate.OpenInspection` | Outbound | Inventory | Opens one inspection per quality-held receipt, production-output, or return ledger entry. |
 | `IQualityReferenceReader.VerifyDisposition` | Outbound | Inventory | Verifies inspection or nonconformance references, scope, lot, and quantity. |
 | `IQualitySourceEventReader.List` | Inbound | Inventory | Lists quality-held source events, newest first, up to 200. |
 | `IQualitySourceEventReader.Find` | Inbound | Inventory | Resolves one quality-held source event by identifier. |
@@ -326,11 +345,12 @@ Direction is from Quality: outbound contracts and events are provided or sent by
 | `InspectionOpened` | Outbound | Outbox, webhooks | Inspection opened with `inspectionId`, `sourceEventId`, `sourceType`, `itemId`, `legalEntityId`, `lotId`, `planRevisionId`, and `status`. |
 | `InspectionResultRecorded` | Outbound | Outbox, webhooks | One result recorded while open with characteristic, value, and pass flag. |
 | `InspectionCompleted` | Outbound | Outbox, webhooks | All results recorded with `inspectionId`, `planRevisionId`, `status`, `failedCharacteristicCodes`, `inspectorId`, and `completedAt`. |
-| `NonconformanceRecorded` | Outbound | Outbox, webhooks | Nonconformance created manually or from failure with `nonconformanceId`, `itemId`, `legalEntityId`, `lotId`, `quantityAffected`, `reasonCode`, and `detectedAt`. |
+| `NonconformanceRecorded` | Outbound | Outbox, webhooks | Nonconformance created manually or from failure with `nonconformanceId`, `itemId`, `legalEntityId`, `lotId`, `quantityAffected`, `reasonCode`, `severity`, `sourceType`, `ownerId`, `dueDate`, `containment`, and `detectedAt`. |
 | `NonconformanceCorrected` | Outbound | Outbox, webhooks | Nonconformance closed with `priorStatus`, `status`, `correctionReasonCode`, `successorNonconformanceId`, and `correctedBy`. |
+| `NonconformanceVoided` | Outbound | Outbox, webhooks | Nonconformance closed with `priorStatus`, `status`, `voidReason`, `voidedAt`, and `voidedBy`. |
 | `DispositionDecided` | Outbound | Outbox, webhooks | Disposition applied with `nonconformanceId`, `dispositionType`, `quantity`, `targetStockStatus`, `decidedBy`, `decidedAt`, and `remainingQuantity`. |
 | `InspectionReleased` | Outbound | Outbox, webhooks | Passed inspection released stock to available with quantity, `releasedQuantity`, and `fullyReleased`. |
 | `InspectionReleaseReversed` | Outbound | Outbox, webhooks | Latest active release returned to quality hold with release and quantity. |
 | `CorrectiveActionOpened` | Outbound | Outbox, webhooks | Corrective action opened with owner, due date, and links. |
-| `CorrectiveActionUpdated` | Outbound | Outbox, webhooks | Open corrective action fields updated. |
+| `CorrectiveActionUpdated` | Outbound | Outbox, webhooks | Open corrective action fields or linked nonconformance identifiers updated. |
 | `CorrectiveActionClosed` | Outbound | Outbox, webhooks | Corrective action closed with `nonconformanceIds`, `ownerId`, `dueDate`, `verificationNoteRef`, and `closedAt`. |

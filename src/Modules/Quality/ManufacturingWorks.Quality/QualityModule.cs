@@ -110,9 +110,18 @@ public static class QualityModule
         group.MapPost("/nonconformances", NonconformanceEndpoints.Create)
             .Produces<NonconformanceView>(StatusCodes.Status201Created)
             .WithETag();
+        group.MapGet("/nonconformances/{nonconformanceId:guid}", NonconformanceEndpoints.Get)
+            .Produces<NonconformanceView>()
+            .WithETag();
         group.MapPost(
             "/nonconformances/{nonconformanceId:guid}/correct",
             NonconformanceEndpoints.Correct)
+            .Produces<NonconformanceView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost(
+            "/nonconformances/{nonconformanceId:guid}/void",
+            NonconformanceEndpoints.Void)
             .Produces<NonconformanceView>()
             .WithIfMatch()
             .WithETag();
@@ -139,6 +148,18 @@ public static class QualityModule
         group.MapPost(
             "/corrective-actions/{correctiveActionId:guid}/close",
             CorrectiveActionEndpoints.Close)
+            .Produces<CorrectiveActionView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost(
+            "/corrective-actions/{correctiveActionId:guid}/nonconformances",
+            CorrectiveActionEndpoints.LinkNonconformance)
+            .Produces<CorrectiveActionView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapDelete(
+            "/corrective-actions/{correctiveActionId:guid}/nonconformances",
+            CorrectiveActionEndpoints.UnlinkNonconformance)
             .Produces<CorrectiveActionView>()
             .WithIfMatch()
             .WithETag();

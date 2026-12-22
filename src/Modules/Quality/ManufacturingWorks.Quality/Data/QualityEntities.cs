@@ -96,12 +96,19 @@ public sealed record Nonconformance
     public decimal RemainingQuantity { get; init; }
     public string Uom { get; init; } = "";
     public string ReasonCode { get; init; } = "";
+    public string Severity { get; init; } = "major";
+    public string SourceType { get; init; } = "other";
+    public Guid? OwnerId { get; init; }
+    public DateOnly? DueDate { get; init; }
+    public string? Containment { get; init; }
     public string Status { get; init; } = "";
     public DateTimeOffset DetectedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? ClosedAt { get; init; }
     public string? CorrectionReasonCode { get; init; }
     public Guid? SuccessorNonconformanceId { get; init; }
+    public string? VoidReason { get; init; }
+    public DateTimeOffset? VoidedAt { get; init; }
     public int Version { get; init; }
     public Guid ActorUserId { get; init; }
     public string CorrelationId { get; init; } = "";

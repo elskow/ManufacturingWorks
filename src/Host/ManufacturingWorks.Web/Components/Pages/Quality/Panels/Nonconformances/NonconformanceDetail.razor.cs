@@ -17,6 +17,8 @@ public partial class NonconformanceDetail
 
     [Parameter] public IReadOnlyList<Nonconformance> Nonconformances { get; set; } = [];
 
+    [Parameter] public IReadOnlyList<Membership> Members { get; set; } = [];
+
     [Parameter] public string Timezone { get; set; } = "";
 
     [Parameter] public bool Busy { get; set; }
@@ -27,7 +29,16 @@ public partial class NonconformanceDetail
 
     [Parameter] public EventCallback<Nonconformance> OnCorrect { get; set; }
 
+    [Parameter] public EventCallback<Nonconformance> OnVoid { get; set; }
+
     [Inject] private SessionStore Session { get; set; } = default!;
+
+    private string OwnerLabel =>
+        Nonconformance.OwnerId is not { } ownerId
+            ? "Unassigned"
+            : Members.FirstOrDefault(x => x.UserId == ownerId)?.Email
+                ?? (ownerId == Session.UserId ? Session.Email : null)
+                ?? QualitySupport.ShortId(ownerId);
 
     private static readonly string[] NonconformanceProgressSteps = ["Open", "Closed"];
 
@@ -66,7 +77,12 @@ public partial class NonconformanceDetail
 
         steps.Add(new("Nonconformance", nonconformance.NonconformanceNumber, Lucide.TriangleExclamationPoint, nonconformance.Status, Current: true));
 
-        if (!string.IsNullOrWhiteSpace(nonconformance.CorrectionReasonCode))
+        if (nonconformance.IsVoided)
+        {
+            steps.Add(new("Void", nonconformance.VoidReason ?? "Voided", Lucide.Undo2,
+                nonconformance.Status));
+        }
+        else if (!string.IsNullOrWhiteSpace(nonconformance.CorrectionReasonCode))
         {
             steps.Add(new("Correction", nonconformance.CorrectionReasonCode, Lucide.Undo2,
                 nonconformance.SuccessorNonconformanceId is null ? null : QualitySupport.ShortId(nonconformance.SuccessorNonconformanceId)));
@@ -77,9 +93,12 @@ public partial class NonconformanceDetail
             steps.Add(new("Disposition", disposed ? "Applied" : "Pending", Lucide.SlidersHorizontal, Muted: !disposed));
         }
 
-        var posted = nonconformance.Dispositions.Count > 0;
-        steps.Add(new("Stock", posted ? "Posted" : "Pending", Lucide.Book,
-            Href: posted ? $"/stock/ledger?entity={nonconformance.LegalEntityId}" : null, Muted: !posted));
+        if (!nonconformance.IsVoided)
+        {
+            var posted = nonconformance.Dispositions.Count > 0;
+            steps.Add(new("Stock", posted ? "Posted" : "Pending", Lucide.Book,
+                Href: posted ? $"/stock/ledger?entity={nonconformance.LegalEntityId}" : null, Muted: !posted));
+        }
 
         return steps;
     }

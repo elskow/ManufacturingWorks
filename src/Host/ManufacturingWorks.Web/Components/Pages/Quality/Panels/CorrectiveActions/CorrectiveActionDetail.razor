@@ -69,7 +69,7 @@
                             </a>
                             @if (nonconformance is not null)
                             {
-                                <span class="text-muted">@QualitySupport.ItemLabel(Items, nonconformance.ItemId) · @Display.Label(nonconformance.Status)</span>
+                                <span class="text-muted">@QualitySupport.ItemLabel(Items, nonconformance.ItemId) · @Display.Label(nonconformance.Status) · @Display.Label(nonconformance.Severity) · @Display.Label(nonconformance.SourceType)</span>
                             }
                         </li>
                     }

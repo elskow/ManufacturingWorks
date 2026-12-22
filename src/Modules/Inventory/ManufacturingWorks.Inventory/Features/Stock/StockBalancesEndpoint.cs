@@ -88,7 +88,8 @@ internal static class StockBalancesEndpoint
             rows.Select(row =>
             {
                 var uom = catalog.GetValueOrDefault(row.ItemId)?.BaseUom ?? "";
-                var lotCode = row.LotId is { } lotId && lots.TryGetValue(lotId, out var lot) ? lot.Code : null;
+                var lot = row.LotId is { } lotId ? lots.GetValueOrDefault(lotId) : null;
+                var lotCode = lot?.Code;
                 var serialCode = row.SerialId is { } serialId && serials.TryGetValue(serialId, out var serial) ? serial.Code : null;
                 var scrap = string.Equals(row.StockStatus, StockStatuses.Scrap, StringComparison.Ordinal);
                 var unitCost = scrap
@@ -106,6 +107,7 @@ internal static class StockBalancesEndpoint
                     row.LotId,
                     row.SerialId,
                     lotCode,
+                    lot?.ExpiresAt,
                     serialCode,
                     row.StockStatus,
                     Format.Quantity(row.Quantity, uom),

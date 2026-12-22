@@ -215,6 +215,11 @@ public sealed class StockStatusApplier(
                 throw new Rejection(RejectionCodes.INVENTORY_SERIAL_LOT_MISMATCH, "The serial number belongs to another lot.");
             }
 
+            if (string.Equals(target, StockStatuses.Available, StringComparison.Ordinal))
+            {
+                InventoryItems.EnsureLotNotExpired(item, lot, now);
+            }
+
             var locationKey = (
                 line.WarehouseId,
                 line.StorageLocationId != Guid.Empty
@@ -249,9 +254,7 @@ public sealed class StockStatusApplier(
         {
             var first = resolved[0];
 
-            var expectedCurrentStatus = string.Equals(first.TargetStatus, StockStatuses.QualityHold, StringComparison.Ordinal)
-                ? StockStatuses.Available
-                : StockStatuses.QualityHold;
+            var expectedCurrentStatus = StockStatusTransitions.ExpectedCurrentStatus(first.TargetStatus);
 
             if (await qualityReferences.VerifyDisposition(
                     new QualityDispositionReference(
@@ -289,9 +292,7 @@ public sealed class StockStatusApplier(
         {
             foreach (var line in resolved)
             {
-                var expectedCurrentStatus = string.Equals(line.TargetStatus, StockStatuses.QualityHold, StringComparison.Ordinal)
-                    ? StockStatuses.Available
-                    : StockStatuses.QualityHold;
+                var expectedCurrentStatus = StockStatusTransitions.ExpectedCurrentStatus(line.TargetStatus);
                 var verified = await qualityReferences.VerifyDisposition(
                     new QualityDispositionReference(
                         legalEntityId,
@@ -439,18 +440,18 @@ public sealed class StockStatusApplier(
                 if (!hasQualityReference)
                 {
                     candidates = candidates
-                        .Where(x => !string.Equals(x.StockStatus, StockStatuses.QualityHold, StringComparison.Ordinal))
+                        .Where(x => !StockStatusTransitions.RequiresVerifiedReference(x.StockStatus, line.TargetStatus))
                         .ToList();
 
                     if (candidates.Count == 0)
                     {
                         throw new Rejection(
                             RejectionCodes.INVENTORY_DISPOSITION_REFERENCE_REQUIRED,
-                            "Releasing quality-held stock requires a valid Quality inspection or nonconformance reference.",
+                            "Releasing quality-held or blocked stock to available requires a valid Quality inspection or nonconformance reference.",
                             new Dictionary<string, string>
                             {
-                                ["inspectionId"] = "Required when releasing quality-held stock.",
-                                ["nonconformanceId"] = "Required when releasing quality-held stock.",
+                                ["inspectionId"] = "Required when releasing quality-held or blocked stock.",
+                                ["nonconformanceId"] = "Required when releasing quality-held or blocked stock.",
                             });
                     }
                 }

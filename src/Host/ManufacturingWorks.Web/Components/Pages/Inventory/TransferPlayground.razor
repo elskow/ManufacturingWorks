@@ -165,6 +165,10 @@ else
                                         {
                                             <span> · lot @chip.LotCode</span>
                                         }
+                                        @if (chip.LotExpiresAt is { } lotExpiresAt)
+                                        {
+                                            <span> · @(lotExpiresAt < DateTimeOffset.UtcNow ? "expired" : $"expires {lotExpiresAt:yyyy-MM-dd}")</span>
+                                        }
                                         @if (chip.SerialId is not null)
                                         {
                                             <span> · serial tracked</span>

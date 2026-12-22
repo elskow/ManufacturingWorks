@@ -15,6 +15,7 @@ internal static partial class StockTransfers
     internal static async Task<IResult> Receive(
         Guid stockTransferId,
         InventoryDbContext database,
+        IItemCatalog items,
         ILegalEntityDirectory legalEntities,
         IScopeAuthorizer scopeAuthorizer,
         IWarehouseDirectory warehouseDirectory,
@@ -65,6 +66,14 @@ internal static partial class StockTransfers
                 "The transfer has already been received.",
                 new Dictionary<string, string> { ["stockTransferId"] = stockTransferId.ToString() });
         }
+
+        var item = await items.Get(document.Line.ItemId, cancellationToken);
+        var lot = document.Line.LotId is { } lotId
+            ? await database.Lots
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == lotId, cancellationToken)
+            : null;
+        InventoryItems.EnsureLotNotExpired(item, lot, now);
 
         var entity = await legalEntities.Get(document.Header.LegalEntityId, cancellationToken);
         var fromStorageLocationId = await InventoryLocations.ResolveAsync(

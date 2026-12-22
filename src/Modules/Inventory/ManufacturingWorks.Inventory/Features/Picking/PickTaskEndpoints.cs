@@ -136,7 +136,7 @@ internal static class PickTaskEndpoints
         var item = catalog.GetValueOrDefault(request.ItemId)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No item matches the identifier.");
 
-        var rows = await AvailableRowsAsync(database, warehouseDirectory, tenantId, request.LegalEntityId, request.WarehouseId, request.ItemId, request.LotId, cancellationToken);
+        var rows = await AvailableRowsAsync(database, warehouseDirectory, tenantId, request.LegalEntityId, request.WarehouseId, request.ItemId, item, request.LotId, cancellationToken);
         var allocations = DirectedWarehousePlanner.Allocate(rows, quantity);
         var allocatedTotal = Amounts.RoundQuantity(allocations.Sum(x => x.Quantity));
 
@@ -293,10 +293,35 @@ internal static class PickTaskEndpoints
         }
 
         var catalog = await InventoryItems.SnapshotsAsync(items, [task.ItemId], cancellationToken);
-        var uom = catalog.GetValueOrDefault(task.ItemId)?.BaseUom ?? "";
+        var itemSnapshot = catalog.GetValueOrDefault(task.ItemId);
+        var uom = itemSnapshot?.BaseUom ?? "";
         movementLines = movementLines
             .Select(line => line with { Uom = uom })
             .ToList();
+        var now = DateTimeOffset.UtcNow;
+
+        if (itemSnapshot is not null)
+        {
+            var lotIds = movementLines
+                .Where(line => line.LotId is not null)
+                .Select(line => line.LotId!.Value)
+                .Distinct()
+                .ToArray();
+            var lots = lotIds.Length == 0
+                ? new Dictionary<Guid, Lot>()
+                : await database.Lots
+                    .AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && lotIds.Contains(x.Id))
+                    .ToDictionaryAsync(x => x.Id, cancellationToken);
+
+            foreach (var line in movementLines)
+            {
+                if (line.LotId is { } lotId && lots.TryGetValue(lotId, out var lot))
+                {
+                    InventoryItems.EnsureLotNotExpired(itemSnapshot, lot, now);
+                }
+            }
+        }
 
         var movement = await stockMovements.PostGoodsIssue(
             new StockMovementRequest(
@@ -307,7 +332,6 @@ internal static class PickTaskEndpoints
                 task.Number),
             cancellationToken);
 
-        var now = DateTimeOffset.UtcNow;
         var updated = task with
         {
             Status = PickTaskStatuses.Completed,
@@ -469,6 +493,7 @@ internal static class PickTaskEndpoints
         Guid legalEntityId,
         Guid warehouseId,
         Guid itemId,
+        ItemSnapshot item,
         Guid? lotId,
         CancellationToken cancellationToken)
     {
@@ -498,7 +523,13 @@ internal static class PickTaskEndpoints
                 .Where(x => x.TenantId == tenantId && lotIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, cancellationToken);
 
+        var now = DateTimeOffset.UtcNow;
+
         return balances
+            .Where(balance => !item.Tracking.ExpiryRequired
+                || (balance.LotId is { } availableLotId
+                    && lots.TryGetValue(availableLotId, out var availableLot)
+                    && !InventoryItems.IsExpiredLot(item, availableLot, now)))
             .Select(balance => new AvailableStockRow(
                 balance.StorageLocationId,
                 locationById.GetValueOrDefault(balance.StorageLocationId)?.Code ?? "",

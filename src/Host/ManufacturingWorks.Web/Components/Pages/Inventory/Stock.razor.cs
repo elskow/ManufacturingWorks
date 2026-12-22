@@ -2627,7 +2627,9 @@ public partial class Stock : IDisposable
     {
         var item = _items.FirstOrDefault(candidate => candidate.Id == lot.ItemId);
         var itemLabel = item is null ? "Unknown item" : $"{item.Code} · {item.Name}";
-        var expiry = lot.ExpiresAt is { } expiresAt ? $" · expires {expiresAt:yyyy-MM-dd}" : "";
+        var expiry = lot.ExpiresAt is { } expiresAt
+            ? $" · expires {expiresAt:yyyy-MM-dd}{(LotExpired(expiresAt) ? " (expired)" : "")}"
+            : " · no expiry";
         return $"{lot.Code} · {itemLabel}{expiry}";
     }
 
@@ -2806,6 +2808,31 @@ public partial class Stock : IDisposable
 
     private string LotCodeById(Guid? lotId) =>
         lotId is { } id && _lotCodes.TryGetValue(id, out var code) ? code : "—";
+
+    private static bool LotExpired(DateTimeOffset? expiresAt) =>
+        expiresAt is { } value && value < DateTimeOffset.UtcNow;
+
+    private static string LotExpiryLabel(DateTimeOffset? expiresAt) =>
+        expiresAt is { } value
+            ? LotExpired(value)
+                ? $"Expired {value:yyyy-MM-dd}"
+                : $"Expires {value:yyyy-MM-dd}"
+            : "No expiry";
+
+    private static string LotExpiryBadgeClass(DateTimeOffset? expiresAt) =>
+        expiresAt is not null && LotExpired(expiresAt)
+            ? Display.BadgeClass("expired")
+            : "border-line bg-surface-2 text-muted";
+
+    private static string LotOptionLabel(LotView lot) =>
+        lot.ExpiresAt is { } expiresAt
+            ? $"{lot.Code} · expires {expiresAt:yyyy-MM-dd}{(LotExpired(expiresAt) ? " (expired)" : "")}"
+            : $"{lot.Code} · no expiry";
+
+    private string MobileLotLabel(Guid? lotId, string? lotCode, DateTimeOffset? expiresAt) =>
+        lotId is null
+            ? LotCode(lotId, lotCode)
+            : $"{LotCode(lotId, lotCode)} · {LotExpiryLabel(expiresAt)}";
 
     private string SerialCodeById(Guid? serialId) =>
         serialId is { } id && _serialCodes.TryGetValue(id, out var code) ? code : "—";

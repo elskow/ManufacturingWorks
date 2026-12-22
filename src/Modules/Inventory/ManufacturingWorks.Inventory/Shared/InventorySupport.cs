@@ -365,12 +365,23 @@ internal static class InventoryItems
                 new Dictionary<string, string> { ["serialId"] = serial.Id.ToString() });
         }
 
-        if (item.Tracking.ExpiryRequired && lot is not null && (lot.ExpiresAt is null || lot.ExpiresAt < now))
+        EnsureLotNotExpired(item, lot, now);
+    }
+
+    internal static bool IsExpiredLot(ItemSnapshot? item, Lot? lot, DateTimeOffset now) =>
+        item is not null
+        && item.Tracking.ExpiryRequired
+        && lot is not null
+        && (lot.ExpiresAt is null || lot.ExpiresAt < now);
+
+    internal static void EnsureLotNotExpired(ItemSnapshot item, Lot? lot, DateTimeOffset now)
+    {
+        if (IsExpiredLot(item, lot, now))
         {
             throw new Rejection(
                 RejectionCodes.INVENTORY_LOT_EXPIRED,
                 "The lot carries no valid expiry for an expiry-controlled item.",
-                new Dictionary<string, string> { ["lotId"] = lot.Id.ToString() });
+                new Dictionary<string, string> { ["lotId"] = lot!.Id.ToString() });
         }
     }
 }

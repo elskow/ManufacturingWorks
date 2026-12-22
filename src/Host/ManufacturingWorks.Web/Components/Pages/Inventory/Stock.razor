@@ -318,7 +318,13 @@ else
                             <tr @key="@($"{row.ItemId}:{row.WarehouseId}:{row.StorageLocationId}:{row.LotId}:{row.SerialId}")">
                                 <td>@ItemLabel(row.ItemId)</td>
                                 <td class="font-mono text-[0.82em]" title="@row.StorageLocationId">@LocationCode(row.StorageLocationId)</td>
-                                <td class="font-mono text-[0.82em]">@LotCode(row.LotId, row.LotCode)</td>
+                                <td class="font-mono text-[0.82em]">
+                                    @LotCode(row.LotId, row.LotCode)
+                                    @if (row.LotId is not null)
+                                    {
+                                        <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border font-sans text-[0.6875rem] font-semibold whitespace-nowrap @LotExpiryBadgeClass(row.LotExpiresAt)">@LotExpiryLabel(row.LotExpiresAt)</span>
+                                    }
+                                </td>
                                 <td class="font-mono text-[0.82em]">@SerialCode(row.SerialId, row.SerialCode)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.OnHand)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.Reserved)</td>
@@ -351,7 +357,7 @@ else
                             <p class="m-0 text-right text-sm font-semibold tabular-nums text-ink">@Display.Quantity(row.Available)</p>
                         </div>
                         <p class="m-0 mt-1 text-xs text-muted">
-                            @LocationCode(row.StorageLocationId) · lot @LotCode(row.LotId, row.LotCode) · serial @SerialCode(row.SerialId, row.SerialCode)
+                            @LocationCode(row.StorageLocationId) · lot @MobileLotLabel(row.LotId, row.LotCode, row.LotExpiresAt) · serial @SerialCode(row.SerialId, row.SerialCode)
                         </p>
                         <details class="mt-2">
                             <summary class="inline-flex min-h-11 cursor-pointer items-center text-xs font-semibold text-accent-hover">More balances</summary>
@@ -443,7 +449,13 @@ else
                                 <td>@ItemLabel(balance.ItemId)</td>
                                 <td class="font-mono text-[0.82em]">@WarehouseCode(balance.WarehouseId)</td>
                                 <td class="font-mono text-[0.82em]" title="@balance.StorageLocationId">@LocationCode(balance.StorageLocationId)</td>
-                                <td class="font-mono text-[0.82em]">@LotCode(balance.LotId, balance.LotCode)</td>
+                                <td class="font-mono text-[0.82em]">
+                                    @LotCode(balance.LotId, balance.LotCode)
+                                    @if (balance.LotId is not null)
+                                    {
+                                        <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border font-sans text-[0.6875rem] font-semibold whitespace-nowrap @LotExpiryBadgeClass(balance.LotExpiresAt)">@LotExpiryLabel(balance.LotExpiresAt)</span>
+                                    }
+                                </td>
                                 <td class="font-mono text-[0.82em]">@SerialCode(balance.SerialId, balance.SerialCode)</td>
                                 <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(balance.StockStatus)">@Display.Label(balance.StockStatus)</span></td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(balance.Quantity)</td>
@@ -463,7 +475,7 @@ else
                             <p class="m-0 text-sm font-semibold text-ink">@ItemLabel(balance.ItemId)</p>
                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(balance.StockStatus)">@Display.Label(balance.StockStatus)</span>
                         </div>
-                        <p class="m-0 mt-1 text-xs text-muted">@WarehouseCode(balance.WarehouseId) · @LocationCode(balance.StorageLocationId) · lot @LotCode(balance.LotId, balance.LotCode) · serial @SerialCode(balance.SerialId, balance.SerialCode)</p>
+                        <p class="m-0 mt-1 text-xs text-muted">@WarehouseCode(balance.WarehouseId) · @LocationCode(balance.StorageLocationId) · lot @MobileLotLabel(balance.LotId, balance.LotCode, balance.LotExpiresAt) · serial @SerialCode(balance.SerialId, balance.SerialCode)</p>
                         <div class="mt-2 flex items-baseline justify-between gap-2 text-sm tabular-nums text-ink">
                             <span>@Display.Quantity(balance.Quantity)</span>
                             <span class="font-semibold">@Display.Money(balance.Value)</span>
@@ -867,7 +879,7 @@ else
                                 <option value="">No lot</option>
                                 @foreach (var lot in _adjustLots)
                                 {
-                                    <option value="@lot.Id">@lot.Code@(lot.ExpiresAt is null ? "" : $" · expires {lot.ExpiresAt:yyyy-MM-dd}")</option>
+                                    <option value="@lot.Id">@LotOptionLabel(lot)</option>
                                 }
                             </select>
                         </div>
@@ -1090,7 +1102,7 @@ else
                                             <option value="">No lot</option>
                                             @foreach (var lot in line.Lots)
                                             {
-                                                <option value="@lot.Id">@lot.Code</option>
+                                                <option value="@lot.Id">@LotOptionLabel(lot)</option>
                                             }
                                         </select>
                                     </div>
@@ -1326,7 +1338,7 @@ else
                                 <option value="">No lot</option>
                                 @foreach (var lot in _transferLots)
                                 {
-                                    <option value="@lot.Id">@lot.Code@(lot.ExpiresAt is null ? "" : $" · expires {lot.ExpiresAt:yyyy-MM-dd}")</option>
+                                    <option value="@lot.Id">@LotOptionLabel(lot)</option>
                                 }
                             </select>
                         </div>
@@ -1565,7 +1577,7 @@ else
                                 <option value="">No lot</option>
                                 @foreach (var lot in _reservationLots)
                                 {
-                                    <option value="@lot.Id">@lot.Code@(lot.ExpiresAt is null ? "" : $" · expires {lot.ExpiresAt:yyyy-MM-dd}")</option>
+                                    <option value="@lot.Id">@LotOptionLabel(lot)</option>
                                 }
                             </select>
                         </div>

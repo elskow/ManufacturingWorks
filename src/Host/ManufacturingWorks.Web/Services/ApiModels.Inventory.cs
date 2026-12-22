@@ -31,6 +31,7 @@ public sealed record StockBalanceRow(
     Guid? LotId,
     Guid? SerialId,
     string? LotCode,
+    DateTimeOffset? LotExpiresAt,
     string? SerialCode,
     string StockStatus,
     QuantityValue Quantity,

@@ -63,7 +63,7 @@ public partial class TransferPlayground : IDisposable
     {
         ["quality_hold"] = ["available", "blocked", "scrap"],
         ["available"] = ["quality_hold", "blocked", "scrap"],
-        ["blocked"] = ["available", "scrap"],
+        ["blocked"] = ["available", "quality_hold", "scrap"],
         ["in_transit"] = [],
         ["scrap"] = []
     };
@@ -265,6 +265,7 @@ public partial class TransferPlayground : IDisposable
             item?.Name ?? item?.Code ?? "Item",
             item?.Code ?? "",
             lotCode,
+            balance.LotExpiresAt,
             balance.Quantity.Amount,
             balance.Quantity.Uom,
             balance.StockStatus == "available");
@@ -691,6 +692,7 @@ public partial class TransferPlayground : IDisposable
         string ItemLabel,
         string ItemCode,
         string? LotCode,
+        DateTimeOffset? LotExpiresAt,
         decimal Quantity,
         string Uom,
         bool CanMove);

@@ -30,7 +30,7 @@ Inventory exposes the `Inventory` OpenAPI tag with 34 operations and consumes no
 |---|---|
 | `available` | `quality_hold`, `blocked`, `scrap` |
 | `quality_hold` | `available`, `blocked`, `scrap` |
-| `blocked` | `available`, `scrap` |
+| `blocked` | `available`, `quality_hold`, `scrap` |
 | `in_transit` | `available` |
 | `scrap` | None; terminal |
 
@@ -68,7 +68,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 1. Operator selects item, tracking, source and destination locations, quantity.
 2. Inventory validates and posts issue leg into `in_transit`.
 3. Destination confirms arrival with `If-Match` and `Idempotency-Key`.
-4. Inventory posts receipt leg to destination `available`.
+4. Inventory validates destination lot expiry and posts receipt leg to destination `available`.
 
 ### Post a stock adjustment with approval
 
@@ -103,8 +103,8 @@ Reservation stays `active` until full release sets `released` or full consumptio
 
 ### Apply a quality disposition
 
-1. Manager selects owned held stock, quantity, target, quality reference.
-2. Inventory verifies reference and transition, moves owned balances, writes paired entries.
+1. Manager selects owned held or blocked stock, quantity, target, quality reference.
+2. Inventory verifies reference, transition, lot expiry, moves owned balances, writes paired entries.
 3. Scrap reduces valuation, commits pending `inventory.scrap`, calls Accounting after commit.
 
 ### Record a cycle count
@@ -118,8 +118,8 @@ Reservation stays `active` until full release sets `released` or full consumptio
 ### Pick and put away stock
 
 1. Operator requests putaway suggestions and creates pick task for item and quantity.
-2. Inventory allocates owned available stock by location priority then lot expiry.
-3. Operator records picks; Inventory posts one goods issue and completes task.
+2. Inventory allocates unexpired owned available stock by location priority then lot expiry.
+3. Operator records picks; Inventory rejects expired lots and posts one goods issue and completes task.
 
 ### Query lot genealogy
 
@@ -146,6 +146,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Inventory computes available quantity server-side and ignores any client value.
 - Available is `available` status quantity minus reserved quantity, floored at 0.
 - Availability excludes consignment; on-hand excludes `in_transit` and `scrap`.
+- Availability excludes expired lots and lots without a valid expiry for expiry-controlled items from `available`, `reserved`, and `qualityHeld` quantities while keeping `onHand`, `blocked`, and `inTransit` visible.
 - Availability groups by item, warehouse, location, lot, serial; reports `onHand`, `reserved`, `qualityHeld`, `blocked`, `inTransit`, `available`.
 - Missing `legalEntityId` or `storageLocationId` on availability fails with `INVENTORY_STOCK_KEY_INCOMPLETE`.
 - An issue without reservation requires `quantity - reserved >= issue quantity`, else `INVENTORY_INSUFFICIENT_AVAILABLE`.
@@ -167,8 +168,9 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - An issue posts a negative entry at current legal-entity unit cost; a receipt posts positive after the quality gate.
 - Result lines report accepted and rejected quantities, status, location, identifiers, reservation, reference.
 - Ledger query requires `legalEntityId`, validates `stockStatus`, filters item, warehouse, location, status, time, newest first.
-- Balance query requires `legalEntityId`, filters item and warehouse, reports scrap at zero cost and value.
-- Lot and serial lists filter item and code prefix, page by ID.
+- Balance query requires `legalEntityId`, filters item and warehouse, reports lot expiry and scrap at zero cost and value.
+- Lot lists filter item, code prefix, `expired`, `expiresBefore`, and `expiresAfter`; serial lists filter item and code prefix; both page by ID.
+- `expired=true` selects lots with an expiry before now; `expired=false` selects lots with no expiry or an expiry at or after now.
 
 ### Valuation, landed cost, and accounting
 
@@ -202,6 +204,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Issue above reservation open quantity fails with `INVENTORY_RESERVATION_EXCEEDS_OPEN`.
 - Valid citation consumes reservation in posting transaction, reduces reserved, records history, emits `ReservationConsumed`.
 - Production output requires lot for lot-tracked item and quantity 1.000000 for serial-tracked item.
+- `IQualitySourceEventReader` lists positive `quality_hold` ledger entries and maps goods receipt to Procurement `goods_receipt`, production output to Manufacturing `production_order`, and sales return to Sales `sales_return`.
 - If output lot exists, every input lot with negative ledger entry for order must appear in `LotConsumptions`, else `INVENTORY_GENEALOGY_CONSUMPTIONS_REQUIRED`.
 - Issued input lots come from ledger, not caller.
 - Production output writes one `LotGenealogy` row per consumed lot, production order ID for Manufacturing `production_order`.
@@ -223,7 +226,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Receipts create missing lot or serial by code, reuse later, fill absent expiry or lot.
 - Non-receipt postings, adjustments, transfers, reservations, cycle counts resolve existing records only.
 - Expiry-controlled item requires lot expiry at or after current time, else `INVENTORY_LOT_EXPIRED`.
-- Expiry applies to postings, reservations, adjustments, transfers, cycle counts.
+- Expiry applies to postings, reservations, adjustments, transfers, transfer receipts, cycle counts, picking, and dispositions to `available`; expired lots remain eligible for `blocked` and `scrap` dispositions.
 
 ### Quality transitions and dispositions
 
@@ -234,11 +237,15 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - `quality_hold` clears only through `ApplyDisposition` or `POST /stock-dispositions`, sharing the status applier.
 - `ApplyDisposition` requires inspection or nonconformance ID; public endpoint requires 1 to 64 character reference, else `INVENTORY_DISPOSITION_REFERENCE_REQUIRED`.
 - GUID reference without quality IDs is tried as inspection then nonconformance.
-- Inventory verifies each line through `IQualityReferenceReader.VerifyDisposition` for tenant, entity, item, lot, quantity, target, status.
+- Blocked stock may move to `quality_hold` for rework or re-inspection; a supplied quality reference is verified.
+- Moving `blocked` stock to `available` requires a verified Quality inspection or nonconformance reference; a free-text reference alone fails with `INVENTORY_DISPOSITION_REFERENCE_REQUIRED`.
+- Moving stock to `available` fails with `INVENTORY_LOT_EXPIRED` when the affected lot is expired for an expiry-controlled item; `blocked` and `scrap` targets remain allowed.
+- Inventory verifies each line through `IQualityReferenceReader.VerifyDisposition` for tenant, entity, item, lot, quantity, target, and status.
+- Verification passes `null` as the current status for target `available`, `available` for target `quality_hold`, and `quality_hold` otherwise; a passed inspection accepts `null`, `quality_hold`, or `blocked` so reworked blocked stock can be released.
 - Invalid, mismatched, closed, pending, exhausted references fail with `INVENTORY_DISPOSITION_REFERENCE_REQUIRED` before stock changes.
 - Inspection reference is `passed` with enough unreleased quantity, or released quantity for reversal to `quality_hold`.
 - Nonconformance reference is `open` with remaining quantity at least request, not targeting `quality_hold` or starting `available`.
-- Without quality reference, `quality_hold` rows are not selectable; held-only match fails with `INVENTORY_DISPOSITION_REFERENCE_REQUIRED`.
+- Without a verified quality reference, `quality_hold` rows and `blocked` rows moving to `available` are not selectable; when no eligible row remains, the disposition fails with `INVENTORY_DISPOSITION_REFERENCE_REQUIRED`.
 - Disposition writes paired entries and records prior, new status, reference, source document.
 - Scrap writes stock posting `AccountingEventType = inventory.scrap`, `AccountingStatus = pending`, key `inventory:scrap:{dispositionId}`.
 - Scrap Accounting failure after commit leaves stock committed and returns `INVENTORY_ACCOUNTING_PENDING`.
@@ -298,6 +305,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Issue emits `StockTransferred` with `legType = issue`.
 - Transfer stores `in_transit`, issue and ship times, planned arrival as issue plus timeout.
 - Receipt requires `If-Match` current version and `Idempotency-Key`; non-`in_transit` fails with `INVENTORY_TRANSFER_ALREADY_RECEIVED`.
+- Receipt rejects an expired destination lot for an expiry-controlled item with `INVENTORY_LOT_EXPIRED`.
 - Receipt requires source `in_transit` cover, else `INVENTORY_INSUFFICIENT_ON_HAND`.
 - Receipt adds stored line value and quantity to valuation through moving average.
 - Receipt writes two entries: source `in_transit` decrease, destination `available` increase.
@@ -314,7 +322,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Occupancy sums non-scrap balances; negative quantity fails with `PLATFORM_SETTING_VALUE_INVALID`.
 - Pick task create requires positive quantity.
 - Unknown item fails with `PLATFORM_RESOURCE_NOT_FOUND`.
-- Allocation uses owned `available` stock with `quantity - reserved > 0`, optional lot filter.
+- Allocation uses owned `available` stock with `quantity - reserved > 0`, optional lot filter, excluding expired lots for expiry-controlled items.
 - Allocation orders by location `pickPriority`, lot expiry with null last, location code, lot ID, serial ID.
 - Allocation creates one line per balance row taking smaller of available and remaining.
 - Allocation below request fails with `INVENTORY_INSUFFICIENT_AVAILABLE`.
@@ -323,7 +331,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Omitted lines pick zero; picked below zero or above allocation fails with `PLATFORM_SETTING_VALUE_INVALID`.
 - Serial lines pick 0 or 1 only, else `PLATFORM_SETTING_VALUE_INVALID`.
 - No picked quantity above zero fails with `INVENTORY_POSTING_EMPTY`.
-- Completion posts one goods issue from picked locations with lot and serial, sets `completed`, stores posting ID and completion time.
+- Completion rejects expired lots for expiry-controlled items with `INVENTORY_LOT_EXPIRED`, posts one goods issue from picked locations with lot and serial, sets `completed`, stores posting ID and completion time.
 - Completion uses stable posting key so retry cannot post twice.
 - Cancellation requires status `open` and reason 1 to 512 characters.
 - Non-open completion or cancel fails with `INVENTORY_PICK_TASK_NOT_OPEN`; cancel sets `cancelled`, no stock effect.

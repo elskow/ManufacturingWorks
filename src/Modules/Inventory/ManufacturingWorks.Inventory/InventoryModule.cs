@@ -72,7 +72,12 @@ public static class InventoryModule
             .Produces<InventorySettingsView>();
         group.MapGet("/lots", LotsEndpoint.List)
             .Produces<PageView<LotView>>()
-            .WithPaging();
+            .WithPaging()
+            .WithQueryParameter("itemId", format: "uuid")
+            .WithQueryParameter("code")
+            .WithQueryParameter("expired", type: "boolean")
+            .WithQueryParameter("expiresBefore", format: "date-time")
+            .WithQueryParameter("expiresAfter", format: "date-time");
         group.MapGet("/serials", LotsEndpoint.ListSerials)
             .Produces<PageView<SerialNumberView>>()
             .WithPaging();

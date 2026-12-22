@@ -44,9 +44,22 @@ internal static class StockStatusTransitions
         (StockStatuses.QualityHold, StockStatuses.Blocked) => true,
         (StockStatuses.QualityHold, StockStatuses.Scrap) => true,
         (StockStatuses.Blocked, StockStatuses.Available) => true,
+        (StockStatuses.Blocked, StockStatuses.QualityHold) => true,
         (StockStatuses.Blocked, StockStatuses.Scrap) => true,
         (StockStatuses.InTransit, StockStatuses.Available) => true,
         _ => false,
+    };
+
+    internal static bool RequiresVerifiedReference(string fromStatus, string targetStatus) =>
+        string.Equals(fromStatus, StockStatuses.QualityHold, StringComparison.Ordinal)
+        || (string.Equals(fromStatus, StockStatuses.Blocked, StringComparison.Ordinal)
+            && string.Equals(targetStatus, StockStatuses.Available, StringComparison.Ordinal));
+
+    internal static string? ExpectedCurrentStatus(string targetStatus) => targetStatus switch
+    {
+        StockStatuses.Available => null,
+        StockStatuses.QualityHold => StockStatuses.Available,
+        _ => StockStatuses.QualityHold,
     };
 
     internal static void EnsureAllowed(string from, string to)

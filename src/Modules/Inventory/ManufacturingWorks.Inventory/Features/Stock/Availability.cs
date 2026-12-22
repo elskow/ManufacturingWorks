@@ -29,8 +29,9 @@ public sealed class StockAvailabilityReader(
         var tenantId = InventoryRequestContext.TenantId(httpContextAccessor);
         var rows = await QueryAsync(tenantId, query, null, null, cancellationToken);
         var catalog = await CatalogAsync(rows, cancellationToken);
+        var now = DateTimeOffset.UtcNow;
 
-        return rows.Select(row => Map(row, catalog)).ToList();
+        return rows.Select(row => Map(row, catalog, now)).ToList();
     }
 
     public async Task<IReadOnlyList<StockAvailability>> GetMany(
@@ -56,8 +57,9 @@ public sealed class StockAvailabilityReader(
             null,
             cancellationToken);
         var catalog = await CatalogAsync(rows, cancellationToken);
+        var now = DateTimeOffset.UtcNow;
 
-        return rows.Select(row => Map(row, catalog)).ToList();
+        return rows.Select(row => Map(row, catalog, now)).ToList();
     }
 
     internal async Task<(List<StockAvailability> Rows, string? NextCursor, bool HasMore)> PageAsync(
@@ -76,9 +78,10 @@ public sealed class StockAvailabilityReader(
         }
 
         var catalog = await CatalogAsync(rows, cancellationToken);
+        var now = DateTimeOffset.UtcNow;
         var nextCursor = rows.Count == 0 ? null : EncodeCursor(rows[^1]);
 
-        return (rows.Select(row => Map(row, catalog)).ToList(), nextCursor, hasMore);
+        return (rows.Select(row => Map(row, catalog, now)).ToList(), nextCursor, hasMore);
     }
 
     internal static string EncodeCursor(AvailabilityAggregate row) =>
@@ -98,10 +101,17 @@ public sealed class StockAvailabilityReader(
 
     private static StockAvailability Map(
         AvailabilityAggregate row,
-        Dictionary<Guid, ItemSnapshot> catalog)
+        Dictionary<Guid, ItemSnapshot> catalog,
+        DateTimeOffset now)
     {
-        var uom = catalog.GetValueOrDefault(row.ItemId)?.BaseUom ?? "";
-        var status = row.HasAvailable ? StockStatuses.Available : row.DominantStatus;
+        var snapshot = catalog.GetValueOrDefault(row.ItemId);
+        var uom = snapshot?.BaseUom ?? "";
+        var expired = snapshot is not null
+            && snapshot.Tracking.ExpiryRequired
+            && row.LotId is not null
+            && (row.LotExpiresAt is null || row.LotExpiresAt < now);
+        var hasAvailable = !expired && row.HasAvailable;
+        var status = hasAvailable ? StockStatuses.Available : row.DominantStatus;
 
         return new StockAvailability(
             row.ItemId,
@@ -111,11 +121,11 @@ public sealed class StockAvailabilityReader(
             row.SerialId,
             status,
             row.OnHand,
-            row.Reserved,
-            row.QualityHeld,
+            expired ? 0m : row.Reserved,
+            expired ? 0m : row.QualityHeld,
             row.Blocked,
             row.InTransit,
-            Math.Max(0, row.AvailableQuantity - row.AvailableReserved),
+            expired ? 0m : Math.Max(0, row.AvailableQuantity - row.AvailableReserved),
             uom);
     }
 
@@ -226,7 +236,31 @@ public sealed class StockAvailabilityReader(
             grouped = grouped.Take(pageSize + 1);
         }
 
-        return await grouped.ToListAsync(cancellationToken);
+        var rows = await grouped.ToListAsync(cancellationToken);
+        var lotIds = rows
+            .Where(x => x.LotId is not null)
+            .Select(x => x.LotId!.Value)
+            .Distinct()
+            .ToArray();
+
+        if (lotIds.Length > 0)
+        {
+            var expiries = await database.Lots
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && lotIds.Contains(x.Id))
+                .Select(x => new { x.Id, x.ExpiresAt })
+                .ToDictionaryAsync(x => x.Id, x => x.ExpiresAt, cancellationToken);
+
+            foreach (var row in rows)
+            {
+                if (row.LotId is { } rowLotId && expiries.TryGetValue(rowLotId, out var expiresAt))
+                {
+                    row.LotExpiresAt = expiresAt;
+                }
+            }
+        }
+
+        return rows;
     }
 
     internal sealed class AvailabilityAggregate
@@ -236,6 +270,7 @@ public sealed class StockAvailabilityReader(
         public Guid StorageLocationId { get; set; }
         public Guid? LotId { get; set; }
         public Guid? SerialId { get; set; }
+        public DateTimeOffset? LotExpiresAt { get; set; }
         public decimal OnHand { get; set; }
         public decimal Reserved { get; set; }
         public decimal QualityHeld { get; set; }

@@ -146,6 +146,7 @@ internal sealed record StockBalanceView(
     Guid? LotId,
     Guid? SerialId,
     string? LotCode,
+    DateTimeOffset? LotExpiresAt,
     string? SerialCode,
     string StockStatus,
     QuantityView Quantity,

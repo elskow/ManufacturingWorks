@@ -27,6 +27,9 @@ internal static class LotsEndpoint
         HttpRequest request,
         Guid? itemId,
         string? code,
+        bool? expired,
+        DateTimeOffset? expiresBefore,
+        DateTimeOffset? expiresAfter,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -35,6 +38,7 @@ internal static class LotsEndpoint
         var tenantId = session.RequiredTenantId;
         var limit = request.Limit();
         var cursor = request.Cursor();
+        var now = DateTimeOffset.UtcNow;
 
         var query = database.Lots
             .AsNoTracking()
@@ -49,6 +53,25 @@ internal static class LotsEndpoint
         {
             var prefix = code.Trim();
             query = query.Where(x => x.Code.StartsWith(prefix));
+        }
+
+        if (expired is { } expiredFilter)
+        {
+            query = expiredFilter
+                ? query.Where(x => x.ExpiresAt != null && x.ExpiresAt < now)
+                : query.Where(x => x.ExpiresAt == null || x.ExpiresAt >= now);
+        }
+
+        if (expiresBefore is { } before)
+        {
+            var cutoff = before.ToUniversalTime();
+            query = query.Where(x => x.ExpiresAt != null && x.ExpiresAt < cutoff);
+        }
+
+        if (expiresAfter is { } afterExpiry)
+        {
+            var threshold = afterExpiry.ToUniversalTime();
+            query = query.Where(x => x.ExpiresAt != null && x.ExpiresAt > threshold);
         }
 
         if (cursor is { } after)

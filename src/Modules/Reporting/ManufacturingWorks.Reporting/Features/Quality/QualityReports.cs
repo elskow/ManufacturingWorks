@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace ManufacturingWorks.Reporting;
 
-internal static class QualityReports
+internal static partial class QualityReports
 {
     internal static async Task<IResult> QualityMetrics(
         ReportingDbContext database,
@@ -40,7 +40,7 @@ internal static class QualityReports
         (fromDate, toDate) = ReportScope.Period(from, to);
         var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
-        var entries = new Dictionary<Guid, QualityEntry>();
+        var entries = new Dictionary<(Guid ItemId, string UomKey), QualityEntry>();
 
         foreach (var entity in entities)
         {
@@ -54,8 +54,9 @@ internal static class QualityReports
                          toInstant,
                          cancellationToken))
             {
-                var entry = GetOrCreate(entries, row.ItemId, row.ItemCode, row.ItemName, row.Uom);
-                entries[row.ItemId] = entry with
+                var key = EntryKey(row.ItemId, row.Uom);
+                var entry = GetOrCreate(entries, key, row.ItemId, row.ItemCode, row.ItemName, row.Uom);
+                entries[key] = entry with
                 {
                     InspectionCount = entry.InspectionCount + row.InspectionCount,
                     PassedInspectionCount = entry.PassedInspectionCount + row.PassedInspectionCount,
@@ -72,14 +73,14 @@ internal static class QualityReports
                          toInstant,
                          cancellationToken))
             {
-                var entry = GetOrCreate(entries, row.ItemId, row.ItemCode, row.ItemName, row.Uom);
-                entries[row.ItemId] = entry with
+                var key = EntryKey(row.ItemId, row.Uom);
+                var entry = GetOrCreate(entries, key, row.ItemId, row.ItemCode, row.ItemName, row.Uom);
+                entries[key] = entry with
                 {
                     NonconformanceCount = entry.NonconformanceCount + row.NonconformanceCount,
                     OpenNonconformanceCount = entry.OpenNonconformanceCount + row.OpenNonconformanceCount,
                     AffectedQuantity = Amounts.RoundQuantity(entry.AffectedQuantity + row.AffectedQuantity),
                     RemainingQuantity = Amounts.RoundQuantity(entry.RemainingQuantity + row.RemainingQuantity),
-                    Uom = MergeUom(entry.Uom, row.Uom),
                 };
             }
 
@@ -99,8 +100,9 @@ internal static class QualityReports
                     continue;
                 }
 
-                var entry = GetOrCreate(entries, row.ItemId, row.ItemCode, row.ItemName, row.Uom);
-                entries[row.ItemId] = entry with
+                var key = EntryKey(row.ItemId, row.Uom);
+                var entry = GetOrCreate(entries, key, row.ItemId, row.ItemCode, row.ItemName, row.Uom);
+                entries[key] = entry with
                 {
                     CorrectiveActionCount = entry.CorrectiveActionCount + row.CorrectiveActionCount,
                     OpenCorrectiveActionCount = entry.OpenCorrectiveActionCount + row.OpenCorrectiveActionCount,
@@ -112,6 +114,7 @@ internal static class QualityReports
         var rows = entries.Values
             .OrderBy(entry => entry.ItemCode, StringComparer.Ordinal)
             .ThenBy(entry => entry.ItemId)
+            .ThenBy(entry => entry.Uom, StringComparer.Ordinal)
             .Select(entry =>
             {
                 var completed = entry.PassedInspectionCount + entry.FailedInspectionCount;
@@ -202,25 +205,83 @@ internal static class QualityReports
     {
         const string sql =
             """
-            SELECT nc.item_id, COALESCE(mi.code, ''), COALESCE(mi.name, ''),
-                   COALESCE(NULLIF(nc.uom, ''), mi.base_uom_code, ''),
+            WITH prepared AS (
+                SELECT nc.id, nc.tenant_id, nc.item_id,
+                       COALESCE(mi.code, '') AS item_code,
+                       COALESCE(mi.name, '') AS item_name,
+                       BTRIM(COALESCE(nc.uom, '')) AS raw_uom,
+                       nc.quantity_affected,
+                       nc.status,
+                       nc.closed_at,
+                       CASE
+                           WHEN uc.id IS NOT NULL
+                             AND uc.factor <> 0
+                             AND BTRIM(COALESCE(mi.base_uom_code, '')) <> ''
+                               THEN uc.factor
+                           ELSE NULL
+                       END AS conversion_factor,
+                       CASE
+                           WHEN uc.id IS NOT NULL
+                             AND uc.factor <> 0
+                             AND BTRIM(COALESCE(mi.base_uom_code, '')) <> ''
+                               THEN BTRIM(mi.base_uom_code)
+                           WHEN UPPER(BTRIM(COALESCE(nc.uom, ''))) = UPPER(BTRIM(COALESCE(mi.base_uom_code, '')))
+                               THEN COALESCE(NULLIF(BTRIM(mi.base_uom_code), ''), BTRIM(COALESCE(nc.uom, '')))
+                           WHEN BTRIM(COALESCE(nc.uom, '')) = ''
+                               THEN BTRIM(COALESCE(mi.base_uom_code, ''))
+                           ELSE BTRIM(COALESCE(nc.uom, ''))
+                       END AS resolved_uom
+                FROM quality.nonconformances nc
+                LEFT JOIN masterdata.items mi
+                    ON mi.id = nc.item_id AND mi.tenant_id = nc.tenant_id
+                LEFT JOIN masterdata.item_uom_conversions uc
+                    ON uc.tenant_id = nc.tenant_id
+                   AND uc.item_id = nc.item_id
+                   AND UPPER(BTRIM(uc.uom_code)) = UPPER(BTRIM(COALESCE(nc.uom, '')))
+                   AND BTRIM(COALESCE(nc.uom, '')) <> ''
+                   AND UPPER(BTRIM(COALESCE(nc.uom, ''))) <> UPPER(BTRIM(COALESCE(mi.base_uom_code, '')))
+                WHERE nc.tenant_id = @tenantId
+                  AND nc.legal_entity_id = @legalEntityId
+                  AND nc.detected_at >= @fromInstant
+                  AND nc.detected_at < @toInstant
+            ),
+            disposed AS (
+                SELECT d.nonconformance_id, d.tenant_id, SUM(d.quantity) AS quantity
+                FROM quality.dispositions d
+                JOIN quality.nonconformances nc
+                    ON nc.id = d.nonconformance_id AND nc.tenant_id = d.tenant_id
+                WHERE d.tenant_id = @tenantId
+                  AND nc.legal_entity_id = @legalEntityId
+                  AND nc.detected_at >= @fromInstant
+                  AND nc.detected_at < @toInstant
+                  AND d.decided_at < @toInstant
+                  AND (d.reversed_at IS NULL OR d.reversed_at >= @toInstant)
+                GROUP BY d.nonconformance_id, d.tenant_id
+            )
+            SELECT p.item_id, p.item_code, p.item_name, p.resolved_uom,
                    COUNT(*)::int,
-                   COUNT(*) FILTER (WHERE nc.closed_at IS NULL OR nc.closed_at >= @toInstant)::int,
-                   COALESCE(SUM(nc.quantity_affected), 0),
-                   COALESCE(SUM(nc.quantity_affected - COALESCE((
-                       SELECT SUM(d.quantity)
-                       FROM quality.dispositions d
-                       WHERE d.tenant_id = nc.tenant_id
-                         AND d.nonconformance_id = nc.id
-                         AND d.decided_at < @toInstant
-                         AND (d.reversed_at IS NULL OR d.reversed_at >= @toInstant)), 0)), 0)
-            FROM quality.nonconformances nc
-            LEFT JOIN masterdata.items mi ON mi.id = nc.item_id AND mi.tenant_id = nc.tenant_id
-            WHERE nc.tenant_id = @tenantId
-              AND nc.legal_entity_id = @legalEntityId
-              AND nc.detected_at >= @fromInstant
-              AND nc.detected_at < @toInstant
-            GROUP BY nc.item_id, mi.code, mi.name, COALESCE(NULLIF(nc.uom, ''), mi.base_uom_code, '')
+                   COUNT(*) FILTER (WHERE p.closed_at IS NULL OR p.closed_at >= @toInstant)::int,
+                   ROUND(COALESCE(SUM(
+                       CASE
+                           WHEN p.conversion_factor IS NULL THEN p.quantity_affected
+                           ELSE p.quantity_affected / p.conversion_factor
+                       END), 0), 6),
+                   ROUND(COALESCE(SUM(
+                       CASE
+                           WHEN p.status = 'closed'
+                             AND p.closed_at IS NOT NULL
+                             AND p.closed_at < @toInstant
+                               THEN 0
+                           ELSE CASE
+                               WHEN p.conversion_factor IS NULL
+                                   THEN GREATEST(p.quantity_affected - COALESCE(dp.quantity, 0), 0)
+                               ELSE GREATEST(p.quantity_affected - COALESCE(dp.quantity, 0), 0) / p.conversion_factor
+                           END
+                       END), 0), 6)
+            FROM prepared p
+            LEFT JOIN disposed dp
+                ON dp.tenant_id = p.tenant_id AND dp.nonconformance_id = p.id
+            GROUP BY p.item_id, p.item_code, p.item_name, p.resolved_uom
             """;
 
         return await ReportingQuery.ReadAsync(
@@ -299,19 +360,22 @@ internal static class QualityReports
     }
 
     private static QualityEntry GetOrCreate(
-        Dictionary<Guid, QualityEntry> entries,
+        Dictionary<(Guid ItemId, string UomKey), QualityEntry> entries,
+        (Guid ItemId, string UomKey) key,
         Guid itemId,
         string itemCode,
         string itemName,
         string uom)
     {
-        if (entries.TryGetValue(itemId, out var existing))
+        var normalized = NormalizeUom(uom);
+
+        if (entries.TryGetValue(key, out var existing))
         {
             return existing with
             {
                 ItemCode = existing.ItemCode.Length == 0 ? itemCode : existing.ItemCode,
                 ItemName = existing.ItemName.Length == 0 ? itemName : existing.ItemName,
-                Uom = existing.Uom.Length == 0 ? NormalizeUom(uom) : existing.Uom,
+                Uom = existing.Uom.Length == 0 ? normalized : existing.Uom,
             };
         }
 
@@ -319,7 +383,7 @@ internal static class QualityReports
             itemId,
             itemCode,
             itemName,
-            NormalizeUom(uom),
+            normalized,
             0,
             0,
             0,
@@ -333,23 +397,10 @@ internal static class QualityReports
             0);
     }
 
-    private static string NormalizeUom(string value) =>
-        value.Contains(',') ? "mixed" : value.Trim();
+    private static (Guid ItemId, string UomKey) EntryKey(Guid itemId, string uom) =>
+        (itemId, NormalizeUom(uom).ToUpperInvariant());
 
-    private static string MergeUom(string current, string incoming)
-    {
-        if (current.Length == 0)
-        {
-            return incoming;
-        }
-
-        if (incoming.Length == 0 || string.Equals(current, incoming, StringComparison.OrdinalIgnoreCase))
-        {
-            return current;
-        }
-
-        return "mixed";
-    }
+    private static string NormalizeUom(string value) => value.Trim();
 
     private sealed record InspectionEntry(
         Guid ItemId,

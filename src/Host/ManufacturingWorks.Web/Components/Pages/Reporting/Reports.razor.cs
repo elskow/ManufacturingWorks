@@ -40,6 +40,11 @@ public partial class Reports
         new("inventory-balances", "Inventory balances", "On-hand quantity, unit cost, and value per stock key for one legal entity as of a date.", ReportFilter.AsOf, true, WarehouseFilter: true, ItemFilter: true),
         new("inventory-movements", "Inventory movements", "Posted stock movements and running balance over a date range for one legal entity.", ReportFilter.Period, true, WarehouseFilter: true, ItemFilter: true),
         new("stock-aging", "Stock aging and valuation", "Stock buckets by days since last receipt with valuation reconciliation as of a date.", ReportFilter.AsOf, true, WarehouseFilter: true, ItemFilter: true),
+        new("stock-card", "Stock card", "Opening, in, out, and closing quantity and value per stock key with source documents over a date range.", ReportFilter.Period, true, WarehouseFilter: true, ItemFilter: true),
+        new("expiring-lots", "Expiring lots", "Positive on-hand lots expiring within the expiry window (default 30 days) as of a date.", ReportFilter.AsOf, true, WarehouseFilter: true, ItemFilter: true),
+        new("below-minimum", "Below minimum stock", "Items with on-hand quantity below their legal-entity safety stock as of a date.", ReportFilter.AsOf, true, ItemFilter: true),
+        new("dead-stock", "Dead stock", "Positive non-scrap stock whose last movement is at least the dead-stock threshold (default 90 days) old as of a date.", ReportFilter.AsOf, true, WarehouseFilter: true, ItemFilter: true),
+        new("count-variance", "Count variance", "Posted cycle count lines whose counted quantity differs from projected quantity over a date range.", ReportFilter.Period, true, WarehouseFilter: true, ItemFilter: true),
         new("procurement-spend", "Procurement spend", "Ordered and received value per supplier over a date range.", ReportFilter.Period, false, SupplierFilter: true),
         new("supplier-performance", "Supplier performance", "Posted accepted receipt timeliness per supplier over a date range using the registered KPI definition.", ReportFilter.Period, false, SupplierFilter: true),
         new("open-purchase-orders", "Open purchase orders", "Open purchase order lines with as-of received and invoiced quantities, promised dates, and overdue days as of a date.", ReportFilter.AsOf, false, SupplierFilter: true),
@@ -49,12 +54,15 @@ public partial class Reports
         new("production-output", "Production output", "Output by item and lot or serial, planned versus actual quantities, open orders, yield, and scrap KPI definitions.", ReportFilter.Period, false),
         new("production-variance", "Production variance", "Planned versus consumed material, reported output, accumulated WIP, output value, and closed-order variance per production order.", ReportFilter.Period, false),
         new("production-scrap", "Production scrap", "Scrap and loss quantity and rate by production order, operation, item, and reason over a date range.", ReportFilter.Period, false),
-        new("quality-metrics", "Quality metrics", "Inspection pass rate, nonconformances, and corrective actions per item over a date range.", ReportFilter.Period, false),
+        new("quality-metrics", "Quality metrics", "Inspection pass rate, nonconformances normalized to item base units, and corrective actions per item over a date range.", ReportFilter.Period, false),
+        new("quality-reason-pareto", "Quality reason Pareto", "Nonconformance count, quantity, and share by reason code and reporting unit over a date range.", ReportFilter.Period, false),
+        new("quality-disposition-outcomes", "Quality disposition outcomes", "Disposition counts and normalized quantities by decision and target stock status over a date range.", ReportFilter.Period, false),
+        new("capa-aging", "CAPA aging and overdue", "Open corrective actions as of period end with ages, due dates, and overdue days.", ReportFilter.Period, false),
         new("group-summary", "Group summary", "Inventory value and open document counts per legal entity.", ReportFilter.None, false),
         new("group-financials", "Group financial summary", "Inventory value, WIP, receivables, payables, and revenue per legal entity with arithmetic group total; no elimination or translation.", ReportFilter.AsOf, false),
         new("intercompany", "Intercompany eliminations", "Open receivable and payable balances per legal-entity pair with the proposed elimination and linked order counts; ledgers stay untouched.", ReportFilter.AsOf, false),
         new("lot-genealogy", "Lot genealogy", "Parent and child lots traced through production and goods flows.", ReportFilter.Lot, true),
-        new("financial-statements", "Financial statements", "Trial balance, income statement, or balance sheet derived from posted entries.", ReportFilter.Period, true, Statement: true),
+        new("financial-statements", "Financial statements", "Trial balance, income statement, balance sheet, or cash flow derived from posted entries.", ReportFilter.Period, true, Statement: true),
     ];
 
     private static readonly ReportColumn[] LotColumns =
@@ -748,6 +756,77 @@ public partial class Reports
             new("Days", "daysSinceReceipt"),
             new("Bucket", "bucket"),
         ],
+        "stock-card" =>
+        [
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Warehouse", "warehouseCode"),
+            new("Location", "storageLocationCode"),
+            new("Lot", "lotCode"),
+            new("Status", "stockStatus"),
+            new("Opening qty", "openingQuantity"),
+            new("Opening value", "openingValue"),
+            new("In qty", "inQuantity"),
+            new("In value", "inValue"),
+            new("Out qty", "outQuantity"),
+            new("Out value", "outValue"),
+            new("Closing qty", "closingQuantity"),
+            new("Closing value", "closingValue"),
+            new("Documents", "documentCount"),
+        ],
+        "expiring-lots" =>
+        [
+            new("Lot", "lotCode"),
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Warehouse", "warehouseCode"),
+            new("Location", "storageLocationCode"),
+            new("Status", "stockStatus"),
+            new("Quantity", "quantity"),
+            new("Value", "value"),
+            new("Expires", "expiresAt"),
+            new("Days to expiry", "daysToExpiry"),
+            new("Expired", "expired"),
+        ],
+        "below-minimum" =>
+        [
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Unit", "uom"),
+            new("On hand", "onHandQuantity"),
+            new("Safety stock", "safetyStockQuantity"),
+            new("Shortfall", "shortfallQuantity"),
+            new("Shortfall %", "shortfallPercentage"),
+        ],
+        "dead-stock" =>
+        [
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Warehouse", "warehouseCode"),
+            new("Location", "storageLocationCode"),
+            new("Lot", "lotCode"),
+            new("Status", "stockStatus"),
+            new("Quantity", "quantity"),
+            new("Value", "value"),
+            new("Last movement", "lastMovementAt"),
+            new("Days idle", "daysSinceLastMovement"),
+        ],
+        "count-variance" =>
+        [
+            new("Count", "countNumber"),
+            new("Warehouse", "warehouseCode"),
+            new("Location", "storageLocationCode"),
+            new("Item", "itemCode"),
+            new("Name", "itemName"),
+            new("Lot", "lotCode"),
+            new("Serial", "serialCode"),
+            new("Status", "stockStatus"),
+            new("Projected", "projectedQuantity"),
+            new("Counted", "countedQuantity"),
+            new("Difference", "differenceQuantity"),
+            new("Counted at", "countedAt"),
+            new("Posted", "postedAt"),
+        ],
         "procurement-spend" =>
         [
             new("Supplier", "supplierCode"),
@@ -869,6 +948,7 @@ public partial class Reports
         [
             new("Item", "itemCode"),
             new("Name", "itemName"),
+            new("Unit", "uom"),
             new("Inspections", "inspectionCount"),
             new("Passed", "passedInspectionCount"),
             new("Failed", "failedInspectionCount"),
@@ -881,6 +961,40 @@ public partial class Reports
             new("CAPAs", "correctiveActionCount"),
             new("Open CAPAs", "openCorrectiveActionCount"),
             new("Overdue CAPAs", "overdueCorrectiveActionCount"),
+        ],
+        "quality-reason-pareto" =>
+        [
+            new("Reason", "reasonCode"),
+            new("Description", "description"),
+            new("Unit", "uom"),
+            new("NCRs", "nonconformanceCount"),
+            new("Open", "openNonconformanceCount"),
+            new("Items", "itemCount"),
+            new("Affected qty", "affectedQuantity"),
+            new("Remaining qty", "remainingQuantity"),
+            new("Share %", "sharePercentage"),
+        ],
+        "quality-disposition-outcomes" =>
+        [
+            new("Decision", "decision"),
+            new("Target status", "targetStatus"),
+            new("Unit", "uom"),
+            new("Dispositions", "dispositionCount"),
+            new("NCRs", "nonconformanceCount"),
+            new("Quantity", "quantity"),
+        ],
+        "capa-aging" =>
+        [
+            new("Action", "actionNumber"),
+            new("Owner", "ownerId"),
+            new("Status", "status"),
+            new("Due date", "dueDate"),
+            new("Created", "createdAt"),
+            new("Age days", "ageDays"),
+            new("Overdue", "overdue"),
+            new("Days overdue", "daysOverdue"),
+            new("Linked NCRs", "nonconformanceCount"),
+            new("NCR numbers", "nonconformanceNumbers"),
         ],
         "group-summary" =>
         [
@@ -2142,6 +2256,45 @@ public partial class Reports
             return section is null ? 0m : section.Amount.Amount;
         }
 
+        if (_resultStatement == "cash-flow")
+        {
+            var operating = SectionAmount("operating");
+            var investing = SectionAmount("investing");
+            var financing = SectionAmount("financing");
+            var netChange = _netAmount is { } netElement && TryMoney(netElement, out var netAmount, out _)
+                ? netAmount
+                : SectionAmount("net_change_cash");
+            var opening = SectionAmount("opening_cash");
+            var closing = SectionAmount("closing_cash");
+            var cashCheck = opening + netChange - closing;
+
+            _metrics =
+            [
+                new("Operating", FormatMoney(operating, currency), "Operating cash flow"),
+                new("Investing", FormatMoney(investing, currency), "Investing cash flow"),
+                new("Financing", FormatMoney(financing, currency), "Financing cash flow"),
+                new("Net change", FormatMoney(netChange, currency), netChange >= 0 ? "Cash increase for the period" : "Cash decrease for the period", netChange >= 0 ? "success" : "danger"),
+                new("Opening cash", FormatMoney(opening, currency), "Bank balances before the period"),
+                new("Closing cash", FormatMoney(closing, currency), cashCheck == 0 ? "Opening plus net change" : "Opening plus net change differs", cashCheck == 0 ? "success" : "danger"),
+            ];
+
+            var cashSections = sections
+                .Where(section => section.Key is "operating" or "investing" or "financing")
+                .ToList();
+
+            if (cashSections.Count > 0)
+            {
+                _rankedItems = cashSections
+                    .Select(section => new RankedBars.Item(SectionLabel(section.Key), section.Amount.Amount))
+                    .ToList();
+                _rankedCaption = "Cash flow by activity";
+                _rankedFormat = value => FormatMoney(value, currency);
+                _rankedToneBySign = true;
+            }
+
+            return;
+        }
+
         if (_resultStatement == "income-statement")
         {
             var revenue = SectionAmount("revenue");
@@ -2397,6 +2550,7 @@ public partial class Reports
             var text = value.GetString() ?? "";
 
             if (column.Path is "occurredAt" or "postedAt" or "createdAt" or "completedAt" or "lastRecordedAt"
+                or "countedAt" or "expiresAt" or "lastMovementAt"
                 && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp))
             {
                 return Display.TimestampInZone(timestamp, CurrentTimezone);
@@ -2516,6 +2670,12 @@ public partial class Reports
         "expense" => "Expenses",
         "net_income" => "Net income",
         "liabilities_and_equity" => "Liabilities and equity",
+        "operating" => "Operating",
+        "investing" => "Investing",
+        "financing" => "Financing",
+        "net_change_cash" => "Net change in cash",
+        "opening_cash" => "Opening cash",
+        "closing_cash" => "Closing cash",
         _ => Display.Label(section),
     };
 
@@ -2523,6 +2683,7 @@ public partial class Reports
     {
         "income-statement" => "Income statement",
         "balance-sheet" => "Balance sheet",
+        "cash-flow" => "Cash flow",
         _ => "Trial balance",
     };
 

@@ -17,6 +17,9 @@ internal static partial class InventoryReports
         DateOnly? to,
         Guid? itemId,
         Guid? warehouseId,
+        Guid? lotId,
+        Guid? serialId,
+        string? stockStatus,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
@@ -41,6 +44,7 @@ internal static partial class InventoryReports
         }
 
         (fromDate, toDate) = ReportScope.Period(from, to);
+        var normalizedStatus = NormalizeStockStatusFilter(stockStatus);
         var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
         var entries = await MovementsAsync(
             database,
@@ -50,6 +54,9 @@ internal static partial class InventoryReports
             toInstant,
             itemId,
             warehouseId,
+            lotId,
+            serialId,
+            normalizedStatus,
             cancellationToken);
 
         var rows = entries

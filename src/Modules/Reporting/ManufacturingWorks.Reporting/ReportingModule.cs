@@ -40,6 +40,16 @@ public static class ReportingModule
             .Produces<InventoryMovementReport>();
         group.MapGet("/reports/stock-aging", InventoryReports.StockAging)
             .Produces<StockAgingReport>();
+        group.MapGet("/reports/stock-card", InventoryReports.StockCard)
+            .Produces<StockCardReport>();
+        group.MapGet("/reports/expiring-lots", InventoryReports.ExpiringLots)
+            .Produces<ExpiringLotReport>();
+        group.MapGet("/reports/below-minimum", InventoryReports.BelowMinimumStock)
+            .Produces<BelowMinimumStockReport>();
+        group.MapGet("/reports/dead-stock", InventoryReports.DeadStock)
+            .Produces<DeadStockReport>();
+        group.MapGet("/reports/count-variance", InventoryReports.CountVariance)
+            .Produces<CountVarianceReport>();
         group.MapGet("/reports/procurement-spend", ProcurementReports.ProcurementSpend)
             .Produces<ProcurementSpendReport>()
             .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
@@ -69,6 +79,15 @@ public static class ReportingModule
             .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
         group.MapGet("/reports/quality-metrics", QualityReports.QualityMetrics)
             .Produces<QualityMetricsReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/quality-reason-pareto", QualityReports.QualityReasonPareto)
+            .Produces<QualityReasonParetoReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/quality-disposition-outcomes", QualityReports.QualityDispositionOutcomes)
+            .Produces<QualityDispositionOutcomeReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/capa-aging", QualityReports.CapaAging)
+            .Produces<CapaAgingReport>()
             .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
         group.MapGet("/reports/group-summary", GroupReports.GroupSummary)
             .Produces<GroupSummaryReport>()

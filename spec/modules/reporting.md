@@ -2,7 +2,7 @@
 
 ## Scope
 
-Reporting owns the `Reporting` OpenAPI tag and 19 read-only GET endpoints under `/api/v1/reports/...`. It covers inventory, procurement, sales, manufacturing, quality, financial, group, intercompany, and KPI reports.
+Reporting owns the `Reporting` OpenAPI tag and 27 read-only GET endpoints under `/api/v1/reports/...`. It covers inventory, procurement, sales, manufacturing, quality, financial, group, intercompany, and KPI reports.
 
 Reporting reads live data and performs no writes. It stores no projection and owns no business fact. It owns only the `reporting` schema and `reporting.kpi_definitions` table. It publishes no integration events.
 
@@ -41,6 +41,11 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 1. Warehouse manager requests inventory balances or movements for one entity.
 2. Reporting authorizes scope and returns balances with reconciliation or movements with running balances.
 
+### Review inventory operations
+
+1. Warehouse manager or controller requests stock card, expiring lots, below-minimum stock, dead stock, or count variance for one entity.
+2. Reporting authorizes scope and returns live figures from inventory, master data, and platform lookups.
+
 ### View stock aging and valuation
 
 1. Controller requests stock aging for one entity.
@@ -68,8 +73,8 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 
 ### Review quality metrics
 
-1. Quality engineer requests quality metrics.
-2. Reporting authorizes scope and returns per-item metrics.
+1. Quality engineer requests quality metrics, nonconformance reason Pareto, disposition outcomes, or CAPA aging.
+2. Reporting authorizes scope and returns per-item metrics or normalized quality detail rows.
 
 ### View financial statements
 
@@ -136,12 +141,54 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 
 #### Inventory movements
 
-- Parameters: `legalEntityId`, `from`, `to` required; `itemId`, `warehouseId` optional.
+- Parameters: `legalEntityId`, `from`, `to` required; `itemId`, `warehouseId`, `lotId`, `serialId`, `stockStatus` optional.
+- `stockStatus` trims and lowercases; any value other than `available`, `quality_hold`, `blocked`, `in_transit`, or `scrap` returns 400 `PLATFORM_SETTING_VALUE_INVALID`.
 - Reporting reads entries before the day after `to`, ordered by `posted_at` and identifier. Running quantity is cumulative per item, warehouse, location, lot, serial, and status.
 - Reporting returns rows with `posted_at` on or after start of `from`.
 - `direction` is `in` for non-negative quantity, `out` for negative; `movementType` is posting kind, else source type.
 - Rows carry movement ID, `stockStatus`, source and document references, quantity, value, running balance, and timestamp. `occurredAt` and `postedAt` equal ledger `posted_at`; row value uses ledger currency.
 - Envelope source is `Inventory`; `asOf` is `to`.
+
+#### Stock card
+
+- Parameters: `legalEntityId`, `from`, `to` required; `itemId`, `warehouseId`, `lotId`, `serialId`, `stockStatus` optional. Invalid `stockStatus` returns 400 `PLATFORM_SETTING_VALUE_INVALID`.
+- Reporting groups pre-`to` ledger entries by item, warehouse, storage location, lot, serial, and status. A key is included when opening quantity is non-zero or at least one entry falls in the period.
+- `openingQuantity` and `openingValue` sum entries before the start of `from`; `inQuantity` and `inValue` sum positive entries in the period; `outQuantity` and `outValue` sum negated negative entries in the period; `closingQuantity` and `closingValue` sum entries before the day after `to`.
+- Rows carry item, warehouse, storage location, lot, serial code, status, and the four quantity/value pairs. Money uses entity base currency.
+- `documents` lists distinct in-period source module, source type, source identifier, and document number; `documentCount` is its count. Documents order by document number, module, type, then identifier.
+- Rows order by item code, item identifier, warehouse, storage location, lot, serial, and status. Source is `Inventory`; `asOf` is `to`.
+
+#### Expiring lots
+
+- Parameters: `legalEntityId` required; `warehouseId`, `itemId`, `asOf`, `withinDays` optional. `withinDays` defaults to 30 and must be 0 to 3650; invalid values return 400 `PLATFORM_SETTING_VALUE_INVALID`.
+- Reporting sums entries before the day after `asOf` for statuses `available`, `quality_hold`, and `blocked` by item, warehouse, storage location, lot, serial, and status, keeping positive quantity.
+- Lots need non-null `expires_at` before the local start of the day after `asOf + withinDays`; already expired lots are included.
+- Rows carry lot, item, warehouse, location, serial, status, quantity, value, `expiresAt`, local `expiryDate`, `daysToExpiry` as expiry date minus `asOf` days, and `expired` when `daysToExpiry` is negative.
+- Rows order by `expires_at`, item code, item identifier, warehouse, location, lot code, lot, serial, and status. Source is `Inventory`; response includes `withinDays` and envelope `asOf` equals the report date.
+
+#### Below-minimum stock
+
+- Parameters: `legalEntityId` required; `itemId`, `asOf` optional.
+- Reporting sums entries before the day after `asOf` for statuses `available`, `quality_hold`, and `blocked` by item. On-hand quantity is zero without entries.
+- Rows use `masterdata.item_company_settings.safety_stock_quantity` for the entity where safety stock is non-null and positive and on-hand quantity is lower than safety stock.
+- Rows carry item, category, unit, `onHandQuantity`, `safetyStockQuantity`, `shortfallQuantity` (safety stock minus on-hand), and `shortfallPercentage` (shortfall times 100 divided by safety stock, rounded to two decimals). Quantities use item base unit.
+- Rows order by item code then item identifier. Source is `Inventory`; envelope `asOf` equals the report date.
+
+#### Dead stock
+
+- Parameters: `legalEntityId` required; `warehouseId`, `itemId`, `asOf`, `minDays` optional. `minDays` defaults to 90 and must be 0 to 36500; invalid values return 400 `PLATFORM_SETTING_VALUE_INVALID`.
+- Reporting groups pre-cutoff entries by item, warehouse, storage location, lot, serial, and status, keeping positive quantity for statuses other than `in_transit` and `scrap`.
+- `lastMovementAt` is the latest entry `posted_at` for the key before the day after `asOf`. `lastMovementDate` is its entity-local date; `daysSinceLastMovement` is the non-negative day difference to `asOf`.
+- Rows are included when the latest movement is before the local start of `asOf + 1 - minDays`, equivalent to `daysSinceLastMovement` at least `minDays`.
+- Rows carry item, category, warehouse, location, lot, serial, status, quantity, value, and movement age fields. Value sums ledger value; money uses entity base currency.
+- Rows order by `daysSinceLastMovement` descending, then item code, warehouse, location, lot, serial, and status. Source is `Inventory`; response includes `minDays` and envelope `asOf` equals the report date.
+
+#### Count variance
+
+- Parameters: `legalEntityId`, `from`, `to` required; `warehouseId`, `itemId` optional.
+- Reporting selects cycle counts with status `posted` and `counted_at` in the entity-local period, and lines with non-zero `difference_quantity`.
+- Rows carry count identifier, count number, warehouse, location, counted and posted timestamps, item, lot, serial code, status, and `projectedQuantity`, `countedQuantity`, `differenceQuantity` in line unit, falling back to item base unit.
+- Rows order by `counted_at`, count number, item code, and line identifier. Source is `Inventory`; `asOf` is `to`.
 
 #### Stock aging and valuation
 
@@ -272,16 +319,41 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 
 ### Quality metrics
 
-- Parameters: `legalEntityIds`, `from`, `to` required; period uses entity time zone; rows aggregate by item across entities.
+- Parameters: `legalEntityIds`, `from`, `to` required; period uses entity time zone; rows aggregate by item and reporting unit across entities.
 - Inspections use `opened_at` in period; `inspectionCount` counts them. `passedInspectionCount` counts `passed` with `completed_at` before period end; `failedInspectionCount` counts `failed` with `completed_at` before period end.
 - `openInspectionCount` counts inspections without completion or with completion at or after period end.
 - Nonconformances use `detected_at` in period; `nonconformanceCount` counts them; `openNonconformanceCount` counts reports without close or with close at or after period end.
-- `affectedQuantity` sums affected quantity; `remainingQuantity` subtracts dispositions decided before period end and not reversed by then.
-- Corrective actions link to nonconformances and group by nonconformance item; `correctiveActionCount` counts actions created in period.
+- Nonconformance reporting unit is the item base unit when the nonconformance unit is blank, equals the base unit, or matches a `masterdata.item_uom_conversions.uom_code` for the item; matching quantities divide by the conversion factor. Without a conversion, quantities keep the trimmed original unit and form a separate row. Rows never sum across different reporting units.
+- `affectedQuantity` sums normalized affected quantity. `remainingQuantity` reconstructs as of period end: records closed with `closed_at` before period end contribute zero; otherwise it is affected quantity minus dispositions decided before period end and not reversed by then, floored at zero, then normalized to the reporting unit.
+- Corrective actions link to nonconformances and group by nonconformance item base unit; `correctiveActionCount` counts actions created in period.
 - `openCorrectiveActionCount` counts actions created before period end and open at period end; `overdueCorrectiveActionCount` counts those with due date before `to`.
-- Counts are distinct per action for an item; groups with zero counts are omitted.
-- `uom` is the single unit or `mixed`. `passRatePercentage` is passed times 100 divided by passed plus failed, rounded to two decimals, or null at zero completed.
-- Rows order by item code then identifier; source is `Quality`.
+- Counts are distinct per action for an item; groups with zero counts are omitted. Inspection and corrective-action counts attach to the item base-unit row; other unit rows carry nonconformance figures only.
+- `uom` is the row reporting unit; mixed units appear as separate rows rather than summed. `passRatePercentage` is passed times 100 divided by passed plus failed, rounded to two decimals, or null at zero completed.
+- Rows order by item code, item identifier, then unit; source is `Quality`.
+
+#### Quality reason Pareto
+
+- Parameters: `legalEntityIds`, `from`, `to` required; nonconformances use `detected_at` in the entity-local period.
+- Rows group by reason code and nonconformance reporting unit using the quality-metrics normalization and remaining-quantity reconstruction rules. Quality stores no severity field, so grouping is by reason code and unit.
+- `description` comes from `quality.quality_reason_codes` for the tenant and code, or empty when absent.
+- Rows carry `reasonCode`, `description`, `uom`, `nonconformanceCount`, `openNonconformanceCount`, `itemCount` (distinct item identifiers across entities), `affectedQuantity`, `remainingQuantity`, and `sharePercentage`.
+- `sharePercentage` is row nonconformance count times 100 divided by all period nonconformance count, rounded to two decimals, or null when the total is zero.
+- Rows order by `nonconformanceCount` descending, then reason code, then unit. Source is `Quality`; `asOf` is `to`.
+
+#### Disposition outcomes
+
+- Parameters: `legalEntityIds`, `from`, `to` required. Reporting selects dispositions with `decided_at` in the entity-local period whose `reversed_at` is null or at or after period end.
+- Quantity uses the item from the linked nonconformance or inspection, normalized to item base unit with `masterdata.item_uom_conversions` when a conversion exists; otherwise it keeps the trimmed disposition unit.
+- Rows group by `decision`, `targetStatus`, and reporting unit. They include inspection release decisions and `reverse_release` rows.
+- Rows carry `decision`, `targetStatus`, `uom`, `dispositionCount`, `nonconformanceCount` (distinct non-empty nonconformance identifiers), and `quantity`.
+- Rows order by decision, target status, then unit. Source is `Quality`; `asOf` is `to`.
+
+#### CAPA aging and overdue detail
+
+- Parameters: `legalEntityIds`, `from`, `to` required. Rows are corrective actions created before period end with `closed_at` null or at or after period end, so they are open as of period end.
+- `ageDays` is period end date minus the entity-local creation date in days, floored at zero. `dueDate` is the action due date; `overdue` is true when due date is before period end and `daysOverdue` is the positive day difference to period end, else zero.
+- Rows carry legal entity, corrective action identifier, action number, owner identifier, status, due date, creation timestamp, optional close timestamp, aging fields, linked nonconformance count, and comma-separated linked nonconformance numbers ordered by number.
+- Rows order by due date, action number, legal entity identifier, then action identifier. Source is `Quality`; envelope `asOf` and response `asOf` equal `to`.
 
 ### Financial reports
 
@@ -298,6 +370,7 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 - Opening cash sums bank balances through the day before `from`; net change is operating plus investing plus financing; closing is opening plus net change. Without bank accounts, lines are empty and sections zero.
 - Cash flow classifies each bank line by the counterpart with largest absolute debit-minus-credit difference. Operating covers counterpart control kinds `ar`, `ap`, `tax`, `tax_output`, `tax_input`, `inventory`, `wip`, `gr_ir`.
 - Operating also covers revenue, expense, and counterpartless lines; investing covers other assets; financing covers liabilities and equity.
+- The web Reports page statement selector offers `trial-balance`, `income-statement`, `balance-sheet`, and `cash-flow`; headings, scope text, and CSV file names use the selected statement label.
 - Without `presentationCurrency`, amounts stay in base currency and both `presentationCurrency`, `exchangeRate` are null. Equal base echoes it with `exchangeRate` 1.
 - Different presentation currency reads latest `IExchangeRateReader` rate effective on or before `to`; missing rate returns 422 `ACCOUNTING_CURRENCY_UNSUPPORTED`.
 - Translation multiplies money amounts by the rate and rounds to four decimals; envelope `currency` becomes presentation currency and `exchangeRate` holds the rate.

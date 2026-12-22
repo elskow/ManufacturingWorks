@@ -167,6 +167,149 @@ internal sealed record LotGenealogyReport(
     bool Truncated,
     int MaxDepthReached);
 
+internal sealed record StockCardRow(
+    Guid LegalEntityId,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    Guid WarehouseId,
+    string WarehouseCode,
+    string WarehouseName,
+    Guid StorageLocationId,
+    string StorageLocationCode,
+    string StorageLocationName,
+    Guid? LotId,
+    string? LotCode,
+    Guid? SerialId,
+    string? SerialCode,
+    string StockStatus,
+    QuantityValue OpeningQuantity,
+    MoneyValue OpeningValue,
+    QuantityValue InQuantity,
+    MoneyValue InValue,
+    QuantityValue OutQuantity,
+    MoneyValue OutValue,
+    QuantityValue ClosingQuantity,
+    MoneyValue ClosingValue,
+    int DocumentCount,
+    IReadOnlyList<ReportDocumentRef> Documents);
+
+internal sealed record StockCardReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<StockCardRow> Rows);
+
+internal sealed record ExpiringLotRow(
+    Guid LegalEntityId,
+    Guid LotId,
+    string LotCode,
+    DateTimeOffset ExpiresAt,
+    DateOnly ExpiryDate,
+    int DaysToExpiry,
+    bool Expired,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    Guid WarehouseId,
+    string WarehouseCode,
+    string WarehouseName,
+    Guid StorageLocationId,
+    string StorageLocationCode,
+    string StorageLocationName,
+    Guid? SerialId,
+    string? SerialCode,
+    string StockStatus,
+    QuantityValue Quantity,
+    MoneyValue Value);
+
+internal sealed record ExpiringLotReport(
+    ReportEnvelope Envelope,
+    DateOnly AsOf,
+    int WithinDays,
+    IReadOnlyList<ExpiringLotRow> Rows);
+
+internal sealed record BelowMinimumStockRow(
+    Guid LegalEntityId,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    Guid? ItemCategoryId,
+    string Uom,
+    QuantityValue OnHandQuantity,
+    QuantityValue SafetyStockQuantity,
+    QuantityValue ShortfallQuantity,
+    decimal? ShortfallPercentage);
+
+internal sealed record BelowMinimumStockReport(
+    ReportEnvelope Envelope,
+    DateOnly AsOf,
+    IReadOnlyList<BelowMinimumStockRow> Rows);
+
+internal sealed record DeadStockRow(
+    Guid LegalEntityId,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    Guid? ItemCategoryId,
+    string Uom,
+    Guid WarehouseId,
+    string WarehouseCode,
+    string WarehouseName,
+    Guid StorageLocationId,
+    string StorageLocationCode,
+    string StorageLocationName,
+    Guid? LotId,
+    string? LotCode,
+    Guid? SerialId,
+    string? SerialCode,
+    string StockStatus,
+    QuantityValue Quantity,
+    MoneyValue Value,
+    DateTimeOffset LastMovementAt,
+    DateOnly LastMovementDate,
+    int DaysSinceLastMovement);
+
+internal sealed record DeadStockReport(
+    ReportEnvelope Envelope,
+    DateOnly AsOf,
+    int MinDays,
+    IReadOnlyList<DeadStockRow> Rows);
+
+internal sealed record CountVarianceRow(
+    Guid LegalEntityId,
+    Guid CycleCountId,
+    string CountNumber,
+    Guid WarehouseId,
+    string WarehouseCode,
+    string WarehouseName,
+    Guid StorageLocationId,
+    string StorageLocationCode,
+    string StorageLocationName,
+    DateTimeOffset CountedAt,
+    DateTimeOffset? PostedAt,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    Guid? LotId,
+    string? LotCode,
+    Guid? SerialId,
+    string? SerialCode,
+    string StockStatus,
+    QuantityValue ProjectedQuantity,
+    QuantityValue CountedQuantity,
+    QuantityValue DifferenceQuantity,
+    Guid? AdjustmentId);
+
+internal sealed record CountVarianceReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<CountVarianceRow> Rows);
+
 internal sealed record ProcurementSpendRow(
     Guid SupplierId,
     string SupplierCode,
@@ -434,6 +577,57 @@ internal sealed record QualityMetricsReport(
     DateOnly From,
     DateOnly To,
     IReadOnlyList<QualityMetricRow> Rows);
+
+internal sealed record QualityReasonParetoRow(
+    string ReasonCode,
+    string Description,
+    string Uom,
+    int NonconformanceCount,
+    int OpenNonconformanceCount,
+    int ItemCount,
+    QuantityValue AffectedQuantity,
+    QuantityValue RemainingQuantity,
+    decimal? SharePercentage);
+
+internal sealed record QualityReasonParetoReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<QualityReasonParetoRow> Rows);
+
+internal sealed record QualityDispositionOutcomeRow(
+    string Decision,
+    string TargetStatus,
+    string Uom,
+    int DispositionCount,
+    int NonconformanceCount,
+    QuantityValue Quantity);
+
+internal sealed record QualityDispositionOutcomeReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<QualityDispositionOutcomeRow> Rows);
+
+internal sealed record CapaAgingRow(
+    Guid LegalEntityId,
+    Guid CorrectiveActionId,
+    string ActionNumber,
+    Guid OwnerId,
+    string Status,
+    DateOnly DueDate,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ClosedAt,
+    int AgeDays,
+    bool Overdue,
+    int DaysOverdue,
+    int NonconformanceCount,
+    string NonconformanceNumbers);
+
+internal sealed record CapaAgingReport(
+    ReportEnvelope Envelope,
+    DateOnly AsOf,
+    IReadOnlyList<CapaAgingRow> Rows);
 
 internal sealed record GroupFinancialRow(
     Guid LegalEntityId,

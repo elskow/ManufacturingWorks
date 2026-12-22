@@ -10,6 +10,28 @@ internal static partial class InventoryReports
 {
     private static readonly string[] BucketOrder = ["0_30", "31_60", "61_90", "91_180", "over_180"];
 
+    private static readonly string[] StockStatusValues = ["available", "quality_hold", "blocked", "in_transit", "scrap"];
+
+    private static string? NormalizeStockStatusFilter(string? stockStatus)
+    {
+        if (string.IsNullOrWhiteSpace(stockStatus))
+        {
+            return null;
+        }
+
+        var normalized = stockStatus.Trim().ToLowerInvariant();
+
+        if (!StockStatusValues.Contains(normalized, StringComparer.Ordinal))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "stockStatus must be available, quality_hold, blocked, in_transit, or scrap.",
+                new Dictionary<string, string> { ["stockStatus"] = "available, quality_hold, blocked, in_transit, or scrap." });
+        }
+
+        return normalized;
+    }
+
     private static string AggregateUom(IEnumerable<string> uoms)
     {
         var distinct = uoms
@@ -239,6 +261,9 @@ internal static partial class InventoryReports
         DateTimeOffset toInstant,
         Guid? itemId,
         Guid? warehouseId,
+        Guid? lotId,
+        Guid? serialId,
+        string? stockStatus,
         CancellationToken cancellationToken)
     {
         var sql = new StringBuilder(
@@ -279,6 +304,24 @@ internal static partial class InventoryReports
         {
             sql.AppendLine("                  AND e.warehouse_id = @warehouseId");
             parameters.Add(new ReportParameter("@warehouseId", warehouse));
+        }
+
+        if (lotId is { } lot)
+        {
+            sql.AppendLine("                  AND e.lot_id = @lotId");
+            parameters.Add(new ReportParameter("@lotId", lot));
+        }
+
+        if (serialId is { } serial)
+        {
+            sql.AppendLine("                  AND e.serial_id = @serialId");
+            parameters.Add(new ReportParameter("@serialId", serial));
+        }
+
+        if (stockStatus is { } status)
+        {
+            sql.AppendLine("                  AND e.stock_status = @stockStatus");
+            parameters.Add(new ReportParameter("@stockStatus", status));
         }
 
         sql.AppendLine(

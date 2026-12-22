@@ -49,15 +49,15 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             - line.ReservedQuantity.Amount
             - line.DeliveredQuantity.Amount
             - line.CancelledQuantity.Amount > 0);
-        var reservable = order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced";
-        var deliverable = order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced";
+        var reservable = WorkflowCatalog.SalesInFulfilmentPlan(order.Status);
+        var deliverable = WorkflowCatalog.SalesInFulfilmentPlan(order.Status);
 
-        if (order.Status == "draft")
+        if (WorkflowCatalog.SalesCanConfirm(order.Status))
         {
             steps.Add(new ChainStep(ConfirmKey, "Confirm the order", "Runs the credit check and fixes the prices."));
         }
 
-        if (reservable && (order.Status == "draft" || hasBackorder))
+        if (reservable && (WorkflowCatalog.SalesCanConfirm(order.Status) || hasBackorder))
         {
             steps.Add(new ChainStep(ReserveKey, "Reserve stock", "Claims the remaining orderable quantity at each line's warehouse."));
         }
@@ -93,7 +93,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
     public ChainPlan PlanReceive(PurchaseOrder order)
     {
         var steps = new List<ChainStep>();
-        var issues = order.Status is "submitted" or "pending_approval" or "approved";
+        var issues = WorkflowCatalog.ProcurementInIssueStep(order.Status);
 
         if (issues)
         {
@@ -121,7 +121,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
     {
         var steps = new List<ChainStep>();
 
-        if (order.Status is "draft" or "planned" or "released")
+        if (WorkflowCatalog.ProductionHasReleaseStep(order.Status))
         {
             steps.Add(new ChainStep(ReleaseKey, "Plan and release the order", "Plans a draft order, then releases it with reservations and its revision fixed."));
         }
@@ -151,7 +151,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             return await StopAsync(log, ReserveKey, problem);
         }
 
-        if (current.Status == "draft")
+        if (WorkflowCatalog.SalesCanConfirm(current.Status))
         {
             if (!session.HasPermission("sales.order.manage"))
             {
@@ -188,7 +188,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             - line.DeliveredQuantity.Amount
             - line.CancelledQuantity.Amount > 0);
 
-        var reservable = current.Status is "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced";
+        var reservable = WorkflowCatalog.SalesCanReserve(current.Status);
 
         if (needsStock && reservable)
         {
@@ -392,11 +392,11 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             return await StopAsync(log, ReceiveKey, problem);
         }
 
-        if (po.Status is "submitted" or "pending_approval" or "approved")
+        if (WorkflowCatalog.ProcurementInIssueStep(po.Status))
         {
             await log.RunningAsync(IssueKey);
 
-            if (po.Status == "submitted")
+            if (WorkflowCatalog.ProcurementSubmitted(po.Status))
             {
                 if (!session.HasPermission("procurement.order.manage"))
                 {
@@ -419,7 +419,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 po = submitted.Value;
             }
 
-            if (po.Status == "pending_approval")
+            if (WorkflowCatalog.ProcurementPendingApproval(po.Status))
             {
                 if (po.CreatedBy == session.UserId)
                 {
@@ -450,7 +450,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 po = approved.Value;
             }
 
-            if (po.Status == "approved")
+            if (WorkflowCatalog.ProcurementApproved(po.Status))
             {
                 if (!session.HasPermission("procurement.order.manage"))
                 {
@@ -589,7 +589,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         po = after;
 
-        if (po.Status == "fully_received")
+        if (WorkflowCatalog.ProcurementFullyReceived(po.Status))
         {
             if (!session.HasPermission("procurement.order.approve"))
             {
@@ -614,7 +614,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             return log.Finished(ReceivedSummary(closed.Value, receiptNumber, "closed"));
         }
 
-        var state = po.Status == "partially_received"
+        var state = WorkflowCatalog.ProcurementPartiallyReceived(po.Status)
             ? "partially received; the order stays in Receiving"
             : $"still {Display.Label(po.Status)}";
 
@@ -878,11 +878,11 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             return await StopAsync(log, ReleaseKey, problem);
         }
 
-        if (po.Status is "draft" or "planned")
+        if (WorkflowCatalog.ProductionCanRelease(po.Status))
         {
             await log.RunningAsync(ReleaseKey);
 
-            if (po.Status == "draft")
+            if (WorkflowCatalog.ProductionCanPlan(po.Status))
             {
                 if (!session.HasPermission("manufacturing.order.manage"))
                 {
@@ -931,7 +931,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             await log.SkippedAsync(ReleaseKey, "The order is already released.");
         }
 
-        if (po.Status == "completed")
+        if (WorkflowCatalog.ProductionIsCompleted(po.Status))
         {
             await log.SkippedAsync(MaterialKey, "The order is already completed.");
             await log.SkippedAsync(OperationKey, "The order is already completed.");
@@ -942,7 +942,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             return await CloseProductionAsync(log, po, cancellationToken);
         }
 
-        if (po.Status == "closed")
+        if (WorkflowCatalog.ProductionIsClosed(po.Status))
         {
             await log.SkippedAsync(MaterialKey, "The order is closed.");
             await log.SkippedAsync(OperationKey, "The order is closed.");
@@ -1242,7 +1242,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         await log.DoneAsync(QualityKey, "The output is not held.");
 
-        if (po.Status is not ("in_progress" or "released"))
+        if (!WorkflowCatalog.ProductionCanComplete(po.Status))
         {
             await log.SkippedAsync(CompleteKey, $"The order is {Display.Label(po.Status)}, so it was not completed.");
 
@@ -1323,13 +1323,13 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
     private async Task<ChainResult> CloseProductionAsync(StepLog log, ProductionOrder order, CancellationToken cancellationToken)
     {
-        if (order.Status == "closed")
+        if (WorkflowCatalog.ProductionIsClosed(order.Status))
         {
             await log.SkippedAsync(CloseKey, "The order is already closed.");
             return log.Finished($"{order.OrderNumber} was already closed");
         }
 
-        if (order.Status != "completed")
+        if (!WorkflowCatalog.ProductionIsCompleted(order.Status))
         {
             await log.SkippedAsync(CloseKey, $"The order is {Display.Label(order.Status)}, so it was not closed.");
             return log.Finished($"{order.OrderNumber} left {Display.Label(order.Status).ToLowerInvariant()}");

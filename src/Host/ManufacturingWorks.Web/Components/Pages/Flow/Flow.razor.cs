@@ -24,46 +24,6 @@ public partial class Flow : IDisposable
 
     [Inject] private FlowChains Chains { get; set; } = default!;
 
-    private static readonly string[] KnownBoards = ["order-to-cash", "procure-to-pay", "plan-to-produce"];
-
-    private static readonly FlowColumn EndedColumn =
-        new("ended", "Ended", "No cancelled or rejected documents.", "ended", []);
-
-    private static readonly FlowColumn[] OrderToCashColumns =
-    [
-        new("draft", "Draft", "No orders waiting for confirmation.", "draft", ["draft"]),
-        new("confirmed", "Confirmed", "No confirmed orders waiting for stock.", "open", ["confirmed"]),
-        new("reserved", "Reserved", "No reserved orders waiting for delivery.", "work", ["partially_reserved", "reserved"]),
-        new("delivered", "Delivered", "No delivered orders waiting for an invoice.", "done", ["partially_delivered", "delivered"]),
-        new("invoiced", "Invoiced", "No invoiced or completed orders yet.", "done", ["partially_invoiced", "invoiced", "completed"])
-    ];
-
-    private static readonly string[] SalesEndedStatuses = ["cancelled", "rejected"];
-
-    private static readonly FlowColumn[] ProcureToPayColumns =
-    [
-        new("draft", "Draft", "No purchase orders in draft.", "draft", ["draft"]),
-        new("approval", "In approval", "No purchase orders waiting for approval.", "draft", ["submitted", "pending_approval"]),
-        new("approved", "Approved", "No approved orders waiting for issue.", "open", ["approved"]),
-        new("issued", "Issued", "No issued orders waiting for goods.", "work", ["issued"]),
-        new("receiving", "Receiving", "No orders partly received.", "work", ["partially_received"]),
-        new("received", "Received", "No orders fully received.", "done", ["fully_received"]),
-        new("closed", "Closed", "No purchase orders closed.", "done", ["closed"])
-    ];
-
-    private static readonly string[] ProcurementEndedStatuses = ["cancelled", "rejected"];
-
-    private static readonly FlowColumn[] PlanToProduceColumns =
-    [
-        new("planned", "Planned", "No production orders waiting for release.", "draft", ["draft", "planned"]),
-        new("released", "Released", "No orders waiting to start.", "open", ["released"]),
-        new("running", "In progress", "No orders currently running.", "work", ["in_progress", "on_hold"]),
-        new("completed", "Completed", "No orders waiting for closing.", "done", ["completed"]),
-        new("closed", "Closed", "No production orders closed.", "done", ["closed"])
-    ];
-
-    private static readonly string[] ManufacturingEndedStatuses = ["cancelled"];
-
     private bool _loading = true;
     private bool _accessDenied;
     private string? _loadedBoard;
@@ -101,9 +61,7 @@ public partial class Flow : IDisposable
     private bool _chainBusy;
     private CancellationTokenSource? _chainToken;
 
-    private string CurrentBoard =>
-        KnownBoards.FirstOrDefault(candidate => string.Equals(candidate, Board, StringComparison.OrdinalIgnoreCase))
-        ?? KnownBoards[0];
+    private string CurrentBoard => WorkflowCatalog.ResolveBoard(Board);
 
     private DateOnly Today
     {
@@ -133,15 +91,15 @@ public partial class Flow : IDisposable
 
     private string BoardTitle => CurrentBoard switch
     {
-        "procure-to-pay" => "Procure to pay",
-        "plan-to-produce" => "Plan to produce",
+        WorkflowCatalog.ProcureToPayBoard => "Procure to pay",
+        WorkflowCatalog.PlanToProduceBoard => "Plan to produce",
         _ => "Order to cash"
     };
 
     private string BoardSubtitle => CurrentBoard switch
     {
-        "procure-to-pay" => "Move purchase orders from approval through goods receipt and closing.",
-        "plan-to-produce" => "Release, execute, and close shop-floor production orders.",
+        WorkflowCatalog.ProcureToPayBoard => "Move purchase orders from approval through goods receipt and closing.",
+        WorkflowCatalog.PlanToProduceBoard => "Release, execute, and close shop-floor production orders.",
         _ => "Progress sales orders from confirmation and stock reservation through delivery."
     };
 
@@ -151,8 +109,8 @@ public partial class Flow : IDisposable
         {
             var path = CurrentBoard switch
             {
-                "procure-to-pay" => "/procurement/orders",
-                "plan-to-produce" => "/manufacturing/orders",
+                WorkflowCatalog.ProcureToPayBoard => "/procurement/orders",
+                WorkflowCatalog.PlanToProduceBoard => "/manufacturing/orders",
                 _ => "/sales/orders"
             };
 
@@ -162,8 +120,8 @@ public partial class Flow : IDisposable
 
     private string ModuleLabel => CurrentBoard switch
     {
-        "procure-to-pay" => "Purchase orders",
-        "plan-to-produce" => "Production orders",
+        WorkflowCatalog.ProcureToPayBoard => "Purchase orders",
+        WorkflowCatalog.PlanToProduceBoard => "Production orders",
         _ => "Sales orders"
     };
 
@@ -174,22 +132,10 @@ public partial class Flow : IDisposable
         _ => ModuleHref
     };
 
-    private IReadOnlyList<FlowColumn> CurrentColumns => CurrentBoard switch
-    {
-        "procure-to-pay" => ProcureToPayColumns,
-        "plan-to-produce" => PlanToProduceColumns,
-        _ => OrderToCashColumns
-    };
-
-    private IReadOnlyList<string> CurrentEndedStatuses => CurrentBoard switch
-    {
-        "procure-to-pay" => ProcurementEndedStatuses,
-        "plan-to-produce" => ManufacturingEndedStatuses,
-        _ => SalesEndedStatuses
-    };
+    private IReadOnlyList<FlowColumn> CurrentColumns => WorkflowCatalog.ColumnsFor(CurrentBoard);
 
     private IReadOnlyList<FlowColumn> VisibleColumns => ShowEndedColumn
-        ? [.. CurrentColumns, EndedColumn]
+        ? [.. CurrentColumns, WorkflowCatalog.EndedColumn]
         : CurrentColumns;
 
     private bool ShowEndedColumn =>
@@ -200,8 +146,8 @@ public partial class Flow : IDisposable
 
     private IReadOnlyList<FlowCard> AllCards => CurrentBoard switch
     {
-        "procure-to-pay" => _purchaseOrders.Select(PurchaseCard).OrderBy(card => card.SortDate).ToArray(),
-        "plan-to-produce" => _productionOrders.Select(ProductionCard).OrderBy(card => card.SortDate).ToArray(),
+        WorkflowCatalog.ProcureToPayBoard => _purchaseOrders.Select(PurchaseCard).OrderBy(card => card.SortDate).ToArray(),
+        WorkflowCatalog.PlanToProduceBoard => _productionOrders.Select(ProductionCard).OrderBy(card => card.SortDate).ToArray(),
         _ => _salesOrders.Select(SalesCard).OrderBy(card => card.SortDate).ToArray()
     };
 
@@ -265,7 +211,7 @@ public partial class Flow : IDisposable
         }
 
         if (Board is null
-            || !KnownBoards.Contains(CurrentBoard, StringComparer.OrdinalIgnoreCase)
+            || !WorkflowCatalog.IsKnownBoard(CurrentBoard)
             || !string.Equals(Board, CurrentBoard, StringComparison.OrdinalIgnoreCase))
         {
             var target = EntityPreselect is { } preselectedEntity
@@ -403,7 +349,7 @@ public partial class Flow : IDisposable
 
         switch (CurrentBoard)
         {
-            case "procure-to-pay":
+            case WorkflowCatalog.ProcureToPayBoard:
                 var orders = await Api.GetAllAsync<PurchaseOrder>($"purchase-orders?legalEntityId={entityId}");
 
                 if (!orders.Ok || orders.Value is null)
@@ -415,7 +361,7 @@ public partial class Flow : IDisposable
                 _purchaseOrders = orders.Value;
                 break;
 
-            case "plan-to-produce":
+            case WorkflowCatalog.PlanToProduceBoard:
                 var productionOrders = await Api.GetAllAsync<ProductionOrder>($"production-orders?legalEntityId={entityId}");
 
                 if (!productionOrders.Ok || productionOrders.Value is null)
@@ -443,8 +389,8 @@ public partial class Flow : IDisposable
 
     private string ReadPermission => CurrentBoard switch
     {
-        "procure-to-pay" => "procurement.read",
-        "plan-to-produce" => "manufacturing.read",
+        WorkflowCatalog.ProcureToPayBoard => "procurement.read",
+        WorkflowCatalog.PlanToProduceBoard => "manufacturing.read",
         _ => "sales.read"
     };
 
@@ -470,7 +416,7 @@ public partial class Flow : IDisposable
     {
         var moves = new List<FlowMove>();
         var canDeliverSales = Session.HasPermission("sales.delivery.manage");
-        var stage = StageKeyOf(order.Status, OrderToCashColumns, SalesEndedStatuses);
+        var stage = WorkflowCatalog.StageKeyFor(WorkflowCatalog.OrderToCashBoard, order.Status);
         var hasBackorder = order.Lines.Any(line =>
             line.OrderedQuantity.Amount
             - line.ReservedQuantity.Amount
@@ -478,24 +424,24 @@ public partial class Flow : IDisposable
             - line.CancelledQuantity.Amount > 0);
         var hasReserved = order.Lines.Any(line => line.ReservedQuantity.Amount > 0);
         var canCancel = CanCancelSales
-            && order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved";
+            && WorkflowCatalog.SalesCanCancel(order.Status);
 
-        if (CanConfirmSales && order.Status == "draft")
+        if (CanConfirmSales && WorkflowCatalog.SalesCanConfirm(order.Status))
         {
             moves.Add(new FlowMove("confirmed", "Confirm order", FlowAction.Confirm));
         }
 
         if (CanReserveSales
             && hasBackorder
-            && order.Status is "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced")
+            && WorkflowCatalog.SalesCanReserve(order.Status))
         {
-            var reserveTarget = order.Status is "confirmed" or "partially_reserved" ? "reserved" : stage;
+            var reserveTarget = WorkflowCatalog.SalesReserveTarget(order.Status, stage);
             moves.Add(new FlowMove(reserveTarget, "Reserve stock", FlowAction.Reserve));
         }
 
         if (canDeliverSales
             && hasReserved
-            && order.Status is "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced")
+            && WorkflowCatalog.SalesCanShip(order.Status))
         {
             moves.Add(new FlowMove("delivered", "Ship order", FlowAction.Ship));
         }
@@ -531,7 +477,7 @@ public partial class Flow : IDisposable
             "Sales order",
             order.Status,
             stage,
-            ToneOf(stage),
+            WorkflowCatalog.ToneOf(stage),
             Display.Money(order.TotalAmount),
             $"Due {Date(order.RequestedDeliveryDate)}",
             order.RequestedDeliveryDate,
@@ -546,14 +492,15 @@ public partial class Flow : IDisposable
     private FlowCard PurchaseCard(PurchaseOrder order)
     {
         var moves = new List<FlowMove>();
-        var stage = StageKeyOf(order.Status, ProcureToPayColumns, ProcurementEndedStatuses);
-        var selfBlocked = order.CreatedBy == Session.UserId && order.Status is "submitted" or "pending_approval";
-        var issued = order.Status is "submitted" or "pending_approval" or "approved";
+        var stage = WorkflowCatalog.StageKeyFor(WorkflowCatalog.ProcureToPayBoard, order.Status);
+        var selfBlocked = order.CreatedBy == Session.UserId
+            && WorkflowCatalog.ProcurementSubmittedOrPendingApproval(order.Status);
+        var issued = WorkflowCatalog.ProcurementInIssueStep(order.Status);
         var canCancel = CanCancelProcurement
-            && (order.Status is "draft" or "submitted" or "approved" or "issued"
-                || (order.Status == "partially_received" && CanIssueProcurement));
+            && WorkflowCatalog.ProcurementCanCancel(order.Status, CanIssueProcurement);
+        var hasOutstanding = order.Lines.Any(line => line.RemainingQuantity.Amount > 0);
 
-        if (CanManageProcurement && order.Status == "draft")
+        if (CanManageProcurement && WorkflowCatalog.ProcurementCanSubmit(order.Status))
         {
             moves.Add(new FlowMove("approval", "Submit order", FlowAction.Submit));
         }
@@ -563,22 +510,21 @@ public partial class Flow : IDisposable
             moves.Add(new FlowMove("issued", "Issue order", FlowAction.Issue));
         }
 
-        if (CanIssueProcurement && !selfBlocked && order.Status is "submitted" or "pending_approval")
+        if (CanIssueProcurement
+            && !selfBlocked
+            && WorkflowCatalog.ProcurementSubmittedOrPendingApproval(order.Status))
         {
             moves.Add(new FlowMove("draft", "Reject order", FlowAction.Reject));
         }
 
         if (Session.HasPermission("procurement.receipt.post")
-            && order.Status is "issued" or "partially_received"
+            && WorkflowCatalog.ProcurementCanReceive(order.Status)
             && order.Lines.Any(line => line.RemainingQuantity.Amount > 0))
         {
             moves.Add(new FlowMove("received", "Receive goods", FlowAction.Receive));
         }
 
-        if (CanCloseProcurement
-            && (order.Status == "fully_received"
-                || (order.Status == "partially_received"
-                    && order.Lines.All(line => line.RemainingQuantity.Amount <= 0))))
+        if (CanCloseProcurement && WorkflowCatalog.ProcurementCanClose(order.Status, hasOutstanding))
         {
             moves.Add(new FlowMove("closed", "Close order", FlowAction.Close));
         }
@@ -605,17 +551,27 @@ public partial class Flow : IDisposable
             : Fraction(receivedLines, totalLines);
 
         var canIssue = !selfBlocked && CanIssueProcurement;
-        var hasOutstanding = order.Lines.Any(line => line.RemainingQuantity.Amount > 0);
         var canReceive = Session.HasPermission("procurement.receipt.post");
-        var chainLabel = order.Status switch
-        {
-            "approved" when canIssue && (!hasOutstanding || canReceive) => "Issue & receive",
-            "issued" or "partially_received" when hasOutstanding && canReceive => "Receive all",
-            "submitted" or "pending_approval" when canIssue && (!hasOutstanding || canReceive) => "Issue & receive",
-            _ => null
-        };
+        string? chainLabel = null;
 
-        var hint = order.Status == "draft"
+        if (WorkflowCatalog.ProcurementApproved(order.Status)
+            && canIssue
+            && (!hasOutstanding || canReceive))
+        {
+            chainLabel = "Issue & receive";
+        }
+        else if (WorkflowCatalog.ProcurementCanReceive(order.Status) && hasOutstanding && canReceive)
+        {
+            chainLabel = "Receive all";
+        }
+        else if (WorkflowCatalog.ProcurementSubmittedOrPendingApproval(order.Status)
+            && canIssue
+            && (!hasOutstanding || canReceive))
+        {
+            chainLabel = "Issue & receive";
+        }
+
+        var hint = WorkflowCatalog.ProcurementCanSubmit(order.Status)
             ? moves.Count > 0 ? null : "Submit the order in Procurement."
             : selfBlocked
                 ? "Awaiting another approver to issue."
@@ -630,7 +586,7 @@ public partial class Flow : IDisposable
             "Purchase order",
             order.Status,
             stage,
-            ToneOf(stage),
+            WorkflowCatalog.ToneOf(stage),
             Display.Money(order.OrderedTotal),
             $"Promised {Date(order.PromisedDate)}",
             order.PromisedDate,
@@ -645,24 +601,24 @@ public partial class Flow : IDisposable
     private FlowCard ProductionCard(ProductionOrder order)
     {
         var moves = new List<FlowMove>();
-        var ended = ManufacturingEndedStatuses.Contains(order.Status, StringComparer.Ordinal);
 
-        if (CanReleaseProduction && order.Status is "draft" or "planned")
+        if (CanReleaseProduction && WorkflowCatalog.ProductionCanRelease(order.Status))
         {
             moves.Add(new FlowMove("released", "Release order", FlowAction.Release));
         }
 
-        if (Session.HasPermission("manufacturing.order.manage") && order.Status == "released")
+        if (Session.HasPermission("manufacturing.order.manage")
+            && WorkflowCatalog.ProductionIsReleased(order.Status))
         {
             moves.Add(new FlowMove("running", "Run production", FlowAction.Run));
         }
 
-        if (CanApproveProduction && order.Status == "in_progress")
+        if (CanApproveProduction && WorkflowCatalog.ProductionIsInProgress(order.Status))
         {
             moves.Add(new FlowMove("completed", "Complete order", FlowAction.Complete));
         }
 
-        if (CanApproveProduction && order.Status == "completed")
+        if (CanApproveProduction && WorkflowCatalog.ProductionIsCompleted(order.Status))
         {
             moves.Add(new FlowMove("closed", "Close order", FlowAction.Close));
         }
@@ -670,20 +626,20 @@ public partial class Flow : IDisposable
         var executed = order.OutputQuantity.Amount > 0
             || order.MaterialRequirements.Any(material => material.ConsumedQuantity.Amount > 0);
 
-        if (CanApproveProduction && !ended && !executed && order.Status is not ("completed" or "closed"))
+        if (CanApproveProduction && !executed && WorkflowCatalog.ProductionCanCancel(order.Status))
         {
             moves.Add(new FlowMove("ended", "Cancel order", FlowAction.Cancel));
         }
 
         var planned = order.PlannedQuantity.Amount;
         var output = order.OutputQuantity.Amount;
-        var stage = StageKeyOf(order.Status, PlanToProduceColumns, ManufacturingEndedStatuses);
-        var hint = order.Status == "on_hold"
+        var stage = WorkflowCatalog.StageKeyFor(WorkflowCatalog.PlanToProduceBoard, order.Status);
+        var hint = WorkflowCatalog.ProductionIsOnHold(order.Status)
             ? "This order is on hold. Open Manufacturing to review it."
             : moves.Count > 0 ? null : NextHintFor(stage);
         var chainLabel = CanApproveProduction
             && Session.HasPermission("manufacturing.order.manage")
-            && order.Status is "draft" or "planned" or "released" or "in_progress"
+            && WorkflowCatalog.ProductionCanRunChain(order.Status)
             ? "Run order"
             : null;
 
@@ -696,7 +652,7 @@ public partial class Flow : IDisposable
             "Production order",
             order.Status,
             stage,
-            ToneOf(stage),
+            WorkflowCatalog.ToneOf(stage),
             Display.Quantity(order.PlannedQuantity),
             $"Finish {Date(order.PlannedFinish)}",
             order.PlannedFinish,
@@ -708,16 +664,6 @@ public partial class Flow : IDisposable
             moves);
     }
 
-    private static string StageKeyOf(string status, IReadOnlyList<FlowColumn> columns, IReadOnlyList<string> endedStatuses)
-    {
-        if (endedStatuses.Contains(status, StringComparer.Ordinal))
-        {
-            return "ended";
-        }
-
-        return columns.FirstOrDefault(column => column.Statuses.Contains(status, StringComparer.Ordinal))?.Key ?? "ended";
-    }
-
     private bool CanFulfilSales(SalesOrder order, bool canDeliver)
     {
         var hasBackorder = order.Lines.Any(line =>
@@ -727,26 +673,39 @@ public partial class Flow : IDisposable
             - line.CancelledQuantity.Amount > 0);
         var hasReserved = order.Lines.Any(line => line.ReservedQuantity.Amount > 0);
 
-        return order.Status switch
+        if (WorkflowCatalog.SalesCanConfirm(order.Status))
         {
-            "draft" => CanConfirmSales && CanReserveSales,
-            "confirmed" or "partially_reserved" => CanReserveSales || (canDeliver && hasReserved),
-            "reserved" => canDeliver && hasReserved,
-            "partially_delivered" or "partially_invoiced" => (canDeliver && hasReserved) || (CanReserveSales && hasBackorder),
-            _ => false
-        };
+            return CanConfirmSales && CanReserveSales;
+        }
+
+        if (WorkflowCatalog.SalesConfirmedOrPartiallyReserved(order.Status))
+        {
+            return CanReserveSales || (canDeliver && hasReserved);
+        }
+
+        if (WorkflowCatalog.SalesIsReserved(order.Status))
+        {
+            return canDeliver && hasReserved;
+        }
+
+        if (WorkflowCatalog.SalesIsPartiallyDeliveredOrInvoiced(order.Status))
+        {
+            return (canDeliver && hasReserved) || (CanReserveSales && hasBackorder);
+        }
+
+        return false;
     }
 
     private string? NextHintFor(string stageKey) => CurrentBoard switch
     {
-        "procure-to-pay" => stageKey switch
+        WorkflowCatalog.ProcureToPayBoard => stageKey switch
         {
             "approval" => "An approver must issue or reject this order.",
             "issued" or "receiving" => "Post a goods receipt in Procurement.",
             "received" => "Close the order in Procurement.",
             _ => null
         },
-        "plan-to-produce" => stageKey switch
+        WorkflowCatalog.PlanToProduceBoard => stageKey switch
         {
             "planned" => "Release the order in Manufacturing.",
             "released" => "Report progress in Manufacturing.",
@@ -765,15 +724,6 @@ public partial class Flow : IDisposable
             "invoiced" or "completed" => "Open Sales to review this order.",
             _ => null
         }
-    };
-
-    private static string ToneOf(string stageKey) => stageKey switch
-    {
-        "ended" => "ended",
-        "closed" or "completed" or "invoiced" or "received" or "delivered" => "done",
-        "reserved" or "issued" or "receiving" or "running" => "work",
-        "confirmed" or "approved" or "released" => "open",
-        _ => "draft"
     };
 
     private string PartnerName(Guid partnerId) =>
@@ -1530,13 +1480,6 @@ public partial class Flow : IDisposable
         Complete,
         Cancel
     }
-
-    private sealed record FlowColumn(
-        string Key,
-        string Label,
-        string EmptyHint,
-        string Tone,
-        IReadOnlyList<string> Statuses);
 
     private sealed record FlowMove(string ColumnKey, string Label, FlowAction Action);
 

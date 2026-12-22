@@ -1,0 +1,300 @@
+# Sales
+
+## Scope
+
+Sales owns commercial commitments for the `Sales` OpenAPI tag: quotations, sales orders, pricing, discounts, credit evaluation, reservations, deliveries, invoice requests, returns, and intercompany links.
+
+Sales stores no stock, status, movement, receivable, or posted invoice. Inventory owns availability, reservations, goods issue, return receipts, genealogy, and lot status. Accounting owns exposure, invoices, and credit notes. Master Data owns items, partners, price lists, payment terms, tax registrations, and item settings. Quality owns returned-stock inspection and disposition.
+
+## Domain model
+
+### Aggregates
+
+- `Quotation` and `QuotationLine`: customer, legal entity, dates, validity end, currency, total, status, version. Lines store item, base quantity and unit, price and discount fields, and amount.
+- `SalesOrder` and `SalesOrderLine`: customer, legal entity, optional source quotation and intercompany link, dates, currency, total, status, version, credit and cancellation or rejection fields. Lines store item, warehouse, location, lot, serial, required date, unit, ordered, reserved, delivered, invoiced, returned, cancelled, and backorder quantities, price fields, and amount.
+- `SalesOrderLineReservation`: order line, reservation identifier, remaining quantity, lot, and serial.
+- `DeliveryRequest` and `DeliveryRequestLine`: order, legal entity, warehouse, status, ship date, version, confirmed time, posting and invoice references. Lines store order line, item, location, lot, serial, requested and delivered quantities, price, discount, and amount.
+- `CustomerInvoiceRequest` and `CustomerInvoiceRequestLine`: one per delivery with order, delivery, customer, legal entity, currency, payment terms, tax registration, idempotency key, amounts, status, failure code, invoice references. Lines store order line, item, delivered quantity, net unit price, tax code, and amount.
+- `SalesReturn` and `SalesReturnLine`: order, delivery, customer, legal entity, reason, status, version, authorized time, posting references, stock status, disposition reference, credit note, accounting reference. Lines store order line, delivery line, item, warehouse, location, lot, serial, quantity, pricing, stock status, and disposition reference.
+
+### States
+
+- `Quotation`: `draft` → `confirmed` → `accepted`. Only `draft` issues and only `confirmed` accepts. Repeat issue or accept is idempotent.
+- `SalesOrder` transitions:
+  - `draft` → `confirmed`, `cancelled`.
+  - `confirmed` → `partially_reserved`, `reserved`, `rejected`, `cancelled`.
+  - `partially_reserved` → `reserved`, `partially_delivered`, `cancelled`.
+  - `reserved` → `partially_delivered`, `delivered`, `cancelled`.
+  - `partially_delivered` → `delivered`, `partially_invoiced`, `invoiced`, `completed`.
+  - `delivered` → `partially_invoiced`, `invoiced`, `completed`.
+  - `partially_invoiced` → `invoiced`, `completed`.
+  - `invoiced` → `completed`. `completed`, `rejected`, and `cancelled` are terminal.
+- Reservation shortfall is a line backorder quantity, not a status. Full coverage of ordered, delivered, and cancelled quantities moves `confirmed` or `partially_reserved` to `reserved`. Partial coverage moves `confirmed` to `partially_reserved`. `partially_delivered` and `partially_invoiced` keep status while reserving.
+- No delivered or invoiced quantity keeps status. All lines complete moves to `completed`. All lines invoiced or cancelled moves to `invoiced`. Any invoiced quantity moves to `partially_invoiced`. All lines delivered or cancelled moves to `delivered`. Any delivered quantity from earlier statuses except `invoiced` moves to `partially_delivered`.
+- `DeliveryRequest`: `open` → `confirmed`. `SalesReturn`: `draft` → `authorized`. `CustomerInvoiceRequest`: `requested` → `posted` or `failed`; `requested` and `failed` retry through `requested`; `posted` is terminal.
+
+### Invariants
+
+- Confirmed order lines freeze price source, reference, currency, unit, discount, and applied maximum discount. Later catalogue changes affect later orders only.
+- No delivery quantity exists without a same-line reservation.
+- Sales never writes stock or stock status. All stock effects use Inventory contracts.
+- No invoice request exists without posted goods issue quantity. Each delivery has one request.
+- An invoice request is stored as `requested` before Accounting. Invoiced quantity and amount change only from a posted result.
+- A return references a confirmed delivery and stays within delivered minus returned quantity. It stores Inventory status and disposition reference without stock writes.
+- A return credits the customer only through Accounting. Return detail awaits Quality disposition while stored status and current lot status are `quality_hold`, or lot status is absent.
+- An order completes only when every line has no cancelled quantity and delivered and invoiced quantities equal ordered quantity.
+- Tracking identifiers persist on order, reservation, delivery, and return lines. Serial-tracked lines have quantity one.
+- Reconfirming a confirmed delivery with a `requested` invoice request resumes the same request and Accounting key. It creates no second request or invoice.
+- Sales numbering per legal entity allocates `quotation`, `sales_order`, `delivery`, and `sales_return` numbers.
+
+## Workflows
+
+### Quotation lifecycle
+
+1. Sales representative → `POST /api/v1/quotations` → store valid `draft`; publish `QuotationCreated`.
+2. Sales representative → `POST /api/v1/quotations/{quotationId}/issue` → store `confirmed`; publish `QuotationIssued`.
+3. Sales representative → `POST /api/v1/quotations/{quotationId}/accept` → store `accepted`; publish `QuotationAccepted`.
+
+### Sales order creation and confirmation
+
+1. Sales representative → `POST /api/v1/sales-orders` → store valid `draft` or quotation-derived order; publish `SalesOrderCreated`.
+2. Sales representative → `POST /api/v1/sales-orders/{salesOrderId}/confirm` → validate eligibility, items, and credit; apply override when allowed; store `confirmed`; publish `SalesOrderConfirmed`.
+
+### Reservations
+
+1. Sales representative → `POST /api/v1/sales-orders/{salesOrderId}/reserve` → reconcile reservations and request available quantities.
+2. System → store outcomes and backorder, update status, and publish `SalesOrderReserved` on change.
+
+### Delivery and invoice
+
+1. Sales representative → `POST /api/v1/delivery-requests` → store valid `open` delivery; publish `DeliveryRequested`.
+2. Warehouse operator → `POST /api/v1/delivery-requests/{deliveryRequestId}/confirm` → post Inventory goods issue and accept returned quantities.
+3. System → confirm delivery, compute order status, store `CustomerInvoiceRequest` as `requested`, and publish `DeliveryConfirmed`.
+4. System → call Accounting `RequestInvoice` → store `posted` or `failed`; publish `CustomerInvoiceRequested` when posted.
+
+### Customer invoice request and retry
+
+1. Sales representative → `POST /api/v1/customer-invoice-requests` with order, delivery, and HTTP `Idempotency-Key` → validate request.
+2. System → persist or replace `requested`, then call Accounting `RequestInvoice`.
+3. System → store `posted` or `failed`, and return 201 for new or 200 for replay.
+
+### Sales return lifecycle
+
+1. Sales representative → `POST /api/v1/sales-returns` → store valid `draft`; publish `SalesReturnCreated`.
+2. Sales representative → `POST /api/v1/sales-returns/{salesReturnId}/authorize` → post Inventory return receipt and store returned status.
+3. System → request Accounting credit note, set `authorized`, update returned quantity, and publish `SalesReturnAuthorized`.
+
+### Cancellation and rejection
+
+1. Sales representative → `POST /api/v1/sales-orders/{salesOrderId}/cancel` → release reservations for an undelivered order; set `cancelled`; publish `SalesOrderCancelled`.
+2. Sales representative → `POST /api/v1/sales-orders/{salesOrderId}/reject` → release reservations; set `rejected`; publish `SalesOrderRejected`.
+3. Sales representative → `POST /api/v1/sales-orders/{salesOrderId}/lines/{lineId}/cancel` → cancel line quantity; update status; publish `SalesOrderLineCancelled`.
+
+### Intercompany link
+
+1. Sales representative → `POST /api/v1/sales-orders/{salesOrderId}/link-purchase-order` → store valid link fields and increment version.
+
+## Rules
+
+### Quotations
+
+- Quotation changes require `sales.order.manage` at the legal entity. Reads require entity `sales.read`, or tenant `sales.read` for unfiltered lists.
+- Inactive legal entity rejects with `SALES_LEGAL_ENTITY_INACTIVE`. Inactive customer, non-customer partner, or inactive customer credit settings rejects with `SALES_CUSTOMER_INELIGIBLE`.
+- A quotation requires at least one line. Inactive item rejects with `SALES_ITEM_INACTIVE`. Non-sellable item or missing company settings rejects with `SALES_ITEM_NOT_SELLABLE` or `MASTERDATA_ITEM_SETTINGS_MISSING`.
+- Validity end date equals quotation date plus `Sales:QuotationValidityDays`. Default is 30. Negative values become zero.
+- Issue rejects validity of zero or less with `SALES_QUOTATION_EXPIRED`. It rejects no line priced above zero with `SALES_PRICE_NOT_FOUND`.
+- Issue succeeds only from `draft`, increments version, stores `confirmed`, and publishes `QuotationIssued`. Issue of `confirmed` returns HTTP 200. Issue of `accepted` rejects with `SALES_QUOTATION_TRANSITION_INVALID`.
+- Accept requires `confirmed`. Accept of `draft` rejects with `SALES_QUOTATION_TRANSITION_INVALID`. Accept of `accepted` returns HTTP 200.
+- Accept rejects a legal entity business date after validity end with `SALES_QUOTATION_EXPIRED`.
+- Valid accept increments version, stores `accepted` and `acceptedAt`, appends audit, and publishes `QuotationAccepted`.
+- List filters legal entity, customer, and status. Unknown status rejects with `PLATFORM_SETTING_VALUE_INVALID`. Lists use cursor pagination.
+
+### Pricing, currency, and discounts
+
+- Lines normalize quantity and price to item base unit. Conversion failure rejects with `MASTERDATA_CONVERSION_NOT_FOUND`. Non-positive converted quantity rejects with `SALES_QUANTITY_INVALID`.
+- Explicit `unitPrice` stores source `manual` with no reference. Negative price rejects with `SALES_PRICE_INVALID`.
+- Omitted `unitPrice` resolves through `IPriceResolver.ResolveSales` for customer, item, legal entity, date, and unit. Customer price list precedes item base sales price.
+- Resolved price stores source `price_list` or `item_base` and its reference identifier as `priceReferenceId`. Missing price rejects with `SALES_PRICE_NOT_FOUND`.
+- Converted unit price equals input price multiplied by input quantity divided by base quantity, rounded to four decimals when quantities differ.
+- Line amount equals rounded base quantity multiplied by unit price multiplied by one minus discount percent divided by 100. Money rounds to four decimals, quantities to six, and percentages to four with midpoint away from zero.
+- Prices must use legal entity base currency. Another currency rejects with `ACCOUNTING_CURRENCY_UNSUPPORTED`. Missing or non-three-letter currency rejects with `PLATFORM_SETTING_VALUE_INVALID`.
+- Document total equals rounded sum of line amounts. Currency equals legal entity base currency.
+- Views expose `priceSource`, `priceReferenceId`, `discountPercent`, `appliedMaxDiscountPercent`, `discountOverrideActorId`, and `discountOverrideReason`.
+- Discount percent must be between 0 and 100. Otherwise, reject with `SALES_DISCOUNT_INVALID`.
+- `Sales:MaxDiscountPercent` defaults to 0. Values below 0 clamp to 0; values above 100 clamp to 100.
+- Discount above maximum requires `sales.discount.override` and non-empty `discountOverrideReason` up to 500 characters. Otherwise, reject with `SALES_DISCOUNT_OVERRIDE_REQUIRED`.
+- Over-maximum lines store override actor, reason, and applied maximum. Later configuration changes do not alter them.
+- Quotation-derived order lines must not carry positive discount. Positive discount rejects with `SALES_DISCOUNT_INVALID`, even with `sales.discount.override`.
+- Manual order lines follow quotation discount maximum and override rules.
+
+### Sales order creation and conversion
+
+- Creating an order requires `sales.order.manage` at the order legal entity and the quotation active entity and customer checks.
+- Order needs at least one line with item, warehouse, positive quantity, and required date. Missing values reject with `PLATFORM_SETTING_VALUE_INVALID`.
+- Items must be active, sellable, and have company settings in the order legal entity. Non-sellable rejects with `SALES_ITEM_NOT_SELLABLE`. Inactive rejects with `SALES_ITEM_INACTIVE`.
+- Quotation-derived orders require an accepted `sourceQuotationId` for the same legal entity and customer. Different entity or customer rejects with `SALES_QUOTATION_MISMATCH`. Non-accepted rejects with `SALES_QUOTATION_NOT_ACCEPTED`.
+- Quotation-derived order requires one line per quotation line. Each line takes quotation item, effective unit price, price source, reference, and currency. Effective price equals quotation line amount divided by quoted quantity, or quoted unit price when quantity is zero.
+- Quotation-derived line with the same base quantity takes the quotation line amount. Missing quotation lines or total difference rejects with `SALES_QUOTATION_MISMATCH`.
+- Manual lines with explicit price use `manual`. Omitted price resolves through `ResolveSales`. Both apply discount rules.
+- Line lot or serial must match item tracking. Non-lot items reject lots with `INVENTORY_LOT_NOT_APPLICABLE`. Non-serial items reject serials with `INVENTORY_SERIAL_NOT_APPLICABLE`. Serial-tracked items require quantity one and reject other quantities with `INVENTORY_SERIAL_QUANTITY_INVALID`.
+- New order stores `draft`, allocates a `sales_order` number, increments version, and publishes `SalesOrderCreated`.
+- `counterpartLegalEntityId` and `intercompanyPurchaseOrderId` must be both present or both absent. Otherwise, reject with `PLATFORM_SETTING_VALUE_INVALID`.
+- Intercompany counterpart must differ from order legal entity and equal the customer partner legal entity. Otherwise, reject with `PLATFORM_SETTING_VALUE_INVALID`.
+
+### Confirmation and credit control
+
+- Confirmation requires `sales.order.manage` at the order legal entity and matching version. `sales.credit.override` alone does not authorize confirmation.
+- Only `draft` confirms. Other statuses reject with `SALES_ORDER_TRANSITION_INVALID`.
+- Source quotation must be `accepted`. Otherwise, reject with `SALES_QUOTATION_NOT_ACCEPTED`. Legal entity business date must not exceed validity end. Otherwise, reject with `SALES_QUOTATION_EXPIRED`.
+- Confirmation requires active customer with active credit settings for the legal entity. Otherwise, reject with `SALES_CUSTOMER_INELIGIBLE`.
+- Items must be active, sellable, and have company settings in the order legal entity. Missing settings rejects with `SALES_CUSTOMER_INELIGIBLE`. Non-sellable rejects with `SALES_ITEM_NOT_SELLABLE`. Inactive rejects with `SALES_ITEM_INACTIVE`.
+- Credit check calls `ICreditExposureReader.Get(customerId, legalEntityId)` with five-second timeout. Failure, timeout, or null rejects with `SALES_CREDIT_CHECK_UNAVAILABLE` and HTTP 503. Sales uses no cache.
+- Exposure combines Accounting open customer invoice amounts with open order commitments from `ISalesOrderCommitmentReader.GetConfirmedCommitment`.
+- Commitment equals rounded non-negative sum of `LineAmount - InvoicedAmount` for lines of orders in `confirmed`, `partially_reserved`, `reserved`, `partially_delivered`, `delivered`, and `partially_invoiced`.
+- Credit limit 0 is zero, not unlimited. Customer inactive or exposure plus order total above limit blocks confirmation.
+- Blocked confirmation requires `sales.credit.override` at the legal entity and non-empty `overrideReason` up to 500 characters. Missing permission or reason rejects with `SALES_CREDIT_BLOCKED` and HTTP 409. Longer reason rejects with `PLATFORM_SETTING_VALUE_INVALID`.
+- Non-blocked orders confirm without consulting `sales.credit.override`.
+- Confirmation stores line price source, reference, currency, unit, and quantity, plus exposure, limit, decision, observation time, `confirmedAt`, and optional override actor and reason. It increments version and publishes `SalesOrderConfirmed`.
+- Confirmation and `SalesOrderConfirmed` commit together. Failed validation writes no confirmation event.
+- Confirmation creates no production order. Manufacturing reads demand through `ISalesDemandReader`.
+
+### Reservations and sales order cancellation
+
+- Status changes must follow the transition table. Invalid transitions reject with `SALES_ORDER_TRANSITION_INVALID` and leave status unchanged.
+- Order lists filter legal entity, customer, and status. Unknown status rejects with `PLATFORM_SETTING_VALUE_INVALID`.
+- Order detail, list, reservation, and delivery paths reconcile each line from Inventory `GetActiveByDemand` with demand reference `Sales/sales_order/{id}`.
+- Reconciliation removes inactive rows and updates remaining quantities. It sets reserved quantity to the active remaining sum. It sets backorder to ordered minus reserved minus delivered minus cancelled, with a floor of zero. It fills lot or serial from active reservations when absent.
+- Reservation allows `confirmed`, `partially_reserved`, `reserved`, `partially_delivered`, and `partially_invoiced` only. Other statuses reject with `SALES_ORDER_TRANSITION_INVALID`.
+- Reservation requires a storage location per line and validates tracking. Missing location rejects with `SALES_STORAGE_LOCATION_REQUIRED`. Missing lot rejects with `INVENTORY_LOT_REQUIRED`. Missing serial rejects with `INVENTORY_SERIAL_REQUIRED`.
+- Non-lot items reject lots with `INVENTORY_LOT_NOT_APPLICABLE`. Non-serial items reject serials with `INVENTORY_SERIAL_NOT_APPLICABLE`. Serial-tracked lines require quantity one and reject other quantities with `INVENTORY_SERIAL_QUANTITY_INVALID`.
+- Non-serial availability sums Inventory available quantity matching warehouse, storage location, lot, and serial. Convert to line unit, subtract earlier allocation in the attempt, and request lesser of remaining and available quantity.
+- Zero availability creates no reservation and reports full backorder. Shortfall never changes ordered quantity.
+- Reservation expiry is now plus Inventory `ReservationExpiryDays`. Idempotency key is `sales-reserve:{orderId}:{lineId}:{orderVersion}:{attemptNumber}`, with `attemptNumber` equal to existing line rows.
+- Outcome without a reservation leaves the line uncovered. Stored quantity comes from Inventory. Lot, serial, and storage location come from the request.
+- Reservation moves `confirmed`, `partially_reserved`, or `reserved` to `reserved` when every line reserved plus delivered plus cancelled covers ordered quantity. It moves `confirmed` or `partially_reserved` to `partially_reserved` when any quantity is reserved. Other states keep status.
+- Changed reservation increments version and publishes `SalesOrderReserved`. Unchanged attempt returns HTTP 200 with no version change or event.
+- Cancellation requires `sales.order.manage` and matching version. Already `cancelled` returns HTTP 200. Other statuses must permit transition to `cancelled`.
+- Any delivered quantity above zero rejects cancellation with `SALES_ORDER_HAS_DELIVERIES` and HTTP 409, leaving status unchanged.
+- Cancellation reconciles reservations, calls Inventory `Release` per open row, removes rows, and adds ordered minus delivered minus cancelled to line cancelled quantity. It zeroes reserved and backorder and clears reservation references.
+- Cancellation stores `cancelled`, optional reason up to 500 characters, cancellation time, increments version, and publishes `SalesOrderCancelled` in the same transaction.
+- Rejection requires `sales.order.manage`, matching version, and `confirmed` status. Already `rejected` returns HTTP 200.
+- Rejection releases open reservations, removes rows, and zeroes reserved and backorder quantities. It stores `rejected`, an optional reason up to 500 characters, rejection time, increments version, and publishes `SalesOrderRejected`.
+- Line cancellation is allowed only in `confirmed`, `partially_reserved`, `reserved`, `partially_delivered`, or `partially_invoiced`. It requires `sales.order.manage`, matching version, and an order line.
+- Line cancellation quantity defaults to ordered minus maximum of delivered and invoiced minus cancelled. Supplied quantity must be positive and not above remaining. Otherwise, or with no remaining quantity, the system rejects with `SALES_QUANTITY_INVALID`.
+- Line cancellation releases line reservations, removes rows, adds cancelled quantity, zeroes reserved quantity, recomputes backorder, and clears reservation reference.
+- If every line has zero delivered and invoiced quantity and cancelled quantity at least ordered quantity, the order becomes `cancelled`. Otherwise status follows fulfillment, then reservation coverage when unchanged. Invalid resulting transitions reject.
+- Line cancellation sets cancellation reason and time when it cancels the order. It increments version and publishes `SalesOrderLineCancelled`.
+
+### Delivery requests and goods issue
+
+- Creating or confirming a delivery requires `sales.delivery.manage` at the warehouse. Reading requires `sales.read` at the legal entity, or tenant-level `sales.read` for unfiltered lists.
+- Delivery request requires order, warehouse, ship date, and at least one line. Order status must be `partially_reserved`, `reserved`, `partially_delivered`, or `partially_invoiced`. Other statuses reject with `SALES_ORDER_TRANSITION_INVALID`.
+- Every delivery line must reference an order line. Foreign lines reject with `PLATFORM_RESOURCE_NOT_FOUND`.
+- Delivery warehouse must equal every order line warehouse. Otherwise, reject with `SALES_DELIVERY_WAREHOUSE_MISMATCH`.
+- Supplied lot or serial must match the order line value when present. Mismatch rejects with `INVENTORY_LOT_MISMATCH` or `INVENTORY_SERIAL_MISMATCH`. Tracking and serial quantity one rules apply.
+- Storage location is required from request or order line. Otherwise, reject with `SALES_STORAGE_LOCATION_REQUIRED`.
+- Deliverable quantity equals reserved quantity minus open delivery request quantities for the line, with zero floor. Cumulative requested quantity above deliverable rejects with `SALES_DELIVERY_EXCEEDS_RESERVATION` and writes no delivery.
+- Delivery lines copy order line price, discount, currency, unit, and amount. New delivery stores `open`, allocates a `delivery` number, increments version, and publishes `DeliveryRequested`.
+- Confirming `open` needs matching version. Another non-open status rejects with `SALES_DELIVERY_TRANSITION_INVALID`.
+- Confirmation requires order status `partially_reserved`, `reserved`, `partially_delivered`, or `partially_invoiced`. Other statuses reject with `SALES_ORDER_TRANSITION_INVALID`.
+- Confirmation reconciles reservations, validates tracking and serial matching, and requires active reserved quantity above zero per line. Missing reservation rejects with `SALES_RESERVATION_MISSING`.
+- Line requested quantity above order line reserved quantity rejects with `SALES_DELIVERY_EXCEEDS_RESERVATION`.
+- Movement lines come from active reservations matching item, warehouse, storage location, lot, and serial. Each cites one reservation identifier. Uncovered quantity rejects with `SALES_DELIVERY_EXCEEDS_RESERVATION`.
+- Confirmation calls Inventory `PostGoodsIssue` with key `sales-issue:{deliveryRequestId}` and source `Sales/delivery/{deliveryRequestId}`. Result lines must equal movement lines, or the system rejects with `INVENTORY_LEDGER_PROJECTION_MISMATCH`.
+- Inventory rejections propagate unchanged and roll back Sales changes. Rejected issues change no delivered quantity.
+- Delivery line delivered quantity equals accepted Inventory quantity. Order line delivered quantity increments by accepted quantity.
+- After issue, reserved quantity recomputes from active reservations. Backorder equals ordered minus reserved minus delivered minus cancelled with zero floor. Order status follows fulfillment rules.
+- Confirmation stores `confirmed`, confirmed time, stock posting identifier and number, and increments delivery version.
+- Confirmation prepares one `CustomerInvoiceRequest` for lines with delivered quantity above zero and persists it as `requested` before commit and before Accounting.
+- Posted result sets request `posted` with invoice identifier, number, net, tax, and total. Delivery stores invoice references. Order lines increment invoiced quantity and status follows fulfillment. Publish `CustomerInvoiceRequested`.
+- Accounting failure sets request `failed` with failure code or `SALES_INVOICE_UNAVAILABLE`. Delivery stays `confirmed`, invoiced quantities and amounts stay unchanged, and `DeliveryConfirmed` is published.
+- Reconfirming a `confirmed` delivery with a `requested` request resumes Accounting with stored request and key. It keeps one request per delivery and creates no second invoice. A `posted` request returns HTTP 200 without an Accounting call.
+- Inventory `GoodsIssuePosted` events also project confirmation. Inbox discards duplicate event IDs. Matching delivery posting returns unchanged. Invalid status rejects with `SALES_DELIVERY_TRANSITION_INVALID`. Unmatched quantity rejects with `INVENTORY_LEDGER_PROJECTION_MISMATCH` and records failure code.
+- Delivery lists filter legal entity, order, and status. Status must be `open` or `confirmed`. Other values reject with `PLATFORM_SETTING_VALUE_INVALID`.
+
+### Customer invoice requests and tax
+
+- Listing requires entity `sales.read`, or tenant `sales.read` without legal entity filter. Status filters allow `requested`, `posted`, and `failed`. Other values reject with `PLATFORM_SETTING_VALUE_INVALID`.
+- Create or retry requires `sales.delivery.manage` at delivery legal entity and HTTP `Idempotency-Key`. Replayed HTTP key returns stored request with HTTP 200.
+- Delivery must belong to supplied order. Otherwise, reject with `SALES_DELIVERY_ORDER_MISMATCH`. Delivery must be `confirmed`. Otherwise, reject with `SALES_DELIVERY_NOT_CONFIRMED`.
+- Delivery has one invoice request. A `posted` request returns HTTP 200 without Accounting call.
+- New, `requested`, and `failed` requests persist or replace as `requested` before Accounting. Concurrent unique conflict returns existing delivery request with HTTP 200.
+- Request line quantity equals delivery line delivered quantity. Net unit price equals order line unit price multiplied by one minus discount divided by 100, rounded to four decimals. Line amount uses delivered quantity, order unit price, and discount.
+- Request currency is order currency. Payment terms code and tax registration come from customer credit settings for the delivery legal entity when non-empty.
+- Line tax code comes from item settings `SalesTaxCode`, then `DefaultTaxCode`. Missing both fails request with `SALES_TAX_CODE_MISSING` without incrementing invoiced quantity. Settings failure stores its code and skips Accounting.
+- Accounting idempotency key reuses the stored key when present. Otherwise it is `sales:CustomerInvoiceRequest:{deliveryRequestId}:{deliveryVersion}`.
+- `ICustomerInvoicing.RequestInvoice` receives the key, tenant, actor, legal entity, customer, delivery identifier, and delivery number. It also receives the invoice date equal to ship date, currency, payment terms, tax registration, and lines with tax code.
+- Accounting rejection stores its code as failure code. Unavailability stores `SALES_INVOICE_UNAVAILABLE`. Failure stores `failed` and changes no invoiced quantity or amount.
+- Posted result stores invoice identifier, number, currency, net, tax, and total. Invoiced quantity increments per order line. Net amount apportions by request line amount, with last group receiving rounding remainder.
+- Retrying a `failed` or `requested` request needs a fresh HTTP key, reuses the stored Accounting key, and returns HTTP 200. New request returns HTTP 201.
+- Invoiced quantity and amount come only from Accounting results. No Sales endpoint sets invoiced quantity directly.
+
+### Sales returns and credit notes
+
+- Reading requires entity `sales.read`, or tenant `sales.read` without filter. Status filters allow `draft` and `authorized`. Other values reject with `PLATFORM_SETTING_VALUE_INVALID`.
+- Creating requires `sales.return.manage` at delivery warehouse, order, delivery, non-empty reason up to 500 characters, and at least one positive line. Missing delivery rejects with `SALES_RETURN_DELIVERY_REQUIRED`.
+- Delivery must belong to order and be `confirmed`. Otherwise, reject with `SALES_RETURN_DELIVERY_REQUIRED`.
+- Each line must reference an order line and its matching delivery line. Missing delivery line defaults to the matching line. Foreign lines reject with `SALES_RETURN_DELIVERY_REQUIRED` or `SALES_RETURN_ITEM_MISMATCH`.
+- Supplied item identifier must match delivered item. Otherwise, reject with `SALES_RETURN_ITEM_MISMATCH`.
+- Lot and serial default to delivery line values. Differing supplied values reject with `INVENTORY_LOT_MISMATCH` or `INVENTORY_SERIAL_MISMATCH`. Tracking and serial quantity one rules apply.
+- Returnable quantity equals delivered minus authorized and draft return quantities. Excess rejects with `SALES_RETURN_EXCEEDS_DELIVERED`.
+- New return stores `draft`, allocates a `sales_return` number, stores price, discount, currency, and line amounts, increments version, and publishes `SalesReturnCreated`.
+- Authorization requires `sales.return.manage` for every line warehouse and matching version. Already `authorized` returns HTTP 200. Non-draft rejects with `SALES_RETURN_TRANSITION_INVALID`.
+- Authorization revalidates quantity against delivered minus authorized returns. Excess rejects with `SALES_RETURN_EXCEEDS_DELIVERED`. Line mismatch rejects with `SALES_RETURN_ITEM_MISMATCH`.
+- Authorization calls Inventory `PostSalesReturnReceipt` with key `sales-return:{salesReturnId}`, source `Sales/sales_return/{salesReturnId}`, and original delivery lot consumptions when both lots exist. Result lines must equal return lines. Otherwise, reject with `INVENTORY_LEDGER_PROJECTION_MISMATCH`.
+- Sales stores each line stock status and disposition reference from Inventory. Sales never writes stock status. Inventory applies its quality gate and opens inspection when required.
+- Header stock status is the single distinct line status, `quality_hold` if multiple statuses include it, or the first status. Header disposition reference is the single distinct reference, the first `quality_hold` line reference if multiple exist, or the first reference.
+- Authorization calls `ICustomerReturnCrediting.CreditReturn` with key `sales-return-credit:{salesReturnId}` and tenant, actor, legal entity, customer, delivery, return identifier, and return number. It supplies item, quantity, unit lines, first-line currency, current UTC date, reason, and correlation identifier.
+- Accounting returns a credit note only with a posted or partially paid invoice for the delivery and a valid credit. Otherwise credit fields stay null and the return authorizes.
+- Authorization adds returned quantities to order lines and stores `authorized`, time, stock posting identifier, and stock posting number. It also stores header stock status and disposition reference, credit fields, increments version, and publishes `SalesReturnAuthorized`.
+- Return detail loads lot status through `GetLotContext` for authorized returns with a lot. A line awaits Quality disposition when stored status is `quality_hold` and lot status is absent or `quality_hold`. Header awaits when any line awaits or no lines exist and header status is `quality_hold`.
+
+### Intercompany linking
+
+- Linking requires `sales.order.manage` at order legal entity and matching version. Both `purchaseOrderId` and `counterpartLegalEntityId` must be non-empty. Otherwise, reject with `PLATFORM_SETTING_VALUE_INVALID`.
+- Cancelled or rejected orders cannot link. Existing links to another order or counterpart reject. Counterpart must differ from order legal entity and equal customer partner legal entity. Invalid links reject with `PLATFORM_SETTING_VALUE_INVALID`.
+- Valid link stores both fields, increments version, and appends audit.
+
+### Projections and scope controls
+
+- `ISalesOrderCommitmentReader.GetConfirmedCommitment` supplies rounded non-negative open order line amount minus invoiced amount to Accounting credit exposure.
+- `ISalesDemandReader.ReadDemand` supplies demand for orders in `confirmed`, `partially_reserved`, `reserved`, `partially_delivered`, and `partially_invoiced`. Quantity is ordered minus delivered minus cancelled, limited to positive values and horizon. Required date clamps to horizon start. Lines order by required date, document number, and line identifier.
+- `IOpenSalesOrderLineReader.HasOpenLines` reports item presence on orders outside `cancelled`, `rejected`, and `completed`. Master Data uses it before item deactivation.
+- `IReserveDemandSource` exposes reservable orders in `confirmed`, `partially_reserved`, `reserved`, `partially_delivered`, or `partially_invoiced` to Inventory demand search.
+- `IOpenScopeTransactionReader` reports open Sales documents for legal entity, warehouse, and storage location scope. Open orders exclude `completed`, `cancelled`, and `rejected`. Open deliveries use `open`. Open returns use `draft`. Open invoice requests exclude `posted`.
+- Sales mutations check scope authorization at legal entity, warehouse, or storage location. Unfiltered read lists need tenant-level permission.
+
+## Contracts
+
+| Contract or event | Direction | Counterpart | Meaning |
+|---|---|---|---|
+| `IStockReservations.GetActiveByDemand` | Inbound | Inventory | Reconcile reservations and backorder. |
+| `IStockReservations.ReserveMany` | Inbound | Inventory | Reserve quantities with expiry and tracking. |
+| `IStockReservations.Release` | Inbound | Inventory | Release reservation on cancellation. |
+| `IStockAvailabilityReader.GetMany` | Inbound | Inventory | Read availability. |
+| `IInventorySettingsReader.Get` | Inbound | Inventory | Read `ReservationExpiryDays`. |
+| `IStockMovementPostings.PostGoodsIssue` | Inbound | Inventory | Post goods issue and return accepted quantities. |
+| `IStockMovementPostings.PostSalesReturnReceipt` | Inbound | Inventory | Post return receipt and return status and disposition reference. |
+| `ILotContextReader.GetLotContext` | Inbound | Inventory | Read current lot status for return detail. |
+| `GoodsIssuePosted` | Consumed | Inventory | Project delivery confirmation and invoice preparation. |
+| `ICreditExposureReader.Get` | Inbound | Accounting | Read exposure, limit, and inactive flag. |
+| `ICustomerInvoicing.RequestInvoice` | Inbound | Accounting | Issue idempotent invoice. |
+| `ICustomerReturnCrediting.CreditReturn` | Inbound | Accounting | Credit returned lines. |
+| `ISalesOrderCommitmentReader.GetConfirmedCommitment` | Outbound | Accounting | Supply order commitment. |
+| `ISalesDemandReader.ReadDemand` | Outbound | Manufacturing | Supply sales demand. |
+| `IOpenSalesOrderLineReader.HasOpenLines` | Outbound | Master Data | Check item open lines. |
+| `IReserveDemandSource` | Outbound | Inventory | Expose reservable orders. |
+| `QuotationCreated` | Published | Platform webhooks, Reporting | New draft quotation. |
+| `QuotationIssued` | Published | Platform webhooks, Reporting | Confirmed quotation. |
+| `QuotationAccepted` | Published | Platform webhooks, Reporting | Accepted quotation. |
+| `SalesOrderCreated` | Published | Platform webhooks, Reporting | New draft order. |
+| `SalesOrderConfirmed` | Published | Accounting, Manufacturing, Procurement, Reporting | Confirmed order with credit result. |
+| `SalesOrderReserved` | Published | Platform webhooks, Reporting | Reservation result. |
+| `SalesOrderCancelled` | Published | Manufacturing, Reporting | Cancelled order with reason. |
+| `SalesOrderRejected` | Published | Reporting | Rejected order with reason. |
+| `SalesOrderLineCancelled` | Published | Reporting | Line cancellation result. |
+| `DeliveryRequested` | Published | Inventory, Reporting | Open delivery request. |
+| `DeliveryConfirmed` | Published | Inventory, Reporting | Confirmed delivery with posting and invoice. |
+| `CustomerInvoiceRequested` | Published | Reporting | Posted invoice result. |
+| `SalesReturnCreated` | Published | Platform webhooks, Reporting | New draft return. |
+| `SalesReturnAuthorized` | Published | Inventory, Quality, Accounting, Reporting | Authorized return with status, disposition, and credit. |

@@ -1,13 +1,13 @@
 # AGENTS.md
 
-How code in this repository is written. `SRS.md` carries the domain model, the decisions, and most of the behaviour; `api/openapi.yaml` carries the HTTP contract.
+How code in this repository is written. `SRS.md` maps the specification; `spec/` carries the domain model, architecture, and behavior rules; `api/openapi.yaml` carries the HTTP contract.
 
-## The SRS is a guide, not a cage
+## The specification is a guide, not a cage
 
-- Build what the product needs. When the requirement is silent, incomplete, or wrong, make the better product decision and carry on; a missing requirement block never blocks work.
-- Enhancements beyond the SRS are welcome: extra endpoints, extra fields, extra validation, better defaults.
-- When a decision changes something the SRS states, update that statement in the same change. Do not leave the document contradicting the code.
-- Behaviour that a reader would not predict from the domain belongs in the SRS, in the same change that adds it.
+- Build what the product needs. When the requirement is silent, incomplete, or wrong, make the better product decision and carry on; a missing requirement never blocks work.
+- Enhancements beyond the specification are welcome: extra endpoints, extra fields, extra validation, better defaults.
+- When a decision changes a statement in `spec/` or `api/openapi.yaml`, update it in the same change. Do not leave the documents contradicting the code.
+- Behavior that a reader would not predict from the domain belongs in the matching `spec/` file, in the same change that adds it.
 
 ## Code rules
 
@@ -46,4 +46,4 @@ How code in this repository is written. `SRS.md` carries the domain model, the d
 ## Commits
 
 - One slice per commit. The subject names the capability it adds, not the file it touched.
-- Code, its migration, and any SRS or contract line it changes ship together.
+- Code, its migration, and any specification or contract line it changes ship together.

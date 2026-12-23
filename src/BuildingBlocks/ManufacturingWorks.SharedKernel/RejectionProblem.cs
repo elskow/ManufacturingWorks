@@ -135,6 +135,7 @@ public static class RejectionProblem
         RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE or RejectionCodes.SALES_INVOICE_UNAVAILABLE or RejectionCodes.REPORTING_DATA_UNAVAILABLE
             or RejectionCodes.REPORTING_SOURCE_UNAVAILABLE => StatusCodes.Status503ServiceUnavailable,
         RejectionCodes.INVENTORY_DEMAND_INVALID or RejectionCodes.INVENTORY_LOCATION_INVALID or RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH
+            or RejectionCodes.INVENTORY_OWNERSHIP_INVALID or RejectionCodes.INVENTORY_RESERVATION_EXCEEDS
             or RejectionCodes.MASTERDATA_CATEGORY_CYCLE or RejectionCodes.MASTERDATA_CURRENCY_UNKNOWN
             or RejectionCodes.MASTERDATA_PRICE_WINDOW_OVERLAP
             or RejectionCodes.MASTERDATA_CONVERSION_MISSING or RejectionCodes.MASTERDATA_TAX_REGISTRATION_MISMATCH

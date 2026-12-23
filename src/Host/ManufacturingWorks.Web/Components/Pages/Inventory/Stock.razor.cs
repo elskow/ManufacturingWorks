@@ -97,6 +97,10 @@ public partial class Stock : IDisposable
     private readonly Dictionary<Guid, string> _entityLocationCodes = [];
     private readonly Dictionary<Guid, string> _lotCodes = [];
     private readonly Dictionary<Guid, string> _serialCodes = [];
+    private List<BusinessPartner> _consignmentPartners = [];
+    private bool _consignmentAvailable;
+    private string _ownershipFilter = "owned";
+    private Guid? _ownerPartyFilterId;
 
     private Guid? _entityId;
     private Guid? _warehouseId;
@@ -150,6 +154,8 @@ public partial class Stock : IDisposable
     private CreatePanel? _adjustPanel;
     private Guid? _adjustItemId;
     private string _adjustStatus = "available";
+    private string _adjustOwnership = "owned";
+    private Guid? _adjustOwnerPartyId;
     private string _adjustQuantity = "";
     private string _adjustReason = "";
     private string _adjustReasonOther = "";
@@ -169,6 +175,10 @@ public partial class Stock : IDisposable
     private CreatePanel? _transferPanel;
     private Guid? _transferItemId;
     private string _transferQuantity = "";
+    private string _transferFromOwnership = "owned";
+    private Guid? _transferFromOwnerPartyId;
+    private string _transferToOwnership = "owned";
+    private Guid? _transferToOwnerPartyId;
     private Guid? _transferLotId;
     private List<LotView> _transferLots = [];
     private Guid? _transferSerialId;
@@ -178,6 +188,8 @@ public partial class Stock : IDisposable
     private CreatePanel? _reservationPanel;
     private Guid? _reservationItemId;
     private string _reservationQuantity = "";
+    private string _reservationOwnership = "owned";
+    private Guid? _reservationOwnerPartyId;
     private Guid? _reservationLotId;
     private List<LotView> _reservationLots = [];
     private Guid? _reservationSerialId;
@@ -213,6 +225,10 @@ public partial class Stock : IDisposable
     private bool CanReserve => Session.HasPermission("inventory.reservation.manage");
 
     private bool CanPick => Session.HasPermission("inventory.stock.post");
+
+    private bool CanUseConsignment => _consignmentAvailable && _consignmentPartners.Count > 0;
+
+    private IReadOnlyList<BusinessPartner> ConsignmentPartners => _consignmentPartners;
 
     private static ApiProblem Missing(string field, string detail) =>
         new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });
@@ -334,6 +350,7 @@ public partial class Stock : IDisposable
                 "lot" => query.OrderBy(balance => balance.LotCode ?? "", StringComparer.OrdinalIgnoreCase),
                 "serial" => query.OrderBy(balance => balance.SerialCode ?? "", StringComparer.OrdinalIgnoreCase),
                 "status" => query.OrderBy(balance => balance.StockStatus, StringComparer.Ordinal),
+                "ownership" => query.OrderBy(balance => balance.Ownership, StringComparer.Ordinal),
                 "quantity" => query.OrderBy(balance => balance.Quantity.Amount),
                 "unitcost" => query.OrderBy(balance => balance.UnitCost.AmountValue),
                 "value" => query.OrderBy(balance => balance.Value.AmountValue),
@@ -375,7 +392,9 @@ public partial class Stock : IDisposable
                 .Where(transfer =>
                     ((transfer.FromWarehouseId == _warehouseId && transfer.FromStorageLocationId == _locationId)
                         || (transfer.ToWarehouseId == _warehouseId && transfer.ToStorageLocationId == _locationId))
-                    && (_itemFilterId is null || transfer.ItemId == _itemFilterId))
+                    && (_itemFilterId is null || transfer.ItemId == _itemFilterId)
+                    && (MatchesOwnershipFilter(transfer.FromOwnership, transfer.FromOwnerPartyId)
+                        || MatchesOwnershipFilter(transfer.ToOwnership, transfer.ToOwnerPartyId)))
                 .OrderByDescending(transfer => transfer.IssuedAt)
                 .ToList();
 
@@ -385,7 +404,8 @@ public partial class Stock : IDisposable
             : _reservations
                 .Where(reservation => reservation.WarehouseId == _warehouseId
                     && reservation.StorageLocationId == _locationId
-                    && (_itemFilterId is null || reservation.ItemId == _itemFilterId))
+                    && (_itemFilterId is null || reservation.ItemId == _itemFilterId)
+                    && MatchesOwnershipFilter(reservation.Ownership, reservation.OwnerPartyId))
                 .OrderByDescending(reservation => reservation.CreatedAt)
                 .ToList();
 
@@ -395,7 +415,8 @@ public partial class Stock : IDisposable
             : _adjustments
                 .Where(adjustment => adjustment.WarehouseId == _warehouseId
                     && adjustment.StorageLocationId == _locationId
-                    && (_itemFilterId is null || adjustment.ItemId == _itemFilterId))
+                    && (_itemFilterId is null || adjustment.ItemId == _itemFilterId)
+                    && MatchesOwnershipFilter(adjustment.Ownership, adjustment.OwnerPartyId))
                 .OrderByDescending(adjustment => adjustment.PostedAt)
                 .ToList();
 
@@ -405,7 +426,8 @@ public partial class Stock : IDisposable
             : _cycleCounts
                 .Where(count => count.WarehouseId == _warehouseId
                     && count.StorageLocationId == _locationId
-                    && (_itemFilterId is null || count.Lines.Any(line => line.ItemId == _itemFilterId)))
+                    && (_itemFilterId is null || count.Lines.Any(line => line.ItemId == _itemFilterId))
+                    && count.Lines.Any(line => MatchesOwnershipFilter(line.Ownership, line.OwnerPartyId)))
                 .OrderByDescending(count => count.CountedAt)
                 .ToList();
 
@@ -414,7 +436,13 @@ public partial class Stock : IDisposable
     private string AdjustUom => SelectedAdjustItem?.BaseUom ?? "";
 
     private decimal AdjustCurrentQuantity =>
-        StockKeyQuantity(_adjustItemId, _adjustStatus, _adjustLotId, _adjustSerialId);
+        StockKeyQuantity(
+            _adjustItemId,
+            _adjustStatus,
+            _adjustLotId,
+            _adjustSerialId,
+            NormalizedOwnership(_adjustOwnership),
+            NormalizedOwnerPartyId(_adjustOwnership, _adjustOwnerPartyId));
 
     private decimal? AdjustDelta =>
         TryParseDecimal(_adjustQuantity, out var delta) ? delta : null;
@@ -557,6 +585,37 @@ public partial class Stock : IDisposable
         _entities = entities.Value.OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToList();
         _warehouses = warehouses.Value.OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToList();
         _items = items.Value.OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToList();
+        await LoadConsignmentPartnersAsync();
+    }
+
+    private async Task LoadConsignmentPartnersAsync()
+    {
+        _consignmentPartners = [];
+        _consignmentAvailable = false;
+        var partners = await Api.GetAllAsync<BusinessPartner>("business-partners");
+
+        if (!partners.Ok || partners.Value is null)
+        {
+            _ownershipFilter = "owned";
+            _ownerPartyFilterId = null;
+            return;
+        }
+
+        _consignmentPartners = partners.Value
+            .Where(partner => partner.IsActive && partner.IsSupplier)
+            .OrderBy(partner => partner.Code, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        _consignmentAvailable = true;
+
+        if (!CanUseConsignment)
+        {
+            _ownershipFilter = "owned";
+            _ownerPartyFilterId = null;
+        }
+        else if (_ownershipFilter == "consignment")
+        {
+            _ownerPartyFilterId ??= _consignmentPartners[0].Id;
+        }
     }
 
     private async Task ApplyParametersAsync()
@@ -891,7 +950,7 @@ public partial class Stock : IDisposable
             return;
         }
 
-        var path = $"stock-availability?legalEntityId={entityId}&storageLocationId={locationId}&limit=200";
+        var path = $"stock-availability?legalEntityId={entityId}&storageLocationId={locationId}&limit=200&{OwnershipQuery()}";
 
         if (_warehouseId is { } warehouseId)
         {
@@ -919,7 +978,7 @@ public partial class Stock : IDisposable
             return;
         }
 
-        var result = await Api.GetAllAsync<StockBalanceRow>($"stock-balances?legalEntityId={entityId}");
+        var result = await Api.GetAllAsync<StockBalanceRow>($"stock-balances?legalEntityId={entityId}&{OwnershipQuery()}");
 
         if (!result.Ok || result.Value is null)
         {
@@ -1320,7 +1379,7 @@ public partial class Stock : IDisposable
             return;
         }
 
-        var result = await Api.GetAllAsync<Reservation>($"reservations?legalEntityId={entityId}");
+        var result = await Api.GetAllAsync<Reservation>($"reservations?legalEntityId={entityId}&{OwnershipQuery()}");
 
         if (!result.Ok || result.Value is null)
         {
@@ -1667,6 +1726,29 @@ public partial class Stock : IDisposable
         await PersistScopeAsync();
     });
 
+    private Task OwnershipScopeChangedAsync() => RunScopeChangeAsync(async () =>
+    {
+        _success = null;
+        _actionProblem = null;
+
+        if (!CanUseConsignment)
+        {
+            _ownershipFilter = "owned";
+            _ownerPartyFilterId = null;
+        }
+        else if (_ownershipFilter == "consignment")
+        {
+            _ownerPartyFilterId ??= _consignmentPartners[0].Id;
+        }
+        else
+        {
+            _ownerPartyFilterId = null;
+        }
+
+        await LoadViewsAsync();
+        await LoadDemandOptionsAsync();
+    });
+
     private Task ItemFilterChangedAsync() => RunScopeChangeAsync(async () =>
     {
         await LoadLedgerAsync();
@@ -1760,8 +1842,20 @@ public partial class Stock : IDisposable
             return false;
         }
 
-        if (saved is null || saved.EntityId is not { } savedEntity
-            || !_entities.Any(x => x.Id == savedEntity && x.Status == "active"))
+        if (saved is null)
+        {
+            return false;
+        }
+
+        var workspaceEntity = Scope.LegalEntityId is { } scopedEntity
+            && _entities.Any(entity => entity.Id == scopedEntity && entity.Status == "active")
+                ? scopedEntity
+                : saved.EntityId is { } savedEntityId
+                    && _entities.Any(entity => entity.Id == savedEntityId && entity.Status == "active")
+                        ? savedEntityId
+                        : (Guid?)null;
+
+        if (workspaceEntity is not { } savedEntity)
         {
             return false;
         }
@@ -1923,13 +2017,54 @@ public partial class Stock : IDisposable
     }
 
     private decimal CountLineProjected(CountLineDraft line) =>
-        StockKeyQuantity(line.ItemId, line.StockStatus, line.LotId, line.SerialId);
+        StockKeyQuantity(
+            line.ItemId,
+            line.StockStatus,
+            line.LotId,
+            line.SerialId,
+            NormalizedOwnership(line.Ownership),
+            NormalizedOwnerPartyId(line.Ownership, line.OwnerPartyId));
 
     private string CountLineUom(CountLineDraft line) =>
         _items.FirstOrDefault(item => item.Id == line.ItemId)?.BaseUom ?? "";
 
     private decimal? CountLineCounted(CountLineDraft line) =>
         TryParseDecimal(line.CountedQuantity, out var counted) && counted >= 0 ? counted : null;
+
+    private void AdjustmentOwnershipChanged()
+    {
+        _adjustOwnerPartyId = NormalizedOwnership(_adjustOwnership) == "consignment"
+            ? _adjustOwnerPartyId ?? _consignmentPartners.FirstOrDefault()?.Id
+            : null;
+    }
+
+    private void TransferFromOwnershipChanged()
+    {
+        _transferFromOwnerPartyId = NormalizedOwnership(_transferFromOwnership) == "consignment"
+            ? _transferFromOwnerPartyId ?? _consignmentPartners.FirstOrDefault()?.Id
+            : null;
+    }
+
+    private void TransferToOwnershipChanged()
+    {
+        _transferToOwnerPartyId = NormalizedOwnership(_transferToOwnership) == "consignment"
+            ? _transferToOwnerPartyId ?? _consignmentPartners.FirstOrDefault()?.Id
+            : null;
+    }
+
+    private void ReservationOwnershipChanged()
+    {
+        _reservationOwnerPartyId = NormalizedOwnership(_reservationOwnership) == "consignment"
+            ? _reservationOwnerPartyId ?? _consignmentPartners.FirstOrDefault()?.Id
+            : null;
+    }
+
+    private void CountLineOwnershipChanged(CountLineDraft line)
+    {
+        line.OwnerPartyId = NormalizedOwnership(line.Ownership) == "consignment"
+            ? line.OwnerPartyId ?? _consignmentPartners.FirstOrDefault()?.Id
+            : null;
+    }
 
     private decimal? CountLineDifference(CountLineDraft line) =>
         CountLineCounted(line) is { } counted ? counted - CountLineProjected(line) : null;
@@ -1983,6 +2118,13 @@ public partial class Stock : IDisposable
         if (_adjustItemId is not { } itemId || _items.All(x => x.Id != itemId))
         {
             await ShowFieldErrorAsync("adjust-item", "Choose an item.");
+            return;
+        }
+
+        if (NormalizedOwnership(_adjustOwnership) == "consignment"
+            && NormalizedOwnerPartyId(_adjustOwnership, _adjustOwnerPartyId) is null)
+        {
+            await ShowFieldErrorAsync("adjust-owner", "Choose the consignment owner.");
             return;
         }
 
@@ -2051,6 +2193,8 @@ public partial class Stock : IDisposable
             lotId = _adjustLotId,
             serialId = _adjustSerialId,
             reversalOf = _adjustReversalOf,
+            ownership = NormalizedOwnership(_adjustOwnership),
+            ownerPartyId = NormalizedOwnerPartyId(_adjustOwnership, _adjustOwnerPartyId),
         }, idempotencyKey: _adjustKey);
 
         _busy = false;
@@ -2072,6 +2216,8 @@ public partial class Stock : IDisposable
     private void ResetAdjustmentForm()
     {
         ClearFieldErrors();
+        _adjustOwnership = DefaultFormOwnership();
+        _adjustOwnerPartyId = DefaultFormOwnerPartyId();
         _adjustQuantity = "";
         _adjustReason = "";
         _adjustReasonOther = "";
@@ -2118,7 +2264,14 @@ public partial class Stock : IDisposable
                 return;
             }
 
-            var key = $"{itemId}:{line.StockStatus}:{line.LotId}:{line.SerialId}";
+            if (NormalizedOwnership(line.Ownership) == "consignment"
+                && NormalizedOwnerPartyId(line.Ownership, line.OwnerPartyId) is null)
+            {
+                await ShowFieldErrorAsync($"count-owner-{index}", "Choose the consignment owner.");
+                return;
+            }
+
+            var key = $"{itemId}:{line.StockStatus}:{line.LotId}:{line.SerialId}:{NormalizedOwnership(line.Ownership)}:{NormalizedOwnerPartyId(line.Ownership, line.OwnerPartyId)}";
 
             if (!keys.Add(key))
             {
@@ -2172,6 +2325,8 @@ public partial class Stock : IDisposable
                 countedQuantity = new { value = counted.ToString("0.000000", CultureInfo.InvariantCulture), uom = item.BaseUom },
                 lotId = line.LotId,
                 serialId = line.SerialId,
+                ownership = NormalizedOwnership(line.Ownership),
+                ownerPartyId = NormalizedOwnerPartyId(line.Ownership, line.OwnerPartyId),
             });
         }
 
@@ -2214,7 +2369,7 @@ public partial class Stock : IDisposable
     private void ResetCountForm()
     {
         ClearFieldErrors();
-        _countLines = [new()];
+        _countLines = [new CountLineDraft { Ownership = DefaultFormOwnership(), OwnerPartyId = DefaultFormOwnerPartyId() }];
         _countKey = null;
         _countReview = false;
     }
@@ -2305,6 +2460,20 @@ public partial class Stock : IDisposable
             return;
         }
 
+        if (NormalizedOwnership(_transferFromOwnership) == "consignment"
+            && NormalizedOwnerPartyId(_transferFromOwnership, _transferFromOwnerPartyId) is null)
+        {
+            await ShowFieldErrorAsync("transfer-from-owner", "Choose the source consignment owner.");
+            return;
+        }
+
+        if (NormalizedOwnership(_transferToOwnership) == "consignment"
+            && NormalizedOwnerPartyId(_transferToOwnership, _transferToOwnerPartyId) is null)
+        {
+            await ShowFieldErrorAsync("transfer-to-owner", "Choose the destination consignment owner.");
+            return;
+        }
+
         if (_warehouseId == _toWarehouseId && _locationId == _toLocationId)
         {
             await ShowFieldErrorAsync("transfer-to-location", "The source and destination are the same.");
@@ -2333,6 +2502,10 @@ public partial class Stock : IDisposable
             toStorageLocationId = _toLocationId,
             lotId = _transferLotId,
             serialId = _transferSerialId,
+            fromOwnership = NormalizedOwnership(_transferFromOwnership),
+            fromOwnerPartyId = NormalizedOwnerPartyId(_transferFromOwnership, _transferFromOwnerPartyId),
+            toOwnership = NormalizedOwnership(_transferToOwnership),
+            toOwnerPartyId = NormalizedOwnerPartyId(_transferToOwnership, _transferToOwnerPartyId),
         }, idempotencyKey: _transferKey);
 
         _busy = false;
@@ -2353,6 +2526,10 @@ public partial class Stock : IDisposable
     {
         ClearFieldErrors();
         _transferKey = null;
+        _transferFromOwnership = DefaultFormOwnership();
+        _transferFromOwnerPartyId = DefaultFormOwnerPartyId();
+        _transferToOwnership = DefaultFormOwnership();
+        _transferToOwnerPartyId = DefaultFormOwnerPartyId();
         _transferLotId = null;
         _transferSerialId = null;
         _transferQuantity = "";
@@ -2405,6 +2582,13 @@ public partial class Stock : IDisposable
             return;
         }
 
+        if (NormalizedOwnership(_reservationOwnership) == "consignment"
+            && NormalizedOwnerPartyId(_reservationOwnership, _reservationOwnerPartyId) is null)
+        {
+            await ShowFieldErrorAsync("reservation-owner", "Choose the consignment owner.");
+            return;
+        }
+
         if (!TryParseQuantity(_reservationQuantity, out var quantity, positiveOnly: true))
         {
             await ShowFieldErrorAsync("reservation-quantity", "Enter a quantity greater than zero.");
@@ -2438,6 +2622,8 @@ public partial class Stock : IDisposable
             },
             lotId = _reservationLotId,
             serialId = _reservationSerialId,
+            ownership = NormalizedOwnership(_reservationOwnership),
+            ownerPartyId = NormalizedOwnerPartyId(_reservationOwnership, _reservationOwnerPartyId),
         }, idempotencyKey: _reservationKey);
 
         _busy = false;
@@ -2458,6 +2644,8 @@ public partial class Stock : IDisposable
     {
         ClearFieldErrors();
         _reservationKey = null;
+        _reservationOwnership = DefaultFormOwnership();
+        _reservationOwnerPartyId = DefaultFormOwnerPartyId();
         _reservationQuantity = "";
         _reservationLotId = null;
         _reservationSerialId = null;
@@ -2710,6 +2898,8 @@ public partial class Stock : IDisposable
         ClearFieldErrors();
         _adjustItemId = null;
         _adjustStatus = "available";
+        _adjustOwnership = DefaultFormOwnership();
+        _adjustOwnerPartyId = DefaultFormOwnerPartyId();
         _adjustLots = [];
         _adjustSerials = [];
         _adjustLotId = null;
@@ -2720,10 +2910,14 @@ public partial class Stock : IDisposable
         _adjustReview = false;
         _adjustKey = null;
         _adjustReversalOf = null;
-        _countLines = [new()];
+        _countLines = [new CountLineDraft { Ownership = DefaultFormOwnership(), OwnerPartyId = DefaultFormOwnerPartyId() }];
         _countReview = false;
         _countKey = null;
         _transferItemId = null;
+        _transferFromOwnership = DefaultFormOwnership();
+        _transferFromOwnerPartyId = DefaultFormOwnerPartyId();
+        _transferToOwnership = DefaultFormOwnership();
+        _transferToOwnerPartyId = DefaultFormOwnerPartyId();
         _transferLots = [];
         _transferSerials = [];
         _transferLotId = null;
@@ -2731,6 +2925,8 @@ public partial class Stock : IDisposable
         _transferQuantity = "";
         _transferKey = null;
         _reservationItemId = null;
+        _reservationOwnership = DefaultFormOwnership();
+        _reservationOwnerPartyId = DefaultFormOwnerPartyId();
         _reservationLots = [];
         _reservationSerials = [];
         _reservationLotId = null;
@@ -2752,7 +2948,7 @@ public partial class Stock : IDisposable
         _genealogyLotCodes.Clear();
     }
 
-    private decimal StockKeyQuantity(Guid? itemId, string status, Guid? lotId, Guid? serialId)
+    private decimal StockKeyQuantity(Guid? itemId, string status, Guid? lotId, Guid? serialId, string ownership = "owned", Guid? ownerPartyId = null)
     {
         if (itemId is null || !ScopeReady)
         {
@@ -2765,7 +2961,9 @@ public partial class Stock : IDisposable
                 && balance.StorageLocationId == _locationId
                 && balance.StockStatus == status
                 && balance.LotId == lotId
-                && balance.SerialId == serialId)
+                && balance.SerialId == serialId
+                && string.Equals(balance.Ownership, ownership, StringComparison.OrdinalIgnoreCase)
+                && balance.OwnerPartyId == ownerPartyId)
             .Sum(balance => balance.Quantity.Amount);
     }
 
@@ -2896,6 +3094,67 @@ public partial class Stock : IDisposable
     private static string TimestampZone(DateTimeOffset? value, string timeZone) =>
         Display.TimestampInZoneWithOffset(value, timeZone);
 
+    private string NormalizedOwnership(string ownership) =>
+        CanUseConsignment && string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase)
+            ? "consignment"
+            : "owned";
+
+    private Guid? NormalizedOwnerPartyId(string ownership, Guid? ownerPartyId) =>
+        NormalizedOwnership(ownership) == "consignment"
+            ? ownerPartyId ?? _consignmentPartners.FirstOrDefault()?.Id
+            : null;
+
+    private string DefaultFormOwnership() => NormalizedOwnership(_ownershipFilter);
+
+    private Guid? DefaultFormOwnerPartyId() =>
+        NormalizedOwnerPartyId(_ownershipFilter, _ownerPartyFilterId);
+
+    private bool MatchesOwnershipFilter(string ownership, Guid? ownerPartyId)
+    {
+        if (!string.Equals(ownership, _ownershipFilter, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return !string.Equals(_ownershipFilter, "consignment", StringComparison.OrdinalIgnoreCase)
+            || _ownerPartyFilterId is null
+            || ownerPartyId == _ownerPartyFilterId;
+    }
+
+    private string OwnershipQuery()
+    {
+        var ownership = NormalizedOwnership(_ownershipFilter);
+        var query = $"ownership={ownership}";
+
+        if (ownership == "consignment" && NormalizedOwnerPartyId(ownership, _ownerPartyFilterId) is { } owner)
+        {
+            query += $"&ownerPartyId={owner}";
+        }
+
+        return query;
+    }
+
+    private string OwnershipLabel(string? ownership, Guid? ownerPartyId)
+    {
+        if (!string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Owned";
+        }
+
+        var partner = ownerPartyId is { } id
+            ? _consignmentPartners.FirstOrDefault(candidate => candidate.Id == id)
+            : null;
+
+        return partner is null
+            ? $"Consignment · {ShortId(ownerPartyId ?? Guid.Empty)}"
+            : $"Consignment · {partner.Code} · {partner.Name}";
+    }
+
+    private static string OwnershipBadgeClass(string? ownership) =>
+        Display.BadgeToneClass(string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase) ? "info" : "neutral");
+
+    private string OwnerOptionLabel(BusinessPartner partner) => $"{partner.Code} · {partner.Name}";
+
     private static string NewKey(string kind) =>
         $"web:{kind}:{Guid.NewGuid():N}:1";
 
@@ -2928,6 +3187,8 @@ public partial class Stock : IDisposable
     {
         public Guid? ItemId { get; set; }
         public string StockStatus { get; set; } = "available";
+        public string Ownership { get; set; } = "owned";
+        public Guid? OwnerPartyId { get; set; }
         public Guid? LotId { get; set; }
         public Guid? SerialId { get; set; }
         public string CountedQuantity { get; set; } = "";

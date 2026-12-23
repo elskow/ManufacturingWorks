@@ -2,6 +2,9 @@ using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Contracts.Quality;
 using ManufacturingWorks.SharedKernel;
@@ -23,6 +26,7 @@ public sealed class StockMovementPostings(
     IAccountingPosting accounting,
     IInspectionGate inspectionGate,
     IUomConverter uomConverter,
+    IBusinessPartnerDirectory businessPartners,
     IWarehouseDirectory warehouseDirectory) : IStockMovementPostings
 {
     private static readonly PostingDefinition GoodsReceipt =
@@ -143,10 +147,12 @@ public sealed class StockMovementPostings(
 
         ValidateRequest(request);
 
+        var fingerprint = RequestFingerprint(request);
         var replay = await LoadReplayAsync(
             context.TenantId,
             definition,
             request.IdempotencyKey,
+            fingerprint,
             request,
             cancellationToken);
 
@@ -165,6 +171,7 @@ public sealed class StockMovementPostings(
             TenantId = context.TenantId,
             Kind = definition.Kind,
             IdempotencyKey = request.IdempotencyKey,
+            RequestFingerprint = fingerprint,
             PostingId = postingId,
             CreatedAt = now,
         };
@@ -175,6 +182,7 @@ public sealed class StockMovementPostings(
             postingKey,
             context.TenantId,
             definition,
+            fingerprint,
             request,
             transaction,
             cancellationToken);
@@ -434,7 +442,12 @@ public sealed class StockMovementPostings(
             var baseUnitCost = line.UnitCost is { } providedCost
                 ? Valuation.RoundValue(providedCost * line.Quantity / quantity)
                 : (decimal?)null;
-            var (ownership, ownerPartyId) = StockOwnership.Normalize(line.Ownership, line.OwnerPartyId);
+            var (ownership, ownerPartyId) = await StockOwnership.ResolveAsync(
+                businessPartners,
+                tenantId,
+                line.Ownership,
+                line.OwnerPartyId,
+                cancellationToken);
             var locationKey = (
                 line.WarehouseId,
                 line.StorageLocationId is { } requestedLocation && requestedLocation != Guid.Empty
@@ -531,6 +544,7 @@ public sealed class StockMovementPostings(
         PostingKey postingKey,
         Guid tenantId,
         PostingDefinition definition,
+        string fingerprint,
         StockMovementRequest request,
         IDbContextTransaction transaction,
         CancellationToken cancellationToken)
@@ -542,7 +556,7 @@ public sealed class StockMovementPostings(
 
         await transaction.RollbackAsync(cancellationToken);
 
-        return await LoadReplayAsync(tenantId, definition, request.IdempotencyKey, request, cancellationToken)
+        return await LoadReplayAsync(tenantId, definition, request.IdempotencyKey, fingerprint, request, cancellationToken)
             ?? throw new Rejection(RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED, "The posting key exists without its posting.");
     }
 
@@ -637,44 +651,22 @@ public sealed class StockMovementPostings(
             cancellationToken);
         var valuations = new Dictionary<ValuationKey, StockValuation>(lockedValuations);
 
-        foreach (var group in activeLines
-                     .GroupBy(x => new { x.ItemId, x.WarehouseId, x.LotId, x.Ownership, x.OwnerPartyId })
-                     .OrderBy(x => x.Key.ItemId)
-                     .ThenBy(x => x.Key.WarehouseId)
-                     .ThenBy(x => x.Key.LotId?.ToString("N") ?? "")
-                     .ThenBy(x => x.Key.Ownership)
-                     .ThenBy(x => x.Key.OwnerPartyId?.ToString("N") ?? ""))
-        {
-            foreach (var key in group.Select(Key).Distinct().OrderBy(x => x.Order))
-            {
-                await InventoryBalances.UpsertAsync(database, context.TenantId, request.LegalEntityId, key, cancellationToken);
-            }
+        var orderedLines = activeLines.OrderBy(x => Key(x).Order).ToList();
 
-            var rows = await InventoryBalances.LockGroupAsync(
+        foreach (var key in orderedLines.Select(Key).Distinct())
+        {
+            balances[key] = await InventoryBalances.LockOneAsync(
                 database,
                 context.TenantId,
                 request.LegalEntityId,
-                group.Key.ItemId,
-                group.Key.WarehouseId,
-                group.Key.LotId,
+                key,
                 cancellationToken);
+        }
 
-            foreach (var row in rows)
-            {
-                balances[Key(row)] = row;
-            }
-
-            foreach (var line in group.OrderBy(x => Key(x).Order))
-            {
-                var key = Key(line);
-
-                if (!balances.TryGetValue(key, out var balance))
-                {
-                    throw new Rejection(
-                        RejectionCodes.INVENTORY_CONCURRENCY_CONFLICT,
-                        "The balance row could not be locked.",
-                        new Dictionary<string, string> { ["itemId"] = line.ItemId.ToString() });
-                }
+        foreach (var line in orderedLines)
+        {
+            var key = Key(line);
+            var balance = balances[key];
 
                 var valuationKey = new ValuationKey(line.ItemId, line.Ownership, line.OwnerPartyId);
                 var valuation = valuations[valuationKey];
@@ -742,7 +734,9 @@ public sealed class StockMovementPostings(
                             || matched.StorageLocationId != line.StorageLocationId
                             || matched.LotId != line.LotId
                             || matched.SerialId != line.SerialId
-                            || !string.Equals(matched.StockStatus, line.StockStatus, StringComparison.Ordinal))
+                            || !string.Equals(matched.StockStatus, line.StockStatus, StringComparison.Ordinal)
+                            || !string.Equals(matched.Ownership, line.Ownership, StringComparison.Ordinal)
+                            || matched.OwnerPartyId != line.OwnerPartyId)
                         {
                             throw new Rejection(
                                 RejectionCodes.INVENTORY_RESERVATION_NOT_OPEN,
@@ -881,6 +875,8 @@ public sealed class StockMovementPostings(
                                     reservation.StorageLocationId,
                                     reservation.LotId,
                                     reservation.SerialId,
+                                    ownership = reservation.Ownership,
+                                    ownerPartyId = reservation.OwnerPartyId,
                                     quantity = reservationQuantity,
                                     consumedQuantity,
                                     remainingOpenQuantity = remainingOpen,
@@ -957,7 +953,6 @@ public sealed class StockMovementPostings(
                 };
                 entries.Add(entry);
                 entryByLineNumber[line.LineNumber] = entry;
-            }
         }
 
         return new MovementApplication(entries, entryByLineNumber, lockedValuations, valuations);
@@ -1025,7 +1020,7 @@ public sealed class StockMovementPostings(
         var totalValue = entries
             .Where(x => string.Equals(x.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
             .Sum(x => Math.Abs(x.Value));
-        var accountingRequired = entries.Count > 0
+        var accountingRequired = entries.Any(x => string.Equals(x.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
             && !string.Equals(definition.AccountingEventType, InventoryAccounting.NotRequired, StringComparison.Ordinal);
         var initialAccountingStatus = accountingRequired
             ? InventoryAccounting.Pending
@@ -1239,6 +1234,7 @@ public sealed class StockMovementPostings(
         Guid tenantId,
         PostingDefinition definition,
         string idempotencyKey,
+        string fingerprint,
         StockMovementRequest request,
         CancellationToken cancellationToken)
     {
@@ -1247,6 +1243,15 @@ public sealed class StockMovementPostings(
         if (key is null)
         {
             return null;
+        }
+
+        if (!string.IsNullOrEmpty(key.RequestFingerprint)
+            && !string.Equals(key.RequestFingerprint, fingerprint, StringComparison.Ordinal))
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_IDEMPOTENCY_KEY_REUSED,
+                "The idempotency key is already bound to a different stock movement.",
+                new Dictionary<string, string> { ["idempotencyKey"] = idempotencyKey });
         }
 
         var posting = await database.StockPostings
@@ -1443,6 +1448,52 @@ public sealed class StockMovementPostings(
         }
 
         return resolved;
+    }
+
+    private static string RequestFingerprint(StockMovementRequest request)
+    {
+        var payload = new
+        {
+            request.LegalEntityId,
+            request.DocumentNumber,
+            source = request.Source is null
+                ? null
+                : new
+                {
+                    request.Source.Module,
+                    request.Source.DocumentType,
+                    request.Source.DocumentId,
+                    request.Source.DocumentNumber,
+                    request.Source.Version,
+                },
+            lines = request.Lines?.Select(line => new
+            {
+                line.ItemId,
+                line.Quantity,
+                line.Uom,
+                line.WarehouseId,
+                line.StorageLocationId,
+                line.UnitCost,
+                line.LotId,
+                line.SerialId,
+                line.LotCode,
+                line.LotExpiresAt,
+                line.SerialCode,
+                line.ReservationId,
+                line.RejectedQuantity,
+                line.LandedCostAmount,
+                line.Ownership,
+                line.OwnerPartyId,
+                lotConsumptions = line.LotConsumptions?.Select(x => new
+                {
+                    x.LotId,
+                    x.Quantity,
+                    x.Uom,
+                }).ToList(),
+            }).ToList(),
+        };
+        var json = JsonSerializer.Serialize(payload);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
     }
 
     private static void ValidateRequest(StockMovementRequest request)

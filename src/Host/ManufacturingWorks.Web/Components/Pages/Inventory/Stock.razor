@@ -76,6 +76,26 @@ else
                     }
                 </select>
             </div>
+            @if (CanUseConsignment)
+            {
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="scope-ownership">Ownership</label>
+                    <select id="scope-ownership" @bind="_ownershipFilter" @bind:after="OwnershipScopeChangedAsync" disabled="@_scopeBusy">
+                        <option value="owned">Owned</option>
+                        <option value="consignment">Consignment</option>
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="scope-owner">Owner party</label>
+                    <select id="scope-owner" @bind="_ownerPartyFilterId" @bind:after="OwnershipScopeChangedAsync" disabled="@(_scopeBusy || _ownershipFilter != "consignment")">
+                        <option value="">Choose an owner</option>
+                        @foreach (var partner in ConsignmentPartners)
+                        {
+                            <option value="@partner.Id">@OwnerOptionLabel(partner)</option>
+                        }
+                    </select>
+                </div>
+            }
         </div>
         @if (ScopeError is { } scopeError)
         {
@@ -309,6 +329,7 @@ else
                             <SortableHeader Label="Blocked" Field="blocked" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
                             <SortableHeader Label="In transit" Field="intransit" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
                             <SortableHeader Label="Available" Field="available" Sort="@_availabilitySort" Descending="@_availabilitySortDescending" OnSort="SortAvailabilityBy" Class="text-right tabular-nums" />
+                            <th scope="col" class="text-left">Ownership</th>
                             <th scope="col" class="text-left">Actions</th>
                         </tr>
                     </thead>
@@ -332,6 +353,7 @@ else
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.Blocked)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(row.InTransit)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap font-semibold">@Display.Quantity(row.Available)</td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(row.Ownership)">@OwnershipLabel(row.Ownership, row.OwnerPartyId)</span></td>
                                 <td>
                                     <div class="flex flex-wrap gap-1.5">
                                         <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors min-h-7 pointer-coarse:min-h-11 px-2.5 text-xs bg-surface border-line-strong text-accent-hover hover:bg-surface-2" href="@AvailabilityAdjustHref(row)">Adjust</a>
@@ -357,7 +379,8 @@ else
                             <p class="m-0 text-right text-sm font-semibold tabular-nums text-ink">@Display.Quantity(row.Available)</p>
                         </div>
                         <p class="m-0 mt-1 text-xs text-muted">
-                            @LocationCode(row.StorageLocationId) · lot @MobileLotLabel(row.LotId, row.LotCode, row.LotExpiresAt) · serial @SerialCode(row.SerialId, row.SerialCode)
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(row.Ownership)">@OwnershipLabel(row.Ownership, row.OwnerPartyId)</span>
+                            · @LocationCode(row.StorageLocationId) · lot @MobileLotLabel(row.LotId, row.LotCode, row.LotExpiresAt) · serial @SerialCode(row.SerialId, row.SerialCode)
                         </p>
                         <details class="mt-2">
                             <summary class="inline-flex min-h-11 cursor-pointer items-center text-xs font-semibold text-accent-hover">More balances</summary>
@@ -437,6 +460,7 @@ else
                             <SortableHeader Label="Lot" Field="lot" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-left" />
                             <SortableHeader Label="Serial" Field="serial" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-left" />
                             <SortableHeader Label="Status" Field="status" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-left" />
+                            <SortableHeader Label="Ownership" Field="ownership" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-left" />
                             <SortableHeader Label="Quantity" Field="quantity" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-right tabular-nums" />
                             <SortableHeader Label="Legal-entity unit cost" Field="unitcost" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-right tabular-nums" />
                             <SortableHeader Label="Value" Field="value" Sort="@_balanceSort" Descending="@_balanceSortDescending" OnSort="SortBalancesBy" Class="text-right tabular-nums" />
@@ -458,6 +482,7 @@ else
                                 </td>
                                 <td class="font-mono text-[0.82em]">@SerialCode(balance.SerialId, balance.SerialCode)</td>
                                 <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(balance.StockStatus)">@Display.Label(balance.StockStatus)</span></td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(balance.Ownership)">@OwnershipLabel(balance.Ownership, balance.OwnerPartyId)</span></td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(balance.Quantity)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(balance.UnitCost)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(balance.Value)</td>
@@ -475,7 +500,10 @@ else
                             <p class="m-0 text-sm font-semibold text-ink">@ItemLabel(balance.ItemId)</p>
                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(balance.StockStatus)">@Display.Label(balance.StockStatus)</span>
                         </div>
-                        <p class="m-0 mt-1 text-xs text-muted">@WarehouseCode(balance.WarehouseId) · @LocationCode(balance.StorageLocationId) · lot @MobileLotLabel(balance.LotId, balance.LotCode, balance.LotExpiresAt) · serial @SerialCode(balance.SerialId, balance.SerialCode)</p>
+                        <p class="m-0 mt-1 text-xs text-muted">
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(balance.Ownership)">@OwnershipLabel(balance.Ownership, balance.OwnerPartyId)</span>
+                            · @WarehouseCode(balance.WarehouseId) · @LocationCode(balance.StorageLocationId) · lot @MobileLotLabel(balance.LotId, balance.LotCode, balance.LotExpiresAt) · serial @SerialCode(balance.SerialId, balance.SerialCode)
+                        </p>
                         <div class="mt-2 flex items-baseline justify-between gap-2 text-sm tabular-nums text-ink">
                             <span>@Display.Quantity(balance.Quantity)</span>
                             <span class="font-semibold">@Display.Money(balance.Value)</span>
@@ -576,7 +604,10 @@ else
                                 <td class="whitespace-nowrap"><time datetime="@entry.OccurredAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(entry.OccurredAt)">@TimestampZone(entry.OccurredAt, EntityTimeZone)</time></td>
                                 <td>@ItemLabel(entry.ItemId)</td>
                                 <td class="font-mono text-[0.82em]" title="@entry.StorageLocationId">@LocationCode(entry.StorageLocationId)</td>
-                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.StockStatus)">@Display.Label(entry.StockStatus)</span></td>
+                                <td>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.StockStatus)">@Display.Label(entry.StockStatus)</span>
+                                    <span class="ml-1 inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(entry.Ownership)">@OwnershipLabel(entry.Ownership, entry.OwnerPartyId)</span>
+                                </td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(entry.Quantity)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(entry.UnitCost)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(entry.Value)</td>
@@ -623,6 +654,7 @@ else
                         <p class="m-0 mt-1 text-xs text-muted">@LocationCode(entry.StorageLocationId) · <time datetime="@entry.OccurredAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(entry.OccurredAt)">@TimestampZone(entry.OccurredAt, EntityTimeZone)</time></p>
                         <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(entry.StockStatus)">@Display.Label(entry.StockStatus)</span>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(entry.Ownership)">@OwnershipLabel(entry.Ownership, entry.OwnerPartyId)</span>
                             <span class="tabular-nums text-ink">@Display.Money(entry.Value)</span>
                         </div>
                         <p class="m-0 mt-1 text-xs text-muted">Legal-entity unit cost @Display.Money(entry.UnitCost)</p>
@@ -703,6 +735,7 @@ else
                             <th scope="col" class="text-left">Posted</th>
                             <th scope="col" class="text-left">Item</th>
                             <th scope="col" class="text-left">Status</th>
+                            <th scope="col" class="text-left">Ownership</th>
                             <th scope="col" class="text-left">Lot / serial</th>
                             <th scope="col" class="text-right tabular-nums">Delta</th>
                             <th scope="col" class="text-right tabular-nums">Value</th>
@@ -719,6 +752,7 @@ else
                                 <td class="whitespace-nowrap"><time datetime="@(adjustment.PostedAt?.ToString("O", CultureInfo.InvariantCulture))" title="@(adjustment.PostedAt is { } postedAt ? Display.Timestamp(postedAt) : "")">@(adjustment.PostedAt is { } adjustmentPostedAt ? TimestampZone(adjustmentPostedAt, EntityTimeZone) : "—")</time></td>
                                 <td>@ItemLabel(adjustment.ItemId)</td>
                                 <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(adjustment.Status)">@Display.Label(adjustment.Status)</span></td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(adjustment.Ownership)">@OwnershipLabel(adjustment.Ownership, adjustment.OwnerPartyId)</span></td>
                                 <td class="font-mono text-[0.82em]">@LotCodeById(adjustment.LotId) · @SerialCodeById(adjustment.SerialId)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(adjustment.QuantityDelta)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Money(adjustment.ValueDelta)</td>
@@ -764,7 +798,10 @@ else
                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(adjustment.Status)">@Display.Label(adjustment.Status)</span>
                         </div>
                         <p class="m-0 mt-1 text-sm font-semibold text-ink">@ItemLabel(adjustment.ItemId)</p>
-                        <p class="m-0 mt-1 text-xs text-muted">@(adjustment.PostedAt is { } mobilePostedAt ? TimestampZone(mobilePostedAt, EntityTimeZone) : "—") · @ReasonLabel(adjustment.ReasonCode)</p>
+                        <p class="m-0 mt-1 text-xs text-muted">
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(adjustment.Ownership)">@OwnershipLabel(adjustment.Ownership, adjustment.OwnerPartyId)</span>
+                            · @(adjustment.PostedAt is { } mobilePostedAt ? TimestampZone(mobilePostedAt, EntityTimeZone) : "—") · @ReasonLabel(adjustment.ReasonCode)
+                        </p>
                         <dl class="m-0 mt-2 grid grid-cols-2 gap-2 text-xs tabular-nums">
                             <div><dt class="text-muted">Delta</dt><dd class="m-0 text-ink">@Display.Quantity(adjustment.QuantityDelta)</dd></div>
                             <div><dt class="text-muted">Value</dt><dd class="m-0 text-ink">@Display.Money(adjustment.ValueDelta)</dd></div>
@@ -824,6 +861,31 @@ else
                                 <option value="scrap">Scrap</option>
                             </select>
                         </div>
+                        @if (CanUseConsignment)
+                        {
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-ownership">Ownership</label>
+                                <select id="adjust-ownership" @bind="_adjustOwnership" @bind:after="AdjustmentOwnershipChanged">
+                                    <option value="owned">Owned</option>
+                                    <option value="consignment">Consignment</option>
+                                </select>
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-owner">Owner party</label>
+                                <select id="adjust-owner" @bind="_adjustOwnerPartyId" disabled="@(_adjustOwnership != "consignment")"
+                                        aria-invalid="@FieldAriaInvalid("adjust-owner")" aria-describedby="@FieldAriaDescribedBy("adjust-owner")">
+                                    <option value="">Choose an owner</option>
+                                    @foreach (var partner in ConsignmentPartners)
+                                    {
+                                        <option value="@partner.Id">@OwnerOptionLabel(partner)</option>
+                                    }
+                                </select>
+                                @if (FieldError("adjust-owner") is { } adjustOwnerError)
+                                {
+                                    <p id="adjust-owner-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@adjustOwnerError</p>
+                                }
+                            </div>
+                        }
                         <div class="min-w-0">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="adjust-quantity">Quantity delta <span class="font-normal text-muted">@AdjustUom</span></label>
                             <input id="adjust-quantity" @bind="_adjustQuantity" @bind:event="oninput" inputmode="decimal" placeholder="10.000000" required
@@ -914,6 +976,7 @@ else
                         <dl class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-x-4 gap-y-2 m-0 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-muted [&_dd]:m-0 [&_dd]:text-[0.8125rem]">
                             <div><dt>Item</dt><dd>@ItemLabel(_adjustItemId ?? Guid.Empty)</dd></div>
                             <div><dt>Stock status</dt><dd>@Display.Label(_adjustStatus)</dd></div>
+                            <div><dt>Ownership</dt><dd>@OwnershipLabel(NormalizedOwnership(_adjustOwnership), NormalizedOwnerPartyId(_adjustOwnership, _adjustOwnerPartyId))</dd></div>
                             <div><dt>Current quantity</dt><dd class="tabular-nums">@QuantityWithUom(AdjustCurrentQuantity, AdjustUom)</dd></div>
                             <div><dt>Quantity delta</dt><dd class="tabular-nums">@((AdjustDelta ?? 0m).ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture)) @AdjustUom</dd></div>
                             <div><dt>Resulting quantity</dt><dd class="tabular-nums font-semibold">@QuantityWithUom(AdjustResultingQuantity ?? AdjustCurrentQuantity, AdjustUom)</dd></div>
@@ -973,6 +1036,7 @@ else
                             <th scope="col" class="text-left">Number</th>
                             <th scope="col" class="text-left">Counted at</th>
                             <th scope="col" class="text-left">Item</th>
+                            <th scope="col" class="text-left">Ownership</th>
                             <th scope="col" class="text-right tabular-nums">Projected</th>
                             <th scope="col" class="text-right tabular-nums">Counted</th>
                             <th scope="col" class="text-right tabular-nums">Difference</th>
@@ -988,6 +1052,14 @@ else
                                 <td class="font-mono text-[0.82em]">@count.Number</td>
                                 <td class="whitespace-nowrap"><time datetime="@count.CountedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(count.CountedAt)">@TimestampZone(count.CountedAt, EntityTimeZone)</time></td>
                                 <td>@(line is null ? "—" : ItemLabel(line.ItemId))@(count.Lines.Count > 1 ? $" +{count.Lines.Count - 1} more" : "")</td>
+                                <td>@if (line is null)
+                                {
+                                    <span class="text-muted">—</span>
+                                }
+                                else
+                                {
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(line.Ownership)">@OwnershipLabel(line.Ownership, line.OwnerPartyId)</span>
+                                }</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@(line is null ? "—" : Display.Quantity(line.ProjectedQuantity))</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@(line is null ? "—" : Display.Quantity(line.CountedQuantity))</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@(line is null ? "—" : Display.Quantity(line.DifferenceQuantity))</td>
@@ -1022,7 +1094,14 @@ else
                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(count.Status)">@Display.Label(count.Status)</span>
                         </div>
                         <p class="m-0 mt-1 text-sm font-semibold text-ink">@(line is null ? "—" : ItemLabel(line.ItemId))@(count.Lines.Count > 1 ? $" +{count.Lines.Count - 1} more" : "")</p>
-                        <p class="m-0 mt-1 text-xs text-muted"><time datetime="@count.CountedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(count.CountedAt)">@TimestampZone(count.CountedAt, EntityTimeZone)</time></p>
+                        <p class="m-0 mt-1 text-xs text-muted">
+                            @if (line is not null)
+                            {
+                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(line.Ownership)">@OwnershipLabel(line.Ownership, line.OwnerPartyId)</span>
+                                <span> · </span>
+                            }
+                            <time datetime="@count.CountedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(count.CountedAt)">@TimestampZone(count.CountedAt, EntityTimeZone)</time>
+                        </p>
                         @if (line is not null)
                         {
                             <dl class="m-0 mt-2 grid grid-cols-3 gap-2 text-xs tabular-nums">
@@ -1096,6 +1175,31 @@ else
                                             <option value="scrap">Scrap</option>
                                         </select>
                                     </div>
+                                    @if (CanUseConsignment)
+                                    {
+                                        <div class="min-w-0">
+                                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-ownership-{index}")">Ownership</label>
+                                            <select id="@($"count-ownership-{index}")" @bind="line.Ownership" @bind:after="() => CountLineOwnershipChanged(line)">
+                                                <option value="owned">Owned</option>
+                                                <option value="consignment">Consignment</option>
+                                            </select>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-owner-{index}")">Owner party</label>
+                                            <select id="@($"count-owner-{index}")" @bind="line.OwnerPartyId" disabled="@(line.Ownership != "consignment")"
+                                                    aria-invalid="@FieldAriaInvalid($"count-owner-{index}")" aria-describedby="@FieldAriaDescribedBy($"count-owner-{index}")">
+                                                <option value="">Choose an owner</option>
+                                                @foreach (var partner in ConsignmentPartners)
+                                                {
+                                                    <option value="@partner.Id">@OwnerOptionLabel(partner)</option>
+                                                }
+                                            </select>
+                                            @if (FieldError($"count-owner-{index}") is { } countOwnerError)
+                                            {
+                                                <p id="@($"count-owner-{index}-error")" class="mt-1 mb-0 text-xs text-danger" role="alert">@countOwnerError</p>
+                                            }
+                                        </div>
+                                    }
                                     <div class="min-w-0">
                                         <label class="block mb-1 text-xs font-semibold text-ink" for="@($"count-lot-{index}")">Lot / batch</label>
                                         <select id="@($"count-lot-{index}")" @bind="line.LotId" disabled="@(line.Lots.Count == 0)">
@@ -1160,7 +1264,10 @@ else
                             {
                                 <li class="rounded-control border border-line bg-surface-2 p-3">
                                     <p class="m-0 text-sm font-semibold text-ink">@(line.ItemId is { } itemId ? ItemLabel(itemId) : "No item") <span class="font-normal text-muted">· @Display.Label(line.StockStatus)</span></p>
-                                    <p class="m-0 mt-1 text-xs text-muted">Lot @(line.LotId is { } lotId ? line.Lots.FirstOrDefault(lot => lot.Id == lotId)?.Code ?? "—" : "No lot") · serial @(line.SerialId is { } serialId ? line.Serials.FirstOrDefault(serial => serial.Id == serialId)?.Code ?? "—" : "No serial")</p>
+                                    <p class="m-0 mt-1 text-xs text-muted">
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(NormalizedOwnership(line.Ownership))">@OwnershipLabel(NormalizedOwnership(line.Ownership), NormalizedOwnerPartyId(line.Ownership, line.OwnerPartyId))</span>
+                                        · Lot @(line.LotId is { } lotId ? line.Lots.FirstOrDefault(lot => lot.Id == lotId)?.Code ?? "—" : "No lot") · serial @(line.SerialId is { } serialId ? line.Serials.FirstOrDefault(serial => serial.Id == serialId)?.Code ?? "—" : "No serial")
+                                    </p>
                                     <dl class="m-0 mt-2 grid grid-cols-3 gap-2 text-xs tabular-nums">
                                         <div><dt class="text-muted">Projected</dt><dd class="m-0 text-ink">@QuantityWithUom(CountLineProjected(line), CountLineUom(line))</dd></div>
                                         <div><dt class="text-muted">Counted</dt><dd class="m-0 text-ink">@QuantityWithUom(CountLineCounted(line) ?? 0m, CountLineUom(line))</dd></div>
@@ -1221,6 +1328,7 @@ else
                         <tr>
                             <th scope="col" class="text-left">Reference</th>
                             <th scope="col" class="text-left">Item</th>
+                            <th scope="col" class="text-left">Ownership</th>
                             <th scope="col" class="text-right tabular-nums">Quantity</th>
                             <th scope="col" class="text-left">From</th>
                             <th scope="col" class="text-left">To</th>
@@ -1235,6 +1343,11 @@ else
                             <tr @key="transfer.Id">
                                 <td class="font-mono text-[0.82em]">@transfer.Reference</td>
                                 <td>@ItemLabel(transfer.ItemId)</td>
+                                <td>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(transfer.FromOwnership)">@OwnershipLabel(transfer.FromOwnership, transfer.FromOwnerPartyId)</span>
+                                    <span class="mx-1 text-muted">→</span>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(transfer.ToOwnership)">@OwnershipLabel(transfer.ToOwnership, transfer.ToOwnerPartyId)</span>
+                                </td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(transfer.Quantity)</td>
                                 <td class="font-mono text-[0.82em]">@WarehouseCode(transfer.FromWarehouseId) / @LocationCode(transfer.FromStorageLocationId)</td>
                                 <td class="font-mono text-[0.82em]">@WarehouseCode(transfer.ToWarehouseId) / @LocationCode(transfer.ToStorageLocationId)</td>
@@ -1276,6 +1389,11 @@ else
                             <p class="m-0 text-right text-sm font-semibold tabular-nums text-ink">@Display.Quantity(transfer.Quantity)</p>
                         </div>
                         <p class="m-0 mt-1 text-sm font-semibold text-ink">@ItemLabel(transfer.ItemId)</p>
+                        <p class="m-0 mt-1 text-xs text-muted">
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(transfer.FromOwnership)">@OwnershipLabel(transfer.FromOwnership, transfer.FromOwnerPartyId)</span>
+                            <span> → </span>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(transfer.ToOwnership)">@OwnershipLabel(transfer.ToOwnership, transfer.ToOwnerPartyId)</span>
+                        </p>
                         <p class="m-0 mt-1 text-xs text-muted">@WarehouseCode(transfer.FromWarehouseId) / @LocationCode(transfer.FromStorageLocationId) → @WarehouseCode(transfer.ToWarehouseId) / @LocationCode(transfer.ToStorageLocationId)</p>
                         <p class="m-0 mt-1 text-xs text-muted">Issued <time datetime="@transfer.IssuedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(transfer.IssuedAt)">@TimestampZone(transfer.IssuedAt, EntityTimeZone)</time> · received @(transfer.ReceivedAt is { } transferReceivedAt ? TimestampZone(transferReceivedAt, EntityTimeZone) : "Not received")</p>
                         <div class="mt-2">
@@ -1352,6 +1470,53 @@ else
                                 }
                             </select>
                         </div>
+                        @if (CanUseConsignment)
+                        {
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-from-ownership">Source ownership</label>
+                                <select id="transfer-from-ownership" @bind="_transferFromOwnership" @bind:after="TransferFromOwnershipChanged">
+                                    <option value="owned">Owned</option>
+                                    <option value="consignment">Consignment</option>
+                                </select>
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-from-owner">Source owner party</label>
+                                <select id="transfer-from-owner" @bind="_transferFromOwnerPartyId" disabled="@(_transferFromOwnership != "consignment")"
+                                        aria-invalid="@FieldAriaInvalid("transfer-from-owner")" aria-describedby="@FieldAriaDescribedBy("transfer-from-owner")">
+                                    <option value="">Choose an owner</option>
+                                    @foreach (var partner in ConsignmentPartners)
+                                    {
+                                        <option value="@partner.Id">@OwnerOptionLabel(partner)</option>
+                                    }
+                                </select>
+                                @if (FieldError("transfer-from-owner") is { } transferFromOwnerError)
+                                {
+                                    <p id="transfer-from-owner-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@transferFromOwnerError</p>
+                                }
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-to-ownership">Destination ownership</label>
+                                <select id="transfer-to-ownership" @bind="_transferToOwnership" @bind:after="TransferToOwnershipChanged">
+                                    <option value="owned">Owned</option>
+                                    <option value="consignment">Consignment</option>
+                                </select>
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-to-owner">Destination owner party</label>
+                                <select id="transfer-to-owner" @bind="_transferToOwnerPartyId" disabled="@(_transferToOwnership != "consignment")"
+                                        aria-invalid="@FieldAriaInvalid("transfer-to-owner")" aria-describedby="@FieldAriaDescribedBy("transfer-to-owner")">
+                                    <option value="">Choose an owner</option>
+                                    @foreach (var partner in ConsignmentPartners)
+                                    {
+                                        <option value="@partner.Id">@OwnerOptionLabel(partner)</option>
+                                    }
+                                </select>
+                                @if (FieldError("transfer-to-owner") is { } transferToOwnerError)
+                                {
+                                    <p id="transfer-to-owner-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@transferToOwnerError</p>
+                                }
+                            </div>
+                        }
                         <div class="min-w-0">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-to-warehouse">Destination warehouse</label>
                             <select id="transfer-to-warehouse" @bind="_toWarehouseId" @bind:after="ToWarehouseChangedAsync"
@@ -1429,6 +1594,7 @@ else
                         <tr>
                             <th scope="col" class="text-left">Created</th>
                             <th scope="col" class="text-left">Item</th>
+                            <th scope="col" class="text-left">Ownership</th>
                             <th scope="col" class="text-right tabular-nums">Quantity</th>
                             <th scope="col" class="text-right tabular-nums">Open</th>
                             <th scope="col" class="text-left">Status</th>
@@ -1444,6 +1610,7 @@ else
                             <tr @key="reservation.Id">
                                 <td class="whitespace-nowrap"><time datetime="@reservation.CreatedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(reservation.CreatedAt)">@TimestampZone(reservation.CreatedAt, EntityTimeZone)</time></td>
                                 <td>@ItemLabel(reservation.ItemId)</td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(reservation.Ownership)">@OwnershipLabel(reservation.Ownership, reservation.OwnerPartyId)</span></td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(reservation.Quantity)</td>
                                 <td class="text-right tabular-nums whitespace-nowrap">@Display.Quantity(reservation.OpenQuantity)</td>
                                 <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(reservation.Status)">@Display.Label(reservation.Status)</span></td>
@@ -1501,7 +1668,10 @@ else
                             <p class="m-0 text-sm font-semibold text-ink">@ItemLabel(reservation.ItemId)</p>
                             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(reservation.Status)">@Display.Label(reservation.Status)</span>
                         </div>
-                        <p class="m-0 mt-1 text-xs text-muted">Created <time datetime="@reservation.CreatedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(reservation.CreatedAt)">@TimestampZone(reservation.CreatedAt, EntityTimeZone)</time> · expires @(reservation.ExpiresAt is { } expiresAt ? TimestampZone(expiresAt, EntityTimeZone) : "None")</p>
+                        <p class="m-0 mt-1 text-xs text-muted">
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(reservation.Ownership)">@OwnershipLabel(reservation.Ownership, reservation.OwnerPartyId)</span>
+                            · Created <time datetime="@reservation.CreatedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(reservation.CreatedAt)">@TimestampZone(reservation.CreatedAt, EntityTimeZone)</time> · expires @(reservation.ExpiresAt is { } expiresAt ? TimestampZone(expiresAt, EntityTimeZone) : "None")
+                        </p>
                         <dl class="m-0 mt-2 grid grid-cols-2 gap-2 text-xs tabular-nums">
                             <div><dt class="text-muted">Quantity</dt><dd class="m-0 text-ink">@Display.Quantity(reservation.Quantity)</dd></div>
                             <div><dt class="text-muted">Open</dt><dd class="m-0 text-ink">@Display.Quantity(reservation.OpenQuantity)</dd></div>
@@ -1571,6 +1741,31 @@ else
                             }
                             <p class="mt-1 mb-0 text-xs text-muted">@QuantityWithUom(ReservationAvailable, ReservationUom) available in scope.</p>
                         </div>
+                        @if (CanUseConsignment)
+                        {
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="reservation-ownership">Ownership</label>
+                                <select id="reservation-ownership" @bind="_reservationOwnership" @bind:after="ReservationOwnershipChanged">
+                                    <option value="owned">Owned</option>
+                                    <option value="consignment">Consignment</option>
+                                </select>
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="reservation-owner">Owner party</label>
+                                <select id="reservation-owner" @bind="_reservationOwnerPartyId" disabled="@(_reservationOwnership != "consignment")"
+                                        aria-invalid="@FieldAriaInvalid("reservation-owner")" aria-describedby="@FieldAriaDescribedBy("reservation-owner")">
+                                    <option value="">Choose an owner</option>
+                                    @foreach (var partner in ConsignmentPartners)
+                                    {
+                                        <option value="@partner.Id">@OwnerOptionLabel(partner)</option>
+                                    }
+                                </select>
+                                @if (FieldError("reservation-owner") is { } reservationOwnerError)
+                                {
+                                    <p id="reservation-owner-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@reservationOwnerError</p>
+                                }
+                            </div>
+                        }
                         <div class="min-w-0">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="reservation-lot">Lot / batch</label>
                             <select id="reservation-lot" @bind="_reservationLotId" disabled="@(_reservationLots.Count == 0)">

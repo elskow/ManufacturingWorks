@@ -119,6 +119,8 @@ public sealed record Reservation
     public Guid? LotId { get; init; }
     public Guid? SerialId { get; init; }
     public string StockStatus { get; init; } = "";
+    public string Ownership { get; init; } = "owned";
+    public Guid? OwnerPartyId { get; init; }
     public decimal Quantity { get; init; }
     public decimal ReleasedQuantity { get; init; }
     public decimal ConsumedQuantity { get; init; }
@@ -224,6 +226,10 @@ public sealed record StockTransferLine
     public Guid? SerialId { get; init; }
     public decimal Quantity { get; init; }
     public string Uom { get; init; } = "";
+    public string FromOwnership { get; init; } = "owned";
+    public Guid? FromOwnerPartyId { get; init; }
+    public string ToOwnership { get; init; } = "owned";
+    public Guid? ToOwnerPartyId { get; init; }
     public decimal UnitCost { get; init; }
     public decimal Value { get; init; }
     public Guid IssuePostingId { get; init; }
@@ -262,6 +268,8 @@ public sealed record StockAdjustmentLine
     public Guid? LotId { get; init; }
     public Guid? SerialId { get; init; }
     public string StockStatus { get; init; } = "";
+    public string Ownership { get; init; } = "owned";
+    public Guid? OwnerPartyId { get; init; }
     public decimal QuantityDelta { get; init; }
     public string Uom { get; init; } = "";
     public decimal UnitCost { get; init; }
@@ -298,6 +306,8 @@ public sealed record CycleCountLine
     public Guid? LotId { get; init; }
     public Guid? SerialId { get; init; }
     public string StockStatus { get; init; } = "";
+    public string Ownership { get; init; } = "owned";
+    public Guid? OwnerPartyId { get; init; }
     public decimal ProjectedQuantity { get; init; }
     public decimal CountedQuantity { get; init; }
     public decimal DifferenceQuantity { get; init; }
@@ -335,6 +345,7 @@ public sealed record PostingKey
     public Guid TenantId { get; init; }
     public string Kind { get; init; } = "";
     public string IdempotencyKey { get; init; } = "";
+    public string RequestFingerprint { get; init; } = "";
     public Guid PostingId { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 }
@@ -378,5 +389,7 @@ public sealed record StockDispositionLine
     public string Uom { get; init; } = "";
     public string PriorStatus { get; init; } = "";
     public string NewStatus { get; init; } = "";
+    public string Ownership { get; init; } = "owned";
+    public Guid? OwnerPartyId { get; init; }
     public Guid PostingId { get; init; }
 }

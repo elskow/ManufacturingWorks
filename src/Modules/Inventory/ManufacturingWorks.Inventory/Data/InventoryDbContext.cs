@@ -130,6 +130,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.HasIndex(x => new { x.ReleasedAt, x.ExpiresAt });
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ItemId });
             entity.Property(x => x.StockStatus).HasMaxLength(32);
+            entity.Property(x => x.Ownership).HasMaxLength(16);
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.DemandModule).HasMaxLength(48);
             entity.Property(x => x.DemandType).HasMaxLength(48);
@@ -206,6 +207,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.HasIndex(x => new { x.TenantId, x.TransferId });
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.FromOwnership).HasMaxLength(16);
+            entity.Property(x => x.ToOwnership).HasMaxLength(16);
             entity.Property(x => x.UnitCost).HasPrecision(18, 6);
             entity.Property(x => x.Value).HasPrecision(18, 6);
         });
@@ -228,6 +231,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.HasIndex(x => new { x.TenantId, x.AdjustmentId });
             entity.HasIndex(x => new { x.TenantId, x.ReversalOfEntryId });
             entity.Property(x => x.StockStatus).HasMaxLength(32);
+            entity.Property(x => x.Ownership).HasMaxLength(16);
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.QuantityDelta).HasPrecision(18, 6);
             entity.Property(x => x.UnitCost).HasPrecision(18, 6);
@@ -248,6 +252,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
         {
             entity.HasIndex(x => new { x.TenantId, x.CycleCountId });
             entity.Property(x => x.StockStatus).HasMaxLength(32);
+            entity.Property(x => x.Ownership).HasMaxLength(16);
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.ProjectedQuantity).HasPrecision(18, 6);
             entity.Property(x => x.CountedQuantity).HasPrecision(18, 6);
@@ -279,6 +284,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.HasIndex(x => new { x.TenantId, x.Kind, x.IdempotencyKey }).IsUnique();
             entity.Property(x => x.Kind).HasMaxLength(48);
             entity.Property(x => x.IdempotencyKey).HasMaxLength(Limits.IdempotencyKeyMaxLength);
+            entity.Property(x => x.RequestFingerprint).HasMaxLength(64).HasDefaultValue("");
         });
 
         modelBuilder.Entity<OutboxMessage>(entity =>
@@ -302,6 +308,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.PriorStatus).HasMaxLength(32);
             entity.Property(x => x.NewStatus).HasMaxLength(32);
+            entity.Property(x => x.Ownership).HasMaxLength(16);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
         });
 

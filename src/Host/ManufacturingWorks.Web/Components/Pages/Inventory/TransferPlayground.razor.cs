@@ -32,6 +32,10 @@ public partial class TransferPlayground : IDisposable
     private Dictionary<Guid, Item> _items = [];
     private Dictionary<Guid, string> _lotCodes = [];
     private List<StockBalanceRow> _balances = [];
+    private List<BusinessPartner> _consignmentPartners = [];
+    private bool _consignmentAvailable;
+    private string _ownershipFilter = "owned";
+    private Guid? _ownerPartyFilterId;
     private string _search = "";
 
     private TransferChip? _dragChip;
@@ -126,6 +130,16 @@ public partial class TransferPlayground : IDisposable
 
     private int AvailableCount => Chips.Count(chip => chip.CanMove);
 
+    private bool CanUseConsignment => _consignmentAvailable && _consignmentPartners.Count > 0;
+
+    private IReadOnlyList<BusinessPartner> ConsignmentPartners => _consignmentPartners;
+
+    private string EffectiveOwnership => CanUseConsignment && _ownershipFilter == "consignment" ? "consignment" : "owned";
+
+    private Guid? EffectiveOwnerPartyId => EffectiveOwnership == "consignment"
+        ? _ownerPartyFilterId ?? _consignmentPartners.FirstOrDefault()?.Id
+        : null;
+
     protected override async Task OnInitializedAsync()
     {
         if (!Session.IsAuthenticated)
@@ -173,6 +187,71 @@ public partial class TransferPlayground : IDisposable
         {
             _items = items.Value.ToDictionary(item => item.Id);
         }
+
+        await LoadConsignmentPartnersAsync();
+    }
+
+    private async Task LoadConsignmentPartnersAsync()
+    {
+        _consignmentPartners = [];
+        _consignmentAvailable = false;
+        var partners = await Api.GetAllAsync<BusinessPartner>("business-partners");
+
+        if (!partners.Ok || partners.Value is null)
+        {
+            _ownershipFilter = "owned";
+            _ownerPartyFilterId = null;
+            return;
+        }
+
+        _consignmentPartners = partners.Value
+            .Where(partner => partner.IsActive && partner.IsSupplier)
+            .OrderBy(partner => partner.Code, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        _consignmentAvailable = true;
+
+        if (!CanUseConsignment)
+        {
+            _ownershipFilter = "owned";
+            _ownerPartyFilterId = null;
+        }
+    }
+
+    private async Task OwnershipChangedAsync()
+    {
+        if (_refreshing)
+        {
+            return;
+        }
+
+        _actionProblem = null;
+
+        if (!CanUseConsignment)
+        {
+            _ownershipFilter = "owned";
+            _ownerPartyFilterId = null;
+        }
+        else if (_ownershipFilter == "consignment")
+        {
+            _ownerPartyFilterId ??= _consignmentPartners[0].Id;
+        }
+        else
+        {
+            _ownerPartyFilterId = null;
+        }
+
+        _dialog = null;
+        _statusDialog = null;
+        _refreshing = true;
+
+        try
+        {
+            await LoadEntityAsync();
+        }
+        finally
+        {
+            _refreshing = false;
+        }
     }
 
     private async Task LoadEntityAsync()
@@ -211,7 +290,10 @@ public partial class TransferPlayground : IDisposable
             }
         }
 
-        var balances = await Api.GetAllAsync<StockBalanceRow>($"stock-balances?legalEntityId={entityId}");
+        var ownershipQuery = EffectiveOwnership == "consignment"
+            ? $"&ownership=consignment&ownerPartyId={EffectiveOwnerPartyId}"
+            : "&ownership=owned";
+        var balances = await Api.GetAllAsync<StockBalanceRow>($"stock-balances?legalEntityId={entityId}{ownershipQuery}");
 
         if (!balances.Ok || balances.Value is null)
         {
@@ -254,7 +336,7 @@ public partial class TransferPlayground : IDisposable
         var columnKey = $"{balance.WarehouseId}:{balance.StorageLocationId}";
 
         return new TransferChip(
-            $"{columnKey}:{balance.ItemId}:{balance.LotId}:{balance.SerialId}:{balance.StockStatus}",
+            $"{columnKey}:{balance.ItemId}:{balance.LotId}:{balance.SerialId}:{balance.StockStatus}:{balance.Ownership}:{balance.OwnerPartyId}",
             columnKey,
             balance.ItemId,
             balance.WarehouseId,
@@ -268,8 +350,29 @@ public partial class TransferPlayground : IDisposable
             balance.LotExpiresAt,
             balance.Quantity.Amount,
             balance.Quantity.Uom,
-            balance.StockStatus == "available");
+            balance.StockStatus == "available",
+            balance.Ownership,
+            balance.OwnerPartyId);
     }
+
+    private string OwnershipLabel(TransferChip chip)
+    {
+        if (!string.Equals(chip.Ownership, "consignment", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Owned";
+        }
+
+        var partner = chip.OwnerPartyId is { } ownerId
+            ? _consignmentPartners.FirstOrDefault(candidate => candidate.Id == ownerId)
+            : null;
+
+        return partner is null
+            ? "Consignment"
+            : $"Consignment · {partner.Code}";
+    }
+
+    private static string OwnershipBadgeClass(string ownership) =>
+        Display.BadgeToneClass(string.Equals(ownership, "consignment", StringComparison.OrdinalIgnoreCase) ? "info" : "neutral");
 
     private void StartDrag(TransferChip chip)
     {
@@ -477,7 +580,9 @@ public partial class TransferPlayground : IDisposable
                 targetStatus = dialog.Target.Key,
                 dispositionRef = reference,
                 lotId = dialog.Chip.LotId,
-                serialId = dialog.Chip.SerialId
+                serialId = dialog.Chip.SerialId,
+                ownership = dialog.Chip.Ownership,
+                ownerPartyId = dialog.Chip.OwnerPartyId
             },
             idempotencyKey: _statusDialogKey ??= NewKey($"stock-status-{dialog.Target.Key}"));
         _busy = false;
@@ -548,7 +653,11 @@ public partial class TransferPlayground : IDisposable
                 toWarehouseId = dialog.Target.WarehouseId,
                 toStorageLocationId = dialog.Target.LocationId,
                 lotId = dialog.Chip.LotId,
-                serialId = dialog.Chip.SerialId
+                serialId = dialog.Chip.SerialId,
+                fromOwnership = dialog.Chip.Ownership,
+                fromOwnerPartyId = dialog.Chip.OwnerPartyId,
+                toOwnership = dialog.Chip.Ownership,
+                toOwnerPartyId = dialog.Chip.OwnerPartyId
             },
             idempotencyKey: _transferDialogKey ??= NewKey("stock-transfer"));
 
@@ -695,7 +804,9 @@ public partial class TransferPlayground : IDisposable
         DateTimeOffset? LotExpiresAt,
         decimal Quantity,
         string Uom,
-        bool CanMove);
+        bool CanMove,
+        string Ownership,
+        Guid? OwnerPartyId);
 
     private sealed record TransferDialog(TransferChip Chip, LocationColumn Target);
 

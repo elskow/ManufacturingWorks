@@ -52,7 +52,11 @@ internal static partial class StockTransfers
         document.Header.ReceivedAt,
         document.Line.IssuePostingId,
         document.Line.ReceiptPostingId,
-        document.Header.Version);
+        document.Header.Version,
+        document.Line.FromOwnership,
+        document.Line.FromOwnerPartyId,
+        document.Line.ToOwnership,
+        document.Line.ToOwnerPartyId);
 
     private static StockLedgerEntry Entry(
         Guid tenantId,
@@ -73,7 +77,9 @@ internal static partial class StockTransfers
         Guid actorUserId,
         Guid eventId,
         string correlationId,
-        DateTimeOffset now) => new()
+        DateTimeOffset now,
+        string ownership = StockOwnership.Owned,
+        Guid? ownerPartyId = null) => new()
     {
         Id = Guid.NewGuid(),
         TenantId = tenantId,
@@ -97,5 +103,7 @@ internal static partial class StockTransfers
         EventId = eventId,
         CorrelationId = correlationId,
         PostedAt = now,
+        Ownership = ownership,
+        OwnerPartyId = ownerPartyId,
     };
 }

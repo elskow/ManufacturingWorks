@@ -17,7 +17,10 @@ public sealed record StockAvailabilityQuery(
     Guid? WarehouseId = null,
     Guid? StorageLocationId = null,
     Guid? LotId = null,
-    Guid? SerialId = null);
+    Guid? SerialId = null,
+    string? Ownership = null,
+    Guid? OwnerPartyId = null,
+    string? StockStatus = null);
 
 public sealed record StockAvailability(
     Guid ItemId,
@@ -32,7 +35,9 @@ public sealed record StockAvailability(
     decimal Blocked,
     decimal InTransit,
     decimal Available,
-    string Uom);
+    string Uom,
+    string Ownership = "owned",
+    Guid? OwnerPartyId = null);
 
 public interface IStockAvailabilityReader
 {
@@ -62,7 +67,9 @@ public sealed record ReservationRequest(
     DocumentReference Demand,
     DateTimeOffset ExpiresAt,
     Guid? LotId = null,
-    Guid? SerialId = null);
+    Guid? SerialId = null,
+    string? Ownership = null,
+    Guid? OwnerPartyId = null);
 
 public sealed record Reservation(
     Guid ReservationId,
@@ -97,7 +104,9 @@ public sealed record ReservationDetail(
     string Status,
     DateTimeOffset ExpiresAt,
     DateTimeOffset CreatedAt,
-    int Version);
+    int Version,
+    string Ownership = "owned",
+    Guid? OwnerPartyId = null);
 
 public interface IReserveDemandSource
 {
@@ -224,7 +233,9 @@ public sealed record DispositionLine(
     string Uom,
     string TargetStatus,
     Guid? LotId = null,
-    Guid? SerialId = null);
+    Guid? SerialId = null,
+    string? Ownership = null,
+    Guid? OwnerPartyId = null);
 
 public sealed record DispositionRequest(
     string IdempotencyKey,

@@ -18,7 +18,7 @@ namespace ManufacturingWorks.Inventory.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("inventory")
-                .HasAnnotation("ProductVersion", "9.0.4")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -142,6 +142,16 @@ namespace ManufacturingWorks.Inventory.Migrations
                     b.Property<Guid?>("LotId")
                         .HasColumnType("uuid")
                         .HasColumnName("lot_id");
+
+                    b.Property<Guid?>("OwnerPartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_party_id");
+
+                    b.Property<string>("Ownership")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("ownership");
 
                     b.Property<decimal>("ProjectedQuantity")
                         .HasPrecision(18, 6)
@@ -539,6 +549,14 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("posting_id");
 
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("")
+                        .HasColumnName("request_fingerprint");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -610,6 +628,16 @@ namespace ManufacturingWorks.Inventory.Migrations
                     b.Property<Guid?>("LotId")
                         .HasColumnType("uuid")
                         .HasColumnName("lot_id");
+
+                    b.Property<Guid?>("OwnerPartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_party_id");
+
+                    b.Property<string>("Ownership")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("ownership");
 
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 6)
@@ -936,6 +964,16 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("lot_id");
 
+                    b.Property<Guid?>("OwnerPartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_party_id");
+
+                    b.Property<string>("Ownership")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("ownership");
+
                     b.Property<Guid>("PostingId")
                         .HasColumnType("uuid")
                         .HasColumnName("posting_id");
@@ -1169,6 +1207,16 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("new_status");
+
+                    b.Property<Guid?>("OwnerPartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_party_id");
+
+                    b.Property<string>("Ownership")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("ownership");
 
                     b.Property<Guid>("PostingId")
                         .HasColumnType("uuid")
@@ -1580,6 +1628,16 @@ namespace ManufacturingWorks.Inventory.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("FromOwnerPartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("from_owner_party_id");
+
+                    b.Property<string>("FromOwnership")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("from_ownership");
+
                     b.Property<Guid>("IssuePostingId")
                         .HasColumnType("uuid")
                         .HasColumnName("issue_posting_id");
@@ -1608,6 +1666,16 @@ namespace ManufacturingWorks.Inventory.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
+
+                    b.Property<Guid?>("ToOwnerPartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("to_owner_party_id");
+
+                    b.Property<string>("ToOwnership")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("to_ownership");
 
                     b.Property<Guid>("TransferId")
                         .HasColumnType("uuid")

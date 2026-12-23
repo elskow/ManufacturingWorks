@@ -15,12 +15,19 @@ internal static class StockBalancesEndpoint
         InventoryDbContext database,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
+        IBusinessPartnerDirectory businessPartners,
         IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
         Guid? itemId,
         Guid? warehouseId,
+        Guid? storageLocationId,
+        Guid? lotId,
+        Guid? serialId,
+        string? stockStatus,
+        string? ownership,
+        Guid? ownerPartyId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -35,6 +42,15 @@ internal static class StockBalancesEndpoint
 
         await scopeAuthorizer.Demand(InventoryPermissions.StockRead, legalEntityId.Value, cancellationToken);
         var tenantId = session.RequiredTenantId;
+        var (resolvedOwnership, resolvedOwnerPartyId) = await StockOwnership.ResolveAsync(
+            businessPartners,
+            tenantId,
+            ownership,
+            ownerPartyId,
+            cancellationToken);
+        var resolvedStatus = string.IsNullOrWhiteSpace(stockStatus)
+            ? null
+            : StockStatusTransitions.EnsureKnown(stockStatus);
         var limit = request.Limit();
         var cursor = request.Cursor();
 
@@ -50,6 +66,37 @@ internal static class StockBalancesEndpoint
         if (warehouseId is { } warehouse)
         {
             query = query.Where(x => x.WarehouseId == warehouse);
+        }
+
+        if (storageLocationId is { } location)
+        {
+            query = query.Where(x => x.StorageLocationId == location);
+        }
+
+        if (lotId is { } lot)
+        {
+            query = query.Where(x => x.LotId == lot);
+        }
+
+        if (serialId is { } serial)
+        {
+            query = query.Where(x => x.SerialId == serial);
+        }
+
+        if (resolvedStatus is not null)
+        {
+            query = query.Where(x => x.StockStatus == resolvedStatus);
+        }
+
+        query = query.Where(x => x.Ownership == resolvedOwnership);
+
+        if (resolvedOwnerPartyId is { } resolvedOwner)
+        {
+            query = query.Where(x => x.OwnerPartyId == resolvedOwner);
+        }
+        else
+        {
+            query = query.Where(x => x.OwnerPartyId == null);
         }
 
         if (cursor is { } after)
@@ -97,7 +144,7 @@ internal static class StockBalancesEndpoint
                     : valuations.TryGetValue(new ValuationKey(row.ItemId, row.Ownership, row.OwnerPartyId), out var valuation)
                         ? InventoryValuations.DisplayAverage(valuation)
                         : 0m;
-                var value = scrap ? 0m : row.Value;
+                var value = scrap ? 0m : Valuation.RoundValue(row.Value);
 
                 return new StockBalanceView(
                     row.LegalEntityId,
@@ -110,7 +157,7 @@ internal static class StockBalancesEndpoint
                     lot?.ExpiresAt,
                     serialCode,
                     row.StockStatus,
-                    Format.Quantity(row.Quantity, uom),
+                    Format.Quantity(Amounts.RoundQuantity(row.Quantity), uom),
                     Format.Money(unitCost, entity.BaseCurrency),
                     Format.Money(value, entity.BaseCurrency),
                     row.Ownership,

@@ -17,6 +17,7 @@ public sealed class StockStatusApplier(
     IItemCatalog items,
     ILegalEntityDirectory legalEntities,
     IWarehouseDirectory warehouseDirectory,
+    IBusinessPartnerDirectory businessPartners,
     IAccountingPosting accounting,
     IQualityReferenceReader qualityReferences,
     IHttpContextAccessor httpContextAccessor,
@@ -147,6 +148,12 @@ public sealed class StockStatusApplier(
 
             InventoryItems.EnsureStockManaged(item, company);
             var target = StockStatusTransitions.EnsureKnown(line.TargetStatus);
+            var (ownership, ownerPartyId) = await StockOwnership.ResolveAsync(
+                businessPartners,
+                tenantId,
+                line.Ownership,
+                line.OwnerPartyId,
+                cancellationToken);
 
             var quantity = await InventoryItems.BaseQuantityAsync(
                 uomConverter,
@@ -246,7 +253,9 @@ public sealed class StockStatusApplier(
                 line.SerialId,
                 quantity,
                 item.BaseUom,
-                target));
+                target,
+                ownership,
+                ownerPartyId));
         }
 
         var hasQualityReference = inspectionId is not null || nonconformanceId is not null;
@@ -340,11 +349,15 @@ public sealed class StockStatusApplier(
                 ?? throw new Rejection(RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED, "The disposition key exists without its disposition.");
         }
 
+        var valuationKeys = resolved
+            .Select(x => new ValuationKey(x.ItemId, x.Ownership, x.OwnerPartyId))
+            .Distinct()
+            .ToList();
         var lockedValuations = await InventoryValuations.LockManyAsync(
             database,
             tenantId,
             legalEntityId,
-            resolved.Select(x => x.ItemId),
+            valuationKeys,
             now,
             cancellationToken);
         var valuations = new Dictionary<ValuationKey, StockValuation>(lockedValuations);
@@ -353,7 +366,7 @@ public sealed class StockStatusApplier(
         var entries = new List<StockLedgerEntry>(resolved.Count * 2);
         var linesOut = new List<StockDispositionLine>(resolved.Count);
         var scrapValue = 0m;
-        var hasScrap = false;
+        var hasAccountingScrap = false;
         var qualitySource = inspectionId is not null || nonconformanceId is not null;
         var sourceModule = qualitySource ? "Quality" : "Inventory";
         var sourceType = inspectionId is not null
@@ -364,32 +377,44 @@ public sealed class StockStatusApplier(
         var sourceId = inspectionId ?? nonconformanceId ?? dispositionId;
 
         foreach (var group in resolved
-                     .GroupBy(x => new { x.ItemId, x.WarehouseId, x.LotId })
+                     .GroupBy(x => new
+                     {
+                         x.ItemId,
+                         x.WarehouseId,
+                         x.StorageLocationId,
+                         x.LotId,
+                         x.SerialId,
+                         x.Ownership,
+                         x.OwnerPartyId,
+                     })
                      .OrderBy(x => x.Key.ItemId)
                      .ThenBy(x => x.Key.WarehouseId)
-                     .ThenBy(x => x.Key.LotId?.ToString("N") ?? ""))
+                     .ThenBy(x => x.Key.StorageLocationId)
+                     .ThenBy(x => x.Key.LotId?.ToString("N") ?? "")
+                     .ThenBy(x => x.Key.SerialId?.ToString("N") ?? "")
+                     .ThenBy(x => x.Key.Ownership)
+                     .ThenBy(x => x.Key.OwnerPartyId?.ToString("N") ?? ""))
         {
             foreach (var line in group)
             {
-                var targetKey = new StockKey(line.ItemId, line.WarehouseId, line.StorageLocationId, line.LotId, line.SerialId, line.TargetStatus);
+                var targetKey = new StockKey(line.ItemId, line.WarehouseId, line.StorageLocationId, line.LotId, line.SerialId, line.TargetStatus, line.Ownership, line.OwnerPartyId);
                 await InventoryBalances.UpsertAsync(database, tenantId, legalEntityId, targetKey, cancellationToken);
             }
 
-            var rows = await InventoryBalances.LockGroupAsync(
+            var sample = group.First();
+            var lockKey = new StockKey(sample.ItemId, sample.WarehouseId, sample.StorageLocationId, sample.LotId, sample.SerialId, sample.TargetStatus, sample.Ownership, sample.OwnerPartyId);
+            var rows = await InventoryBalances.LockStatusGroupAsync(
                 database,
                 tenantId,
                 legalEntityId,
-                group.Key.ItemId,
-                group.Key.WarehouseId,
-                group.Key.LotId,
+                lockKey,
                 cancellationToken);
 
             foreach (var line in group)
             {
                 var matching = rows
                     .Where(x => x.StorageLocationId == line.StorageLocationId
-                        && x.SerialId == line.SerialId
-                        && string.Equals(x.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
+                        && x.SerialId == line.SerialId)
                     .ToList();
                 var allowedRows = matching
                     .Where(x => !string.Equals(x.StockStatus, line.TargetStatus, StringComparison.Ordinal)
@@ -462,9 +487,10 @@ public sealed class StockStatusApplier(
                         ?? candidates.OrderByDescending(x => x.Quantity).ThenBy(x => x.StockStatus, StringComparer.Ordinal).First()
                     : candidates.OrderByDescending(x => x.Quantity).ThenBy(x => x.StockStatus, StringComparer.Ordinal).First();
                 var sourceStatus = source.StockStatus;
-                var targetKey = new StockKey(line.ItemId, line.WarehouseId, line.StorageLocationId, line.LotId, line.SerialId, line.TargetStatus);
-                var target = InventoryBalances.Find(rows, targetKey);
-                var valuationKey = new ValuationKey(line.ItemId, StockOwnership.Owned, null);
+                var targetKey = new StockKey(line.ItemId, line.WarehouseId, line.StorageLocationId, line.LotId, line.SerialId, line.TargetStatus, line.Ownership, line.OwnerPartyId);
+                var target = InventoryBalances.Find(rows, targetKey)
+                    ?? throw new Rejection(RejectionCodes.INVENTORY_CONCURRENCY_CONFLICT, "The target balance row could not be locked.");
+                var valuationKey = new ValuationKey(line.ItemId, line.Ownership, line.OwnerPartyId);
                 var valuation = valuations[valuationKey];
                 var currentUnitCost = InventoryValuations.CurrentUnitCost(valuation);
                 var targetIsScrap = string.Equals(line.TargetStatus, StockStatuses.Scrap, StringComparison.Ordinal);
@@ -486,8 +512,6 @@ public sealed class StockStatusApplier(
 
                 if (targetIsScrap)
                 {
-                    hasScrap = true;
-
                     if (valuation.Quantity < line.Quantity)
                     {
                         throw new Rejection(
@@ -501,7 +525,11 @@ public sealed class StockStatusApplier(
                             });
                     }
 
-                    scrapValue += value;
+                    if (string.Equals(line.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
+                    {
+                        hasAccountingScrap = true;
+                        scrapValue += value;
+                    }
                     valuations[valuationKey] = valuation with
                     {
                         Quantity = scrapQuantityAfter,
@@ -582,6 +610,8 @@ public sealed class StockStatusApplier(
                     Uom = line.Uom,
                     PriorStatus = sourceStatus,
                     NewStatus = line.TargetStatus,
+                    Ownership = line.Ownership,
+                    OwnerPartyId = line.OwnerPartyId,
                     PostingId = postingId,
                 });
             }
@@ -629,16 +659,16 @@ public sealed class StockStatusApplier(
             SourceModule = "Inventory",
             SourceType = "stock_disposition",
             SourceId = dispositionId,
-            TotalValue = hasScrap
+            TotalValue = hasAccountingScrap
                 ? scrapValue
-                : entries.Where(x => x.Quantity > 0).Sum(x => x.Value),
+                : entries.Where(x => x.Quantity > 0 && string.Equals(x.Ownership, StockOwnership.Owned, StringComparison.Ordinal)).Sum(x => x.Value),
             Currency = entity.BaseCurrency,
             PostedAt = now,
             ActorUserId = actorUserId,
             CorrelationId = correlationId,
             IdempotencyKey = idempotencyKey,
-            AccountingEventType = hasScrap ? InventoryAccounting.Scrap : "",
-            AccountingStatus = hasScrap ? InventoryAccounting.Pending : InventoryAccounting.NotRequired,
+            AccountingEventType = hasAccountingScrap ? InventoryAccounting.Scrap : "",
+            AccountingStatus = hasAccountingScrap ? InventoryAccounting.Pending : InventoryAccounting.NotRequired,
         };
 
         database.StockPostings.Add(stockPosting);
@@ -656,7 +686,7 @@ public sealed class StockStatusApplier(
                 inspectionId,
                 nonconformanceId,
                 reference,
-                accountingStatus = hasScrap ? InventoryAccounting.Pending : InventoryAccounting.NotRequired,
+                accountingStatus = hasAccountingScrap ? InventoryAccounting.Pending : InventoryAccounting.NotRequired,
                 lines = linesOut.Select(x => new
                 {
                     x.ItemId,
@@ -667,6 +697,8 @@ public sealed class StockStatusApplier(
                     x.Quantity,
                     x.PriorStatus,
                     x.NewStatus,
+                    x.Ownership,
+                    x.OwnerPartyId,
                 }),
                 occurredAt = now,
             },
@@ -687,7 +719,7 @@ public sealed class StockStatusApplier(
                 new { reference, lines = linesOut.Count }),
             cancellationToken);
 
-        if (hasScrap)
+        if (hasAccountingScrap)
         {
             await InventoryAccounting.PostAsync(
                 accounting,
@@ -793,7 +825,9 @@ public sealed class StockStatusApplier(
         result.Header.Reference,
         result.Header.PostedAt,
         result.Header.ActorUserId,
-        result.Header.EventId);
+        result.Header.EventId,
+        line.Ownership,
+        line.OwnerPartyId);
 
     private static StockDispositionReference Reference(DispositionResult result) => new(
         result.Header.Id,
@@ -852,6 +886,8 @@ public sealed class StockStatusApplier(
         EventId = eventId,
         CorrelationId = correlationId,
         PostedAt = now,
+        Ownership = line.Ownership,
+        OwnerPartyId = line.OwnerPartyId,
     };
 
     private sealed record ResolvedDispositionLine(
@@ -862,5 +898,7 @@ public sealed class StockStatusApplier(
         Guid? SerialId,
         decimal Quantity,
         string Uom,
-        string TargetStatus);
+        string TargetStatus,
+        string Ownership,
+        Guid? OwnerPartyId);
 }

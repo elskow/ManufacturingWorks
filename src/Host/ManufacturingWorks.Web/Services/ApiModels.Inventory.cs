@@ -17,7 +17,9 @@ public sealed record StockAvailabilityRow(
     QuantityValue QualityHeld,
     QuantityValue Blocked,
     QuantityValue InTransit,
-    QuantityValue Available);
+    QuantityValue Available,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 public sealed record LotView(Guid Id, Guid ItemId, string Code, DateTimeOffset? ExpiresAt);
 
@@ -106,7 +108,11 @@ public sealed record StockTransfer(
     DateTimeOffset? ReceivedAt,
     Guid IssueMovementId,
     Guid? ReceiptMovementId,
-    int Version);
+    int Version,
+    string FromOwnership,
+    Guid? FromOwnerPartyId,
+    string ToOwnership,
+    Guid? ToOwnerPartyId);
 
 public sealed record StockAdjustment(
     Guid Id,
@@ -128,7 +134,9 @@ public sealed record StockAdjustment(
     DateTimeOffset? PostedAt,
     Guid ActorUserId,
     Guid MovementId,
-    int Version);
+    int Version,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 public sealed record Reservation(
     Guid Id,
@@ -146,7 +154,9 @@ public sealed record Reservation(
     DocumentRef DemandRef,
     DateTimeOffset ExpiresAt,
     DateTimeOffset CreatedAt,
-    int Version);
+    int Version,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 public sealed record ReservationDemand(
     Guid LegalEntityId,
@@ -188,8 +198,9 @@ public sealed record CycleCountLine(
     QuantityValue ProjectedQuantity,
     QuantityValue CountedQuantity,
     QuantityValue DifferenceQuantity,
-    string Uom,
-    Guid? AdjustmentId);
+    Guid? AdjustmentId,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 public sealed record LotGenealogyNode(
     Guid LotId,

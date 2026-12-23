@@ -19,7 +19,11 @@ internal sealed record CreateStockTransferRequest(
     Guid? SerialId,
     string? LotCode,
     DateTimeOffset? LotExpiresAt,
-    string? SerialCode);
+    string? SerialCode,
+    string? FromOwnership = null,
+    Guid? FromOwnerPartyId = null,
+    string? ToOwnership = null,
+    Guid? ToOwnerPartyId = null);
 
 internal sealed record CreateStockAdjustmentRequest(
     Guid LegalEntityId,
@@ -35,7 +39,9 @@ internal sealed record CreateStockAdjustmentRequest(
     DateTimeOffset? LotExpiresAt,
     string? SerialCode,
     Guid? EvidenceAttachmentId,
-    Guid? ReversalOf);
+    Guid? ReversalOf,
+    string? Ownership = null,
+    Guid? OwnerPartyId = null);
 
 internal sealed record CreateReservationRequest(
     Guid LegalEntityId,
@@ -48,7 +54,9 @@ internal sealed record CreateReservationRequest(
     Guid? SerialId,
     string? LotCode,
     DateTimeOffset? LotExpiresAt,
-    string? SerialCode);
+    string? SerialCode,
+    string? Ownership = null,
+    Guid? OwnerPartyId = null);
 
 internal sealed record ReleaseReservationRequest(QuantityPayload? Quantity);
 
@@ -70,7 +78,9 @@ internal sealed record CreateStockDispositionRequest(
     Guid? LotId,
     Guid? SerialId,
     Guid? InspectionId = null,
-    Guid? NonconformanceId = null);
+    Guid? NonconformanceId = null,
+    string? Ownership = null,
+    Guid? OwnerPartyId = null);
 
 internal sealed record InventorySettingsView(
     Guid LegalEntityId,
@@ -136,7 +146,9 @@ internal sealed record CycleCountLinePayload(
     Guid? SerialId,
     string? LotCode = null,
     DateTimeOffset? LotExpiresAt = null,
-    string? SerialCode = null);
+    string? SerialCode = null,
+    string? Ownership = null,
+    Guid? OwnerPartyId = null);
 
 internal sealed record StockBalanceView(
     Guid LegalEntityId,
@@ -170,7 +182,9 @@ internal sealed record StockAvailabilityRowView(
     QuantityView QualityHeld,
     QuantityView Blocked,
     QuantityView InTransit,
-    QuantityView Available);
+    QuantityView Available,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 internal sealed record StockLedgerEntryView(
     Guid Id,
@@ -247,7 +261,11 @@ internal sealed record StockTransferView(
     DateTimeOffset? ReceivedAt,
     Guid IssueMovementId,
     Guid? ReceiptMovementId,
-    int Version);
+    int Version,
+    string FromOwnership,
+    Guid? FromOwnerPartyId,
+    string ToOwnership,
+    Guid? ToOwnerPartyId);
 
 internal sealed record StockAdjustmentView(
     Guid Id,
@@ -269,7 +287,9 @@ internal sealed record StockAdjustmentView(
     DateTimeOffset? PostedAt,
     Guid ActorUserId,
     Guid MovementId,
-    int Version);
+    int Version,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 internal sealed record ReservationDemandView(
     Guid LegalEntityId,
@@ -298,7 +318,9 @@ internal sealed record ReservationView(
     DocumentRefView DemandRef,
     DateTimeOffset ExpiresAt,
     DateTimeOffset CreatedAt,
-    int Version);
+    int Version,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 internal sealed record CycleCountView(
     Guid Id,
@@ -320,7 +342,9 @@ internal sealed record CycleCountLineView(
     QuantityView ProjectedQuantity,
     QuantityView CountedQuantity,
     QuantityView DifferenceQuantity,
-    Guid? AdjustmentId);
+    Guid? AdjustmentId,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 internal sealed record StockDispositionView(
     Guid Id,
@@ -336,7 +360,9 @@ internal sealed record StockDispositionView(
     string DispositionRef,
     DateTimeOffset OccurredAt,
     Guid ActorUserId,
-    Guid EventId);
+    Guid EventId,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 internal sealed record LotGenealogyNodeView(
     Guid LotId,

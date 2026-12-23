@@ -19,7 +19,7 @@ Inventory exposes the `Inventory` OpenAPI tag with 34 operations and consumes no
 - **`StockPosting` and `PostingKey`.** Header records kind, document, source, total, currency, actor, time, accounting type, status, journal. Key binds tenant, kind, idempotency key to posting.
 - **`Reservation`.** Records stock key, quantity, released, consumed, unit, demand, expiry, release reason, actor, version, and release or consumption history.
 - **`Lot`, `SerialNumber`, `LotGenealogy`.** Unique codes per tenant and item; lot has expiry, serial optional lot. Genealogy links input lot, output lot, production order, source, quantity, unit.
-- **`StockTransfer`, `StockAdjustment`, `CycleCount`.** Documents carry number, status, entity, locations, version, approval. Lines carry stock key, item, lot, serial, quantity, deltas, posting or adjustment IDs.
+- **`StockTransfer`, `StockAdjustment`, `CycleCount`.** Documents carry number, status, entity, locations, version, approval. Lines carry stock key, item, lot, serial, ownership, owner party, quantity, deltas, posting or adjustment IDs. Transfers carry source and destination ownership; adjustments, counts, reservations, and dispositions carry the ownership they affect.
 - **`StockDisposition`, `PickTask`, `InventorySetting`.** Disposition records reference, quality IDs, stock key, quantity, statuses. Pick task records warehouse, item, quantity, status, lines, picked. Setting records transit timeout, expiry, version, updated time.
 
 ### States
@@ -44,7 +44,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Corrections are new entries referencing the original and targeting the same stock key.
 - Every entry carries source, actor, UTC timestamp, event ID; no stored quantity is negative.
 - Balance and valuation projections match ledger sums; mismatch is `INVENTORY_LEDGER_PROJECTION_MISMATCH`.
-- Balance is unique per stock key; valuation per tenant, entity, item, ownership, owner; lot and serial codes per tenant and item.
+- Balance is unique per full stock key including ownership and owner party (owned uses null owner); valuation per tenant, entity, item, ownership, owner; lot and serial codes per tenant and item.
 - A lot does not appear in two warehouses inside one ledger entry set.
 - Quantities round to 6 decimals; values and unit costs to 4 decimals away from zero; postings use base unit.
 
@@ -65,10 +65,10 @@ Reservation stays `active` until full release sets `released` or full consumptio
 
 ### Transfer stock between warehouses
 
-1. Operator selects item, tracking, source and destination locations, quantity.
-2. Inventory validates and posts issue leg into `in_transit`.
+1. Operator selects item, tracking, source and destination locations, ownership and owner party, quantity.
+2. Inventory validates and posts the issue leg into source-ownership `in_transit` at current unit cost.
 3. Destination confirms arrival with `If-Match` and `Idempotency-Key`.
-4. Inventory validates destination lot expiry and posts receipt leg to destination `available`.
+4. Inventory validates destination lot expiry and posts the receipt leg at the same stored unit cost and value to destination ownership `available`.
 
 ### Post a stock adjustment with approval
 
@@ -136,16 +136,17 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Missing or inactive location, warehouse, or active default fails with `INVENTORY_LOCATION_INVALID`.
 - Inactive legal entity fails with `INVENTORY_LEGAL_ENTITY_INACTIVE`; inactive item fails with `INVENTORY_ITEM_INACTIVE`.
 - Item not stock-managed in the legal entity fails with `INVENTORY_ITEM_NOT_STOCK_MANAGED`.
-- Ownership is `owned` or `consignment`. Consignment needs owner party; other ownership fails with `INVENTORY_OWNERSHIP_INVALID`.
-- Consignment stock has separate balance and valuation per owner and is excluded from availability, reservations, picking, owned dispositions.
-- Consignment posts no journal amount.
+- Ownership is `owned` or `consignment`. Owned stock stores a null owner party; consignment requires a non-empty owner party that is an active supplier business partner, else `INVENTORY_OWNERSHIP_INVALID` (422).
+- Consignment stock has a separate balance, ledger key, and valuation per owner and legal entity, and does not post owned-inventory journal amounts.
+- Stock queries, availability, balances, reservations, transfers, adjustments, cycle counts, and dispositions resolve and persist the requested ownership key; quantities convert to item base unit and round with shared quantity/money helpers.
+- Availability and balance queries require `inventory.stock.read` at the legal entity, default to `owned` when ownership is omitted, require `ownerPartyId` for `consignment`, and filter warehouse, location, status, lot, and serial.
 - Conversion to item base unit failure returns `INVENTORY_UOM_MISMATCH`.
 
 ### Availability and quantity rules
 
 - Inventory computes available quantity server-side and ignores any client value.
 - Available is `available` status quantity minus reserved quantity, floored at 0.
-- Availability excludes consignment; on-hand excludes `in_transit` and `scrap`.
+- Availability filters by resolved ownership (default owned) and excludes `in_transit` and `scrap` from on-hand.
 - Availability excludes expired lots and lots without a valid expiry for expiry-controlled items from `available`, `reserved`, and `qualityHeld` quantities while keeping `onHand`, `blocked`, and `inTransit` visible.
 - Availability groups by item, warehouse, location, lot, serial; reports `onHand`, `reserved`, `qualityHeld`, `blocked`, `inTransit`, `available`.
 - Missing `legalEntityId` or `storageLocationId` on availability fails with `INVENTORY_STOCK_KEY_INCOMPLETE`.
@@ -158,23 +159,23 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Outbox event carries event ID, legal entity, source reference, UTC time.
 - Rollback leaves zero ledger entries, balance changes, outbox events.
 - A posting creates missing balances in-transaction and never without ledger movement.
-- A line requires positive quantity; optional rejected quantity is zero to quantity, else `INVENTORY_QUANTITY_INVALID`.
+- A line requires positive quantity; optional rejected quantity is zero to quantity, else `INVENTORY_QUANTITY_INVALID`. Ownership resolves on every line; ledger entries and outbox payloads carry ownership and owner party.
 - Accepted is quantity minus rejected; zero accepted writes no ledger or balance change.
 - Empty line list fails with `INVENTORY_POSTING_EMPTY`.
 - Posting requires complete source reference.
-- Repeated idempotency key returns the original result with 0 new entries.
-- A key bound to another document fails with `INVENTORY_IDEMPOTENCY_KEY_REUSED`; a key without posting fails with `INVENTORY_POSTING_REPLAY_FAILED`.
+- Repeated idempotency key with the same request fingerprint returns the original result with 0 new entries; a deterministic SHA-256 fingerprint of the request payload is stored on the posting key.
+- A key bound to another document or replayed with a changed payload fails with `INVENTORY_IDEMPOTENCY_KEY_REUSED` (409); a key without posting fails with `INVENTORY_POSTING_REPLAY_FAILED`.
 - An issue validates on-hand, available, valuation quantities; shortage fails with `INVENTORY_INSUFFICIENT_ON_HAND`.
 - An issue posts a negative entry at current legal-entity unit cost; a receipt posts positive after the quality gate.
 - Result lines report accepted and rejected quantities, status, location, identifiers, reservation, reference.
-- Ledger query requires `legalEntityId`, validates `stockStatus`, filters item, warehouse, location, status, time, newest first.
-- Balance query requires `legalEntityId`, filters item and warehouse, reports lot expiry and scrap at zero cost and value.
+- Ledger query requires `legalEntityId`, validates `stockStatus`, filters item, warehouse, location, status, time, newest first, and exposes entry ownership and owner party.
+- Balance query requires `legalEntityId` and `inventory.stock.read`, filters ownership (default owned; consignment requires `ownerPartyId`), item, warehouse, location, status, lot, and serial, and reports lot expiry and scrap at zero cost and value with rounded quantities and values.
 - Lot lists filter item, code prefix, `expired`, `expiresBefore`, and `expiresAfter`; serial lists filter item and code prefix; both page by ID.
 - `expired=true` selects lots with an expiry before now; `expired=false` selects lots with no expiry or an expiry at or after now.
 
 ### Valuation, landed cost, and accounting
 
-- Valuation is moving weighted average per legal entity, item, ownership, owner party.
+- Valuation is moving weighted average per legal entity, item, ownership, owner party; postings lock valuation and balance rows by the full ownership stock key.
 - Every stock posting recalculates valuation and stores unit cost on the movement.
 - Receipt value is rounded quantity times receipt unit cost plus landed cost; omitted cost uses current unit cost.
 - Moving average equals prior plus receipt value over prior plus receipt quantity, rounded 4 decimals; zero prior uses receipt.
@@ -231,9 +232,9 @@ Reservation stays `active` until full release sets `released` or full consumptio
 ### Quality transitions and dispositions
 
 - Unknown status fails with `INVENTORY_STOCK_STATUS_INVALID`; disallowed transition fails with `INVENTORY_STATUS_TRANSITION_INVALID`.
-- Public disposition has no source override; server derives source from owned balances.
+- Public disposition has no source override; server derives source from balances matching the resolved ownership key.
 - Public target is `available`, `quality_hold`, `blocked`, `scrap`; endpoint takes one line, `ApplyDisposition` multiple.
-- Disposition applies to one owned balance row permitting transition and covering quantity; shortage fails with `INVENTORY_INSUFFICIENT_ON_HAND`.
+- Disposition applies to one balance row matching the resolved ownership key permitting transition and covering quantity; shortage fails with `INVENTORY_INSUFFICIENT_ON_HAND`.
 - `quality_hold` clears only through `ApplyDisposition` or `POST /stock-dispositions`, sharing the status applier.
 - `ApplyDisposition` requires inspection or nonconformance ID; public endpoint requires 1 to 64 character reference, else `INVENTORY_DISPOSITION_REFERENCE_REQUIRED`.
 - GUID reference without quality IDs is tried as inspection then nonconformance.
@@ -259,7 +260,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Approval required when absolute value delta exceeds 1 percent of stock key on-hand value; equal threshold posts directly.
 - Above threshold opens Platform approval `stock_adjustment`, stores `pending_approval` with `approvalInstanceId`, writes 0 stock entries.
 - Below threshold posts `posted` with version 1, one entry, updated projections, `StockAdjusted`.
-- Pending post uses `POST /stock-adjustments/{stockAdjustmentId}/post` with `If-Match`, `Idempotency-Key`, `inventory.adjust.approve` at entity.
+- Adjustment create accepts ownership/owner party, resolves an active supplier owner for consignment, and stores ownership on line, ledger entry, posting, and `StockAdjusted` outbox. Pending post uses `POST /stock-adjustments/{stockAdjustmentId}/post` with `If-Match`, `Idempotency-Key`, `inventory.adjust.approve` at entity.
 - Pending approval records caller decision; still pending returns unchanged adjustment.
 - Rejected approval marks `rejected`; missing, unapproved, or non-`pending_approval` fails with `INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED`.
 - Deciding user equal to requestor or creator fails with `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
@@ -276,7 +277,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 
 ### Cycle counts
 
-- Cycle count create requires `inventory.adjust.manage` at warehouse and active entity.
+- Cycle count create accepts ownership/owner party per line and requires `inventory.adjust.manage` at warehouse and active entity.
 - Requires at least one line else `INVENTORY_POSTING_EMPTY`; counted quantity is zero or more.
 - Validates stock-managed item, known status, tracking, warehouse, location.
 - Duplicate stock keys fail with `INVENTORY_CYCLE_COUNT_DUPLICATE_KEY`.
@@ -290,11 +291,11 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Rejection and approval errors mirror adjustments: `INVENTORY_ADJUSTMENT_APPROVAL_REQUIRED`, `WORKFLOW_SELF_APPROVAL_FORBIDDEN`.
 - Successful post verifies version, re-verifies ledger reconciliation, posts adjustments once, increments version, sets `posted`, `postedAt`.
 - Repeated key or posted count returns existing with 0 new entries; key bound to another count fails with `INVENTORY_IDEMPOTENCY_KEY_REUSED`.
-- Non-zero lines record `adjustmentId`.
+- Non-zero lines post through the adjustment path under the count's ownership and record `adjustmentId`.
 
 ### Stock transfers
 
-- Create and receive require `inventory.transfer.manage` at both warehouses.
+- Create and receive require `inventory.transfer.manage` at both warehouses. Create accepts source and destination ownership/owner party; transfer issue and receipt preserve the same line unit cost and value across ownership keys.
 - Requires active entity, stock-managed item, positive quantity, valid tracking, valid locations.
 - Same warehouse and location fails with `INVENTORY_TRANSFER_INVALID`.
 - Uses legal-entity transit timeout, default 7 days.
@@ -366,7 +367,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - `IInventorySettingsReader.Get` returns the same settings with defaults.
 - Reservation creation uses `ReservationExpiryDays`; transfer planned arrival and overdue use `TransitTimeoutDays`.
 - Expiry job runs default every 5 minutes (`Inventory:ReservationExpiryMinutes`), releases up to 500 per tenant per sweep.
-- Expiry job records reason `expired`, actor `system:reservation-expiry-job`, key `expiry:{reservationId:N}:{version}`.
+- Expiry job releases under the reservation ownership/owner party full key, returns availability, emits `ReservationReleased` with reason `expired`, actor `system:reservation-expiry-job`, key `expiry:{reservationId:N}:{version}`.
 - Expired reservations are excluded from active queries and demand projections.
 
 ### Reservations, release, and consumption
@@ -380,11 +381,11 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Creation requires positive quantity, valid tracking, location, active entity, stock-managed item, demand reference.
 - Open quantity equals quantity minus released minus consumed.
 - Repeated key returns 200 original before entity, item, demand, status checks.
-- Creation allocates against `available` balance row, locks it, updates reserved and version.
+- Creation resolves ownership/owner party (owned default; consignment requires an active supplier owner), handles storage location, allocates against the full-key `available` balance row, locks it, updates reserved and version, and emits ownership in `ReservationCreated`.
 - Batch reservation returns per-request outcomes and retries one `INVENTORY_CONCURRENCY_CONFLICT`; persistent conflict fails with that code.
 - Release requires `inventory.reservation.manage`, `If-Match` current version, idempotency key.
-- Omitted release quantity uses remaining; non-positive or above remaining fails with `INVENTORY_RELEASE_EXCEEDS_RESERVATION`.
-- Release reduces reserved, records history, sets `ReleasedAt` only on full release, reason, actor, audit.
+- Omitted release quantity uses remaining; provided quantity is converted from its UOM to item base unit; non-positive quantity fails with `INVENTORY_QUANTITY_INVALID` and above remaining fails with `INVENTORY_RESERVATION_EXCEEDS` (422).
+- Release matches the reservation's ownership, owner party, warehouse, and storage location full stock key, reduces reserved, records history, sets `ReleasedAt` only on full release, reason, actor, audit, and emits `ReservationReleased` with ownership.
 - No open quantity returns existing reservation with 0 new records.
 - Consume requires `Idempotency-Key`, warehouse, location, positive quantity, optional unit, source.
 - Consume posts goods issue in one transaction so on-hand, value, ledger, consumed, reserved change together.
@@ -400,11 +401,11 @@ Reservation stays `active` until full release sets `released` or full consumptio
 
 - Every operation requires authentication and Platform scope check.
 - Missing permission fails with `PLATFORM_PERMISSION_DENIED`; missing scope fails with `PLATFORM_SCOPE_FORBIDDEN`.
-- Stock queries, adjustment and cycle count list, transfer list, disposition get, genealogy require `inventory.stock.read`.
+- Availability, balances, stock queries, adjustment and cycle count list, transfer list, disposition get, genealogy require `inventory.stock.read` at the legal entity; availability and balance ownership defaults to owned and consignment queries require `ownerPartyId`.
 - Dispositions and pick task create, complete, cancel require `inventory.stock.post`.
 - Reservations require `inventory.reservation.manage`; adjustments, cycle counts, settings require `inventory.adjust.manage`; posting requires `inventory.adjust.approve`; transfers require `inventory.transfer.manage`.
 - Missing stock query identifiers fail with `INVENTORY_STOCK_KEY_INCOMPLETE`.
-- Stock-affecting writes require `Idempotency-Key` of 1 to 200 characters.
+- Stock-affecting writes require `Idempotency-Key` of 1 to 200 characters; repeated stock posting keys with changed request payloads fail with `INVENTORY_IDEMPOTENCY_KEY_REUSED` (409).
 
 ## Contracts
 

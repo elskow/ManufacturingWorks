@@ -13,6 +13,7 @@ namespace ManufacturingWorks.Inventory;
 public sealed class StockAvailabilityReader(
     InventoryDbContext database,
     IItemCatalog items,
+    IBusinessPartnerDirectory businessPartners,
     IHttpContextAccessor httpContextAccessor) : IStockAvailabilityReader
 {
     internal readonly record struct AvailabilityCursor(
@@ -27,11 +28,26 @@ public sealed class StockAvailabilityReader(
         CancellationToken cancellationToken)
     {
         var tenantId = InventoryRequestContext.TenantId(httpContextAccessor);
-        var rows = await QueryAsync(tenantId, query, null, null, cancellationToken);
+        var (ownership, ownerPartyId) = await StockOwnership.ResolveAsync(
+            businessPartners,
+            tenantId,
+            query.Ownership,
+            query.OwnerPartyId,
+            cancellationToken);
+        var status = string.IsNullOrWhiteSpace(query.StockStatus)
+            ? null
+            : StockStatusTransitions.EnsureKnown(query.StockStatus);
+        var normalized = query with
+        {
+            Ownership = ownership,
+            OwnerPartyId = ownerPartyId,
+            StockStatus = status,
+        };
+        var rows = await QueryAsync(tenantId, normalized, null, null, cancellationToken);
         var catalog = await CatalogAsync(tenantId, rows, cancellationToken);
         var now = DateTimeOffset.UtcNow;
 
-        return rows.Select(row => Map(row, catalog, now)).ToList();
+        return rows.Select(row => Map(row, catalog, now, ownership, ownerPartyId)).ToList();
     }
 
     public async Task<IReadOnlyList<StockAvailability>> GetMany(
@@ -53,13 +69,16 @@ public sealed class StockAvailabilityReader(
             null,
             null,
             null,
+            StockOwnership.Owned,
+            null,
+            null,
             null,
             null,
             cancellationToken);
         var catalog = await CatalogAsync(tenantId, rows, cancellationToken);
         var now = DateTimeOffset.UtcNow;
 
-        return rows.Select(row => Map(row, catalog, now)).ToList();
+        return rows.Select(row => Map(row, catalog, now, StockOwnership.Owned, null)).ToList();
     }
 
     internal async Task<(List<StockAvailability> Rows, string? NextCursor, bool HasMore)> PageAsync(
@@ -69,7 +88,22 @@ public sealed class StockAvailabilityReader(
         AvailabilityCursor? cursor,
         CancellationToken cancellationToken)
     {
-        var rows = await QueryAsync(tenantId, query, limit, cursor, cancellationToken);
+        var (ownership, ownerPartyId) = await StockOwnership.ResolveAsync(
+            businessPartners,
+            tenantId,
+            query.Ownership,
+            query.OwnerPartyId,
+            cancellationToken);
+        var status = string.IsNullOrWhiteSpace(query.StockStatus)
+            ? null
+            : StockStatusTransitions.EnsureKnown(query.StockStatus);
+        var normalized = query with
+        {
+            Ownership = ownership,
+            OwnerPartyId = ownerPartyId,
+            StockStatus = status,
+        };
+        var rows = await QueryAsync(tenantId, normalized, limit, cursor, cancellationToken);
         var hasMore = rows.Count > limit;
 
         if (hasMore)
@@ -81,7 +115,7 @@ public sealed class StockAvailabilityReader(
         var now = DateTimeOffset.UtcNow;
         var nextCursor = rows.Count == 0 ? null : EncodeCursor(rows[^1]);
 
-        return (rows.Select(row => Map(row, catalog, now)).ToList(), nextCursor, hasMore);
+        return (rows.Select(row => Map(row, catalog, now, ownership, ownerPartyId)).ToList(), nextCursor, hasMore);
     }
 
     internal static string EncodeCursor(AvailabilityAggregate row) =>
@@ -103,7 +137,9 @@ public sealed class StockAvailabilityReader(
     private static StockAvailability Map(
         AvailabilityAggregate row,
         Dictionary<Guid, ItemSnapshot> catalog,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        string ownership,
+        Guid? ownerPartyId)
     {
         var snapshot = catalog.GetValueOrDefault(row.ItemId);
         var uom = snapshot?.BaseUom ?? "";
@@ -121,13 +157,15 @@ public sealed class StockAvailabilityReader(
             row.LotId,
             row.SerialId,
             status,
-            row.OnHand,
-            expired ? 0m : row.Reserved,
-            expired ? 0m : row.QualityHeld,
-            row.Blocked,
-            row.InTransit,
-            expired ? 0m : Math.Max(0, row.AvailableQuantity - row.AvailableReserved),
-            uom);
+            Amounts.RoundQuantity(row.OnHand),
+            Amounts.RoundQuantity(expired ? 0m : row.Reserved),
+            Amounts.RoundQuantity(expired ? 0m : row.QualityHeld),
+            Amounts.RoundQuantity(row.Blocked),
+            Amounts.RoundQuantity(row.InTransit),
+            Amounts.RoundQuantity(expired ? 0m : Math.Max(0, row.AvailableQuantity - row.AvailableReserved)),
+            uom,
+            ownership,
+            ownerPartyId);
     }
 
     private Task<List<AvailabilityAggregate>> QueryAsync(
@@ -144,6 +182,9 @@ public sealed class StockAvailabilityReader(
             query.StorageLocationId,
             query.LotId,
             query.SerialId,
+            query.Ownership ?? StockOwnership.Owned,
+            query.OwnerPartyId,
+            query.StockStatus,
             limit,
             cursor,
             cancellationToken);
@@ -156,13 +197,32 @@ public sealed class StockAvailabilityReader(
         Guid? storageLocationId,
         Guid? lotId,
         Guid? serialId,
+        string ownership,
+        Guid? ownerPartyId,
+        string? stockStatus,
         int? limit,
         AvailabilityCursor? cursor,
         CancellationToken cancellationToken)
     {
         var balances = database.StockBalances
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Ownership == StockOwnership.Owned);
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && x.Ownership == ownership);
+
+        if (ownerPartyId is { } owner)
+        {
+            balances = balances.Where(x => x.OwnerPartyId == owner);
+        }
+        else
+        {
+            balances = balances.Where(x => x.OwnerPartyId == null);
+        }
+
+        if (stockStatus is not null)
+        {
+            balances = balances.Where(x => x.StockStatus == stockStatus);
+        }
 
         if (itemIds is { Count: > 0 })
         {
@@ -298,6 +358,9 @@ internal static class StockAvailabilityEndpoint
         Guid? storageLocationId,
         Guid? lotId,
         Guid? serialId,
+        string? ownership,
+        Guid? ownerPartyId,
+        string? stockStatus,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -322,7 +385,10 @@ internal static class StockAvailabilityEndpoint
             warehouseId,
             storageLocationId,
             lotId,
-            serialId);
+            serialId,
+            ownership,
+            ownerPartyId,
+            stockStatus);
 
         var limit = request.Limit();
         var tenantId = session.RequiredTenantId;
@@ -359,7 +425,9 @@ internal static class StockAvailabilityEndpoint
                     Format.Quantity(entry.QualityHeld, entry.Uom),
                     Format.Quantity(entry.Blocked, entry.Uom),
                     Format.Quantity(entry.InTransit, entry.Uom),
-                    Format.Quantity(entry.Available, entry.Uom));
+                    Format.Quantity(entry.Available, entry.Uom),
+                    entry.Ownership,
+                    entry.OwnerPartyId);
             }).ToList(),
             page));
     }

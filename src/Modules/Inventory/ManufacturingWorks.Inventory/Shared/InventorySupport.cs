@@ -1,6 +1,8 @@
 using ManufacturingWorks.Contracts;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -372,6 +374,47 @@ internal static class StockOwnership
     internal const string Owned = "owned";
     internal const string Consignment = "consignment";
 
+    internal static async Task<(string Ownership, Guid? OwnerPartyId)> ResolveAsync(
+        IBusinessPartnerDirectory partners,
+        Guid tenantId,
+        string? ownership,
+        Guid? ownerPartyId,
+        CancellationToken cancellationToken)
+    {
+        var normalized = Normalize(ownership, ownerPartyId);
+        if (normalized.Ownership == Consignment && normalized.OwnerPartyId is { } consignmentOwnerId)
+        {
+            BusinessPartnerSnapshot? partner;
+
+            try
+            {
+                partner = await partners.Get(tenantId, consignmentOwnerId, cancellationToken);
+            }
+            catch (Rejection)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_OWNERSHIP_INVALID,
+                    "The consignment owner must be an active supplier business partner.",
+                    new Dictionary<string, string>
+                    {
+                        ["ownerPartyId"] = consignmentOwnerId.ToString(),
+                    });
+            }
+
+            if (partner is null || !partner.IsActive || !partner.IsSupplier)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_OWNERSHIP_INVALID,
+                    "The consignment owner must be an active supplier business partner.",
+                    new Dictionary<string, string>
+                    {
+                        ["ownerPartyId"] = consignmentOwnerId.ToString(),
+                    });
+            }
+        }
+        return normalized;
+    }
+
     internal static (string Ownership, Guid? OwnerPartyId) Normalize(string? ownership, Guid? ownerPartyId)
     {
         var normalized = string.IsNullOrWhiteSpace(ownership) ? Owned : ownership.Trim().ToLowerInvariant();
@@ -685,6 +728,33 @@ internal static class InventoryBalances
             .SingleAsync(cancellationToken);
     }
 
+    internal static async Task<List<StockBalance>> LockStatusGroupAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        StockKey key,
+        CancellationToken cancellationToken)
+    {
+        return await database.StockBalances
+            .FromSqlInterpolated($"""
+                SELECT *
+                FROM inventory.stock_balances
+                WHERE tenant_id = {tenantId}
+                AND legal_entity_id = {legalEntityId}
+                AND item_id = {key.ItemId}
+                AND warehouse_id = {key.WarehouseId}
+                AND storage_location_id = {key.StorageLocationId}
+                AND lot_id IS NOT DISTINCT FROM {key.LotId}::uuid
+                AND serial_id IS NOT DISTINCT FROM {key.SerialId}::uuid
+                AND ownership = {key.Ownership}
+                AND owner_party_id IS NOT DISTINCT FROM {key.OwnerPartyId}::uuid
+                ORDER BY id
+                FOR UPDATE
+                """)
+            .AsTracking()
+            .ToListAsync(cancellationToken);
+    }
+
     internal static async Task<StockBalance?> LockExistingOneAsync(
         InventoryDbContext database,
         Guid tenantId,
@@ -712,31 +782,6 @@ internal static class InventoryBalances
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    internal static async Task<List<StockBalance>> LockGroupAsync(
-        InventoryDbContext database,
-        Guid tenantId,
-        Guid legalEntityId,
-        Guid itemId,
-        Guid warehouseId,
-        Guid? lotId,
-        CancellationToken cancellationToken)
-    {
-        return await database.StockBalances
-            .FromSqlInterpolated(
-                $"""
-                SELECT * FROM inventory.stock_balances
-                WHERE tenant_id = {tenantId}
-                  AND legal_entity_id = {legalEntityId}
-                  AND item_id = {itemId}
-                  AND warehouse_id = {warehouseId}
-                  AND lot_id IS NOT DISTINCT FROM {lotId}::uuid
-                ORDER BY id
-                FOR UPDATE
-                """)
-            .AsTracking()
-            .ToListAsync(cancellationToken);
-    }
-
     internal static void Set(InventoryDbContext database, StockBalance current, StockBalance updated)
     {
         var tracked = database.StockBalances.Local.FirstOrDefault(x => x.Id == current.Id) ?? current;
@@ -750,7 +795,9 @@ internal static class InventoryBalances
             && x.StorageLocationId == key.StorageLocationId
             && x.LotId == key.LotId
             && x.SerialId == key.SerialId
-            && x.StockStatus == key.StockStatus);
+            && x.StockStatus == key.StockStatus
+            && x.Ownership == key.Ownership
+            && x.OwnerPartyId == key.OwnerPartyId);
 }
 
 internal static class InventoryPostingKeys
@@ -785,6 +832,24 @@ internal static class InventoryPostingKeys
             .FirstOrDefaultAsync(
                 x => x.TenantId == tenantId && x.Kind == kind && x.IdempotencyKey == idempotencyKey,
                 cancellationToken);
+
+    internal static string Fingerprint(object payload)
+    {
+        var json = JsonSerializer.Serialize(payload);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
+    }
+
+    internal static void EnsureCompatible(PostingKey existing, string fingerprint, string idempotencyKey)
+    {
+        if (!string.IsNullOrEmpty(existing.RequestFingerprint)
+            && !string.Equals(existing.RequestFingerprint, fingerprint, StringComparison.Ordinal))
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_IDEMPOTENCY_KEY_REUSED,
+                "The idempotency key is already bound to a different stock request.",
+                new Dictionary<string, string> { ["idempotencyKey"] = idempotencyKey });
+        }
+    }
 }
 
 internal static class InventorySettingDefaults

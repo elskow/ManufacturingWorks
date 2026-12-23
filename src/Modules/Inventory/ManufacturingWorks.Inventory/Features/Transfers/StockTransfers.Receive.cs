@@ -94,7 +94,9 @@ internal static partial class StockTransfers
             fromStorageLocationId,
             document.Line.LotId,
             document.Line.SerialId,
-            StockStatuses.InTransit);
+            StockStatuses.InTransit,
+            document.Line.FromOwnership,
+            document.Line.FromOwnerPartyId);
 
         var destinationKey = new StockKey(
             document.Line.ItemId,
@@ -102,7 +104,9 @@ internal static partial class StockTransfers
             toStorageLocationId,
             document.Line.LotId,
             document.Line.SerialId,
-            StockStatuses.Available);
+            StockStatuses.Available,
+            document.Line.ToOwnership,
+            document.Line.ToOwnerPartyId);
 
         var receiptPostingId = Guid.NewGuid();
 
@@ -131,29 +135,23 @@ internal static partial class StockTransfers
             document.Header.LegalEntityId,
             document.Line.ItemId,
             now,
-            cancellationToken);
+            cancellationToken,
+            document.Line.ToOwnership,
+            document.Line.ToOwnerPartyId);
 
-        await InventoryBalances.UpsertAsync(database, tenantId, document.Header.LegalEntityId, sourceKey, cancellationToken);
-        await InventoryBalances.UpsertAsync(database, tenantId, document.Header.LegalEntityId, destinationKey, cancellationToken);
+        var lockedBalances = new Dictionary<StockKey, StockBalance>();
 
-        var lockedGroups = new Dictionary<Guid, List<StockBalance>>();
-
-        foreach (var warehouseId in new[] { document.Header.FromWarehouseId, document.Header.ToWarehouseId }
-                     .Distinct()
-                     .OrderBy(x => x))
+        foreach (var key in new[] { sourceKey, destinationKey }.OrderBy(x => x.Order))
         {
-            lockedGroups[warehouseId] = await InventoryBalances.LockGroupAsync(
+            lockedBalances[key] = await InventoryBalances.LockOneAsync(
                 database,
                 tenantId,
                 document.Header.LegalEntityId,
-                document.Line.ItemId,
-                warehouseId,
-                document.Line.LotId,
+                key,
                 cancellationToken);
         }
 
-        var sourceRows = lockedGroups[document.Header.FromWarehouseId];
-        var transit = InventoryBalances.Find(sourceRows, sourceKey);
+        var transit = lockedBalances[sourceKey];
 
         if (transit.Quantity < document.Line.Quantity)
         {
@@ -167,8 +165,7 @@ internal static partial class StockTransfers
                 });
         }
 
-        var destinationRows = lockedGroups[document.Header.ToWarehouseId];
-        var destination = InventoryBalances.Find(destinationRows, destinationKey);
+        var destination = lockedBalances[destinationKey];
         var unitCost = document.Line.UnitCost;
         var value = document.Line.Value;
         var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + document.Line.Quantity);
@@ -211,11 +208,13 @@ internal static partial class StockTransfers
             Entry(tenantId, document.Header.LegalEntityId, receiptPostingId, stockTransferId, document.Header.Reference,
                 document.Line.ItemId, document.Header.FromWarehouseId, fromStorageLocationId,
                 document.Line.LotId, document.Line.SerialId, StockStatuses.InTransit,
-                -document.Line.Quantity, unitCost, -value, entity.BaseCurrency, actorUserId, eventId, correlationId, now),
+                -document.Line.Quantity, unitCost, -value, entity.BaseCurrency, actorUserId, eventId, correlationId, now,
+                document.Line.FromOwnership, document.Line.FromOwnerPartyId),
             Entry(tenantId, document.Header.LegalEntityId, receiptPostingId, stockTransferId, document.Header.Reference,
                 document.Line.ItemId, document.Header.ToWarehouseId, toStorageLocationId,
                 document.Line.LotId, document.Line.SerialId, StockStatuses.Available,
-                document.Line.Quantity, unitCost, value, entity.BaseCurrency, actorUserId, eventId, correlationId, now),
+                document.Line.Quantity, unitCost, value, entity.BaseCurrency, actorUserId, eventId, correlationId, now,
+                document.Line.ToOwnership, document.Line.ToOwnerPartyId),
         };
 
         var updatedHeader = document.Header with
@@ -270,6 +269,10 @@ internal static partial class StockTransfers
                     document.Line.SerialId,
                     fromWarehouseId = document.Header.FromWarehouseId,
                     toWarehouseId = document.Header.ToWarehouseId,
+                    fromOwnership = document.Line.FromOwnership,
+                    fromOwnerPartyId = document.Line.FromOwnerPartyId,
+                    toOwnership = document.Line.ToOwnership,
+                    toOwnerPartyId = document.Line.ToOwnerPartyId,
                     quantity = document.Line.Quantity,
                     unitCost,
                     value,

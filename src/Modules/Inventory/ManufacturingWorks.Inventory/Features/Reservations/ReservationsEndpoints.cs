@@ -127,7 +127,9 @@ internal static class ReservationsEndpoints
                 demand,
                 now.AddDays(settings.ReservationExpiryDays),
                 resolved.LotId,
-                resolved.SerialId),
+                resolved.SerialId,
+                body.Ownership,
+                body.OwnerPartyId),
             cancellationToken);
 
         return Results.Created(
@@ -158,12 +160,15 @@ internal static class ReservationsEndpoints
 
     internal static async Task<IResult> List(
         InventoryDbContext database,
+        IBusinessPartnerDirectory businessPartners,
         IScopeAuthorizer scopeAuthorizer,
         IEnumerable<IReserveDemandSource> demandSources,
         ClaimsPrincipal principal,
         HttpRequest request,
         Guid? legalEntityId,
         Guid? itemId,
+        string? ownership,
+        Guid? ownerPartyId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -189,6 +194,26 @@ internal static class ReservationsEndpoints
         if (itemId is { } item)
         {
             query = query.Where(x => x.ItemId == item);
+        }
+
+        if (!string.IsNullOrWhiteSpace(ownership) || ownerPartyId is not null)
+        {
+            var normalized = await StockOwnership.ResolveAsync(
+                businessPartners,
+                session.RequiredTenantId,
+                ownership,
+                ownerPartyId,
+                cancellationToken);
+            query = query.Where(x => x.Ownership == normalized.Ownership);
+
+            if (normalized.OwnerPartyId is { } owner)
+            {
+                query = query.Where(x => x.OwnerPartyId == owner);
+            }
+            else
+            {
+                query = query.Where(x => x.OwnerPartyId == null);
+            }
         }
 
         var limit = request.Limit();
@@ -237,7 +262,9 @@ internal static class ReservationsEndpoints
                     null),
                 row.ExpiresAt,
                 row.CreatedAt,
-                row.Version)).ToList(),
+                row.Version,
+                row.Ownership,
+                row.OwnerPartyId)).ToList(),
             page));
     }
 
@@ -326,6 +353,8 @@ internal static class ReservationsEndpoints
         Guid reservationId,
         StockReservations reservations,
         InventoryDbContext database,
+        IItemCatalog items,
+        IUomConverter uomConverter,
         IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext http,
@@ -368,9 +397,20 @@ internal static class ReservationsEndpoints
             return Results.Ok(await reservations.ViewAsync(reservationId, cancellationToken));
         }
 
-        var requested = body.Quantity is null
-            ? remaining
-            : InventoryFormat.ParseQuantity(body.Quantity, "quantity").Value;
+        var requested = remaining;
+
+        if (body.Quantity is not null)
+        {
+            var parsed = InventoryFormat.ParseQuantity(body.Quantity, "quantity");
+            var snapshot = await items.Get(tenantId, reservation.ItemId, cancellationToken);
+            requested = await InventoryItems.BaseQuantityAsync(
+                uomConverter,
+                tenantId,
+                snapshot,
+                parsed.Value,
+                parsed.Uom,
+                cancellationToken);
+        }
 
         await reservations.ReleaseAsync(
             reservation,
@@ -459,7 +499,9 @@ internal static class ReservationsEndpoints
                         null,
                         null,
                         null,
-                        reservationId),
+                        reservationId,
+                        Ownership: reservation.Ownership,
+                        OwnerPartyId: reservation.OwnerPartyId),
                 ]),
             cancellationToken);
 

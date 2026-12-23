@@ -23,6 +23,7 @@ internal static class StockAdjustmentsEndpoints
         ILegalEntityDirectory legalEntities,
         IScopeAuthorizer scopeAuthorizer,
         IWarehouseDirectory warehouseDirectory,
+        IBusinessPartnerDirectory businessPartners,
         IDocumentNumbering numbering,
         IApprovalWorkflow approvalWorkflow,
         IAccountingPosting accounting,
@@ -42,11 +43,13 @@ internal static class StockAdjustmentsEndpoints
         var correlationId = InventoryRequestContext.CorrelationId(httpContextAccessor.HttpContext);
         var idempotencyKey = request.IdempotencyKey();
         var now = DateTimeOffset.UtcNow;
+        var fingerprint = InventoryPostingKeys.Fingerprint(body);
 
         var existing = await InventoryPostingKeys.FindAsync(database, tenantId, Kind, idempotencyKey, cancellationToken);
 
         if (existing is not null)
         {
+            InventoryPostingKeys.EnsureCompatible(existing, fingerprint, idempotencyKey);
             await AdjustmentAccounting.RetryAsync(database, legalEntities, accounting, tenantId, existing.PostingId, cancellationToken);
             return Results.Ok(await ViewAdjustmentAsync(database, legalEntities, tenantId, existing.PostingId, cancellationToken));
         }
@@ -78,6 +81,12 @@ internal static class StockAdjustmentsEndpoints
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         InventoryFormat.EnsureActive(entity);
+        var (ownership, ownerPartyId) = await StockOwnership.ResolveAsync(
+            businessPartners,
+            tenantId,
+            body.Ownership,
+            body.OwnerPartyId,
+            cancellationToken);
         var storageLocationId = await InventoryLocations.ResolveAsync(
             warehouseDirectory,
             body.LegalEntityId,
@@ -128,6 +137,7 @@ internal static class StockAdjustmentsEndpoints
             TenantId = tenantId,
             Kind = Kind,
             IdempotencyKey = idempotencyKey,
+            RequestFingerprint = fingerprint,
             PostingId = adjustmentId,
             CreatedAt = now,
         };
@@ -137,6 +147,7 @@ internal static class StockAdjustmentsEndpoints
             await transaction.RollbackAsync(cancellationToken);
             var actual = await InventoryPostingKeys.FindAsync(database, tenantId, Kind, idempotencyKey, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED, "The adjustment key exists without its adjustment.");
+            InventoryPostingKeys.EnsureCompatible(actual, fingerprint, idempotencyKey);
             await AdjustmentAccounting.RetryAsync(database, legalEntities, accounting, tenantId, actual.PostingId, cancellationToken);
             return Results.Ok(await ViewAdjustmentAsync(database, legalEntities, tenantId, actual.PostingId, cancellationToken));
         }
@@ -159,7 +170,9 @@ internal static class StockAdjustmentsEndpoints
             reason,
             body.EvidenceAttachmentId,
             body.ReversalOf,
-            idempotencyKey);
+            idempotencyKey,
+            ownership,
+            ownerPartyId);
         var preview = await AdjustmentPoster.PrepareAsync(database, instruction, tenantId, now, cancellationToken);
 
         if (preview.Computation.RequiresApproval)
@@ -247,7 +260,7 @@ internal static class StockAdjustmentsEndpoints
         {
             await InventoryAccounting.MarkPostedAsync(database, outcome.Posting, outcome.Outbox, cancellationToken);
         }
-        else
+        else if (string.Equals(outcome.Line.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
         {
             await AdjustmentAccounting.PostAsync(accounting, database, entity, outcome, cancellationToken);
         }
@@ -428,7 +441,9 @@ internal static class StockAdjustmentsEndpoints
             lockedHeader.ReasonCode,
             lockedHeader.EvidenceAttachmentId,
             lockedLine.ReversalOfEntryId,
-            lockedHeader.IdempotencyKey);
+            lockedHeader.IdempotencyKey,
+            lockedLine.Ownership,
+            lockedLine.OwnerPartyId);
         var outcome = await AdjustmentPoster.PostAsync(
             database,
             instruction,
@@ -460,7 +475,7 @@ internal static class StockAdjustmentsEndpoints
         {
             await InventoryAccounting.MarkPostedAsync(database, outcome.Posting, outcome.Outbox, cancellationToken);
         }
-        else
+        else if (string.Equals(outcome.Line.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
         {
             await AdjustmentAccounting.PostAsync(accounting, database, entity, outcome, cancellationToken);
         }
@@ -634,5 +649,7 @@ internal static class StockAdjustmentsEndpoints
         header.PostedAt,
         header.ActorUserId,
         line.PostingId,
-        header.Version);
+        header.Version,
+        line.Ownership,
+        line.OwnerPartyId);
 }

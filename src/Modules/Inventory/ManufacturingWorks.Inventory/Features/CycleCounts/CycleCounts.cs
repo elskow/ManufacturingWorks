@@ -23,6 +23,7 @@ internal static class CycleCounts
         IScopeAuthorizer scopeAuthorizer,
         IWarehouseDirectory warehouseDirectory,
         ITrackingDirectory tracking,
+        IBusinessPartnerDirectory businessPartners,
         IDocumentNumbering numbering,
         IApprovalWorkflow approvalWorkflow,
         IAccountingPosting accounting,
@@ -62,10 +63,12 @@ internal static class CycleCounts
                 new Dictionary<string, string> { ["lines"] = "At least one line is required." });
         }
 
+        var fingerprint = InventoryPostingKeys.Fingerprint(body);
         var existing = await InventoryPostingKeys.FindAsync(database, tenantId, CreateKind, idempotencyKey, cancellationToken);
 
         if (existing is not null)
         {
+            InventoryPostingKeys.EnsureCompatible(existing, fingerprint, idempotencyKey);
             await RetryAccountingAsync(database, legalEntities, accounting, tenantId, existing.PostingId, cancellationToken);
             return Results.Ok(await ViewAsync(database, tenantId, existing.PostingId, cancellationToken));
         }
@@ -107,6 +110,13 @@ internal static class CycleCounts
                     new Dictionary<string, string> { ["countedQuantity"] = quantity.ToString("0.000000") });
             }
 
+            var (ownership, ownerPartyId) = await StockOwnership.ResolveAsync(
+                businessPartners,
+                tenantId,
+                line.Ownership,
+                line.OwnerPartyId,
+                cancellationToken);
+
             var resolvedTracking = await InventoryTracking.ResolveAsync(
                 tracking,
                 snapshot,
@@ -134,7 +144,7 @@ internal static class CycleCounts
                 serial,
                 now);
 
-            var key = new StockKey(line.ItemId, body.WarehouseId, storageLocationId, resolvedTracking.LotId, resolvedTracking.SerialId, status);
+            var key = new StockKey(line.ItemId, body.WarehouseId, storageLocationId, resolvedTracking.LotId, resolvedTracking.SerialId, status, ownership, ownerPartyId);
 
             if (!keys.Add(key))
             {
@@ -153,6 +163,8 @@ internal static class CycleCounts
                 LotId = resolvedTracking.LotId,
                 SerialId = resolvedTracking.SerialId,
                 StockStatus = status,
+                Ownership = ownership,
+                OwnerPartyId = ownerPartyId,
                 CountedQuantity = quantity,
                 Uom = snapshot.BaseUom,
             });
@@ -174,12 +186,14 @@ internal static class CycleCounts
                 x.LotId,
                 x.SerialId,
                 x.StockStatus,
+                x.Ownership,
+                x.OwnerPartyId,
                 x.Quantity,
             })
             .ToListAsync(cancellationToken);
 
         var projectedByKey = balances.ToDictionary(
-            x => new StockKey(x.ItemId, x.WarehouseId, x.StorageLocationId, x.LotId, x.SerialId, x.StockStatus),
+            x => new StockKey(x.ItemId, x.WarehouseId, x.StorageLocationId, x.LotId, x.SerialId, x.StockStatus, x.Ownership, x.OwnerPartyId),
             x => x.Quantity);
 
         for (var index = 0; index < resolved.Count; index++)
@@ -191,7 +205,9 @@ internal static class CycleCounts
                 storageLocationId,
                 line.LotId,
                 line.SerialId,
-                line.StockStatus);
+                line.StockStatus,
+                line.Ownership,
+                line.OwnerPartyId);
             var projected = projectedByKey.GetValueOrDefault(key);
 
             resolved[index] = line with
@@ -209,6 +225,7 @@ internal static class CycleCounts
             TenantId = tenantId,
             Kind = CreateKind,
             IdempotencyKey = idempotencyKey,
+            RequestFingerprint = fingerprint,
             PostingId = countId,
             CreatedAt = now,
         };
@@ -218,6 +235,7 @@ internal static class CycleCounts
             await transaction.RollbackAsync(cancellationToken);
             var actual = await InventoryPostingKeys.FindAsync(database, tenantId, CreateKind, idempotencyKey, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED, "The cycle count key exists without its document.");
+            InventoryPostingKeys.EnsureCompatible(actual, fingerprint, idempotencyKey);
             await RetryAccountingAsync(database, legalEntities, accounting, tenantId, actual.PostingId, cancellationToken);
             return Results.Ok(await ViewAsync(database, tenantId, actual.PostingId, cancellationToken));
         }
@@ -228,6 +246,8 @@ internal static class CycleCounts
             .ThenBy(x => x.LotId?.ToString("N") ?? "")
             .ThenBy(x => x.SerialId?.ToString("N") ?? "")
             .ThenBy(x => x.StockStatus, StringComparer.Ordinal)
+            .ThenBy(x => x.Ownership)
+            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "")
             .ThenBy(x => x.Id)
             .ToList();
 
@@ -239,7 +259,9 @@ internal static class CycleCounts
                 storageLocationId,
                 line.LotId,
                 line.SerialId,
-                line.StockStatus);
+                line.StockStatus,
+                line.Ownership,
+                line.OwnerPartyId);
             var current = await EnsureReconciledAsync(database, tenantId, body.LegalEntityId, key, cancellationToken);
 
             if (current != line.ProjectedQuantity)
@@ -276,7 +298,9 @@ internal static class CycleCounts
                 "cycle_count",
                 null,
                 null,
-                $"cycle:{countId:N}:{line.Id:N}");
+                $"cycle:{countId:N}:{line.Id:N}",
+                line.Ownership,
+                line.OwnerPartyId);
             var preview = await AdjustmentPoster.PrepareAsync(database, instruction, tenantId, now, cancellationToken);
             drafts.Add(new PendingAdjustmentDraft(line.Id, instruction, preview));
         }
@@ -388,7 +412,7 @@ internal static class CycleCounts
             {
                 await InventoryAccounting.MarkPostedAsync(database, outcome.Posting, outcome.Outbox, cancellationToken);
             }
-            else
+            else if (string.Equals(outcome.Line.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
             {
                 await AdjustmentAccounting.PostAsync(accounting, database, entity, outcome, cancellationToken);
             }
@@ -570,6 +594,8 @@ internal static class CycleCounts
             .ThenBy(x => x.LotId?.ToString("N") ?? "")
             .ThenBy(x => x.SerialId?.ToString("N") ?? "")
             .ThenBy(x => x.StockStatus, StringComparer.Ordinal)
+            .ThenBy(x => x.Ownership)
+            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "")
             .ThenBy(x => x.Id)
             .ToList();
 
@@ -581,7 +607,9 @@ internal static class CycleCounts
                 count.StorageLocationId,
                 line.LotId,
                 line.SerialId,
-                line.StockStatus);
+                line.StockStatus,
+                line.Ownership,
+                line.OwnerPartyId);
             var current = await EnsureReconciledAsync(database, tenantId, count.LegalEntityId, key, cancellationToken);
 
             if (current != line.ProjectedQuantity)
@@ -621,7 +649,9 @@ internal static class CycleCounts
                 "cycle_count",
                 null,
                 null,
-                $"cycle:{cycleCountId:N}:{line.Id:N}");
+                $"cycle:{cycleCountId:N}:{line.Id:N}",
+                line.Ownership,
+                line.OwnerPartyId);
             var outcome = await AdjustmentPoster.PostAsync(
                 database,
                 instruction,
@@ -657,7 +687,7 @@ internal static class CycleCounts
             {
                 await InventoryAccounting.MarkPostedAsync(database, outcome.Posting, outcome.Outbox, cancellationToken);
             }
-            else
+            else if (string.Equals(outcome.Line.Ownership, StockOwnership.Owned, StringComparison.Ordinal))
             {
                 await AdjustmentAccounting.PostAsync(accounting, database, entity, outcome, cancellationToken);
             }
@@ -775,19 +805,12 @@ internal static class CycleCounts
         StockKey key,
         CancellationToken cancellationToken)
     {
-        var rows = await InventoryBalances.LockGroupAsync(
+        var balance = await InventoryBalances.LockExistingOneAsync(
             database,
             tenantId,
             legalEntityId,
-            key.ItemId,
-            key.WarehouseId,
-            key.LotId,
+            key,
             cancellationToken);
-
-        var balance = rows.FirstOrDefault(x =>
-            x.StorageLocationId == key.StorageLocationId
-            && x.SerialId == key.SerialId
-            && x.StockStatus == key.StockStatus);
 
         var ledgerQuantity = await database.StockLedgerEntries
             .AsNoTracking()
@@ -797,6 +820,8 @@ internal static class CycleCounts
                 && x.WarehouseId == key.WarehouseId
                 && x.StorageLocationId == key.StorageLocationId
                 && x.StockStatus == key.StockStatus
+                && x.Ownership == key.Ownership
+                && x.OwnerPartyId == key.OwnerPartyId
                 && x.LotId == key.LotId
                 && x.SerialId == key.SerialId)
             .Select(x => (decimal?)x.Quantity)
@@ -810,6 +835,8 @@ internal static class CycleCounts
                 && x.WarehouseId == key.WarehouseId
                 && x.StorageLocationId == key.StorageLocationId
                 && x.StockStatus == key.StockStatus
+                && x.Ownership == key.Ownership
+                && x.OwnerPartyId == key.OwnerPartyId
                 && x.LotId == key.LotId
                 && x.SerialId == key.SerialId)
             .Select(x => (decimal?)x.Value)
@@ -908,7 +935,9 @@ internal static class CycleCounts
             Format.Quantity(line.ProjectedQuantity, line.Uom),
             Format.Quantity(line.CountedQuantity, line.Uom),
             Format.Quantity(line.DifferenceQuantity, line.Uom),
-            line.AdjustmentId)).ToList(),
+            line.AdjustmentId,
+            line.Ownership,
+            line.OwnerPartyId)).ToList(),
         count.Version);
 
     private sealed record PendingAdjustmentDraft(

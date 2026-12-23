@@ -57,10 +57,16 @@ public static class InventoryModule
 
         group.MapGet("/stock-availability", StockAvailabilityEndpoint.Handle)
             .Produces<PageView<StockAvailabilityRowView>>()
-            .WithPaging();
+            .WithPaging()
+            .WithQueryParameter("ownership")
+            .WithQueryParameter("ownerPartyId", format: "uuid")
+            .WithQueryParameter("stockStatus");
         group.MapGet("/stock-balances", StockBalancesEndpoint.Handle)
             .Produces<PageView<StockBalanceView>>()
-            .WithPaging();
+            .WithPaging()
+            .WithQueryParameter("ownership")
+            .WithQueryParameter("ownerPartyId", format: "uuid")
+            .WithQueryParameter("stockStatus");
         group.MapGet("/stock-ledger-entries", StockLedgerEntriesEndpoint.Handle)
             .Produces<PageView<StockLedgerEntryView>>()
             .WithPaging();

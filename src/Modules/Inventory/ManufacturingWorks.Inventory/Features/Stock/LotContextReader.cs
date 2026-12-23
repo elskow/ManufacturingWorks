@@ -27,7 +27,10 @@ public sealed class LotContextReader(
 
         var balance = await database.StockBalances
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.LotId == lotId)
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && x.LotId == lotId
+                && x.Ownership == StockOwnership.Owned)
             .OrderByDescending(x => x.Quantity)
             .ThenBy(x => x.WarehouseId)
             .ThenBy(x => x.StorageLocationId)

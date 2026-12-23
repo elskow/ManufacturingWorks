@@ -19,6 +19,7 @@ internal static partial class StockTransfers
         ILegalEntityDirectory legalEntities,
         IScopeAuthorizer scopeAuthorizer,
         IWarehouseDirectory warehouseDirectory,
+        IBusinessPartnerDirectory businessPartners,
         IDocumentNumbering numbering,
         IInventorySettingsReader inventorySettings,
         IAuditTrail auditTrail,
@@ -53,6 +54,7 @@ internal static partial class StockTransfers
                 new Dictionary<string, string> { ["quantity"] = quantity.ToString("0.000000") });
         }
 
+        var fingerprint = InventoryPostingKeys.Fingerprint(body);
         var existingKey = await InventoryPostingKeys.FindAsync(
             database,
             tenantId,
@@ -62,12 +64,25 @@ internal static partial class StockTransfers
 
         if (existingKey is not null)
         {
+            InventoryPostingKeys.EnsureCompatible(existingKey, fingerprint, idempotencyKey);
             var replay = await LoadAsync(database, tenantId, existingKey.PostingId, cancellationToken);
             return Results.Ok(View(replay));
         }
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         InventoryFormat.EnsureActive(entity);
+        var (fromOwnership, fromOwnerPartyId) = await StockOwnership.ResolveAsync(
+            businessPartners,
+            tenantId,
+            body.FromOwnership,
+            body.FromOwnerPartyId,
+            cancellationToken);
+        var (toOwnership, toOwnerPartyId) = await StockOwnership.ResolveAsync(
+            businessPartners,
+            tenantId,
+            body.ToOwnership,
+            body.ToOwnerPartyId,
+            cancellationToken);
         var fromStorageLocationId = await InventoryLocations.ResolveAsync(
             warehouseDirectory,
             body.LegalEntityId,
@@ -136,6 +151,7 @@ internal static partial class StockTransfers
             TenantId = tenantId,
             Kind = CreateKind,
             IdempotencyKey = idempotencyKey,
+            RequestFingerprint = fingerprint,
             PostingId = transferId,
             CreatedAt = now,
         };
@@ -145,6 +161,7 @@ internal static partial class StockTransfers
             await transaction.RollbackAsync(cancellationToken);
             var actual = await InventoryPostingKeys.FindAsync(database, tenantId, CreateKind, idempotencyKey, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED, "The transfer key exists without its transfer.");
+            InventoryPostingKeys.EnsureCompatible(actual, fingerprint, idempotencyKey);
             var replay = await LoadAsync(database, tenantId, actual.PostingId, cancellationToken);
             return Results.Ok(View(replay));
         }
@@ -155,31 +172,34 @@ internal static partial class StockTransfers
             body.LegalEntityId,
             body.ItemId,
             now,
-            cancellationToken);
+            cancellationToken,
+            fromOwnership,
+            fromOwnerPartyId);
         var sourceKey = new StockKey(
             body.ItemId,
             body.FromWarehouseId,
             fromStorageLocationId,
             resolved.LotId,
             resolved.SerialId,
-            StockStatuses.Available);
+            StockStatuses.Available,
+            fromOwnership,
+            fromOwnerPartyId);
 
         var transitKey = sourceKey with { StockStatus = StockStatuses.InTransit };
+        var lockedBalances = new Dictionary<StockKey, StockBalance>();
 
-        await InventoryBalances.UpsertAsync(database, tenantId, body.LegalEntityId, sourceKey, cancellationToken);
-        await InventoryBalances.UpsertAsync(database, tenantId, body.LegalEntityId, transitKey, cancellationToken);
+        foreach (var key in new[] { sourceKey, transitKey }.OrderBy(x => x.Order))
+        {
+            lockedBalances[key] = await InventoryBalances.LockOneAsync(
+                database,
+                tenantId,
+                body.LegalEntityId,
+                key,
+                cancellationToken);
+        }
 
-        var rows = await InventoryBalances.LockGroupAsync(
-            database,
-            tenantId,
-            body.LegalEntityId,
-            body.ItemId,
-            body.FromWarehouseId,
-            resolved.LotId,
-            cancellationToken);
-
-        var source = InventoryBalances.Find(rows, sourceKey);
-        var transit = InventoryBalances.Find(rows, transitKey);
+        var source = lockedBalances[sourceKey];
+        var transit = lockedBalances[transitKey];
         var available = source.Quantity - source.Reserved;
 
         if (available < baseQuantity)
@@ -276,6 +296,10 @@ internal static partial class StockTransfers
             SerialId = resolved.SerialId,
             Quantity = baseQuantity,
             Uom = snapshot.BaseUom,
+            FromOwnership = fromOwnership,
+            FromOwnerPartyId = fromOwnerPartyId,
+            ToOwnership = toOwnership,
+            ToOwnerPartyId = toOwnerPartyId,
             UnitCost = unitCost,
             Value = value,
             IssuePostingId = issuePostingId,
@@ -286,11 +310,11 @@ internal static partial class StockTransfers
             Entry(tenantId, body.LegalEntityId, issuePostingId, transferId, reference, body.ItemId,
                 body.FromWarehouseId, fromStorageLocationId, resolved.LotId, resolved.SerialId,
                 StockStatuses.Available, -baseQuantity, unitCost, -value, entity.BaseCurrency,
-                actorUserId, eventId, correlationId, now),
+                actorUserId, eventId, correlationId, now, fromOwnership, fromOwnerPartyId),
             Entry(tenantId, body.LegalEntityId, issuePostingId, transferId, reference, body.ItemId,
                 body.FromWarehouseId, fromStorageLocationId, resolved.LotId, resolved.SerialId,
                 StockStatuses.InTransit, baseQuantity, unitCost, value, entity.BaseCurrency,
-                actorUserId, eventId, correlationId, now),
+                actorUserId, eventId, correlationId, now, fromOwnership, fromOwnerPartyId),
         };
 
         var posting = new StockPosting
@@ -334,6 +358,10 @@ internal static partial class StockTransfers
                     resolved.SerialId,
                     fromWarehouseId = body.FromWarehouseId,
                     toWarehouseId = body.ToWarehouseId,
+                    fromOwnership,
+                    fromOwnerPartyId,
+                    toOwnership,
+                    toOwnerPartyId,
                     quantity = baseQuantity,
                     unitCost,
                     value,

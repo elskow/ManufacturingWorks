@@ -22,6 +22,7 @@ public sealed class StockReservations(
     IHttpContextAccessor httpContextAccessor,
     IAuditTrail auditTrail,
     IUomConverter uomConverter,
+    IBusinessPartnerDirectory businessPartners,
     IWarehouseDirectory warehouseDirectory) : IStockReservations
 {
     internal const string CreatedKind = "stock_reservation";
@@ -245,6 +246,12 @@ public sealed class StockReservations(
             request.WarehouseId,
             request.StorageLocationId,
             cancellationToken);
+        var (ownership, ownerPartyId) = await StockOwnership.ResolveAsync(
+            businessPartners,
+            tenantId,
+            request.Ownership,
+            request.OwnerPartyId,
+            cancellationToken);
         var reservationId = Guid.NewGuid();
         var key = new StockKey(
             request.ItemId,
@@ -252,7 +259,9 @@ public sealed class StockReservations(
             storageLocationId,
             request.LotId,
             request.SerialId,
-            StockStatuses.Available);
+            StockStatuses.Available,
+            ownership,
+            ownerPartyId);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -316,6 +325,8 @@ public sealed class StockReservations(
             LotId = request.LotId,
             SerialId = request.SerialId,
             StockStatus = StockStatuses.Available,
+            Ownership = ownership,
+            OwnerPartyId = ownerPartyId,
             Quantity = quantity,
             ReleasedQuantity = 0,
             Uom = snapshot.BaseUom,
@@ -349,6 +360,8 @@ public sealed class StockReservations(
                     storageLocationId,
                     request.LotId,
                     request.SerialId,
+                    ownership,
+                    ownerPartyId,
                     quantity,
                     uom = snapshot.BaseUom,
                     demand = new
@@ -501,7 +514,9 @@ public sealed class StockReservations(
             new DocumentRefView(demandModule, demandType, reservation.DemandId, null, null),
             reservation.ExpiresAt,
             reservation.CreatedAt,
-            reservation.Version);
+            reservation.Version,
+            reservation.Ownership,
+            reservation.OwnerPartyId);
     }
 
     internal async Task<ReservationEntity?> LockReservationAsync(
@@ -557,11 +572,22 @@ public sealed class StockReservations(
         var now = DateTimeOffset.UtcNow;
         var remaining = OpenQuantity(reservation);
 
-        if (quantity <= 0 || quantity > remaining)
+        if (quantity <= 0)
         {
             throw new Rejection(
-                RejectionCodes.INVENTORY_RELEASE_EXCEEDS_RESERVATION,
-                "The release quantity must be positive and cannot exceed the reserved quantity.",
+                RejectionCodes.INVENTORY_QUANTITY_INVALID,
+                "The release quantity must be positive.",
+                new Dictionary<string, string>
+                {
+                    ["quantity"] = "Must be positive.",
+                });
+        }
+
+        if (quantity > remaining)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_RESERVATION_EXCEEDS,
+                "The release quantity cannot exceed the reserved quantity.",
                 new Dictionary<string, string>
                 {
                     ["remaining"] = remaining.ToString("0.000000"),
@@ -575,7 +601,9 @@ public sealed class StockReservations(
             reservation.StorageLocationId,
             reservation.LotId,
             reservation.SerialId,
-            StockStatuses.Available);
+            StockStatuses.Available,
+            reservation.Ownership,
+            reservation.OwnerPartyId);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -615,7 +643,7 @@ public sealed class StockReservations(
         if (quantity > remainingNow)
         {
             throw new Rejection(
-                RejectionCodes.INVENTORY_RELEASE_EXCEEDS_RESERVATION,
+                RejectionCodes.INVENTORY_RESERVATION_EXCEEDS,
                 "The release quantity cannot exceed the reserved quantity.",
                 new Dictionary<string, string>
                 {
@@ -680,6 +708,8 @@ public sealed class StockReservations(
                     legalEntityId = current.LegalEntityId,
                     reservationId = current.Id,
                     current.ItemId,
+                    ownership = current.Ownership,
+                    ownerPartyId = current.OwnerPartyId,
                     quantity,
                     releaseReason,
                     releasedBy = actor,
@@ -736,7 +766,9 @@ public sealed class StockReservations(
         Status(reservation),
         reservation.ExpiresAt,
         reservation.CreatedAt,
-        reservation.Version);
+        reservation.Version,
+        reservation.Ownership,
+        reservation.OwnerPartyId);
 
     internal static decimal OpenQuantity(ReservationEntity reservation) =>
         Amounts.RoundQuantity(

@@ -17,6 +17,7 @@ public sealed class InventoryControlFactsReader(InventoryDbContext database) : I
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
                 && x.LegalEntityId == legalEntityId
+                && x.Ownership == StockOwnership.Owned
                 && x.StockStatus != StockStatuses.Scrap
                 && x.PostedAt < periodEndExclusive)
             .SumAsync(x => (decimal?)x.Value, cancellationToken) ?? 0m;

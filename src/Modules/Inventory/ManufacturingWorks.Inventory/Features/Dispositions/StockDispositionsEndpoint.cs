@@ -60,7 +60,9 @@ internal static class StockDispositionsEndpoint
                     quantity.Uom,
                     body.TargetStatus ?? "",
                     body.LotId,
-                    body.SerialId),
+                    body.SerialId,
+                    body.Ownership,
+                    body.OwnerPartyId),
             ],
             idempotencyKey,
             cancellationToken);

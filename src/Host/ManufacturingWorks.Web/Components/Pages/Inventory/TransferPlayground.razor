@@ -38,6 +38,25 @@ else
                     }
                 </select>
             </div>
+            @if (CanUseConsignment)
+            {
+                <div class="min-w-0 m-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-ownership">Ownership</label>
+                    <select id="transfer-ownership" @bind="_ownershipFilter" @bind:after="OwnershipChangedAsync" disabled="@_refreshing">
+                        <option value="owned">Owned</option>
+                        <option value="consignment">Consignment</option>
+                    </select>
+                </div>
+                <div class="min-w-0 m-0">
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-owner">Owner party</label>
+                    <select id="transfer-owner" @bind="_ownerPartyFilterId" @bind:after="OwnershipChangedAsync" disabled="@(_refreshing || _ownershipFilter != "consignment")">
+                        @foreach (var partner in ConsignmentPartners)
+                        {
+                            <option value="@partner.Id">@partner.Code · @partner.Name</option>
+                        }
+                    </select>
+                </div>
+            }
             <div class="min-w-0 m-0 grow basis-64 min-w-48">
                 <label class="block mb-1 text-xs font-semibold text-ink" for="transfer-search">Find stock</label>
                 <input id="transfer-search" type="search" placeholder="Item or lot" autocomplete="off"
@@ -155,7 +174,8 @@ else
                                          draggable="@(chip.CanMove || HasStatusMoves(chip) ? "true" : "false")"
                                          @ondragstart="() => StartDrag(chip)"
                                          @ondragend="EndDrag">
-                                    <div class="flex items-center justify-end gap-2">
+                                    <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap flex-none @OwnershipBadgeClass(chip.Ownership)">@OwnershipLabel(chip)</span>
                                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap flex-none @Display.BadgeClass(chip.Status)">@Display.Label(chip.Status)</span>
                                     </div>
                                     <p class="m-0 text-sm font-bold tabular-nums text-ink">@chip.ItemLabel</p>

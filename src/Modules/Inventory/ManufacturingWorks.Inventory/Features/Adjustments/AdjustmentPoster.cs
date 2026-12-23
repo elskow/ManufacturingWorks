@@ -27,7 +27,9 @@ internal sealed record AdjustmentInstruction(
     string ReasonCode,
     Guid? EvidenceAttachmentId,
     Guid? ReversalOfEntryId,
-    string IdempotencyKey);
+    string IdempotencyKey,
+    string Ownership,
+    Guid? OwnerPartyId);
 
 internal sealed record AdjustmentComputation(
     decimal UnitCost,
@@ -84,7 +86,9 @@ internal static class AdjustmentPoster
                 || original.StorageLocationId != instruction.StorageLocationId
                 || original.LotId != instruction.LotId
                 || original.SerialId != instruction.SerialId
-                || !string.Equals(original.StockStatus, instruction.StockStatus, StringComparison.Ordinal))
+                || !string.Equals(original.StockStatus, instruction.StockStatus, StringComparison.Ordinal)
+                || !string.Equals(original.Ownership, instruction.Ownership, StringComparison.Ordinal)
+                || original.OwnerPartyId != instruction.OwnerPartyId)
             {
                 throw new Rejection(
                     RejectionCodes.INVENTORY_REVERSAL_SOURCE_REQUIRED,
@@ -149,14 +153,18 @@ internal static class AdjustmentPoster
             instruction.LegalEntityId,
             instruction.ItemId,
             now,
-            cancellationToken);
+            cancellationToken,
+            instruction.Ownership,
+            instruction.OwnerPartyId);
         var key = new StockKey(
             instruction.ItemId,
             instruction.WarehouseId,
             instruction.StorageLocationId,
             instruction.LotId,
             instruction.SerialId,
-            instruction.StockStatus);
+            instruction.StockStatus,
+            instruction.Ownership,
+            instruction.OwnerPartyId);
         var balance = await InventoryBalances.LockOneAsync(
             database,
             tenantId,
@@ -210,6 +218,8 @@ internal static class AdjustmentPoster
             LotId = instruction.LotId,
             SerialId = instruction.SerialId,
             StockStatus = instruction.StockStatus,
+            Ownership = instruction.Ownership,
+            OwnerPartyId = instruction.OwnerPartyId,
             QuantityDelta = instruction.QuantityDelta,
             Uom = instruction.Uom,
             UnitCost = preview.Computation.UnitCost,
@@ -316,6 +326,8 @@ internal static class AdjustmentPoster
                 LotId = instruction.LotId,
                 SerialId = instruction.SerialId,
                 StockStatus = instruction.StockStatus,
+                Ownership = instruction.Ownership,
+                OwnerPartyId = instruction.OwnerPartyId,
                 QuantityDelta = instruction.QuantityDelta,
                 Uom = instruction.Uom,
                 UnitCost = computation.UnitCost,
@@ -339,6 +351,8 @@ internal static class AdjustmentPoster
             LotId = instruction.LotId,
             SerialId = instruction.SerialId,
             StockStatus = instruction.StockStatus,
+            Ownership = instruction.Ownership,
+            OwnerPartyId = instruction.OwnerPartyId,
             Quantity = instruction.QuantityDelta,
             UnitCost = computation.UnitCost,
             Value = computation.ValueDelta,
@@ -370,8 +384,12 @@ internal static class AdjustmentPoster
             ActorUserId = actorUserId,
             CorrelationId = correlationId,
             IdempotencyKey = instruction.IdempotencyKey,
-            AccountingEventType = InventoryAccounting.AdjustmentEventType(computation.ValueDelta),
-            AccountingStatus = InventoryAccounting.Pending,
+            AccountingEventType = string.Equals(instruction.Ownership, StockOwnership.Owned, StringComparison.Ordinal)
+                ? InventoryAccounting.AdjustmentEventType(computation.ValueDelta)
+                : "",
+            AccountingStatus = string.Equals(instruction.Ownership, StockOwnership.Owned, StringComparison.Ordinal)
+                ? InventoryAccounting.Pending
+                : InventoryAccounting.NotRequired,
         };
 
         var outbox = Outbox.Create(
@@ -385,12 +403,16 @@ internal static class AdjustmentPoster
                 legalEntityId = instruction.LegalEntityId,
                 adjustmentId,
                 number = resolvedNumber,
-                accountingStatus = InventoryAccounting.Pending,
+                accountingStatus = string.Equals(instruction.Ownership, StockOwnership.Owned, StringComparison.Ordinal)
+                    ? InventoryAccounting.Pending
+                    : InventoryAccounting.NotRequired,
                 instruction.ItemId,
                 instruction.WarehouseId,
                 instruction.StorageLocationId,
                 instruction.LotId,
                 instruction.SerialId,
+                ownership = instruction.Ownership,
+                ownerPartyId = instruction.OwnerPartyId,
                 stockStatus = instruction.StockStatus,
                 quantityDelta = instruction.QuantityDelta,
                 valueDelta = computation.ValueDelta,

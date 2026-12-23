@@ -1,12 +1,16 @@
         <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!Active)">
             <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
                 <h2 id="work-centers">Work centers</h2>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="inline-flex rounded-control border border-line overflow-hidden" role="tablist" aria-label="Work center views">
+                        <button type="button" role="tab" aria-selected="@(!IsLoadTab)" class="px-2.5 py-1 text-xs font-semibold border-0 cursor-pointer @(!IsLoadTab ? "bg-accent text-accent-ink" : "bg-surface text-muted hover:bg-surface-2")" @onclick='() => SetTab("overview")'>Work centers</button>
+                        <button type="button" role="tab" aria-selected="@IsLoadTab" class="px-2.5 py-1 text-xs font-semibold border-0 border-l border-line cursor-pointer @(IsLoadTab ? "bg-accent text-accent-ink" : "bg-surface text-muted hover:bg-surface-2")" @onclick='() => SetTab("load")'>Calendar, rates &amp; load</button>
+                    </div>
                     @if (!_loading)
                     {
                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_workCenters.Count</span>
                     }
-                    @if (_canRoutingManage)
+                    @if (_canRoutingManage && !IsLoadTab)
                     {
                         <CreatePanelLink PanelId="create-work-center" Label="New work center" />
                     }
@@ -22,12 +26,53 @@
                 }
             </div>
 
+            @if (!IsLoadTab)
+            {
+            @if (_editCenter is { } editCenter)
+            {
+                <form class="mb-4 rounded-panel border border-line-strong bg-surface-2 p-3 max-sm:p-2.5" @onsubmit="SaveEditAsync" @onsubmit:preventDefault>
+                    <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="m-0">Edit work center · @editCenter.Code</h3>
+                            <p class="m-0 mt-0.5 text-xs text-muted">Change the code, name, or facility.</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-3">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-wc-code">Code</label>
+                            <input id="edit-wc-code" @bind="_editCode" maxlength="32" required />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-wc-name">Name</label>
+                            <input id="edit-wc-name" @bind="_editName" maxlength="128" required />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-wc-facility">Facility</label>
+                            <select id="edit-wc-facility" @bind="_editFacilityId" required>
+                                <option value="">Choose a facility</option>
+                                @foreach (var facility in FacilitiesForEntity)
+                                {
+                                    <option value="@facility.Id">@facility.Code · @facility.Name</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mt-3 flex flex-wrap items-end gap-2">
+                        <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_editBusy">
+                            <span>@(_editBusy ? "Saving…" : "Save work center")</span>
+                        </button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelEdit" disabled="@_editBusy">Cancel</button>
+                    </div>
+                </form>
+            }
+
+
             @if (_rateCenter is { } rateCenter)
             {
                 <form class="mb-4 rounded-panel border border-line-strong bg-surface-2 p-3 max-sm:p-2.5" @onsubmit="SaveRateAsync" @onsubmit:preventDefault>
                     <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h3 class="m-0">Add effective rate · @rateCenter.Code</h3>
+                            <h3 class="m-0">@(_editingRateId is null ? "Add" : "Edit") effective rate · @rateCenter.Code</h3>
                             <p class="m-0 mt-0.5 text-xs text-muted">@rateCenter.Name · new rates may not overlap an existing period.</p>
                         </div>
                         <span class="inline-flex items-center min-h-control rounded-control border border-line bg-surface px-2.5 font-mono text-xs font-semibold text-muted">@Currency</span>
@@ -56,7 +101,7 @@
                     </div>
                     <div class="mt-3 flex flex-wrap items-end gap-2">
                         <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_rateBusy">
-                            <span>@(_rateBusy ? "Saving…" : "Add rate")</span>
+                            <span>@(_rateBusy ? "Saving…" : (_editingRateId is null ? "Add rate" : "Save rate"))</span>
                         </button>
                         <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelRate" disabled="@_rateBusy">Cancel</button>
                     </div>
@@ -163,8 +208,18 @@
                                     @if (_canRoutingManage)
                                     {
                                         <td>
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginEdit(center)" disabled="@(_centerBusy || _editBusy)">Edit</button>
                                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginRate(center)" disabled="@_rateBusy">Add rate</button>
                                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginCalendarAsync(center)" disabled="@_calBusy">Calendar</button>
+                                            @if (center.Status == "active")
+                                            {
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SetCenterActiveAsync(center, false)" disabled="@_centerBusy">Deactivate</button>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SetCenterActiveAsync(center, true)" disabled="@_centerBusy">Reactivate</button>
+                                            }
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => DeleteCenterAsync(center)" disabled="@_centerBusy">Delete</button>
                                         </td>
                                     }
                                 </tr>
@@ -185,6 +240,10 @@
                                 <th scope="col">Labor / hour</th>
                                 <th scope="col">Machine / hour</th>
                                 <th scope="col">Overhead</th>
+                                @if (_canRoutingManage)
+                                {
+                                    <th scope="col">Actions</th>
+                                }
                             </tr>
                         </thead>
                         <tbody>
@@ -199,6 +258,13 @@
                                         <td class="text-right tabular-nums">@Display.Money(rate.LaborRatePerHour)</td>
                                         <td class="text-right tabular-nums">@Display.Money(rate.MachineRatePerHour)</td>
                                         <td>@rate.OverheadPercentage%</td>
+                                        @if (_canRoutingManage)
+                                        {
+                                            <td>
+                                                <button type="button" class="inline-flex items-center justify-center rounded-control border font-semibold leading-[1.2] border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2 text-xs cursor-pointer disabled:opacity-50" @onclick="() => BeginEditRate(center, rate)" disabled="@_centerBusy">Edit</button>
+                                                <button type="button" class="inline-flex items-center justify-center rounded-control border font-semibold leading-[1.2] border-transparent bg-transparent text-danger-text hover:bg-danger-bg min-h-7 px-2 text-xs cursor-pointer disabled:opacity-50" @onclick="() => DeleteRateAsync(center, rate)" disabled="@_centerBusy">Remove</button>
+                                            </td>
+                                        }
                                     </tr>
                                 }
                             }
@@ -236,9 +302,19 @@
                             }
                             @if (_canRoutingManage)
                             {
-                                <div>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginEdit(center)" disabled="@(_centerBusy || _editBusy)">Edit</button>
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginRate(center)" disabled="@_rateBusy">Add rate</button>
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => BeginCalendarAsync(center)" disabled="@_calBusy">Calendar</button>
+                                    @if (center.Status == "active")
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SetCenterActiveAsync(center, false)" disabled="@_centerBusy">Deactivate</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => SetCenterActiveAsync(center, true)" disabled="@_centerBusy">Reactivate</button>
+                                    }
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg min-h-9 px-3 text-xs" @onclick="() => DeleteCenterAsync(center)" disabled="@_centerBusy">Delete</button>
                                 </div>
                             }
                         </li>
@@ -310,5 +386,150 @@
                                   Currency="@Currency"
                                   Facilities="FacilitiesForEntity"
                                   OnCreated="WorkCenterCreatedAsync" />
+            }
+            }
+
+            @if (IsLoadTab)
+            {
+                <div class="grid gap-3">
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] items-end gap-3">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="load-work-center">Work center</label>
+                            <select id="load-work-center" value="@(_loadWorkCenterId?.ToString() ?? "")" @onchange="SelectLoadCenter">
+                                <option value="">Choose a work center</option>
+                                @foreach (var center in _workCenters.OrderBy(x => x.Code))
+                                {
+                                    <option value="@center.Id">@center.Code · @center.Name (@center.Status)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="load-from">From</label>
+                            <input id="load-from" type="date" value="@_loadFrom" @onchange="e => _loadFrom = e.Value?.ToString() ?? string.Empty" />
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="load-to">To</label>
+                            <input id="load-to" type="date" value="@_loadTo" @onchange="e => _loadTo = e.Value?.ToString() ?? string.Empty" />
+                        </div>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover px-4 text-sm" @onclick="LoadWorkCenterCapacityAsync" disabled="@_loadBusy">@(_loadBusy ? "Loading…" : "Show load")</button>
+                    </div>
+
+                    <ProblemAlert Problem="@_loadProblem" />
+
+                    @if (LoadCenter is { } loadCenter)
+                    {
+                        <div class="grid gap-3 md:grid-cols-2">
+                            <div class="rounded-control border border-line bg-surface-2/50 p-3">
+                                <h3 class="m-0 mb-2 text-sm">Calendar · @loadCenter.Code</h3>
+                                @if (_loadCalendar?.Days is { Count: > 0 } days)
+                                {
+                                    <dl class="m-0 grid grid-cols-2 gap-1 text-xs sm:grid-cols-4">
+                                        @foreach (var day in days.OrderBy(x => x.DayOfWeek))
+                                        {
+                                            <div class="flex items-baseline justify-between gap-2 rounded border border-line bg-surface px-2 py-1">
+                                                <dt class="text-muted">@(WeekdayLabel(day.DayOfWeek - 1)[..3])</dt>
+                                                <dd class="m-0 tabular-nums">@day.CapacityMinutes.ToString("0.####") min</dd>
+                                            </div>
+                                        }
+                                    </dl>
+                                }
+                                else
+                                {
+                                    <p class="m-0 text-xs text-muted">@(_loadCalendar is null ? "Load the range to view the calendar." : "No weekly calendar is configured.")</p>
+                                }
+                                @if (_loadCalendar?.Exceptions is { Count: > 0 } exceptions)
+                                {
+                                    <p class="m-0 mt-2 text-xs text-muted">
+                                        Exceptions:
+                                        @string.Join(" · ", exceptions.OrderBy(x => x.Date).Select(x => $"{x.Date:yyyy-MM-dd} {x.CapacityMinutes:0.####} min{(string.IsNullOrWhiteSpace(x.Note) ? "" : $" ({x.Note})")}"))
+                                    </p>
+                                }
+                            </div>
+                            <div class="rounded-control border border-line bg-surface-2/50 p-3">
+                                <h3 class="m-0 mb-2 text-sm">Rates · @loadCenter.Code</h3>
+                                @if (loadCenter.Rates.Count == 0)
+                                {
+                                    <p class="m-0 text-xs text-muted">No rate is effective for this work center.</p>
+                                }
+                                else
+                                {
+                                    <dl class="m-0 grid gap-1 text-xs">
+                                        @foreach (var rate in loadCenter.Rates.OrderByDescending(x => x.EffectiveFrom))
+                                        {
+                                            <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-line pt-1 first:border-t-0 first:pt-0">
+                                                <dt class="text-muted">@rate.EffectiveFrom.ToString("yyyy-MM-dd") → @(rate.EffectiveTo is { } to ? to.ToString("yyyy-MM-dd") : "open")</dt>
+                                                <dd class="m-0 tabular-nums">labor @Display.Money(rate.LaborRatePerHour)/h · machine @Display.Money(rate.MachineRatePerHour)/h · @OverheadText(rate.OverheadPercentage) overhead</dd>
+                                            </div>
+                                        }
+                                    </dl>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    @if (_loadCapacity is { } capacity)
+                    {
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span class="text-muted">Range @capacity.From.ToString("yyyy-MM-dd") → @capacity.To.ToString("yyyy-MM-dd")</span>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(capacity.Overloaded ? "border-danger-line bg-danger-bg text-danger-text" : "border-success-line bg-success-bg text-success")">@(capacity.Overloaded ? "Overload in range" : "Within capacity")</span>
+                        </div>
+                        <div class="w-full overflow-auto rounded-control border border-line max-sm:hidden">
+                            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                                <caption class="sr-only">Work center capacity and load</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Date</th>
+                                        <th scope="col" class="text-right">Capacity minutes</th>
+                                        <th scope="col">Source</th>
+                                        <th scope="col" class="text-right">Load minutes</th>
+                                        <th scope="col" class="text-right">Orders</th>
+                                        <th scope="col">State</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var day in capacity.Capacities)
+                                    {
+                                        var load = LoadFor(day.Date);
+                                        <tr @key="day.Date">
+                                            <td>@day.Date.ToString("yyyy-MM-dd")</td>
+                                            <td class="text-right">@day.CapacityMinutes.ToString("0.####")</td>
+                                            <td>@SourceLabel(day.Source)</td>
+                                            <td class="text-right">@(load?.LoadMinutes.ToString("0.####") ?? "0")</td>
+                                            <td class="text-right">@(load?.OrderCount ?? 0)</td>
+                                            <td>
+                                                @if (load?.Overloaded == true)
+                                                {
+                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">Overloaded</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line-strong bg-surface-2 text-muted">Within capacity</span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <ul class="m-0 grid list-none gap-2 p-0 sm:hidden">
+                            @foreach (var day in capacity.Capacities)
+                            {
+                                var load = LoadFor(day.Date);
+                                <li @key="day.Date" class="grid gap-1 rounded-panel border border-line bg-surface p-3 text-xs">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-semibold">@day.Date.ToString("yyyy-MM-dd")</span>
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(load?.Overloaded == true ? "border-danger-line bg-danger-bg text-danger-text" : "border-line-strong bg-surface-2 text-muted")">@(load?.Overloaded == true ? "Overloaded" : "Within capacity")</span>
+                                    </div>
+                                    <span class="text-muted">Capacity @day.CapacityMinutes.ToString("0.####") min · @SourceLabel(day.Source)</span>
+                                    <span class="text-muted">Load @(load?.LoadMinutes.ToString("0.####") ?? "0") min · @(load?.OrderCount ?? 0) order(s)</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    else if (LoadCenter is not null && !_loadBusy)
+                    {
+                        <p class="m-0 text-xs text-muted">Choose a date range and load the work-center capacity.</p>
+                    }
+                </div>
             }
         </section>

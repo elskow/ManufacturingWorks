@@ -14,17 +14,19 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - `ProductionDefinitionRevision`: definition, unique revision code, status, effective dates, version, activation and lock times, lines, operations.
 - `BomLine`: line number, type `input` or `output`, item, base quantity per parent, unit, scrap factor, and issue policy `manual` or `backflush`. It stores planned yield percentage and output type `main`, `co_product`, or `by_product`.
 - `RoutingOperation`: sequence `1` to `9999`, work center, setup minutes, run time per unit, instructions.
-- `WorkCenter`: legal entity, facility, unique per-entity code, name, status, version, rates. `WorkCenterRate`: labor and machine rates, overhead percentage, currency, effective dates. `WorkCenterCalendarDay`: weekday `1` to `7`, minutes. `WorkCenterCalendarException`: date, minutes, note.
+- `WorkCenter`: legal entity, facility, unique per-entity code, name, status `active` or `inactive`, version, rates. `WorkCenterRate`: labor and machine rates, overhead percentage, currency, effective dates. `WorkCenterCalendarDay`: weekday `1` to `7`, minutes. `WorkCenterCalendarException`: date, minutes, note.
 - `MaterialPlan`: legal entity, unique run key, horizon, status, counts, suggestion status and failure, warning codes, times. `MaterialPlanLine`: item, bucket, demand, supply, net requirement, action `produce`, `purchase`, or `none`, pegs, source reference, need date, order links. `PlannedOrder`: item, quantity, unit, need date, pegged demand, action, status, model, definition, revision, facility, dates, order link, version.
 - `ProductionOrder`: unique per-entity order number, legal entity, facility, optional department, output item, planned quantity and unit. It stores model, revision references, snapshot, status, planned dates, output, scrap, loss, and yield. It also stores parent order and lot, output lot, rework sequences, material plan, reasons, costs, variance, currency, posting reference, times, creator, and version.
-- `ProductionOrderMaterial`: line number, BOM line, item, required, issued, consumed, over-consumed quantities, unit, scrap factor, issue policy, reservation identifier. `ProductionOrderOperation`: sequence, work center, setup and run time, planned, started, completed, rejected quantities, status, `StartedAt`, `CompletedAt`, and `OperatorUserId`.
+- `ProductionOrderMaterial`: line number, BOM line, item, required, issued, consumed, over-consumed quantities, unit, scrap factor, issue policy, reservation identifier, and `RequiredDate`. Required dates start at the order planned start when material requirements materialize and shift by the reschedule delta.
+- `ProductionOrderOperation`: sequence, work center, setup and run time, planned, started, completed, rejected quantities, status, `StartedAt`, `CompletedAt`, and `OperatorUserId`.
 - `ProductionReport`: type `material_issue` or `production`, number, operation, work center, quantities, minutes, applied rates, movement and consumption values, currency, reporter, reported time. `ProductionReportConsumption`: material line, operation, item, lot, quantity, planned and over-consumed quantities, override reason, movement reference. `ProductionReportOutput`: line, item, lot, serial, quantity, unit, planned and yield percentages, quality status, movement reference. `ScrapRecord`: operation, item, quantity, unit, kind, reason code, note.
 - `IdempotencyKey`: tenant, operation, key, resource identifier for issue, report, and close replays.
 
 ### States
 
-- `ProductionDefinition`: created `active`; `active` or `inactive`. A definition needs an active revision for release.
+- `ProductionDefinition`: created `active`; `active` or `inactive`. A definition needs an active revision for release. Deactivation is blocked while released or in-progress production orders reference the definition or its revisions; reactivation restores it for new orders.
 - `ProductionDefinitionRevision`: created `draft`; activation stores `active` and sets other active revisions of the definition to `inactive`; an `inactive` revision can activate again. Only unlocked `draft` revisions with no referencing order outside `draft`, `planned`, or `cancelled` change.
+- `WorkCenter`: created `active`; `active` or `inactive`. Deactivation is blocked while active orders have pending operations at the center; a work center referenced by routing operations, production operations, or reports cannot be deleted.
 - `PlannedOrder`: `planned` → `confirmed` or `ignored`.
 - `ProductionOrder`: `draft` → `planned` → `released` → `in_progress` → `completed` → `closed`. `released` or `in_progress` → `on_hold`; `on_hold` → `in_progress`. `draft`, `planned`, `released`, `in_progress`, or `on_hold` → `cancelled` only before consumption or output. `completed` and `closed` cannot cancel. `plan`, `release`, `complete`, `close`, and `cancel` return HTTP 200 in their target state and publish no extra event.
 - `ProductionOrderOperation`: `pending` → `in_progress` → `completed`. Completed when completed plus rejected reaches planned quantity. Progress requires every lower-sequence operation completed. The first progress stores `StartedAt` and `OperatorUserId`; completion stores `CompletedAt`.
@@ -59,6 +61,18 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 1. Production engineer → `POST /api/v1/work-centers` → create active work center.
 2. Production engineer → add rate or replace calendar → append rate or replace calendar.
 3. Planner → calendar or capacity query → read available and planned minutes.
+
+### Deactivate or reactivate engineering master data
+
+1. Engineer → edit definition metadata or deactivate a definition → blocked while released or in-progress orders reference it.
+2. Engineer → create and activate a new revision → activation replaces the current active revision atomically.
+3. Engineer → maintain a work center's metadata, rates, and calendar → inactive work centers cannot start new releases.
+4. Engineer → deactivate a work center → blocked while active orders have pending operations at it.
+
+### Reschedule a production order
+
+1. Planner → `POST /api/v1/production-orders/{productionOrderId}/reschedule` with new planned dates → only before operations or reports record movement.
+2. System → shifts material requirement required dates by the planned start delta, bumps version, audits, and publishes `ProductionOrderRescheduled`.
 
 ### Run material planning
 
@@ -126,18 +140,27 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - Activation requires `revisionId` (`PLATFORM_SETTING_VALUE_INVALID`). It rejects the active revision `MANUFACTURING_REVISION_ALREADY_ACTIVE` or concurrent activation `MANUFACTURING_REVISION_CONFLICT`. It deactivates other active revisions, sets `activeRevisionId`, increments versions, and publishes `ProductionDefinitionRevisionActivated`.
 - Revision create and update publish `ProductionDefinitionRevisionCreated` and `ProductionDefinitionRevisionUpdated`.
 - Definition list filters item, legal entity including tenant-wide, model, and status. All lists use cursor pagination with default 50 and limit 1 to 200. Invalid cursor rejects `PLATFORM_CURSOR_INVALID`; invalid limit rejects `PLATFORM_PAGE_SIZE_EXCEEDED`.
+- `PUT`/`PATCH /api/v1/production-definitions/{productionDefinitionId}` update code or name metadata with `If-Match`, reject duplicates with `MANUFACTURING_DEFINITION_CODE_DUPLICATE`, increment version, audit, and publish `ProductionDefinitionUpdated`.
+- `POST /api/v1/production-definitions/{productionDefinitionId}/deactivate` requires `If-Match` and rejects `MANUFACTURING_DEFINITION_IN_USE` (409) while released or in-progress production orders reference the definition or any of its revisions; it sets status `inactive` and publishes `ProductionDefinitionDeactivated`. `POST .../reactivate` sets status `active` and publishes `ProductionDefinitionReactivated`. Both are idempotent for their target state and return the definition view with `ETag`.
+- An active definition can receive new draft revisions; revision activation atomically deactivates every other active revision and stores the new `activeRevisionId`.
 - `If-Match` failures reject `PLATFORM_PRECONDITION_REQUIRED` when missing and `PLATFORM_CONCURRENCY_CONFLICT` when stale.
 
 ### Work centers, rates, calendars, capacity
 
-- Work-center create, rate add, and calendar replace require `manufacturing.routing.manage` at the legal entity; reads require `manufacturing.read`.
+- Work-center create, update, delete, deactivate, reactivate, rate create/update/delete, and calendar maintenance require `manufacturing.routing.manage` at the legal entity; reads require `manufacturing.read`.
 - Work center requires active legal entity and facility in that entity, and uppercase code at most 32 characters unique per legal entity. Name is required and at most 128 characters. Duplicate code rejects `MANUFACTURING_WORK_CENTER_CODE_DUPLICATE`; invalid values reject `PLATFORM_SETTING_VALUE_INVALID`. Work-center list filters legal entity, facility, and status.
-- Rate add requires `If-Match` version. Labor and machine rates are non-negative money with three-letter currency, rounded eight decimals; negative rejects `MANUFACTURING_RATE_INVALID`.
+- `PUT /api/v1/work-centers/{workCenterId}` updates code, name, or facility with `If-Match` version; duplicate codes reject `MANUFACTURING_WORK_CENTER_CODE_DUPLICATE` and a facility outside the entity or inactive rejects `PLATFORM_SETTING_VALUE_INVALID`.
+- `POST /api/v1/work-centers/{workCenterId}/deactivate` and `/reactivate` require `If-Match` and return the work-center view with `ETag`. Deactivation is idempotent for an inactive center and blocked with `MANUFACTURING_WORK_CENTER_IN_USE` while `released`, `in_progress`, or `on_hold` orders have non-completed operations at the center.
+- `DELETE /api/v1/work-centers/{workCenterId}` requires `If-Match` and rejects `MANUFACTURING_WORK_CENTER_IN_USE` while routing operations, production operations, or production reports reference the center. Otherwise calendar days, exceptions, and rates are removed with the center.
+- Rate create requires `If-Match` version. Labor and machine rates are non-negative money with three-letter currency, rounded eight decimals; negative rejects `MANUFACTURING_RATE_INVALID`.
+- `PUT /api/v1/work-centers/{workCenterId}/rates/{rateId}` updates an existing rate with the same validation; `DELETE` removes it. Both require `If-Match` on the work-center version and increment the work-center version.
 - Labor and machine currency must match and equal the legal entity base currency; mismatch rejects `ACCOUNTING_CURRENCY_UNSUPPORTED`. Overhead is `0` to `100` with four decimals; end date cannot precede start.
-- Overlapping rates reject `MANUFACTURING_RATE_PERIOD_CONFLICT`. Rate add increments work-center version.
-- Calendar replace replaces weekly days and exceptions atomically. Weekdays `1` to `7` appear once with minutes `0` to `10080`; exception dates are unique; `0` closes the day; note is up to 128 characters. Invalid values reject `PLATFORM_SETTING_VALUE_INVALID`.
+- Overlapping rates reject `MANUFACTURING_RATE_PERIOD_CONFLICT`. Rate changes increment work-center version, audit, and publish outbox events.
+- Calendar replace `PUT /api/v1/work-centers/{workCenterId}/calendar` requires `If-Match` and replaces weekly days and exceptions atomically. Weekly day `PUT/DELETE /calendar/days/{dayOfWeek}` and date exception `PUT/DELETE /calendar/exceptions/{date}` maintain one entry at a time with `If-Match`. All calendar writes increment the work-center version and return the calendar view with `ETag`. Weekdays `1` to `7` appear once with minutes `0` to `10080`; exception dates are unique; `0` closes the day; note is up to 128 characters. Invalid values reject `PLATFORM_SETTING_VALUE_INVALID`. Deleting a missing day or exception returns the current calendar without changing the version.
 - Calendar query defaults to today through 30 days, maximum 366 days. Exceptions override weekly days; a missing weekday reports `0` with source `none`.
 - Capacity query requires `legalEntityId`, defaults to 30 days, and allows 92 days. Planned minutes are setup plus run time times planned quantity for `released`, `in_progress`, and `on_hold` orders on planned start date.
+- `GET /api/v1/work-centers/{workCenterId}/capacity?from&to` (also `GET /api/v1/manufacturing/work-centers/{workCenterId}/capacity`) returns per-day `capacities` with capacity minutes and source plus `loads` with load minutes, order count, and `overloaded`, and an overall `overloaded` flag. The range defaults to today in the legal entity time zone through 30 days and may span at most 366 days; invalid ranges reject `PLATFORM_SETTING_VALUE_INVALID`.
+- Work-center capacity load includes every non-cancelled, non-closed production order in the legal entity whose operations at the work center are materialized or found in the pinned routing revision or snapshot. For each operation, remaining quantity is `max(0, planned minus completed minus rejected)` for materialized operations or `max(0, order planned minus output)` before materialization. Load minutes are `remaining × runTimeMinutesPerUnit`, plus `setupMinutes` when the operation has not started. Load is attributed to the order's `plannedStart` business date. `overloaded` is load above available capacity; missing calendar capacity is zero.
 - Labor and machine minutes sum report values by report UTC date. Utilization is planned divided by available times 100, rounded two decimals, or zero when available is zero. `overloaded` is planned above available.
 - Rows exist for every work center and date. Invalid range rejects `PLATFORM_SETTING_VALUE_INVALID`.
 
@@ -236,6 +259,18 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - `GET /api/v1/production-orders/{productionOrderId}/scrap` uses the same scope and paging, ordered by identifier, and returns scrap and loss records with record identifier, order identifier, report identifier, report number, report type, operation sequence, item, quantity, kind, reason code, note, reporter, reported time, and creation time.
 - Unknown orders, including orders of another tenant, reject `PLATFORM_RESOURCE_NOT_FOUND`. Invalid cursors reject `PLATFORM_CURSOR_INVALID`; invalid limits reject `PLATFORM_PAGE_SIZE_EXCEEDED`.
 
+### Rescheduling
+
+- `POST /api/v1/production-orders/{productionOrderId}/reschedule` body `{ plannedStart, plannedFinish }` requires `manufacturing.order.manage`, `If-Match` version, and status `draft`, `planned`, or `released`. Other statuses reject `MANUFACTURING_ORDER_STATE_INVALID` (409).
+- Rescheduling is rejected with `MANUFACTURING_RESCHEDULE_NOT_ALLOWED` (409) once any production report exists or any order operation has started or recorded started, completed, or rejected quantity.
+- Planned finish cannot precede planned start. Planned finish cannot precede today's business date in the legal entity time zone unless the caller holds `manufacturing.order.approve`. Date failures reject `MANUFACTURING_RESCHEDULE_DATE_INVALID` (422) with `plannedFinish`.
+- Success updates planned dates, shifts each material requirement `requiredDate` by the planned start delta, increments version, audits `rescheduled`, publishes `ProductionOrderRescheduled` with old and new dates and due dates, and returns the order view with `ETag`.
+
+### Work center and definition lifecycle
+
+- Definition deactivation and reactivation require the definition's owning permission (`manufacturing.bom.manage` or `manufacturing.formula.manage`), scoped to the legal entity when set.
+- Work-center and calendar/rate writes require `manufacturing.routing.manage` at the work center legal entity and publish `WorkCenterCreated`, `WorkCenterUpdated`, `WorkCenterDeleted`, `WorkCenterDeactivated`, `WorkCenterReactivated`, `WorkCenterCalendarUpdated`, `WorkCenterRateCreated`, `WorkCenterRateUpdated`, or `WorkCenterRateRemoved`.
+
 ### Completion
 
 - Complete requires `manufacturing.order.complete`, `If-Match` version, and `in_progress`; `completed` returns HTTP 200; other statuses reject `MANUFACTURING_ORDER_STATE_INVALID`.
@@ -308,6 +343,14 @@ Published events also reach platform webhooks.
 |`ProductionDefinitionRevisionCreated`|Published|Reporting|Draft revision with line and operation counts.|
 |`ProductionDefinitionRevisionUpdated`|Published|Reporting|Updated draft revision and version.|
 |`ProductionDefinitionRevisionActivated`|Published|Reporting|Active revision, previous revision, definition version.|
+|`ProductionDefinitionUpdated`|Published|Reporting|Updated code/name and version.|
+|`ProductionDefinitionDeactivated`|Published|Reporting|Inactive definition status and version.|
+|`ProductionDefinitionReactivated`|Published|Reporting|Active definition status and version.|
+|`ProductionOrderRescheduled`|Published|Reporting|Old/new planned dates, version, material requirement due dates.|
+|`WorkCenterCreated` / `WorkCenterUpdated` / `WorkCenterDeleted`|Published|Reporting|Work-center identity, scope, and version.|
+|`WorkCenterDeactivated` / `WorkCenterReactivated`|Published|Reporting|Work-center status transition and version.|
+|`WorkCenterCalendarUpdated`|Published|Reporting|Calendar change and work-center version.|
+|`WorkCenterRateCreated` / `WorkCenterRateUpdated` / `WorkCenterRateRemoved`|Published|Reporting|Rate version values and work-center version.|
 |`MaterialPlanCompleted`|Published|Reporting|Plan, planned orders, counts, warnings, pegs.|
 |`PurchaseRequisitionSuggested`|Published|Reporting|Purchase order, plan, item, quantity, need date, source demand.|
 |`ProductionOrderCreated`|Published|Reporting|Draft order with item, quantity, revisions, rework links.|

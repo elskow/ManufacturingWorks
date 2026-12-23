@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -20,14 +21,16 @@ internal static class WorkCenterCalendarEndpoints
 
     internal static async Task<IResult> Put(
         Guid workCenterId,
-        WorkCenterCalendarPutRequest request,
+        WorkCenterCalendarPutRequest body,
         ManufacturingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
         CancellationToken cancellationToken)
     {
-        if (request is null)
+        if (body is null)
         {
             throw new Rejection(
                 RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
@@ -36,16 +39,10 @@ internal static class WorkCenterCalendarEndpoints
 
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
-        var workCenter = await database.WorkCenters
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == workCenterId, cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No work center matches the identifier.");
-
-        await scopeAuthorizer.Demand(ManufacturingPermissions.RoutingManage, workCenter.LegalEntityId, cancellationToken);
-
+        var now = DateTimeOffset.UtcNow;
         var days = new Dictionary<int, decimal>();
 
-        foreach (var day in request.Days ?? [])
+        foreach (var day in body.Days ?? [])
         {
             if (day.DayOfWeek is < 1 or > 7)
             {
@@ -68,7 +65,7 @@ internal static class WorkCenterCalendarEndpoints
 
         var exceptions = new Dictionary<DateOnly, WorkCenterCalendarExceptionRequest>();
 
-        foreach (var exception in request.Exceptions ?? [])
+        foreach (var exception in body.Exceptions ?? [])
         {
             EnsureCapacity(exception.CapacityMinutes, "exceptions.capacityMinutes");
 
@@ -82,6 +79,12 @@ internal static class WorkCenterCalendarEndpoints
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        var workCenter = await WorkCenterQueries.LockAsync(database, tenantId, workCenterId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No work center matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.RoutingManage, workCenter.LegalEntityId, cancellationToken);
+        request.RequireVersion(workCenter.Version);
+
         var existingDays = await database.WorkCenterCalendarDays
             .Where(x => x.TenantId == tenantId && x.WorkCenterId == workCenterId)
             .ToListAsync(cancellationToken);
@@ -118,7 +121,12 @@ internal static class WorkCenterCalendarEndpoints
             });
         }
 
+        var updatedCenter = Touch(workCenter, now);
+        database.Entry(workCenter).CurrentValues.SetValues(updatedCenter);
+        AddCalendarEvent(database, tenantId, workCenter.Id, updatedCenter.Version, "calendar_replaced", days.Count, exceptions.Count, now, context);
+
         await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         await auditTrail.Append(
             new AuditEntry(
@@ -131,21 +139,277 @@ internal static class WorkCenterCalendarEndpoints
                 {
                     dayCount = days.Count,
                     exceptionCount = exceptions.Count,
+                    version = updatedCenter.Version,
                 }),
             cancellationToken);
 
+        context.SetVersionHeader(updatedCenter.Version);
+        return Results.Ok(await CalendarViewAsync(database, tenantId, workCenterId, cancellationToken));
+    }
+
+    internal static async Task<IResult> SetDay(
+        Guid workCenterId,
+        int dayOfWeek,
+        WorkCenterCalendarDaySetRequest body,
+        ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        EnsureDayOfWeek(dayOfWeek);
+        EnsureCapacity(body.CapacityMinutes, "capacityMinutes");
+
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        var workCenter = await WorkCenterQueries.LockAsync(database, tenantId, workCenterId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No work center matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.RoutingManage, workCenter.LegalEntityId, cancellationToken);
+        request.RequireVersion(workCenter.Version);
+
+        var existing = await database.WorkCenterCalendarDays
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.WorkCenterId == workCenterId && x.DayOfWeek == dayOfWeek,
+                cancellationToken);
+
+        if (existing is null)
+        {
+            database.WorkCenterCalendarDays.Add(new WorkCenterCalendarDay
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                WorkCenterId = workCenterId,
+                DayOfWeek = dayOfWeek,
+                CapacityMinutes = body.CapacityMinutes,
+                Version = 1,
+            });
+        }
+        else
+        {
+            database.Entry(existing).CurrentValues.SetValues(existing with
+            {
+                CapacityMinutes = body.CapacityMinutes,
+                Version = existing.Version + 1,
+            });
+        }
+
+        var updatedCenter = Touch(workCenter, now);
+        database.Entry(workCenter).CurrentValues.SetValues(updatedCenter);
+        AddCalendarEvent(database, tenantId, workCenter.Id, updatedCenter.Version, "calendar_day_set", dayOfWeek, body.CapacityMinutes, now, context);
+
+        await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        return Results.Ok(new WorkCenterCalendarView(
-            workCenterId,
-            days.OrderBy(x => x.Key).Select(x => new WorkCenterCalendarDayView(x.Key, x.Value)).ToList(),
-            exceptions.Values
-                .OrderBy(x => x.Date)
-                .Select(x => new WorkCenterCalendarExceptionView(
-                    x.Date,
-                    x.CapacityMinutes,
-                    string.IsNullOrWhiteSpace(x.Note) ? null : x.Note.Trim()))
-                .ToList()));
+        await auditTrail.Append(
+            new AuditEntry(
+                "workcenter.calendar.day",
+                "WorkCenter",
+                workCenter.Id,
+                workCenter.LegalEntityId,
+                null,
+                new { dayOfWeek, capacityMinutes = body.CapacityMinutes, version = updatedCenter.Version }),
+            cancellationToken);
+
+        context.SetVersionHeader(updatedCenter.Version);
+        return Results.Ok(await CalendarViewAsync(database, tenantId, workCenterId, cancellationToken));
+    }
+
+    internal static async Task<IResult> DeleteDay(
+        Guid workCenterId,
+        int dayOfWeek,
+        ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        EnsureDayOfWeek(dayOfWeek);
+
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        var workCenter = await WorkCenterQueries.LockAsync(database, tenantId, workCenterId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No work center matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.RoutingManage, workCenter.LegalEntityId, cancellationToken);
+        request.RequireVersion(workCenter.Version);
+
+        var existing = await database.WorkCenterCalendarDays
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.WorkCenterId == workCenterId && x.DayOfWeek == dayOfWeek,
+                cancellationToken);
+
+        if (existing is null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            context.SetVersionHeader(workCenter.Version);
+            return Results.Ok(await CalendarViewAsync(database, tenantId, workCenterId, cancellationToken));
+        }
+
+        database.WorkCenterCalendarDays.Remove(existing);
+
+        var updatedCenter = Touch(workCenter, now);
+        database.Entry(workCenter).CurrentValues.SetValues(updatedCenter);
+        AddCalendarEvent(database, tenantId, workCenter.Id, updatedCenter.Version, "calendar_day_removed", dayOfWeek, 0m, now, context);
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "workcenter.calendar.day_removed",
+                "WorkCenter",
+                workCenter.Id,
+                workCenter.LegalEntityId,
+                new { dayOfWeek },
+                new { version = updatedCenter.Version }),
+            cancellationToken);
+
+        context.SetVersionHeader(updatedCenter.Version);
+        return Results.Ok(await CalendarViewAsync(database, tenantId, workCenterId, cancellationToken));
+    }
+
+    internal static async Task<IResult> SetException(
+        Guid workCenterId,
+        DateOnly date,
+        WorkCenterCalendarExceptionSetRequest body,
+        ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        EnsureCapacity(body.CapacityMinutes, "capacityMinutes");
+        var note = Format.Text(body.Note, "note", 128, false);
+        var trimmedNote = note.Length == 0 ? null : note;
+
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        var workCenter = await WorkCenterQueries.LockAsync(database, tenantId, workCenterId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No work center matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.RoutingManage, workCenter.LegalEntityId, cancellationToken);
+        request.RequireVersion(workCenter.Version);
+
+        var existing = await database.WorkCenterCalendarExceptions
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.WorkCenterId == workCenterId && x.Date == date,
+                cancellationToken);
+
+        if (existing is null)
+        {
+            database.WorkCenterCalendarExceptions.Add(new WorkCenterCalendarException
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                WorkCenterId = workCenterId,
+                Date = date,
+                CapacityMinutes = body.CapacityMinutes,
+                Note = trimmedNote,
+                Version = 1,
+            });
+        }
+        else
+        {
+            database.Entry(existing).CurrentValues.SetValues(existing with
+            {
+                CapacityMinutes = body.CapacityMinutes,
+                Note = trimmedNote,
+                Version = existing.Version + 1,
+            });
+        }
+
+        var updatedCenter = Touch(workCenter, now);
+        database.Entry(workCenter).CurrentValues.SetValues(updatedCenter);
+        AddCalendarEvent(database, tenantId, workCenter.Id, updatedCenter.Version, "calendar_exception_set", date, body.CapacityMinutes, now, context);
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "workcenter.calendar.exception",
+                "WorkCenter",
+                workCenter.Id,
+                workCenter.LegalEntityId,
+                null,
+                new { date, capacityMinutes = body.CapacityMinutes, note = trimmedNote, version = updatedCenter.Version }),
+            cancellationToken);
+
+        context.SetVersionHeader(updatedCenter.Version);
+        return Results.Ok(await CalendarViewAsync(database, tenantId, workCenterId, cancellationToken));
+    }
+
+    internal static async Task<IResult> DeleteException(
+        Guid workCenterId,
+        DateOnly date,
+        ManufacturingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        var workCenter = await WorkCenterQueries.LockAsync(database, tenantId, workCenterId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No work center matches the identifier.");
+
+        await scopeAuthorizer.Demand(ManufacturingPermissions.RoutingManage, workCenter.LegalEntityId, cancellationToken);
+        request.RequireVersion(workCenter.Version);
+
+        var existing = await database.WorkCenterCalendarExceptions
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.WorkCenterId == workCenterId && x.Date == date,
+                cancellationToken);
+
+        if (existing is null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            context.SetVersionHeader(workCenter.Version);
+            return Results.Ok(await CalendarViewAsync(database, tenantId, workCenterId, cancellationToken));
+        }
+
+        database.WorkCenterCalendarExceptions.Remove(existing);
+
+        var updatedCenter = Touch(workCenter, now);
+        database.Entry(workCenter).CurrentValues.SetValues(updatedCenter);
+        AddCalendarEvent(database, tenantId, workCenter.Id, updatedCenter.Version, "calendar_exception_removed", date, 0m, now, context);
+
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        await auditTrail.Append(
+            new AuditEntry(
+                "workcenter.calendar.exception_removed",
+                "WorkCenter",
+                workCenter.Id,
+                workCenter.LegalEntityId,
+                new { date },
+                new { version = updatedCenter.Version }),
+            cancellationToken);
+
+        context.SetVersionHeader(updatedCenter.Version);
+        return Results.Ok(await CalendarViewAsync(database, tenantId, workCenterId, cancellationToken));
     }
 
     internal static async Task<IResult> Get(
@@ -300,6 +564,79 @@ internal static class WorkCenterCalendarEndpoints
         }
 
         return Results.Ok(new CapacityReportView(entityId, fromDate, toDate, rows));
+    }
+
+    private static WorkCenter Touch(WorkCenter workCenter, DateTimeOffset now) => workCenter with
+    {
+        Version = workCenter.Version + 1,
+        UpdatedAt = now,
+    };
+
+    private static void AddCalendarEvent(
+        ManufacturingDbContext database,
+        Guid tenantId,
+        Guid workCenterId,
+        int workCenterVersion,
+        string change,
+        object key,
+        decimal value,
+        DateTimeOffset now,
+        HttpContext context)
+    {
+        var eventId = Guid.NewGuid();
+        Outbox.Add(
+            database,
+            Outbox.Create(
+                tenantId,
+                eventId,
+                "WorkCenterCalendarUpdated",
+                new
+                {
+                    eventId,
+                    tenantId,
+                    occurredAt = now,
+                    workCenterId,
+                    change,
+                    key,
+                    value,
+                    version = workCenterVersion,
+                },
+                now,
+                ManufacturingRequestContext.CorrelationId(context)));
+    }
+
+    private static async Task<WorkCenterCalendarView> CalendarViewAsync(
+        ManufacturingDbContext database,
+        Guid tenantId,
+        Guid workCenterId,
+        CancellationToken cancellationToken)
+    {
+        var days = await database.WorkCenterCalendarDays
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.WorkCenterId == workCenterId)
+            .OrderBy(x => x.DayOfWeek)
+            .ToListAsync(cancellationToken);
+        var exceptions = await database.WorkCenterCalendarExceptions
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.WorkCenterId == workCenterId)
+            .OrderBy(x => x.Date)
+            .ToListAsync(cancellationToken);
+
+        return new WorkCenterCalendarView(
+            workCenterId,
+            days.Select(x => new WorkCenterCalendarDayView(x.DayOfWeek, x.CapacityMinutes)).ToList(),
+            exceptions.Select(x => new WorkCenterCalendarExceptionView(x.Date, x.CapacityMinutes, x.Note)).ToList());
+    }
+
+    private static void EnsureDayOfWeek(int dayOfWeek)
+    {
+        if (dayOfWeek is < 1 or > 7)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "dayOfWeek is 1 (Monday) through 7 (Sunday).",
+                new Dictionary<string, string> { ["dayOfWeek"] = "1 to 7." });
+        }
     }
 
     private static void EnsureCapacity(decimal minutes, string field)

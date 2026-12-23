@@ -8,6 +8,10 @@ internal sealed record CreateProductionDefinitionRequest(
     string? ProductionModel,
     Guid? FacilityId);
 
+internal sealed record UpdateProductionDefinitionRequest(
+    string? Code,
+    string? Name);
+
 internal sealed record CreateProductionDefinitionRevisionRequest(
     string? RevisionCode,
     DateOnly? EffectiveFrom,
@@ -95,6 +99,15 @@ internal sealed record CreateWorkCenterRateRequest(
     string? OverheadPercentage,
     DateOnly? EffectiveFrom,
     DateOnly? EffectiveTo);
+
+internal sealed record UpdateWorkCenterRequest(
+    string? Code,
+    string? Name,
+    Guid? FacilityId);
+
+internal sealed record WorkCenterCalendarDaySetRequest(decimal CapacityMinutes);
+
+internal sealed record WorkCenterCalendarExceptionSetRequest(decimal CapacityMinutes, string? Note);
 
 internal sealed record WorkCenterView(
     Guid Id,
@@ -199,7 +212,8 @@ internal sealed record ProductionOrderMaterialView(
     QuantityView OverConsumedQuantity,
     string ScrapFactor,
     string IssuePolicy,
-    Guid? ReservationId);
+    Guid? ReservationId,
+    DateOnly? RequiredDate);
 
 internal sealed record ProductionOrderOperationView(
     Guid Id,
@@ -500,3 +514,29 @@ internal sealed record CapacityReportView(
     DateOnly From,
     DateOnly To,
     IReadOnlyList<CapacityRowView> Rows);
+
+internal sealed record WorkCenterCapacityDayView(
+    DateOnly Date,
+    decimal CapacityMinutes,
+    string Source);
+
+internal sealed record WorkCenterLoadDayView(
+    DateOnly Date,
+    decimal LoadMinutes,
+    int OrderCount,
+    bool Overloaded);
+
+internal sealed record WorkCenterCapacityView(
+    Guid WorkCenterId,
+    string WorkCenterCode,
+    string WorkCenterName,
+    Guid LegalEntityId,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<WorkCenterCapacityDayView> Capacities,
+    IReadOnlyList<WorkCenterLoadDayView> Loads,
+    bool Overloaded);
+
+internal sealed record RescheduleProductionOrderRequest(
+    DateOnly? PlannedStart,
+    DateOnly? PlannedFinish);

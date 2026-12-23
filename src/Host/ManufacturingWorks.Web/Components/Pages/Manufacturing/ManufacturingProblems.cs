@@ -48,6 +48,10 @@ internal static class ManufacturingProblems
             "MANUFACTURING_ORDER_INCOMPLETE" => "The order still has unfinished items.",
             "MANUFACTURING_OPERATION_SEQUENCE_INVALID" => "Finish the earlier operations before reporting this one.",
             "MANUFACTURING_OPERATIONS_INCOMPLETE" => "Every routing operation must be completed before the order can complete.",
+            "MANUFACTURING_DEFINITION_IN_USE" => "This definition is still used by released or in-progress production orders.",
+            "MANUFACTURING_WORK_CENTER_IN_USE" => "This work center is still used by production or routing operations.",
+            "MANUFACTURING_RESCHEDULE_NOT_ALLOWED" => "This order cannot be rescheduled after operations or reports have recorded movement.",
+            "MANUFACTURING_RESCHEDULE_DATE_INVALID" => "Check the planned start and finish dates.",
             _ => "Check the listed items.",
         };
     }

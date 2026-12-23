@@ -72,6 +72,8 @@ public static class RejectionProblem
             or RejectionCodes.MANUFACTURING_REVISION_CONFLICT or RejectionCodes.MANUFACTURING_PLANNING_RUN_CONFLICT
             or RejectionCodes.MANUFACTURING_RATE_PERIOD_CONFLICT or RejectionCodes.MANUFACTURING_DEFINITION_DUPLICATE
             or RejectionCodes.MANUFACTURING_DEFINITION_CODE_DUPLICATE or RejectionCodes.MANUFACTURING_WORK_CENTER_CODE_DUPLICATE
+            or RejectionCodes.MANUFACTURING_DEFINITION_IN_USE or RejectionCodes.MANUFACTURING_WORK_CENTER_IN_USE
+            or RejectionCodes.MANUFACTURING_RESCHEDULE_NOT_ALLOWED
             or RejectionCodes.ACCOUNTING_ACCOUNT_CODE_DUPLICATE or RejectionCodes.ACCOUNTING_ACCOUNT_IN_USE
             or RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_IN_USE or RejectionCodes.ACCOUNTING_PERIOD_EXISTS
             or RejectionCodes.ACCOUNTING_PERIOD_OPEN_EXISTS
@@ -135,6 +137,7 @@ public static class RejectionProblem
         RejectionCodes.REPORTING_KPI_UNDEFINED or RejectionCodes.PLATFORM_ATTACHMENT_INVALID
             or RejectionCodes.PLATFORM_WEBHOOK_EVENT_UNKNOWN or RejectionCodes.PLATFORM_PASSWORD_POLICY_INVALID
             or RejectionCodes.PROCUREMENT_DEPARTMENT_INVALID or RejectionCodes.MANUFACTURING_DEPARTMENT_INVALID
+            or RejectionCodes.MANUFACTURING_RESCHEDULE_DATE_INVALID
             or RejectionCodes.PLATFORM_CURRENCY_INVALID or RejectionCodes.MASTERDATA_CURRENCY_INVALID => StatusCodes.Status422UnprocessableEntity,
         RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE or RejectionCodes.SALES_INVOICE_UNAVAILABLE or RejectionCodes.REPORTING_DATA_UNAVAILABLE
             or RejectionCodes.REPORTING_SOURCE_UNAVAILABLE => StatusCodes.Status503ServiceUnavailable,

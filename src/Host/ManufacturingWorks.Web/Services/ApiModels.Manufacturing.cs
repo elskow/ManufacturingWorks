@@ -51,6 +51,21 @@ public sealed record CapacityReport(
     DateOnly To,
     IReadOnlyList<CapacityRow> Rows);
 
+public sealed record WorkCenterCapacityDay(DateOnly Date, decimal CapacityMinutes, string Source);
+
+public sealed record WorkCenterLoadDay(DateOnly Date, decimal LoadMinutes, int OrderCount, bool Overloaded);
+
+public sealed record WorkCenterCapacity(
+    Guid WorkCenterId,
+    string WorkCenterCode,
+    string WorkCenterName,
+    Guid LegalEntityId,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<WorkCenterCapacityDay> Capacities,
+    IReadOnlyList<WorkCenterLoadDay> Loads,
+    bool Overloaded);
+
 public sealed record MaterialPlan(Guid Id, Guid LegalEntityId, string RunKey, DateOnly HorizonStart, DateOnly HorizonEnd, int BucketCount, string Status, int PlannedOrderCount, int PurchaseSuggestionCount, string PurchaseSuggestionStatus, string? PurchaseSuggestionFailureCode, string? PurchaseSuggestionFailureMessage, IReadOnlyList<string> WarningCodes, DateTimeOffset StartedAt, DateTimeOffset CompletedAt, IReadOnlyList<PlannedOrder> PlannedOrders, IReadOnlyList<MaterialPlanLine> Lines);
 
 public sealed record PlannedOrder(Guid Id, Guid MaterialPlanId, Guid LegalEntityId, Guid ItemId, QuantityValue Quantity, DateOnly NeedDate, string? PeggedDemandDocument, string Action, string Status, Guid? ProductionOrderId, DefinitionRevisionIdsView? DefinitionRevisionIds, Guid? FacilityId, DateOnly? PlannedStart, DateOnly? PlannedFinish, int Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
@@ -61,7 +76,7 @@ public sealed record ProductionOrder(Guid Id, int Version, string OrderNumber, G
 
 public sealed record ProductionOrderOutputLine(Guid ItemId, string Uom, string? PlannedYieldPercentage, string? OutputType);
 
-public sealed record ProductionRequirement(Guid Id, int LineNumber, Guid ItemId, QuantityValue RequiredQuantity, QuantityValue IssuedQuantity, QuantityValue ConsumedQuantity, QuantityValue OverConsumedQuantity, string ScrapFactor, string IssuePolicy, Guid? ReservationId);
+public sealed record ProductionRequirement(Guid Id, int LineNumber, Guid ItemId, QuantityValue RequiredQuantity, QuantityValue IssuedQuantity, QuantityValue ConsumedQuantity, QuantityValue OverConsumedQuantity, string ScrapFactor, string IssuePolicy, Guid? ReservationId, DateOnly? RequiredDate = null);
 
 public sealed record ProductionOperation(Guid Id, int Sequence, Guid WorkCenterId, int SetupMinutes, string RunTimeMinutesPerUnit, QuantityValue PlannedQuantity, QuantityValue StartedQuantity, QuantityValue CompletedQuantity, QuantityValue RejectedQuantity, string Status, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, Guid? OperatorUserId);
 

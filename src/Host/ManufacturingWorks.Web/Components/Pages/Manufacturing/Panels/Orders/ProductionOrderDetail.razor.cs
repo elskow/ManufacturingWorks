@@ -71,6 +71,16 @@ public partial class ProductionOrderDetail
     private bool _canMaterialRequest => Session.HasPermission("manufacturing.material.request");
     private bool _canReport => Session.HasPermission("manufacturing.progress.record") || Session.HasPermission("manufacturing.consumption.record");
 
+    private bool CanReschedule =>
+        Order.Status is "draft" or "planned" or "released"
+        && _reports.Count == 0
+        && Order.Operations.All(operation =>
+            operation.Status == "pending"
+            && operation.StartedAt is null
+            && operation.StartedQuantity.Amount == 0
+            && operation.CompletedQuantity.Amount == 0
+            && operation.RejectedQuantity.Amount == 0);
+
     private ApiProblem? _problem;
     private string? _notice;
     private bool _cancelling;
@@ -82,6 +92,10 @@ public partial class ProductionOrderDetail
     private Guid? _reworkLotId;
     private List<LotView> _reworkLots = [];
     private HashSet<int> _reworkOperationSequences = [];
+    private bool _scheduling;
+    private string _scheduleStart = "";
+    private string _scheduleFinish = "";
+    private bool _scheduleBusy;
 
     private List<string> CompletionBlockers
     {
@@ -360,6 +374,64 @@ public partial class ProductionOrderDetail
         _holding = false;
         _holdReason = "";
         await NotifyAsync($"Production order {result.Value.OrderNumber} placed on hold.");
+    }
+
+    private void BeginSchedule()
+    {
+        _scheduling = true;
+        _scheduleStart = Order.PlannedStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        _scheduleFinish = Order.PlannedFinish.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        _holding = false;
+        _cancelling = false;
+        _reworking = false;
+        _problem = null;
+        _notice = null;
+    }
+
+    private void AbortSchedule()
+    {
+        _scheduling = false;
+        _scheduleStart = "";
+        _scheduleFinish = "";
+    }
+
+    private async Task SaveScheduleAsync()
+    {
+        if (!DateOnly.TryParseExact(_scheduleStart, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var plannedStart)
+            || !DateOnly.TryParseExact(_scheduleFinish, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var plannedFinish))
+        {
+            await ShowProblemAsync(Missing("plannedStart", "Choose both a planned start and planned finish date."));
+            return;
+        }
+
+        if (plannedFinish < plannedStart)
+        {
+            await ShowProblemAsync(Missing("plannedFinish", "Planned finish must be on or after planned start."));
+            return;
+        }
+
+        _scheduleBusy = true;
+        _problem = null;
+
+        var result = await Api.PostAsync<ProductionOrder>(
+            $"production-orders/{Order.Id}/reschedule",
+            new
+            {
+                plannedStart = plannedStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                plannedFinish = plannedFinish.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            },
+            ifMatch: Order.Version);
+
+        _scheduleBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        _scheduling = false;
+        await NotifyAsync($"Production order {result.Value.OrderNumber} rescheduled to {result.Value.PlannedStart:yyyy-MM-dd} – {result.Value.PlannedFinish:yyyy-MM-dd}.");
     }
 
     private async Task ResumeOrderAsync()

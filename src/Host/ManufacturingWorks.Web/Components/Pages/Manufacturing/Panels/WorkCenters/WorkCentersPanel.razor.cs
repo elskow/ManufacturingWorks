@@ -45,6 +45,26 @@ public partial class WorkCentersPanel
     private string _capTo = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(14).ToString("yyyy-MM-dd");
     private List<CapacityRow> _capacityRows = [];
     private bool _capacityLoaded;
+    private string _tab = "overview";
+    private bool _centerBusy;
+    private WorkCenter? _editCenter;
+    private string _editCode = "";
+    private string _editName = "";
+    private Guid? _editFacilityId;
+    private bool _editBusy;
+    private Guid? _editingRateId;
+    private Guid? _loadWorkCenterId;
+    private string _loadFrom = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    private string _loadTo = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(14).ToString("yyyy-MM-dd");
+    private WorkCenterCapacity? _loadCapacity;
+    private WorkCenterCalendarRange? _loadCalendar;
+    private bool _loadBusy;
+    private ApiProblem? _loadProblem;
+
+    private WorkCenter? LoadCenter =>
+        _loadWorkCenterId is { } id ? _workCenters.FirstOrDefault(x => x.Id == id) : null;
+
+    private bool IsLoadTab => _tab == "load";
 
     protected override async Task OnParametersSetAsync()
     {
@@ -204,7 +224,8 @@ public partial class WorkCentersPanel
                     capacityMinutes = x.CapacityMinutes,
                     note = x.Note,
                 }).ToList(),
-            });
+            },
+            ifMatch: center.Version);
 
         _calBusy = false;
 
@@ -216,7 +237,15 @@ public partial class WorkCentersPanel
 
         _success = $"Calendar saved for {center.Code}.";
         _calendarCenter = null;
-        await LoadCapacityAsync();
+        await LoadAsync();
+        if (IsLoadTab)
+        {
+            await LoadWorkCenterCapacityAsync();
+        }
+        else
+        {
+            await LoadCapacityAsync();
+        }
     }
 
     private async Task LoadCapacityAsync()
@@ -261,10 +290,204 @@ public partial class WorkCentersPanel
         await LoadAsync();
     }
 
+    private void SetTab(string tab)
+    {
+        _tab = tab;
+        _actionProblem = null;
+        _success = null;
+    }
+
+    private void BeginEdit(WorkCenter center)
+    {
+        _editCenter = center;
+        _editCode = center.Code;
+        _editName = center.Name;
+        _editFacilityId = center.FacilityId;
+        _actionProblem = null;
+        _success = null;
+    }
+
+    private void CancelEdit()
+    {
+        _editCenter = null;
+        _editCode = "";
+        _editName = "";
+        _editFacilityId = null;
+    }
+
+    private async Task SaveEditAsync()
+    {
+        if (_editCenter is not { } center)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_editCode) || string.IsNullOrWhiteSpace(_editName) || _editFacilityId is null)
+        {
+            _actionProblem = Missing("code", "Give the work center a code, a name, and a facility.");
+            return;
+        }
+
+        _editBusy = true;
+        _actionProblem = null;
+
+        var result = await Api.PutAsync<WorkCenter>(
+            $"work-centers/{center.Id}",
+            new
+            {
+                code = _editCode.Trim().ToUpperInvariant(),
+                name = _editName.Trim(),
+                facilityId = _editFacilityId,
+            },
+            ifMatch: center.Version);
+
+        _editBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _success = $"Work center {result.Value.Code} updated.";
+        _editCenter = null;
+        await LoadAsync();
+    }
+
+    private async Task SetCenterActiveAsync(WorkCenter center, bool activate)
+    {
+        _centerBusy = true;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.PostAsync<WorkCenter>(
+            $"work-centers/{center.Id}/{(activate ? "reactivate" : "deactivate")}",
+            new { },
+            ifMatch: center.Version);
+
+        _centerBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _success = activate
+            ? $"Work center {result.Value.Code} reactivated."
+            : $"Work center {result.Value.Code} deactivated.";
+        await LoadAsync();
+    }
+
+    private async Task DeleteCenterAsync(WorkCenter center)
+    {
+        _centerBusy = true;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.DeleteAsync($"work-centers/{center.Id}", ifMatch: center.Version);
+
+        _centerBusy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _success = $"Work center {center.Code} deleted.";
+        if (_editCenter?.Id == center.Id)
+        {
+            CancelEdit();
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task DeleteRateAsync(WorkCenter center, WorkCenterRate rate)
+    {
+        _centerBusy = true;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.DeleteAsync(
+            $"work-centers/{center.Id}/rates/{rate.Id}",
+            ifMatch: center.Version);
+
+        _centerBusy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _success = $"Rate effective {rate.EffectiveFrom:yyyy-MM-dd} removed from {center.Code}.";
+        await LoadAsync();
+    }
+
+    private void SelectLoadCenter(ChangeEventArgs args)
+    {
+        _loadWorkCenterId = Guid.TryParse(args.Value?.ToString(), out var id) ? id : null;
+        _loadCapacity = null;
+        _loadCalendar = null;
+        _loadProblem = null;
+    }
+
+    private async Task LoadWorkCenterCapacityAsync()
+    {
+        if (LoadCenter is not { } center)
+        {
+            _loadProblem = Missing("workCenterId", "Choose a work center to inspect its capacity.");
+            return;
+        }
+
+        _loadBusy = true;
+        _loadProblem = null;
+
+        var capacity = await Api.GetAsync<WorkCenterCapacity>(
+            $"work-centers/{center.Id}/capacity?from={_loadFrom}&to={_loadTo}");
+
+        if (!capacity.Ok || capacity.Value is null)
+        {
+            _loadBusy = false;
+            _loadCapacity = null;
+            _loadProblem = ManufacturingProblems.Humanize(capacity.Problem);
+            return;
+        }
+
+        var calendar = await Api.GetAsync<WorkCenterCalendarRange>(
+            $"work-centers/{center.Id}/calendar?from={_loadFrom}&to={_loadTo}");
+
+        _loadBusy = false;
+
+        if (!calendar.Ok || calendar.Value is null)
+        {
+            _loadCapacity = capacity.Value;
+            _loadCalendar = null;
+            _loadProblem = ManufacturingProblems.Humanize(calendar.Problem);
+            return;
+        }
+
+        _loadCapacity = capacity.Value;
+        _loadCalendar = calendar.Value;
+    }
+
+    private WorkCenterLoadDay? LoadFor(DateOnly date) =>
+        _loadCapacity?.Loads.FirstOrDefault(x => x.Date == date);
+
+    private static string SourceLabel(string source) => source switch
+    {
+        "weekly" => "Weekly",
+        "exception" => "Exception",
+        _ => "Closed",
+    };
+
     private void BeginRate(WorkCenter center)
     {
         var latest = center.Rates.OrderByDescending(rate => rate.EffectiveFrom).FirstOrDefault();
         _rateCenter = center;
+        _editingRateId = null;
         _rateLabor = latest is null ? "" : latest.LaborRatePerHour.AmountValue.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
         _rateMachine = latest is null ? "" : latest.MachineRatePerHour.AmountValue.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
         _rateOverhead = latest?.OverheadPercentage ?? "0";
@@ -274,9 +497,23 @@ public partial class WorkCentersPanel
         _success = null;
     }
 
+    private void BeginEditRate(WorkCenter center, WorkCenterRate rate)
+    {
+        _rateCenter = center;
+        _editingRateId = rate.Id;
+        _rateLabor = rate.LaborRatePerHour.AmountValue.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        _rateMachine = rate.MachineRatePerHour.AmountValue.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        _rateOverhead = rate.OverheadPercentage;
+        _rateFrom = rate.EffectiveFrom.ToString("yyyy-MM-dd");
+        _rateTo = rate.EffectiveTo?.ToString("yyyy-MM-dd") ?? "";
+        _actionProblem = null;
+        _success = null;
+    }
+
     private void CancelRate()
     {
         _rateCenter = null;
+        _editingRateId = null;
         _actionProblem = null;
     }
 
@@ -333,17 +570,23 @@ public partial class WorkCentersPanel
 
         _rateBusy = true;
 
-        var result = await Api.PostAsync<WorkCenter>(
-            $"work-centers/{center.Id}/rates",
-            new
-            {
-                laborRatePerHour = new { amount = labor, currency },
-                machineRatePerHour = new { amount = machine, currency },
-                overheadPercentage = overhead.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
-                effectiveFrom = _rateFrom,
-                effectiveTo,
-            },
-            ifMatch: center.Version);
+        var payload = new
+        {
+            laborRatePerHour = new { amount = labor, currency },
+            machineRatePerHour = new { amount = machine, currency },
+            overheadPercentage = overhead.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture),
+            effectiveFrom = _rateFrom,
+            effectiveTo,
+        };
+        var result = _editingRateId is { } rateId
+            ? await Api.PutAsync<WorkCenter>(
+                $"work-centers/{center.Id}/rates/{rateId}",
+                payload,
+                ifMatch: center.Version)
+            : await Api.PostAsync<WorkCenter>(
+                $"work-centers/{center.Id}/rates",
+                payload,
+                ifMatch: center.Version);
 
         _rateBusy = false;
 
@@ -354,8 +597,12 @@ public partial class WorkCentersPanel
         }
 
         var updatedCenter = result.Value;
+        var editing = _editingRateId is not null;
         _rateCenter = null;
-        _success = $"Rate effective {_rateFrom} added to {updatedCenter.Code}.";
+        _editingRateId = null;
+        _success = editing
+            ? $"Rate effective {_rateFrom} updated on {updatedCenter.Code}."
+            : $"Rate effective {_rateFrom} added to {updatedCenter.Code}.";
         await LoadAsync();
         _workCenters = _workCenters
             .Select(centerItem => centerItem.Id == updatedCenter.Id ? updatedCenter : centerItem)

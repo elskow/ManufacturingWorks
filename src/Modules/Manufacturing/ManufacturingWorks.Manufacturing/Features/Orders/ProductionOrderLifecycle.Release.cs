@@ -261,6 +261,7 @@ internal static partial class ProductionOrderLifecycle
                     ScrapFactor = 0,
                     IssuePolicy = IssuePolicies.Manual,
                     ReservationId = null,
+                    RequiredDate = order.PlannedStart,
                 };
 
             var requirements = existingMaterials.Count > 0
@@ -406,6 +407,7 @@ internal static partial class ProductionOrderLifecycle
                     ScrapFactor = line.ScrapFactor,
                     IssuePolicy = line.IssuePolicy,
                     ReservationId = null,
+                    RequiredDate = order.PlannedStart,
                 })
                 .ToList();
 

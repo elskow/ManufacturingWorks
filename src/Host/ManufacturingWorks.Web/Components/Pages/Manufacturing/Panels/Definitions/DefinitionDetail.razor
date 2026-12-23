@@ -11,10 +11,27 @@
         }
         @if (_canDefinitionManage)
         {
-            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginNewRevision" disabled="@_busy">New revision</button>
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginEditMetadata" disabled="@(_busy || _metadataBusy || _lifecycleBusy)">Edit metadata</button>
+            @if (Shown.Status == "active")
+            {
+                <ConfirmAction Label="Deactivate" Variant="secondary"
+                               Prompt="@($"Deactivate definition {Shown.Code}? Existing released orders stay valid, but it cannot start new orders until reactivated.")"
+                               ConfirmLabel="Deactivate definition"
+                               Disabled="@(_busy || _metadataBusy || _lifecycleBusy)"
+                               OnConfirm="() => SetActiveAsync(false)" />
+            }
+            else
+            {
+                <ConfirmAction Label="Reactivate" Variant="primary"
+                               Prompt="@($"Reactivate definition {Shown.Code}? New production orders can use its active revision again.")"
+                               ConfirmLabel="Reactivate definition"
+                               Disabled="@(_busy || _metadataBusy || _lifecycleBusy)"
+                               OnConfirm="() => SetActiveAsync(true)" />
+            }
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginNewRevision" disabled="@(_busy || _metadataBusy || _lifecycleBusy)">New revision</button>
             @if (SelectedRevision is { Status: "draft" })
             {
-                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginEditRevision" disabled="@_busy">Edit draft</button>
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginEditRevision" disabled="@(_busy || _metadataBusy || _lifecycleBusy)">Edit draft</button>
             }
         }
     </Actions>
@@ -36,11 +53,41 @@
             <dd class="m-0 mt-0.5">@(Shown.FacilityId is { } facilityId ? FacilityCode(facilityId) : "Shared")</dd>
         </div>
         <div>
-            <dt class="text-[0.6875rem] font-semibold text-muted">Active revision</dt>
+            <dt class="text-[0.6875rem] font-semibold text-muted">Current revision</dt>
             <dd class="m-0 mt-0.5">@ActiveRevisionCode</dd>
+        </div>
+        <div>
+            <dt class="text-[0.6875rem] font-semibold text-muted">Output types</dt>
+            <dd class="m-0 mt-0.5">@OutputTypesText</dd>
+        </div>
+        <div>
+            <dt class="text-[0.6875rem] font-semibold text-muted">Active state</dt>
+            <dd class="m-0 mt-0.5">@Display.Label(Shown.Status)</dd>
         </div>
     </Facts>
     <ChildContent>
+        @if (_editingMetadata)
+        {
+            <form class="mb-3 grid gap-3 rounded-control border border-line-strong bg-surface-2 p-3" @onsubmit="SaveMetadataAsync" @onsubmit:preventDefault>
+                <h4 class="m-0">Edit definition metadata</h4>
+                <div class="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] items-end gap-3">
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="definition-code">Code</label>
+                        <input id="definition-code" @bind="_metaCode" maxlength="32" required />
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="definition-name">Name</label>
+                        <input id="definition-name" @bind="_metaName" maxlength="128" required />
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-end gap-2">
+                    <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_metadataBusy">
+                        <span>@(_metadataBusy ? "Saving…" : "Save metadata")</span>
+                    </button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CancelMetadata" disabled="@_metadataBusy">Cancel</button>
+                </div>
+            </form>
+        }
         @if (_editingRevision || _editingNew)
         {
             <RevisionEditor @key="_editorKey"

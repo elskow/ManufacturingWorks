@@ -31,6 +31,11 @@ public partial class DefinitionDetail
     private bool _editingRevision;
     private ProductionDefinitionRevision? _editorRevision;
     private string _editorKey = Guid.NewGuid().ToString("N");
+    private bool _editingMetadata;
+    private bool _metadataBusy;
+    private bool _lifecycleBusy;
+    private string _metaCode = "";
+    private string _metaName = "";
 
     private bool _canDefinitionManage => Session.HasPermission(
         Definition.ProductionModel == "process" ? "manufacturing.formula.manage" : "manufacturing.bom.manage");
@@ -44,6 +49,22 @@ public partial class DefinitionDetail
 
     private string ActiveRevisionCode =>
         Revisions.FirstOrDefault(revision => revision.Id == Shown.ActiveRevisionId)?.RevisionCode ?? "None";
+
+    private string OutputTypesText
+    {
+        get
+        {
+            var outputTypes = Revisions
+                .Where(revision => revision.Id == Shown.ActiveRevisionId)
+                .SelectMany(revision => revision.Lines)
+                .Where(line => line.OutputType is not null)
+                .Select(line => Display.Label(line.OutputType!))
+                .Distinct()
+                .ToList();
+
+            return outputTypes.Count == 0 ? "None" : string.Join(", ", outputTypes);
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -59,6 +80,7 @@ public partial class DefinitionDetail
         _editingNew = false;
         _editingRevision = false;
         _editorRevision = null;
+        _editingMetadata = false;
 
         if (Definition.Revisions is not { Count: > 0 })
         {
@@ -140,6 +162,83 @@ public partial class DefinitionDetail
         _editingNew = false;
         _editingRevision = false;
         _editorRevision = null;
+    }
+
+    private void BeginEditMetadata()
+    {
+        _editingMetadata = true;
+        _metaCode = Shown.Code;
+        _metaName = Shown.Name;
+        _problem = null;
+        _notice = null;
+    }
+
+    private void CancelMetadata()
+    {
+        _editingMetadata = false;
+        _metaCode = "";
+        _metaName = "";
+    }
+
+    private async Task SaveMetadataAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_metaCode) || string.IsNullOrWhiteSpace(_metaName))
+        {
+            _problem = new ApiProblem(
+                "WEB_FIELD_REQUIRED",
+                "Give the definition a code and a name.",
+                400,
+                new Dictionary<string, string> { ["code"] = "Required.", ["name"] = "Required." });
+            return;
+        }
+
+        _problem = null;
+        _notice = null;
+        _metadataBusy = true;
+
+        var result = await Api.PutAsync<ProductionDefinition>(
+            $"production-definitions/{Shown.Id}",
+            new { code = _metaCode.Trim().ToUpperInvariant(), name = _metaName.Trim() },
+            ifMatch: Shown.Version);
+
+        _metadataBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _editingMetadata = false;
+        _detailed = result.Value;
+        _notice = $"Definition metadata saved for {result.Value.Code}.";
+        await OnChanged.InvokeAsync(result.Value);
+    }
+
+    private async Task SetActiveAsync(bool activate)
+    {
+        _problem = null;
+        _notice = null;
+        _lifecycleBusy = true;
+
+        var result = await Api.PostAsync<ProductionDefinition>(
+            $"production-definitions/{Shown.Id}/{(activate ? "reactivate" : "deactivate")}",
+            new { },
+            ifMatch: Shown.Version);
+
+        _lifecycleBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _problem = ManufacturingProblems.Humanize(result.Problem);
+            return;
+        }
+
+        _detailed = result.Value;
+        _notice = activate
+            ? $"Definition {result.Value.Code} is active again."
+            : $"Definition {result.Value.Code} is inactive and cannot start new orders.";
+        await OnChanged.InvokeAsync(result.Value);
     }
 
     private async Task RevisionSavedAsync(Guid revisionId)

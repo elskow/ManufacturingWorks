@@ -176,6 +176,7 @@ public sealed record ProductionOrderMaterial
     public decimal ScrapFactor { get; init; }
     public string IssuePolicy { get; init; } = "";
     public Guid? ReservationId { get; init; }
+    public DateOnly? RequiredDate { get; init; }
 }
 
 public sealed record ProductionOrderOperation

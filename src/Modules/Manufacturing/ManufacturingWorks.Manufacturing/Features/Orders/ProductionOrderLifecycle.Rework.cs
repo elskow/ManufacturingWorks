@@ -254,6 +254,7 @@ internal static partial class ProductionOrderLifecycle
             ScrapFactor = 0,
             IssuePolicy = IssuePolicies.Manual,
             ReservationId = null,
+            RequiredDate = child.PlannedStart,
         };
 
         database.ProductionOrders.Add(child);

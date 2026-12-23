@@ -171,7 +171,8 @@ internal static class ProductionOrderQueries
                     Format.Quantity(line.OverConsumedQuantity, line.Uom),
                     line.ScrapFactor.ToString("0.0000", CultureInfo.InvariantCulture),
                     line.IssuePolicy,
-                    line.ReservationId))
+                    line.ReservationId,
+                    line.RequiredDate))
                 .ToList(),
             operations
                 .OrderBy(x => x.Sequence)

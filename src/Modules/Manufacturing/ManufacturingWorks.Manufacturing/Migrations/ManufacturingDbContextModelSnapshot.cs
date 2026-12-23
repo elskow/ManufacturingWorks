@@ -929,6 +929,10 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("production_order_id");
 
+                    b.Property<DateOnly?>("RequiredDate")
+                        .HasColumnType("date")
+                        .HasColumnName("required_date");
+
                     b.Property<decimal>("RequiredQuantity")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")

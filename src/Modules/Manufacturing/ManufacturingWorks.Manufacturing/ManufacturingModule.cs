@@ -49,6 +49,22 @@ public static class ManufacturingModule
         group.MapGet("/production-definitions/{productionDefinitionId:guid}", ProductionDefinitionsEndpoints.Get)
             .Produces<ProductionDefinitionView>()
             .WithETag();
+        group.MapPut("/production-definitions/{productionDefinitionId:guid}", ProductionDefinitionsEndpoints.UpdateMetadata)
+            .Produces<ProductionDefinitionView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPatch("/production-definitions/{productionDefinitionId:guid}", ProductionDefinitionsEndpoints.UpdateMetadata)
+            .Produces<ProductionDefinitionView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/production-definitions/{productionDefinitionId:guid}/deactivate", ProductionDefinitionsEndpoints.Deactivate)
+            .Produces<ProductionDefinitionView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/production-definitions/{productionDefinitionId:guid}/reactivate", ProductionDefinitionsEndpoints.Reactivate)
+            .Produces<ProductionDefinitionView>()
+            .WithIfMatch()
+            .WithETag();
         group.MapPost(
             "/production-definitions/{productionDefinitionId:guid}/revisions",
             ProductionDefinitionsEndpoints.CreateRevision)
@@ -75,14 +91,60 @@ public static class ManufacturingModule
         group.MapGet("/work-centers/{workCenterId:guid}", WorkCentersEndpoints.Get)
             .Produces<WorkCenterView>()
             .WithETag();
+        group.MapPut("/work-centers/{workCenterId:guid}", WorkCentersEndpoints.Update)
+            .Produces<WorkCenterView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapDelete("/work-centers/{workCenterId:guid}", WorkCentersEndpoints.Delete)
+            .Produces(StatusCodes.Status204NoContent)
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/work-centers/{workCenterId:guid}/deactivate", WorkCentersEndpoints.Deactivate)
+            .Produces<WorkCenterView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/work-centers/{workCenterId:guid}/reactivate", WorkCentersEndpoints.Reactivate)
+            .Produces<WorkCenterView>()
+            .WithIfMatch()
+            .WithETag();
         group.MapPost("/work-centers/{workCenterId:guid}/rates", WorkCentersEndpoints.AddRate)
             .Produces<WorkCenterView>()
             .WithIfMatch()
             .WithETag();
+        group.MapPut("/work-centers/{workCenterId:guid}/rates/{rateId:guid}", WorkCentersEndpoints.UpdateRate)
+            .Produces<WorkCenterView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapDelete("/work-centers/{workCenterId:guid}/rates/{rateId:guid}", WorkCentersEndpoints.DeleteRate)
+            .Produces(StatusCodes.Status204NoContent)
+            .WithIfMatch()
+            .WithETag();
         group.MapPut("/work-centers/{workCenterId:guid}/calendar", WorkCenterCalendarEndpoints.Put)
-            .Produces<WorkCenterCalendarView>();
+            .Produces<WorkCenterCalendarView>()
+            .WithIfMatch()
+            .WithETag();
         group.MapGet("/work-centers/{workCenterId:guid}/calendar", WorkCenterCalendarEndpoints.Get)
             .Produces<WorkCenterCalendarRangeView>();
+        group.MapPut("/work-centers/{workCenterId:guid}/calendar/days/{dayOfWeek:int}", WorkCenterCalendarEndpoints.SetDay)
+            .Produces<WorkCenterCalendarView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapDelete("/work-centers/{workCenterId:guid}/calendar/days/{dayOfWeek:int}", WorkCenterCalendarEndpoints.DeleteDay)
+            .Produces<WorkCenterCalendarView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPut("/work-centers/{workCenterId:guid}/calendar/exceptions/{date}", WorkCenterCalendarEndpoints.SetException)
+            .Produces<WorkCenterCalendarView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapDelete("/work-centers/{workCenterId:guid}/calendar/exceptions/{date}", WorkCenterCalendarEndpoints.DeleteException)
+            .Produces<WorkCenterCalendarView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet("/work-centers/{workCenterId:guid}/capacity", WorkCenterCapacityEndpoints.Get)
+            .Produces<WorkCenterCapacityView>();
+        group.MapGet("/manufacturing/work-centers/{workCenterId:guid}/capacity", WorkCenterCapacityEndpoints.Get)
+            .Produces<WorkCenterCapacityView>();
         group.MapGet("/capacity", WorkCenterCalendarEndpoints.Capacity)
             .Produces<CapacityReportView>();
 
@@ -94,6 +156,10 @@ public static class ManufacturingModule
             .WithETag();
         group.MapGet("/production-orders/{productionOrderId:guid}", ProductionOrdersEndpoints.Get)
             .Produces<ProductionOrderView>()
+            .WithETag();
+        group.MapPost("/production-orders/{productionOrderId:guid}/reschedule", ProductionOrderLifecycle.Reschedule)
+            .Produces<ProductionOrderView>()
+            .WithIfMatch()
             .WithETag();
         group.MapPost("/production-orders/{productionOrderId:guid}/plan", ProductionOrderLifecycle.Plan)
             .Produces<ProductionOrderView>()

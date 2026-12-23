@@ -8,6 +8,10 @@
         {
             <ConfirmAction Label="Reverse latest release" Variant="danger" Prompt="@ReverseReleasePrompt" ConfirmLabel="Return to quality hold" Disabled="@Busy" OnConfirm="() => OnReverseRelease.InvokeAsync(Inspection)" />
         }
+        @if (Inspection.Status is "passed" or "failed" && _canRecord)
+        {
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ReinspectAsync" disabled="@Busy">Re-inspect</button>
+        }
     </Actions>
     <Facts>
         <div>
@@ -34,6 +38,15 @@
             <dt class="text-xs font-semibold text-muted">Stock release</dt>
             <dd class="m-0 mt-0.5">@ReleaseStateLabel</dd>
         </div>
+        @if (Inspection.ReinspectionOfInspectionId is not null)
+        {
+            <div>
+                <dt class="text-xs font-semibold text-muted">Re-inspection of</dt>
+                <dd class="m-0 mt-0.5">
+                    <a class="font-mono text-xs font-semibold text-accent-hover" href="@($"/quality/inspections?entity={Inspection.LegalEntityId}&inspection={Inspection.ReinspectionOfInspectionId}")">@OriginalInspectionLabel</a>
+                </dd>
+            </div>
+        }
     </Facts>
     <ChildContent>
     @if (Inspection.Status == "passed" && _canDecide && Inspection.ReleasedAt is null)
@@ -69,6 +82,30 @@
         Source reference <span class="font-mono" title="@Inspection.SourceEventId">@QualitySupport.SourceReference(Inspection.SourceEventId)</span> ·
         completed @QualitySupport.Timestamp(Inspection.CompletedAt, Timezone)
     </p>
+    @if (Inspection.ReinspectionOfInspectionId is not null || Reinspections.Count > 0)
+    {
+        <p class="text-muted text-xs mt-1">
+            @if (Inspection.ReinspectionOfInspectionId is not null)
+            {
+                <span>Re-inspection of <a class="font-mono text-accent-hover" href="@($"/quality/inspections?entity={Inspection.LegalEntityId}&inspection={Inspection.ReinspectionOfInspectionId}")">@OriginalInspectionLabel</a></span>
+            }
+            @if (Reinspections.Count > 0)
+            {
+                if (Inspection.ReinspectionOfInspectionId is not null)
+                {
+                    <span> · </span>
+                }
+                <span>
+                    Re-inspected by
+                    @foreach (var reinspection in Reinspections)
+                    {
+                        <a class="font-mono text-accent-hover" href="@($"/quality/inspections?entity={Inspection.LegalEntityId}&inspection={reinspection.Id}")">@reinspection.InspectionNumber</a>
+                        <span> (@Display.Label(reinspection.Status)) </span>
+                    }
+                </span>
+            }
+        </p>
+    }
     <div class="mt-2 flex flex-wrap items-center gap-1.5">
         <span class="text-xs text-muted">Certificates of analysis</span>
         @if (InspectionCertificates.Count == 0)
@@ -155,11 +192,15 @@
                                     {
                                         <span class="text-xs text-muted">Not recorded</span>
                                     }
-                                    else
-                                    {
-                                        <div class="text-xs">@(string.IsNullOrWhiteSpace(result.MeasuredValue) ? result.Observation : $"{result.MeasuredValue} {result.Uom}")</div>
-                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(result.Passed ? "border-success-line bg-success-bg text-success" : "border-danger-line bg-danger-bg text-danger-text")">@(result.Passed ? "Pass" : "Fail")</span>
-                                    }
+                                            else
+                                            {
+                                                <div class="text-xs">@(string.IsNullOrWhiteSpace(result.MeasuredValue) ? result.Observation : $"{result.MeasuredValue} {result.Uom}")</div>
+                                                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(result.Passed ? "border-success-line bg-success-bg text-success" : "border-danger-line bg-danger-bg text-danger-text")">@(result.Passed ? "Pass" : "Fail")</span>
+                                                @if (_canAmend)
+                                                {
+                                                    <button type="button" class="mt-1 inline-flex items-center min-h-6 rounded-control border border-line-strong bg-surface px-1.5 text-[0.6875rem] font-semibold text-accent-hover hover:bg-surface-2" @onclick="() => BeginAmend(result)" disabled="@Busy">Amend</button>
+                                                }
+                                            }
                                 </td>
                             }
                         </tr>
@@ -186,6 +227,7 @@ else
                     <th scope="col">Equipment</th>
                     <th scope="col">Outcome</th>
                     <th scope="col">Recorded</th>
+                    <th scope="col">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -198,10 +240,95 @@ else
                         <td class="font-mono">@QualitySupport.Text(result.EquipmentCode)</td>
                         <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(result.Passed ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-danger-line bg-danger-bg text-danger-text before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@(result.Passed ? "Pass" : "Fail")</span></td>
                         <td>@QualitySupport.Timestamp(result.RecordedAt, Timezone)</td>
+                        <td>
+                            @if (_canAmend)
+                            {
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-line-strong bg-surface text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => BeginAmend(result)" disabled="@Busy">Amend</button>
+                            }
+                        </td>
                     </tr>
                 }
             </tbody>
         </table>
+    </div>
+}
+@if (Inspection.Amendments.Count > 0)
+{
+    <div class="mt-4">
+        <h3 class="m-0 mb-1.5 text-sm font-semibold">Result amendments</h3>
+        <div class="w-full overflow-auto rounded-control border border-line">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
+                <caption class="sr-only">Inspection result amendment trail</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Result</th>
+                        <th scope="col">Previous</th>
+                        <th scope="col">Amended</th>
+                        <th scope="col">Reason</th>
+                        <th scope="col">Amended by</th>
+                        <th scope="col">When</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var amendment in Inspection.Amendments.OrderByDescending(x => x.AmendedAt))
+                    {
+                        var result = Inspection.Results.FirstOrDefault(x => x.Id == amendment.InspectionResultId);
+                        <tr @key="amendment.Id">
+                            <td class="font-mono">@(result?.CharacteristicCode ?? QualitySupport.ShortId(amendment.InspectionResultId))</td>
+                            <td>@AmendmentValue(amendment.PreviousMeasuredValue, amendment.PreviousObservation) · @AmendmentOutcome(amendment.PreviousPassed)</td>
+                            <td>@AmendmentValue(amendment.NewMeasuredValue, amendment.NewObservation) · @AmendmentOutcome(amendment.NewPassed)</td>
+                            <td class="whitespace-pre-wrap">@amendment.Reason</td>
+                            <td class="font-mono text-xs">@QualitySupport.ShortId(amendment.AmendedByUserId)</td>
+                            <td>@QualitySupport.Timestamp(amendment.AmendedAt, Timezone)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+@if (_amendResult is { } amendResult)
+{
+    <div class="fixed inset-0 z-[160] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CancelAmend">
+        <section class="grid max-h-[calc(100vh-2rem)] w-[min(34rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="amend-result-title" @onclick:stopPropagation>
+            <header class="flex items-start justify-between gap-4">
+                <div>
+                    <p class="m-0 mb-1 text-xs font-bold tracking-[0.06em] uppercase text-muted">Amend inspection result</p>
+                    <h2 id="amend-result-title" class="m-0 text-base">@Inspection.InspectionNumber · @amendResult.CharacteristicCode · sample @amendResult.SampleNumber</h2>
+                    <p class="mt-1 mb-0 text-xs text-muted">The original result stays in the amendment trail. Pass is recomputed from the pinned plan characteristic limits.</p>
+                </div>
+                <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40" aria-label="Close amendment" @onclick="CancelAmend" disabled="@_amendBusy">
+                    <Blazicon Svg="@(Lucide.X.WithSize("16px"))" aria-hidden="true" focusable="false" />
+                </button>
+            </header>
+            <ProblemAlert Problem="@_amendProblem" />
+            <form class="grid gap-3" @onsubmit="SubmitAmendAsync" @onsubmit:preventDefault>
+                <div>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="amend-reason">Reason</label>
+                    <textarea id="amend-reason" rows="2" maxlength="500" required @bind="_amendReason" placeholder="Why is this result being amended?"></textarea>
+                </div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="amend-measured">Measured value</label>
+                        <input id="amend-measured" @bind="_amendMeasuredValue" inputmode="decimal" maxlength="64" />
+                        <p class="m-0 mt-1 text-xs text-muted">Current: @QualitySupport.Text(amendResult.MeasuredValue) @(string.IsNullOrWhiteSpace(amendResult.MeasuredValue) ? "" : amendResult.Uom)</p>
+                    </div>
+                    <div>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="amend-inspected">Inspected at (UTC)</label>
+                        <input id="amend-inspected" type="datetime-local" step="1" value="@_amendInspectedAt" @onchange="e => _amendInspectedAt = e.Value?.ToString() ?? string.Empty" />
+                        <p class="m-0 mt-1 text-xs text-muted">Leave blank to keep the recorded timestamp.</p>
+                    </div>
+                </div>
+                <div>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="amend-observation">Observation</label>
+                    <textarea id="amend-observation" rows="2" maxlength="512" @bind="_amendObservation"></textarea>
+                </div>
+                <footer class="flex flex-wrap justify-end gap-2 border-t border-line pt-3">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold bg-surface border-line-strong text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50" @onclick="CancelAmend" disabled="@_amendBusy">Cancel</button>
+                    <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold border-transparent bg-accent text-accent-ink hover:bg-accent-hover cursor-pointer disabled:opacity-50" disabled="@_amendBusy">@(_amendBusy ? "Amending…" : "Amend result")</button>
+                </footer>
+            </form>
+        </section>
     </div>
 }
     </ChildContent>

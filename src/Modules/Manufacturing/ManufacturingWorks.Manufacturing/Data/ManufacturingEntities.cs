@@ -144,6 +144,8 @@ public sealed record ProductionOrder
     public string? HoldReason { get; init; }
     public int[]? ReworkOperationSequences { get; init; }
     public Guid? MaterialPlanId { get; init; }
+    public Guid? SourceNonconformanceId { get; init; }
+    public string? SourceNonconformanceNumber { get; init; }
 
     public decimal MaterialValue { get; init; }
     public decimal LaborValue { get; init; }

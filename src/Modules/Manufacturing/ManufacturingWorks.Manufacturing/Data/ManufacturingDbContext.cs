@@ -126,7 +126,9 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status, x.CreatedAt });
             entity.HasIndex(x => new { x.TenantId, x.OutputItemId, x.Status });
             entity.HasIndex(x => new { x.TenantId, x.MaterialPlanId });
+            entity.HasIndex(x => new { x.TenantId, x.SourceNonconformanceId });
             entity.Property(x => x.OrderNumber).HasMaxLength(64);
+            entity.Property(x => x.SourceNonconformanceNumber).HasMaxLength(64);
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.ProductionModel).HasMaxLength(16);
             entity.Property(x => x.RevisionCode).HasMaxLength(32);

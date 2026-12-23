@@ -123,6 +123,7 @@ else
                     <th scope="col" class="text-right tabular-nums">Quantity</th>
                     <th scope="col">Stock status</th>
                     <th scope="col">Movement</th>
+                    <th scope="col">Rework order</th>
                     <th scope="col">Decided</th>
                 </tr>
             </thead>
@@ -141,6 +142,16 @@ else
                             else
                             {
                                 @string.Join(" · ", disposition.MovementReferences.Select(reference => QualitySupport.ShortId(reference.DocumentId)))
+                            }
+                        </td>
+                        <td class="font-mono text-xs">
+                            @if (disposition.ReworkProductionOrderId is { } reworkOrderId)
+                            {
+                                <a class="font-semibold text-accent-hover" href="@($"/manufacturing/orders?entity={Nonconformance.LegalEntityId}&order={reworkOrderId}")">@(string.IsNullOrWhiteSpace(disposition.ReworkProductionOrderNumber) ? QualitySupport.ShortId(reworkOrderId) : disposition.ReworkProductionOrderNumber)</a>
+                            }
+                            else
+                            {
+                                <span class="text-muted">—</span>
                             }
                         </td>
                         <td>@QualitySupport.Timestamp(disposition.DecidedAt, Timezone)</td>

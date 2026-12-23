@@ -64,6 +64,21 @@ internal sealed record InspectionResultView(
     string? EquipmentCode,
     int SampleNumber);
 
+internal sealed record InspectionResultAmendmentView(
+    Guid Id,
+    Guid InspectionResultId,
+    string CharacteristicCode,
+    int SampleNumber,
+    string Reason,
+    string? PreviousMeasuredValue,
+    string? PreviousObservation,
+    bool PreviousPassed,
+    string? NewMeasuredValue,
+    string? NewObservation,
+    bool NewPassed,
+    Guid AmendedByUserId,
+    DateTimeOffset AmendedAt);
+
 internal sealed record InspectionSampleView(
     int SampleNumber,
     int ExpectedCount,
@@ -109,6 +124,7 @@ internal sealed record InspectionHistoryView(
     string SourceType,
     string SourceEventId,
     Guid? SourceDocumentId,
+    Guid? ReinspectionOfInspectionId,
     Guid InspectionPlanId,
     Guid PlanRevisionId,
     int PlanRevisionNumber,
@@ -125,6 +141,7 @@ internal sealed record InspectionHistoryView(
     IReadOnlyList<InspectionHistoryNonconformanceView> Nonconformances,
     IReadOnlyList<DispositionView> Dispositions,
     IReadOnlyList<CorrectiveActionView> CorrectiveActions,
+    IReadOnlyList<InspectionResultAmendmentView> Amendments,
     int Version);
 
 internal sealed record InspectionView(
@@ -135,6 +152,7 @@ internal sealed record InspectionView(
     string SourceType,
     string SourceEventId,
     Guid? SourceDocumentId,
+    Guid? ReinspectionOfInspectionId,
     Guid LegalEntityId,
     Guid ItemId,
     Guid? LotId,
@@ -150,6 +168,7 @@ internal sealed record InspectionView(
     int SampleCount,
     IReadOnlyList<InspectionSampleView> Samples,
     IReadOnlyList<InspectionResultView> Results,
+    IReadOnlyList<InspectionResultAmendmentView> Amendments,
     int Version);
 
 internal sealed record CreateInspectionRequest(
@@ -171,6 +190,12 @@ internal sealed record CreateInspectionResultRequest(
     Guid? EquipmentId = null,
     int? SampleNumber = 1);
 
+internal sealed record AmendInspectionResultRequest(
+    string? Reason,
+    string? MeasuredValue,
+    string? Observation,
+    DateTimeOffset? InspectedAt = null);
+
 internal sealed record DispositionView(
     Guid Id,
     Guid NonconformanceId,
@@ -180,7 +205,9 @@ internal sealed record DispositionView(
     string AppliesToStockStatus,
     Guid DecidedBy,
     DateTimeOffset DecidedAt,
-    IReadOnlyList<DocumentRefView> MovementReferences);
+    IReadOnlyList<DocumentRefView> MovementReferences,
+    Guid? ReworkProductionOrderId,
+    string? ReworkProductionOrderNumber);
 
 internal sealed record NonconformanceView(
     Guid Id,
@@ -265,7 +292,15 @@ internal sealed record CreateDispositionRequest(
     string? Decision,
     QuantityPayload? Quantity,
     string? AppliesToStockStatus,
-    Guid? InspectionId);
+    Guid? InspectionId,
+    ReworkProductionOrderPayload? ReworkProductionOrder = null);
+
+internal sealed record ReworkProductionOrderPayload(
+    DateOnly? PlannedStart,
+    DateOnly? PlannedFinish,
+    Guid? FacilityId,
+    Guid? OutputItemId = null,
+    QuantityPayload? Quantity = null);
 
 internal sealed record CorrectiveActionView(
     Guid Id,

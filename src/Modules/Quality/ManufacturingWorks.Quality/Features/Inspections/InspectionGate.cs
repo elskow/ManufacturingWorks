@@ -55,7 +55,8 @@ public sealed class InspectionGate(
             .FirstOrDefaultAsync(
                 x => x.TenantId == tenantId
                     && x.SourceType == source
-                    && x.SourceEventId == sourceEventId,
+                    && x.SourceEventId == sourceEventId
+                    && x.ReinspectionOfInspectionId == null,
                 cancellationToken);
 
         if (existing is not null)

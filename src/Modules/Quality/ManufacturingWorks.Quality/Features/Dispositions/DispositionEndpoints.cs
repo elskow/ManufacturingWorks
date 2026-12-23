@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Inventory;
+using ManufacturingWorks.Contracts.Manufacturing;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -20,6 +22,7 @@ internal static class DispositionEndpoints
         IStockStatusApplier stockStatusApplier,
         IItemCatalog items,
         IAuditTrail auditTrail,
+        IReworkProductionOrderCreator reworkProductionOrders,
         ClaimsPrincipal principal,
         HttpRequest request,
         HttpContext context,
@@ -31,15 +34,36 @@ internal static class DispositionEndpoints
         var actorUserId = session.UserId;
         var correlationId = QualityRequestContext.CorrelationId(context);
         var idempotencyKey = request.IdempotencyKey();
-        var fingerprint = QualityRequest.Fingerprint(new
-        {
-            nonconformanceId,
-            decision = body.Decision,
-            appliesToStockStatus = body.AppliesToStockStatus,
-            inspectionId = body.InspectionId,
-            quantityValue = body.Quantity?.Value,
-            quantityUom = body.Quantity?.Uom,
-        });
+        var reworkRequest = body.ReworkProductionOrder;
+        object fingerprintPayload = reworkRequest is null
+            ? new
+            {
+                nonconformanceId,
+                decision = body.Decision,
+                appliesToStockStatus = body.AppliesToStockStatus,
+                inspectionId = body.InspectionId,
+                quantityValue = body.Quantity?.Value,
+                quantityUom = body.Quantity?.Uom,
+            }
+            : new
+            {
+                nonconformanceId,
+                decision = body.Decision,
+                appliesToStockStatus = body.AppliesToStockStatus,
+                inspectionId = body.InspectionId,
+                quantityValue = body.Quantity?.Value,
+                quantityUom = body.Quantity?.Uom,
+                reworkProductionOrder = new
+                {
+                    plannedStart = reworkRequest.PlannedStart,
+                    plannedFinish = reworkRequest.PlannedFinish,
+                    facilityId = reworkRequest.FacilityId,
+                    outputItemId = reworkRequest.OutputItemId,
+                    quantityValue = reworkRequest.Quantity?.Value,
+                    quantityUom = reworkRequest.Quantity?.Uom,
+                },
+            };
+        var fingerprint = QualityRequest.Fingerprint(fingerprintPayload);
         var now = DateTimeOffset.UtcNow;
 
         var replay = await database.Dispositions
@@ -94,6 +118,41 @@ internal static class DispositionEndpoints
                 RejectionCodes.QUALITY_DISPOSITION_TRANSITION_INVALID,
                 $"The decision {decision} applies to {expectedTarget}, not {targetStatus}.",
                 new Dictionary<string, string> { ["appliesToStockStatus"] = expectedTarget });
+        }
+
+        if (reworkRequest is not null && decision != QualityDecisions.Rework)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_DISPOSITION_INVALID,
+                "Only a rework disposition can create a rework production order.",
+                new Dictionary<string, string>
+                {
+                    ["reworkProductionOrder"] = "Allowed only when decision is rework.",
+                });
+        }
+
+        DateOnly reworkPlannedStart = default;
+        DateOnly reworkPlannedFinish = default;
+
+        if (reworkRequest is not null)
+        {
+            reworkPlannedStart = Format.EnsureDate(
+                reworkRequest.PlannedStart,
+                "reworkProductionOrder.plannedStart");
+            reworkPlannedFinish = Format.EnsureDate(
+                reworkRequest.PlannedFinish,
+                "reworkProductionOrder.plannedFinish");
+
+            if (reworkPlannedStart > reworkPlannedFinish)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "The rework production order planned start is later than its planned finish.",
+                    new Dictionary<string, string>
+                    {
+                        ["reworkProductionOrder.plannedFinish"] = "On or after plannedStart.",
+                    });
+            }
         }
 
         var (quantity, uom) = QualityFormat.ParsePositiveQuantity(body.Quantity, "quantity");
@@ -162,6 +221,48 @@ internal static class DispositionEndpoints
         var baseQuantity = await QualityQuantity.ConvertAsync(converter, tenantId, item.ItemId, quantity, uom, item.BaseUom, cancellationToken);
         var deduction = await QualityQuantity.ConvertAsync(converter, tenantId, item.ItemId, baseQuantity, item.BaseUom, nonconformance.Uom, cancellationToken);
 
+        if (reworkRequest is not null)
+        {
+            if (reworkRequest.OutputItemId is { } requestedOutputItemId
+                && requestedOutputItemId != nonconformance.ItemId)
+            {
+                throw new Rejection(
+                    RejectionCodes.QUALITY_REWORK_ORDER_MISMATCH,
+                    "The rework production order item must match the nonconformance item.",
+                    new Dictionary<string, string>
+                    {
+                        ["reworkProductionOrder.outputItemId"] = nonconformance.ItemId.ToString(),
+                    });
+            }
+
+            if (reworkRequest.Quantity is not null)
+            {
+                var (requestedReworkQuantity, requestedReworkUom) = QualityFormat.ParsePositiveQuantity(
+                    reworkRequest.Quantity,
+                    "reworkProductionOrder.quantity");
+                var requestedReworkBase = await QualityQuantity.ConvertAsync(
+                    converter,
+                    tenantId,
+                    item.ItemId,
+                    requestedReworkQuantity,
+                    requestedReworkUom,
+                    item.BaseUom,
+                    cancellationToken);
+
+                if (Math.Round(requestedReworkBase, 6, MidpointRounding.AwayFromZero)
+                    != Math.Round(baseQuantity, 6, MidpointRounding.AwayFromZero))
+                {
+                    throw new Rejection(
+                        RejectionCodes.QUALITY_REWORK_ORDER_MISMATCH,
+                        "The rework production order quantity must match the disposition quantity.",
+                        new Dictionary<string, string>
+                        {
+                            ["reworkProductionOrder.quantity"] = QualityFormat.Plain(baseQuantity),
+                        });
+                }
+            }
+        }
+
         if (deduction > nonconformance.RemainingQuantity)
         {
             throw new Rejection(
@@ -193,6 +294,25 @@ internal static class DispositionEndpoints
 
         var lines = Allocate(availability, baseQuantity, item.BaseUom, targetStatus, nonconformance.ItemId, StockStatuses.QualityHold);
         var deterministicKey = QualityRequest.DeterministicKey(tenantId, nonconformance.Id, idempotencyKey);
+        ReworkProductionOrderResult? reworkOrder = null;
+
+        if (reworkRequest is not null)
+        {
+            reworkOrder = await reworkProductionOrders.CreateAsync(
+                new CreateReworkProductionOrderRequest(
+                    nonconformance.LegalEntityId,
+                    nonconformance.ItemId,
+                    baseQuantity,
+                    item.BaseUom,
+                    reworkPlannedStart,
+                    reworkPlannedFinish,
+                    reworkRequest.FacilityId is { } facilityId && facilityId != Guid.Empty ? facilityId : null,
+                    nonconformance.Id,
+                    nonconformance.NonconformanceNumber,
+                    $"Rework disposition for {nonconformance.NonconformanceNumber}.",
+                    $"{deterministicKey}:rework"),
+                cancellationToken);
+        }
 
         var movement = await stockStatusApplier.ApplyDisposition(
             new DispositionRequest(
@@ -227,6 +347,8 @@ internal static class DispositionEndpoints
             CorrelationId = correlationId,
             InventoryDispositionId = movement.StockDispositionId,
             InventoryPostingId = movement.PostingId,
+            ReworkProductionOrderId = reworkOrder?.Id,
+            ReworkProductionOrderNumber = reworkOrder?.OrderNumber,
         };
 
         var priorRemaining = nonconformance.RemainingQuantity;
@@ -272,6 +394,8 @@ internal static class DispositionEndpoints
                     nonconformance.LotId,
                     remainingQuantity = remaining,
                     nonconformanceStatus = updated.Status,
+                    reworkProductionOrderId = reworkOrder?.Id,
+                    reworkProductionOrderNumber = reworkOrder?.OrderNumber,
                 },
                 now,
                 correlationId));
@@ -299,6 +423,8 @@ internal static class DispositionEndpoints
                     disposition.Quantity,
                     remainingQuantity = remaining,
                     status = updated.Status,
+                    reworkProductionOrderId = disposition.ReworkProductionOrderId,
+                    reworkProductionOrderNumber = disposition.ReworkProductionOrderNumber,
                 }),
             cancellationToken);
 

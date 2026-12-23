@@ -376,6 +376,15 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("reversed_at");
 
+                    b.Property<Guid?>("ReworkProductionOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rework_production_order_id");
+
+                    b.Property<string>("ReworkProductionOrderNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("rework_production_order_number");
+
                     b.Property<string>("TargetStatus")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -470,6 +479,10 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("quantity");
 
+                    b.Property<Guid?>("ReinspectionOfInspectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reinspection_of_inspection_id");
+
                     b.Property<decimal>("ReleasedQuantity")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
@@ -529,13 +542,17 @@ namespace ManufacturingWorks.Quality.Migrations
                     b.HasIndex("TenantId", "PlanRevisionId")
                         .HasDatabaseName("ix_inspections_revision");
 
+                    b.HasIndex("TenantId", "ReinspectionOfInspectionId")
+                        .HasDatabaseName("ix_inspections_reinspection_of");
+
                     b.HasIndex("TenantId", "LegalEntityId", "InspectionNumber")
                         .IsUnique()
                         .HasDatabaseName("ix_inspections_legal_entity_number");
 
                     b.HasIndex("TenantId", "SourceType", "SourceEventId")
                         .IsUnique()
-                        .HasDatabaseName("ix_inspections_source_event");
+                        .HasDatabaseName("ix_inspections_source_event")
+                        .HasFilter("reinspection_of_inspection_id IS NULL");
 
                     b.HasIndex("TenantId", "LegalEntityId", "ItemId", "OpenedAt")
                         .HasDatabaseName("ix_inspections_history");
@@ -815,6 +832,82 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasDatabaseName("ix_inspection_results_inspection_characteristic_sample");
 
                     b.ToTable("inspection_results", "quality");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Quality.InspectionResultAmendment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AmendedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("amended_at");
+
+                    b.Property<Guid>("AmendedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("amended_by_user_id");
+
+                    b.Property<Guid>("InspectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("inspection_id");
+
+                    b.Property<Guid>("InspectionResultId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("inspection_result_id");
+
+                    b.Property<decimal?>("NewMeasuredValue")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("new_measured_value");
+
+                    b.Property<string>("NewObservation")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("new_observation");
+
+                    b.Property<bool>("NewPassed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("new_passed");
+
+                    b.Property<decimal?>("PreviousMeasuredValue")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("previous_measured_value");
+
+                    b.Property<string>("PreviousObservation")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("previous_observation");
+
+                    b.Property<bool>("PreviousPassed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("previous_passed");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_inspection_result_amendments");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_inspection_result_amendments_tenant_id_id");
+
+                    b.HasIndex("TenantId", "InspectionResultId")
+                        .HasDatabaseName("ix_inspection_result_amendments_result");
+
+                    b.HasIndex("TenantId", "InspectionId", "AmendedAt")
+                        .HasDatabaseName("ix_inspection_result_amendments_inspection");
+
+                    b.ToTable("inspection_result_amendments", "quality");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Quality.MeasurementEquipment", b =>

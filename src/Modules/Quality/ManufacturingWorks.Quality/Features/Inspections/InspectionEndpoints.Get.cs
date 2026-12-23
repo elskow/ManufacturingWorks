@@ -29,6 +29,7 @@ internal static partial class InspectionEndpoints
         await scopeAuthorizer.Demand(QualityPermissions.Read, inspection.LegalEntityId, cancellationToken);
 
         var results = await InspectionViews.ResultsAsync(database, tenantId, [inspection.Id], cancellationToken);
+        var amendments = await InspectionViews.AmendmentsAsync(database, tenantId, [inspection.Id], cancellationToken);
         var equipmentCodes = await InspectionViews.EquipmentCodesAsync(database, tenantId, results, cancellationToken);
         var characteristicCounts = await InspectionViews.CharacteristicCountsAsync(
             database,
@@ -49,6 +50,7 @@ internal static partial class InspectionEndpoints
             characteristicCounts.GetValueOrDefault(inspection.PlanRevisionId),
             releases.GetValueOrDefault(inspection.Id),
             releaseContext?.BaseUom,
-            equipmentCodes));
+            equipmentCodes,
+            amendments));
     }
 }

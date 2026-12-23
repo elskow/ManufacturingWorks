@@ -42,9 +42,13 @@ internal static partial class InspectionEndpoints
                 .Where(x => x.TenantId == tenantId
                     && x.SourceType == normalizedSourceType
                     && eventIds.Contains(x.SourceEventId))
+                .OrderBy(x => x.OpenedAt)
+                .ThenBy(x => x.Id)
                 .Select(x => new { x.SourceEventId, x.Id, x.InspectionNumber })
                 .ToListAsync(cancellationToken);
-        var byEvent = existing.ToDictionary(x => x.SourceEventId, StringComparer.Ordinal);
+        var byEvent = existing
+            .GroupBy(x => x.SourceEventId, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
 
         var items = events
             .Select(sourceEvent =>

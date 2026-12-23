@@ -129,6 +129,10 @@
                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => _selectedHistory = null">Close</button>
                             </div>
                             <p class="m-0 mt-1 text-xs text-muted">Revision @historyDetail.PlanRevisionId · Sampling @QualitySupport.Text(historyDetail.SamplingRule) · Samples @historyDetail.SampleCount · @Display.Label(historyDetail.Status) · Opened @QualitySupport.Timestamp(historyDetail.OpenedAt, Timezone) · Completed @QualitySupport.Timestamp(historyDetail.CompletedAt, Timezone)</p>
+                            @if (historyDetail.ReinspectionOfInspectionId is { } originalInspectionId)
+                            {
+                                <p class="m-0 mt-1 text-xs text-muted">Re-inspection of <a class="font-mono font-semibold text-accent-hover" href="@($"/quality/inspections?entity={EntityId}&inspection={originalInspectionId}")">@HistoryInspectionLabel(originalInspectionId)</a></p>
+                            }
                             @if (historyDetail.SampleCount > 1)
                             {
                                 <div class="mt-1 flex flex-wrap items-center gap-1.5">
@@ -201,6 +205,28 @@
                                             @foreach (var action in historyDetail.CorrectiveActions)
                                             {
                                                 <li><span class="font-mono">@action.ActionNumber</span> · @Display.Label(action.Status) · due @action.DueDate.ToString("yyyy-MM-dd")</li>
+                                            }
+                                        </ul>
+                                    }
+                                </section>
+                                <section class="rounded-control border border-line bg-surface p-2">
+                                    <h5 class="m-0 mb-1 text-xs font-semibold uppercase tracking-[0.04em] text-muted">Result amendments</h5>
+                                    @if (historyDetail.Amendments.Count == 0)
+                                    {
+                                        <p class="m-0 text-xs text-muted">No amended results.</p>
+                                    }
+                                    else
+                                    {
+                                        <ul class="m-0 grid list-none gap-1 p-0 text-xs">
+                                            @foreach (var amendment in historyDetail.Amendments.OrderByDescending(x => x.AmendedAt))
+                                            {
+                                                var amendedResult = historyDetail.Results.FirstOrDefault(x => x.Id == amendment.InspectionResultId);
+                                                <li>
+                                                    <span class="font-mono">@(amendedResult?.CharacteristicCode ?? QualitySupport.ShortId(amendment.InspectionResultId))</span>
+                                                    · @(amendment.PreviousPassed ? "Pass" : "Fail") → @(amendment.NewPassed ? "Pass" : "Fail")
+                                                    · @amendment.Reason
+                                                    · @QualitySupport.Timestamp(amendment.AmendedAt, Timezone)
+                                                </li>
                                             }
                                         </ul>
                                     }
@@ -294,6 +320,10 @@
                                 {
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartResultsAsync(inspection)" disabled="@_busy">Record results</button>
                                 }
+                                @if ((inspection.Status is "passed" or "failed") && _canRecord)
+                                {
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => ReinspectAsync(inspection)" disabled="@_busy">Re-inspect</button>
+                                }
                             </td>
                         </tr>
                     }
@@ -322,6 +352,10 @@
                         {
                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-9 px-3 text-xs" @onclick="() => StartResultsAsync(inspection)" disabled="@_busy">Record results</button>
                         }
+                        @if ((inspection.Status is "passed" or "failed") && _canRecord)
+                        {
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => ReinspectAsync(inspection)" disabled="@_busy">Re-inspect</button>
+                        }
                     </div>
                 </li>
             }
@@ -331,7 +365,7 @@
 
     @if (_selectedInspection is { } inspectionDetail)
     {
-        <InspectionDetail @key="(inspectionDetail.Id, inspectionDetail.Version)" Inspection="inspectionDetail" Items="_items" Lots="_lots" Plans="_plans" Certificates="_certificates" Nonconformances="_nonconformances" Timezone="@Timezone" Busy="_busy" OnClose="() => _selectedInspection = null" OnRecordResult="StartResultsAsync" OnRelease="ReleaseInspectionAsync" OnReverseRelease="ReverseReleaseAsync" />
+        <InspectionDetail @key="(inspectionDetail.Id, inspectionDetail.Version)" Inspection="inspectionDetail" Items="_items" Lots="_lots" Plans="_plans" Certificates="_certificates" Nonconformances="_nonconformances" Inspections="_inspections" Timezone="@Timezone" Busy="_busy" OnClose="() => _selectedInspection = null" OnRecordResult="StartResultsAsync" OnRelease="ReleaseInspectionAsync" OnReverseRelease="ReverseReleaseAsync" OnReinspect="ReinspectAsync" OnAmended="InspectionAmendedAsync" />
     }
 
     @if (_resultsInspection is { } resultInspection && _canRecord)

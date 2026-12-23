@@ -76,7 +76,8 @@ internal static class InspectionOpener
             .FirstOrDefaultAsync(
                 x => x.TenantId == tenantId
                     && x.SourceType == command.SourceType
-                    && x.SourceEventId == sourceEventId,
+                    && x.SourceEventId == sourceEventId
+                    && x.ReinspectionOfInspectionId == null,
                 cancellationToken);
 
         if (existing is not null)
@@ -128,6 +129,7 @@ internal static class InspectionOpener
             SourceType = command.SourceType,
             SourceEventId = sourceEventId,
             SourceDocumentId = command.SourceDocumentId,
+            ReinspectionOfInspectionId = null,
             LotId = command.LotId,
             Quantity = quantity,
             Uom = uom,
@@ -189,7 +191,8 @@ internal static class InspectionOpener
                 .FirstOrDefaultAsync(
                     x => x.TenantId == tenantId
                         && x.SourceType == command.SourceType
-                        && x.SourceEventId == sourceEventId,
+                        && x.SourceEventId == sourceEventId
+                        && x.ReinspectionOfInspectionId == null,
                     cancellationToken);
 
             if (replay is not null)

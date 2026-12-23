@@ -176,7 +176,9 @@ public sealed record Disposition(
     string AppliesToStockStatus,
     Guid DecidedBy,
     DateTimeOffset DecidedAt,
-    IReadOnlyList<DocumentRef> MovementReferences);
+    IReadOnlyList<DocumentRef> MovementReferences,
+    Guid? ReworkProductionOrderId = null,
+    string? ReworkProductionOrderNumber = null);
 
 public sealed record CycleCount(
     Guid Id,

@@ -27,4 +27,28 @@ internal sealed class FacilityDirectory(PlatformDbContext database, IHttpContext
                 facility.Code,
                 string.Equals(facility.Status, PlatformStatuses.Active, StringComparison.Ordinal));
     }
+
+    public async Task<FacilitySnapshot?> FindActiveAsync(Guid legalEntityId, CancellationToken cancellationToken)
+    {
+        var session = accessor.HttpContext?.User.Session()
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The call carries no session.");
+
+        var tenantId = session.RequiredTenantId;
+        var facility = await database.Facilities
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && x.Status == PlatformStatuses.Active)
+            .OrderBy(x => x.Code)
+            .ThenBy(x => x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return facility is null
+            ? null
+            : new FacilitySnapshot(
+                facility.Id,
+                facility.LegalEntityId,
+                facility.Code,
+                true);
+    }
 }

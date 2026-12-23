@@ -21,7 +21,9 @@ internal static class QualityDispositions
         disposition.TargetStatus,
         disposition.DecidedByUserId,
         disposition.DecidedAt,
-        MovementReferences(disposition));
+        MovementReferences(disposition),
+        disposition.ReworkProductionOrderId,
+        disposition.ReworkProductionOrderNumber);
 
     internal static IReadOnlyList<DocumentRefView> MovementReferences(Disposition disposition)
     {

@@ -30,6 +30,7 @@ public static class ManufacturingModule
             services.AddHostedService<ScheduledMrpService>();
         }
         services.AddScoped<IReserveDemandSource, ProductionReserveDemandSource>();
+        services.AddScoped<IReworkProductionOrderCreator, ReworkProductionOrderCreator>();
         services.AddScoped<IWipControlFactsReader, WipControlFactsReader>();
         services.AddScoped<IOpenScopeTransactionReader, ManufacturingScopeTransactionReader>();
         services.AddScoped<IAttachmentEntityValidator, ManufacturingAttachmentEntityValidator>();

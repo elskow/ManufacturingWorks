@@ -90,6 +90,17 @@
                 <dt class="text-[0.6875rem] font-semibold text-muted">Revision</dt>
                 <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@Order.RevisionCode</dd>
             </div>
+            @if (Order.SourceNonconformanceId is { } sourceNonconformanceId)
+            {
+                <div>
+                    <dt class="text-[0.6875rem] font-semibold text-muted">Source nonconformance</dt>
+                    <dd class="m-0 mt-0.5">
+                        <a class="font-mono text-[0.82em] font-semibold text-accent-hover" href="@($"/quality/nonconformances?entity={Order.LegalEntityId}&nonconformance={sourceNonconformanceId}")">
+                            @(string.IsNullOrWhiteSpace(Order.SourceNonconformanceNumber) ? sourceNonconformanceId.ToString() : Order.SourceNonconformanceNumber)
+                        </a>
+                    </dd>
+                </div>
+            }
             <div>
                 <dt class="text-[0.6875rem] font-semibold text-muted">Planned start</dt>
                 <dd class="m-0 mt-0.5">@Order.PlannedStart.ToString("yyyy-MM-dd")</dd>

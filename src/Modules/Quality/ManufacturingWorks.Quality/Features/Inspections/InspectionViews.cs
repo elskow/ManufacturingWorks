@@ -61,6 +61,51 @@ internal static class InspectionViews
             .ToDictionaryAsync(x => x.Id, x => x.Code, cancellationToken);
     }
 
+    internal static Task<List<InspectionResultAmendment>> AmendmentsAsync(
+        QualityDbContext database,
+        Guid tenantId,
+        IReadOnlyCollection<Guid> inspectionIds,
+        CancellationToken cancellationToken) =>
+        inspectionIds.Count == 0
+            ? Task.FromResult(new List<InspectionResultAmendment>())
+            : database.InspectionResultAmendments
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && inspectionIds.Contains(x.InspectionId))
+                .OrderBy(x => x.AmendedAt)
+                .ThenBy(x => x.Id)
+                .ToListAsync(cancellationToken);
+
+    internal static IReadOnlyList<InspectionResultAmendmentView> AmendmentViews(
+        IEnumerable<InspectionResult> results,
+        IEnumerable<InspectionResultAmendment> amendments)
+    {
+        var resultsById = results.ToDictionary(x => x.Id);
+
+        return amendments
+            .OrderBy(x => x.AmendedAt)
+            .ThenBy(x => x.Id)
+            .Select(amendment =>
+            {
+                resultsById.TryGetValue(amendment.InspectionResultId, out var result);
+
+                return new InspectionResultAmendmentView(
+                    amendment.Id,
+                    amendment.InspectionResultId,
+                    result?.CharacteristicCode ?? "",
+                    result?.SampleNumber ?? 1,
+                    amendment.Reason,
+                    amendment.PreviousMeasuredValue is { } previousValue ? QualityFormat.Plain(previousValue) : null,
+                    amendment.PreviousObservation,
+                    amendment.PreviousPassed,
+                    amendment.NewMeasuredValue is { } newValue ? QualityFormat.Plain(newValue) : null,
+                    amendment.NewObservation,
+                    amendment.NewPassed,
+                    amendment.AmendedByUserId,
+                    amendment.AmendedAt);
+            })
+            .ToList();
+    }
+
     internal static Task<List<InspectionResult>> ResultsAsync(
         QualityDbContext database,
         Guid tenantId,
@@ -174,6 +219,7 @@ internal static class InspectionViews
         CancellationToken cancellationToken)
     {
         var results = await ResultsAsync(database, tenantId, [inspection.Id], cancellationToken);
+        var amendments = await AmendmentsAsync(database, tenantId, [inspection.Id], cancellationToken);
         var equipmentCodes = await EquipmentCodesAsync(database, tenantId, results, cancellationToken);
         var characteristicCounts = await CharacteristicCountsAsync(
             database,
@@ -193,7 +239,8 @@ internal static class InspectionViews
             characteristicCounts.GetValueOrDefault(inspection.PlanRevisionId),
             releases.GetValueOrDefault(inspection.Id),
             releaseContext?.BaseUom,
-            equipmentCodes);
+            equipmentCodes,
+            amendments);
     }
 
     internal static async Task<Dictionary<Guid, InspectionReleaseContext>> ReleaseContextAsync(
@@ -248,7 +295,8 @@ internal static class InspectionViews
         int expectedCharacteristics,
         InspectionReleaseState? release = null,
         string? baseUom = null,
-        IReadOnlyDictionary<Guid, string>? equipmentCodes = null)
+        IReadOnlyDictionary<Guid, string>? equipmentCodes = null,
+        IReadOnlyList<InspectionResultAmendment>? amendments = null)
     {
         var sampleCount = Math.Max(inspection.SampleCount, 1);
         var resultViews = results
@@ -298,6 +346,7 @@ internal static class InspectionViews
             inspection.SourceType,
             inspection.SourceEventId,
             inspection.SourceDocumentId,
+            inspection.ReinspectionOfInspectionId,
             inspection.LegalEntityId,
             inspection.ItemId,
             inspection.LotId,
@@ -313,6 +362,7 @@ internal static class InspectionViews
             sampleCount,
             samples,
             resultViews,
+            AmendmentViews(results, amendments ?? []),
             inspection.Version);
     }
 }

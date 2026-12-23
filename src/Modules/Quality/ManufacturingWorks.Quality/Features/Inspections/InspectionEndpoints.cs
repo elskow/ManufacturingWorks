@@ -201,6 +201,54 @@ internal static partial class InspectionEndpoints
         return (rounded, characteristic.Uom, observation.Length == 0 ? null : observation, !withinLimits || !body.Passed);
     }
 
+    private static void AddNonconformanceRecordedOutbox(
+        QualityDbContext database,
+        Guid tenantId,
+        Nonconformance nonconformance,
+        DateTimeOffset now,
+        string correlationId)
+    {
+        var nonconformanceEvent = Guid.NewGuid();
+
+        Outbox.Add(
+            database,
+            Outbox.Create(
+                tenantId,
+                nonconformanceEvent,
+                "NonconformanceRecorded",
+                new
+                {
+                    eventId = nonconformanceEvent,
+                    tenantId,
+                    occurredAt = now,
+                    nonconformanceId = nonconformance.Id,
+                    nonconformance.NonconformanceNumber,
+                    nonconformance.InspectionId,
+                    nonconformance.LotId,
+                    nonconformance.CharacteristicId,
+                    nonconformance.SampleNumber,
+                    nonconformance.ItemId,
+                    nonconformance.LegalEntityId,
+                    nonconformance.QuantityAffected,
+                    nonconformance.Uom,
+                    nonconformance.ReasonCode,
+                    nonconformance.Severity,
+                    nonconformance.SourceType,
+                    nonconformance.SupplierId,
+                    nonconformance.SupplierCode,
+                    nonconformance.SupplierName,
+                    nonconformance.PurchaseOrderId,
+                    nonconformance.PurchaseOrderNumber,
+                    nonconformance.OwnerId,
+                    nonconformance.DueDate,
+                    nonconformance.Containment,
+                    nonconformance.DetectedAt,
+                    nonconformance.Status,
+                },
+                now,
+                correlationId));
+    }
+
     private static (DateOnly? From, DateOnly? To) Range(DateOnly? fromDate, DateOnly? toDate)
     {
         if (fromDate is { } start && toDate is { } end && start > end)

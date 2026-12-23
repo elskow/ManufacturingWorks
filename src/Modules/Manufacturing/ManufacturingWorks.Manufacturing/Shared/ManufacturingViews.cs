@@ -176,6 +176,8 @@ internal sealed record ProductionOrderView(
     Guid? ParentLotId,
     Guid? OutputLotId,
     Guid? MaterialPlanId,
+    Guid? SourceNonconformanceId,
+    string? SourceNonconformanceNumber,
     string? CancellationReason,
     string? HoldReason,
     ProductionCostFactsView? CostFacts,

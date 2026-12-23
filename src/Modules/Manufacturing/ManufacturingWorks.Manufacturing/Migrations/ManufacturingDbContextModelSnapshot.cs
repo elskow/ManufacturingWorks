@@ -993,6 +993,15 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("scrap_quantity");
 
+                    b.Property<Guid?>("SourceNonconformanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_nonconformance_id");
+
+                    b.Property<string>("SourceNonconformanceNumber")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("source_nonconformance_number");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -1040,6 +1049,9 @@ namespace ManufacturingWorks.Manufacturing.Migrations
 
                     b.HasIndex("TenantId", "MaterialPlanId")
                         .HasDatabaseName("ix_production_orders_tenant_id_material_plan_id");
+
+                    b.HasIndex("TenantId", "SourceNonconformanceId")
+                        .HasDatabaseName("ix_production_orders_tenant_id_source_nonconformance_id");
 
                     b.HasIndex("TenantId", "LegalEntityId", "OrderNumber")
                         .IsUnique()

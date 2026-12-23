@@ -255,6 +255,44 @@ public partial class InspectionsPanel
 
     private void CancelResults() => _resultsInspection = null;
 
+    private async Task ReinspectAsync(Inspection inspection)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.PostAsync<Inspection>($"inspections/{inspection.Id}/reinspect", null);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Re-inspection {result.Value.InspectionNumber} opened from {inspection.InspectionNumber}.";
+        await LoadAsync();
+        _selectedInspection = _inspections.FirstOrDefault(x => x.Id == result.Value.Id);
+    }
+
+    private async Task InspectionAmendedAsync(Inspection updated)
+    {
+        _actionProblem = null;
+        _success = $"Inspection {updated.InspectionNumber} result amended.";
+        await LoadAsync();
+        _selectedInspection = _inspections.FirstOrDefault(x => x.Id == updated.Id);
+    }
+
+    private string HistoryInspectionLabel(Guid inspectionId) =>
+        _inspections.FirstOrDefault(x => x.Id == inspectionId)?.InspectionNumber
+        ?? QualitySupport.ShortId(inspectionId);
+
     private async Task ResultsCompletedAsync(string message)
     {
         _resultsInspection = null;

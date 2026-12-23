@@ -89,6 +89,7 @@ public static class RejectionProblem
             or RejectionCodes.QUALITY_DISPOSITION_TRANSITION_INVALID or RejectionCodes.QUALITY_PLAN_REVISION_LOCKED
             or RejectionCodes.QUALITY_PLAN_IN_USE or RejectionCodes.QUALITY_NONCONFORMANCE_CLOSED
             or RejectionCodes.QUALITY_RESULT_ALREADY_RECORDED or RejectionCodes.QUALITY_INSPECTION_CLOSED
+            or RejectionCodes.QUALITY_AMENDMENT_NOT_ALLOWED or RejectionCodes.QUALITY_REINSPECTION_NOT_ALLOWED
             or RejectionCodes.QUALITY_INSPECTION_ALREADY_RELEASED or RejectionCodes.QUALITY_INSPECTION_NOT_RELEASED
             or RejectionCodes.QUALITY_CAPA_ALREADY_CLOSED
             or RejectionCodes.QUALITY_CERTIFICATE_ACTIVE_EXISTS
@@ -153,6 +154,10 @@ public static class RejectionProblem
             or RejectionCodes.PROCUREMENT_DEPARTMENT_INVALID or RejectionCodes.MANUFACTURING_DEPARTMENT_INVALID
             or RejectionCodes.MANUFACTURING_RESCHEDULE_DATE_INVALID
             or RejectionCodes.MANUFACTURING_ALLOCATION_INVALID
+            or RejectionCodes.MANUFACTURING_BOM_REQUIRED
+            or RejectionCodes.QUALITY_AMENDMENT_REASON_REQUIRED
+            or RejectionCodes.QUALITY_REINSPECTION_SCOPE_INVALID
+            or RejectionCodes.QUALITY_REWORK_ORDER_MISMATCH
             or RejectionCodes.MANUFACTURING_RETURN_EXCEEDS_ISSUED
             or RejectionCodes.QUALITY_PLAN_SAMPLE_SIZE_INVALID
             or RejectionCodes.PLATFORM_CURRENCY_INVALID or RejectionCodes.MASTERDATA_CURRENCY_INVALID => StatusCodes.Status422UnprocessableEntity,

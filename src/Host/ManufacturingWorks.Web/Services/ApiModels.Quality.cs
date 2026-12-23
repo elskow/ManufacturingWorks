@@ -45,6 +45,20 @@ public sealed record InspectionResult(
     string? EquipmentCode,
     int SampleNumber);
 
+public sealed record InspectionResultAmendment(
+    Guid Id,
+    Guid InspectionId,
+    Guid InspectionResultId,
+    string Reason,
+    string? PreviousMeasuredValue,
+    string? PreviousObservation,
+    bool PreviousPassed,
+    string? NewMeasuredValue,
+    string? NewObservation,
+    bool NewPassed,
+    Guid AmendedByUserId,
+    DateTimeOffset AmendedAt);
+
 public sealed record InspectionSample(
     int SampleNumber,
     int ExpectedCount,
@@ -123,6 +137,7 @@ public sealed record Inspection(
     string SourceType,
     string SourceEventId,
     Guid? SourceDocumentId,
+    Guid? ReinspectionOfInspectionId,
     Guid LegalEntityId,
     Guid ItemId,
     Guid? LotId,
@@ -138,6 +153,7 @@ public sealed record Inspection(
     int SampleCount,
     IReadOnlyList<InspectionSample> Samples,
     IReadOnlyList<InspectionResult> Results,
+    IReadOnlyList<InspectionResultAmendment> Amendments,
     int Version);
 
 public sealed record InspectionSourceEvent(
@@ -178,6 +194,7 @@ public sealed record InspectionHistory(
     string SourceType,
     string SourceEventId,
     Guid? SourceDocumentId,
+    Guid? ReinspectionOfInspectionId,
     Guid InspectionPlanId,
     Guid PlanRevisionId,
     int PlanRevisionNumber,
@@ -194,6 +211,7 @@ public sealed record InspectionHistory(
     IReadOnlyList<InspectionHistoryNonconformance> Nonconformances,
     IReadOnlyList<Disposition> Dispositions,
     IReadOnlyList<CorrectiveAction> CorrectiveActions,
+    IReadOnlyList<InspectionResultAmendment> Amendments,
     int Version);
 
 public sealed record Nonconformance(

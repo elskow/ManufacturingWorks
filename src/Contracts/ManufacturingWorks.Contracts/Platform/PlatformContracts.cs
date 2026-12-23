@@ -259,6 +259,8 @@ public sealed record FacilitySnapshot(
 public interface IFacilityDirectory
 {
     Task<FacilitySnapshot?> Find(Guid facilityId, CancellationToken cancellationToken);
+
+    Task<FacilitySnapshot?> FindActiveAsync(Guid legalEntityId, CancellationToken cancellationToken);
 }
 
 public sealed record AuditEntry(

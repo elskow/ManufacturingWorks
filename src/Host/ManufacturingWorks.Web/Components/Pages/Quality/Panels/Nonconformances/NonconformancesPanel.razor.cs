@@ -30,6 +30,7 @@ public partial class NonconformancesPanel
     private List<Membership> _members = [];
     private List<BusinessPartner> _suppliers = [];
     private List<PurchaseOrder> _purchaseOrders = [];
+    private List<Facility> _facilities = [];
     private string _nonconformanceFilter = "";
     private string? _nonconformanceStatusFilter;
     private string _nonconformanceSupplierFilter = "";
@@ -47,6 +48,11 @@ public partial class NonconformancesPanel
     private List<StockBalanceRow> _dispositionStockRows = [];
     private Dictionary<Guid, string> _dispositionWarehouseCodes = [];
     private Dictionary<Guid, string> _dispositionLocationCodes = [];
+    private bool _dispositionRework;
+    private string _reworkPlannedStart = "";
+    private string _reworkPlannedFinish = "";
+    private Guid? _reworkFacilityId;
+    private (Guid Id, string Number, Guid LegalEntityId)? _createdReworkOrder;
 
     private Nonconformance? _editingNonconformance;
     private string _editSeverity = "major";
@@ -90,6 +96,11 @@ public partial class NonconformancesPanel
             _nonconformanceFilter = "";
             _nonconformanceSupplierFilter = "";
             _nonconformancePurchaseOrderFilter = "";
+            _dispositionRework = false;
+            _reworkPlannedStart = "";
+            _reworkPlannedFinish = "";
+            _reworkFacilityId = null;
+            _createdReworkOrder = null;
 
             if (EntityId is null)
             {
@@ -101,6 +112,7 @@ public partial class NonconformancesPanel
                 _members = [];
                 _suppliers = [];
                 _purchaseOrders = [];
+                _facilities = [];
             }
             else
             {
@@ -128,6 +140,7 @@ public partial class NonconformancesPanel
         var members = await Api.GetAllAsync<Membership>("memberships");
         var suppliers = await Api.GetAllAsync<BusinessPartner>($"business-partners?legalEntityId={entityId}&supplier=true");
         var purchaseOrders = await Api.GetAllAsync<PurchaseOrder>($"purchase-orders?legalEntityId={entityId}");
+        var facilities = await Api.GetAllAsync<Facility>("facilities");
 
         if (EntityId != entityId)
         {
@@ -166,6 +179,12 @@ public partial class NonconformancesPanel
         _members = members.Ok && members.Value is not null ? members.Value : [];
         _suppliers = suppliers.Ok && suppliers.Value is not null ? suppliers.Value : [];
         _purchaseOrders = purchaseOrders.Ok && purchaseOrders.Value is not null ? purchaseOrders.Value : [];
+        _facilities = facilities.Ok && facilities.Value is not null
+            ? facilities.Value
+                .Where(x => x.LegalEntityId == entityId && x.Status == "active")
+                .OrderBy(x => x.Code, StringComparer.Ordinal)
+                .ToList()
+            : [];
     }
 
     private IReadOnlyList<BusinessPartner> SupplierOptions =>
@@ -250,9 +269,15 @@ public partial class NonconformancesPanel
     private async Task StartDispositionAsync(Nonconformance nonconformance)
     {
         _actionProblem = null;
+        _success = null;
+        _createdReworkOrder = null;
         _selectedNonconformance = null;
         _dispositionNonconformance = nonconformance;
         _dispositionDecision = "accept";
+        _dispositionRework = false;
+        _reworkPlannedStart = "";
+        _reworkPlannedFinish = "";
+        _reworkFacilityId = null;
         _dispositionQuantity = nonconformance.RemainingQuantity.Amount.ToString("0.######", CultureInfo.InvariantCulture);
         await LoadDispositionContextAsync(nonconformance);
     }
@@ -367,7 +392,30 @@ public partial class NonconformancesPanel
             .ToList();
     }
 
-    private void DispositionDecisionChanged() => _actionProblem = null;
+    private void DispositionDecisionChanged()
+    {
+        _actionProblem = null;
+
+        if (_dispositionDecision != "rework")
+        {
+            _dispositionRework = false;
+            return;
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        if (string.IsNullOrWhiteSpace(_reworkPlannedStart))
+        {
+            _reworkPlannedStart = today;
+        }
+
+        if (string.IsNullOrWhiteSpace(_reworkPlannedFinish))
+        {
+            _reworkPlannedFinish = today;
+        }
+
+        _reworkFacilityId ??= _facilities.FirstOrDefault()?.Id;
+    }
 
     private void CancelDisposition()
     {
@@ -377,6 +425,10 @@ public partial class NonconformancesPanel
         _dispositionLocationCodes = [];
         _dispositionContextProblem = null;
         _loadingDispositionContext = false;
+        _dispositionRework = false;
+        _reworkPlannedStart = "";
+        _reworkPlannedFinish = "";
+        _reworkFacilityId = null;
     }
 
     private IReadOnlyList<Nonconformance> SuccessorOptions(Nonconformance nonconformance) =>
@@ -641,17 +693,50 @@ public partial class NonconformancesPanel
             return;
         }
 
-        var idempotencyKey = $"web-disposition:{nonconformance.Id}:{nonconformance.Version}:{_dispositionDecision}:{_dispositionQuantity}";
+        var createReworkOrder = _dispositionDecision == "rework" && _dispositionRework;
+        DateOnly reworkStart = default;
+        DateOnly reworkFinish = default;
 
-        _busy = true;
-        var result = await Api.PostAsync<Disposition>(
-            $"nonconformances/{nonconformance.Id}/dispositions",
-            new
+        if (createReworkOrder)
+        {
+            if (!DateOnly.TryParse(_reworkPlannedStart, CultureInfo.InvariantCulture, DateTimeStyles.None, out reworkStart)
+                || !DateOnly.TryParse(_reworkPlannedFinish, CultureInfo.InvariantCulture, DateTimeStyles.None, out reworkFinish)
+                || reworkStart > reworkFinish)
+            {
+                _actionProblem = QualitySupport.Missing("plannedStart", "Enter rework planned start and finish dates with finish on or after start.");
+                return;
+            }
+        }
+
+        var idempotencyKey = createReworkOrder
+            ? $"web-disposition:{nonconformance.Id}:{nonconformance.Version}:{_dispositionDecision}:{_dispositionQuantity}:rework:{reworkStart:yyyy-MM-dd}:{reworkFinish:yyyy-MM-dd}:{_reworkFacilityId?.ToString("N") ?? "default"}"
+            : $"web-disposition:{nonconformance.Id}:{nonconformance.Version}:{_dispositionDecision}:{_dispositionQuantity}";
+        object payload = createReworkOrder
+            ? new
             {
                 decision = _dispositionDecision,
                 quantity = new { value = _dispositionQuantity, uom = nonconformance.RemainingQuantity.Uom },
                 appliesToStockStatus = TargetStatus(_dispositionDecision),
-            },
+                reworkProductionOrder = new
+                {
+                    plannedStart = reworkStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    plannedFinish = reworkFinish.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    facilityId = _reworkFacilityId,
+                    outputItemId = nonconformance.ItemId,
+                    quantity = new { value = _dispositionQuantity, uom = nonconformance.RemainingQuantity.Uom },
+                },
+            }
+            : new
+            {
+                decision = _dispositionDecision,
+                quantity = new { value = _dispositionQuantity, uom = nonconformance.RemainingQuantity.Uom },
+                appliesToStockStatus = TargetStatus(_dispositionDecision),
+            };
+
+        _busy = true;
+        var result = await Api.PostAsync<Disposition>(
+            $"nonconformances/{nonconformance.Id}/dispositions",
+            payload,
             idempotencyKey: idempotencyKey,
             ifMatch: nonconformance.Version);
         _busy = false;
@@ -662,7 +747,12 @@ public partial class NonconformancesPanel
             return;
         }
 
-        _success = $"Disposition recorded on {nonconformance.NonconformanceNumber}.";
+        _createdReworkOrder = result.Value.ReworkProductionOrderId is { } reworkOrderId
+            ? (reworkOrderId, result.Value.ReworkProductionOrderNumber ?? "", nonconformance.LegalEntityId)
+            : null;
+        _success = result.Value.ReworkProductionOrderNumber is { Length: > 0 } orderNumber
+            ? $"Disposition recorded on {nonconformance.NonconformanceNumber} · rework order {orderNumber} created."
+            : $"Disposition recorded on {nonconformance.NonconformanceNumber}.";
         _dispositionNonconformance = null;
         _selectedNonconformance = null;
         await LoadAsync();

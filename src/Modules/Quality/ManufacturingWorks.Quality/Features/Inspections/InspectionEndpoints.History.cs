@@ -22,6 +22,7 @@ internal static partial class InspectionEndpoints
         "sourceType",
         "sourceEventId",
         "sourceDocumentId",
+        "reinspectionOfInspectionId",
         "inspectionPlanId",
         "planRevisionId",
         "planRevisionNumber",
@@ -38,6 +39,7 @@ internal static partial class InspectionEndpoints
         "nonconformances",
         "dispositions",
         "correctiveActions",
+        "amendments",
     ];
 
     internal static async Task<IResult> HistoryList(
@@ -249,6 +251,11 @@ internal static partial class InspectionEndpoints
             tenantId,
             inspectionIds,
             cancellationToken);
+        var amendments = await InspectionViews.AmendmentsAsync(
+            database,
+            tenantId,
+            inspectionIds,
+            cancellationToken);
         var equipmentCodes = await InspectionViews.EquipmentCodesAsync(
             database,
             tenantId,
@@ -347,6 +354,7 @@ internal static partial class InspectionEndpoints
                 inspection.SourceType,
                 inspection.SourceEventId,
                 inspection.SourceDocumentId,
+                inspection.ReinspectionOfInspectionId,
                 inspection.InspectionPlanId,
                 inspection.PlanRevisionId,
                 revision?.RevisionNumber ?? 0,
@@ -379,6 +387,9 @@ internal static partial class InspectionEndpoints
                     .ToList(),
                 linkedDispositions,
                 linkedActions,
+                InspectionViews.AmendmentViews(
+                    inspectionResults,
+                    amendments.Where(x => x.InspectionId == inspection.Id)),
                 inspection.Version));
         }
 
@@ -394,6 +405,7 @@ internal static partial class InspectionEndpoints
         row.SourceType,
         row.SourceEventId,
         row.SourceDocumentId?.ToString() ?? "",
+        row.ReinspectionOfInspectionId?.ToString() ?? "",
         row.InspectionPlanId.ToString(),
         row.PlanRevisionId.ToString(),
         row.PlanRevisionNumber.ToString(CultureInfo.InvariantCulture),
@@ -415,6 +427,8 @@ internal static partial class InspectionEndpoints
             $"{x.Decision}:{QuantityText(x.Quantity)}:{x.AppliesToStockStatus}")),
         string.Join("; ", row.CorrectiveActions.Select(x =>
             $"{x.ActionNumber}:{x.Status}:{x.OwnerId}")),
+        string.Join("; ", row.Amendments.Select(x =>
+            $"{x.CharacteristicCode}:S{x.SampleNumber}:{x.PreviousMeasuredValue ?? ""}->{x.NewMeasuredValue ?? ""}:{(x.PreviousPassed ? "passed" : "failed")}->{(x.NewPassed ? "passed" : "failed")}:{x.Reason}")),
     ];
 
     private static string SampleState(InspectionSampleView sample) =>

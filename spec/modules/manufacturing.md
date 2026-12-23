@@ -214,7 +214,7 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - `definitionRevisionIds` is required. Process uses `formulaRevisionId` only; discrete uses `bomRevisionId` and `routingRevisionId` from one definition. Wrong shape rejects `PLATFORM_SETTING_VALUE_INVALID`.
 - Revision and definition must be active and match item, model, and scope; failure rejects `MANUFACTURING_REVISION_NOT_ACTIVE`. Planned quantity zero or less rejects `MANUFACTURING_PLANNED_QUANTITY_INVALID`.
 - Create, plan, release, and rework enforce each pinned revision effective on the order's planned start date; failure rejects `MANUFACTURING_REVISION_NOT_EFFECTIVE` with `definitionRevisionIds.formulaRevisionId`, `definitionRevisionIds.bomRevisionId`, `definitionRevisionIds.routingRevisionId`, or `definitionRevisionId`, including the revision code and effective window. Create, plan, and rework run ineffective checks after active revision checks; release runs them after release validation checks.
-- Create allocates an order number per legal entity, starts `draft` with zero quantities and costs, and publishes `ProductionOrderCreated`.
+- Create allocates an order number per legal entity, starts `draft` with zero quantities and costs, and publishes `ProductionOrderCreated`. Orders created from a quality rework disposition also store nullable `sourceNonconformanceId` and `sourceNonconformanceNumber`; order views expose both fields.
 - Read and list require `manufacturing.read`. List filters status, legal entity, facility, and item and uses cursor pagination.
 - Plan requires `manufacturing.order.manage`, `If-Match` version, and `draft` status. It also enforces pinned revisions effective on `plannedStart`; failure rejects `MANUFACTURING_REVISION_NOT_EFFECTIVE`. It increments version, stores `planned`, appends audit, and publishes `ProductionOrderPlanned`.
 - Release requires `If-Match` version and `planned` status. `released`, `in_progress`, and `on_hold` return HTTP 200; other statuses reject `MANUFACTURING_ORDER_STATE_INVALID`.
@@ -337,6 +337,14 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - Release materializes selected sequences only and reserves the parent lot; shortage rejects `MANUFACTURING_RELEASE_VALIDATION_FAILED`. Consumption must use parent lot or reject `MANUFACTURING_REWORK_LOT_INVALID`.
 - Child output passes consumed parent-lot quantities into Inventory genealogy and records the first new output lot as `outputLotId`. The parent lot reduces only by consumed quantity.
 
+### Nonconformance-driven rework orders
+
+- Manufacturing provides `IReworkProductionOrderCreator.CreateAsync` to Quality. The request carries `legalEntityId`, `outputItemId`, `quantity`, `uom`, planned start and finish dates, optional facility identifier, optional nonconformance identifier, `nonconformanceNumber`, optional reason, and an idempotency key.
+- Creation validates the legal entity, active item, positive quantity converted to the item base unit, dates with start on or before finish, and a non-empty idempotency key. The output item requires an active production definition revision effective on the planned start; otherwise the request rejects `MANUFACTURING_BOM_REQUIRED` (422).
+- The facility is the supplied active facility of the legal entity, otherwise the selected definition's facility, otherwise the legal entity's first active facility; a missing or mismatched facility rejects `PLATFORM_SETTING_VALUE_INVALID` (422).
+- Creation allocates a production order number, creates a `draft` production order for the output item and base quantity with a null material plan, stores `sourceNonconformanceId`/`sourceNonconformanceNumber` and optional cancellation reason text, records an idempotency key under operation `quality_rework_order`, writes audit, and publishes `ProductionOrderCreated` including source nonconformance fields.
+- Replaying the same idempotency key with the same request returns the original order identifier and number without creating a duplicate; changed fields reject `MANUFACTURING_IDEMPOTENCY_KEY_REUSED` (409).
+
 ### Hold, resume, and cancel
 
 - Hold and resume require `manufacturing.order.manage`, `If-Match` version, and matching status: hold from `released` or `in_progress`; resume from `on_hold`; otherwise `MANUFACTURING_ORDER_STATE_INVALID`.
@@ -377,6 +385,7 @@ Published events also reach platform webhooks.
 |`IDocumentNumbering.Allocate`|Inbound|Platform|Allocate production order and material return numbers.|
 |`IScopeAuthorizer` / `IAuditTrail` / `IMembershipDirectory`|Inbound|Platform|Scope checks, audit, scheduled membership.|
 |`IReserveDemandSource`|Outbound|Inventory|Released and in-progress orders as reservable demand.|
+|`IReworkProductionOrderCreator.CreateAsync`|Outbound|Quality|Creates a draft rework production order for a nonconformance with planned dates, facility, source link, and idempotency key.|
 |`IWipControlFactsReader.GetWipValue`|Outbound|Accounting|Open-order WIP value for period close.|
 |`IOpenScopeTransactionReader.FindOpenAsync`|Outbound|Platform|Open orders and plans for scope checks.|
 |`ProductionDefinitionCreated`|Published|Reporting|Definition with code, item, entity, model.|
@@ -393,7 +402,7 @@ Published events also reach platform webhooks.
 |`WorkCenterRateCreated` / `WorkCenterRateUpdated` / `WorkCenterRateRemoved`|Published|Reporting|Rate version values and work-center version.|
 |`MaterialPlanCompleted`|Published|Reporting|Plan, planned orders, counts, warnings, pegs.|
 |`PurchaseRequisitionSuggested`|Published|Reporting|Purchase order, plan, item, quantity, need date, source demand.|
-|`ProductionOrderCreated`|Published|Reporting|Draft order with item, quantity, revisions, rework links.|
+|`ProductionOrderCreated`|Published|Reporting|Draft order with item, quantity, revisions, rework links, and optional source nonconformance identifier/number.|
 |`ProductionOrderPlanned`|Published|Reporting|Planned order with revisions and version.|
 |`ProductionOrderReleased`|Published|Reporting|Released order with revisions, requirements, reservations, operations.|
 |`ProductionOrderCompleted`|Published|Reporting|Completed order with output, scrap, loss, yield.|

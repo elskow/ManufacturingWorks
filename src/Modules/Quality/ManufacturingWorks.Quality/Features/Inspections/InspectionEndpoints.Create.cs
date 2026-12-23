@@ -59,7 +59,8 @@ internal static partial class InspectionEndpoints
             .FirstOrDefaultAsync(
                 x => x.TenantId == tenantId
                     && x.SourceType == sourceType
-                    && x.SourceEventId == sourceEventId,
+                    && x.SourceEventId == sourceEventId
+                    && x.ReinspectionOfInspectionId == null,
                 cancellationToken);
 
         if (existing is not null)

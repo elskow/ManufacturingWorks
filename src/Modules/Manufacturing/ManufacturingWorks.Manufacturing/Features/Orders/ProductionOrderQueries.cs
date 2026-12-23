@@ -141,6 +141,8 @@ internal static class ProductionOrderQueries
             order.ParentLotId,
             order.OutputLotId,
             order.MaterialPlanId,
+            order.SourceNonconformanceId,
+            order.SourceNonconformanceNumber,
             order.CancellationReason,
             order.HoldReason,
             closed

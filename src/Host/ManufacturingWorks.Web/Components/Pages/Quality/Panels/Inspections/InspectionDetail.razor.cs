@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Blazicons;
 using ManufacturingWorks.Web.Components.Shared;
@@ -19,6 +20,8 @@ public partial class InspectionDetail
 
     [Parameter] public IReadOnlyList<Nonconformance> Nonconformances { get; set; } = [];
 
+    [Parameter] public IReadOnlyList<Inspection> Inspections { get; set; } = [];
+
     [Parameter] public string Timezone { get; set; } = "";
 
     [Parameter] public bool Busy { get; set; }
@@ -31,6 +34,12 @@ public partial class InspectionDetail
 
     [Parameter] public EventCallback<Inspection> OnReverseRelease { get; set; }
 
+    [Parameter] public EventCallback<Inspection> OnReinspect { get; set; }
+
+    [Parameter] public EventCallback<Inspection> OnAmended { get; set; }
+
+    [Inject] private ApiClient Api { get; set; } = default!;
+
     [Inject] private SessionStore Session { get; set; } = default!;
 
     private static readonly string[] InspectionProgressSteps = ["Pending", "In Progress", "Completed"];
@@ -38,6 +47,116 @@ public partial class InspectionDetail
     private bool _canRecord => Session.HasPermission("quality.inspection.record");
 
     private bool _canDecide => Session.HasPermission("quality.disposition.decide");
+
+    private bool _canAmend => _canRecord
+        && Inspection.Status is "passed" or "failed"
+        && Inspection.ReleasedQuantity.Amount == 0;
+
+    private InspectionResult? _amendResult;
+    private string _amendReason = "";
+    private string _amendMeasuredValue = "";
+    private string _amendObservation = "";
+    private string _amendInspectedAt = "";
+    private bool _amendBusy;
+    private ApiProblem? _amendProblem;
+
+    private IReadOnlyList<Inspection> Reinspections =>
+        Inspections.Where(x => x.ReinspectionOfInspectionId == Inspection.Id)
+            .OrderByDescending(x => x.InspectionNumber, StringComparer.Ordinal)
+            .ToList();
+
+    private string OriginalInspectionLabel =>
+        Inspection.ReinspectionOfInspectionId is { } originalId
+            ? Inspections.FirstOrDefault(x => x.Id == originalId)?.InspectionNumber
+                ?? QualitySupport.ShortId(originalId)
+            : "";
+
+    private void BeginAmend(InspectionResult result)
+    {
+        _amendResult = result;
+        _amendReason = "";
+        _amendMeasuredValue = result.MeasuredValue ?? "";
+        _amendObservation = result.Observation ?? "";
+        _amendInspectedAt = "";
+        _amendProblem = null;
+    }
+
+    private void CancelAmend()
+    {
+        if (_amendBusy)
+        {
+            return;
+        }
+
+        _amendResult = null;
+        _amendProblem = null;
+    }
+
+    private async Task SubmitAmendAsync()
+    {
+        if (_amendResult is not { } result || _amendBusy)
+        {
+            return;
+        }
+
+        _amendProblem = null;
+
+        if (string.IsNullOrWhiteSpace(_amendReason))
+        {
+            _amendProblem = QualitySupport.Missing("reason", "Explain why the result is being amended.");
+            return;
+        }
+
+        DateTimeOffset? inspectedAt = null;
+
+        if (!string.IsNullOrWhiteSpace(_amendInspectedAt))
+        {
+            if (!DateTimeOffset.TryParse(
+                _amendInspectedAt.Trim(),
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out var parsedInspectedAt))
+            {
+                _amendProblem = QualitySupport.Missing("inspectedAt", "Enter a valid inspection timestamp or leave it blank.");
+                return;
+            }
+
+            inspectedAt = parsedInspectedAt;
+        }
+
+        _amendBusy = true;
+
+        var response = await Api.PostAsync<Inspection>(
+            $"inspections/{Inspection.Id}/results/{result.Id}/amend",
+            new
+            {
+                reason = _amendReason.Trim(),
+                measuredValue = _amendMeasuredValue.Trim(),
+                observation = _amendObservation.Trim(),
+                inspectedAt,
+            },
+            ifMatch: Inspection.Version);
+
+        _amendBusy = false;
+
+        if (!response.Ok || response.Value is null)
+        {
+            _amendProblem = response.Problem;
+            return;
+        }
+
+        _amendResult = null;
+        await OnAmended.InvokeAsync(response.Value);
+    }
+
+    private Task ReinspectAsync() => OnReinspect.InvokeAsync(Inspection);
+
+    private static string AmendmentValue(string? measuredValue, string? observation) =>
+        !string.IsNullOrWhiteSpace(measuredValue)
+            ? measuredValue
+            : QualitySupport.Text(observation);
+
+    private static string AmendmentOutcome(bool passed) => passed ? "Pass" : "Fail";
 
     private IReadOnlyList<CertificateOfAnalysis> InspectionCertificates =>
         Certificates

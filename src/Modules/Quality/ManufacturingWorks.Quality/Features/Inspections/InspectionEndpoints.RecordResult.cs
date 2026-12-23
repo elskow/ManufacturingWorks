@@ -222,45 +222,12 @@ internal static partial class InspectionEndpoints
 
         if (nonconformanceCreated && failureNonconformance is not null)
         {
-            var nonconformanceEvent = Guid.NewGuid();
-
-            Outbox.Add(
+            AddNonconformanceRecordedOutbox(
                 database,
-                Outbox.Create(
-                    tenantId,
-                    nonconformanceEvent,
-                    "NonconformanceRecorded",
-                    new
-                    {
-                        eventId = nonconformanceEvent,
-                        tenantId,
-                        occurredAt = now,
-                        nonconformanceId = failureNonconformance.Id,
-                        failureNonconformance.NonconformanceNumber,
-                        failureNonconformance.InspectionId,
-                        failureNonconformance.LotId,
-                        failureNonconformance.CharacteristicId,
-                        failureNonconformance.SampleNumber,
-                        failureNonconformance.ItemId,
-                        failureNonconformance.LegalEntityId,
-                        failureNonconformance.QuantityAffected,
-                        failureNonconformance.Uom,
-                        failureNonconformance.ReasonCode,
-                        failureNonconformance.Severity,
-                        failureNonconformance.SourceType,
-                        failureNonconformance.SupplierId,
-                        failureNonconformance.SupplierCode,
-                        failureNonconformance.SupplierName,
-                        failureNonconformance.PurchaseOrderId,
-                        failureNonconformance.PurchaseOrderNumber,
-                        failureNonconformance.OwnerId,
-                        failureNonconformance.DueDate,
-                        failureNonconformance.Containment,
-                        failureNonconformance.DetectedAt,
-                        failureNonconformance.Status,
-                    },
-                    now,
-                    correlationId));
+                tenantId,
+                failureNonconformance,
+                now,
+                correlationId);
         }
 
         var failedCharacteristicCodes = existing
@@ -352,6 +319,11 @@ internal static partial class InspectionEndpoints
             tenantId,
             resultRows,
             cancellationToken);
+        var amendments = await InspectionViews.AmendmentsAsync(
+            database,
+            tenantId,
+            [inspection.Id],
+            cancellationToken);
         context.SetVersionHeader(updated.Version);
 
         return Results.Ok(InspectionViews.View(
@@ -359,7 +331,8 @@ internal static partial class InspectionEndpoints
             resultRows,
             characteristics.Count,
             baseUom: item.BaseUom,
-            equipmentCodes: equipmentCodes));
+            equipmentCodes: equipmentCodes,
+            amendments: amendments));
     }
 
     private static async Task<IResult?> TryReplayResultAsync(
@@ -408,12 +381,18 @@ internal static partial class InspectionEndpoints
             tenantId,
             existing,
             cancellationToken);
+        var amendments = await InspectionViews.AmendmentsAsync(
+            database,
+            tenantId,
+            [inspection.Id],
+            cancellationToken);
         context.SetVersionHeader(inspection.Version);
         return Results.Ok(InspectionViews.View(
             inspection,
             existing,
             expectedCharacteristics,
             baseUom: item.BaseUom,
-            equipmentCodes: equipmentCodes));
+            equipmentCodes: equipmentCodes,
+            amendments: amendments));
     }
 }

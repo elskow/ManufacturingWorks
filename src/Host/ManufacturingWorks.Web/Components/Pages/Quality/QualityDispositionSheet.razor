@@ -74,6 +74,42 @@
                                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(row.Posted ? "border-success-line bg-success-bg text-success before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1" : "border-line-strong bg-surface-2 text-muted before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1")">@(row.Posted ? "Disposed" : "Open")</span>
                                 </td>
                             </tr>
+                            @if (!row.Posted && row.Decision == "rework")
+                            {
+                                <tr @key="@($"{row.Id}-rework")">
+                                    <td colspan="7">
+                                        <div class="rounded-control border border-line bg-surface-2 p-2">
+                                            <label class="flex items-start gap-2 text-xs font-semibold text-ink">
+                                                <input type="checkbox" @bind="row.CreateRework" />
+                                                <span>Create rework production order for this quantity (optional)</span>
+                                            </label>
+                                            @if (row.CreateRework)
+                                            {
+                                                <div class="mt-2 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2">
+                                                    <div class="min-w-0">
+                                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"rework-start-{row.Id}")">Planned start</label>
+                                                        <input id="@($"rework-start-{row.Id}")" type="date" value="@row.ReworkStart" @onchange="e => row.ReworkStart = e.Value?.ToString() ?? string.Empty" />
+                                                    </div>
+                                                    <div class="min-w-0">
+                                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"rework-finish-{row.Id}")">Planned finish</label>
+                                                        <input id="@($"rework-finish-{row.Id}")" type="date" value="@row.ReworkFinish" @onchange="e => row.ReworkFinish = e.Value?.ToString() ?? string.Empty" />
+                                                    </div>
+                                                    <div class="min-w-0">
+                                                        <label class="block mb-1 text-xs font-semibold text-ink" for="@($"rework-facility-{row.Id}")">Facility</label>
+                                                        <select id="@($"rework-facility-{row.Id}")" @bind="row.ReworkFacilityId">
+                                                            <option value="">Automatic</option>
+                                                            @foreach (var facility in _facilities)
+                                                            {
+                                                                <option value="@facility.Id">@facility.Code · @facility.Name</option>
+                                                            }
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
                         }
                     </tbody>
                 </table>
@@ -117,6 +153,7 @@
     private List<StockBalanceRow> _stockRows = [];
     private Dictionary<Guid, string> _warehouseCodes = [];
     private Dictionary<Guid, string> _locationCodes = [];
+    private List<Facility> _facilities = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -129,6 +166,14 @@
             _loading = false;
             return;
         }
+
+        var facilities = await Api.GetAllAsync<Facility>("facilities");
+        _facilities = facilities.Ok && facilities.Value is not null
+            ? facilities.Value
+                .Where(x => x.LegalEntityId == Inspection.LegalEntityId && x.Status == "active")
+                .OrderBy(x => x.Code, StringComparer.Ordinal)
+                .ToList()
+            : [];
 
         _rows = nonconformances.Value
             .Where(row => row.InspectionId == Inspection.Id
@@ -245,6 +290,21 @@
         ?? Items.FirstOrDefault(item => item.Id == itemId)?.Code
         ?? "Item";
 
+    private bool TryReworkDates(DispositionRow row, out DateOnly start, out DateOnly finish)
+    {
+        start = default;
+        finish = default;
+
+        if (row.Decision != "rework" || !row.CreateRework)
+        {
+            return true;
+        }
+
+        return DateOnly.TryParse(row.ReworkStart, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out start)
+            && DateOnly.TryParse(row.ReworkFinish, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out finish)
+            && start <= finish;
+    }
+
     private async Task DisposeAsync()
     {
         if (_busy)
@@ -268,20 +328,55 @@
         }
 
         _busy = true;
+        var reworkOrderNumbers = new List<string>();
+
+        foreach (var row in _rows.Where(row => !row.Posted))
+        {
+            if (!TryReworkDates(row, out var reworkStart, out var reworkFinish))
+            {
+                _problem = new ApiProblem(
+                    "WEB_REWORK_DATES_INVALID",
+                    $"{row.Number}: enter rework planned start and finish dates with finish on or after start.",
+                    422,
+                    new Dictionary<string, string> { ["plannedStart"] = "A valid date range is required." });
+                return;
+            }
+        }
 
         foreach (var row in _rows.Where(row => !row.Posted))
         {
             var quantity = decimal.Parse(row.Quantity, System.Globalization.CultureInfo.InvariantCulture);
-            var result = await Api.PostAsync<Disposition>(
-                $"nonconformances/{row.Id}/dispositions",
-                new
+            var createRework = row.Decision == "rework" && row.CreateRework;
+            _ = TryReworkDates(row, out var reworkStart, out var reworkFinish);
+            object payload = createRework
+                ? new
                 {
                     decision = row.Decision,
                     quantity = new { value = SheetInputs.Quantity(quantity), uom = row.Uom },
                     appliesToStockStatus = TargetFor(row.Decision),
-                    inspectionId = Inspection.Id
-                },
-                idempotencyKey: $"playground:disposition:{Inspection.Id}:{row.Id}:{row.Version}:{row.Decision}:{SheetInputs.Quantity(quantity)}",
+                    inspectionId = Inspection.Id,
+                    reworkProductionOrder = new
+                    {
+                        plannedStart = reworkStart.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                        plannedFinish = reworkFinish.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                        facilityId = row.ReworkFacilityId,
+                        outputItemId = row.ItemId,
+                        quantity = new { value = SheetInputs.Quantity(quantity), uom = row.Uom },
+                    },
+                }
+                : new
+                {
+                    decision = row.Decision,
+                    quantity = new { value = SheetInputs.Quantity(quantity), uom = row.Uom },
+                    appliesToStockStatus = TargetFor(row.Decision),
+                    inspectionId = Inspection.Id,
+                };
+            var result = await Api.PostAsync<Disposition>(
+                $"nonconformances/{row.Id}/dispositions",
+                payload,
+                idempotencyKey: createRework
+                    ? $"playground:disposition:{Inspection.Id}:{row.Id}:{row.Version}:{row.Decision}:{SheetInputs.Quantity(quantity)}:rework:{reworkStart:yyyy-MM-dd}:{reworkFinish:yyyy-MM-dd}:{row.ReworkFacilityId?.ToString("N") ?? "default"}"
+                    : $"playground:disposition:{Inspection.Id}:{row.Id}:{row.Version}:{row.Decision}:{SheetInputs.Quantity(quantity)}",
                 ifMatch: row.Version);
 
             if (!result.Ok || result.Value is null)
@@ -291,11 +386,19 @@
                 return;
             }
 
+            if (!string.IsNullOrWhiteSpace(result.Value.ReworkProductionOrderNumber))
+            {
+                reworkOrderNumbers.Add(result.Value.ReworkProductionOrderNumber);
+            }
+
             row.Posted = true;
         }
 
         _busy = false;
-        await OnCompleted.InvokeAsync($"Disposed {_rows.Count} nonconformance(s) from {Inspection.InspectionNumber}.");
+        var reworkSuffix = reworkOrderNumbers.Count == 0
+            ? ""
+            : $" Rework order(s): {string.Join(", ", reworkOrderNumbers)}.";
+        await OnCompleted.InvokeAsync($"Disposed {_rows.Count} nonconformance(s) from {Inspection.InspectionNumber}.{reworkSuffix}");
     }
 
     private async Task CancelAsync()
@@ -344,6 +447,14 @@
         public string Quantity { get; set; } = "";
 
         public string Decision { get; set; } = "rework";
+
+        public bool CreateRework { get; set; }
+
+        public string ReworkStart { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+
+        public string ReworkFinish { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+
+        public Guid? ReworkFacilityId { get; set; }
 
         public bool Posted { get; set; }
     }

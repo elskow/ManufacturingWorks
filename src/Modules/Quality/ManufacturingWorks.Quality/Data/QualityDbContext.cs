@@ -10,6 +10,7 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
     public DbSet<InspectionCharacteristic> InspectionCharacteristics => Set<InspectionCharacteristic>();
     public DbSet<Inspection> Inspections => Set<Inspection>();
     public DbSet<InspectionResult> InspectionResults => Set<InspectionResult>();
+    public DbSet<InspectionResultAmendment> InspectionResultAmendments => Set<InspectionResultAmendment>();
     public DbSet<MeasurementEquipment> MeasurementEquipment => Set<MeasurementEquipment>();
     public DbSet<CalibrationRecord> CalibrationRecords => Set<CalibrationRecord>();
     public DbSet<Nonconformance> Nonconformances => Set<Nonconformance>();
@@ -58,7 +59,11 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
         modelBuilder.Entity<Inspection>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.InspectionNumber }).IsUnique().HasDatabaseName("ix_inspections_legal_entity_number");
-            entity.HasIndex(x => new { x.TenantId, x.SourceType, x.SourceEventId }).IsUnique().HasDatabaseName("ix_inspections_source_event");
+            entity.HasIndex(x => new { x.TenantId, x.SourceType, x.SourceEventId })
+                .IsUnique()
+                .HasFilter("reinspection_of_inspection_id IS NULL")
+                .HasDatabaseName("ix_inspections_source_event");
+            entity.HasIndex(x => new { x.TenantId, x.ReinspectionOfInspectionId }).HasDatabaseName("ix_inspections_reinspection_of");
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ItemId, x.OpenedAt }).HasDatabaseName("ix_inspections_history");
             entity.HasIndex(x => new { x.TenantId, x.LotId }).HasDatabaseName("ix_inspections_lot");
             entity.HasIndex(x => new { x.TenantId, x.PlanRevisionId }).HasDatabaseName("ix_inspections_revision");
@@ -83,6 +88,17 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
             entity.Property(x => x.Observation).HasMaxLength(512);
             entity.Property(x => x.MeasuredValue).HasPrecision(18, 6);
             entity.Property(x => x.SampleNumber).HasDefaultValue(1);
+        });
+
+        modelBuilder.Entity<InspectionResultAmendment>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.InspectionId, x.AmendedAt }).HasDatabaseName("ix_inspection_result_amendments_inspection");
+            entity.HasIndex(x => new { x.TenantId, x.InspectionResultId }).HasDatabaseName("ix_inspection_result_amendments_result");
+            entity.Property(x => x.Reason).HasMaxLength(500);
+            entity.Property(x => x.PreviousObservation).HasMaxLength(512);
+            entity.Property(x => x.NewObservation).HasMaxLength(512);
+            entity.Property(x => x.PreviousMeasuredValue).HasPrecision(18, 6);
+            entity.Property(x => x.NewMeasuredValue).HasPrecision(18, 6);
         });
 
         modelBuilder.Entity<Nonconformance>(entity =>
@@ -178,6 +194,7 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
             entity.Property(x => x.TargetStatus).HasMaxLength(32);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
             entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.ReworkProductionOrderNumber).HasMaxLength(64);
             entity.Property(x => x.IdempotencyKey).HasMaxLength(Limits.IdempotencyKeyMaxLength);
             entity.Property(x => x.RequestFingerprint).HasMaxLength(64).HasDefaultValue("");
             entity.Property(x => x.CorrelationId).HasMaxLength(128);
@@ -218,6 +235,7 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
         modelBuilder.Entity<Nonconformance>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<QualityReasonCode>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<CertificateOfAnalysis>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<InspectionResultAmendment>().HasIndex(x => new { x.TenantId, x.Id });
 
         SnakeCaseNaming.Apply(modelBuilder);
     }

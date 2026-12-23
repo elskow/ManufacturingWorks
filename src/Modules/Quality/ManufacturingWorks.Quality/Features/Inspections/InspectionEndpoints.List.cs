@@ -93,10 +93,16 @@ internal static partial class InspectionEndpoints
         limit,
         cancellationToken);
 
+        var inspectionIds = rows.Select(x => x.Id).ToList();
         var results = await InspectionViews.ResultsAsync(
             database,
             tenantId,
-            rows.Select(x => x.Id).ToList(),
+            inspectionIds,
+            cancellationToken);
+        var amendments = await InspectionViews.AmendmentsAsync(
+            database,
+            tenantId,
+            inspectionIds,
             cancellationToken);
         var equipmentCodes = await InspectionViews.EquipmentCodesAsync(
             database,
@@ -131,7 +137,8 @@ internal static partial class InspectionEndpoints
                 characteristicCounts.GetValueOrDefault(x.PlanRevisionId),
                 releases.GetValueOrDefault(x.Id),
                 releaseContexts.GetValueOrDefault(x.Id)?.BaseUom,
-                equipmentCodes)).ToList(),
+                equipmentCodes,
+                amendments.Where(amendment => amendment.InspectionId == x.Id).ToList())).ToList(),
             page));
     }
 }

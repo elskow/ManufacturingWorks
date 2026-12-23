@@ -86,6 +86,15 @@ public static class QualityModule
             .Produces<InspectionView>()
             .WithIfMatch()
             .WithETag();
+        group.MapPost(
+            "/inspections/{inspectionId:guid}/results/{resultId:guid}/amend",
+            InspectionEndpoints.AmendResult)
+            .Produces<InspectionView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/inspections/{inspectionId:guid}/reinspect", InspectionEndpoints.Reinspect)
+            .Produces<InspectionView>(StatusCodes.Status201Created)
+            .WithETag(StatusCodes.Status201Created);
         group.MapPost("/inspections/{inspectionId:guid}/release", DispositionEndpoints.Release)
             .Produces<DispositionView>()
             .WithIdempotencyKey()

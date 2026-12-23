@@ -11,12 +11,13 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - **Inspection plan** (`InspectionPlan`): tenant, legal entity, item, source type (`goods_receipt`, `production_output`, `sales_return`), `planNumber`, status, `currentRevisionId`, revisions, `currentRevisionPinned`, version.
 - **Plan revision** (`InspectionPlanRevision`): revision number, sampling rule (1–128 characters descriptive text), optional sample size (1–10000), ordered characteristics, activation timestamp, version.
 - **Characteristic** (`InspectionCharacteristic`): line, uppercase code, type, unit, limits, precision.
-- **Inspection** (`Inspection`): number, plan, pinned revision, source type, `sourceEventId`, source document, lot, quantity, `sampleCount` (default 1, copied from the pinned revision at opening), `releasedQuantity`, status, inspector, timestamps, results, version.
-- **Result** (`InspectionResult`): characteristic code, sample number (default 1), measured value, unit, observation (max 512 characters), pass flag, recorder, timestamp.
+- **Inspection** (`Inspection`): number, plan, pinned revision, source type, `sourceEventId`, source document, optional `reinspectionOfInspectionId`, lot, quantity, `sampleCount` (default 1, copied from the pinned revision at opening), `releasedQuantity`, status, inspector, timestamps, results, version.
+- **Result** (`InspectionResult`): characteristic code, sample number (default 1), measured value, unit, observation (max 512 characters), pass flag, recorder, timestamp, optional measuring equipment.
+- **Result amendment** (`InspectionResultAmendment`): tenant, inspection, result, reason (max 500 characters), previous measured value/observation/pass flag, new measured value/observation/pass flag, amending user, amended timestamp. Amendments are append-only.
 - **Certificate of analysis** (`CertificateOfAnalysis`): tenant, legal entity, nullable COA number assigned on issue, inspection, lot, item, status (`draft`, `issued`, `voided`), issue timestamp/user, void timestamp/reason, JSON snapshot (refreshed on issue and not changed afterward), version, created timestamp. The snapshot carries legal entity name, item code/name, lot code, inspection number, each sample result with sample number, characteristic code/type/unit/limits/measured value/observation/pass flag, and measuring equipment codes.
 - **Nonconformance** (`Nonconformance`): number, item, legal entity, inspection, characteristic, sample number (default 1), lot, `quantityAffected`, `remainingQuantity`, unit, reason code, severity (`minor`, `major`, `critical`), source type (`incoming`, `in_process`, `final`, `customer`, `audit`, `other`), optional supplier id, purchase order id, purchase order number snapshot, supplier code/name snapshots, optional owner, due date, containment (max 1024 characters), detected and closed timestamps, correction reason, successor, void reason (max 512 characters), voided timestamp, status, version.
 - **Reason code** (`QualityReasonCode`): tenant code (max 48 characters), description (max 256 characters), active flag, version.
-- **Disposition** (`Disposition`): nonconformance, inspection, decision, target status, quantity, unit, decider, timestamp, reversal timestamp, movement references.
+- **Disposition** (`Disposition`): nonconformance, inspection, decision, target status, quantity, unit, decider, timestamp, reversal timestamp, movement references, optional `reworkProductionOrderId` and `reworkProductionOrderNumber`.
 - **Corrective action** (`CorrectiveAction`): number, legal entity, owner, due date, status, root cause, action taken, verification note, linked nonconformances, closed timestamp, version.
 - **Measuring equipment** (`MeasurementEquipment`): tenant, legal entity, uppercase code unique per tenant and legal entity, name, optional serial number and location, status (`active`, `in_calibration`, `out_of_service`, `retired`), calibration interval days (1–36500), optional last-calibrated and next-calibration-due timestamps, version, created/updated timestamps.
 - **Calibration record** (`CalibrationRecord`): tenant, equipment, performed timestamp, performing user, result (`passed`, `failed`, `adjusted`), optional certificate reference, optional notes, optional next-due timestamp, version, created timestamp. Records are append-only and never updated or deleted.
@@ -24,7 +25,7 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 ### States
 
 - **Inspection plan**: `active` to `inactive`. A plan starts active. No reactivation operation exists; a new plan can cover the same scope.
-- **Inspection**: `pending` to `in_progress` to `passed` or `failed`. A one-characteristic single-sample inspection completes on its first result; a sampled inspection completes only when every characteristic has a result for every sample. `passed` and `failed` are terminal.
+- **Inspection**: `pending` to `in_progress` to `passed` or `failed`. A one-characteristic single-sample inspection completes on its first result; a sampled inspection completes only when every characteristic has a result for every sample. Completed inspections remain open to result amendment while unreleased. A re-inspection creates a new independent inspection linked to the original; the original stays unchanged.
 - **Certificate of analysis**: `draft` to `issued` or `voided`; `issued` to `voided`; `voided` is terminal.
 - **Nonconformance**: `open` to `closed`. Full disposition, correction, or void closes it. A voided nonconformance is closed with a void reason and voided timestamp. It is never deleted.
 - **Corrective action**: `open` to `closed`. A closed action must not change or close again.
@@ -35,7 +36,7 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 
 - Inspections must pin the current plan revision at opening and read characteristics from it.
 - At most one active plan must exist per tenant, legal entity, item, and source type.
-- At most one inspection must exist per tenant, source type, and `sourceEventId`.
+- At most one root inspection (`reinspectionOfInspectionId` null) must exist per tenant, source type, and `sourceEventId`. A re-inspection may reuse the source and stores the original inspection identifier.
 - An inspection must have at most one result per characteristic and sample number, and automatic failure nonconformances are unique per inspection, characteristic, and sample.
 - No inspection must complete without one result per required characteristic for every sample number from 1 through `sampleCount`.
 - An inspection passes only when every characteristic result on every sample passes.
@@ -79,6 +80,13 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 3. Failed result → system creates one open nonconformance for the characteristic and sample with reason code `CHARACTERISTIC_FAILED` if none exists and publishes `NonconformanceRecorded`.
 4. System → publishes `InspectionResultRecorded` while open, or `InspectionCompleted` on completion.
 
+### Amend a completed inspection result and re-inspect
+
+1. Quality inspector → `POST /api/v1/inspections/{inspectionId}/results/{resultId}/amend` with `If-Match` and `{ reason, measuredValue?, observation?, inspectedAt? }` → completed inspection allowed while no quantity remains released.
+2. System → recomputes numeric pass from pinned limits, appends an amendment row, updates inspection pass/fail status, opens a missing nonconformance for a new failure, leaves any existing nonconformance open for a change to pass with an audit note, writes audit, and publishes `InspectionResultAmended`.
+3. Quality inspector → `POST /api/v1/inspections/{inspectionId}/reinspect` on a completed inspection → new pending inspection for the same item, source, lot, and quantity using the active plan revision, linked to the original; publishes `InspectionOpened`.
+4. UI → inspection detail and history show the amendment trail, re-inspect action, and links between original and re-inspection.
+
 ### Issue certificates of analysis
 
 1. Quality manager -> `POST /api/v1/inspections/{inspectionId}/certificates` with an optional `lotId` -> draft certificate created from a passed, complete inspection when no active certificate exists for the inspection and lot.
@@ -103,10 +111,11 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 
 ### Decide a disposition
 
-1. Quality manager → selects decision, quantity, target status, and optional inspection → request validated.
+1. Quality manager → selects decision, quantity, target status, optional inspection, and optional `reworkProductionOrder` object with planned dates/facility → request validated.
 2. System → verifies remaining quantity, lot, inspection link, and quality-held stock → allocates lines.
-3. System → calls Inventory `ApplyDisposition` → Inventory applies valid transitions.
-4. System → stores disposition, reduces remaining quantity, closes nonconformance at zero, and publishes `DispositionDecided`.
+3. For a `rework` disposition with `reworkProductionOrder`, Quality validates dates and calls `IReworkProductionOrderCreator` in Manufacturing with the same derived idempotency key; the order is created for the nonconformance item and disposition quantity and linked to the nonconformance.
+4. System → calls Inventory `ApplyDisposition` → Inventory applies valid transitions.
+5. System → stores disposition (including rework order identifier/number when created), reduces remaining quantity, closes nonconformance at zero, and publishes `DispositionDecided`.
 
 ### Open and close a corrective action
 
@@ -117,7 +126,7 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 
 ### Query and export inspection history
 
-1. Auditor → `GET /api/v1/inspections/history` → authorized rows with revision, results, nonconformances, dispositions, and corrective actions.
+1. Auditor → `GET /api/v1/inspections/history` → authorized rows with revision, results, result amendments, nonconformances, dispositions, corrective actions, and re-inspection link.
 2. Auditor → `GET /api/v1/inspections/history/export` → CSV with the same columns and filters.
 
 ### Release and reverse an inspection release
@@ -211,6 +220,22 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - `InspectionCompleted` payload includes status, `failedCharacteristicCodes`, inspector, sample count, and completion timestamp.
 - Inspection views expose `releasedQuantity` in base units, `sampleCount`, results with `sampleNumber`, and `samples` grouped by sample number with `expectedCount`, `completed`, `passed`, and per-sample results. `releasedAt` appears only when fully released.
 
+### Result amendments and re-inspection
+
+- `POST /api/v1/inspections/{inspectionId}/results/{resultId}/amend` requires `quality.inspection.record` at the legal entity, `If-Match` with the inspection version, and body `{ reason, measuredValue?, observation?, inspectedAt? }`.
+- Only a completed inspection (`passed` or `failed`) can be amended; other statuses return `QUALITY_AMENDMENT_NOT_ALLOWED` (409).
+- An inspection with `releasedQuantity > 0` cannot be amended until its release is reversed; otherwise return `QUALITY_AMENDMENT_NOT_ALLOWED` (409).
+- `reason` is required (1–500 characters); missing text returns `QUALITY_AMENDMENT_REASON_REQUIRED` (422). `inspectedAt`, when supplied, must be a valid timestamp and replaces the result's recorded timestamp.
+- Numeric characteristics recompute pass from the pinned revision lower/upper limits with the existing precision and rounding rules; invalid values use `QUALITY_MEASUREMENT_INVALID`, and observations remain optional up to 512 characters. Non-numeric characteristics require an observation and preserve their prior pass outcome when no outcome field is supplied.
+- The result updates to the new measured value/observation/pass flag, the previous and new values are appended to `InspectionResultAmendment`, the inspection version increments, and the inspection status recomputes to `failed` if any result fails, otherwise `passed`.
+- An amendment to a failed result opens the missing nonconformance for the `(inspection, characteristic, sample)` when none exists, with the same uniqueness guard and `NonconformanceRecorded` event as record-result. Changing a failed result to passed leaves an existing nonconformance open and appends an audit note; it is never auto-closed.
+- Amendments append an audit entry, publish `InspectionResultAmended`, and appear in inspection views (`amendments`) and history/CSV export.
+- `POST /api/v1/inspections/{inspectionId}/reinspect` requires `quality.inspection.record` at the legal entity and a completed original inspection; pending or in-progress originals, or an original with an already open re-inspection, return `QUALITY_REINSPECTION_NOT_ALLOWED` (409).
+- A re-inspection copies the original legal entity, item, lot, source type, source event/document, and quantity; it uses the original pinned revision when that revision is still the plan's current revision, otherwise the plan's current revision. An inactive plan or an item/entity/source scope mismatch rejects with `QUALITY_PLAN_NOT_ACTIVE`, `QUALITY_REINSPECTION_SCOPE_INVALID` (422), or `QUALITY_PLAN_CHARACTERISTIC_REQUIRED`.
+- The new inspection starts `pending`, stores `reinspectionOfInspectionId` pointing at the original, allocates a new inspection number, publishes `InspectionOpened`, and returns `201` with `ETag` and the inspection view. The original is never updated.
+- Manufacturing and inventory quality gates treat the latest non-voided inspection in each re-inspection chain as the effective inspection, so a passed re-inspection satisfies the requirement while failed originals remain in history and open nonconformances still block close until dispositioned.
+- Inspection views and history expose `reinspectionOfInspectionId` and the amendment trail; the UI shows re-inspect actions and links between related inspections.
+
 ### Nonconformances
 
 - Recording requires `quality.nonconformance.record` at the legal entity and an active legal entity and item.
@@ -278,6 +303,8 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - Success reduces remaining quantity, closes the nonconformance at 0 remaining, increments version, and publishes `DispositionDecided`.
 - Replaying `Idempotency-Key` with the same request payload returns the stored disposition and current nonconformance version. Reuse with another nonconformance, inspection, decision, target, or quantity returns `QUALITY_DISPOSITION_REJECTED` (409).
 - Applied dispositions are never deleted or change decision.
+- A `rework` disposition accepts optional `reworkProductionOrder` with `plannedStart`, `plannedFinish`, optional `facilityId`, optional `outputItemId`, and optional `quantity`. Supplying it for another decision returns `QUALITY_DISPOSITION_INVALID` (422); a planned start after planned finish returns `PLATFORM_SETTING_VALUE_INVALID` (422). Supplied output item or base converted quantity differing from the nonconformance item/quantity returns `QUALITY_REWORK_ORDER_MISMATCH` (422).
+- When supplied, Quality calls `IReworkProductionOrderCreator` during the disposition transaction with the nonconformance legal entity, item, quantity converted to base unit, dates, facility, nonconformance identifier/number, and derived idempotency key `{deterministic disposition key}:rework`. The resulting order identifier and number are stored on the disposition and exposed in the disposition view. Without the object, stock blocks to `blocked` as before.
 
 ### Disposition reference verification
 
@@ -398,7 +425,7 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - `quality.certificate.issue`: create draft certificates, issue certificates, and void certificates at legal-entity scope.
 - `quality.equipment.manage`: create and update measuring equipment and record calibrations. `returnToService` on a failed calibration also requires `quality.plan.manage`.
 - `quality.plan.manage`: manage plans and revisions at legal-entity scope; create and update reason codes at tenant scope.
-- `quality.inspection.record`: open inspections and record results.
+- `quality.inspection.record`: open inspections, record results, amend completed results, and open re-inspections at the legal-entity scope.
 - `quality.nonconformance.record`: record, update, correct, and void nonconformances.
 - `quality.disposition.decide`: decide dispositions, release stock, and reverse releases.
 - `quality.capa.manage`: create, update, close, and change nonconformance links on corrective actions at legal-entity scope.
@@ -414,8 +441,8 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - Plan, inspection, certificate, nonconformance, and corrective action lists use cursor pagination with page metadata.
 - List endpoints with a `legalEntityId` filter demand the permission at that legal entity. Without it, lists return only records in legal entities the caller is authorized to read for that permission; explicit entity filters outside the caller's scope are forbidden.
 - Versioned endpoints return `ETag`; concurrency-controlled updates require `If-Match`.
-- Inspection views include `sampleCount`, `samples` grouped by sample with per-sample progress and pass state, and `sampleNumber` on every result.
-- Inspection history rows and CSV export include sample count, per-sample pass state, and sample numbers on results. Quality metrics and reason reports keep pass rate per inspection.
+- Inspection views include `sampleCount`, `samples` grouped by sample with per-sample progress and pass state, and `sampleNumber` on every result. They also expose `reinspectionOfInspectionId` and `amendments`; disposition views expose `reworkProductionOrderId` and `reworkProductionOrderNumber`.
+- Inspection history rows and CSV export include sample count, per-sample pass state, sample numbers on results, reinspection link, and the amendment trail. Quality metrics and reason reports keep pass rate per inspection.
 
 ## Contracts
 
@@ -432,12 +459,14 @@ Direction is from Quality: outbound contracts and events are provided or sent by
 | `IPurchaseOrderReferenceReader.FindByPurchaseOrder` | Inbound | Procurement | Resolves a purchase order to its supplier, legal entity, and document number. |
 | `IPurchaseOrderReferenceReader.FindByGoodsReceipt` | Inbound | Procurement | Resolves the purchase order behind a goods receipt with its supplier, legal entity, and document number. |
 | `IStockStatusApplier.ApplyDisposition` | Outbound | Inventory | Requests stock status change with references, lines, and idempotency key. |
+| `IReworkProductionOrderCreator.CreateAsync` | Outbound | Manufacturing | Creates a draft rework production order for the nonconformance item and quantity with source nonconformance link and derived idempotency key. |
 | `InspectionPlanCreated` | Outbound | Outbox, webhooks | Plan created with revision 1. |
 | `InspectionPlanRevisionCreated` | Outbound | Outbox, webhooks | New current revision created. |
 | `InspectionPlanRevisionUpdated` | Outbound | Outbox, webhooks | Unpinned current revision updated. |
 | `InspectionPlanDeactivated` | Outbound | Outbox, webhooks | Plan changed to inactive with `previousStatus` and `status`. |
-| `InspectionOpened` | Outbound | Outbox, webhooks | Inspection opened with `inspectionId`, `sourceEventId`, `sourceType`, `itemId`, `legalEntityId`, `lotId`, `planRevisionId`, `sampleCount`, and `status`. |
+| `InspectionOpened` | Outbound | Outbox, webhooks | Inspection opened with `inspectionId`, `sourceEventId`, `sourceType`, `itemId`, `legalEntityId`, `lotId`, `planRevisionId`, `sampleCount`, `status`, and optional `reinspectionOfInspectionId`. |
 | `InspectionResultRecorded` | Outbound | Outbox, webhooks | One result recorded while open with characteristic, sample number, value, and pass flag. |
+| `InspectionResultAmended` | Outbound | Outbox, webhooks | Completed inspection result amended with previous/new value, observation, pass flag, reason, status, and nonconformance context. |
 | `InspectionCompleted` | Outbound | Outbox, webhooks | All results recorded with `inspectionId`, `planRevisionId`, `status`, `failedCharacteristicCodes`, `sampleCount`, `inspectorId`, and `completedAt`. |
 | `NonconformanceRecorded` | Outbound | Outbox, webhooks | Nonconformance created manually or from failure with `nonconformanceId`, `itemId`, `legalEntityId`, `lotId`, `characteristicId`, `sampleNumber`, `quantityAffected`, `reasonCode`, `severity`, `sourceType`, supplier and purchase-order attribution, `ownerId`, `dueDate`, `containment`, and `detectedAt`. |
 | `NonconformanceCorrected` | Outbound | Outbox, webhooks | Nonconformance closed with `priorStatus`, `status`, `correctionReasonCode`, `successorNonconformanceId`, and `correctedBy`. |

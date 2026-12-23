@@ -55,6 +55,7 @@ public sealed record Inspection
     public string SourceType { get; init; } = "";
     public string SourceEventId { get; init; } = "";
     public Guid? SourceDocumentId { get; init; }
+    public Guid? ReinspectionOfInspectionId { get; init; }
     public Guid? LotId { get; init; }
     public decimal? Quantity { get; init; }
     public string Uom { get; init; } = "";
@@ -84,6 +85,23 @@ public sealed record InspectionResult
     public DateTimeOffset RecordedAt { get; init; }
     public Guid RecordedByUserId { get; init; }
     public Guid? EquipmentId { get; init; }
+}
+
+public sealed record InspectionResultAmendment
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid InspectionId { get; init; }
+    public Guid InspectionResultId { get; init; }
+    public string Reason { get; init; } = "";
+    public decimal? PreviousMeasuredValue { get; init; }
+    public string? PreviousObservation { get; init; }
+    public bool PreviousPassed { get; init; }
+    public decimal? NewMeasuredValue { get; init; }
+    public string? NewObservation { get; init; }
+    public bool NewPassed { get; init; }
+    public Guid AmendedByUserId { get; init; }
+    public DateTimeOffset AmendedAt { get; init; }
 }
 
 public sealed record Nonconformance
@@ -207,6 +225,8 @@ public sealed record Disposition
     public Guid? ReversalOfDispositionId { get; init; }
     public Guid? InventoryDispositionId { get; init; }
     public Guid? InventoryPostingId { get; init; }
+    public Guid? ReworkProductionOrderId { get; init; }
+    public string? ReworkProductionOrderNumber { get; init; }
 }
 
 public sealed record CorrectiveAction

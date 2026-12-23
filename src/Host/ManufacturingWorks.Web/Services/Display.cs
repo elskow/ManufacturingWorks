@@ -258,7 +258,7 @@ public static class Display
                 or "partially_paid" or "on_hold" or "quality_hold" or "blocked"
                 or "in_transit" or "expired" => "warn",
             "cancelled" or "rejected" or "failed" or "scrap" or "reversed"
-                or "unmatched" or "overdue" or "suspended" => "danger",
+                or "voided" or "unmatched" or "overdue" or "suspended" => "danger",
             _ => "muted"
         };
 

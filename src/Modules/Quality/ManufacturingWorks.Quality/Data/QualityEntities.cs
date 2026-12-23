@@ -159,6 +159,25 @@ public sealed record QualityReasonCode
     public DateTimeOffset CreatedAt { get; init; }
 }
 
+public sealed record CertificateOfAnalysis
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public string? Number { get; init; }
+    public Guid InspectionId { get; init; }
+    public Guid LotId { get; init; }
+    public Guid ItemId { get; init; }
+    public string Status { get; init; } = "";
+    public DateTimeOffset? IssuedAt { get; init; }
+    public Guid? IssuedByUserId { get; init; }
+    public DateTimeOffset? VoidedAt { get; init; }
+    public string? VoidReason { get; init; }
+    public string SnapshotJson { get; init; } = "";
+    public int Version { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
 public sealed record Disposition
 {
     public Guid Id { get; init; }

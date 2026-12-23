@@ -1,5 +1,6 @@
 @page "/quality"
 @page "/quality/{Section}"
+@using ManufacturingWorks.Web.Components.Pages.Quality.Panels.Certificates
 @using ManufacturingWorks.Web.Components.Pages.Quality.Panels.CorrectiveActions
 @using ManufacturingWorks.Web.Components.Pages.Quality.Panels.Equipment
 @using ManufacturingWorks.Web.Components.Pages.Quality.Panels.Inspections
@@ -9,7 +10,7 @@
 
 <PageTitle>@(AppCatalog.TitleFor("quality", Section)) · ManufacturingWorks</PageTitle>
 
-<AppPageHeader Title="@AppCatalog.HeadingFor("quality", Section)" Subtitle="Inspection plans, inspections, nonconformances, and corrective actions for one legal entity.">
+<AppPageHeader Title="@AppCatalog.HeadingFor("quality", Section)" Subtitle="Inspection plans, inspections, certificates of analysis, nonconformances, and corrective actions for one legal entity.">
     <Actions>
         @if (_entities.Count > 0)
         {
@@ -59,6 +60,10 @@ else
     else if (IsSection("inspections"))
     {
         <InspectionsPanel EntityId="entityId" Active="true" Preselect="InspectionPreselect" Timezone="@EntityTimezone" />
+    }
+    else if (IsSection("certificates"))
+    {
+        <CertificatesPanel EntityId="entityId" Active="true" Timezone="@EntityTimezone" InspectionPreselect="InspectionPreselect" CertificatePreselect="CertificatePreselect" />
     }
     else if (IsSection("nonconformances"))
     {

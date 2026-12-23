@@ -86,6 +86,102 @@ namespace ManufacturingWorks.Quality.Migrations
                     b.ToTable("calibration_records", "quality");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Quality.CertificateOfAnalysis", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("InspectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("inspection_id");
+
+                    b.Property<DateTimeOffset?>("IssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issued_at");
+
+                    b.Property<Guid?>("IssuedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issued_by_user_id");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<Guid>("LotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lot_id");
+
+                    b.Property<string>("Number")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("number");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("snapshot_json");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("void_reason");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("voided_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_certificates_of_analysis");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_certificates_of_analysis_identity");
+
+                    b.HasIndex("TenantId", "InspectionId")
+                        .HasDatabaseName("ix_certificates_of_analysis_inspection");
+
+                    b.HasIndex("TenantId", "LotId")
+                        .HasDatabaseName("ix_certificates_of_analysis_lot");
+
+                    b.HasIndex("TenantId", "InspectionId", "LotId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_certificates_of_analysis_active_scope")
+                        .HasFilter("status <> 'voided'");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_certificates_of_analysis_legal_entity_number")
+                        .HasFilter("number IS NOT NULL");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Status")
+                        .HasDatabaseName("ix_certificates_of_analysis_scope");
+
+                    b.ToTable("certificates_of_analysis", "quality");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Quality.CorrectiveAction", b =>
                 {
                     b.Property<Guid>("Id")

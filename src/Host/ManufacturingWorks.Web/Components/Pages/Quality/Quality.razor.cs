@@ -13,6 +13,9 @@ public partial class Quality
     [SupplyParameterFromQuery(Name = "inspection")]
     public Guid? InspectionPreselect { get; set; }
 
+    [SupplyParameterFromQuery(Name = "certificate")]
+    public Guid? CertificatePreselect { get; set; }
+
     [SupplyParameterFromQuery(Name = "nonconformance")]
     public Guid? NonconformancePreselect { get; set; }
 
@@ -26,7 +29,7 @@ public partial class Quality
 
     private static readonly string[] KnownSections =
     [
-        "plans", "inspections", "nonconformances", "reason-codes", "corrective-actions", "equipment",
+        "plans", "inspections", "certificates", "nonconformances", "reason-codes", "corrective-actions", "equipment",
     ];
 
     private string? CurrentSection => Section is null

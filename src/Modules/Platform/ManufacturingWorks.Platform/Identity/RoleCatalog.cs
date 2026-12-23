@@ -149,6 +149,7 @@ public static class RoleCatalog
                 "quality.disposition.decide",
                 "quality.equipment.manage",
                 "quality.capa.manage",
+                "quality.certificate.issue",
                 "quality.history.read",
             ],
             ["sales-representative"] =

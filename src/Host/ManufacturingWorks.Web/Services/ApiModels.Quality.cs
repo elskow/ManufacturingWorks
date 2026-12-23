@@ -57,6 +57,42 @@ public sealed record MeasurementEquipment(
     bool IsOverdue,
     int Version);
 
+public sealed record CertificateSnapshotResult(
+    string CharacteristicCode,
+    string CharacteristicType,
+    string Uom,
+    string? LowerLimit,
+    string? UpperLimit,
+    string? MeasuredValue,
+    string? Observation,
+    bool Passed,
+    string? EquipmentCode);
+
+public sealed record CertificateSnapshot(
+    string LegalEntityName,
+    string ItemCode,
+    string ItemName,
+    string? LotCode,
+    string InspectionNumber,
+    IReadOnlyList<CertificateSnapshotResult> Results,
+    IReadOnlyList<string> EquipmentCodes);
+
+public sealed record CertificateOfAnalysis(
+    Guid Id,
+    Guid LegalEntityId,
+    string? Number,
+    Guid InspectionId,
+    Guid LotId,
+    Guid ItemId,
+    string Status,
+    DateTimeOffset? IssuedAt,
+    Guid? IssuedByUserId,
+    DateTimeOffset? VoidedAt,
+    string? VoidReason,
+    CertificateSnapshot Snapshot,
+    DateTimeOffset CreatedAt,
+    int Version);
+
 public sealed record CalibrationRecord(
     Guid Id,
     Guid EquipmentId,

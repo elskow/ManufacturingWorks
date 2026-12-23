@@ -35,6 +35,7 @@ internal static class DocumentSeriesProvisioning
         ("Quality", "inspection", "QIN", false),
         ("Quality", "nonconformance", "QNC", false),
         ("Quality", "corrective_action", "QCA", false),
+        ("Quality", "certificate_of_analysis", "COA", false),
     ];
 
     internal static int Year(string timeZone, DateTimeOffset now) =>

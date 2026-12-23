@@ -14,6 +14,7 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
     public DbSet<CalibrationRecord> CalibrationRecords => Set<CalibrationRecord>();
     public DbSet<Nonconformance> Nonconformances => Set<Nonconformance>();
     public DbSet<QualityReasonCode> QualityReasonCodes => Set<QualityReasonCode>();
+    public DbSet<CertificateOfAnalysis> CertificatesOfAnalysis => Set<CertificateOfAnalysis>();
     public DbSet<Disposition> Dispositions => Set<Disposition>();
     public DbSet<CorrectiveAction> CorrectiveActions => Set<CorrectiveAction>();
     public DbSet<CorrectiveActionNonconformance> CorrectiveActionNonconformances => Set<CorrectiveActionNonconformance>();
@@ -137,6 +138,26 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
             entity.Property(x => x.Description).HasMaxLength(256);
         });
 
+        modelBuilder.Entity<CertificateOfAnalysis>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Number })
+                .IsUnique()
+                .HasFilter("number IS NOT NULL")
+                .HasDatabaseName("ix_certificates_of_analysis_legal_entity_number");
+            entity.HasIndex(x => new { x.TenantId, x.InspectionId, x.LotId })
+                .IsUnique()
+                .HasFilter("status <> 'voided'")
+                .HasDatabaseName("ix_certificates_of_analysis_active_scope");
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status }).HasDatabaseName("ix_certificates_of_analysis_scope");
+            entity.HasIndex(x => new { x.TenantId, x.InspectionId }).HasDatabaseName("ix_certificates_of_analysis_inspection");
+            entity.HasIndex(x => new { x.TenantId, x.LotId }).HasDatabaseName("ix_certificates_of_analysis_lot");
+            entity.HasIndex(x => new { x.TenantId, x.Id }).HasDatabaseName("ix_certificates_of_analysis_identity");
+            entity.Property(x => x.Number).HasMaxLength(64);
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.VoidReason).HasMaxLength(512);
+            entity.Property(x => x.SnapshotJson).HasColumnType("jsonb").IsRequired();
+        });
+
         modelBuilder.Entity<Disposition>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique().HasDatabaseName("ix_dispositions_idempotency");
@@ -188,6 +209,7 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
         modelBuilder.Entity<Inspection>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Nonconformance>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<QualityReasonCode>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<CertificateOfAnalysis>().HasIndex(x => new { x.TenantId, x.Id });
 
         SnakeCaseNaming.Apply(modelBuilder);
     }

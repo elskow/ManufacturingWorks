@@ -31,6 +31,7 @@ public partial class InspectionsPanel
     private List<LotView> _lots = [];
     private List<InspectionPlan> _plans = [];
     private List<Inspection> _inspections = [];
+    private List<CertificateOfAnalysis> _certificates = [];
     private List<Nonconformance> _nonconformances = [];
     private string _inspectionFilter = "";
     private string? _inspectionStatusFilter;
@@ -93,6 +94,7 @@ public partial class InspectionsPanel
                 _lots = [];
                 _plans = [];
                 _inspections = [];
+                _certificates = [];
                 _nonconformances = [];
             }
             else
@@ -117,6 +119,7 @@ public partial class InspectionsPanel
         var lots = await Api.GetAllAsync<LotView>("lots");
         var plans = await Api.GetAllAsync<InspectionPlan>($"inspection-plans?legalEntityId={entityId}");
         var inspections = await Api.GetAllAsync<Inspection>($"inspections?legalEntityId={entityId}");
+        var certificates = await Api.GetAllAsync<CertificateOfAnalysis>($"quality/certificates?legalEntityId={entityId}");
         var nonconformances = await Api.GetAllAsync<Nonconformance>($"nonconformances?legalEntityId={entityId}");
 
         if (EntityId != entityId)
@@ -152,6 +155,7 @@ public partial class InspectionsPanel
         _lots = lots.Ok && lots.Value is not null ? lots.Value : [];
         _plans = plans.Value;
         _inspections = inspections.Value.OrderByDescending(x => x.InspectionNumber).ToList();
+        _certificates = certificates.Ok && certificates.Value is not null ? certificates.Value : [];
         _nonconformances = nonconformances.Value;
     }
 

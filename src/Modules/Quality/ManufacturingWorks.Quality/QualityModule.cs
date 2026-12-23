@@ -94,6 +94,25 @@ public static class QualityModule
             .Produces<DispositionView>()
             .WithIdempotencyKey()
             .WithETag();
+        group.MapPost("/inspections/{inspectionId:guid}/certificates", CertificateEndpoints.Create)
+            .Produces<CertificateOfAnalysisView>(StatusCodes.Status201Created)
+            .WithETag(StatusCodes.Status201Created);
+        group.MapGet("/quality/certificates", CertificateEndpoints.List)
+            .Produces<PageView<CertificateOfAnalysisView>>()
+            .WithPaging();
+        group.MapGet("/quality/certificates/{certificateId:guid}", CertificateEndpoints.Get)
+            .Produces<CertificateOfAnalysisView>()
+            .WithETag();
+        group.MapPost("/quality/certificates/{certificateId:guid}/issue", CertificateEndpoints.Issue)
+            .Produces<CertificateOfAnalysisView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/quality/certificates/{certificateId:guid}/void", CertificateEndpoints.Void)
+            .Produces<CertificateOfAnalysisView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet("/quality/certificates/{certificateId:guid}/document", CertificateEndpoints.Document)
+            .Produces<string>(StatusCodes.Status200OK, "text/html");
 
         group.MapGet("/quality/equipment", EquipmentEndpoints.List)
             .Produces<PageView<MeasurementEquipmentView>>()

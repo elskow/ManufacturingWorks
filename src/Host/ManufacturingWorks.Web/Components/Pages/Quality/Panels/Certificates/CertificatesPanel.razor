@@ -1,0 +1,271 @@
+@using System.Text
+@using Microsoft.JSInterop
+@using ManufacturingWorks.Web.Components.Shared
+@using ManufacturingWorks.Web.Services
+
+<section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3" aria-label="Certificates of analysis" hidden="@(!Active)">
+    <div class="flex flex-col gap-2 mb-3 has-[>*]:fixed has-[>*]:top-[calc(var(--spacing-shell)+0.5rem)] has-[>*]:right-4 has-[>*]:z-30 has-[>*]:m-0 has-[>*]:w-[min(24rem,calc(100vw-2rem))] has-[>*]:max-h-[calc(100dvh-var(--spacing-shell)-1.5rem)] has-[>*]:overflow-y-auto has-[>*]:pointer-events-none has-[>*]:[&>*]:pointer-events-auto has-[>*]:[&>*]:shadow-popover max-sm:has-[>*]:left-3 max-sm:has-[>*]:right-3 max-sm:has-[>*]:w-auto">
+        <ProblemAlert Problem="@_pageProblem" />
+        <ProblemAlert Problem="@_actionProblem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+        <div class="flex items-center gap-2">
+            <h2 id="certificates">Certificates of analysis</h2>
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted tabular-nums">@_certificates.Count</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            @if (_canIssue)
+            {
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="StartCreate" disabled="@(_busy || PassedInspections.Count == 0)">New draft</button>
+            }
+            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="ReloadAsync" disabled="@_busy">Refresh</button>
+        </div>
+    </div>
+
+    <div class="mb-3 flex flex-wrap items-end gap-3">
+        <div class="min-w-48">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="certificate-status-filter">Status</label>
+            <select id="certificate-status-filter" @bind="_statusFilter" @bind:after="ReloadAsync" disabled="@_busy">
+                <option value="">All statuses</option>
+                <option value="draft">Draft</option>
+                <option value="issued">Issued</option>
+                <option value="voided">Voided</option>
+            </select>
+        </div>
+        @if (_inspectionFilterId is { } inspectionFilterId)
+        {
+            <div class="flex items-center gap-2 min-h-control">
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-accent bg-accent-soft text-accent-hover">Inspection @QualitySupport.InspectionNumber(_inspections, inspectionFilterId)</span>
+                <button type="button" class="text-xs font-semibold text-accent-hover" @onclick="ClearInspectionFilterAsync" disabled="@_busy">Clear filter</button>
+            </div>
+        }
+        <div class="relative min-w-[220px] flex-1 sm:max-w-xs">
+            <label class="block mb-1 text-xs font-semibold text-ink" for="certificate-search">Filter certificates</label>
+            <input id="certificate-search" type="search" placeholder="Number, inspection, item, or lot" @bind="_search" @bind:event="oninput" aria-label="Filter certificates of analysis" />
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <LoadingState Label="Loading certificates of analysis…" />
+    }
+    else if (_certificates.Count == 0)
+    {
+        <EmptyState Icon="Lucide.FileText"
+                    Title="No certificates of analysis"
+                    Description="Create a draft certificate from a passed inspection, then issue it with a COA number." />
+    }
+    else if (FilteredCertificates.Count == 0)
+    {
+        <p class="text-muted text-sm">No certificates of analysis match the current filter.</p>
+    }
+    else
+    {
+        <div class="w-full overflow-auto rounded-control border border-line">
+            <table class="w-full border-collapse text-[0.8125rem] [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover [&_tbody_tr:focus-within]:bg-selected">
+                <caption class="sr-only">Certificates of analysis</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Number</th>
+                        <th scope="col">Inspection</th>
+                        <th scope="col">Item / lot</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Issued</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var certificate in FilteredCertificates)
+                    {
+                        <tr @key="certificate.Id" class="@(certificate.Id == _selectedId ? "bg-selected" : "")">
+                            <td class="font-mono">@(string.IsNullOrWhiteSpace(certificate.Number) ? "Draft" : certificate.Number)</td>
+                            <td class="font-mono">@certificate.Snapshot.InspectionNumber</td>
+                            <td>
+                                <div class="font-semibold">@QualitySupport.Text(certificate.Snapshot.ItemCode) · @QualitySupport.Text(certificate.Snapshot.ItemName)</div>
+                                <div class="font-mono text-xs text-muted">@QualitySupport.Text(certificate.Snapshot.LotCode)</div>
+                            </td>
+                            <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(certificate.Status)">@Display.Label(certificate.Status)</span></td>
+                            <td class="text-xs">@QualitySupport.Timestamp(certificate.IssuedAt, Timezone)</td>
+                            <td>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => SelectCertificate(certificate)" disabled="@_busy">Details</button>
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => PrintAsync(certificate)" disabled="@_busy">Print</button>
+                                    @if (certificate.Status == "draft" && _canIssue)
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" @onclick="() => IssueAsync(certificate)" disabled="@_busy">Issue</button>
+                                    }
+                                    @if (certificate.Status != "voided" && _canIssue)
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-danger-text hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartVoid(certificate)" disabled="@_busy">Void</button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (SelectedCertificate is { } selected)
+    {
+        <section class="mt-3 rounded-control border border-line bg-surface-2 p-3" aria-label="Certificate details">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                    <h3 class="m-0 text-sm font-semibold">@(string.IsNullOrWhiteSpace(selected.Number) ? "Draft certificate" : selected.Number)</h3>
+                    <p class="m-0 mt-0.5 text-xs text-muted">
+                        Legal entity @QualitySupport.Text(selected.Snapshot.LegalEntityName) ·
+                        inspection @QualitySupport.Text(selected.Snapshot.InspectionNumber) ·
+                        issued @QualitySupport.Timestamp(selected.IssuedAt, Timezone)
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(selected.Status)">@Display.Label(selected.Status)</span>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => PrintAsync(selected)" disabled="@_busy">Print HTML</button>
+                    @if (selected.Status == "draft" && _canIssue)
+                    {
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-7 px-2.5 text-xs" @onclick="() => IssueAsync(selected)" disabled="@_busy">Issue</button>
+                    }
+                    @if (selected.Status != "voided" && _canIssue)
+                    {
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-danger-text hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartVoid(selected)" disabled="@_busy">Void</button>
+                    }
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => _selectedId = null">Close</button>
+                </div>
+            </div>
+            <div class="mt-2 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                <div><span class="block text-muted">Item</span><strong class="mt-0.5 block">@QualitySupport.Text(selected.Snapshot.ItemCode) · @QualitySupport.Text(selected.Snapshot.ItemName)</strong></div>
+                <div><span class="block text-muted">Lot</span><strong class="mt-0.5 block font-mono">@QualitySupport.Text(selected.Snapshot.LotCode)</strong></div>
+                <div><span class="block text-muted">Issued by</span><strong class="mt-0.5 block font-mono">@QualitySupport.ShortId(selected.IssuedByUserId)</strong></div>
+                <div><span class="block text-muted">Voided</span><strong class="mt-0.5 block">@QualitySupport.Timestamp(selected.VoidedAt, Timezone)</strong></div>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(selected.VoidReason))
+            {
+                <p class="m-0 mt-2 text-xs text-danger-text"><strong>Void reason:</strong> @selected.VoidReason</p>
+            }
+            @if (selected.Snapshot.Results.Count == 0)
+            {
+                <p class="m-0 mt-3 text-xs text-muted">No snapshot results are available.</p>
+            }
+            else
+            {
+                <div class="mt-3 w-full overflow-auto rounded-control border border-line bg-surface">
+                    <table class="w-full border-collapse text-[0.8125rem] [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
+                        <caption class="sr-only">Certificate snapshot results</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Characteristic</th>
+                                <th scope="col">Type</th>
+                                <th scope="col">Limits</th>
+                                <th scope="col">Measured</th>
+                                <th scope="col">Observation</th>
+                                <th scope="col">Equipment</th>
+                                <th scope="col">Result</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var result in selected.Snapshot.Results)
+                            {
+                                <tr @key="result.CharacteristicCode">
+                                    <td class="font-mono">@result.CharacteristicCode</td>
+                                    <td>@Display.Label(result.CharacteristicType)</td>
+                                    <td>@(result.LowerLimit is null && result.UpperLimit is null ? "—" : $"{result.LowerLimit ?? "—"} – {result.UpperLimit ?? "—"}")</td>
+                                    <td>@(string.IsNullOrWhiteSpace(result.MeasuredValue) ? "—" : $"{result.MeasuredValue} {result.Uom}")</td>
+                                    <td>@QualitySupport.Text(result.Observation)</td>
+                                    <td class="font-mono">@QualitySupport.Text(result.EquipmentCode)</td>
+                                    <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(result.Passed ? "border-success-line bg-success-bg text-success" : "border-danger-line bg-danger-bg text-danger-text")">@(result.Passed ? "Pass" : "Fail")</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p class="m-0 mt-2 text-xs text-muted">Equipment: @(selected.Snapshot.EquipmentCodes.Count == 0 ? "None recorded" : string.Join(", ", selected.Snapshot.EquipmentCodes))</p>
+            }
+        </section>
+    }
+
+    @if (_showCreate && _canIssue)
+    {
+        <div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CloseCreate">
+            <section class="grid max-h-[calc(100vh-2rem)] w-[min(42rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog max-sm:p-3" role="dialog" aria-modal="true" aria-labelledby="certificate-create-title" tabindex="-1" @onclick:stopPropagation>
+                <header class="flex items-start justify-between gap-3 border-b border-line pb-2.5">
+                    <div>
+                        <p class="m-0 mb-1 text-xs font-bold tracking-[0.06em] uppercase text-muted">New certificate draft</p>
+                        <h2 id="certificate-create-title" class="m-0 text-base">Create from passed inspection</h2>
+                    </div>
+                    <button type="button" class="inline-grid place-items-center size-8 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Close certificate draft dialog" @onclick="CloseCreate">
+                        <Blazicon Svg="@(Lucide.X.WithSize("16px"))" aria-hidden="true" focusable="false" />
+                    </button>
+                </header>
+                <ProblemAlert Problem="@_formProblem" />
+                <form @onsubmit="CreateAsync" @onsubmit:preventDefault class="grid gap-3">
+                    <div>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="certificate-inspection">Passed inspection</label>
+                        <select id="certificate-inspection" @bind="_createInspectionId" @bind:after="CreateInspectionChanged" disabled="@_busy" required>
+                            <option value="">Choose a passed inspection</option>
+                            @foreach (var inspection in PassedInspections)
+                            {
+                                <option value="@inspection.Id">@inspection.InspectionNumber · @QualitySupport.ItemLabel(_items, inspection.ItemId) · @QualitySupport.LotLabel(_lots, inspection.LotId)</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="certificate-lot">Lot</label>
+                        <select id="certificate-lot" @bind="_createLotId" disabled="@(_busy || SelectedCreateInspection is null || CreateLots.Count == 0)" required>
+                            <option value="">@(SelectedCreateInspection is null ? "Choose an inspection first" : CreateLots.Count == 0 ? "No lots for this item" : "Choose a lot")</option>
+                            @foreach (var lot in CreateLots)
+                            {
+                                <option value="@lot.Id">@lot.Code</option>
+                            }
+                        </select>
+                        @if (SelectedCreateInspection?.LotId is not null)
+                        {
+                            <span class="text-muted text-xs">The inspection is pinned to this lot.</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted text-xs">The lot must belong to the inspection item and legal entity.</span>
+                        }
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@_busy">@(_busy ? "Working…" : "Create draft")</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CloseCreate" disabled="@_busy">Cancel</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    }
+
+    @if (_showVoid && _voiding is { } voiding && _canIssue)
+    {
+        <div class="fixed inset-0 z-[150] grid place-items-center bg-[rgba(19,30,41,0.48)] p-4" @onclick="CloseVoid">
+            <section class="grid max-h-[calc(100vh-2rem)] w-[min(40rem,100%)] gap-3 overflow-y-auto rounded-panel bg-surface p-5 shadow-dialog max-sm:p-3" role="dialog" aria-modal="true" aria-labelledby="certificate-void-title" tabindex="-1" @onclick:stopPropagation>
+                <header class="flex items-start justify-between gap-3 border-b border-line pb-2.5">
+                    <div>
+                        <p class="m-0 mb-1 text-xs font-bold tracking-[0.06em] uppercase text-muted">Void certificate</p>
+                        <h2 id="certificate-void-title" class="m-0 text-base">@(string.IsNullOrWhiteSpace(voiding.Number) ? "Draft certificate" : voiding.Number)</h2>
+                    </div>
+                    <button type="button" class="inline-grid place-items-center size-8 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Close void certificate dialog" @onclick="CloseVoid">
+                        <Blazicon Svg="@(Lucide.X.WithSize("16px"))" aria-hidden="true" focusable="false" />
+                    </button>
+                </header>
+                <ProblemAlert Problem="@_formProblem" />
+                <form @onsubmit="VoidAsync" @onsubmit:preventDefault class="grid gap-3">
+                    <div>
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="certificate-void-reason">Reason</label>
+                        <textarea id="certificate-void-reason" @bind="_voidReason" maxlength="512" rows="4" required placeholder="Explain why this certificate is being withdrawn."></textarea>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-danger-bg text-danger-text hover:bg-danger-line/20" disabled="@_busy">@(_busy ? "Working…" : "Void certificate")</button>
+                        <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="CloseVoid" disabled="@_busy">Cancel</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    }
+</section>

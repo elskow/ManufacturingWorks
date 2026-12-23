@@ -15,6 +15,8 @@ public partial class InspectionDetail
 
     [Parameter] public IReadOnlyList<InspectionPlan> Plans { get; set; } = [];
 
+    [Parameter] public IReadOnlyList<CertificateOfAnalysis> Certificates { get; set; } = [];
+
     [Parameter] public IReadOnlyList<Nonconformance> Nonconformances { get; set; } = [];
 
     [Parameter] public string Timezone { get; set; } = "";
@@ -36,6 +38,13 @@ public partial class InspectionDetail
     private bool _canRecord => Session.HasPermission("quality.inspection.record");
 
     private bool _canDecide => Session.HasPermission("quality.disposition.decide");
+
+    private IReadOnlyList<CertificateOfAnalysis> InspectionCertificates =>
+        Certificates
+            .Where(x => x.InspectionId == Inspection.Id)
+            .OrderByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Number, StringComparer.Ordinal)
+            .ToList();
 
     private string? _releaseQuantity;
     private string? _releaseError;

@@ -65,6 +65,27 @@
         Source reference <span class="font-mono" title="@Inspection.SourceEventId">@QualitySupport.SourceReference(Inspection.SourceEventId)</span> ·
         completed @QualitySupport.Timestamp(Inspection.CompletedAt, Timezone)
     </p>
+    <div class="mt-2 flex flex-wrap items-center gap-1.5">
+        <span class="text-xs text-muted">Certificates of analysis</span>
+        @if (InspectionCertificates.Count == 0)
+        {
+            <span class="text-xs text-muted">None</span>
+        }
+        else
+        {
+            @foreach (var certificate in InspectionCertificates)
+            {
+                <a class="inline-flex items-center gap-1 min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-accent-hover no-underline hover:border-line-strong" href="@($"/quality/certificates?entity={Inspection.LegalEntityId}&certificate={certificate.Id}")">
+                    <span class="font-mono">@(string.IsNullOrWhiteSpace(certificate.Number) ? "Draft" : certificate.Number)</span>
+                    <span class="inline-flex items-center min-h-4 px-1 rounded border text-[0.6875rem] @Display.BadgeClass(certificate.Status)">@Display.Label(certificate.Status)</span>
+                </a>
+            }
+        }
+        @if (Inspection.Status == "passed")
+        {
+            <a class="text-xs font-semibold text-accent-hover" href="@($"/quality/certificates?entity={Inspection.LegalEntityId}&inspection={Inspection.Id}")">View certificates</a>
+        }
+    </div>
     @if (Inspection.ReleaseMovements.Count > 0)
     {
         <div class="mt-2 flex flex-wrap items-center gap-1.5">

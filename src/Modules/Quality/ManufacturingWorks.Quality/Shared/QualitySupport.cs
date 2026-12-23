@@ -25,6 +25,7 @@ internal static class QualityPermissions
     internal const string CapaManage = "quality.capa.manage";
     internal const string HistoryRead = "quality.history.read";
     internal const string EquipmentManage = "quality.equipment.manage";
+    internal const string CertificateIssue = "quality.certificate.issue";
 }
 
 internal static class QualitySourceTypes
@@ -216,6 +217,7 @@ internal static class QualityNumbers
     internal const string Inspection = "inspection";
     internal const string Nonconformance = "nonconformance";
     internal const string CorrectiveAction = "corrective_action";
+    internal const string CertificateOfAnalysis = "certificate_of_analysis";
 }
 
 internal static class QualityRequestContext

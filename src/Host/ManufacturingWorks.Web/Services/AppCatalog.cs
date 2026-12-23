@@ -160,7 +160,7 @@ public static class AppCatalog
         new(
             "quality",
             "Quality",
-            "Inspection plans, inspections, nonconformances, and corrective actions.",
+            "Inspection plans, inspections, certificates of analysis, nonconformances, and corrective actions.",
             "/quality",
             Lucide.CircleCheck,
             "quality.read",
@@ -169,6 +169,7 @@ public static class AppCatalog
                     new("Overview", "/quality", Exact: true),
                     new("Inspection plans", "/quality/plans"),
                     new("Inspections", "/quality/inspections"),
+                    new("Certificates", "/quality/certificates"),
                     new("Measuring equipment", "/quality/equipment"),
                     new("Quality gates", "/quality/gates", "quality.read")
                 ]),
@@ -453,6 +454,7 @@ public static class AppCatalog
         "/quality" => Lucide.CircleCheck,
         "/quality/plans" => Lucide.ClipboardCheck,
         "/quality/inspections" => Lucide.SquareCheck,
+        "/quality/certificates" => Lucide.FileText,
         "/quality/playground" => Lucide.Workflow,
         "/quality/equipment" => Lucide.Ruler,
         "/quality/gates" => Lucide.Workflow,

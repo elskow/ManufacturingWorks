@@ -318,7 +318,7 @@
 
     @if (_selectedInspection is { } inspectionDetail)
     {
-        <InspectionDetail @key="(inspectionDetail.Id, inspectionDetail.Version)" Inspection="inspectionDetail" Items="_items" Lots="_lots" Plans="_plans" Nonconformances="_nonconformances" Timezone="@Timezone" Busy="_busy" OnClose="() => _selectedInspection = null" OnRecordResult="StartResultsAsync" OnRelease="ReleaseInspectionAsync" OnReverseRelease="ReverseReleaseAsync" />
+        <InspectionDetail @key="(inspectionDetail.Id, inspectionDetail.Version)" Inspection="inspectionDetail" Items="_items" Lots="_lots" Plans="_plans" Certificates="_certificates" Nonconformances="_nonconformances" Timezone="@Timezone" Busy="_busy" OnClose="() => _selectedInspection = null" OnRecordResult="StartResultsAsync" OnRelease="ReleaseInspectionAsync" OnReverseRelease="ReverseReleaseAsync" />
     }
 
     @if (_resultsInspection is { } resultInspection && _canRecord)

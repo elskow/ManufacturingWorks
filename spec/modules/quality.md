@@ -2,7 +2,7 @@
 
 ## Scope
 
-Quality Management owns inspection plans, revisions, characteristics, inspections, results, nonconformances, the tenant quality reason code catalog, dispositions, corrective actions, measuring equipment, and calibration records. It provides `IInspectionGate` to Inventory for goods-receipt, production-output, and sales-return posting and `IQualityReferenceReader` for disposition verification. Quality requests stock-status changes only through Inventory `IStockStatusApplier.ApplyDisposition`. Quality must not own stock quantity, stock status, valuation, supplier scoring, cost posting, or customer claim settlement. OpenAPI tag: `Quality`.
+Quality Management owns inspection plans, revisions, characteristics, inspections, results, certificates of analysis, nonconformances, the tenant quality reason code catalog, dispositions, corrective actions, measuring equipment, and calibration records. It provides `IInspectionGate` to Inventory for goods-receipt, production-output, and sales-return posting and `IQualityReferenceReader` for disposition verification. Quality requests stock-status changes only through Inventory `IStockStatusApplier.ApplyDisposition`. Quality must not own stock quantity, stock status, valuation, supplier scoring, cost posting, or customer claim settlement. OpenAPI tag: `Quality`.
 
 ## Domain model
 
@@ -13,6 +13,7 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - **Characteristic** (`InspectionCharacteristic`): line, uppercase code, type, unit, limits, precision.
 - **Inspection** (`Inspection`): number, plan, pinned revision, source type, `sourceEventId`, source document, lot, quantity, `releasedQuantity`, status, inspector, timestamps, results, version.
 - **Result** (`InspectionResult`): characteristic code, measured value, unit, observation (max 512 characters), pass flag, recorder, timestamp.
+- **Certificate of analysis** (`CertificateOfAnalysis`): tenant, legal entity, nullable COA number assigned on issue, inspection, lot, item, status (`draft`, `issued`, `voided`), issue timestamp/user, void timestamp/reason, JSON snapshot (refreshed on issue and not changed afterward), version, created timestamp. The snapshot carries legal entity name, item code/name, lot code, inspection number, characteristic code/type/unit/limits/measured value/observation/pass flag, and measuring equipment codes.
 - **Nonconformance** (`Nonconformance`): number, item, legal entity, inspection, characteristic, lot, `quantityAffected`, `remainingQuantity`, unit, reason code, severity (`minor`, `major`, `critical`), source type (`incoming`, `in_process`, `final`, `customer`, `audit`, `other`), optional owner, due date, containment (max 1024 characters), detected and closed timestamps, correction reason, successor, void reason (max 512 characters), voided timestamp, status, version.
 - **Reason code** (`QualityReasonCode`): tenant code (max 48 characters), description (max 256 characters), active flag, version.
 - **Disposition** (`Disposition`): nonconformance, inspection, decision, target status, quantity, unit, decider, timestamp, reversal timestamp, movement references.
@@ -24,6 +25,7 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 
 - **Inspection plan**: `active` to `inactive`. A plan starts active. No reactivation operation exists; a new plan can cover the same scope.
 - **Inspection**: `pending` to `in_progress` to `passed` or `failed`. A one-characteristic inspection completes on its first result. `passed` and `failed` are terminal.
+- **Certificate of analysis**: `draft` to `issued` or `voided`; `issued` to `voided`; `voided` is terminal.
 - **Nonconformance**: `open` to `closed`. Full disposition, correction, or void closes it. A voided nonconformance is closed with a void reason and voided timestamp. It is never deleted.
 - **Corrective action**: `open` to `closed`. A closed action must not change or close again.
 - **Decision targets**: `accept` targets `available`; `reject`, `rework`, and `return_to_supplier` target `blocked`; `scrap` targets `scrap`; `reverse_release` targets `quality_hold`.
@@ -42,6 +44,8 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - Nonconformances are never deleted. Pinned and superseded plan revisions never change.
 - Measuring equipment codes are unique per tenant and legal entity. Calibration records are append-only.
 - Inspection results that reference measuring equipment must use equipment of the same tenant and legal entity in an active or in-calibration status with a completed calibration covering the observation timestamp, otherwise record with `QUALITY_EQUIPMENT_CALIBRATION_EXPIRED` (422).
+- Certificate numbers are unique per tenant and legal entity when assigned. At most one non-voided certificate exists per tenant, inspection, and lot.
+- A certificate can be issued only from draft while its inspection remains `passed` with every expected characteristic passed. Issue allocates a `COA` number and refreshes the snapshot.
 
 ## Workflows
 
@@ -72,6 +76,14 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 2. System → stores result. Status becomes `in_progress`, or `passed` or `failed` when all characteristics have results.
 3. Failed result → system creates one open nonconformance with reason code `CHARACTERISTIC_FAILED` if none exists and publishes `NonconformanceRecorded`.
 4. System → publishes `InspectionResultRecorded` while open, or `InspectionCompleted` on completion.
+
+### Issue certificates of analysis
+
+1. Quality manager -> `POST /api/v1/inspections/{inspectionId}/certificates` with an optional `lotId` -> draft certificate created from a passed, complete inspection when no active certificate exists for the inspection and lot.
+2. System -> snapshots legal entity, item, lot, inspection, characteristic/result, and equipment details; status `draft`.
+3. Quality manager -> `POST /api/v1/quality/certificates/{certificateId}/issue` with `If-Match` -> `COA` number allocated from the Quality `certificate_of_analysis` series, snapshot refreshed, status `issued`; `CertificateOfAnalysisIssued` published.
+4. Quality manager -> `POST /api/v1/quality/certificates/{certificateId}/void` with `If-Match` and a reason -> status `voided`, reason and timestamp stored.
+5. Quality user -> `GET /api/v1/quality/certificates/{certificateId}/document` -> printable HTML document built from the stored snapshot.
 
 ### Manage measuring equipment and calibrations
 
@@ -347,6 +359,26 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 - Equipment list requires paging parameters and `GET /api/v1/quality/equipment/{equipmentId}/calibrations` lists calibration records for the equipment in stable cursor order with cursor pagination.
 - Status and equipment updates are audit-logged. Equipment views include status, interval, calibration timestamps, computed overdue flag, and version.
 
+### Certificates of analysis
+
+- Creating a draft requires `quality.certificate.issue` at the inspection legal entity.
+- The inspection must be `passed` with every characteristic of its pinned revision recorded and passed. Otherwise return `QUALITY_INSPECTION_NOT_PASSED` (422).
+- The effective lot is the supplied `lotId` or the inspection lot. A supplied lot that differs from an inspection lot returns `QUALITY_SOURCE_INVALID` (422), and a missing lot returns `QUALITY_SOURCE_INVALID` (422).
+- The effective lot must be owned by the inspection item and legal entity through Inventory lot context and tracking data. A mismatch returns `QUALITY_SOURCE_INVALID` (422).
+- An existing non-voided certificate for the same inspection and lot returns `QUALITY_CERTIFICATE_ACTIVE_EXISTS` (409) with the existing certificate identifier when known.
+- A draft stores status `draft`, no number, version 1, and a snapshot containing legal entity name, item code/name, lot code, inspection number, each characteristic code/type/unit/limits/measured value/observation/pass flag, per-result equipment code, and distinct equipment codes.
+- Creating a draft writes an audit entry and returns `201` with `ETag` and the certificate view including the parsed snapshot.
+- Issuing requires `quality.certificate.issue` at the legal entity and `If-Match` with the current version. Only draft certificates can be issued; other states return `QUALITY_CERTIFICATE_NOT_DRAFT` (409).
+- Issuing revalidates that the inspection is still `passed` with every characteristic recorded and passed and that the lot remains owned by the item and legal entity. Failures return `QUALITY_INSPECTION_NOT_PASSED` or `QUALITY_SOURCE_INVALID` (422).
+- Issuing allocates the next number from the `Quality` / `certificate_of_analysis` document series with prefix `COA`, refreshes the snapshot from the latest inspection results, sets `issuedAt` and the issuing user, increments version, writes an audit entry, publishes `CertificateOfAnalysisIssued`, and returns the view with `ETag`.
+- Voiding requires `quality.certificate.issue` at the legal entity and `If-Match`. An already voided certificate returns `QUALITY_CERTIFICATE_ALREADY_VOIDED` (409).
+- Voiding requires a nonblank reason of at most 512 characters; missing text returns `QUALITY_CERTIFICATE_REASON_REQUIRED` (422). Voiding sets status `voided`, stores `voidedAt` and the reason, keeps the number and snapshot, increments version, writes an audit entry, and returns the view with `ETag`.
+- Listing requires `quality.read`, cursor pagination with a 200-row ceiling, and supports `legalEntityId`, `inspectionId`, `lotId`, and `status` (`draft`, `issued`, `voided`) filters. Unknown status returns `PLATFORM_SETTING_VALUE_INVALID` (400). Without `legalEntityId`, only certificates in authorized legal entities are returned; an explicit unauthorized entity is forbidden.
+- Fetching a certificate requires `quality.read` at its legal entity and returns the view with `ETag`.
+- The document endpoint requires `quality.read` at the certificate legal entity and returns `text/html; charset=utf-8`. It renders the stored snapshot as a self-contained printable HTML document with inline styles, no external resources, and escaped values for legal entity, item, lot, inspection, results, equipment, issuer, status, and void information.
+- Certificate snapshots are stored as JSON and are never overwritten after issue except by issue's pre-issue re-snapshot. Number and active-certificate uniqueness are enforced by database partial unique indexes.
+- `quality-inspector` can read certificates and documents through `quality.read` but cannot create, issue, or void them.
+
 ### Attachments
 
 - Quality registers attachment entity validators for `quality.inspection_plan`, `quality.inspection`, `quality.nonconformance`, and `quality.corrective_action`. Each resolves an existing tenant entity and returns its legal-entity scope.
@@ -355,7 +387,8 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 
 ### Permissions
 
-- `quality.read`: list and fetch plans, inspections, source events, nonconformances, corrective actions, reason codes, measuring equipment, and calibration records.
+- `quality.read`: list and fetch plans, inspections, source events, certificates of analysis and documents, nonconformances, corrective actions, reason codes, measuring equipment, and calibration records.
+- `quality.certificate.issue`: create draft certificates, issue certificates, and void certificates at legal-entity scope.
 - `quality.equipment.manage`: create and update measuring equipment and record calibrations. `returnToService` on a failed calibration also requires `quality.plan.manage`.
 - `quality.plan.manage`: manage plans and revisions at legal-entity scope; create and update reason codes at tenant scope.
 - `quality.inspection.record`: open inspections and record results.
@@ -370,7 +403,8 @@ Quality Management owns inspection plans, revisions, characteristics, inspection
 
 - `GET /api/v1/inspections` requires `quality.read`, supports `legalEntityId`, `itemId`, `lotId`, `sourceDocumentId`, `fromDate`, and `toDate` on `openedAt`, and rejects an inverted range with `QUALITY_HISTORY_RANGE_INVALID`.
 - `GET /api/v1/quality/equipment` requires `quality.read`, supports `legalEntityId`, `status`, and `overdueOnly`, and returns paged equipment views. `GET /api/v1/quality/equipment/{equipmentId}/calibrations` returns paged calibration record views.
-- Plan, inspection, nonconformance, and corrective action lists use cursor pagination with page metadata.
+- `GET /api/v1/quality/certificates` requires `quality.read`, supports `legalEntityId`, `inspectionId`, `lotId`, and `status`, and returns cursor-paginated certificate views. `GET /api/v1/quality/certificates/{certificateId}` returns one certificate view and `GET /api/v1/quality/certificates/{certificateId}/document` returns printable HTML.
+- Plan, inspection, certificate, nonconformance, and corrective action lists use cursor pagination with page metadata.
 - List endpoints with a `legalEntityId` filter demand the permission at that legal entity. Without it, lists return only records in legal entities the caller is authorized to read for that permission; explicit entity filters outside the caller's scope are forbidden.
 - Versioned endpoints return `ETag`; concurrency-controlled updates require `If-Match`.
 
@@ -405,3 +439,4 @@ Direction is from Quality: outbound contracts and events are provided or sent by
 | `CorrectiveActionClosed` | Outbound | Outbox, webhooks | Corrective action closed with `nonconformanceIds`, `ownerId`, `dueDate`, `verificationNoteRef`, and `closedAt`. |
 | `CalibrationRecorded` | Outbound | Outbox, webhooks | Calibration record appended with equipment, result, performed timestamp/by, certificate, notes, next due, and equipment status. |
 | `EquipmentStatusChanged` | Outbound | Outbox, webhooks | Equipment status changed with `equipmentId`, `equipmentCode`, `previousStatus`, `status`, `reason`, and optional `calibrationRecordId`. |
+| `CertificateOfAnalysisIssued` | Outbound | Outbox, webhooks | Certificate issued with certificate identifier, COA number, status, legal entity, inspection number, lot code, item code, issue timestamp/user, and snapshot context. |

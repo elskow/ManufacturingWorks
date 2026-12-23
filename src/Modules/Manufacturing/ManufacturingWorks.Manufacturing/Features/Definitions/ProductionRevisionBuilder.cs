@@ -406,7 +406,7 @@ internal static class ProductionRevisionBuilder
         return Math.Round(parsed, 6, MidpointRounding.AwayFromZero);
     }
 
-    private static string NormalizeIssuePolicy(string? value, int lineNumber)
+    internal static string NormalizeIssuePolicy(string? value, int lineNumber)
     {
         var policy = value?.Trim().ToLowerInvariant() ?? "";
 

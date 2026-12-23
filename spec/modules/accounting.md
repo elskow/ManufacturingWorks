@@ -54,6 +54,12 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 
 1. Accounting manager creates accounts and rules; Accounting validates and supersedes.
 
+### Import accounts and opening balances
+
+1. Accounting manager previews `accounting.chart_of_accounts` or `accounting.opening_balances` through the Platform bulk-import framework.
+2. Chart handler validates active entity scope, account type and normal balance, control role, and file or tenant account-code uniqueness; commit inserts active accounts with `accounting.account.create` audits.
+3. Opening-balances handler groups rows by legal entity and entry date, requires active non-control accounts, one direction per row, and balanced groups with at least two lines; commit posts one opening journal per balanced group with `accounting.journal.import` audits.
+
 ### Post an operational event
 
 1. A source module calls `IAccountingPosting.Post` in its transaction; Accounting replays, validates, and posts.
@@ -147,6 +153,17 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Provision seeds assets/liabilities: `1010` bank, `1100` cash, `1200` ar, `1210` gr_ir, `1300` inventory, `1310` wip, `2100` ap, `2200` tax_output, `2210` tax_input.
 - Provision seeds revenue/expense: `4000` revenue, `4100` expense, `4101` expense control, `4900` fx_gain_loss, `5100` cost of goods sold, `5200` inventory adjustment, `5300` scrap expense.
 - Provision seeds rules: `inventory.goods_receipt`, `inventory.goods_issue`, `inventory.production_output`, `inventory.production_issue`, `inventory.sales_return_receipt`, `inventory.adjustment_gain`, `inventory.adjustment_loss`, `inventory.scrap`, `manufacturing.wip_absorption`, `manufacturing.wip_variance_gain`, `manufacturing.wip_variance_loss`.
+
+### Bulk import chart and opening balances
+
+- `accounting.chart_of_accounts` requires `accounting.account.manage`; columns `legalEntityId,code,name,type,normalBalance,controlRole`; required `legalEntityId,code,name,type,normalBalance`.
+- Chart rows require an active legal entity in caller scope, uppercase code 1–32, name 1–128, a known account type, a known normal balance matching asset/expense debit or liability/equity/revenue credit, and an optional known control role; validation rejects `ACCOUNTING_ACCOUNT_TYPE_INVALID`, `ACCOUNTING_NORMAL_BALANCE_INVALID`, `ACCOUNTING_CONTROL_ROLE_INVALID`, or `ACCOUNTING_LEGAL_ENTITY_INACTIVE`.
+- Chart import rejects a code repeated within the file or already present for the legal entity with `ACCOUNTING_ACCOUNT_CODE_DUPLICATE`; commit creates active accounts in one transaction and audits `accounting.account.create` per account.
+- `accounting.opening_balances` requires `accounting.journal.post`; columns `legalEntityId,entryDate,accountCode,debit,credit,description`; required `legalEntityId,entryDate,accountCode,debit,credit`.
+- Opening-balance rows require an active legal entity in caller scope, `yyyy-MM-dd` entry date, uppercase account code 1–32, non-negative debit and credit with exactly one positive direction, and optional description up to 256 characters; failures reject `ACCOUNTING_ENTRY_DIRECTION_INVALID`, `ACCOUNTING_AMOUNT_SIGN_INVALID`, or `PLATFORM_SETTING_VALUE_INVALID`.
+- Each row's account must exist for the entity and be active, and must not be a manual-journal restricted control account (`ar`, `ap`, `inventory`, `wip`, `gr_ir`, `production_variance`); failures reject `ACCOUNTING_ACCOUNT_MISSING`, `ACCOUNTING_ACCOUNT_INACTIVE`, or `ACCOUNTING_MANUAL_JOURNAL_ACCOUNT_RESTRICTED`.
+- Opening balances group by legal entity and entry date. A group with any invalid row marks every row invalid; an otherwise valid group needs at least two lines with equal rounded debit and credit totals and a non-zero total, else `ACCOUNTING_UNBALANCED`.
+- Commit creates one posted `opening_balance` journal per balanced group in the entity currency with description `Opening balances`, source document type `opening_balance`, and deterministic idempotency keys derived from the import job, entity, and entry date; an open fiscal period is required (`ACCOUNTING_PERIOD_CLOSED`). Commit audits `accounting.journal.import` per journal and returns the number of imported lines.
 
 ### Posting rules and account determination
 

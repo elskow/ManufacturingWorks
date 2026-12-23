@@ -29,7 +29,9 @@ internal sealed record AdjustmentInstruction(
     Guid? ReversalOfEntryId,
     string IdempotencyKey,
     string Ownership,
-    Guid? OwnerPartyId);
+    Guid? OwnerPartyId,
+    decimal? ExplicitUnitCost = null,
+    bool BypassApproval = false);
 
 internal sealed record AdjustmentComputation(
     decimal UnitCost,
@@ -268,7 +270,8 @@ internal static class AdjustmentPoster
         var eventId = Guid.NewGuid();
         var resolvedApprovalInstanceId = approvalInstanceId ?? existingHeader?.ApprovalInstanceId;
         var resolvedNumber = existingHeader?.Number ?? number;
-        var thresholdExceeded = existingHeader?.ThresholdExceeded ?? computation.RequiresApproval;
+        var thresholdExceeded = existingHeader?.ThresholdExceeded
+            ?? (!instruction.BypassApproval && computation.RequiresApproval);
 
         StockAdjustment header;
         StockAdjustmentLine line;
@@ -519,7 +522,9 @@ internal static class AdjustmentPoster
         StockBalance balance,
         DateTimeOffset now)
     {
-        var unitCost = InventoryValuations.CurrentUnitCost(valuation);
+        var unitCost = instruction.QuantityDelta > 0 && instruction.ExplicitUnitCost is { } explicitCost
+            ? explicitCost
+            : InventoryValuations.CurrentUnitCost(valuation);
         var quantity = Math.Abs(instruction.QuantityDelta);
         var affectsValuation = !string.Equals(instruction.StockStatus, StockStatuses.InTransit, StringComparison.Ordinal)
             && !string.Equals(instruction.StockStatus, StockStatuses.Scrap, StringComparison.Ordinal);

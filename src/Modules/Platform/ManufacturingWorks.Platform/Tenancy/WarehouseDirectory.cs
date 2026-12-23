@@ -37,6 +37,40 @@ internal sealed class WarehouseDirectory(PlatformDbContext database, IHttpContex
             warehouse.Status == PlatformStatuses.Active);
     }
 
+    public async Task<WarehouseSnapshot?> FindByCode(
+        Guid tenantId,
+        Guid legalEntityId,
+        string code,
+        CancellationToken cancellationToken)
+    {
+        var warehouse = await database.Warehouses
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Code == code,
+                cancellationToken);
+
+        if (warehouse is null)
+        {
+            return null;
+        }
+
+        var defaultLocationId = await database.StorageLocations
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.WarehouseId == warehouse.Id
+                && x.IsDefault
+                && x.Status == PlatformStatuses.Active)
+            .Select(x => (Guid?)x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return new WarehouseSnapshot(
+            warehouse.Id,
+            warehouse.TenantId,
+            warehouse.LegalEntityId,
+            defaultLocationId,
+            warehouse.Status == PlatformStatuses.Active);
+    }
+
     public async Task<StorageLocationSnapshot?> FindLocation(Guid storageLocationId, CancellationToken cancellationToken)
     {
         var session = RequireSession();
@@ -44,6 +78,33 @@ internal sealed class WarehouseDirectory(PlatformDbContext database, IHttpContex
         var location = await database.StorageLocations
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == storageLocationId && x.TenantId == tenantId, cancellationToken);
+
+        return location is null
+            ? null
+            : new StorageLocationSnapshot(
+                location.Id,
+                location.WarehouseId,
+                location.IsDefault,
+                location.Status == PlatformStatuses.Active,
+                location.Zone,
+                location.CapacityQuantity,
+                location.PutawayPriority,
+                location.PickPriority,
+                location.Code,
+                location.Name);
+    }
+
+    public async Task<StorageLocationSnapshot?> FindLocationByCode(
+        Guid tenantId,
+        Guid warehouseId,
+        string code,
+        CancellationToken cancellationToken)
+    {
+        var location = await database.StorageLocations
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.WarehouseId == warehouseId && x.Code == code,
+                cancellationToken);
 
         return location is null
             ? null

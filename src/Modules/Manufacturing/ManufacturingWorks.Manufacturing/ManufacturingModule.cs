@@ -34,6 +34,7 @@ public static class ManufacturingModule
         services.AddScoped<IWipControlFactsReader, WipControlFactsReader>();
         services.AddScoped<IOpenScopeTransactionReader, ManufacturingScopeTransactionReader>();
         services.AddScoped<IAttachmentEntityValidator, ManufacturingAttachmentEntityValidator>();
+        services.AddScoped<IBulkImportHandler, BomImportHandler>();
 
         return services;
     }

@@ -77,6 +77,12 @@ Reservation stays `active` until full release sets `released` or full consumptio
 3. Below threshold posts; above opens Platform approval and stores `pending_approval`.
 4. Approver with `inventory.adjust.approve` posts with `If-Match` and `Idempotency-Key`.
 
+### Import opening stock
+
+1. Administrator previews `inventory.opening_stock` through the Platform bulk-import framework.
+2. Handler resolves active entity scope, warehouse and storage location, active stock-managed item and company settings, base-unit quantity, tracking, unit cost, and opening status; preview reports per-row issues without writing stock.
+3. Commit posts one owned `OPENING_STOCK` adjustment per row with the supplied unit cost and status, bypasses adjustment approval, records a pending accounting stock posting, audits the posted adjustment, and returns the number of rows.
+
 ### Reserve stock for a demand
 
 1. Processor searches eligible demands through `GET /reservation-demands`.
@@ -290,6 +296,15 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Existing posted or non-rejected pending reversal fails with `INVENTORY_REVERSAL_ALREADY_POSTED`.
 - Reversal carries exact negated original value and unit cost.
 - Adjustment view exposes `version`; UI shows status separately from stock status, shows Post only to `inventory.adjust.approve` holders.
+
+### Bulk import opening stock
+
+- `inventory.opening_stock` requires `inventory.adjust.manage` and warehouse scope for the entity; columns `legalEntityId,warehouseCode,storageLocationCode,itemCode,quantity,uom,unitCost,lotCode,lotExpiryDate,serialCode,stockStatus`; required `legalEntityId,warehouseCode,itemCode,quantity,unitCost`.
+- Rows require an active legal entity, active warehouse resolved by code within the entity, and an active storage location in that warehouse; an omitted location resolves to the warehouse default. Warehouse scope failure rejects `PLATFORM_SCOPE_FORBIDDEN`; missing or invalid warehouse or location rejects `INVENTORY_LOCATION_INVALID`.
+- Items must exist, be active, have active stock-managed company settings for the entity, and convert the positive quantity to the item base unit; failures reject `PLATFORM_RESOURCE_NOT_FOUND`, `INVENTORY_ITEM_INACTIVE`, `INVENTORY_ITEM_NOT_STOCK_MANAGED`, or `INVENTORY_UOM_MISMATCH`.
+- `unitCost` is a non-negative decimal rounded to four decimals; `quantity` rounds to six. `stockStatus` defaults to `available` and accepts only `available`, `quality_hold`, or `blocked`.
+- Tracking follows item policy: lot-tracked items require `lotCode`, non-lot items reject it, serial-tracked items require `serialCode` and base quantity `1`, non-serial items reject it, and `lotExpiryDate` requires `lotCode`; an expiry-controlled item requires a future expiry date. Serials already existing for the item or repeated within the file reject `INVENTORY_SERIAL_DUPLICATE`; other tracking failures use the standard Inventory tracking codes.
+- Commit resolves or creates lot and serial records inside the adjustment transaction, writes one owned positive adjustment line with reason `OPENING_STOCK` and the explicit unit cost, sets the requested stock status, bypasses threshold approval, allocates `stock_adjustment` numbers, commits stock, appends `posted` adjustment audits, and attempts synchronous owned accounting posting per adjustment. Accounting success marks the stock posting `posted`; rejection leaves `failed` visible for retry without rolling back stock or failing the import, and the background sweeper retries pending or failed postings. The handler returns the number of imported rows.
 
 ### Cycle counts
 

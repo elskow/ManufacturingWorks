@@ -376,7 +376,9 @@ public sealed class AccountingPosting(
                     totalDebit,
                     totalCredit,
                     postingRuleVersion = rule.Version,
-                }),
+                },
+                TenantId: tenantId,
+                ActorUserId: request.ActorUserId),
             cancellationToken);
 
         return new PostingResult(entry.Id, entry.Number);

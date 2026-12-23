@@ -38,6 +38,8 @@ public static class AccountingModule
         services.AddScoped<PeriodCloseService>();
         services.AddScoped<IOpenScopeTransactionReader, AccountingScopeTransactionReader>();
         services.AddScoped<IAttachmentEntityValidator, AccountingAttachmentEntityValidator>();
+        services.AddScoped<IBulkImportHandler, ChartOfAccountsImportHandler>();
+        services.AddScoped<IBulkImportHandler, OpeningBalancesImportHandler>();
         services.AddHostedService<ControlReconciliationWorker>();
 
         return services;

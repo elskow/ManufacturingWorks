@@ -49,6 +49,11 @@ public interface IItemCatalog
         IReadOnlyCollection<Guid> itemIds,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyDictionary<string, ItemSnapshot>> GetByCodes(
+        Guid tenantId,
+        IReadOnlyCollection<string> codes,
+        CancellationToken cancellationToken);
+
     Task<ItemCompanySettings> GetCompanySettings(
         Guid tenantId,
         Guid itemId,

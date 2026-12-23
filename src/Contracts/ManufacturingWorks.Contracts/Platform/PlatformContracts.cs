@@ -327,7 +327,19 @@ public interface IWarehouseDirectory
 {
     Task<WarehouseSnapshot?> Find(Guid warehouseId, CancellationToken cancellationToken);
 
+    Task<WarehouseSnapshot?> FindByCode(
+        Guid tenantId,
+        Guid legalEntityId,
+        string code,
+        CancellationToken cancellationToken);
+
     Task<StorageLocationSnapshot?> FindLocation(Guid storageLocationId, CancellationToken cancellationToken);
+
+    Task<StorageLocationSnapshot?> FindLocationByCode(
+        Guid tenantId,
+        Guid warehouseId,
+        string code,
+        CancellationToken cancellationToken);
 
     Task<WarehouseLocationSnapshot?> Resolve(
         Guid warehouseId,

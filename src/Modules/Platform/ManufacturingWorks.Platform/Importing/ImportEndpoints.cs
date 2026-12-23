@@ -72,17 +72,19 @@ internal static class ImportEndpoints
                 });
         }
 
+        var jobId = Guid.NewGuid();
         var context = new ImportContext(
             session.RequiredTenantId,
             session.UserId,
             request.HttpContext.TraceIdentifier,
-            legalEntityId);
+            legalEntityId,
+            jobId);
         var issues = SortIssues(await handler.ValidateAsync(context, parsed.Rows, cancellationToken));
         var counts = CountRows(parsed.Rows, issues);
         var now = DateTimeOffset.UtcNow;
         var job = new ImportJob
         {
-            Id = Guid.NewGuid(),
+            Id = jobId,
             TenantId = session.RequiredTenantId,
             Kind = handler.Kind,
             Status = Previewed,
@@ -189,7 +191,8 @@ internal static class ImportEndpoints
             job.TenantId,
             session.UserId,
             request.HttpContext.TraceIdentifier,
-            job.LegalEntityId);
+            job.LegalEntityId,
+            job.Id);
         var issues = SortIssues(await handler.ValidateAsync(context, parsed.Rows, cancellationToken));
 
         if (issues.Count > 0)

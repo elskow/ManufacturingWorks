@@ -59,6 +59,12 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 2. Production engineer → create revision → store `draft` revision.
 3. Production engineer → `POST /api/v1/production-definitions/{productionDefinitionId}/activate-revision` → activate revision and deactivate others.
 
+### Import BOM definitions and revisions
+
+1. Production engineer previews `manufacturing.boms` CSV through the Platform bulk-import framework with definition, revision, line, and operation rows.
+2. Handler groups rows by definition code and revision code, validates discrete BOM rules, active entity scope, production items, components, work centers, and revision uniqueness; preview reports row issues without writing definitions.
+3. Commit creates new discrete definitions and revision lines and operations in one transaction, auto-activates a single revision when its definition has no active revision, audits and publishes the same outbox events as definition and revision endpoints, and returns the number of imported revisions.
+
 ### Configure work centers and capacity
 
 1. Production engineer → `POST /api/v1/work-centers` → create active work center.
@@ -156,6 +162,18 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - `POST /api/v1/production-definitions/{productionDefinitionId}/deactivate` requires `If-Match` and rejects `MANUFACTURING_DEFINITION_IN_USE` (409) while released or in-progress production orders reference the definition or any of its revisions; it sets status `inactive` and publishes `ProductionDefinitionDeactivated`. `POST .../reactivate` sets status `active` and publishes `ProductionDefinitionReactivated`. Both are idempotent for their target state and return the definition view with `ETag`.
 - An active definition can receive new draft revisions; revision activation atomically deactivates every other active revision and stores the new `activeRevisionId`.
 - `If-Match` failures reject `PLATFORM_PRECONDITION_REQUIRED` when missing and `PLATFORM_CONCURRENCY_CONFLICT` when stale.
+
+### Bulk import BOMs
+
+- `manufacturing.boms` requires `manufacturing.bom.manage` and handles discrete BOM definitions only; columns `rowType,definitionCode,definitionName,legalEntityId,outputItemCode,revisionCode,effectiveFrom,effectiveTo,componentItemCode,quantity,uom,scrapFactor,issuePolicy,operationSequence,workCenterCode,setupMinutes,runTimeMinutesPerUnit,instructions`; required `rowType,definitionCode`.
+- `rowType` is `definition`, `revision`, `line`, or `operation`. Every row requires `definitionCode`; rows other than `definition` require `revisionCode`, while `definition` rows require it blank.
+- A definition group requires exactly one `definition` row and at least one revision group. The definition row requires an active legal entity in caller scope, an active `semi_finished` or `finished_good` output item, optional name up to 128 characters defaulting to item code plus `discrete`, and must match an existing discrete definition's legal entity and item when the code exists. A new code creates an active, facility-less discrete definition and rejects an existing item/entity/model scope with `MANUFACTURING_DEFINITION_DUPLICATE`.
+- A revision group requires exactly one `revision` row, at least one `line` row, and at least one `operation` row. Revision rows require `revisionCode`, `effectiveFrom` as `yyyy-MM-dd`, and optional `effectiveTo` on or after `effectiveFrom`; duplicate revision codes in the file or for the definition reject `MANUFACTURING_REVISION_CODE_DUPLICATE`.
+- Line rows require `componentItemCode` and positive `quantity`; optional `uom` defaults to the component base unit, optional `scrapFactor` defaults to `0` and must lie `0` to `100`, and optional `issuePolicy` defaults to `manual` or accepts `backflush`. Components must be active; input-only BOM cycle, quantity, unit, scrap, allocation, and UOM conversion failures reject using the same codes as revision create (`MANUFACTURING_BOM_CYCLE_INVALID`, `MANUFACTURING_QUANTITY_INVALID`, `MANUFACTURING_UOM_CONVERSION_MISSING`, `PLATFORM_SETTING_VALUE_INVALID`).
+- Operation rows require `operationSequence` `1` to `9999`, `workCenterCode` naming an active work center in the definition legal entity, optional non-negative `setupMinutes`, non-negative `runTimeMinutesPerUnit`, and optional instructions up to 2000 characters; duplicate sequences reject `MANUFACTURING_ROUTING_SEQUENCE_DUPLICATE` and work-center failures reject `MANUFACTURING_WORK_CENTER_SCOPE_INVALID`. Operations validate through the shared revision builder.
+- Validation is all-or-nothing per definition group: any row, definition, revision, line, or operation issue marks every row of that definition group invalid so preview counts show no valid rows for it, and commit fails when any issue exists.
+- Commit creates definition, revisions, lines, and operations atomically. When a target definition has no active revision and the file supplies exactly one revision for it, that revision is activated automatically (version 2) and the definition stores `activeRevisionId` with incremented version; otherwise imported revisions are `draft` version 1.
+- Commit publishes `ProductionDefinitionCreated` for new definitions, `ProductionDefinitionRevisionCreated` for each revision, and `ProductionDefinitionRevisionActivated` when auto-activation occurs, and appends `created`, `revision_created`, and `revision_activated` definition audits. Unique races surface as `MANUFACTURING_DEFINITION_CODE_DUPLICATE`, `MANUFACTURING_DEFINITION_DUPLICATE`, `MANUFACTURING_REVISION_CODE_DUPLICATE`, or `MANUFACTURING_REVISION_CONFLICT`. The handler returns the number of imported revisions.
 
 ### Work centers, rates, calendars, capacity
 

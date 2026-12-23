@@ -36,6 +36,30 @@ public sealed class ItemCatalog(MasterDataDbContext database) : IItemCatalog
         return items.Select(Snapshot).ToList();
     }
 
+    public async Task<IReadOnlyDictionary<string, ItemSnapshot>> GetByCodes(
+        Guid tenantId,
+        IReadOnlyCollection<string> codes,
+        CancellationToken cancellationToken)
+    {
+        var normalized = codes
+            .Where(code => !string.IsNullOrWhiteSpace(code))
+            .Select(code => code.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (normalized.Length == 0)
+        {
+            return new Dictionary<string, ItemSnapshot>(StringComparer.Ordinal);
+        }
+
+        var items = await database.Items
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && normalized.Contains(x.Code))
+            .ToListAsync(cancellationToken);
+
+        return items.ToDictionary(x => x.Code, Snapshot, StringComparer.Ordinal);
+    }
+
     public async Task<ItemCompanySettings> GetCompanySettings(
         Guid tenantId,
         Guid itemId,

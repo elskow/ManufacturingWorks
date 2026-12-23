@@ -12,7 +12,8 @@ public sealed record ImportContext(
     Guid TenantId,
     Guid ActorUserId,
     string CorrelationId,
-    Guid? LegalEntityId = null);
+    Guid? LegalEntityId = null,
+    Guid? JobId = null);
 
 public sealed record ImportKindView(
     string Kind,

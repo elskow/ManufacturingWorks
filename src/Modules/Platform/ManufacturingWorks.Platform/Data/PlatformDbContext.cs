@@ -169,6 +169,10 @@ public sealed class PlatformDbContext(
         {
             entity.HasKey(x => x.TenantId);
             entity.Property(x => x.AttachmentMimeAllowlist).HasColumnType("text[]");
+            entity.Property(x => x.AuditRetentionYears).HasDefaultValue(global::ManufacturingWorks.Platform.TenantSettings.DefaultAuditRetentionYears);
+            entity.ToTable("tenant_settings", table => table.HasCheckConstraint(
+                "tenant_settings_audit_retention_years_check",
+                "audit_retention_years BETWEEN 1 AND 30"));
         });
 
         modelBuilder.Entity<WebhookSubscription>(entity =>

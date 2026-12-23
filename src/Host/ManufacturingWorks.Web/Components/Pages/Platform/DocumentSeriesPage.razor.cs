@@ -332,7 +332,7 @@ public partial class DocumentSeriesPage
     }
 
     private static string NextDocumentPreview(DocumentSeries series) =>
-        $"{series.Prefix}-{series.Year:D4}-{series.NextNumber:D6}";
+        $"{series.Prefix}-{series.Year:D4}-{series.NextNumber:D8}";
 
     private static ApiProblem FieldProblem(string field, string detail) =>
         new("WEB_FIELD_REQUIRED", detail, 400, new Dictionary<string, string> { [field] = "Required." });

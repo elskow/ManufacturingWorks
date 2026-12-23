@@ -149,14 +149,14 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 - Platform sessions must use platform assignments only; tenant sessions membership assignments only.
 
 ### Document numbering
-- Numbers must use `{PREFIX}-{YYYY}-{NNNNNN}` keyed by tenant, module, type, entity, year; year uses entity time zone.
+- Numbers must use `{PREFIX}-{YYYY}-{NNNNNNNN}` keyed by tenant, module, type, entity, year; year uses entity time zone.
 - Provisioning must create 27 series per entity, including `cycle_count` prefix `CC`; Accounting's eight types are financial.
 - Missing year series must create from latest prior year at `nextNumber` 1; no prior rejects `PLATFORM_DOCUMENT_SERIES_MISSING`.
-- Allocation must atomically increment `next_number` under row lock; above 999,999 rejects `PLATFORM_DOCUMENT_SERIES_EXHAUSTED`.
+- Allocation must atomically increment `next_number` under row lock; above 99,999,999 rejects `PLATFORM_DOCUMENT_SERIES_EXHAUSTED`.
 - Financial numbers must allocate inside posting transactions; rollback restores the number.
 - Series management must need `platform.series.manage` at entity scope. Create needs active entity, module 1–48, type 1–64, current/future year, prefix 1–8 uppercase alphanumeric.
 - Bad prefix must reject `PLATFORM_DOCUMENT_SERIES_PREFIX_INVALID`; duplicate series rejects `PLATFORM_DOCUMENT_SERIES_DUPLICATE`.
-- Patch must need `If-Match` accepting `W/`; missing/invalid rejects 409 `PLATFORM_CONCURRENCY_CONFLICT`; after allocation prefix stays fixed, `nextNumber` cannot decrease (`PLATFORM_DOCUMENT_SERIES_IN_USE`); range 1–999,999.
+- Patch must need `If-Match` accepting `W/`; missing/invalid rejects 409 `PLATFORM_CONCURRENCY_CONFLICT`; after allocation prefix stays fixed, `nextNumber` cannot decrease (`PLATFORM_DOCUMENT_SERIES_IN_USE`); range 1–99,999,999.
 - Series writes must increment version, audit, emit `DocumentSeriesConfigured`.
 
 ### Approval configurations and ordered steps
@@ -222,8 +222,9 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 - Query must need `platform.audit.read`; tenant sessions see covered assignments; operators name tenant; filters cover actor, entity type/ID, correlation, `from`, `to`.
 - Inverted range must reject `PLATFORM_AUDIT_RANGE_INVALID`; limit defaults to 50 within 1–200.
 - CSV export must stream newest first, cap at `Platform:AuditExportMaxRows` (default 100,000) with `PLATFORM_AUDIT_EXPORT_LIMIT`, escape formula-leading cells, end with `row_count` and `sha256`.
-- Financial, stock ledger, audit records must retain 7 years, stay readable.
-- Startup/daily purge must delete audit rows older than 7 years in 5,000-row batches, excluding legal entities with `legalHold`.
+- Financial, stock ledger, audit records must retain 10 years by default per tenant, stay readable.
+- Tenant settings control `auditRetentionYears` from 1 to 30; the default is 10 years.
+- Startup/daily purge must delete audit rows older than each tenant's configured retention in 5,000-row batches, excluding legal entities with `legalHold`.
 - Purge must keep null-entity rows eligible, append per-tenant `audit.retention.purge` with actor `system:audit-retention`.
 
 ### Console interaction and shared scope

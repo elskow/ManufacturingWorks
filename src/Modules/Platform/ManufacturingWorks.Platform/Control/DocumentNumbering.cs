@@ -87,14 +87,14 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
 
             var sequence = await Increment(series.Id, cancellationToken);
 
-            if (sequence > 999_999)
+            if (sequence > 99_999_999)
             {
                 throw new Rejection(
                     RejectionCodes.PLATFORM_DOCUMENT_SERIES_EXHAUSTED,
-                    "The document series exhausted its six-digit sequence.");
+                    "The document series exhausted its eight-digit sequence.");
             }
 
-            var value = FormattableString.Invariant($"{series.Prefix}-{series.Year:D4}-{sequence:D6}");
+            var value = FormattableString.Invariant($"{series.Prefix}-{series.Year:D4}-{sequence:D8}");
 
             if (ownedTransaction is not null)
             {
@@ -200,15 +200,15 @@ public sealed class DocumentNumbering(PlatformDbContext database, IHttpContextAc
             cancellationToken,
             ("id", series.Value.Id));
 
-        if (sequence > 999_999)
+        if (sequence > 99_999_999)
         {
             throw new Rejection(
                 RejectionCodes.PLATFORM_DOCUMENT_SERIES_EXHAUSTED,
-                "The document series exhausted its six-digit sequence.");
+                "The document series exhausted its eight-digit sequence.");
         }
 
         return new DocumentNumber(
-            FormattableString.Invariant($"{series.Value.Prefix}-{series.Value.Year:D4}-{sequence:D6}"),
+            FormattableString.Invariant($"{series.Value.Prefix}-{series.Value.Year:D4}-{sequence:D8}"),
             sequence);
     }
 

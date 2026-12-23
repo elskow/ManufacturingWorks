@@ -385,9 +385,9 @@ public static class DocumentSeriesPatchEndpoint
             throw new Rejection(RejectionCodes.PLATFORM_SETTING_VALUE_INVALID, "The next number must be at least 1.");
         }
 
-        if (nextNumber > 999_999)
+        if (nextNumber > 99_999_999)
         {
-            throw new Rejection(RejectionCodes.PLATFORM_DOCUMENT_SERIES_EXHAUSTED, "The document series cannot exceed six digits.");
+            throw new Rejection(RejectionCodes.PLATFORM_DOCUMENT_SERIES_EXHAUSTED, "The document series cannot exceed eight digits.");
         }
 
         if (currentNumber > 1 && nextNumber < currentNumber)

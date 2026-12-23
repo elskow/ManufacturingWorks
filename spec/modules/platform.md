@@ -290,12 +290,12 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Duplicate key returns 409 `PLATFORM_DOCUMENT_SERIES_DUPLICATE`; prefix 1-8 uppercase ASCII letters/digits, invalid returns `PLATFORM_DOCUMENT_SERIES_PREFIX_INVALID`.
 - Create/patch publish `DocumentSeriesConfigured`, audit in state-change transaction; patch needs `If-Match`, invalid version returns `PLATFORM_CONCURRENCY_CONFLICT`.
 - Prefix change with `NextNumber` above 1 returns 409 `PLATFORM_DOCUMENT_SERIES_IN_USE`.
-- `NextNumber`: 1-999999; above returns `PLATFORM_DOCUMENT_SERIES_EXHAUSTED`, below current after allocation returns `PLATFORM_DOCUMENT_SERIES_IN_USE`; no-op returns current.
+- `NextNumber`: 1-99999999; above returns `PLATFORM_DOCUMENT_SERIES_EXHAUSTED`, below current after allocation returns `PLATFORM_DOCUMENT_SERIES_IN_USE`; no-op returns current.
 - Provisioning/legal-entity creation creates default current-year series for Inventory, Procurement, Sales, Manufacturing, Accounting, Quality.
 - Accounting series `journal_entry`, `supplier_invoice`, `customer_invoice`, `payment`, `receipt`, `customer_credit_note`, `supplier_credit_note`, `supplier_debit_note`, `tax_invoice` are financial. Default prefixes include `FKT` for `tax_invoice`.
 - Allocation resolves legal-entity time zone, year; missing year copies latest prior year with `NextNumber=1`, conflict-safe insert; no prior returns `PLATFORM_DOCUMENT_SERIES_MISSING`.
 - Allocation increments `NextNumber` under row lock in caller/own transaction, returns sequence; caller rollback releases it.
-- Sequence above 999999 returns `PLATFORM_DOCUMENT_SERIES_EXHAUSTED`; format `{Prefix}-{Year:D4}-{Sequence:D6}`.
+- Sequence above 99999999 returns `PLATFORM_DOCUMENT_SERIES_EXHAUSTED`; format `{Prefix}-{Year:D4}-{Sequence:D8}`.
 
 ### Approval configuration and workflow
 
@@ -329,7 +329,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 
 ### Tenant settings
 
-- Read and patch need `platform.settings.manage` at tenant scope. Fields: `mfaPolicy` (`optional` or `required`), IANA `defaultTimeZone`, `accessTokenMinutes` 1-1440, `refreshTokenHours` 1-720, `idleTimeoutMinutes` 1-10080.
+- Read and patch need `platform.settings.manage` at tenant scope. Fields: `mfaPolicy` (`optional` or `required`), IANA `defaultTimeZone`, `accessTokenMinutes` 1-1440, `refreshTokenHours` 1-720, `idleTimeoutMinutes` 1-10080, `auditRetentionYears` 1-30 (default 10).
 - `attachmentMimeAllowlist` holds at most 20 unique lowercase types matching `^[a-z]+/[a-z0-9.+-]+$`. Invalid values return `PLATFORM_SETTING_VALUE_INVALID`; unknown JSON fields return 400 `PLATFORM_SETTING_UNKNOWN`.
 - Patch needs `If-Match`; no-op returns current without audit or event.
 - Change increments version once, writes one audit and one `TenantSettingsChanged` per changed key with previous and new values, actor, timestamp, event id.
@@ -359,8 +359,8 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Export CSV is UTF-8 with BOM, newest first, quoted cells, leading apostrophe for values starting `=`, `+`, `@`.
 - Counts above `Platform:AuditExportMaxRows` (default 100000) return `PLATFORM_AUDIT_EXPORT_LIMIT` with `rowCount`, `maxRows`.
 - Export ends with `row_count,<count>` and `sha256,<hex>` over prior bytes.
-- No update/delete endpoint; retention runs startup and daily, deletes records older than 7 years in batches of 5000.
-- `legalHold=true` legal entities are never purged; each batch writes one summary per tenant: `audit.retention.purge`, actor `system:audit-retention`, after `{purgedCount, cutoff}`.
+- No update/delete endpoint; retention runs startup and daily, deletes records older than each tenant's `auditRetentionYears` (default 10) in batches of 5000.
+- `legalHold=true` legal entities are never purged; each batch writes one summary per tenant: `audit.retention.purge`, actor `system:audit-retention`, after `{purgedCount, cutoff}` using that tenant's cutoff.
 
 ### Outbound webhooks
 

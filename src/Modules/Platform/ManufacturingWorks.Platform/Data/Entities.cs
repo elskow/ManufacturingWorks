@@ -259,6 +259,10 @@ public sealed record Attachment
 
 public sealed record TenantSettings
 {
+    public const int DefaultAuditRetentionYears = 10;
+    public const int MinimumAuditRetentionYears = 1;
+    public const int MaximumAuditRetentionYears = 30;
+
     public Guid TenantId { get; init; }
     public int Version { get; init; }
     public string MfaPolicy { get; init; } = "optional";
@@ -267,6 +271,7 @@ public sealed record TenantSettings
     public int RefreshTokenHours { get; init; } = 8;
     public int IdleTimeoutMinutes { get; init; } = 30;
     public string[] AttachmentMimeAllowlist { get; init; } = [];
+    public int AuditRetentionYears { get; init; } = DefaultAuditRetentionYears;
 }
 
 public sealed record ApprovalConfiguration

@@ -14,7 +14,8 @@ public sealed record TenantSettingsView(
     int AccessTokenMinutes,
     int RefreshTokenHours,
     int IdleTimeoutMinutes,
-    string[] AttachmentMimeAllowlist);
+    string[] AttachmentMimeAllowlist,
+    int AuditRetentionYears);
 
 public sealed record TotpEnrollment(string Secret, string OtpauthUri);
 

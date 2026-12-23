@@ -1690,6 +1690,12 @@ namespace ManufacturingWorks.Platform.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("attachment_mime_allowlist");
 
+                    b.Property<int>("AuditRetentionYears")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(10)
+                        .HasColumnName("audit_retention_years");
+
                     b.Property<string>("DefaultTimeZone")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1716,7 +1722,10 @@ namespace ManufacturingWorks.Platform.Migrations
                     b.HasKey("TenantId")
                         .HasName("pk_tenant_settings");
 
-                    b.ToTable("tenant_settings", "platform");
+                    b.ToTable("tenant_settings", "platform", t =>
+                        {
+                            t.HasCheckConstraint("tenant_settings_audit_retention_years_check", "audit_retention_years BETWEEN 1 AND 30");
+                        });
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Platform.UserSession", b =>

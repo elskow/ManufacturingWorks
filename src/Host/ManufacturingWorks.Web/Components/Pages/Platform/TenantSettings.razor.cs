@@ -15,6 +15,7 @@ public partial class TenantSettings
     private int _accessTokenMinutes = 15;
     private int _refreshTokenHours = 8;
     private int _idleTimeoutMinutes = 30;
+    private int _auditRetentionYears = 10;
     private string _allowlist = "";
 
     private bool _canManage => Session.TenantId is not null && Session.HasPermission("platform.settings.manage");
@@ -61,6 +62,7 @@ public partial class TenantSettings
                 accessTokenMinutes = _accessTokenMinutes,
                 refreshTokenHours = _refreshTokenHours,
                 idleTimeoutMinutes = _idleTimeoutMinutes,
+                auditRetentionYears = _auditRetentionYears,
                 attachmentMimeAllowlist = ParseAllowlist(_allowlist),
             },
             version);
@@ -86,6 +88,7 @@ public partial class TenantSettings
         _accessTokenMinutes = settings.AccessTokenMinutes;
         _refreshTokenHours = settings.RefreshTokenHours;
         _idleTimeoutMinutes = settings.IdleTimeoutMinutes;
+        _auditRetentionYears = settings.AuditRetentionYears;
         _allowlist = string.Join(", ", settings.AttachmentMimeAllowlist);
     }
 

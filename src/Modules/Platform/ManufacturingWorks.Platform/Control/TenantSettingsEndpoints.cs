@@ -25,7 +25,8 @@ internal static class TenantSettingsEndpoints
         int AccessTokenMinutes,
         int RefreshTokenHours,
         int IdleTimeoutMinutes,
-        string[] AttachmentMimeAllowlist)
+        string[] AttachmentMimeAllowlist,
+        int AuditRetentionYears)
     {
         internal static SettingsView From(TenantSettings settings) => new(
             settings.TenantId,
@@ -35,7 +36,8 @@ internal static class TenantSettingsEndpoints
             settings.AccessTokenMinutes,
             settings.RefreshTokenHours,
             settings.IdleTimeoutMinutes,
-            settings.AttachmentMimeAllowlist);
+            settings.AttachmentMimeAllowlist,
+            settings.AuditRetentionYears);
     }
 
     internal sealed class PatchRequest
@@ -51,6 +53,8 @@ internal static class TenantSettingsEndpoints
         public int? IdleTimeoutMinutes { get; set; }
 
         public string[]? AttachmentMimeAllowlist { get; set; }
+
+        public int? AuditRetentionYears { get; set; }
 
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? Unknown { get; set; }
@@ -118,6 +122,13 @@ internal static class TenantSettingsEndpoints
         var allowlist = request.AttachmentMimeAllowlist is null
             ? settings.AttachmentMimeAllowlist
             : MimeAllowlist(request.AttachmentMimeAllowlist);
+        var auditRetentionYears = request.AuditRetentionYears is null
+            ? settings.AuditRetentionYears
+            : Range(
+                request.AuditRetentionYears.Value,
+                TenantSettings.MinimumAuditRetentionYears,
+                TenantSettings.MaximumAuditRetentionYears,
+                "auditRetentionYears");
 
         var allowlistChanged = !allowlist.SequenceEqual(settings.AttachmentMimeAllowlist, StringComparer.Ordinal);
 
@@ -126,7 +137,8 @@ internal static class TenantSettingsEndpoints
             && accessTokenMinutes == settings.AccessTokenMinutes
             && refreshTokenHours == settings.RefreshTokenHours
             && idleTimeoutMinutes == settings.IdleTimeoutMinutes
-            && !allowlistChanged)
+            && !allowlistChanged
+            && auditRetentionYears == settings.AuditRetentionYears)
         {
             http.SetVersionHeader(settings.Version);
 
@@ -142,6 +154,7 @@ internal static class TenantSettingsEndpoints
             RefreshTokenHours = refreshTokenHours,
             IdleTimeoutMinutes = idleTimeoutMinutes,
             AttachmentMimeAllowlist = allowlist,
+            AuditRetentionYears = auditRetentionYears,
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -176,6 +189,11 @@ internal static class TenantSettingsEndpoints
         if (allowlistChanged)
         {
             changes.Add(("attachmentMimeAllowlist", settings.AttachmentMimeAllowlist, allowlist));
+        }
+
+        if (auditRetentionYears != settings.AuditRetentionYears)
+        {
+            changes.Add(("auditRetentionYears", settings.AuditRetentionYears, auditRetentionYears));
         }
 
         var occurredAt = DateTimeOffset.UtcNow;

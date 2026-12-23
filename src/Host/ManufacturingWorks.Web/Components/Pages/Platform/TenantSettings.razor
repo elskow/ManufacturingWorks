@@ -72,6 +72,11 @@ else
                         <label class="block mb-1 text-xs font-semibold text-ink" for="settings-idle">Idle timeout minutes</label>
                         <input id="settings-idle" type="number" min="1" max="10080" @bind="_idleTimeoutMinutes" required />
                     </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-retention">Audit retention years</label>
+                        <input id="settings-retention" type="number" min="1" max="30" @bind="_auditRetentionYears" required />
+                        <p class="m-0 mt-1 text-xs text-muted">Defaults to 10 years. Legal-hold entities are never purged.</p>
+                    </div>
                 </div>
                 <div class="min-w-0">
                     <label class="block mb-1 text-xs font-semibold text-ink" for="settings-allowlist">Attachment MIME allowlist</label>

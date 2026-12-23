@@ -70,6 +70,7 @@ public partial class Items
     private Guid? _newCategoryId;
     private string _newTracking = "none";
     private bool _newExpiryRequired;
+    private int? _newShelfLifeDays;
 
     private bool HasActiveFilters =>
         !string.IsNullOrWhiteSpace(_codeFilter)
@@ -186,6 +187,7 @@ public partial class Items
             categoryId = _newCategoryId,
             trackingPolicy = _newTracking,
             expiryRequired = _newTracking == "lot" && _newExpiryRequired,
+            shelfLifeDays = _newShelfLifeDays,
         });
 
         _busy = false;

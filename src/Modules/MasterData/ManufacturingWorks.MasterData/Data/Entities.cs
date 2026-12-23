@@ -15,6 +15,7 @@ public sealed record Item
     public bool LotTracked { get; init; }
     public bool SerialTracked { get; init; }
     public bool ExpiryRequired { get; init; }
+    public int? ShelfLifeDays { get; init; }
     public bool IsActive { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
@@ -167,6 +168,24 @@ public sealed record BusinessPartner
     public bool IsSupplier { get; init; }
     public bool IsActive { get; init; }
     public Guid? LegalEntityId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
+public sealed record BusinessPartnerBankAccount
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid PartnerId { get; init; }
+    public int Version { get; init; }
+    public string BankName { get; init; } = "";
+    public string AccountNumber { get; init; } = "";
+    public string AccountHolderName { get; init; } = "";
+    public string? Branch { get; init; }
+    public string? SwiftCode { get; init; }
+    public string? CurrencyCode { get; init; }
+    public bool IsPrimary { get; init; }
+    public bool IsActive { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
 }

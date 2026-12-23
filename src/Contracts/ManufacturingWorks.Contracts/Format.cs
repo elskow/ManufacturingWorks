@@ -25,6 +25,20 @@ public static class Format
             ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, zone).DateTime)
             : DateOnly.FromDateTime(instant.UtcDateTime);
 
+    public static DateTimeOffset ShelfLifeExpiry(string timeZone, DateOnly businessDate, int shelfLifeDays)
+    {
+        var localEnd = DateTime.SpecifyKind(
+            businessDate.AddDays(shelfLifeDays).ToDateTime(new TimeOnly(23, 59, 59)),
+            DateTimeKind.Unspecified);
+
+        if (TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var zone))
+        {
+            return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localEnd, zone), TimeSpan.Zero);
+        }
+
+        return new DateTimeOffset(DateTime.SpecifyKind(localEnd, DateTimeKind.Utc), TimeSpan.Zero);
+    }
+
     public static string Text(string? value, string field, int maxLength, bool required, string code)
     {
         var text = value?.Trim() ?? "";

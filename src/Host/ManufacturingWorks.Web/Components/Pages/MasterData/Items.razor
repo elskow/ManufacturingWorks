@@ -150,6 +150,7 @@ else
                             <th scope="col">Type</th>
                             <th scope="col">Base unit</th>
                             <th scope="col">Tracking</th>
+                            <th scope="col">Shelf life</th>
                             <th scope="col">Status</th>
                             <th scope="col" class="text-right">Actions</th>
                         </tr>
@@ -176,6 +177,7 @@ else
                                         </span>
                                 </td>
                                 <td class="text-muted">@Display.Label(item.TrackingPolicy)@(item.ExpiryRequired ? " · expiry" : "")</td>
+                                <td class="text-muted">@(item.ShelfLifeDays is { } shelfLife ? $"{shelfLife} days" : "—")</td>
                                 <td>
                                         <span
                                             class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(item.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">
@@ -320,6 +322,14 @@ else
                                 <option value="lot">Lot</option>
                                 <option value="serial">Serial</option>
                             </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-3.5">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="item-shelf-life">Shelf life <span class="font-normal text-muted">(days, optional)</span></label>
+                            <input id="item-shelf-life" type="number" min="1" max="36500" step="1" @bind="_newShelfLifeDays" placeholder="e.g. 365" />
+                            <p class="m-0 mt-1 text-[0.6875rem] text-muted">Receipts and output report lots default expiry to the business date plus shelf life.</p>
                         </div>
                     </div>
 

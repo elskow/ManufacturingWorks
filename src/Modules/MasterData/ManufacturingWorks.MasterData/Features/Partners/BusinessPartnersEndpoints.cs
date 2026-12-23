@@ -264,9 +264,20 @@ internal static class BusinessPartnersGetEndpoint
         var hasSupplierProfile = await database.SupplierProfiles
             .AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId && x.PartnerId == partnerId, cancellationToken);
+        var bankAccounts = await database.BusinessPartnerBankAccounts
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.PartnerId == partnerId)
+            .OrderByDescending(x => x.IsPrimary)
+            .ThenBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
 
         httpContext.SetVersionHeader(partner.Version);
-        return Results.Ok(MasterDataSupport.PartnerView(partner, hasCustomerProfile, hasSupplierProfile));
+        return Results.Ok(MasterDataSupport.PartnerView(
+            partner,
+            hasCustomerProfile,
+            hasSupplierProfile,
+            bankAccounts.Select(MasterDataSupport.BankAccountView).ToList()));
     }
 }
 

@@ -13,6 +13,7 @@ public sealed record Item(
     Guid? CategoryId,
     string TrackingPolicy,
     bool ExpiryRequired,
+    int? ShelfLifeDays,
     bool IsActive,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
@@ -71,6 +72,8 @@ public sealed record PriceBreak(Guid Id, decimal MinimumQuantity, decimal UnitPr
 public sealed record PriceListEntry(Guid Id, int Version, Guid PriceListId, Guid ItemId, string UomCode, decimal UnitPrice, DateOnly EffectiveFrom, DateOnly? EffectiveTo, bool IsActive, IReadOnlyList<PriceBreak> Breaks);
 
 public sealed record SupplierItemPrice(Guid Id, int Version, Guid LegalEntityId, Guid SupplierId, Guid ItemId, string UomCode, decimal UnitPrice, string CurrencyCode, DateOnly EffectiveFrom, DateOnly? EffectiveTo, bool IsActive);
+
+public sealed record BusinessPartnerBankAccount(Guid Id, int Version, Guid PartnerId, string BankName, string AccountNumber, string AccountHolderName, string? Branch, string? SwiftCode, string? CurrencyCode, bool IsPrimary, bool IsActive, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
 public sealed record PartnerAddress(Guid Id, string Role, Guid LegalEntityId, string Line1, string? Line2, string City, string? PostalCode, string CountryCode, bool IsDefault, bool IsDefaultBilling, bool IsDefaultShipping, int Version, bool IsActive);
 

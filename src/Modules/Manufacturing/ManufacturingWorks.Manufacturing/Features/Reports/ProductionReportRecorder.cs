@@ -91,6 +91,7 @@ internal static class ProductionReportRecorder
         Guid ReportId,
         ProductionDefinitionSnapshot Snapshot,
         DateOnly BusinessDate,
+        string TimeZone,
         ProductionOrderOperation? ReportedOperation,
         decimal? LaborMinutes,
         decimal? MachineMinutes,
@@ -512,6 +513,7 @@ internal static class ProductionReportRecorder
             reportId,
             snapshot,
             businessDate,
+            entity.TimeZone,
             reportedOperation,
             laborMinutes,
             machineMinutes,
@@ -685,6 +687,12 @@ internal static class ProductionReportRecorder
                     order.LegalEntityId,
                     cancellationToken);
 
+                var lotCode = string.IsNullOrWhiteSpace(line.LotCode) ? null : line.LotCode.Trim();
+                var lotExpiresAt = line.LotExpiresAt
+                    ?? (lotId is null && lotCode is not null && item.ShelfLifeDays is { } shelfLifeDays
+                        ? Format.ShelfLifeExpiry(context.TimeZone, context.BusinessDate, shelfLifeDays)
+                        : null);
+
                 outputs.Add(new PreparedOutput(
                     item.ItemId,
                     baseQuantity,
@@ -696,8 +704,8 @@ internal static class ProductionReportRecorder
                     plannedPercentage,
                     yieldPercentage,
                     qualityStatus,
-                    string.IsNullOrWhiteSpace(line.LotCode) ? null : line.LotCode.Trim(),
-                    line.LotExpiresAt,
+                    lotCode,
+                    lotExpiresAt,
                     string.IsNullOrWhiteSpace(line.SerialCode) ? null : line.SerialCode.Trim()));
             }
         }

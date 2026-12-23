@@ -59,6 +59,7 @@ else
                 <div><dt>Category</dt><dd>@CategoryLabel(_item.CategoryId)</dd></div>
                 <div><dt>Tracking policy</dt><dd>@Display.Label(_item.TrackingPolicy)</dd></div>
                 <div><dt>Expiry required</dt><dd>@(_item.ExpiryRequired ? "Yes" : "No")</dd></div>
+                <div><dt>Shelf life</dt><dd>@(_item.ShelfLifeDays is { } shelfLife ? $"{shelfLife} days" : "—")</dd></div>
                 <div><dt>Description</dt><dd>@Display.Text(_item.Description)</dd></div>
                 <div><dt>Status</dt><dd><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1 @(_item.IsActive ? "border-success-line bg-success-bg text-success" : "border-line-strong bg-surface-2 text-muted")">@(_item.IsActive ? "active" : "inactive")</span></dd></div>
                 <div><dt>Version</dt><dd>@_item.Version</dd></div>
@@ -106,6 +107,10 @@ else
                                     <option value="@category.Id">@category.Code · @category.Name</option>
                                 }
                             </select>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-semibold text-ink" for="edit-item-shelf-life">Shelf life <span class="font-normal text-muted">(days)</span></label>
+                            <input id="edit-item-shelf-life" type="number" min="1" max="36500" step="1" @bind="_editShelfLifeDays" placeholder="Optional" />
                         </div>
                         <div class="min-w-0 col-span-full">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="edit-item-description">Description</label>

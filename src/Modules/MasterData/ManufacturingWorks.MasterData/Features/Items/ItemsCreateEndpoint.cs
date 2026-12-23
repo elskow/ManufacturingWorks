@@ -12,7 +12,8 @@ internal sealed record ItemCreateRequest(
     string? BaseUom,
     Guid? CategoryId,
     string? TrackingPolicy,
-    bool? ExpiryRequired);
+    bool? ExpiryRequired,
+    int? ShelfLifeDays);
 
 internal static class ItemsCreateEndpoint
 {
@@ -41,6 +42,7 @@ internal static class ItemsCreateEndpoint
         var trackingPolicy = MasterDataSupport.TrackingPolicy(
             request.TrackingPolicy ?? category?.DefaultTrackingPolicy ?? TrackingPolicies.None);
         var expiryRequired = request.ExpiryRequired ?? false;
+        var shelfLifeDays = MasterDataSupport.ShelfLifeDays(request.ShelfLifeDays);
 
         if (expiryRequired && trackingPolicy != TrackingPolicies.Lot)
         {
@@ -66,6 +68,7 @@ internal static class ItemsCreateEndpoint
             LotTracked = trackingPolicy == TrackingPolicies.Lot,
             SerialTracked = trackingPolicy == TrackingPolicies.Serial,
             ExpiryRequired = expiryRequired,
+            ShelfLifeDays = shelfLifeDays,
             IsActive = true,
             CreatedAt = now,
             UpdatedAt = now,

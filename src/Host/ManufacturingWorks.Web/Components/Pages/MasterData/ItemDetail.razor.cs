@@ -46,6 +46,7 @@ public partial class ItemDetail
     private string _editItemType = "";
     private string _editBaseUom = "";
     private Guid? _editCategoryId;
+    private int? _editShelfLifeDays;
 
     private bool _editingTracking;
     private string _editTrackingPolicy = "none";
@@ -209,6 +210,7 @@ public partial class ItemDetail
         _editItemType = _item.ItemType;
         _editBaseUom = _item.BaseUom;
         _editCategoryId = _item.CategoryId;
+        _editShelfLifeDays = _item.ShelfLifeDays;
         _problem = null;
         _success = null;
     }
@@ -238,6 +240,7 @@ public partial class ItemDetail
                 itemType = _editItemType,
                 baseUom = _editBaseUom.Trim(),
                 categoryId = ApiNull.Guid(_editCategoryId),
+                shelfLifeDays = _editShelfLifeDays,
             },
             _item.Version);
 

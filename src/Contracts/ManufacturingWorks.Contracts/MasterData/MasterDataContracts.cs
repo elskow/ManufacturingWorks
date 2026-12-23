@@ -15,7 +15,8 @@ public sealed record ItemSnapshot(
     string BaseUom,
     Guid? CategoryId,
     bool IsActive,
-    TrackingPolicy Tracking);
+    TrackingPolicy Tracking,
+    int? ShelfLifeDays = null);
 
 public sealed record ItemCompanySettings(
     Guid ItemId,

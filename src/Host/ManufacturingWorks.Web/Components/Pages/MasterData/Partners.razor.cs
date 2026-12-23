@@ -52,6 +52,7 @@ public partial class Partners
     private List<PartnerAddress> _addresses = [];
     private List<PartnerContact> _contacts = [];
     private List<TaxRegistration> _taxes = [];
+    private List<BusinessPartnerBankAccount> _bankAccounts = [];
     private CustomerProfile? _customerProfile;
     private SupplierProfile? _supplierProfile;
 
@@ -127,6 +128,25 @@ public partial class Partners
     private string _editTaxNumber = "";
     private bool _editTaxActive = true;
 
+    private bool _showInactiveBankAccounts;
+    private string _newBankName = "";
+    private string _newBankAccountNumber = "";
+    private string _newBankAccountHolderName = "";
+    private string _newBankBranch = "";
+    private string _newBankSwift = "";
+    private string _newBankCurrency = "";
+    private bool _newBankPrimary;
+    private Guid? _editingBankAccountId;
+    private int _editingBankAccountVersion;
+    private string _editBankName = "";
+    private string _editBankAccountNumber = "";
+    private string _editBankAccountHolderName = "";
+    private string _editBankBranch = "";
+    private string _editBankSwift = "";
+    private string _editBankCurrency = "";
+    private bool _editBankPrimary;
+    private bool _editBankActive = true;
+
     private List<PriceList> _customerPriceLists = [];
 
     private Guid? _customerEntityId;
@@ -173,6 +193,13 @@ public partial class Partners
 
     private IEnumerable<TaxRegistration> VisibleTaxes =>
         _taxes.Where(x => _showInactiveTaxes || x.IsActive);
+
+    private IEnumerable<BusinessPartnerBankAccount> VisibleBankAccounts =>
+        _bankAccounts
+            .Where(x => _showInactiveBankAccounts || x.IsActive)
+            .OrderByDescending(x => x.IsPrimary)
+            .ThenBy(x => x.BankName, StringComparer.Ordinal)
+            .ThenBy(x => x.Id);
 
     private IEnumerable<PaymentTerms> VisibleTerms =>
         _terms.Where(x => _showInactiveTerms || x.IsActive);
@@ -226,6 +253,7 @@ public partial class Partners
         _editingAddressId = null;
         _editingContactId = null;
         _editingTaxId = null;
+        _editingBankAccountId = null;
     }
 
     private async Task HandleRowKeyDownAsync(KeyboardEventArgs e, BusinessPartner partner)
@@ -336,6 +364,7 @@ public partial class Partners
         _editingAddressId = null;
         _editingContactId = null;
         _editingTaxId = null;
+        _editingBankAccountId = null;
 
         if (resetTab)
         {
@@ -354,23 +383,26 @@ public partial class Partners
         _addresses = [];
         _contacts = [];
         _taxes = [];
+        _bankAccounts = [];
         _customerProfile = null;
         _supplierProfile = null;
 
         var addresses = await Api.GetAllAsync<PartnerAddress>($"business-partners/{partnerId}/addresses");
         var contacts = await Api.GetAllAsync<PartnerContact>($"business-partners/{partnerId}/contacts");
         var taxes = await Api.GetAllAsync<TaxRegistration>($"business-partners/{partnerId}/tax-registrations");
+        var bankAccounts = await Api.GetAllAsync<BusinessPartnerBankAccount>($"business-partners/{partnerId}/bank-accounts");
         var defaultEntity = _entities.FirstOrDefault(x => x.Status == "active");
 
-        if (!addresses.Ok || !contacts.Ok || !taxes.Ok)
+        if (!addresses.Ok || !contacts.Ok || !taxes.Ok || !bankAccounts.Ok)
         {
-            _actionProblem = addresses.Problem ?? contacts.Problem ?? taxes.Problem;
+            _actionProblem = addresses.Problem ?? contacts.Problem ?? taxes.Problem ?? bankAccounts.Problem;
         }
         else
         {
             _addresses = addresses.Value ?? [];
             _contacts = contacts.Value ?? [];
             _taxes = taxes.Value ?? [];
+            _bankAccounts = bankAccounts.Value ?? [];
         }
 
         _customerEntityId = defaultEntity?.Id;
@@ -1381,6 +1413,203 @@ public partial class Partners
         if (_editingTaxId == tax.Id)
         {
             ResetTaxEdit();
+        }
+
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private void ResetBankAccountEdit()
+    {
+        _editingBankAccountId = null;
+        _editingBankAccountVersion = 0;
+        _editBankName = "";
+        _editBankAccountNumber = "";
+        _editBankAccountHolderName = "";
+        _editBankBranch = "";
+        _editBankSwift = "";
+        _editBankCurrency = "";
+        _editBankPrimary = false;
+        _editBankActive = true;
+    }
+
+    private void StartEditBankAccount(BusinessPartnerBankAccount account)
+    {
+        _actionProblem = null;
+        _success = null;
+        _editingBankAccountId = account.Id;
+        _editingBankAccountVersion = account.Version;
+        _editBankName = account.BankName;
+        _editBankAccountNumber = account.AccountNumber;
+        _editBankAccountHolderName = account.AccountHolderName;
+        _editBankBranch = account.Branch ?? "";
+        _editBankSwift = account.SwiftCode ?? "";
+        _editBankCurrency = account.CurrencyCode ?? "";
+        _editBankPrimary = account.IsPrimary;
+        _editBankActive = account.IsActive;
+    }
+
+    private void CancelEditBankAccount()
+    {
+        ResetBankAccountEdit();
+        _actionProblem = null;
+    }
+
+    private async Task CreateBankAccountAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_newBankName)
+            || string.IsNullOrWhiteSpace(_newBankAccountNumber)
+            || string.IsNullOrWhiteSpace(_newBankAccountHolderName))
+        {
+            _actionProblem = Missing("bankName", "Bank name, account number, and account holder are required.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<BusinessPartnerBankAccount>(
+            $"business-partners/{selected.Id}/bank-accounts",
+            new
+            {
+                bankName = _newBankName.Trim(),
+                accountNumber = _newBankAccountNumber.Trim(),
+                accountHolderName = _newBankAccountHolderName.Trim(),
+                branch = NullIfEmpty(_newBankBranch),
+                swiftCode = NullIfEmpty(_newBankSwift),
+                currencyCode = NullIfEmpty(_newBankCurrency),
+                isPrimary = _newBankPrimary,
+            });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _newBankName = "";
+        _newBankAccountNumber = "";
+        _newBankAccountHolderName = "";
+        _newBankBranch = "";
+        _newBankSwift = "";
+        _newBankCurrency = "";
+        _newBankPrimary = false;
+        _success = "Bank account added.";
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private async Task SaveBankAccountAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected || _editingBankAccountId is not { } bankAccountId)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_editBankName)
+            || string.IsNullOrWhiteSpace(_editBankAccountNumber)
+            || string.IsNullOrWhiteSpace(_editBankAccountHolderName))
+        {
+            _actionProblem = Missing("bankName", "Bank name, account number, and account holder are required.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PatchAsync<BusinessPartnerBankAccount>(
+            $"business-partners/{selected.Id}/bank-accounts/{bankAccountId}",
+            new
+            {
+                bankName = _editBankName.Trim(),
+                accountNumber = _editBankAccountNumber.Trim(),
+                accountHolderName = _editBankAccountHolderName.Trim(),
+                branch = NullIfEmpty(_editBankBranch),
+                swiftCode = NullIfEmpty(_editBankSwift),
+                currencyCode = NullIfEmpty(_editBankCurrency),
+                isPrimary = _editBankPrimary,
+                isActive = _editBankActive,
+            },
+            _editingBankAccountVersion);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Bank account updated.";
+        ResetBankAccountEdit();
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private async Task SetBankAccountPrimaryAsync(BusinessPartnerBankAccount account)
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PatchAsync<BusinessPartnerBankAccount>(
+            $"business-partners/{selected.Id}/bank-accounts/{account.Id}",
+            new { isPrimary = true },
+            account.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Primary bank account updated.";
+        await LoadPartnerDetailAsync(selected.Id);
+    }
+
+    private async Task DeleteBankAccountAsync(BusinessPartnerBankAccount account)
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_selected is not { } selected)
+        {
+            return;
+        }
+
+        _busy = true;
+        var result = await Api.DeleteAsync(
+            $"business-partners/{selected.Id}/bank-accounts/{account.Id}",
+            account.Version);
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = "Bank account deleted.";
+
+        if (_editingBankAccountId == account.Id)
+        {
+            ResetBankAccountEdit();
         }
 
         await LoadPartnerDetailAsync(selected.Id);

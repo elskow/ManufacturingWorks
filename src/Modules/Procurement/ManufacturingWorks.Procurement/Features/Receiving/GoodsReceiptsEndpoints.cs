@@ -645,6 +645,8 @@ internal static class GoodsReceiptsEndpoints
         var view = await PostReceiptAsync(
             database,
             stockMovements,
+            items,
+            tracking,
             legalEntities,
             warehouses,
             fxRates,
@@ -662,6 +664,8 @@ internal static class GoodsReceiptsEndpoints
         ProcurementDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         IStockMovementPostings stockMovements,
+        IItemCatalog items,
+        ITrackingDirectory tracking,
         ILegalEntityDirectory legalEntities,
         IWarehouseDirectory warehouses,
         IExchangeRateReader fxRates,
@@ -688,6 +692,8 @@ internal static class GoodsReceiptsEndpoints
         var view = await PostReceiptAsync(
             database,
             stockMovements,
+            items,
+            tracking,
             legalEntities,
             warehouses,
             fxRates,
@@ -703,6 +709,8 @@ internal static class GoodsReceiptsEndpoints
     private static async Task<GoodsReceiptView> PostReceiptAsync(
         ProcurementDbContext database,
         IStockMovementPostings stockMovements,
+        IItemCatalog items,
+        ITrackingDirectory tracking,
         ILegalEntityDirectory legalEntities,
         IWarehouseDirectory warehouses,
         IExchangeRateReader fxRates,
@@ -948,7 +956,37 @@ internal static class GoodsReceiptsEndpoints
                 .ToList();
         }
 
-        var movementLines = BuildMovementLines(lockedReceipt.WarehouseId, movementSourceLines);
+        var itemSnapshots = (await items.GetMany(
+                tenantId,
+                trackedLines.Select(x => x.ItemId).Distinct().ToList(),
+                cancellationToken))
+            .ToDictionary(x => x.ItemId);
+        var receiptBusinessDate = Format.BusinessDate(entity.TimeZone, lockedReceipt.ReceivedAt);
+        var lotDefaults = new Dictionary<Guid, (string? LotCode, DateTimeOffset? LotExpiresAt)>();
+
+        foreach (var line in trackedLines)
+        {
+            if (line.LotId is not { } lotId)
+            {
+                continue;
+            }
+
+            var lot = await tracking.FindLot(lotId, cancellationToken);
+
+            if (lot is null)
+            {
+                continue;
+            }
+
+            var item = itemSnapshots.GetValueOrDefault(line.ItemId);
+            var defaultExpiry = item?.ShelfLifeDays is { } shelfLifeDays && lot.ExpiresAt is null
+                ? Format.ShelfLifeExpiry(entity.TimeZone, receiptBusinessDate, shelfLifeDays)
+                : (DateTimeOffset?)null;
+
+            lotDefaults[line.Id] = (lot.Code, defaultExpiry);
+        }
+
+        var movementLines = BuildMovementLines(lockedReceipt.WarehouseId, movementSourceLines, lotDefaults);
 
         var movement = await stockMovements.PostGoodsReceipt(
             new StockMovementRequest(
@@ -1160,12 +1198,15 @@ internal static class GoodsReceiptsEndpoints
 
     private static List<StockMovementLine> BuildMovementLines(
         Guid warehouseId,
-        IEnumerable<GoodsReceiptLine> lines)
+        IEnumerable<GoodsReceiptLine> lines,
+        IReadOnlyDictionary<Guid, (string? LotCode, DateTimeOffset? LotExpiresAt)> lotDefaults)
     {
         var movementLines = new List<StockMovementLine>();
 
         foreach (var line in lines.OrderBy(x => x.LineNumber))
         {
+            var lotDefault = lotDefaults.GetValueOrDefault(line.Id);
+
             if (line.SerialIds.Length == 0)
             {
                 movementLines.Add(new StockMovementLine(
@@ -1176,6 +1217,8 @@ internal static class GoodsReceiptsEndpoints
                     line.StorageLocationId,
                     line.UnitCost,
                     line.LotId,
+                    LotCode: lotDefault.LotCode,
+                    LotExpiresAt: lotDefault.LotExpiresAt,
                     RejectedQuantity: line.RejectedQuantity > 0 ? line.RejectedQuantity : null,
                     LandedCostAmount: line.LandedCostAmount > 0 ? line.LandedCostAmount : null,
                     Ownership: line.Ownership,
@@ -1207,6 +1250,8 @@ internal static class GoodsReceiptsEndpoints
                     line.UnitCost,
                     line.LotId,
                     serialId,
+                    LotCode: lotDefault.LotCode,
+                    LotExpiresAt: lotDefault.LotExpiresAt,
                     LandedCostAmount: landed > 0 ? landed : null,
                     Ownership: line.Ownership,
                     OwnerPartyId: line.OwnerPartyId));

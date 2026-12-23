@@ -254,6 +254,23 @@ public static class MasterDataModule
             .WithIfMatch()
             .WithETag();
 
+        group.MapGet("/business-partners/{partnerId:guid}/bank-accounts", BusinessPartnerBankAccountsListEndpoint.Handle)
+            .Produces<BusinessPartnerBankAccountPageResponse>()
+            .WithPaging();
+        group.MapPost("/business-partners/{partnerId:guid}/bank-accounts", BusinessPartnerBankAccountsCreateEndpoint.Handle)
+            .Produces<BusinessPartnerBankAccountResponse>(StatusCodes.Status201Created)
+            .WithETag();
+        group.MapGet("/business-partners/{partnerId:guid}/bank-accounts/{bankAccountId:guid}", BusinessPartnerBankAccountsGetEndpoint.Handle)
+            .Produces<BusinessPartnerBankAccountResponse>()
+            .WithETag();
+        group.MapPatch("/business-partners/{partnerId:guid}/bank-accounts/{bankAccountId:guid}", BusinessPartnerBankAccountsPatchEndpoint.Handle)
+            .Produces<BusinessPartnerBankAccountResponse>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapDelete("/business-partners/{partnerId:guid}/bank-accounts/{bankAccountId:guid}", BusinessPartnerBankAccountsDeleteEndpoint.Handle)
+            .Produces(StatusCodes.Status204NoContent)
+            .WithIfMatch();
+
         group.MapGet("/business-partners/{partnerId:guid}/tax-registrations", TaxRegistrationsListEndpoint.Handle)
             .Produces<TaxRegistrationPageResponse>()
             .WithPaging();

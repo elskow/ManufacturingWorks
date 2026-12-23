@@ -16,6 +16,7 @@ internal sealed record ItemSnapshotPayload(
     string ItemType,
     string BaseUom,
     TrackingPayload Tracking,
+    int? ShelfLifeDays,
     bool Active);
 
 internal sealed record ItemEventPayload(
@@ -28,6 +29,7 @@ internal sealed record ItemEventPayload(
     string ItemType,
     string BaseUom,
     TrackingPayload Tracking,
+    int? ShelfLifeDays,
     bool Active,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ItemSnapshotPayload? Before);
 

@@ -222,7 +222,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 
 ### Lot and serial tracking
 
-- Master Data tracking policy decides `LotTracked`, `SerialTracked`, `ExpiryRequired` at posting.
+- Master Data tracking policy decides `LotTracked`, `SerialTracked`, `ExpiryRequired` at posting; the item snapshot also supplies optional `ShelfLifeDays` for receipt and production output default lot expiry.
 - Lot-tracked without lot fails with `INVENTORY_LOT_REQUIRED`; serial-tracked without serial fails with `INVENTORY_SERIAL_REQUIRED`.
 - Serial line quantity other than 1.000000 base unit fails with `INVENTORY_SERIAL_QUANTITY_INVALID`.
 - Lot or serial code is 1 to 64 characters after trim, else `PLATFORM_SETTING_VALUE_INVALID`.
@@ -234,6 +234,9 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Ledger and balance rows carry lot or serial identifier and code.
 - Serial assigned to another lot fails with `INVENTORY_SERIAL_LOT_MISMATCH`.
 - Receipts create missing lot or serial by code, reuse later, fill absent expiry or lot.
+- Goods receipt and production output lot creation derive a missing `ExpiresAt` from the item snapshot's `shelfLifeDays` when present: the business date of the receipt (`ReceivedAt`) or production report (`ReportedAt`) in the legal entity timezone plus `shelfLifeDays`, taken as 23:59:59 on that expiry day in the legal entity timezone and converted to UTC. An explicit line `LotExpiresAt` always wins; a lot that already carries an expiry keeps it.
+- The owning Procurement and Manufacturing callers pass the derived expiry through `StockMovementLine.LotExpiresAt` alongside the lot code; Inventory persists it on the lot and applies it before the existing expiry checks. A derived expiry is never earlier than the receipt/report date.
+- An expiry-controlled item (`ExpiryRequired`) still requires an explicit or derived expiry; a lot with no expiry or a past expiry fails with `INVENTORY_LOT_EXPIRED` as before. Derived default expiry does not bypass expiry validation for any other posting.
 - Non-receipt postings, adjustments, transfers, reservations, cycle counts resolve existing records only.
 - Expiry-controlled item requires lot expiry at or after current time, else `INVENTORY_LOT_EXPIRED`.
 - Expiry applies to postings, reservations, adjustments, transfers, transfer receipts, cycle counts, picking, and dispositions to `available`; expired lots remain eligible for `blocked` and `scrap` dispositions.
@@ -426,7 +429,7 @@ Inventory consumes no integration events. It uses synchronous contracts and publ
 | `IInspectionGate.RequiresInspection` | Inbound | Quality | Decides `quality_hold` or `available`; false for production output. |
 | `IInspectionGate.OpenInspection` | Inbound | Quality | Opens inspection for committed held receipt. |
 | `IQualityReferenceReader.VerifyDisposition` | Inbound | Quality | Verifies inspection or nonconformance reference. |
-| `IItemCatalog` | Inbound | Master Data | Supplies tracking policy, base unit, stock-managed state. |
+| `IItemCatalog` | Inbound | Master Data | Supplies tracking policy, base unit, stock-managed state, and optional shelf life days. |
 | `IWarehouseDirectory` | Inbound | Master Data | Resolves warehouse, location, default, activity, capacity, priorities. |
 | `ILegalEntityDirectory` | Inbound | Platform | Supplies active state, base currency, time zone. |
 | `IScopeAuthorizer` | Inbound | Platform | Enforces permission and scope. |

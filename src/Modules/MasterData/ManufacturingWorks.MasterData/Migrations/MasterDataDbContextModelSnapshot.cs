@@ -94,6 +94,102 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.ToTable("business_partners", "masterdata");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.MasterData.BusinessPartnerBankAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AccountHolderName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("account_holder_name");
+
+                    b.Property<string>("AccountNumber")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("account_number");
+
+                    b.Property<string>("BankName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("bank_name");
+
+                    b.Property<string>("Branch")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("branch");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CurrencyCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency_code");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_primary");
+
+                    b.Property<Guid>("PartnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_id");
+
+                    b.Property<string>("SwiftCode")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("swift_code");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_business_partner_bank_accounts");
+
+                    b.HasIndex("PartnerId")
+                        .HasDatabaseName("ix_business_partner_bank_accounts_partner_id");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_business_partner_bank_accounts_tenant_id_id");
+
+                    b.HasIndex("TenantId", "PartnerId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_business_partner_bank_accounts_primary")
+                        .HasFilter("is_active AND is_primary");
+
+                    b.HasIndex("TenantId", "PartnerId", "AccountNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_business_partner_bank_accounts_active_account")
+                        .HasFilter("is_active");
+
+                    b.HasIndex("TenantId", "PartnerId", "Id")
+                        .HasDatabaseName("ix_business_partner_bank_accounts_tenant_id_partner_id_id");
+
+                    b.ToTable("business_partner_bank_accounts", "masterdata");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.MasterData.Currency", b =>
                 {
                     b.Property<Guid>("Id")
@@ -319,6 +415,10 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("serial_tracked");
 
+                    b.Property<int?>("ShelfLifeDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("shelf_life_days");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -348,6 +448,8 @@ namespace ManufacturingWorks.MasterData.Migrations
                     b.ToTable("items", "masterdata", t =>
                         {
                             t.HasCheckConstraint("items_item_type_check", "item_type IN ('raw_material', 'packaging', 'component', 'semi_finished', 'finished_good', 'consumable', 'service', 'non_stock')");
+
+                            t.HasCheckConstraint("items_shelf_life_days_check", "shelf_life_days IS NULL OR (shelf_life_days BETWEEN 1 AND 36500)");
 
                             t.HasCheckConstraint("items_tracking_policy_check", "NOT (lot_tracked AND serial_tracked) AND (NOT expiry_required OR lot_tracked)");
                         });
@@ -1288,6 +1390,16 @@ namespace ManufacturingWorks.MasterData.Migrations
                         .HasDatabaseName("ix_uoms_tenant_id_id");
 
                     b.ToTable("uoms", "masterdata");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.MasterData.BusinessPartnerBankAccount", b =>
+                {
+                    b.HasOne("ManufacturingWorks.MasterData.BusinessPartner", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_business_partner_bank_accounts_business_partners_partner_id");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.MasterData.CustomerProfile", b =>

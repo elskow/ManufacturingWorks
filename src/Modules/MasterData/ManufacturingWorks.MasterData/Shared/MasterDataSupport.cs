@@ -122,6 +122,47 @@ internal static class MasterDataSupport
             new Dictionary<string, string> { [field] = "Text or null." });
     }
 
+    internal static (bool Present, int? Value) OptionalInt(JsonElement value, string field)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined)
+        {
+            return (false, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            return (true, null);
+        }
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number))
+        {
+            return (true, number);
+        }
+
+        throw new Rejection(
+            RejectionCodes.MASTERDATA_VALUE_INVALID,
+            $"{field} must be a whole number or null.",
+            new Dictionary<string, string> { [field] = "Whole number or null." });
+    }
+
+    internal static int? ShelfLifeDays(int? value, string field = "shelfLifeDays")
+    {
+        if (value is not { } days)
+        {
+            return null;
+        }
+
+        if (days is < 1 or > 36500)
+        {
+            throw new Rejection(
+                RejectionCodes.MASTERDATA_VALUE_INVALID,
+                "Shelf life is between 1 and 36500 days.",
+                new Dictionary<string, string> { [field] = "Between 1 and 36500 days." });
+        }
+
+        return days;
+    }
+
     internal static decimal? OptionalPositivePrice(decimal? value, string field)
     {
         if (value is not { } price)
@@ -649,6 +690,7 @@ internal static class MasterDataSupport
         item.CategoryId,
         TrackingPolicyFor(item),
         item.ExpiryRequired,
+        item.ShelfLifeDays,
         item.IsActive,
         item.CreatedAt,
         item.UpdatedAt);
@@ -666,6 +708,7 @@ internal static class MasterDataSupport
         item.ItemType,
         item.BaseUomCode,
         new TrackingPayload(item.LotTracked, item.SerialTracked, item.ExpiryRequired),
+        item.ShelfLifeDays,
         item.IsActive);
 
     internal static ItemEventPayload ItemEvent(Guid eventId, Guid tenantId, Item item, Item? before = null) => new(
@@ -678,6 +721,7 @@ internal static class MasterDataSupport
         item.ItemType,
         item.BaseUomCode,
         new TrackingPayload(item.LotTracked, item.SerialTracked, item.ExpiryRequired),
+        item.ShelfLifeDays,
         item.IsActive,
         before is null ? null : Snapshot(before));
 
@@ -771,7 +815,8 @@ internal static class MasterDataSupport
     internal static BusinessPartnerResponse PartnerView(
         BusinessPartner partner,
         bool hasCustomerProfile,
-        bool hasSupplierProfile) => new(
+        bool hasSupplierProfile,
+        IReadOnlyList<BusinessPartnerBankAccountResponse>? bankAccounts = null) => new(
         partner.Id,
         partner.Version,
         partner.Code,
@@ -784,7 +829,23 @@ internal static class MasterDataSupport
         hasSupplierProfile,
         partner.CreatedAt,
         partner.UpdatedAt,
-        partner.LegalEntityId);
+        partner.LegalEntityId,
+        bankAccounts);
+
+    internal static BusinessPartnerBankAccountResponse BankAccountView(BusinessPartnerBankAccount account) => new(
+        account.Id,
+        account.Version,
+        account.PartnerId,
+        account.BankName,
+        account.AccountNumber,
+        account.AccountHolderName,
+        account.Branch,
+        account.SwiftCode,
+        account.CurrencyCode,
+        account.IsPrimary,
+        account.IsActive,
+        account.CreatedAt,
+        account.UpdatedAt);
 
     internal static PartnerAddressResponse AddressView(PartnerAddress address) => new(
         address.Id,

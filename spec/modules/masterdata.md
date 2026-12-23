@@ -10,7 +10,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 
 ### Aggregates
 
-- `Item`: tenant identity with `code`, `name`, optional `description`, `itemType`, `baseUomCode`, optional `categoryId`, `lotTracked`, `serialTracked`, `expiryRequired`, `isActive`, `createdAt`, and `updatedAt`. Response exposes `trackingPolicy`.
+- `Item`: tenant identity with `code`, `name`, optional `description`, `itemType`, `baseUomCode`, optional `categoryId`, `lotTracked`, `serialTracked`, `expiryRequired`, optional `shelfLifeDays`, `isActive`, `createdAt`, and `updatedAt`. Response exposes `trackingPolicy`.
 - `ItemCategory`: `code`, `name`, optional `parentId`, `defaultTrackingPolicy`, `defaultReceiptStockStatus`, and `isActive`.
 - `Uom`: `code`, `name`, and `isActive`.
 - `ItemUomConversion`: item alternate unit with base-anchored eight-decimal `factor`.
@@ -22,6 +22,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - `Currency`: tenant currency with `code`, `minorUnits`, and `isActive`.
 - `ExchangeRate`: tenant pair with `fromCurrency`, `toCurrency`, eight-decimal `rate`, and `effectiveFrom`.
 - `BusinessPartner`: tenant identity with `code`, `name`, two-letter `countryCode`, `isCustomer`, `isSupplier`, `isActive`, optional intercompany `legalEntityId`, `createdAt`, and `updatedAt`.
+- `BusinessPartnerBankAccount`: partner-owned bank account with `bankName`, `accountNumber`, `accountHolderName`, optional `branch`, `swiftCode`, and `currencyCode`, `isPrimary`, `isActive`, `version`, `createdAt`, and `updatedAt`. Account numbers are stored trimmed uppercase.
 - `PartnerAddress`: address with `role`, `legalEntityId`, `line1`, optional `line2`, `city`, optional `postalCode`, `countryCode`, `isDefault`, and `isActive`.
 - `PartnerContact`: contact with `name`, optional `email`, `phone`, and `role`, plus `isActive`.
 - `CustomerProfile`: partner and entity profile with `creditLimit`, `paymentTermId`, `taxCode`, `salesCurrencyCode`, `priceListId`, `creditLimitReference`, and `isActive`.
@@ -33,6 +34,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 ### States
 
 - Rows use `isActive`; deactivated rows stay stored and readable.
+- Bank accounts are active or inactive; an inactive account is never primary. A partner has at most one active primary account and one active account per account number.
 - Item types are `raw_material`, `packaging`, `component`, `semi_finished`, `finished_good`, `consumable`, `service`, and `non_stock`.
 - Tracking policies are `none`, `lot`, and `serial`; expiry needs `lot`; lot and serial are exclusive.
 - Receipt stock statuses are `available` and `quality_hold`. Address roles are `billing`, `shipping`, and `registered`.
@@ -51,6 +53,8 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - Price-list entries and supplier prices use positive prices, base currency, and non-overlapping active ranges per item, base unit, and pricing identity.
 - Price breaks belong to one price-list entry, use at most 100 rows, ascending unique positive minimum quantities, and non-negative unit prices in the entry base unit.
 - Master-data writes never change stock, balances, or journal amounts.
+- Item shelf life is optional and lies between 1 and 36500 days when present.
+- A partner's active bank accounts have unique normalized account numbers; a partner has at most one active primary bank account.
 
 ## Workflows
 
@@ -76,6 +80,11 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 1. Administrator creates a partner with optional addresses and contacts; system stores one identity row.
 2. Administrator patches the partner with `If-Match`; system guards role flags against active profiles and blocks deactivation while open AR/AP or active documents reference the partner.
 3. Administrator adds, updates, or deactivates addresses and contacts.
+4. Administrator adds, updates, or deletes bank accounts; a primary account clears the previous primary in the same transaction, and partner detail responses include the accounts.
+
+### Maintain item shelf life
+1. Administrator creates an item with optional `shelfLifeDays` between 1 and 36500, or patches it with `If-Match`; explicit null clears the value.
+2. Item snapshots and responses expose `shelfLifeDays` so Inventory can derive lot expiry when a receipt or production output line omits an explicit expiry.
 
 ### Maintain customer and supplier profiles
 1. Actor selects an active partner with matching role and puts the profile for an entity.
@@ -133,6 +142,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 
 ### Items
 
+- `shelfLifeDays` is optional on creation and must be an integer from 1 to 36500, else `MASTERDATA_VALUE_INVALID`; item update accepts explicit null to clear it and preserves the stored value when omitted.
 - An item type outside the eight values returns `MASTERDATA_ITEM_TYPE_UNKNOWN`.
 - Creation needs an active base unit (`MASTERDATA_UOM_UNKNOWN`) and an active category when supplied (`MASTERDATA_CATEGORY_NOT_FOUND`).
 - Omitted tracking policy inherits category `defaultTrackingPolicy`, otherwise `none`.
@@ -204,7 +214,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - A supplied `legalEntityId` must belong to the tenant; a missing entity returns `PLATFORM_RESOURCE_NOT_FOUND`.
 - Nested addresses and contacts follow their rules; a duplicate request default address returns `MASTERDATA_ADDRESS_DEFAULT_CONFLICT`.
 - Partner creation stores one identity row and publishes `BusinessPartnerUpdated` in the same transaction.
-- Partner responses include `isCustomer`, `isSupplier`, `hasCustomerProfile`, `hasSupplierProfile`, `createdAt`, `updatedAt`, `version`, and `legalEntityId`.
+- Partner responses include `isCustomer`, `isSupplier`, `hasCustomerProfile`, `hasSupplierProfile`, `createdAt`, `updatedAt`, `version`, and `legalEntityId`; the partner detail response also includes `bankAccounts`.
 - Partner patch needs `If-Match`, at least one field, and authorizes a newly supplied linked entity; explicit null `legalEntityId` clears the link. Partner codes are unique per tenant.
 - Partner deactivation is blocked with `MASTERDATA_PARTNER_IN_USE` (409) while open receivable/payable balances or active procurement/sales documents reference the partner.
 - Clearing `isCustomer` while an active customer profile exists returns `MASTERDATA_PARTNER_PROFILE_REQUIRED`.
@@ -229,6 +239,17 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 - Contact role is optional text of at most 32 characters; invalid email, phone, or role returns `MASTERDATA_VALUE_INVALID`.
 - Contact update needs `If-Match`, at least one field, and a final email or phone. Contact deactivation needs `If-Match`.
 - Address and contact writes publish `BusinessPartnerUpdated` in the same transaction.
+
+### Business partner bank accounts
+
+- List and single-account reads need `masterdata.partner.read`; create, patch, and delete need `masterdata.partner.manage`.
+- Every operation resolves the tenant from the session and requires the partner in that tenant; a missing or cross-tenant partner returns `PLATFORM_RESOURCE_NOT_FOUND` (404). A bank account must belong to the partner and tenant, else 404.
+- Create and patch validate `bankName` (1 to 120 characters), `accountNumber` (1 to 64 characters, trimmed uppercase), `accountHolderName` (1 to 200 characters), optional `branch` (at most 120 characters), optional `swiftCode` (8 or 11 characters with six leading ASCII letters and the rest alphanumeric, stored uppercase), and optional `currencyCode` (three ISO letters active in the tenant currency catalog, else `MASTERDATA_CURRENCY_UNKNOWN`). Invalid values return `MASTERDATA_VALUE_INVALID`.
+- Active accounts are unique per partner and normalized account number; creating or activating a duplicate returns `MASTERDATA_BANK_ACCOUNT_DUPLICATE` (409).
+- At most one active primary account exists per partner. Creating or patching an account as primary clears `isPrimary` on every other account of the partner in the same transaction and increments their versions. An inactive account cannot be primary, and deactivating a primary account clears the flag.
+- Create returns 201 with `ETag`; list uses cursor pagination ordered by ID; get returns `ETag`; patch requires `If-Match`, increments version, and returns the updated row and `ETag`; delete requires `If-Match` and removes the row with 204. A stale version returns `PLATFORM_CONCURRENCY_CONFLICT`.
+- Bank account writes append audit entries and publish `BusinessPartnerUpdated` in the same transaction, like the other partner subresources. Partner detail responses include `bankAccounts` ordered primary first, then creation time and ID.
+- No commercial module consumes partner bank accounts yet.
 
 ### Customer and supplier profiles
 
@@ -360,7 +381,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 
 - Each event inserts one `OutboxMessage` with a new event id in the same transaction as the entity change.
 - Payloads use camelCase and include `eventId`, `tenantId`, and the entity snapshot.
-- Item events include the item snapshot and optional `before` snapshot; deactivation carries `active=false`.
+- Item events include the item snapshot (including `shelfLifeDays`) and optional `before` snapshot; deactivation carries `active=false`.
 - Partner events include identity fields, role flags, active flag, and optional `before` snapshot.
 - The module publishes `ItemCreated`, `ItemUpdated`, `ItemDeactivated`, `BusinessPartnerUpdated`, `UomConversionChanged`, and `PaymentTermsChanged`.
 - Category, settings, pricing, currency, and exchange-rate writes publish no outbox event.
@@ -375,7 +396,7 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 | `BusinessPartnerUpdated` | Outbound | Platform outbox/webhooks | Partner identity, roles, active flag, optional before. |
 | `UomConversionChanged` | Outbound | Platform outbox/webhooks | Conversion id, item, code, units, factor, deleted flag. |
 | `PaymentTermsChanged` | Outbound | Platform outbox/webhooks | Term fields and active flag. |
-| `IItemCatalog` | Outbound | Inventory, Procurement, Sales, Manufacturing, Quality | Item snapshots, settings; errors `PLATFORM_RESOURCE_NOT_FOUND`, `MASTERDATA_ITEM_SETTINGS_MISSING`. |
+| `IItemCatalog` | Outbound | Inventory, Procurement, Sales, Manufacturing, Quality | Item snapshots including `shelfLifeDays`, settings; errors `PLATFORM_RESOURCE_NOT_FOUND`, `MASTERDATA_ITEM_SETTINGS_MISSING`. |
 | `IUomConverter` | Outbound | Inventory, Procurement, Sales, Manufacturing, Quality | Base-to-alternate conversion; eight-decimal rounding. |
 | `IPriceResolver` | Outbound | Sales, Procurement | `ResolveSales`, `ResolvePurchase` returning `ResolvedPrice`. |
 | `IPaymentTermsDirectory` | Outbound | Accounting | `Find` returns snapshot with due date. |

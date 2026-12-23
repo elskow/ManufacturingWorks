@@ -14,7 +14,8 @@ internal sealed record ItemPatchRequest(
     string? ItemType,
     string? BaseUom,
     JsonElement CategoryId,
-    bool? ExpiryRequired);
+    bool? ExpiryRequired,
+    JsonElement ShelfLifeDays);
 
 internal static class ItemsPatchEndpoint
 {
@@ -35,13 +36,15 @@ internal static class ItemsPatchEndpoint
         var expectedVersion = MasterDataSupport.RequiredVersion(httpContext.Request, item.Version);
         var (hasDescription, requestedDescription) = MasterDataSupport.OptionalString(request.Description, "description");
         var (hasCategory, requestedCategoryId) = MasterDataSupport.OptionalGuid(request.CategoryId, "categoryId");
+        var (hasShelfLife, requestedShelfLife) = MasterDataSupport.OptionalInt(request.ShelfLifeDays, "shelfLifeDays");
 
         if (request.Name is null
             && !hasDescription
             && request.ItemType is null
             && request.BaseUom is null
             && !hasCategory
-            && request.ExpiryRequired is null)
+            && request.ExpiryRequired is null
+            && !hasShelfLife)
         {
             throw new Rejection(RejectionCodes.MASTERDATA_VALUE_INVALID, "An item update carries at least one field.");
         }
@@ -114,6 +117,7 @@ internal static class ItemsPatchEndpoint
         }
 
         var expiryRequired = request.ExpiryRequired ?? item.ExpiryRequired;
+        var shelfLifeDays = hasShelfLife ? MasterDataSupport.ShelfLifeDays(requestedShelfLife) : item.ShelfLifeDays;
 
         if (expiryRequired != item.ExpiryRequired)
         {
@@ -148,7 +152,8 @@ internal static class ItemsPatchEndpoint
             || itemType != item.ItemType
             || baseUom != item.BaseUomCode
             || categoryId != item.CategoryId
-            || expiryRequired != item.ExpiryRequired;
+            || expiryRequired != item.ExpiryRequired
+            || shelfLifeDays != item.ShelfLifeDays;
 
         if (!changed)
         {
@@ -165,6 +170,7 @@ internal static class ItemsPatchEndpoint
             BaseUomCode = baseUom,
             CategoryId = categoryId,
             ExpiryRequired = expiryRequired,
+            ShelfLifeDays = shelfLifeDays,
             Version = item.Version + 1,
             UpdatedAt = now,
         };
@@ -181,6 +187,7 @@ internal static class ItemsPatchEndpoint
                     .SetProperty(x => x.BaseUomCode, after.BaseUomCode)
                     .SetProperty(x => x.CategoryId, after.CategoryId)
                     .SetProperty(x => x.ExpiryRequired, after.ExpiryRequired)
+                    .SetProperty(x => x.ShelfLifeDays, after.ShelfLifeDays)
                     .SetProperty(x => x.Version, after.Version)
                     .SetProperty(x => x.UpdatedAt, after.UpdatedAt),
                 cancellationToken);

@@ -123,7 +123,8 @@ public sealed class ItemCatalog(MasterDataDbContext database) : IItemCatalog
         item.BaseUomCode,
         item.CategoryId,
         item.IsActive,
-        new TrackingPolicy(item.LotTracked, item.SerialTracked, item.ExpiryRequired));
+        new TrackingPolicy(item.LotTracked, item.SerialTracked, item.ExpiryRequired),
+        item.ShelfLifeDays);
 }
 
 public sealed class UomConverter(MasterDataDbContext database) : IUomConverter

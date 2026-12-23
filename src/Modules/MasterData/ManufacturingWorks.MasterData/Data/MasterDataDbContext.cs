@@ -21,6 +21,7 @@ public sealed class MasterDataDbContext(
     public DbSet<Currency> Currencies => Set<Currency>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<BusinessPartner> BusinessPartners => Set<BusinessPartner>();
+    public DbSet<BusinessPartnerBankAccount> BusinessPartnerBankAccounts => Set<BusinessPartnerBankAccount>();
     public DbSet<PartnerAddress> PartnerAddresses => Set<PartnerAddress>();
     public DbSet<PartnerContact> PartnerContacts => Set<PartnerContact>();
     public DbSet<CustomerProfile> CustomerProfiles => Set<CustomerProfile>();
@@ -43,6 +44,9 @@ public sealed class MasterDataDbContext(
                 table.HasCheckConstraint(
                     "items_tracking_policy_check",
                     "NOT (lot_tracked AND serial_tracked) AND (NOT expiry_required OR lot_tracked)");
+                table.HasCheckConstraint(
+                    "items_shelf_life_days_check",
+                    "shelf_life_days IS NULL OR (shelf_life_days BETWEEN 1 AND 36500)");
             });
             entity.Property(x => x.Code).HasMaxLength(32);
             entity.Property(x => x.Name).HasMaxLength(200);
@@ -197,6 +201,28 @@ public sealed class MasterDataDbContext(
             entity.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
         });
 
+        modelBuilder.Entity<BusinessPartnerBankAccount>(entity =>
+        {
+            entity.Property(x => x.BankName).HasMaxLength(120);
+            entity.Property(x => x.AccountNumber).HasMaxLength(64);
+            entity.Property(x => x.AccountHolderName).HasMaxLength(200);
+            entity.Property(x => x.Branch).HasMaxLength(120);
+            entity.Property(x => x.SwiftCode).HasMaxLength(11);
+            entity.Property(x => x.CurrencyCode).HasMaxLength(3);
+            entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.PartnerId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.PartnerId, x.AccountNumber })
+                .IsUnique()
+                .HasFilter("is_active")
+                .HasDatabaseName("ux_business_partner_bank_accounts_active_account");
+            entity.HasIndex(x => new { x.TenantId, x.PartnerId })
+                .IsUnique()
+                .HasFilter("is_active AND is_primary")
+                .HasDatabaseName("ux_business_partner_bank_accounts_primary");
+            entity.HasOne<BusinessPartner>().WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<PartnerAddress>(entity =>
         {
             entity.ToTable(table =>
@@ -308,6 +334,7 @@ public sealed class MasterDataDbContext(
         });
 
         modelBuilder.Entity<BusinessPartner>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<BusinessPartnerBankAccount>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Currency>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<ItemCategory>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Item>().HasIndex(x => new { x.TenantId, x.Id });

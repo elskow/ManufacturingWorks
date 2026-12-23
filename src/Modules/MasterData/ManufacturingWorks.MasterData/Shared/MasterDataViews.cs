@@ -21,6 +21,7 @@ internal sealed record ItemResponse(
     Guid? CategoryId,
     string TrackingPolicy,
     bool ExpiryRequired,
+    int? ShelfLifeDays,
     bool IsActive,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
@@ -95,10 +96,31 @@ internal sealed record BusinessPartnerResponse(
     bool HasSupplierProfile,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    Guid? LegalEntityId);
+    Guid? LegalEntityId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<BusinessPartnerBankAccountResponse>? BankAccounts = null);
 
 internal sealed record BusinessPartnerPageResponse(
     IReadOnlyList<BusinessPartnerResponse> Items,
+    PageMetaView Page);
+
+internal sealed record BusinessPartnerBankAccountResponse(
+    Guid Id,
+    int Version,
+    Guid PartnerId,
+    string BankName,
+    string AccountNumber,
+    string AccountHolderName,
+    string? Branch,
+    string? SwiftCode,
+    string? CurrencyCode,
+    bool IsPrimary,
+    bool IsActive,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+internal sealed record BusinessPartnerBankAccountPageResponse(
+    IReadOnlyList<BusinessPartnerBankAccountResponse> Items,
     PageMetaView Page);
 
 internal sealed record PartnerAddressResponse(

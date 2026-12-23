@@ -58,6 +58,7 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_ROLE_ASSIGNMENT_EXISTS or RejectionCodes.PLATFORM_LAST_ADMINISTRATOR
             or RejectionCodes.PLATFORM_LAST_ADMIN or RejectionCodes.PLATFORM_STRUCTURE_IN_USE
             or RejectionCodes.PLATFORM_INVITATION_REVOKED or RejectionCodes.PLATFORM_INVITATION_EXPIRED
+            or RejectionCodes.MASTERDATA_BANK_ACCOUNT_DUPLICATE
             or RejectionCodes.MASTERDATA_CODE_DUPLICATE or RejectionCodes.MASTERDATA_CONVERSION_DUPLICATE
             or RejectionCodes.MASTERDATA_TAX_REGISTRATION_DUPLICATE
             or RejectionCodes.MASTERDATA_ITEM_IN_USE or RejectionCodes.MASTERDATA_PARTNER_IN_USE

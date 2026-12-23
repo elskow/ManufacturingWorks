@@ -370,6 +370,15 @@ else
                                     <span>Tax</span>
                                     <span class="font-mono text-[0.6875rem] text-muted">@_taxes.Count</span>
                                 </button>
+
+                                <button type="button"
+                                        role="tab"
+                                        aria-selected="@(_inspectorTab == "bank" ? "true" : "false")"
+                                        class="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-[0.375rem] border-0 px-2.5 text-xs font-semibold transition-colors @(_inspectorTab == "bank" ? "bg-accent-soft text-accent" : "bg-transparent text-muted hover:text-ink")"
+                                        @onclick='() => _inspectorTab = "bank"'>
+                                    <span>Bank accounts</span>
+                                    <span class="font-mono text-[0.6875rem] text-muted">@_bankAccounts.Count</span>
+                                </button>
                             </div>
                         </div>
 
@@ -1164,6 +1173,194 @@ else
                                                         disabled="@_busy">
                                                     <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
                                                     <span>Add registration</span>
+                                                </button>
+                                            </div>
+                                        </form>
+                                    }
+                                </div>
+                            }
+                            else if (_inspectorTab == "bank")
+                            {
+                                <div class="grid gap-4">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <p class="m-0 text-xs text-muted">Bank accounts are unique per partner and account number. Setting an account primary clears any previous primary.</p>
+                                        <label class="flex items-center gap-2 min-h-7 text-xs font-semibold text-muted cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="bank-show-inactive">
+                                            <input id="bank-show-inactive" type="checkbox" @bind="_showInactiveBankAccounts" />
+                                            <span>Show inactive</span>
+                                        </label>
+                                    </div>
+
+                                    @if (_bankAccounts.Count == 0)
+                                    {
+                                        <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
+                                            <p class="m-0 text-xs text-muted">No bank accounts stored for this partner yet.</p>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        var visibleBankAccounts = VisibleBankAccounts.ToArray();
+
+                                        if (visibleBankAccounts.Length == 0)
+                                        {
+                                            <div class="rounded-control border border-dashed border-line bg-page px-4 py-6 text-center">
+                                                <p class="m-0 text-xs text-muted">No active bank accounts. Toggle Show inactive to view inactive rows.</p>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="w-full overflow-auto rounded-control border border-line">
+                                                <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                                                    <caption class="sr-only">Partner bank accounts</caption>
+                                                    <thead>
+                                                        <tr>
+                                                            <th scope="col">Bank</th>
+                                                            <th scope="col">Account</th>
+                                                            <th scope="col">Holder</th>
+                                                            <th scope="col">SWIFT</th>
+                                                            <th scope="col">Currency</th>
+                                                            <th scope="col">Primary</th>
+                                                            <th scope="col">Status</th>
+                                                            <th scope="col" class="text-right">Actions</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach (var account in visibleBankAccounts)
+                                                        {
+                                                            <tr @key="account.Id">
+                                                                <td class="font-semibold text-ink">@account.BankName@(account.Branch is null ? "" : $" · {account.Branch}")</td>
+                                                                <td class="font-mono text-[0.82em]">@account.AccountNumber</td>
+                                                                <td>@account.AccountHolderName</td>
+                                                                <td class="font-mono text-[0.82em]">@(account.SwiftCode ?? "—")</td>
+                                                                <td class="font-mono text-[0.82em]">@(account.CurrencyCode ?? "—")</td>
+                                                                <td>
+                                                                    @if (account.IsPrimary)
+                                                                    {
+                                                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-accent bg-accent-soft text-accent">Primary</span>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <span class="text-muted">—</span>
+                                                                    }
+                                                                </td>
+                                                                <td>
+                                                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @(account.IsActive ? "border-success-line bg-success-bg text-success" : "border-line bg-surface-2 text-muted")">@(account.IsActive ? "Active" : "Inactive")</span>
+                                                                </td>
+                                                                <td>
+                                                                    <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                                                        @if (_canManage)
+                                                                        {
+                                                                            <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="() => StartEditBankAccount(account)">Edit</button>
+                                                                            @if (account.IsActive && !account.IsPrimary)
+                                                                            {
+                                                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" disabled="@_busy" @onclick="() => SetBankAccountPrimaryAsync(account)">Set primary</button>
+                                                                            }
+                                                                            <ConfirmAction Label="Delete" Prompt="@($"Delete bank account {account.AccountNumber} of {account.BankName}?")" ConfirmLabel="Delete" Disabled="@_busy" OnConfirm="() => DeleteBankAccountAsync(account)" />
+                                                                        }
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        }
+                                    }
+
+                                    @if (_canManage && _editingBankAccountId is not null)
+                                    {
+                                        <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="SaveBankAccountAsync" @onsubmit:preventDefault>
+                                            <div class="flex items-center justify-between gap-2">
+                                                <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Edit bank account</p>
+                                                <button class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" type="button" @onclick="CancelEditBankAccount" disabled="@_busy">Cancel</button>
+                                            </div>
+                                            <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-name">Bank name</label>
+                                                    <input id="edit-bank-name" @bind="_editBankName" maxlength="120" required />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-account">Account number</label>
+                                                    <input id="edit-bank-account" @bind="_editBankAccountNumber" maxlength="64" required />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-holder">Account holder</label>
+                                                    <input id="edit-bank-holder" @bind="_editBankAccountHolderName" maxlength="200" required />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-branch">Branch</label>
+                                                    <input id="edit-bank-branch" @bind="_editBankBranch" maxlength="120" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-swift">SWIFT code</label>
+                                                    <input id="edit-bank-swift" @bind="_editBankSwift" maxlength="11" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="edit-bank-currency">Currency</label>
+                                                    <input id="edit-bank-currency" @bind="_editBankCurrency" maxlength="3" />
+                                                </div>
+                                            </div>
+                                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                                <div class="flex flex-wrap gap-x-5 gap-y-1.5">
+                                                    <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-bank-primary">
+                                                        <input id="edit-bank-primary" type="checkbox" @bind="_editBankPrimary" />
+                                                        <span>Primary</span>
+                                                    </label>
+                                                    <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="edit-bank-active">
+                                                        <input id="edit-bank-active" type="checkbox" @bind="_editBankActive" />
+                                                        <span>Active</span>
+                                                    </label>
+                                                </div>
+                                                <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                                                        type="submit"
+                                                        disabled="@_busy">
+                                                    @(_busy ? "Saving…" : "Save bank account")
+                                                </button>
+                                            </div>
+                                        </form>
+                                    }
+
+                                    @if (_canManage)
+                                    {
+                                        <form class="grid gap-3 rounded-control border border-line bg-page p-3.5" @onsubmit="CreateBankAccountAsync" @onsubmit:preventDefault>
+                                            <div class="flex items-center justify-between gap-2">
+                                                <p class="m-0 text-[0.6875rem] font-semibold tracking-[0.08em] text-muted uppercase">Add bank account</p>
+                                            </div>
+                                            <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-name">Bank name</label>
+                                                    <input id="bank-name" @bind="_newBankName" maxlength="120" placeholder="Bank Mandiri" required />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-account">Account number</label>
+                                                    <input id="bank-account" @bind="_newBankAccountNumber" maxlength="64" required />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-holder">Account holder</label>
+                                                    <input id="bank-holder" @bind="_newBankAccountHolderName" maxlength="200" required />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-branch">Branch <span class="font-normal text-muted">(optional)</span></label>
+                                                    <input id="bank-branch" @bind="_newBankBranch" maxlength="120" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-swift">SWIFT code <span class="font-normal text-muted">(optional)</span></label>
+                                                    <input id="bank-swift" @bind="_newBankSwift" maxlength="11" placeholder="DEUTDEFF" />
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <label class="block mb-1 text-xs font-semibold text-ink" for="bank-currency">Currency <span class="font-normal text-muted">(optional)</span></label>
+                                                    <input id="bank-currency" @bind="_newBankCurrency" maxlength="3" placeholder="IDR" />
+                                                </div>
+                                            </div>
+                                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                                <label class="flex items-center gap-2 min-h-7 text-[0.8125rem] cursor-pointer [&_input]:size-4 [&_input]:shrink-0 [&_input]:accent-accent" for="bank-primary">
+                                                    <input id="bank-primary" type="checkbox" @bind="_newBankPrimary" />
+                                                    <span>Primary account</span>
+                                                </label>
+                                                <button class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-3 text-xs font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active"
+                                                        type="submit"
+                                                        disabled="@_busy">
+                                                    <Blazicon Svg="@(Lucide.Plus.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                                                    <span>Add bank account</span>
                                                 </button>
                                             </div>
                                         </form>

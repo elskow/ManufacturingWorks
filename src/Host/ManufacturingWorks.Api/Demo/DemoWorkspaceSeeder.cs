@@ -2067,7 +2067,7 @@ public sealed class DemoWorkspaceSeeder(
         private async Task EnsureMaterialIssuedAsync(ProductionOrder order)
         {
             var pending = (order.MaterialRequirements ?? [])
-                .Where(x => ParseQuantity(x.RequiredQuantity.Value) - ParseQuantity(x.ConsumedQuantity.Value) > 0m)
+                .Where(x => ParseQuantity(x.RequiredQuantity.Value) - ParseQuantity(x.IssuedQuantity.Value) > 0m)
                 .ToList();
 
             if (pending.Count == 0)
@@ -2079,7 +2079,7 @@ public sealed class DemoWorkspaceSeeder(
 
             foreach (var material in pending)
             {
-                var remaining = ParseQuantity(material.RequiredQuantity.Value) - ParseQuantity(material.ConsumedQuantity.Value);
+                var remaining = ParseQuantity(material.RequiredQuantity.Value) - ParseQuantity(material.IssuedQuantity.Value);
                 var itemCode = CodeOf(material.ItemId);
                 var item = DemoRecipe.Items.First(x => x.Code == itemCode);
                 var tracked = item.TrackingPolicy == "lot";
@@ -2110,11 +2110,33 @@ public sealed class DemoWorkspaceSeeder(
                 });
             }
 
-            await demo.SendAsync(
-                HttpMethod.Post,
+            var issued = await demo.PostAsync<ProductionReport>(
                 $"/api/v1/production-orders/{order.Id}/material-issue",
                 new { lines },
-                $"demo:material:{order.Id}:{order.Version}");
+                $"demo:material:{order.Id}:{order.Version}",
+                ifMatch: order.Version);
+            var sequence = order.Operations?.OrderBy(x => x.Sequence).FirstOrDefault()?.Sequence ?? 1;
+            var consumptions = (issued.Consumptions ?? [])
+                .Select(line => new
+                {
+                    materialLineId = line.MaterialLineId,
+                    itemId = line.ItemId,
+                    operationSequence = sequence,
+                    quantity = line.Quantity,
+                    warehouseId = state.WarehouseRaw,
+                    storageLocationId = state.LocationRaw,
+                    lotId = line.LotId,
+                })
+                .ToList();
+
+            if (consumptions.Count > 0)
+            {
+                await demo.SendAsync(
+                    HttpMethod.Post,
+                    $"/api/v1/production-orders/{order.Id}/report",
+                    new { consumptions },
+                    $"demo:consumption:{order.Id}:{order.Version + 1}");
+            }
         }
 
         private async Task<Guid> ResolveIssueLotAsync(

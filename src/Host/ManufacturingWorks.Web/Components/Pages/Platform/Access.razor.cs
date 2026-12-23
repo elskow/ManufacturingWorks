@@ -76,6 +76,7 @@ public partial class Access
             ["manufacturing.definition.manage"] = "Manage production definitions",
             ["manufacturing.order.approve"] = "Approve production orders",
             ["manufacturing.order.manage"] = "Manage production orders",
+            ["manufacturing.operation.override"] = "Override operation sequence, quantity, and output limits",
             ["manufacturing.planning.run"] = "Run material planning",
             ["manufacturing.read"] = "View manufacturing",
             ["accounting.account.manage"] = "Manage chart of accounts",

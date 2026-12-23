@@ -61,7 +61,6 @@ public partial class ProductionOrderDetail
     private ProductionOrder? _preparedOrder;
 
     private bool _canOrderManage => Session.HasPermission("manufacturing.order.manage");
-    private bool _canOrderApprove => Session.HasPermission("manufacturing.order.approve");
     private bool _canOrderPlan => Session.HasPermission("manufacturing.order.manage");
     private bool _canOrderRelease => Session.HasPermission("manufacturing.order.release");
     private bool _canOrderComplete => Session.HasPermission("manufacturing.order.complete");
@@ -69,7 +68,9 @@ public partial class ProductionOrderDetail
     private bool _canOrderCancel => Session.HasPermission("manufacturing.order.cancel");
     private bool _canOrderCreate => Session.HasPermission("manufacturing.order.create");
     private bool _canMaterialRequest => Session.HasPermission("manufacturing.material.request");
-    private bool _canReport => Session.HasPermission("manufacturing.progress.record") || Session.HasPermission("manufacturing.consumption.record");
+    private bool _canReport => _canOrderManage
+        && (Session.HasPermission("manufacturing.progress.record")
+            || Session.HasPermission("manufacturing.consumption.record"));
 
     private bool CanReschedule =>
         Order.Status is "draft" or "planned" or "released"

@@ -135,9 +135,10 @@ internal static class WorkCentersEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        if (legalEntityId is { } scopeEntityId && scopeEntityId != Guid.Empty)
+        var explicitEntity = legalEntityId is { } scopeEntityId && scopeEntityId != Guid.Empty;
+        if (explicitEntity)
         {
-            await scopeAuthorizer.Demand(ManufacturingPermissions.Read, scopeEntityId, cancellationToken);
+            await scopeAuthorizer.Demand(ManufacturingPermissions.Read, legalEntityId!.Value, cancellationToken);
         }
         else
         {
@@ -152,9 +153,18 @@ internal static class WorkCentersEndpoints
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId);
 
-        if (legalEntityId is { } entity)
+        if (explicitEntity)
         {
-            query = query.Where(x => x.LegalEntityId == entity);
+            query = query.Where(x => x.LegalEntityId == legalEntityId!.Value);
+        }
+        else
+        {
+            var candidates = await query.Select(x => x.LegalEntityId).Distinct().ToListAsync(cancellationToken);
+            var allowedEntities = await scopeAuthorizer.AllowedLegalEntityIds(
+                ManufacturingPermissions.Read,
+                candidates,
+                cancellationToken);
+            query = query.Where(x => allowedEntities.Contains(x.LegalEntityId));
         }
 
         if (facilityId is { } facility)
@@ -202,6 +212,7 @@ internal static class WorkCentersEndpoints
         IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext context,
+        Guid? legalEntityId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -211,6 +222,13 @@ internal static class WorkCentersEndpoints
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No work center matches the identifier.");
 
         await scopeAuthorizer.Demand(ManufacturingPermissions.Read, workCenter.LegalEntityId, cancellationToken);
+
+        if (legalEntityId is { } requestedEntity
+            && requestedEntity != Guid.Empty
+            && requestedEntity != workCenter.LegalEntityId)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No work center matches the legal entity.");
+        }
 
         var rates = await WorkCenterQueries.RatesAsync(database, tenantId, [workCenter.Id], cancellationToken);
 

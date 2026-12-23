@@ -1128,6 +1128,8 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             await log.RunningAsync(MaterialKey);
 
             var lines = new List<object>();
+            var consumptionLines = new List<object>();
+            var operationSequence = po.Operations.OrderBy(x => x.Sequence).FirstOrDefault()?.Sequence ?? 1;
 
             foreach (var material in shortfall)
             {
@@ -1175,12 +1177,23 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                     storageLocationId = source.StorageLocationId,
                     lotId = source.LotId,
                 });
+                consumptionLines.Add(new
+                {
+                    materialLineId = material.Id,
+                    itemId = material.ItemId,
+                    operationSequence,
+                    quantity = new { value = Quantity(quantity), uom = material.RequiredQuantity.Uom },
+                    warehouseId = source.WarehouseId,
+                    storageLocationId = source.StorageLocationId,
+                    lotId = source.LotId,
+                });
             }
 
             var issued = await api.PostAsync<ProductionReport>(
                 $"production-orders/{po.Id}/material-issue",
                 new { lines },
                 idempotencyKey: $"flow:production-material:{po.Id}:{po.Version}",
+                ifMatch: po.Version,
                 cancellationToken: cancellationToken);
 
             if (!issued.Ok || issued.Value is null)
@@ -1195,8 +1208,26 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 return await StopAsync(log, MaterialKey, issueProblem);
             }
 
+            var consumed = await api.PostAsync<ProductionReport>(
+                $"production-orders/{po.Id}/report",
+                new { consumptions = consumptionLines },
+                idempotencyKey: $"flow:production-consumption:{po.Id}:{po.Version}",
+                cancellationToken: cancellationToken);
+
+            if (!consumed.Ok)
+            {
+                return await StopAsync(log, MaterialKey, consumed.Problem);
+            }
+
+            var (afterConsumption, consumptionProblem) = await ReadAsync<ProductionOrder>($"production-orders/{po.Id}", cancellationToken);
+
+            if (afterConsumption is null)
+            {
+                return await StopAsync(log, MaterialKey, consumptionProblem);
+            }
+
             await log.DoneAsync(MaterialKey, $"{lines.Count} {(lines.Count == 1 ? "component" : "components")} issued.");
-            po = afterIssue;
+            po = afterConsumption;
         }
 
         var operations = po.Operations

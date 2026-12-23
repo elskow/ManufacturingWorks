@@ -23,6 +23,8 @@ internal static class ProductionReportsEndpoints
         IItemCatalog items,
         IWarehouseDirectory warehouses,
         ITrackingDirectory tracking,
+        IStockAvailabilityReader availability,
+        IManufacturingQualityGate qualityGate,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         IHttpContextAccessor httpContextAccessor,
@@ -76,6 +78,7 @@ internal static class ProductionReportsEndpoints
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
 
         await scopeAuthorizer.Demand(ManufacturingPermissions.MaterialRequest, order.LegalEntityId, cancellationToken);
+        request.RequireVersion(order.Version);
 
         if (order.Status is not (ProductionOrderStatuses.Released or ProductionOrderStatuses.InProgress))
         {
@@ -83,6 +86,16 @@ internal static class ProductionReportsEndpoints
                 RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID,
                 $"A production order in {order.Status} cannot be issued material.",
                 new Dictionary<string, string> { ["status"] = order.Status });
+        }
+
+        if (string.Equals(order.Status, ProductionOrderStatuses.Released, StringComparison.Ordinal))
+        {
+            await ProductionOrderValidation.EnsureStartAllowedAsync(
+                database,
+                availability,
+                qualityGate,
+                order,
+                cancellationToken);
         }
 
         var materials = await ProductionOrderQueries.LockMaterialsAsync(database, tenantId, order.Id, cancellationToken);
@@ -188,6 +201,9 @@ internal static class ProductionReportsEndpoints
                 items,
                 warehouses,
                 tracking,
+                isIssue: true,
+                enforceIssuedLimit: false,
+                movementQuantity: null,
                 cancellationToken));
         }
 
@@ -259,8 +275,7 @@ internal static class ProductionReportsEndpoints
 
             database.Entry(line).CurrentValues.SetValues(line with
             {
-                IssuedQuantity = Amounts.RoundQuantity(line.IssuedQuantity + entry.Quantity),
-                ConsumedQuantity = Amounts.RoundQuantity(line.ConsumedQuantity + entry.Quantity),
+                IssuedQuantity = Amounts.RoundQuantity(line.IssuedQuantity + entry.IssuedQuantity),
                 OverConsumedQuantity = Amounts.RoundQuantity(
                     Math.Max(line.OverConsumedQuantity, entry.OverConsumption)),
             });
@@ -400,6 +415,7 @@ internal static class ProductionReportsEndpoints
         IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
+        Guid? legalEntityId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -408,6 +424,13 @@ internal static class ProductionReportsEndpoints
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
 
         await scopeAuthorizer.Demand(ManufacturingPermissions.Read, order.LegalEntityId, cancellationToken);
+
+        if (legalEntityId is { } requestedEntity
+            && requestedEntity != Guid.Empty
+            && requestedEntity != order.LegalEntityId)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the legal entity.");
+        }
 
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -435,6 +458,7 @@ internal static class ProductionReportsEndpoints
         IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
+        Guid? legalEntityId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -443,6 +467,13 @@ internal static class ProductionReportsEndpoints
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
 
         await scopeAuthorizer.Demand(ManufacturingPermissions.Read, order.LegalEntityId, cancellationToken);
+
+        if (legalEntityId is { } requestedEntity
+            && requestedEntity != Guid.Empty
+            && requestedEntity != order.LegalEntityId)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the legal entity.");
+        }
 
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -477,6 +508,8 @@ internal static class ProductionReportsEndpoints
         IAccountingPosting accounting,
         ILegalEntityDirectory legalEntities,
         IInspectionGate inspectionGate,
+        IManufacturingQualityGate qualityGate,
+        IStockAvailabilityReader availability,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         IHttpContextAccessor httpContextAccessor,
@@ -510,6 +543,8 @@ internal static class ProductionReportsEndpoints
             accounting,
             legalEntities,
             inspectionGate,
+            qualityGate,
+            availability,
             auditTrail,
             uomConverter,
             context,

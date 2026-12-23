@@ -17,6 +17,7 @@ internal static partial class ProductionDefinitionsEndpoints
         IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext context,
+        Guid? legalEntityId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -28,13 +29,21 @@ internal static partial class ProductionDefinitionsEndpoints
             cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production definition matches the identifier.");
 
-        if (definition.LegalEntityId is { } legalEntityId)
+        if (definition.LegalEntityId is { } definingEntity)
         {
-            await scopeAuthorizer.Demand(ManufacturingPermissions.Read, legalEntityId, cancellationToken);
+            await scopeAuthorizer.Demand(ManufacturingPermissions.Read, definingEntity, cancellationToken);
         }
         else
         {
             session.Demand(ManufacturingPermissions.Read);
+        }
+
+        if (legalEntityId is { } requestedEntity
+            && requestedEntity != Guid.Empty
+            && definition.LegalEntityId is not null
+            && definition.LegalEntityId != requestedEntity)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production definition matches the legal entity.");
         }
 
         context.SetVersionHeader(definition.Version);

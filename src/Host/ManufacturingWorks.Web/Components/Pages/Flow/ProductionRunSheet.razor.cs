@@ -334,13 +334,42 @@ public partial class ProductionRunSheet
             var issued = await Api.PostAsync<ProductionReport>(
                 $"production-orders/{Order.Id}/material-issue",
                 new { lines },
-                idempotencyKey: $"flow:production-material:{_runKey}");
+                idempotencyKey: $"flow:production-material:{_runKey}",
+                ifMatch: Order.Version);
 
             if (!issued.Ok)
             {
                 _busy = false;
                 _problem = issued.Problem;
                 return;
+            }
+
+            if (issued.Value?.Consumptions is { Count: > 0 } consumedLines)
+            {
+                var sequence = Order.Operations.OrderBy(x => x.Sequence).FirstOrDefault()?.Sequence ?? 1;
+                var consumed = await Api.PostAsync<ProductionReport>(
+                    $"production-orders/{Order.Id}/report",
+                    new
+                    {
+                        consumptions = consumedLines.Select(line => new
+                        {
+                            materialLineId = line.MaterialLineId,
+                            itemId = line.ItemId,
+                            operationSequence = sequence,
+                            quantity = new { value = SheetInputs.Quantity(line.Quantity.Amount), uom = line.Quantity.Uom },
+                            warehouseId,
+                            storageLocationId = locationId,
+                            lotId = line.LotId,
+                        }),
+                    },
+                    idempotencyKey: $"flow:production-consumption:{_runKey}");
+
+                if (!consumed.Ok)
+                {
+                    _busy = false;
+                    _problem = consumed.Problem;
+                    return;
+                }
             }
 
             _materialsPosted = true;

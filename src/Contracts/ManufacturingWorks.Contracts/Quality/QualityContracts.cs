@@ -53,3 +53,21 @@ public interface IQualityReferenceReader
         QualityDispositionReference reference,
         CancellationToken cancellationToken);
 }
+
+public sealed record ManufacturingQualityGateQuery(
+    Guid TenantId,
+    Guid LegalEntityId,
+    Guid ItemId,
+    Guid SourceDocumentId,
+    IReadOnlyCollection<Guid> LotIds);
+
+public sealed record ManufacturingQualityGateResult(
+    IReadOnlyList<Guid> OpenInspectionIds,
+    IReadOnlyList<Guid> OpenNonconformanceIds);
+
+public interface IManufacturingQualityGate
+{
+    Task<ManufacturingQualityGateResult> FindOpenAsync(
+        ManufacturingQualityGateQuery query,
+        CancellationToken cancellationToken);
+}

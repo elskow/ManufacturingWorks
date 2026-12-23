@@ -271,7 +271,9 @@ internal sealed record ProductionReportRequest(
     IReadOnlyList<ProductionScrapPayload>? Loss,
     IReadOnlyList<ProductionConsumptionPayload>? Consumptions,
     string? LaborMinutes = null,
-    string? MachineMinutes = null);
+    string? MachineMinutes = null,
+    string? ReportedAtReason = null,
+    string? ProgressOverrideReason = null);
 
 internal sealed record ProductionConsumptionPayload(
     Guid? MaterialLineId,

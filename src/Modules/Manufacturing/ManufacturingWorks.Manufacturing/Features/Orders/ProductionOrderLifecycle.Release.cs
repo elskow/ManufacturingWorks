@@ -32,6 +32,10 @@ internal static partial class ProductionOrderLifecycle
         HttpContext context,
         CancellationToken cancellationToken)
     {
+        var materialRequest = string.Equals(
+            request.Query["materialRequest"],
+            "true",
+            StringComparison.OrdinalIgnoreCase);
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
@@ -42,6 +46,7 @@ internal static partial class ProductionOrderLifecycle
         var order = await ProductionOrderQueries.LockAsync(database, tenantId, productionOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
 
+        await scopeAuthorizer.Demand(ManufacturingPermissions.OrderRelease, order.LegalEntityId, cancellationToken);
         request.RequireVersion(order.Version);
 
         if (order.Status is ProductionOrderStatuses.Released or ProductionOrderStatuses.InProgress or ProductionOrderStatuses.OnHold)
@@ -156,11 +161,6 @@ internal static partial class ProductionOrderLifecycle
             {
                 checks[$"operations.{operation.Sequence}.workCenterId"] = "work center outside the order's legal entity or inactive";
             }
-        }
-
-        if (!await scopeAuthorizer.Allows(ManufacturingPermissions.OrderRelease, order.LegalEntityId, cancellationToken))
-        {
-            checks["authorization"] = ManufacturingPermissions.OrderRelease;
         }
 
         if (definition is null)
@@ -609,7 +609,7 @@ internal static partial class ProductionOrderLifecycle
                     ? RejectionCodes.INVENTORY_LOT_REQUIRED
                     : null;
 
-            if (missingTracking is null)
+            if (missingTracking is null || materialRequest)
             {
                 continue;
             }
@@ -673,6 +673,10 @@ internal static partial class ProductionOrderLifecycle
             {
                 createdReservationIds.Add(reservation.ReservationId);
                 updatedMaterials.Add(plan.Material with { ReservationId = reservation.ReservationId });
+            }
+            else if (materialRequest)
+            {
+                updatedMaterials.Add(plan.Material);
             }
             else
             {
@@ -857,6 +861,7 @@ internal static partial class ProductionOrderLifecycle
                     materialLines = updatedMaterials.Count,
                     reservationCount = createdReservationIds.Count,
                     operationCount = operations.Count,
+                    materialRequest,
                 }),
             cancellationToken);
 

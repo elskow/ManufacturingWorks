@@ -275,5 +275,10 @@ internal static class ProductionOrderQueries
             .AsNoTracking()
             .AnyAsync(
                 x => x.TenantId == tenantId && x.ProductionOrderId == productionOrderId,
+                cancellationToken)
+        || await database.ProductionReports
+            .AsNoTracking()
+            .AnyAsync(
+                x => x.TenantId == tenantId && x.ProductionOrderId == productionOrderId,
                 cancellationToken);
 }

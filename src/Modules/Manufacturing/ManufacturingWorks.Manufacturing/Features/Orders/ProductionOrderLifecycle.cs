@@ -54,7 +54,7 @@ internal static partial class ProductionOrderLifecycle
                 new Dictionary<string, string> { ["status"] = order.Status });
         }
 
-        await EnsurePinnedRevisionsEffectiveAsync(database, tenantId, order, cancellationToken);
+        await ProductionOrderValidation.EnsureActiveEffectiveRevisionsAsync(database, tenantId, order, cancellationToken);
 
         var updated = order with
         {
@@ -112,65 +112,6 @@ internal static partial class ProductionOrderLifecycle
     private static decimal RequiredQuantity(ProductionOrder order, BomLine line) =>
         Amounts.RoundQuantity(
             order.PlannedQuantity * line.QuantityPerParent * (1m + line.ScrapFactor / 100m));
-
-    private static async Task EnsurePinnedRevisionsEffectiveAsync(
-        ManufacturingDbContext database,
-        Guid tenantId,
-        ProductionOrder order,
-        CancellationToken cancellationToken)
-    {
-        var isProcess = string.Equals(order.ProductionModel, ProductionModels.Process, StringComparison.Ordinal);
-        var revision = await database.ProductionDefinitionRevisions
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Id == order.DefinitionRevisionId,
-                cancellationToken)
-            ?? throw new Rejection(
-                RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
-                "The pinned definition revision does not exist.",
-                new Dictionary<string, string> { ["definitionRevisionIds"] = "Pinned revision is missing." });
-
-        var fields = new Dictionary<string, string>(StringComparer.Ordinal);
-        RevisionEffectivity.AddFailure(
-            fields,
-            isProcess ? "definitionRevisionIds.formulaRevisionId" : "definitionRevisionIds.bomRevisionId",
-            revision,
-            order.PlannedStart);
-
-        if (!isProcess)
-        {
-            var routingRevisionId = order.RoutingRevisionId ?? order.DefinitionRevisionId;
-            var routingRevision = routingRevisionId == revision.Id
-                ? revision
-                : await database.ProductionDefinitionRevisions
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(
-                        x => x.TenantId == tenantId && x.Id == routingRevisionId,
-                        cancellationToken);
-
-            if (routingRevision is null)
-            {
-                throw new Rejection(
-                    RejectionCodes.MANUFACTURING_REVISION_NOT_ACTIVE,
-                    "The pinned routing revision does not exist.",
-                    new Dictionary<string, string> { ["definitionRevisionIds.routingRevisionId"] = "Pinned routing revision is missing." });
-            }
-
-            RevisionEffectivity.AddFailure(
-                fields,
-                "definitionRevisionIds.routingRevisionId",
-                routingRevision,
-                order.PlannedStart);
-        }
-
-        if (fields.Count > 0)
-        {
-            throw new Rejection(
-                ManufacturingRejectionCodes.RevisionNotEffective,
-                "The pinned definition revisions are not effective on the planned start date.",
-                fields);
-        }
-    }
 
     private static ProductionDefinitionSnapshot ParseSnapshot(
         ProductionDefinition definition,

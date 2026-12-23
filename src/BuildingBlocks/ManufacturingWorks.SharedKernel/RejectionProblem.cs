@@ -74,6 +74,10 @@ public static class RejectionProblem
             or RejectionCodes.MANUFACTURING_DEFINITION_CODE_DUPLICATE or RejectionCodes.MANUFACTURING_WORK_CENTER_CODE_DUPLICATE
             or RejectionCodes.MANUFACTURING_DEFINITION_IN_USE or RejectionCodes.MANUFACTURING_WORK_CENTER_IN_USE
             or RejectionCodes.MANUFACTURING_RESCHEDULE_NOT_ALLOWED
+            or RejectionCodes.MANUFACTURING_OPEN_NONCONFORMANCE
+            or RejectionCodes.MANUFACTURING_CANCELLATION_NOT_PERMITTED
+            or RejectionCodes.MANUFACTURING_QUALITY_HOLD_OPEN
+            or RejectionCodes.MANUFACTURING_COMPLETION_INCOMPLETE
             or RejectionCodes.ACCOUNTING_ACCOUNT_CODE_DUPLICATE or RejectionCodes.ACCOUNTING_ACCOUNT_IN_USE
             or RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_IN_USE or RejectionCodes.ACCOUNTING_PERIOD_EXISTS
             or RejectionCodes.ACCOUNTING_PERIOD_OPEN_EXISTS

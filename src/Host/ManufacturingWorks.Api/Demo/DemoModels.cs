@@ -267,7 +267,14 @@ internal sealed record ProductionOrderOperation(
     QuantityView CompletedQuantity,
     QuantityView RejectedQuantity);
 
-internal sealed record ProductionReport(Guid Id, List<ProductionReportOutput>? Outputs);
+internal sealed record ProductionReport(Guid Id, List<ProductionReportOutput>? Outputs, List<ProductionReportConsumption>? Consumptions = null);
+
+internal sealed record ProductionReportConsumption(
+    Guid Id,
+    Guid MaterialLineId,
+    Guid ItemId,
+    Guid? LotId,
+    QuantityView Quantity);
 
 internal sealed record ProductionReportOutput(
     Guid Id,

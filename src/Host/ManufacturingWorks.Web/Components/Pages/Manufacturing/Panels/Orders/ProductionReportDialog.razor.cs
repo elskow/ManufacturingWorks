@@ -22,6 +22,14 @@ public partial class ProductionReportDialog
 
     [Inject] private ApiClient Api { get; set; } = default!;
 
+    [Inject] private SessionStore Session { get; set; } = default!;
+
+    private bool _canProgress => Session.HasPermission("manufacturing.progress.record");
+    private bool _canConsumption => Session.HasPermission("manufacturing.consumption.record");
+    private string _reportDate = "";
+    private string _reportedAtReason = "";
+    private string _progressOverrideReason = "";
+
     private Guid? _loadedOrderId;
     private ApiProblem? _problem;
     private bool _busy;
@@ -63,6 +71,9 @@ public partial class ProductionReportDialog
         _scrapQuantity = "";
         _scrapReasonCode = "";
         _scrapNote = "";
+        _reportDate = "";
+        _reportedAtReason = "";
+        _progressOverrideReason = "";
 
         _sequence = Order.Operations.OrderBy(x => x.Sequence).FirstOrDefault()?.Sequence ?? 1;
         _started = DefaultStartedForSequence(_sequence);
@@ -262,38 +273,53 @@ public partial class ProductionReportDialog
     private async Task SubmitAsync()
     {
         _problem = null;
+        string? started = null;
+        string? completed = null;
+        string? rejected = null;
 
-        if (!TryQuantity(_started, out var started)
-            || !TryNonNegative(_completed, out var completed)
-            || !TryNonNegative(_rejected, out var rejected))
+        if (_canProgress)
         {
-            _problem = Missing("quantities", "Enter started, completed, and rejected quantities.");
-            return;
-        }
+            if (!TryQuantity(_started, out started)
+                || !TryNonNegative(_completed, out completed)
+                || !TryNonNegative(_rejected, out rejected))
+            {
+                _problem = Missing("quantities", "Enter started, completed, and rejected quantities.");
+                return;
+            }
 
-        var startedValue = decimal.Parse(started, CultureInfo.InvariantCulture);
-        var completedValue = decimal.Parse(completed, CultureInfo.InvariantCulture);
-        var rejectedValue = decimal.Parse(rejected, CultureInfo.InvariantCulture);
-        var operation = Order.Operations.FirstOrDefault(x => x.Sequence == _sequence);
+            var startedValue = decimal.Parse(started, CultureInfo.InvariantCulture);
+            var completedValue = decimal.Parse(completed, CultureInfo.InvariantCulture);
+            var rejectedValue = decimal.Parse(rejected, CultureInfo.InvariantCulture);
+            var operation = Order.Operations.FirstOrDefault(x => x.Sequence == _sequence);
 
-        if (startedValue < completedValue + rejectedValue)
-        {
-            _problem = QuantityInvalid("Started quantity must cover completed plus rejected quantity.");
-            return;
-        }
+            if (startedValue < completedValue + rejectedValue)
+            {
+                _problem = QuantityInvalid("Started quantity must cover completed plus rejected quantity.");
+                return;
+            }
 
-        if (operation is not null
-            && (startedValue > operation.PlannedQuantity.Amount
-                || startedValue < operation.StartedQuantity.Amount
-                || completedValue < operation.CompletedQuantity.Amount
-                || rejectedValue < operation.RejectedQuantity.Amount))
-        {
-            _problem = QuantityInvalid("Operation quantities must not decrease or exceed the planned quantity.");
-            return;
+            if (operation is not null
+                && (startedValue < operation.StartedQuantity.Amount
+                    || completedValue < operation.CompletedQuantity.Amount
+                    || rejectedValue < operation.RejectedQuantity.Amount))
+            {
+                _problem = QuantityInvalid("Operation quantities must not decrease.");
+                return;
+            }
+
+            if (operation is not null
+                && startedValue > operation.PlannedQuantity.Amount
+                && string.IsNullOrWhiteSpace(_progressOverrideReason))
+            {
+                _problem = QuantityInvalid("Exceeding the planned quantity requires an override reason.");
+                return;
+            }
         }
 
         List<object>? outputs = null;
-        var outputDrafts = _outputs.Where(output => !string.IsNullOrWhiteSpace(output.Quantity)).ToList();
+        var outputDrafts = _canConsumption
+            ? _outputs.Where(output => !string.IsNullOrWhiteSpace(output.Quantity)).ToList()
+            : [];
 
         if (outputDrafts.Count > 0)
         {
@@ -403,7 +429,9 @@ public partial class ProductionReportDialog
         }
 
         List<object>? consumptions = null;
-        var consumptionDrafts = _consumptions.Where(line => !string.IsNullOrWhiteSpace(line.Quantity)).ToList();
+        var consumptionDrafts = _canConsumption
+            ? _consumptions.Where(line => !string.IsNullOrWhiteSpace(line.Quantity)).ToList()
+            : [];
 
         if (consumptionDrafts.Count > 0)
         {
@@ -455,16 +483,32 @@ public partial class ProductionReportDialog
             }
         }
 
+        DateTimeOffset? reportedAt = null;
+
+        if (!string.IsNullOrWhiteSpace(_reportDate))
+        {
+            if (!DateOnly.TryParseExact(_reportDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var reportDay))
+            {
+                _problem = Missing("reportedAt", "Enter the report date as yyyy-MM-dd or leave it blank.");
+                return;
+            }
+
+            reportedAt = new DateTimeOffset(reportDay.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        }
+
         _busy = true;
 
         var result = await Api.PostAsync<ProductionReport>(
             $"production-orders/{Order.Id}/report",
             new
             {
-                operationSequence = _sequence,
-                startedQuantity = new { value = started, uom = Order.PlannedQuantity.Uom },
-                completedQuantity = new { value = completed, uom = Order.PlannedQuantity.Uom },
-                rejectedQuantity = new { value = rejected, uom = Order.PlannedQuantity.Uom },
+                operationSequence = _canProgress ? _sequence : (int?)null,
+                startedQuantity = _canProgress ? new { value = started, uom = Order.PlannedQuantity.Uom } : null,
+                completedQuantity = _canProgress ? new { value = completed, uom = Order.PlannedQuantity.Uom } : null,
+                rejectedQuantity = _canProgress ? new { value = rejected, uom = Order.PlannedQuantity.Uom } : null,
+                reportedAt,
+                reportedAtReason = string.IsNullOrWhiteSpace(_reportedAtReason) ? null : _reportedAtReason.Trim(),
+                progressOverrideReason = string.IsNullOrWhiteSpace(_progressOverrideReason) ? null : _progressOverrideReason.Trim(),
                 outputs,
                 scrap,
                 loss,

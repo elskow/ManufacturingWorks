@@ -41,8 +41,11 @@ public partial class OrdersPanel
     private bool _referenceLoaded;
 
     private bool _canOrderManage => Session.HasPermission("manufacturing.order.manage");
-    private bool _canOrderApprove => Session.HasPermission("manufacturing.order.approve");
+    private bool _canOrderCreate => Session.HasPermission("manufacturing.order.create");
     private bool _canOrderRelease => Session.HasPermission("manufacturing.order.release");
+    private bool _canReport => _canOrderManage
+        && (Session.HasPermission("manufacturing.progress.record")
+            || Session.HasPermission("manufacturing.consumption.record"));
 
     private IEnumerable<Facility> FacilitiesForEntity =>
         _facilities.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code);

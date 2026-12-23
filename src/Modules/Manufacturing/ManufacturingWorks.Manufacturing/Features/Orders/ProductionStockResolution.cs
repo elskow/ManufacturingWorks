@@ -16,7 +16,8 @@ internal sealed record PreparedMaterialConsumption(
     Guid StorageLocationId,
     Guid? LotId,
     Guid? SerialId,
-    IReadOnlyList<StockMovementLine> MovementLines);
+    IReadOnlyList<StockMovementLine> MovementLines,
+    decimal IssuedQuantity);
 
 internal static class ProductionStockResolution
 {
@@ -201,12 +202,32 @@ internal static class ProductionStockResolution
         IItemCatalog items,
         IWarehouseDirectory warehouseDirectory,
         ITrackingDirectory tracking,
+        bool isIssue,
+        bool enforceIssuedLimit,
+        decimal? movementQuantity,
         CancellationToken cancellationToken)
     {
         var reason = Format.Text(overrideReason, $"{field}.overrideReason", 200, false);
-        var newConsumed = Amounts.RoundQuantity(material.ConsumedQuantity + quantity);
-        var overConsumption = Amounts.RoundQuantity(Math.Max(0m, newConsumed - material.RequiredQuantity));
+        var basisQuantity = isIssue ? material.IssuedQuantity : material.ConsumedQuantity;
+        var newQuantity = Amounts.RoundQuantity(basisQuantity + quantity);
+        var overConsumption = Amounts.RoundQuantity(Math.Max(0m, newQuantity - material.RequiredQuantity));
         string? storedReason = null;
+
+        if (enforceIssuedLimit)
+        {
+            var remainingIssued = Amounts.RoundQuantity(material.IssuedQuantity - material.ConsumedQuantity);
+
+            if (quantity > remainingIssued)
+            {
+                throw new Rejection(
+                    RejectionCodes.MANUFACTURING_CONSUMPTION_EXCEEDS_ISSUED,
+                    "Consumption cannot exceed the quantity issued to the production order.",
+                    new Dictionary<string, string>
+                    {
+                        [$"{field}.quantity"] = $"At most {Format.QuantityValue(Math.Max(0m, remainingIssued))} {material.Uom}.",
+                    });
+            }
+        }
 
         if (overConsumption > 0m)
         {
@@ -235,19 +256,20 @@ internal static class ProductionStockResolution
             storedReason = reason;
         }
 
+        var stockQuantity = Amounts.RoundQuantity(Math.Max(0m, movementQuantity ?? quantity));
         Guid resolvedWarehouseId;
         Guid resolvedLocationId;
         Guid? resolvedLotId;
         Guid? resolvedSerialId;
         var movementLines = new List<StockMovementLine>(2);
 
-        if (activeReservation is not null)
+        if (stockQuantity > 0m && activeReservation is not null)
         {
             resolvedWarehouseId = activeReservation.WarehouseId;
             resolvedLocationId = activeReservation.StorageLocationId;
             resolvedLotId = activeReservation.LotId;
             resolvedSerialId = activeReservation.SerialId;
-            var reservedQuantity = Amounts.RoundQuantity(Math.Min(quantity, activeReservation.RemainingQuantity));
+            var reservedQuantity = Amounts.RoundQuantity(Math.Min(stockQuantity, activeReservation.RemainingQuantity));
 
             if (reservedQuantity > 0m)
             {
@@ -262,7 +284,7 @@ internal static class ProductionStockResolution
                     ReservationId: activeReservation.ReservationId));
             }
 
-            var extraQuantity = Amounts.RoundQuantity(quantity - reservedQuantity);
+            var extraQuantity = Amounts.RoundQuantity(stockQuantity - reservedQuantity);
             if (extraQuantity > 0m)
             {
                 movementLines.Add(new StockMovementLine(
@@ -280,34 +302,37 @@ internal static class ProductionStockResolution
             resolvedWarehouseId = warehouseId;
             resolvedLocationId = storageLocationId;
 
-            if (resolvedWarehouseId == Guid.Empty || resolvedLocationId == Guid.Empty)
+            if (stockQuantity > 0m)
             {
-                var itemSettings = await items.GetCompanySettings(order.TenantId, material.ItemId, order.LegalEntityId, cancellationToken);
-
-                if (resolvedWarehouseId == Guid.Empty)
+                if (resolvedWarehouseId == Guid.Empty || resolvedLocationId == Guid.Empty)
                 {
-                    resolvedWarehouseId = itemSettings.DefaultWarehouseId is { } defaultWarehouse && defaultWarehouse != Guid.Empty
-                        ? defaultWarehouse
-                        : (await warehouseDirectory.FindDefault(order.LegalEntityId, order.FacilityId, cancellationToken))?.WarehouseId
-                            ?? throw new Rejection(
-                                RejectionCodes.INVENTORY_LOCATION_INVALID,
-                                "The item has no default warehouse and the legal entity has no active warehouse.",
-                                new Dictionary<string, string> { [$"{field}.warehouseId"] = "Required." });
+                    var itemSettings = await items.GetCompanySettings(order.TenantId, material.ItemId, order.LegalEntityId, cancellationToken);
+
+                    if (resolvedWarehouseId == Guid.Empty)
+                    {
+                        resolvedWarehouseId = itemSettings.DefaultWarehouseId is { } defaultWarehouse && defaultWarehouse != Guid.Empty
+                            ? defaultWarehouse
+                            : (await warehouseDirectory.FindDefault(order.LegalEntityId, order.FacilityId, cancellationToken))?.WarehouseId
+                                ?? throw new Rejection(
+                                    RejectionCodes.INVENTORY_LOCATION_INVALID,
+                                    "The item has no default warehouse and the legal entity has no active warehouse.",
+                                    new Dictionary<string, string> { [$"{field}.warehouseId"] = "Required." });
+                    }
+
+                    if (resolvedLocationId == Guid.Empty)
+                    {
+                        resolvedLocationId = itemSettings.DefaultStorageLocationId ?? Guid.Empty;
+                    }
                 }
 
-                if (resolvedLocationId == Guid.Empty)
-                {
-                    resolvedLocationId = itemSettings.DefaultStorageLocationId ?? Guid.Empty;
-                }
+                resolvedLocationId = await ResolveLocationAsync(
+                    warehouseDirectory,
+                    order.LegalEntityId,
+                    resolvedWarehouseId,
+                    resolvedLocationId == Guid.Empty ? null : resolvedLocationId,
+                    field,
+                    cancellationToken);
             }
-
-            resolvedLocationId = await ResolveLocationAsync(
-                warehouseDirectory,
-                order.LegalEntityId,
-                resolvedWarehouseId,
-                resolvedLocationId == Guid.Empty ? null : resolvedLocationId,
-                field,
-                cancellationToken);
 
             var resolvedTracking = await ResolveTrackingAsync(
                 tracking,
@@ -337,14 +362,17 @@ internal static class ProductionStockResolution
                 }
             }
 
-            movementLines.Add(new StockMovementLine(
-                material.ItemId,
-                quantity,
-                material.Uom,
-                resolvedWarehouseId,
-                resolvedLocationId,
-                LotId: resolvedLotId,
-                SerialId: resolvedSerialId));
+            if (stockQuantity > 0m)
+            {
+                movementLines.Add(new StockMovementLine(
+                    material.ItemId,
+                    stockQuantity,
+                    material.Uom,
+                    resolvedWarehouseId,
+                    resolvedLocationId,
+                    LotId: resolvedLotId,
+                    SerialId: resolvedSerialId));
+            }
         }
 
         return new PreparedMaterialConsumption(
@@ -357,6 +385,7 @@ internal static class ProductionStockResolution
             resolvedLocationId,
             resolvedLotId,
             resolvedSerialId,
-            movementLines);
+            movementLines,
+            stockQuantity);
     }
 }

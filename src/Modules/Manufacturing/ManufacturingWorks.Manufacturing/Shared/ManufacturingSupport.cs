@@ -38,6 +38,7 @@ internal static class ManufacturingPermissions
 
     internal const string ConsumptionRecord = "manufacturing.consumption.record";
     internal const string ConsumptionOverride = "manufacturing.consumption.override";
+    internal const string OperationOverride = "manufacturing.operation.override";
     internal const string ProgressRecord = "manufacturing.progress.record";
 }
 

@@ -32,6 +32,7 @@ public static class ManufacturingModule
         services.AddScoped<IReserveDemandSource, ProductionReserveDemandSource>();
         services.AddScoped<IWipControlFactsReader, WipControlFactsReader>();
         services.AddScoped<IOpenScopeTransactionReader, ManufacturingScopeTransactionReader>();
+        services.AddScoped<IAttachmentEntityValidator, ManufacturingAttachmentEntityValidator>();
 
         return services;
     }
@@ -173,6 +174,7 @@ public static class ManufacturingModule
             .Produces<ProductionReportView>()
             .Produces<ProductionReportView>(StatusCodes.Status201Created)
             .WithIdempotencyKey()
+            .WithIfMatch()
             .WithETag(StatusCodes.Status201Created);
         group.MapPost("/production-orders/{productionOrderId:guid}/report", ProductionReportsEndpoints.Report)
             .Produces<ProductionReportView>()

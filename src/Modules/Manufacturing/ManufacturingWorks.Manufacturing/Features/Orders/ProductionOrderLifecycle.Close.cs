@@ -3,8 +3,10 @@ using System.Security.Claims;
 using System.Text.Json;
 using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
+using ManufacturingWorks.Contracts.Quality;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +21,8 @@ internal static partial class ProductionOrderLifecycle
         ManufacturingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
+        IStockAvailabilityReader availability,
+        IManufacturingQualityGate qualityGate,
         IAccountingPosting accounting,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -82,6 +86,30 @@ internal static partial class ProductionOrderLifecycle
                 $"A production order in {order.Status} cannot be closed.",
                 new Dictionary<string, string> { ["status"] = order.Status });
         }
+
+        var operations = await ProductionOrderQueries.LockOperationsAsync(database, tenantId, order.Id, cancellationToken);
+        var unfinishedOperations = operations
+            .Where(x => !string.Equals(x.Status, OperationStatuses.Completed, StringComparison.Ordinal))
+            .OrderBy(x => x.Sequence)
+            .ToList();
+
+        if (unfinishedOperations.Count > 0)
+        {
+            throw new Rejection(
+                ManufacturingRejectionCodes.OperationsIncomplete,
+                $"Every routing operation must be completed before the order can close: {string.Join(", ", unfinishedOperations.Select(x => x.Sequence.ToString(CultureInfo.InvariantCulture)))}.",
+                unfinishedOperations.ToDictionary(
+                    x => $"operations.{x.Sequence.ToString(CultureInfo.InvariantCulture)}",
+                    x => $"status is {x.Status}"));
+        }
+
+        await ProductionOrderValidation.EnsureNoQualityBlockAsync(
+            database,
+            availability,
+            qualityGate,
+            order,
+            includeNonconformances: true,
+            cancellationToken);
 
         var reports = await database.ProductionReports
             .AsNoTracking()

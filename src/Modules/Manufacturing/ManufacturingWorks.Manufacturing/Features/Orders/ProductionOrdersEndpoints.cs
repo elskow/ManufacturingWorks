@@ -395,9 +395,10 @@ internal static class ProductionOrdersEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        if (legalEntityId is { } scopeEntityId && scopeEntityId != Guid.Empty)
+        var explicitEntity = legalEntityId is { } scopeEntityId && scopeEntityId != Guid.Empty;
+        if (explicitEntity)
         {
-            await scopeAuthorizer.Demand(ManufacturingPermissions.Read, scopeEntityId, cancellationToken);
+            await scopeAuthorizer.Demand(ManufacturingPermissions.Read, legalEntityId!.Value, cancellationToken);
         }
         else
         {
@@ -412,15 +413,24 @@ internal static class ProductionOrdersEndpoints
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId);
 
+        if (explicitEntity)
+        {
+            query = query.Where(x => x.LegalEntityId == legalEntityId!.Value);
+        }
+        else
+        {
+            var candidates = await query.Select(x => x.LegalEntityId).Distinct().ToListAsync(cancellationToken);
+            var allowedEntities = await scopeAuthorizer.AllowedLegalEntityIds(
+                ManufacturingPermissions.Read,
+                candidates,
+                cancellationToken);
+            query = query.Where(x => allowedEntities.Contains(x.LegalEntityId));
+        }
+
         if (!string.IsNullOrWhiteSpace(status))
         {
             var normalized = status.Trim().ToLowerInvariant();
             query = query.Where(x => x.Status == normalized);
-        }
-
-        if (legalEntityId is { } entity)
-        {
-            query = query.Where(x => x.LegalEntityId == entity);
         }
 
         if (facilityId is { } facility)
@@ -507,6 +517,7 @@ internal static class ProductionOrdersEndpoints
         IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpContext context,
+        Guid? legalEntityId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -516,6 +527,13 @@ internal static class ProductionOrdersEndpoints
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
 
         await scopeAuthorizer.Demand(ManufacturingPermissions.Read, order.LegalEntityId, cancellationToken);
+
+        if (legalEntityId is { } requestedEntity
+            && requestedEntity != Guid.Empty
+            && requestedEntity != order.LegalEntityId)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the legal entity.");
+        }
 
         var materials = await ProductionOrderQueries.MaterialsAsync(database, tenantId, productionOrderId, cancellationToken);
         var operations = await ProductionOrderQueries.OperationsAsync(database, tenantId, productionOrderId, cancellationToken);

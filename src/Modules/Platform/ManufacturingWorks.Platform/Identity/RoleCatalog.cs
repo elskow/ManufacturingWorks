@@ -119,6 +119,7 @@ public static class RoleCatalog
                 "manufacturing.order.complete",
                 "manufacturing.order.cancel",
                 "manufacturing.material.request",
+                "manufacturing.operation.override",
             ],
             ["shop-floor"] =
             [
@@ -230,6 +231,7 @@ public static class RoleCatalog
                 "manufacturing.order.close",
                 "manufacturing.order.cancel",
                 "manufacturing.consumption.override",
+                "manufacturing.operation.override",
                 "procurement.match.override",
                 "quality.plan.manage",
                 "quality.disposition.decide",

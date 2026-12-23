@@ -23,9 +23,10 @@ internal static partial class ProductionDefinitionsEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        if (legalEntityId is { } scopeEntityId && scopeEntityId != Guid.Empty)
+        var explicitEntity = legalEntityId is { } scopeEntityId && scopeEntityId != Guid.Empty;
+        if (explicitEntity)
         {
-            await scopeAuthorizer.Demand(ManufacturingPermissions.Read, scopeEntityId, cancellationToken);
+            await scopeAuthorizer.Demand(ManufacturingPermissions.Read, legalEntityId!.Value, cancellationToken);
         }
         else
         {
@@ -45,9 +46,22 @@ internal static partial class ProductionDefinitionsEndpoints
             query = query.Where(x => x.ItemId == item);
         }
 
-        if (legalEntityId is { } entity)
+        if (explicitEntity)
         {
-            query = query.Where(x => x.LegalEntityId == entity || x.LegalEntityId == null);
+            query = query.Where(x => x.LegalEntityId == legalEntityId!.Value || x.LegalEntityId == null);
+        }
+        else
+        {
+            var candidates = await query
+                .Where(x => x.LegalEntityId != null)
+                .Select(x => x.LegalEntityId!.Value)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            var allowedEntities = await scopeAuthorizer.AllowedLegalEntityIds(
+                ManufacturingPermissions.Read,
+                candidates,
+                cancellationToken);
+            query = query.Where(x => x.LegalEntityId == null || allowedEntities.Contains(x.LegalEntityId.Value));
         }
 
         if (!string.IsNullOrWhiteSpace(productionModel))

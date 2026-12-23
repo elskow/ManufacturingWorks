@@ -6,7 +6,7 @@
                     {
                         <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_orders.Count</span>
                     }
-                    @if (_canOrderManage && _selectedOrder is null)
+                    @if (_canOrderCreate && _selectedOrder is null)
                     {
                         <CreatePanelLink PanelId="create-production-order" Label="New order" />
                     }
@@ -116,7 +116,7 @@
                                                            Disabled="@_busy"
                                                            OnConfirm="@(() => ReleaseOrderAsync(order))" />
                                         }
-                                        @if (order.Status is "released" or "in_progress" && _canOrderManage)
+                                        @if (order.Status is "released" or "in_progress" && _canReport)
                                         {
                                             <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-transparent text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => StartReportAsync(order)" disabled="@_busy">Report</button>
                                         }
@@ -166,7 +166,7 @@
                                                    Disabled="@_busy"
                                                    OnConfirm="@(() => ReleaseOrderAsync(order))" />
                                 }
-                                @if (order.Status is "released" or "in_progress" && _canOrderManage)
+                                @if (order.Status is "released" or "in_progress" && _canReport)
                                 {
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-9 px-3 text-xs" @onclick="() => StartReportAsync(order)" disabled="@_busy">Report</button>
                                 }
@@ -207,7 +207,7 @@
                                        OnCreated="OrderCreatedAsync" />
             }
 
-            @if (_reportOrder is { } reportOrder && _canOrderManage)
+            @if (_reportOrder is { } reportOrder && _canReport)
             {
                 <ProductionReportDialog Order="reportOrder"
                                        Items="_items"

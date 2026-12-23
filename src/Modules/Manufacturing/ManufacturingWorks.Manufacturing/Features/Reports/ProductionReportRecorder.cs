@@ -62,6 +62,8 @@ internal static class ProductionReportRecorder
         IAccountingPosting Accounting,
         ILegalEntityDirectory LegalEntities,
         IInspectionGate InspectionGate,
+        IManufacturingQualityGate QualityGate,
+        IStockAvailabilityReader Availability,
         IAuditTrail AuditTrail,
         IUomConverter UomConverter,
         HttpContext HttpContext);
@@ -97,7 +99,11 @@ internal static class ProductionReportRecorder
         decimal? OverheadPercentage,
         decimal? StartedQuantity,
         decimal? CompletedQuantity,
-        decimal? RejectedQuantity);
+        decimal? RejectedQuantity,
+        string? ReportedAtReason,
+        string? ProgressOverrideReason,
+        bool SequenceOverrideUsed,
+        bool ProgressOverrideUsed);
 
     private sealed record OutputScrapPlan(
         IReadOnlyList<PreparedOutput> Outputs,
@@ -126,6 +132,8 @@ internal static class ProductionReportRecorder
         IAccountingPosting accounting,
         ILegalEntityDirectory legalEntities,
         IInspectionGate inspectionGate,
+        IManufacturingQualityGate qualityGate,
+        IStockAvailabilityReader availability,
         IAuditTrail auditTrail,
         IUomConverter uomConverter,
         HttpContext httpContext,
@@ -142,6 +150,8 @@ internal static class ProductionReportRecorder
             accounting,
             legalEntities,
             inspectionGate,
+            qualityGate,
+            availability,
             auditTrail,
             uomConverter,
             httpContext);
@@ -211,6 +221,11 @@ internal static class ProductionReportRecorder
 
             if (replayOrder is not null)
             {
+                await dependencies.ScopeAuthorizer.Demand(
+                    ManufacturingPermissions.OrderManage,
+                    replayOrder.LegalEntityId,
+                    cancellationToken);
+
                 if (hasProgress)
                 {
                     await dependencies.ScopeAuthorizer.Demand(
@@ -263,6 +278,11 @@ internal static class ProductionReportRecorder
                 cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No production order matches the identifier.");
 
+        await dependencies.ScopeAuthorizer.Demand(
+            ManufacturingPermissions.OrderManage,
+            order.LegalEntityId,
+            cancellationToken);
+
         if (input.HasProgress)
         {
             await dependencies.ScopeAuthorizer.Demand(
@@ -287,6 +307,16 @@ internal static class ProductionReportRecorder
                 new Dictionary<string, string> { ["status"] = order.Status });
         }
 
+        if (string.Equals(order.Status, ProductionOrderStatuses.Released, StringComparison.Ordinal))
+        {
+            await ProductionOrderValidation.EnsureStartAllowedAsync(
+                database,
+                dependencies.Availability,
+                dependencies.QualityGate,
+                order,
+                cancellationToken);
+        }
+
         var operations = await ProductionOrderQueries.LockOperationsAsync(database, command.TenantId, order.Id, cancellationToken);
         var operationBySequence = operations.ToDictionary(x => x.Sequence);
         var materials = await ProductionOrderQueries.LockMaterialsAsync(database, command.TenantId, order.Id, cancellationToken);
@@ -302,6 +332,22 @@ internal static class ProductionReportRecorder
                 "A released production order carries no definition revision."));
         var entity = await dependencies.LegalEntities.Get(order.LegalEntityId, cancellationToken);
         var businessDate = Format.BusinessDate(entity.TimeZone, input.ReportedAt);
+        var reportedAtReason = Format.Text(body.ReportedAtReason, "reportedAtReason", 500, false);
+        var progressOverrideReason = Format.Text(body.ProgressOverrideReason, "progressOverrideReason", 500, false);
+
+        if (businessDate < order.PlannedStart || businessDate > order.PlannedFinish)
+        {
+            if (reportedAtReason.Length == 0)
+            {
+                throw new Rejection(
+                    RejectionCodes.MANUFACTURING_REPORT_DATE_OUT_OF_BOUNDS,
+                    "The reported date is outside the production order's planned dates.",
+                    new Dictionary<string, string>
+                    {
+                        ["reportedAt"] = $"Between {order.PlannedStart:yyyy-MM-dd} and {order.PlannedFinish:yyyy-MM-dd}, or supply reportedAtReason.",
+                    });
+            }
+        }
 
         ProductionOrderOperation? reportedOperation = null;
         decimal? laborMinutes = null;
@@ -312,6 +358,8 @@ internal static class ProductionReportRecorder
         decimal? startedQuantity = null;
         decimal? completedQuantity = null;
         decimal? rejectedQuantity = null;
+        var sequenceOverrideUsed = false;
+        var progressOverrideUsed = false;
 
         if (!input.HasProgress && (body.LaborMinutes is not null || body.MachineMinutes is not null))
         {
@@ -344,7 +392,7 @@ internal static class ProductionReportRecorder
             {
                 var fields = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
-                    ["operationSequence"] = $"Operation {operation.Sequence} requires predecessor operations {string.Join(", ", incompletePredecessors.Select(x => x.Sequence.ToString(CultureInfo.InvariantCulture)))} to be completed first.",
+                    ["operationSequence"] = $"Operation {operation.Sequence} requires predecessor operations {string.Join(", ", incompletePredecessors.Select(x => x.Sequence.ToString(CultureInfo.InvariantCulture)))} to be completed first, or manufacturing.operation.override with a reason.",
                 };
 
                 foreach (var predecessor in incompletePredecessors)
@@ -352,10 +400,26 @@ internal static class ProductionReportRecorder
                     fields[$"operations.{predecessor.Sequence.ToString(CultureInfo.InvariantCulture)}.status"] = predecessor.Status;
                 }
 
-                throw new Rejection(
-                    ManufacturingRejectionCodes.OperationSequenceInvalid,
-                    $"Operation {operation.Sequence} cannot record progress before its predecessors are completed.",
-                    fields);
+                if (!await dependencies.ScopeAuthorizer.Allows(
+                        ManufacturingPermissions.OperationOverride,
+                        order.LegalEntityId,
+                        cancellationToken))
+                {
+                    throw new Rejection(
+                        ManufacturingRejectionCodes.OperationSequenceInvalid,
+                        $"Operation {operation.Sequence} cannot record progress before its predecessors are completed.",
+                        fields);
+                }
+
+                if (progressOverrideReason.Length == 0)
+                {
+                    throw new Rejection(
+                        RejectionCodes.MANUFACTURING_OPERATION_OVERRIDE_REASON_REQUIRED,
+                        "Overriding operation sequence order requires a reason.",
+                        new Dictionary<string, string> { ["progressOverrideReason"] = "Required." });
+                }
+
+                sequenceOverrideUsed = true;
             }
 
             startedQuantity = body.StartedQuantity is null
@@ -368,23 +432,49 @@ internal static class ProductionReportRecorder
                 ? operation.RejectedQuantity
                 : ManufacturingFormat.ParseNonNegativeQuantity(body.RejectedQuantity, "rejectedQuantity", order.Uom);
 
-            var invalid = startedQuantity < completedQuantity + rejectedQuantity
-                || startedQuantity > order.PlannedQuantity
-                || startedQuantity < operation.StartedQuantity
+            var decreases = startedQuantity < operation.StartedQuantity
                 || completedQuantity < operation.CompletedQuantity
                 || rejectedQuantity < operation.RejectedQuantity;
+            var inconsistent = startedQuantity < completedQuantity + rejectedQuantity;
 
-            if (invalid)
+            if (decreases || inconsistent)
             {
                 throw new Rejection(
                     RejectionCodes.MANUFACTURING_OPERATION_QUANTITY_INVALID,
-                    "Operation quantities must not decrease, must not exceed the planned quantity, and started must cover completed plus rejected.",
+                    "Operation quantities must not decrease and started must cover completed plus rejected.",
                     new Dictionary<string, string>
                     {
                         ["startedQuantity"] = startedQuantity.Value.ToString("0.000000", CultureInfo.InvariantCulture),
                         ["completedQuantity"] = completedQuantity.Value.ToString("0.000000", CultureInfo.InvariantCulture),
                         ["rejectedQuantity"] = rejectedQuantity.Value.ToString("0.000000", CultureInfo.InvariantCulture),
                     });
+            }
+
+            if (startedQuantity > order.PlannedQuantity)
+            {
+                if (!await dependencies.ScopeAuthorizer.Allows(
+                        ManufacturingPermissions.OperationOverride,
+                        order.LegalEntityId,
+                        cancellationToken))
+                {
+                    throw new Rejection(
+                        RejectionCodes.MANUFACTURING_OVERRIDE_FORBIDDEN,
+                        "Operation progress above the planned quantity requires manufacturing.operation.override.",
+                        new Dictionary<string, string>
+                        {
+                            ["startedQuantity"] = $"At most {Format.QuantityValue(order.PlannedQuantity)} {order.Uom} without manufacturing.operation.override.",
+                        });
+                }
+
+                if (progressOverrideReason.Length == 0)
+                {
+                    throw new Rejection(
+                        RejectionCodes.MANUFACTURING_OPERATION_OVERRIDE_REASON_REQUIRED,
+                        "Overriding the planned operation quantity requires a reason.",
+                        new Dictionary<string, string> { ["progressOverrideReason"] = "Required." });
+                }
+
+                progressOverrideUsed = true;
             }
 
             var rate = await WorkCenterQueries.RateForAsync(
@@ -428,7 +518,11 @@ internal static class ProductionReportRecorder
             overheadPercentage,
             startedQuantity,
             completedQuantity,
-            rejectedQuantity);
+            rejectedQuantity,
+            reportedAtReason.Length == 0 ? null : reportedAtReason,
+            progressOverrideReason.Length == 0 ? null : progressOverrideReason,
+            sequenceOverrideUsed,
+            progressOverrideUsed);
     }
 
     private static async Task<OutputScrapPlan> PlanOutputsAndScrapAsync(
@@ -447,9 +541,46 @@ internal static class ProductionReportRecorder
 
         if (input.HasOutputs)
         {
+            var seenOutputItems = new HashSet<Guid>();
+            var seenOutputLots = new HashSet<Guid>();
+            var seenOutputSerials = new HashSet<Guid>();
+            var seenOutputLotCodes = new HashSet<string>(StringComparer.Ordinal);
+
             for (var index = 0; index < body.Outputs!.Count; index++)
             {
                 var line = body.Outputs[index];
+
+                if (!seenOutputItems.Add(line.ItemId))
+                {
+                    throw new Rejection(
+                        RejectionCodes.MANUFACTURING_OUTPUT_LINE_DUPLICATE,
+                        "An output item appears more than once in the report.",
+                        new Dictionary<string, string> { [$"outputs.{index}.itemId"] = "Duplicate output item." });
+                }
+
+                if (line.LotId is { } outputLotId && !seenOutputLots.Add(outputLotId))
+                {
+                    throw new Rejection(
+                        RejectionCodes.MANUFACTURING_OUTPUT_CONFLICT,
+                        "An output lot appears on more than one output line.",
+                        new Dictionary<string, string> { [$"outputs.{index}.lotId"] = "Duplicate output lot." });
+                }
+
+                if (line.SerialId is { } outputSerialId && !seenOutputSerials.Add(outputSerialId))
+                {
+                    throw new Rejection(
+                        RejectionCodes.MANUFACTURING_OUTPUT_CONFLICT,
+                        "An output serial appears on more than one output line.",
+                        new Dictionary<string, string> { [$"outputs.{index}.serialId"] = "Duplicate output serial." });
+                }
+
+                if (!string.IsNullOrWhiteSpace(line.LotCode) && !seenOutputLotCodes.Add(line.LotCode.Trim()))
+                {
+                    throw new Rejection(
+                        RejectionCodes.MANUFACTURING_OUTPUT_CONFLICT,
+                        "An output lot code appears on more than one output line.",
+                        new Dictionary<string, string> { [$"outputs.{index}.lotCode"] = "Duplicate output lot code." });
+                }
 
                 if (line.WarehouseId == Guid.Empty || line.StorageLocationId == Guid.Empty)
                 {
@@ -524,13 +655,13 @@ internal static class ProductionReportRecorder
                         if (requested != plannedPercentage)
                         {
                             if (!await dependencies.ScopeAuthorizer.Allows(
-                                    ManufacturingPermissions.OrderApprove,
+                                    ManufacturingPermissions.OperationOverride,
                                     order.LegalEntityId,
                                     cancellationToken))
                             {
                                 throw new Rejection(
                                     RejectionCodes.MANUFACTURING_OVERRIDE_FORBIDDEN,
-                                    "Overriding the planned output yield requires manufacturing.order.approve.",
+                                    "Overriding the planned output yield requires manufacturing.operation.override.",
                                     new Dictionary<string, string>
                                     {
                                         [$"outputs.{index}.plannedOutputPercentage"] = plannedPercentage.ToString("0.0000", CultureInfo.InvariantCulture),
@@ -848,6 +979,16 @@ internal static class ProductionReportRecorder
                     activeReservation = detail;
                 }
 
+                var backflush = string.Equals(draft.Material.IssuePolicy, IssuePolicies.Backflush, StringComparison.Ordinal);
+                var movementQuantity = 0m;
+                var enforceIssuedLimit = !backflush;
+
+                if (backflush)
+                {
+                    var issuedAvailable = Amounts.RoundQuantity(Math.Max(0m, draft.Material.IssuedQuantity - draft.Material.ConsumedQuantity));
+                    movementQuantity = Amounts.RoundQuantity(Math.Max(0m, draft.Quantity - issuedAvailable));
+                }
+
                 preparedConsumptions.Add(await ProductionStockResolution.PrepareConsumptionAsync(
                     order,
                     draft.Material,
@@ -866,20 +1007,30 @@ internal static class ProductionReportRecorder
                     dependencies.Items,
                     dependencies.Warehouses,
                     dependencies.Tracking,
+                    isIssue: false,
+                    enforceIssuedLimit,
+                    movementQuantity,
                     cancellationToken));
             }
 
-            consumptionMovement = await dependencies.StockMovements.PostProductionIssue(
-                new StockMovementRequest(
-                    $"production-consumption:{order.Id}:{context.ReportId}",
-                    order.LegalEntityId,
-                    new DocumentReference("Manufacturing", "production_order", order.Id)
-                    {
-                        DocumentNumber = order.OrderNumber,
-                        Version = order.Version,
-                    },
-                    preparedConsumptions.SelectMany(x => x.MovementLines).ToList()),
-                cancellationToken);
+            var stockLines = preparedConsumptions
+                .SelectMany(x => x.MovementLines)
+                .ToList();
+
+            if (stockLines.Count > 0)
+            {
+                consumptionMovement = await dependencies.StockMovements.PostProductionIssue(
+                    new StockMovementRequest(
+                        $"production-consumption:{order.Id}:{context.ReportId}",
+                        order.LegalEntityId,
+                        new DocumentReference("Manufacturing", "production_order", order.Id)
+                        {
+                            DocumentNumber = order.OrderNumber,
+                            Version = order.Version,
+                        },
+                        stockLines),
+                    cancellationToken);
+            }
         }
 
         StockMovement? movement = null;
@@ -1074,7 +1225,7 @@ internal static class ProductionReportRecorder
 
             dependencies.Database.Entry(material).CurrentValues.SetValues(material with
             {
-                IssuedQuantity = Amounts.RoundQuantity(material.IssuedQuantity + entry.Quantity),
+                IssuedQuantity = Amounts.RoundQuantity(material.IssuedQuantity + entry.IssuedQuantity),
                 ConsumedQuantity = Amounts.RoundQuantity(material.ConsumedQuantity + entry.Quantity),
                 OverConsumedQuantity = Amounts.RoundQuantity(
                     Math.Max(material.OverConsumedQuantity, entry.OverConsumption)),
@@ -1265,6 +1416,13 @@ internal static class ProductionReportRecorder
                     startedQuantity = context.StartedQuantity,
                     completedQuantity = context.CompletedQuantity,
                     rejectedQuantity = context.RejectedQuantity,
+                    reportedAtReason = context.ReportedAtReason,
+                    sequenceOverride = context.SequenceOverrideUsed
+                        ? context.ProgressOverrideReason
+                        : null,
+                    progressOverride = context.ProgressOverrideUsed
+                        ? context.ProgressOverrideReason
+                        : null,
                     appliedRates = context.LaborRate is null
                         ? null
                         : new
@@ -1308,7 +1466,7 @@ internal static class ProductionReportRecorder
                 command.Now,
                 command.CorrelationId));
 
-        if (stock.ConsumptionMovement is not null)
+        if (persisted.ConsumptionRecords.Count > 0)
         {
             var consumedEventId = Guid.NewGuid();
 
@@ -1326,9 +1484,9 @@ internal static class ProductionReportRecorder
                         productionOrderId = order.Id,
                         consumptionId = report.Id,
                         legalEntityId = order.LegalEntityId,
-                        movementReference = stock.ConsumptionMovement.DocumentNumber,
-                        valuationAmount = stock.ConsumptionMovement.TotalValue,
-                        currency = stock.ConsumptionMovement.Currency,
+                        movementReference = stock.ConsumptionMovement?.DocumentNumber,
+                        valuationAmount = stock.ConsumptionMovement?.TotalValue ?? 0m,
+                        currency = stock.ConsumptionMovement?.Currency ?? order.Currency,
                         lines = persisted.ConsumptionRecords.Select(x => new
                         {
                             x.ItemId,
@@ -1452,6 +1610,13 @@ internal static class ProductionReportRecorder
                 scrapLines = plan.ScrapRecords.Count,
                 movementReference = stock.Movement?.DocumentNumber,
                 consumptionReference = stock.ConsumptionMovement?.DocumentNumber,
+                reportedAtReason = context.ReportedAtReason,
+                sequenceOverride = context.SequenceOverrideUsed
+                    ? context.ProgressOverrideReason
+                    : null,
+                progressOverride = context.ProgressOverrideUsed
+                    ? context.ProgressOverrideReason
+                    : null,
             }),
             cancellationToken);
 

@@ -27,6 +27,8 @@ internal sealed record InventoryBalanceRow(
     string? LotCode,
     Guid? SerialId,
     string StockStatus,
+    string Ownership,
+    Guid? OwnerPartyId,
     QuantityValue OnHand,
     QuantityValue Reserved,
     QuantityValue QualityHold,
@@ -67,6 +69,8 @@ internal sealed record InventoryMovementRow(
     string? LotCode,
     Guid? SerialId,
     string StockStatus,
+    string Ownership,
+    Guid? OwnerPartyId,
     string MovementType,
     string Direction,
     string SourceModule,
@@ -103,6 +107,8 @@ internal sealed record StockAgingRow(
     string? LotCode,
     Guid? SerialId,
     string StockStatus,
+    string Ownership,
+    Guid? OwnerPartyId,
     QuantityValue Quantity,
     MoneyValue Value,
     DateOnly? LastReceiptDate,
@@ -165,7 +171,9 @@ internal sealed record LotGenealogyReport(
     IReadOnlyList<LotGenealogyLink> Parents,
     IReadOnlyList<LotGenealogyLink> Children,
     bool Truncated,
-    int MaxDepthReached);
+    int MaxDepthReached,
+    bool CycleDetected,
+    int MaxDepthLimit);
 
 internal sealed record StockCardRow(
     Guid LegalEntityId,
@@ -184,6 +192,8 @@ internal sealed record StockCardRow(
     Guid? SerialId,
     string? SerialCode,
     string StockStatus,
+    string Ownership,
+    Guid? OwnerPartyId,
     QuantityValue OpeningQuantity,
     MoneyValue OpeningValue,
     QuantityValue InQuantity,
@@ -222,6 +232,8 @@ internal sealed record ExpiringLotRow(
     Guid? SerialId,
     string? SerialCode,
     string StockStatus,
+    string Ownership,
+    Guid? OwnerPartyId,
     QuantityValue Quantity,
     MoneyValue Value);
 
@@ -266,6 +278,8 @@ internal sealed record DeadStockRow(
     Guid? SerialId,
     string? SerialCode,
     string StockStatus,
+    string Ownership,
+    Guid? OwnerPartyId,
     QuantityValue Quantity,
     MoneyValue Value,
     DateTimeOffset LastMovementAt,
@@ -299,6 +313,8 @@ internal sealed record CountVarianceRow(
     Guid? SerialId,
     string? SerialCode,
     string StockStatus,
+    string Ownership,
+    Guid? OwnerPartyId,
     QuantityValue ProjectedQuantity,
     QuantityValue CountedQuantity,
     QuantityValue DifferenceQuantity,
@@ -577,6 +593,28 @@ internal sealed record QualityMetricsReport(
     DateOnly From,
     DateOnly To,
     IReadOnlyList<QualityMetricRow> Rows);
+
+internal sealed record SupplierQualityRow(
+    Guid SupplierId,
+    string SupplierCode,
+    string SupplierName,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    int NonconformanceCount,
+    int OpenNonconformanceCount,
+    int CriticalCount,
+    int MajorCount,
+    int MinorCount,
+    QuantityValue AffectedQuantity,
+    QuantityValue RemainingQuantity);
+
+internal sealed record SupplierQualityReport(
+    ReportEnvelope Envelope,
+    DateOnly From,
+    DateOnly To,
+    IReadOnlyList<SupplierQualityRow> Rows);
 
 internal sealed record QualityReasonParetoRow(
     string ReasonCode,

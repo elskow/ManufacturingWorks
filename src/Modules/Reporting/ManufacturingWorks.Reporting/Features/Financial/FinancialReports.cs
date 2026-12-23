@@ -29,25 +29,57 @@ internal static class FinancialReports
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
-        var entity = scope.Entity;
+        IReadOnlyList<LegalEntitySnapshot> entities = scope.Entity is null ? [] : [scope.Entity];
         var (fromDate, toDate) = ReportScope.PeriodOrFallback(from, to);
         var normalized = Normalize(statement);
         var tenantId = session.RequiredTenantId;
-        var currency = entity.BaseCurrency;
         var requestedPresentation = (presentationCurrency ?? "").Trim().ToUpperInvariant();
         string? displayCurrency = null;
         decimal? translationRate = null;
+        var currency = scope.Entity?.BaseCurrency ?? "";
+
+        MoneyValue DisplayMoney(decimal amount) =>
+            ReportFormat.Money(
+                translationRate is { } rate ? Amounts.ConvertCurrency(amount, rate) : amount,
+                displayCurrency ?? currency);
+
+        FinancialStatementReport Build(
+            IReadOnlyList<FinancialStatementLine> lines,
+            IReadOnlyList<FinancialStatementSection> sections,
+            decimal totalDebit,
+            decimal totalCredit,
+            decimal? netAmount) =>
+            new(
+                displayCurrency is null
+                    ? ReportScope.Envelope(tenantId, entities, "Accounting", toDate, lines.Count)
+                    : ReportScope.Envelope(tenantId, entities, "Accounting", toDate, lines.Count) with { Currency = displayCurrency },
+                normalized,
+                fromDate,
+                toDate,
+                normalized == BalanceSheet ? "cumulative_to" : "period",
+                lines,
+                sections,
+                DisplayMoney(totalDebit),
+                DisplayMoney(totalCredit),
+                netAmount is { } amount ? DisplayMoney(amount) : null,
+                displayCurrency,
+                translationRate);
+
+        if (scope.Forbidden || scope.Entity is null)
+        {
+            return ReportFailures.ScopeForbidden(Build([], [], 0m, 0m, null), [scope.RequestedEntityId]);
+        }
+
+        if (requestedPresentation.Length > 0 && (requestedPresentation.Length != 3 || !requestedPresentation.All(char.IsAsciiLetterUpper)))
+        {
+            throw ReportScope.InvalidFilter("presentationCurrency", "A three-letter ISO 4217 currency code is required.");
+        }
+
+        (fromDate, toDate) = ReportScope.Period(from, to);
+        var entity = scope.Entity!;
 
         if (requestedPresentation.Length > 0)
         {
-            if (requestedPresentation.Length != 3 || !requestedPresentation.All(char.IsAsciiLetterUpper))
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "A presentation currency is a three-letter ISO 4217 code.",
-                    new Dictionary<string, string> { ["presentationCurrency"] = "Three-letter ISO 4217 code." });
-            }
-
             if (string.Equals(requestedPresentation, currency, StringComparison.Ordinal))
             {
                 displayCurrency = currency;
@@ -69,40 +101,6 @@ internal static class FinancialReports
                 translationRate = rate.Value;
             }
         }
-
-        MoneyValue DisplayMoney(decimal amount) =>
-            ReportFormat.Money(
-                translationRate is { } rate ? Amounts.ConvertCurrency(amount, rate) : amount,
-                displayCurrency ?? currency);
-
-        FinancialStatementReport Build(
-            IReadOnlyList<FinancialStatementLine> lines,
-            IReadOnlyList<FinancialStatementSection> sections,
-            decimal totalDebit,
-            decimal totalCredit,
-            decimal? netAmount) =>
-            new(
-                displayCurrency is null
-                    ? ReportScope.Envelope(tenantId, [entity], "Accounting", toDate, lines.Count)
-                    : ReportScope.Envelope(tenantId, [entity], "Accounting", toDate, lines.Count) with { Currency = displayCurrency },
-                normalized,
-                fromDate,
-                toDate,
-                normalized == BalanceSheet ? "cumulative_to" : "period",
-                lines,
-                sections,
-                DisplayMoney(totalDebit),
-                DisplayMoney(totalCredit),
-                netAmount is { } amount ? DisplayMoney(amount) : null,
-                displayCurrency,
-                translationRate);
-
-        if (scope.Forbidden)
-        {
-            return ReportFailures.ScopeForbidden(Build([], [], 0m, 0m, null), [entity.LegalEntityId]);
-        }
-
-        (fromDate, toDate) = ReportScope.Period(from, to);
 
         IReadOnlyList<AccountingReportLine> contractLines;
         IReadOnlyList<AccountingReportSection> contractSections;
@@ -214,9 +212,7 @@ internal static class FinancialReports
 
         if (scope.Forbidden)
         {
-            return ReportFailures.ScopeForbidden(
-                Build([]),
-                entities.Select(entity => entity.LegalEntityId).ToList());
+            return ReportFailures.ScopeForbidden(Build([]), scope.RequestedEntityIds);
         }
 
         var entries = new List<ApOpenItem>();

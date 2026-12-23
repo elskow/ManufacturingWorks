@@ -17,14 +17,16 @@ internal static partial class InventoryReports
         Guid? legalEntityId,
         Guid? warehouseId,
         Guid? itemId,
+        string? ownership,
+        Guid? ownerPartyId,
         DateOnly? asOf,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
-        var entity = scope.Entity;
+        IReadOnlyList<LegalEntitySnapshot> entities = scope.Entity is null ? [] : [scope.Entity];
         var reportDate = ReportScope.AsOfOrFallback(asOf);
-        var currency = entity.BaseCurrency;
+        var currency = scope.Entity?.BaseCurrency ?? "";
 
         StockAgingReport Build(
             IReadOnlyList<StockAgingRow> rows,
@@ -38,7 +40,7 @@ internal static partial class InventoryReports
             return new StockAgingReport(
                 ReportScope.Envelope(
                     session.RequiredTenantId,
-                    [entity],
+                    entities,
                     "Inventory",
                     reportDate,
                     rows.Count),
@@ -54,12 +56,25 @@ internal static partial class InventoryReports
                     "Accounting"));
         }
 
-        if (scope.Forbidden)
+        if (scope.Forbidden || scope.Entity is null)
         {
-            return ReportFailures.ScopeForbidden(Build([], [], 0m, 0m), [entity.LegalEntityId]);
+            return ReportFailures.ScopeForbidden(Build([], [], 0m, 0m), [scope.RequestedEntityId]);
         }
 
+        var entity = scope.Entity;
         reportDate = ReportScope.AsOf(asOf, entity.TimeZone);
+        await ReportScope.ValidateFiltersAsync(
+            database,
+            session.RequiredTenantId,
+            [entity.LegalEntityId],
+            warehouseId,
+            itemId,
+            null,
+            null,
+            null,
+            null,
+            cancellationToken);
+        var normalizedOwnership = ReportScope.Ownership(ownership);
         var (_, asOfExclusive) = ReportTime.UtcDay(reportDate, entity.TimeZone);
         var entries = await AgingAsync(
             database,
@@ -70,6 +85,8 @@ internal static partial class InventoryReports
             entity.TimeZone,
             warehouseId,
             itemId,
+            normalizedOwnership,
+            ownerPartyId,
             cancellationToken);
         var rows = entries
             .Select(entry => new StockAgingRow(
@@ -89,6 +106,8 @@ internal static partial class InventoryReports
                 entry.LotCode,
                 entry.SerialId,
                 entry.StockStatus,
+                entry.Ownership,
+                entry.OwnerPartyId,
                 ReportFormat.Quantity(entry.Quantity, entry.Uom),
                 ReportFormat.Money(entry.Value, currency),
                 entry.LastReceiptDate,

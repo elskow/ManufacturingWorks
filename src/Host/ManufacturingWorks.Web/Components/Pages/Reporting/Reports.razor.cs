@@ -58,9 +58,11 @@ public partial class Reports
         new("quality-reason-pareto", "Quality reason Pareto", "Nonconformance count, quantity, and share by reason code and reporting unit over a date range.", ReportFilter.Period, false),
         new("quality-disposition-outcomes", "Quality disposition outcomes", "Disposition counts and normalized quantities by decision and target stock status over a date range.", ReportFilter.Period, false),
         new("capa-aging", "CAPA aging and overdue", "Open corrective actions as of period end with ages, due dates, and overdue days.", ReportFilter.Period, false),
+        new("supplier-quality", "Supplier quality", "Nonconformances attributed to suppliers with open, severity, and quantity totals over a date range.", ReportFilter.Period, false, SupplierFilter: true),
+        new("ap-aging", "AP aging", "Open supplier invoice amounts and overdue days by aging bucket as of a date.", ReportFilter.AsOf, false),
         new("group-summary", "Group summary", "Inventory value and open document counts per legal entity.", ReportFilter.None, false),
-        new("group-financials", "Group financial summary", "Inventory value, WIP, receivables, payables, and revenue per legal entity with arithmetic group total; no elimination or translation.", ReportFilter.AsOf, false),
-        new("intercompany", "Intercompany eliminations", "Open receivable and payable balances per legal-entity pair with the proposed elimination and linked order counts; ledgers stay untouched.", ReportFilter.AsOf, false),
+        new("group-financials", "Group financial summary", "Inventory value, WIP, receivables, payables, and revenue converted to group currency per legal entity with a group total.", ReportFilter.AsOf, false),
+        new("intercompany", "Intercompany eliminations", "Open receivable and payable balances per legal-entity pair converted to group currency with a symmetric elimination and linked order counts; ledgers stay untouched.", ReportFilter.AsOf, false),
         new("lot-genealogy", "Lot genealogy", "Parent and child lots traced through production and goods flows.", ReportFilter.Lot, true),
         new("financial-statements", "Financial statements", "Trial balance, income statement, balance sheet, or cash flow derived from posted entries.", ReportFilter.Period, true, Statement: true),
     ];
@@ -983,6 +985,34 @@ public partial class Reports
             new("NCRs", "nonconformanceCount"),
             new("Quantity", "quantity"),
         ],
+        "supplier-quality" =>
+        [
+            new("Supplier", "supplierCode"),
+            new("Supplier name", "supplierName"),
+            new("Item", "itemCode"),
+            new("Item name", "itemName"),
+            new("Unit", "uom"),
+            new("NCRs", "nonconformanceCount"),
+            new("Open", "openNonconformanceCount"),
+            new("Critical", "criticalCount"),
+            new("Major", "majorCount"),
+            new("Minor", "minorCount"),
+            new("Affected qty", "affectedQuantity"),
+            new("Remaining qty", "remainingQuantity"),
+        ],
+        "ap-aging" =>
+        [
+            new("Supplier", "supplierCode"),
+            new("Supplier name", "supplierName"),
+            new("Document", "documentNumber"),
+            new("Supplier invoice", "supplierInvoiceNumber"),
+            new("Invoice date", "invoiceDate"),
+            new("Due date", "dueDate"),
+            new("Days overdue", "daysOverdue"),
+            new("Status", "status"),
+            new("Gross", "grossAmount"),
+            new("Open", "openAmount"),
+        ],
         "capa-aging" =>
         [
             new("Action", "actionNumber"),
@@ -1056,8 +1086,9 @@ public partial class Reports
         [
             new("Parent lots", genealogy.Parents.Count.ToString(CultureInfo.InvariantCulture), genealogy.Parents.Count == 1 ? "1 lot" : $"{genealogy.Parents.Count} lots"),
             new("Child lots", genealogy.Children.Count.ToString(CultureInfo.InvariantCulture), genealogy.Children.Count == 1 ? "1 lot" : $"{genealogy.Children.Count} lots"),
-            new("Max depth", genealogy.MaxDepthReached.ToString(CultureInfo.InvariantCulture), "Trace depth reached"),
-            new("Trace", genealogy.Truncated ? "Truncated" : "Complete", genealogy.Truncated ? "Depth limit reached" : "Every branch resolved", genealogy.Truncated ? "warn" : "success"),
+            new("Max depth", genealogy.MaxDepthReached.ToString(CultureInfo.InvariantCulture), $"Depth limit {genealogy.MaxDepthLimit}"),
+            new("Cycle", genealogy.CycleDetected ? "Detected" : "None", genealogy.CycleDetected ? "Loop in lot flow" : "Acyclic trace", genealogy.CycleDetected ? "error" : "success"),
+            new("Trace", genealogy.Truncated ? "Truncated" : "Complete", genealogy.Truncated ? "Depth or cycle limit reached" : "Every branch resolved", genealogy.Truncated ? "warn" : "success"),
         ];
     }
 

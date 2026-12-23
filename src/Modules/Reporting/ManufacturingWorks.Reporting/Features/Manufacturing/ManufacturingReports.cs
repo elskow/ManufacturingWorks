@@ -41,7 +41,7 @@ internal static partial class ManufacturingReports
                     0,
                     null,
                     []),
-                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+                scope.RequestedEntityIds);
         }
 
         (fromDate, toDate) = ReportScope.Period(from, to);
@@ -231,7 +231,7 @@ internal static partial class ManufacturingReports
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
-        var (fromDate, toDate) = ReportScope.Period(from, to);
+        var (fromDate, toDate) = ReportScope.PeriodOrFallback(from, to);
 
         if (scope.Forbidden)
         {
@@ -247,9 +247,10 @@ internal static partial class ManufacturingReports
                     toDate,
                     "Residual WIP posts to the variance account on order close.",
                     []),
-                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+                scope.RequestedEntityIds);
         }
 
+        (fromDate, toDate) = ReportScope.Period(from, to);
         var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
         var orders = new List<VarianceOrderEntry>();

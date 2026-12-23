@@ -34,7 +34,7 @@ internal static partial class QualityReports
                     fromDate,
                     toDate,
                     []),
-                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+                scope.RequestedEntityIds);
         }
 
         (fromDate, toDate) = ReportScope.Period(from, to);
@@ -157,6 +157,7 @@ internal static partial class QualityReports
                    AND UPPER(BTRIM(COALESCE(nc.uom, ''))) <> UPPER(BTRIM(COALESCE(mi.base_uom_code, '')))
                 WHERE nc.tenant_id = @tenantId
                   AND nc.legal_entity_id = @legalEntityId
+                  AND nc.voided_at IS NULL
                   AND nc.detected_at >= @fromInstant
                   AND nc.detected_at < @toInstant
             ),
@@ -169,8 +170,11 @@ internal static partial class QualityReports
                   AND nc.legal_entity_id = @legalEntityId
                   AND nc.detected_at >= @fromInstant
                   AND nc.detected_at < @toInstant
+                  AND nc.voided_at IS NULL
                   AND d.decided_at < @toInstant
-                  AND (d.reversed_at IS NULL OR d.reversed_at >= @toInstant)
+                  AND d.reversed_at IS NULL
+                  AND d.reversal_of_disposition_id IS NULL
+                  AND d.decision <> 'reverse_release'
                 GROUP BY d.nonconformance_id, d.tenant_id
             )
             SELECT p.item_id, p.reason_code, p.description, p.resolved_uom,

@@ -82,11 +82,11 @@ This file defines the ManufacturingWorks runtime, module ownership, dependency r
 
 ### Reporting rules
 - Every report must identify its source, legal entity scope, currency, as-of date, freshness, and `retainedFrom`.
-- Reporting scope authorization must run before other request validation. An unknown or cross-tenant legal entity answers 404. A denied scope answers `403 REPORTING_SCOPE_FORBIDDEN` with an empty report payload.
+- Reporting scope authorization must resolve the intersection of requested and permitted legal entities before querying; an envelope or result never carries an unpermitted entity. A requested unknown, cross-tenant, or unpermitted legal entity answers `403 REPORTING_SCOPE_FORBIDDEN` with only permitted entities in the empty report payload. Missing authorization claims reject rather than defaulting to all entities.
 - Financial statements, control balances, trial balances, and AP or AR open items must use `IAccountingReporting` data. Operational reports run live read queries and label their source.
 - A Report request that cannot read Accounting answers `503 REPORTING_SOURCE_UNAVAILABLE` with the report payload. Missing closed periods or retained history answer `503 REPORTING_DATA_UNAVAILABLE`.
-- Group financial reports are arithmetic summaries. A `consolidate=true` request answers `REPORTING_CONSOLIDATION_UNSUPPORTED`; mixed base currencies answer `REPORTING_CURRENCY_MIXED`.
-- Intercompany reporting shows proposed elimination amounts and must not post them.
+- Group financial reports and intercompany conversions are read-only live calculations in group currency (first permitted entity base currency); missing exchange rates answer `422 ACCOUNTING_CURRENCY_UNSUPPORTED`. A `consolidate=true` request answers `REPORTING_CONSOLIDATION_UNSUPPORTED`.
+- Intercompany reporting converts both sides to group currency, shows symmetric proposed elimination amounts, and must not post them.
 - Reporting must recompute live from posted source records. It must not keep a projection that becomes a write path.
 - Reporting must not write any module table, including `accounting` and `inventory`.
 

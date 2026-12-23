@@ -19,26 +19,38 @@ internal static partial class InventoryReports
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
-        var entity = scope.Entity;
+        IReadOnlyList<LegalEntitySnapshot> entities = scope.Entity is null ? [] : [scope.Entity];
         var reportDate = ReportScope.AsOfOrFallback(asOf);
 
         BelowMinimumStockReport Build(IReadOnlyList<BelowMinimumStockRow> rows) =>
             new(
                 ReportScope.Envelope(
                     session.RequiredTenantId,
-                    [entity],
+                    entities,
                     "Inventory",
                     reportDate,
                     rows.Count),
                 reportDate,
                 rows);
 
-        if (scope.Forbidden)
+        if (scope.Forbidden || scope.Entity is null)
         {
-            return ReportFailures.ScopeForbidden(Build([]), [entity.LegalEntityId]);
+            return ReportFailures.ScopeForbidden(Build([]), [scope.RequestedEntityId]);
         }
 
+        var entity = scope.Entity;
         reportDate = ReportScope.AsOf(asOf, entity.TimeZone);
+        await ReportScope.ValidateFiltersAsync(
+            database,
+            session.RequiredTenantId,
+            [entity.LegalEntityId],
+            null,
+            itemId,
+            null,
+            null,
+            null,
+            null,
+            cancellationToken);
         var (_, asOfExclusive) = ReportTime.UtcDay(reportDate, entity.TimeZone);
         var entries = await BelowMinimumEntriesAsync(
             database,
@@ -89,6 +101,8 @@ internal static partial class InventoryReports
                   AND e.legal_entity_id = @legalEntityId
                   AND e.posted_at < @asOfExclusive
                   AND e.stock_status IN ('available', 'quality_hold', 'blocked')
+                  AND e.reversal_of_entry_id IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM inventory.stock_ledger_entries rv WHERE rv.tenant_id = e.tenant_id AND rv.reversal_of_entry_id = e.id)
                 GROUP BY e.item_id
             )
             SELECT ics.item_id, COALESCE(i.code, ''), COALESCE(i.name, ''), i.category_id,
@@ -99,6 +113,7 @@ internal static partial class InventoryReports
             LEFT JOIN on_hand oh ON oh.item_id = ics.item_id
             WHERE ics.tenant_id = @tenantId
               AND ics.legal_entity_id = @legalEntityId
+              AND i.is_active
               AND ics.safety_stock_quantity IS NOT NULL
               AND ics.safety_stock_quantity > 0
               AND COALESCE(oh.quantity, 0) < ics.safety_stock_quantity

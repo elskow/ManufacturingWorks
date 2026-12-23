@@ -67,6 +67,22 @@ internal static class ReportingQuery
 
         return rows.Count == 0 ? 0m : rows[0];
     }
+
+    internal static async Task<bool> ExistsAsync(
+        ReportingDbContext database,
+        string sql,
+        IReadOnlyCollection<ReportParameter> parameters,
+        CancellationToken cancellationToken)
+    {
+        var rows = await ReadAsync(
+            database,
+            sql,
+            parameters,
+            reader => reader.GetBoolean(0),
+            cancellationToken);
+
+        return rows.Count != 0 && rows[0];
+    }
 }
 
 internal static class ReportReader

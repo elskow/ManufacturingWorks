@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -13,6 +14,7 @@ internal static partial class GroupReports
         ILegalEntityDirectory legalEntities,
         IPermissionEvaluator permissions,
         IAccountingReporting accounting,
+        IExchangeRateReader fxRates,
         ClaimsPrincipal principal,
         HttpRequest request,
         DateOnly? asOf,
@@ -22,16 +24,10 @@ internal static partial class GroupReports
         var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var entities = scope.Entities;
 
-        var currencies = entities
-            .Select(entity => entity.BaseCurrency.Trim().ToUpperInvariant())
-            .Where(currency => currency.Length > 0)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-
         var tenantId = session.RequiredTenantId;
         var reportDate = ReportScope.AsOfOrFallback(asOf);
 
-        var totalCurrency = currencies.FirstOrDefault() ?? entities[0].BaseCurrency;
+        var totalCurrency = entities.FirstOrDefault()?.BaseCurrency ?? "";
 
         GroupFinancialReport Build(
             IReadOnlyList<GroupFinancialRow> rows,
@@ -46,7 +42,7 @@ internal static partial class GroupReports
                 .ToList();
 
             return new GroupFinancialReport(
-                ReportScope.Envelope(tenantId, entities, "Accounting", reportDate, orderedRows.Count),
+                ReportScope.Envelope(tenantId, entities, "Accounting", reportDate, orderedRows.Count) with { Currency = totalCurrency },
                 reportDate,
                 new DateOnly(reportDate.Year, reportDate.Month, 1),
                 orderedRows,
@@ -65,7 +61,7 @@ internal static partial class GroupReports
         {
             return ReportFailures.ScopeForbidden(
                 Build([], 0m, 0m, 0m, 0m, 0m),
-                entities.Select(entity => entity.LegalEntityId).ToList());
+                scope.RequestedEntityIds);
         }
 
         var consolidateText = request.Query["consolidate"].ToString().Trim();
@@ -73,29 +69,15 @@ internal static partial class GroupReports
 
         if (consolidateText.Length > 0 && !bool.TryParse(consolidateText, out consolidateRequested))
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "consolidate must be true or false.",
-                new Dictionary<string, string> { ["consolidate"] = "true or false." });
+            throw ReportScope.InvalidFilter("consolidate", "consolidate must be true or false.");
         }
 
         if (consolidateRequested)
         {
             throw new Rejection(
-                "REPORTING_CONSOLIDATION_UNSUPPORTED",
+                RejectionCodes.REPORTING_CONSOLIDATION_UNSUPPORTED,
                 "Group consolidation with eliminations is not supported; request the arithmetic summary instead.",
                 new Dictionary<string, string> { ["consolidate"] = "Omit or pass false." });
-        }
-
-        if (currencies.Count > 1)
-        {
-            throw new Rejection(
-                "REPORTING_CURRENCY_MIXED",
-                "Included legal entities report in different base currencies; group figures cannot be summed without translation.",
-                new Dictionary<string, string>
-                {
-                    ["legalEntityIds"] = string.Join(", ", currencies),
-                });
         }
 
         var entityMonths = new List<(Guid LegalEntityId, int Year, int Month)>();
@@ -171,12 +153,37 @@ internal static partial class GroupReports
             }
 
             var label = labels.GetValueOrDefault(entity.LegalEntityId);
-            var currency = entity.BaseCurrency;
-            var inventoryValue = Amounts.RoundMoney(ControlBalance(controls, "inventory"));
-            var wipValue = Amounts.RoundMoney(ControlBalance(controls, "wip"));
-            var receivableValue = Amounts.RoundMoney(ControlBalance(controls, "ar"));
-            var payableValue = Amounts.RoundMoney(ControlBalance(controls, "ap"));
-            var revenueValue = Amounts.RoundMoney(SectionAmount(income, "revenue"));
+            var currency = totalCurrency;
+            var rate = 1m;
+
+            if (!string.Equals(entity.BaseCurrency, totalCurrency, StringComparison.Ordinal))
+            {
+                var foundRate = await fxRates.GetRateAsync(
+                    tenantId,
+                    entity.BaseCurrency,
+                    totalCurrency,
+                    entityDate,
+                    cancellationToken);
+
+                if (foundRate is null)
+                {
+                    throw new Rejection(
+                        RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                        $"No {entity.BaseCurrency}->{totalCurrency} group currency exchange rate is effective on or before {entityDate:yyyy-MM-dd}.",
+                        new Dictionary<string, string>
+                        {
+                            ["currency"] = $"{entity.BaseCurrency}->{totalCurrency}",
+                        });
+                }
+
+                rate = foundRate.Value;
+            }
+
+            var inventoryValue = Amounts.RoundMoney(Amounts.ConvertCurrency(ControlBalance(controls, "inventory"), rate));
+            var wipValue = Amounts.RoundMoney(Amounts.ConvertCurrency(ControlBalance(controls, "wip"), rate));
+            var receivableValue = Amounts.RoundMoney(Amounts.ConvertCurrency(ControlBalance(controls, "ar"), rate));
+            var payableValue = Amounts.RoundMoney(Amounts.ConvertCurrency(ControlBalance(controls, "ap"), rate));
+            var revenueValue = Amounts.RoundMoney(Amounts.ConvertCurrency(SectionAmount(income, "revenue"), rate));
 
             inventoryTotal = Amounts.RoundMoney(inventoryTotal + inventoryValue);
             wipTotal = Amounts.RoundMoney(wipTotal + wipValue);

@@ -35,12 +35,23 @@ internal static partial class ProcurementReports
                     fromDate,
                     toDate,
                     []),
-                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+                scope.RequestedEntityIds);
         }
 
         (fromDate, toDate) = ReportScope.Period(from, to);
         var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
+        await ReportScope.ValidateFiltersAsync(
+            database,
+            tenantId,
+            entities.Select(entity => entity.LegalEntityId).ToList(),
+            null,
+            null,
+            null,
+            null,
+            supplierId,
+            null,
+            cancellationToken);
         var spend = new Dictionary<(Guid SupplierId, string Currency), SpendEntry>();
 
         foreach (var entity in entities)
@@ -51,6 +62,7 @@ internal static partial class ProcurementReports
                          database,
                          tenantId,
                          entity.LegalEntityId,
+                         entity.BaseCurrency,
                          fromInstant,
                          toInstant,
                          supplierId,
@@ -63,9 +75,9 @@ internal static partial class ProcurementReports
                          database,
                          tenantId,
                          entity.LegalEntityId,
-                         fromDate,
-                         toDate,
-                         entity.TimeZone,
+                         entity.BaseCurrency,
+                         fromInstant,
+                         toInstant,
                          supplierId,
                          cancellationToken))
             {
@@ -127,28 +139,41 @@ internal static partial class ProcurementReports
                     toDate,
                     fallbackKpi,
                     []),
-                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+                scope.RequestedEntityIds);
         }
 
         (fromDate, toDate) = ReportScope.Period(from, to);
+        var entities = scope.Entities;
+        var tenantId = session.RequiredTenantId;
+        await ReportScope.ValidateFiltersAsync(
+            database,
+            tenantId,
+            entities.Select(entity => entity.LegalEntityId).ToList(),
+            null,
+            null,
+            null,
+            null,
+            supplierId,
+            null,
+            cancellationToken);
         var kpiDefinition = await KpiCatalog.ResolveAsync(
             database,
             kpi,
             "supplier_on_time_delivery",
             cancellationToken);
 
-        var entities = scope.Entities;
-        var tenantId = session.RequiredTenantId;
         var performance = new Dictionary<Guid, PerformanceEntry>();
 
         foreach (var entity in entities)
         {
+            var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
+
             foreach (var row in await PerformanceAsync(
                          database,
                          tenantId,
                          entity.LegalEntityId,
-                         fromDate,
-                         toDate,
+                         fromInstant,
+                         toInstant,
                          entity.TimeZone,
                          supplierId,
                          cancellationToken))
@@ -204,6 +229,7 @@ internal static partial class ProcurementReports
         ReportingDbContext database,
         Guid tenantId,
         Guid legalEntityId,
+        string entityCurrency,
         DateTimeOffset fromInstant,
         DateTimeOffset toInstant,
         Guid? supplierId,
@@ -211,7 +237,8 @@ internal static partial class ProcurementReports
     {
         var sql = new StringBuilder(
             """
-            SELECT po.supplier_id, COALESCE(bp.code, ''), COALESCE(bp.name, ''), po.currency,
+            SELECT po.supplier_id, COALESCE(bp.code, ''), COALESCE(bp.name, ''),
+                   COALESCE(NULLIF(BTRIM(po.currency), ''), @entityCurrency),
                    COALESCE(SUM(po.ordered_total), 0)
             FROM procurement.purchase_orders po
             LEFT JOIN masterdata.business_partners bp
@@ -226,6 +253,7 @@ internal static partial class ProcurementReports
         {
             new("@tenantId", tenantId),
             new("@legalEntityId", legalEntityId),
+            new("@entityCurrency", entityCurrency),
             new("@fromInstant", fromInstant),
             new("@toInstant", toInstant),
         };
@@ -236,7 +264,7 @@ internal static partial class ProcurementReports
             parameters.Add(new ReportParameter("@supplierId", supplier));
         }
 
-        sql.AppendLine().AppendLine("GROUP BY po.supplier_id, bp.code, bp.name, po.currency");
+        sql.AppendLine().AppendLine("GROUP BY po.supplier_id, bp.code, bp.name, COALESCE(NULLIF(BTRIM(po.currency), ''), @entityCurrency)");
 
         return await ReportingQuery.ReadAsync(
             database,
@@ -256,16 +284,16 @@ internal static partial class ProcurementReports
         ReportingDbContext database,
         Guid tenantId,
         Guid legalEntityId,
-        DateOnly fromDate,
-        DateOnly toDate,
-        string timeZone,
+        string entityCurrency,
+        DateTimeOffset fromInstant,
+        DateTimeOffset toInstant,
         Guid? supplierId,
         CancellationToken cancellationToken)
     {
         var sql = new StringBuilder(
             """
             SELECT po.supplier_id, COALESCE(bp.code, ''), COALESCE(bp.name, ''),
-                   COALESCE(NULLIF(grl.currency, ''), po.currency),
+                   COALESCE(NULLIF(BTRIM(grl.currency), ''), NULLIF(BTRIM(po.currency), ''), @entityCurrency),
                    COALESCE(SUM(GREATEST(grl.quantity - grl.rejected_quantity, 0) * grl.unit_cost), 0)
             FROM procurement.goods_receipts gr
             JOIN procurement.goods_receipt_lines grl
@@ -277,17 +305,17 @@ internal static partial class ProcurementReports
             WHERE gr.tenant_id = @tenantId
               AND gr.legal_entity_id = @legalEntityId
               AND gr.status = 'posted'
-              AND (COALESCE(gr.posted_at, gr.received_at) AT TIME ZONE @timeZone)::date >= @fromDate
-              AND (COALESCE(gr.posted_at, gr.received_at) AT TIME ZONE @timeZone)::date <= @toDate
+              AND COALESCE(gr.posted_at, gr.received_at) >= @fromInstant
+              AND COALESCE(gr.posted_at, gr.received_at) < @toInstant
               AND grl.quantity > grl.rejected_quantity
             """);
         var parameters = new List<ReportParameter>
         {
             new("@tenantId", tenantId),
             new("@legalEntityId", legalEntityId),
-            new("@fromDate", fromDate),
-            new("@toDate", toDate),
-            new("@timeZone", timeZone),
+            new("@entityCurrency", entityCurrency),
+            new("@fromInstant", fromInstant),
+            new("@toInstant", toInstant),
         };
 
         if (supplierId is { } supplier)
@@ -296,7 +324,7 @@ internal static partial class ProcurementReports
             parameters.Add(new ReportParameter("@supplierId", supplier));
         }
 
-        sql.AppendLine().AppendLine("GROUP BY po.supplier_id, bp.code, bp.name, COALESCE(NULLIF(grl.currency, ''), po.currency)");
+        sql.AppendLine().AppendLine("GROUP BY po.supplier_id, bp.code, bp.name, COALESCE(NULLIF(BTRIM(grl.currency), ''), NULLIF(BTRIM(po.currency), ''), @entityCurrency)");
 
         return await ReportingQuery.ReadAsync(
             database,
@@ -316,22 +344,19 @@ internal static partial class ProcurementReports
         ReportingDbContext database,
         Guid tenantId,
         Guid legalEntityId,
-        DateOnly fromDate,
-        DateOnly toDate,
+        DateTimeOffset fromInstant,
+        DateTimeOffset toInstant,
         string timeZone,
         Guid? supplierId,
         CancellationToken cancellationToken)
     {
         var sql = new StringBuilder(
             """
-            SELECT bp.id, COALESCE(bp.code, ''), COALESCE(bp.name, ''),
-                   COUNT(r.id)::int AS receipt_count,
-                   (COUNT(*) FILTER (WHERE r.id IS NOT NULL AND r.received_date <= r.promised_date))::int AS on_time_count,
-                   (COALESCE(SUM(GREATEST(0, r.received_date - r.promised_date)) FILTER (WHERE r.id IS NOT NULL), 0))::numeric AS days_late
-            FROM masterdata.business_partners bp
-            LEFT JOIN (
-                SELECT grl.id, po.supplier_id, pol.promised_date,
-                       (COALESCE(gr.posted_at, gr.received_at) AT TIME ZONE @timeZone)::date AS received_date
+            WITH receipt_lines AS (
+                SELECT grl.id AS receipt_line_id, grl.purchase_order_line_id, po.supplier_id,
+                       pol.ordered_quantity, pol.promised_date,
+                       COALESCE(gr.posted_at, gr.received_at) AS posted_at,
+                       GREATEST(grl.quantity - grl.rejected_quantity, 0) AS accepted
                 FROM procurement.goods_receipt_lines grl
                 JOIN procurement.goods_receipts gr
                     ON gr.id = grl.goods_receipt_id AND gr.tenant_id = grl.tenant_id
@@ -343,38 +368,71 @@ internal static partial class ProcurementReports
                   AND gr.legal_entity_id = @legalEntityId
                   AND gr.status = 'posted'
                   AND grl.quantity > grl.rejected_quantity
-                  AND (COALESCE(gr.posted_at, gr.received_at) AT TIME ZONE @timeZone)::date >= @fromDate
-                  AND (COALESCE(gr.posted_at, gr.received_at) AT TIME ZONE @timeZone)::date <= @toDate
+                  AND COALESCE(gr.posted_at, gr.received_at) < @toInstant
+            ),
+            cumulative AS (
+                SELECT receipt_line_id, purchase_order_line_id, supplier_id, ordered_quantity,
+                       promised_date, posted_at,
+                       SUM(accepted) OVER (
+                           PARTITION BY purchase_order_line_id
+                           ORDER BY posted_at, receipt_line_id
+                           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                       ) AS cumulative_accepted
+                FROM receipt_lines
+            ),
+            completed AS (
+                SELECT supplier_id, posted_at, promised_date
+                FROM (
+                    SELECT supplier_id, posted_at, promised_date,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY purchase_order_line_id
+                               ORDER BY posted_at, receipt_line_id
+                           ) AS completion_rank
+                    FROM cumulative
+                    WHERE cumulative_accepted >= ordered_quantity
+                      AND ordered_quantity > 0
+                ) ranked
+                WHERE completion_rank = 1
+                  AND posted_at >= @fromInstant
+            ),
+            timed AS (
+                SELECT supplier_id, promised_date,
+                       (posted_at AT TIME ZONE @timeZone)::date AS received_date
+                FROM completed
+            ),
+            supplier_stats AS (
+                SELECT supplier_id,
+                       COUNT(*)::int AS receipt_count,
+                       (COUNT(*) FILTER (WHERE received_date <= promised_date))::int AS on_time_count,
+                       COALESCE(SUM(GREATEST(0, received_date - promised_date)), 0)::numeric AS days_late
+                FROM timed
+                GROUP BY supplier_id
+            )
+            SELECT bp.id, COALESCE(bp.code, ''), COALESCE(bp.name, ''),
+                   COALESCE(ss.receipt_count, 0), COALESCE(ss.on_time_count, 0),
+                   COALESCE(ss.days_late, 0)
+            FROM masterdata.business_partners bp
+            LEFT JOIN supplier_stats ss ON ss.supplier_id = bp.id
+            WHERE bp.tenant_id = @tenantId
+              AND bp.is_supplier
+              AND (bp.is_active OR ss.supplier_id IS NOT NULL)
             """);
         var parameters = new List<ReportParameter>
         {
             new("@tenantId", tenantId),
             new("@legalEntityId", legalEntityId),
-            new("@fromDate", fromDate),
-            new("@toDate", toDate),
+            new("@fromInstant", fromInstant),
+            new("@toInstant", toInstant),
             new("@timeZone", timeZone),
         };
 
         if (supplierId is { } supplier)
         {
-            sql.AppendLine("                  AND po.supplier_id = @supplierId");
+            sql.AppendLine("  AND bp.id = @supplierId");
             parameters.Add(new ReportParameter("@supplierId", supplier));
         }
 
-        sql.AppendLine(
-            """
-            ) r ON r.supplier_id = bp.id
-            WHERE bp.tenant_id = @tenantId
-              AND bp.is_supplier
-              AND (bp.is_active OR r.id IS NOT NULL)
-            """);
-
-        if (supplierId is { } partner)
-        {
-            sql.AppendLine("              AND bp.id = @supplierId");
-        }
-
-        sql.AppendLine().AppendLine("GROUP BY bp.id, bp.code, bp.name").AppendLine("ORDER BY bp.code");
+        sql.AppendLine("ORDER BY bp.code");
 
         return await ReportingQuery.ReadAsync(
             database,

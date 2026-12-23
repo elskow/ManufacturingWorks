@@ -16,13 +16,15 @@ internal static partial class InventoryReports
         Guid? legalEntityId,
         Guid? warehouseId,
         Guid? itemId,
+        string? ownership,
+        Guid? ownerPartyId,
         DateOnly? asOf,
         int? minDays,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
-        var entity = scope.Entity;
+        IReadOnlyList<LegalEntitySnapshot> entities = scope.Entity is null ? [] : [scope.Entity];
         var reportDate = ReportScope.AsOfOrFallback(asOf);
         var days = minDays ?? 90;
 
@@ -30,7 +32,7 @@ internal static partial class InventoryReports
             new(
                 ReportScope.Envelope(
                     session.RequiredTenantId,
-                    [entity],
+                    entities,
                     "Inventory",
                     reportDate,
                     rows.Count),
@@ -38,20 +40,30 @@ internal static partial class InventoryReports
                 days,
                 rows);
 
-        if (scope.Forbidden)
+        if (scope.Forbidden || scope.Entity is null)
         {
-            return ReportFailures.ScopeForbidden(Build([]), [entity.LegalEntityId]);
+            return ReportFailures.ScopeForbidden(Build([]), [scope.RequestedEntityId]);
         }
 
         if (days is < 0 or > 36500)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "minDays must be between 0 and 36500.",
-                new Dictionary<string, string> { ["minDays"] = "0 to 36500." });
+            throw ReportScope.InvalidFilter("minDays", "minDays must be between 0 and 36500.");
         }
 
+        var entity = scope.Entity;
         reportDate = ReportScope.AsOf(asOf, entity.TimeZone);
+        await ReportScope.ValidateFiltersAsync(
+            database,
+            session.RequiredTenantId,
+            [entity.LegalEntityId],
+            warehouseId,
+            itemId,
+            null,
+            null,
+            null,
+            null,
+            cancellationToken);
+        var normalizedOwnership = ReportScope.Ownership(ownership);
         var (_, asOfExclusive) = ReportTime.UtcDay(reportDate, entity.TimeZone);
         var movementCutoffExclusive = ReportTime.UtcDay(reportDate.AddDays(1 - days), entity.TimeZone).Start;
         var entries = await DeadStockEntriesAsync(
@@ -62,6 +74,8 @@ internal static partial class InventoryReports
             movementCutoffExclusive,
             warehouseId,
             itemId,
+            normalizedOwnership,
+            ownerPartyId,
             cancellationToken);
         var currency = entity.BaseCurrency;
         var rows = entries
@@ -88,6 +102,8 @@ internal static partial class InventoryReports
                     entry.SerialId,
                     entry.SerialCode,
                     entry.StockStatus,
+                    entry.Ownership,
+                    entry.OwnerPartyId,
                     ReportFormat.Quantity(entry.Quantity, entry.Uom),
                     ReportFormat.Money(entry.Value, currency),
                     entry.LastMovementAt,
@@ -114,13 +130,16 @@ internal static partial class InventoryReports
         DateTimeOffset movementCutoffExclusive,
         Guid? warehouseId,
         Guid? itemId,
+        string? ownership,
+        Guid? ownerPartyId,
         CancellationToken cancellationToken)
     {
         var sql = new StringBuilder(
             """
             WITH ledger AS (
                 SELECT e.item_id, e.warehouse_id, e.storage_location_id, e.lot_id, e.serial_id,
-                       e.stock_status, SUM(e.quantity) AS quantity, SUM(e.value) AS value,
+                       e.ownership, e.owner_party_id, e.stock_status,
+                       SUM(e.quantity) AS quantity, SUM(e.value) AS value,
                        MAX(e.posted_at) AS last_movement_at
                 FROM inventory.stock_ledger_entries e
                 WHERE e.tenant_id = @tenantId
@@ -147,16 +166,20 @@ internal static partial class InventoryReports
             parameters.Add(new ReportParameter("@itemId", item));
         }
 
+        AppendOwnershipFilter(sql, parameters, ownership, ownerPartyId);
+        AppendActiveLedgerFilter(sql);
+
         sql.AppendLine(
             """
                 GROUP BY e.item_id, e.warehouse_id, e.storage_location_id, e.lot_id, e.serial_id,
-                         e.stock_status
+                         e.ownership, e.owner_party_id, e.stock_status
             )
             SELECT l.item_id, COALESCE(i.code, ''), COALESCE(i.name, ''), i.category_id,
                    COALESCE(i.base_uom_code, ''), l.warehouse_id, COALESCE(w.code, ''),
                    COALESCE(w.name, ''), l.storage_location_id, COALESCE(sl.code, ''),
                    COALESCE(sl.name, ''), l.lot_id, lc.code, l.serial_id, sn.code,
-                   l.stock_status, l.quantity, l.value, l.last_movement_at
+                   l.stock_status, l.quantity, l.value, l.last_movement_at,
+                   l.ownership, l.owner_party_id
             FROM ledger l
             LEFT JOIN masterdata.items i ON i.id = l.item_id AND i.tenant_id = @tenantId
             LEFT JOIN platform.warehouses w ON w.id = l.warehouse_id AND w.tenant_id = @tenantId
@@ -168,7 +191,7 @@ internal static partial class InventoryReports
               AND l.stock_status NOT IN ('in_transit', 'scrap')
               AND l.last_movement_at < @movementCutoffExclusive
             ORDER BY l.last_movement_at, i.code, l.item_id, l.warehouse_id, l.storage_location_id,
-                     l.lot_id, l.serial_id, l.stock_status
+                     l.lot_id, l.serial_id, l.ownership, l.owner_party_id, l.stock_status
             """);
 
         return await ReportingQuery.ReadAsync(
@@ -194,7 +217,9 @@ internal static partial class InventoryReports
                 reader.Text(15),
                 reader.Number(16),
                 reader.Number(17),
-                reader.Timestamp(18)),
+                reader.Timestamp(18),
+                reader.Text(19),
+                reader.OptionalIdentifier(20)),
             cancellationToken);
     }
 
@@ -217,5 +242,7 @@ internal static partial class InventoryReports
         string StockStatus,
         decimal Quantity,
         decimal Value,
-        DateTimeOffset LastMovementAt);
+        DateTimeOffset LastMovementAt,
+        string Ownership,
+        Guid? OwnerPartyId);
 }

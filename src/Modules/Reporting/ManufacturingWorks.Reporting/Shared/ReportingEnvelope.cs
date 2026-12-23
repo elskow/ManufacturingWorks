@@ -16,9 +16,12 @@ internal sealed record ReportEnvelope(
     string Freshness,
     DateOnly RetainedFrom);
 
-internal sealed record ScopedEntity(LegalEntitySnapshot Entity, bool Forbidden);
+internal sealed record ScopedEntity(LegalEntitySnapshot? Entity, bool Forbidden, Guid RequestedEntityId);
 
-internal sealed record ScopedEntities(IReadOnlyList<LegalEntitySnapshot> Entities, bool Forbidden);
+internal sealed record ScopedEntities(
+    IReadOnlyList<LegalEntitySnapshot> Entities,
+    bool Forbidden,
+    IReadOnlyList<Guid> RequestedEntityIds);
 
 internal static class ReportScope
 {
@@ -30,8 +33,15 @@ internal static class ReportScope
     {
         var session = principal.Session();
         session.Demand(Permission);
+        _ = session.RequiredTenantId;
         return session;
     }
+
+    internal static Rejection InvalidFilter(string field, string message) =>
+        new(
+            RejectionCodes.REPORTING_FILTER_INVALID,
+            message,
+            new Dictionary<string, string> { [field] = message });
 
     internal static async Task<ScopedEntity> Entity(
         ILegalEntityDirectory directory,
@@ -41,15 +51,25 @@ internal static class ReportScope
     {
         if (legalEntityId is null || legalEntityId.Value == Guid.Empty)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityId is required.",
-                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+            throw InvalidFilter("legalEntityId", "legalEntityId is required.");
         }
 
-        var entity = await directory.Get(legalEntityId.Value, cancellationToken);
-        var forbidden = !await Covered(permissions, [entity.LegalEntityId], cancellationToken);
-        return new ScopedEntity(entity, forbidden);
+        var requested = legalEntityId.Value;
+
+        if (!await Covered(permissions, [requested], cancellationToken))
+        {
+            return new ScopedEntity(null, true, requested);
+        }
+
+        try
+        {
+            var entity = await directory.Get(requested, cancellationToken);
+            return new ScopedEntity(entity, false, requested);
+        }
+        catch (Rejection rejection) when (rejection.Code == RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND)
+        {
+            return new ScopedEntity(null, true, requested);
+        }
     }
 
     internal static async Task<ScopedEntities> Entities(
@@ -58,22 +78,37 @@ internal static class ReportScope
         HttpRequest request,
         CancellationToken cancellationToken)
     {
+        var requested = EntityIds(request);
+        var allowed = new List<Guid>();
+
+        foreach (var id in requested)
+        {
+            if (await Covered(permissions, [id], cancellationToken))
+            {
+                allowed.Add(id);
+            }
+        }
+
+        var forbidden = allowed.Count != requested.Count;
         var entities = new List<LegalEntitySnapshot>();
 
-        foreach (var id in EntityIds(request))
+        foreach (var id in allowed)
         {
-            entities.Add(await directory.Get(id, cancellationToken));
+            try
+            {
+                entities.Add(await directory.Get(id, cancellationToken));
+            }
+            catch (Rejection rejection) when (rejection.Code == RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND)
+            {
+                forbidden = true;
+            }
         }
 
         var ordered = entities
             .OrderBy(x => x.LegalEntityId)
             .ToList();
-        var forbidden = !await Covered(
-            permissions,
-            ordered.Select(entity => entity.LegalEntityId).Distinct().ToList(),
-            cancellationToken);
 
-        return new ScopedEntities(ordered, forbidden);
+        return new ScopedEntities(ordered, forbidden, requested);
     }
 
     private static async Task<bool> Covered(
@@ -100,10 +135,7 @@ internal static class ReportScope
             {
                 if (!Guid.TryParse(token, out var id) || id == Guid.Empty)
                 {
-                    throw new Rejection(
-                        RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                        "legalEntityIds must carry legal entity identifiers.",
-                        new Dictionary<string, string> { ["legalEntityIds"] = "One or more UUID values." });
+                    throw InvalidFilter("legalEntityIds", "legalEntityIds must carry legal entity identifiers.");
                 }
 
                 if (!ids.Contains(id))
@@ -115,10 +147,7 @@ internal static class ReportScope
 
         if (ids.Count == 0)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "legalEntityIds is required.",
-                new Dictionary<string, string> { ["legalEntityIds"] = "Required." });
+            throw InvalidFilter("legalEntityIds", "legalEntityIds is required.");
         }
 
         return ids;
@@ -131,36 +160,304 @@ internal static class ReportScope
         return date;
     }
 
-    internal static (DateOnly From, DateOnly To) Period(DateOnly? from, DateOnly? to)
+    internal static (DateOnly From, DateOnly To) Period(DateOnly? from, DateOnly? to, int? maxRangeDays = null)
     {
         if (from is null)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "from is required.",
-                new Dictionary<string, string> { ["from"] = "Required." });
+            throw InvalidFilter("from", "from is required.");
         }
 
         if (to is null)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "to is required.",
-                new Dictionary<string, string> { ["to"] = "Required." });
+            throw InvalidFilter("to", "to is required.");
         }
 
         if (from.Value > to.Value)
         {
             throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                RejectionCodes.REPORTING_FILTER_INVALID,
                 "from must not be after to.",
-                new Dictionary<string, string> { ["from"] = "Must not be after to." });
+                new Dictionary<string, string>
+                {
+                    ["from"] = "Must not be after to.",
+                    ["to"] = "Must not be before from.",
+                });
+        }
+
+        if (maxRangeDays is { } maximum)
+        {
+            var inclusiveDays = to.Value.DayNumber - from.Value.DayNumber + 1;
+
+            if (inclusiveDays > maximum)
+            {
+                throw new Rejection(
+                    RejectionCodes.REPORTING_FILTER_INVALID,
+                    $"The date range must not exceed {maximum} days.",
+                    new Dictionary<string, string>
+                    {
+                        ["from"] = $"Range must not exceed {maximum} days.",
+                        ["to"] = $"Range must not exceed {maximum} days.",
+                    });
+            }
         }
 
         EnsureRetained(from.Value, "from");
         EnsureRetained(to.Value, "to");
 
         return (from.Value, to.Value);
+    }
+
+    internal static string? Ownership(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var normalized = value.Trim().ToLowerInvariant();
+
+        if (normalized is "owned" or "consignment")
+        {
+            return normalized;
+        }
+
+        throw InvalidFilter("ownership", "ownership must be owned or consignment.");
+    }
+
+    internal static string? StockStatusFilter(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var normalized = value.Trim().ToLowerInvariant();
+
+        if (normalized is "available" or "quality_hold" or "blocked" or "in_transit" or "scrap")
+        {
+            return normalized;
+        }
+
+        throw InvalidFilter("stockStatus", "stockStatus must be available, quality_hold, blocked, in_transit, or scrap.");
+    }
+
+    internal static async Task ValidateFiltersAsync(
+        ReportingDbContext database,
+        Guid tenantId,
+        IReadOnlyCollection<Guid> legalEntityIds,
+        Guid? warehouseId,
+        Guid? itemId,
+        Guid? lotId,
+        Guid? serialId,
+        Guid? supplierId,
+        Guid? customerId,
+        CancellationToken cancellationToken)
+    {
+        if (legalEntityIds.Count == 0)
+        {
+            return;
+        }
+
+        var entityIds = legalEntityIds.Distinct().ToArray();
+        var fields = new Dictionary<string, string>();
+
+        if (warehouseId is { } requestedWarehouse)
+        {
+            var valid = requestedWarehouse != Guid.Empty && await ReportingQuery.ExistsAsync(
+                database,
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM platform.warehouses w
+                    WHERE w.tenant_id = @tenantId
+                      AND w.id = @id
+                      AND w.legal_entity_id = ANY(@legalEntityIds)
+                )
+                """,
+                [
+                    new ReportParameter("@tenantId", tenantId),
+                    new ReportParameter("@id", requestedWarehouse),
+                    new ReportParameter("@legalEntityIds", entityIds),
+                ],
+                cancellationToken);
+
+            if (!valid)
+            {
+                fields["warehouseId"] = "Must reference a warehouse belonging to the report's legal entities.";
+            }
+        }
+
+        if (itemId is { } requestedItem)
+        {
+            var valid = requestedItem != Guid.Empty && await ReportingQuery.ExistsAsync(
+                database,
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM masterdata.items i
+                    JOIN masterdata.item_company_settings s
+                      ON s.item_id = i.id AND s.tenant_id = i.tenant_id
+                    WHERE i.tenant_id = @tenantId
+                      AND i.id = @id
+                      AND s.legal_entity_id = ANY(@legalEntityIds)
+                )
+                """,
+                [
+                    new ReportParameter("@tenantId", tenantId),
+                    new ReportParameter("@id", requestedItem),
+                    new ReportParameter("@legalEntityIds", entityIds),
+                ],
+                cancellationToken);
+
+            if (!valid)
+            {
+                fields["itemId"] = "Must reference an item configured for the report's legal entities.";
+            }
+        }
+
+        if (lotId is { } requestedLot)
+        {
+            var valid = requestedLot != Guid.Empty && await ReportingQuery.ExistsAsync(
+                database,
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM inventory.lots l
+                    WHERE l.tenant_id = @tenantId
+                      AND l.id = @id
+                      AND (
+                          EXISTS (
+                              SELECT 1
+                              FROM masterdata.item_company_settings s
+                              WHERE s.tenant_id = l.tenant_id
+                                AND s.item_id = l.item_id
+                                AND s.legal_entity_id = ANY(@legalEntityIds))
+                          OR EXISTS (
+                              SELECT 1
+                              FROM inventory.stock_ledger_entries e
+                              WHERE e.tenant_id = l.tenant_id
+                                AND e.lot_id = l.id
+                                AND e.legal_entity_id = ANY(@legalEntityIds))
+                          OR EXISTS (
+                              SELECT 1
+                              FROM inventory.lot_genealogy g
+                              WHERE g.tenant_id = l.tenant_id
+                                AND (g.input_lot_id = l.id OR g.output_lot_id = l.id)
+                                AND g.legal_entity_id = ANY(@legalEntityIds)))
+                )
+                """,
+                [
+                    new ReportParameter("@tenantId", tenantId),
+                    new ReportParameter("@id", requestedLot),
+                    new ReportParameter("@legalEntityIds", entityIds),
+                ],
+                cancellationToken);
+
+            if (!valid)
+            {
+                fields["lotId"] = "Must reference a lot belonging to the report's legal entities.";
+            }
+        }
+
+        if (serialId is { } requestedSerial)
+        {
+            var valid = requestedSerial != Guid.Empty && await ReportingQuery.ExistsAsync(
+                database,
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM inventory.serial_numbers sn
+                    WHERE sn.tenant_id = @tenantId
+                      AND sn.id = @id
+                      AND (
+                          EXISTS (
+                              SELECT 1
+                              FROM masterdata.item_company_settings s
+                              WHERE s.tenant_id = sn.tenant_id
+                                AND s.item_id = sn.item_id
+                                AND s.legal_entity_id = ANY(@legalEntityIds))
+                          OR EXISTS (
+                              SELECT 1
+                              FROM inventory.stock_ledger_entries e
+                              WHERE e.tenant_id = sn.tenant_id
+                                AND e.serial_id = sn.id
+                                AND e.legal_entity_id = ANY(@legalEntityIds)))
+                )
+                """,
+                [
+                    new ReportParameter("@tenantId", tenantId),
+                    new ReportParameter("@id", requestedSerial),
+                    new ReportParameter("@legalEntityIds", entityIds),
+                ],
+                cancellationToken);
+
+            if (!valid)
+            {
+                fields["serialId"] = "Must reference a serial number belonging to the report's legal entities.";
+            }
+        }
+
+        if (supplierId is { } requestedSupplier)
+        {
+            var valid = requestedSupplier != Guid.Empty && await ReportingQuery.ExistsAsync(
+                database,
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM masterdata.business_partners bp
+                    WHERE bp.tenant_id = @tenantId
+                      AND bp.id = @id
+                      AND bp.is_supplier
+                      AND (bp.legal_entity_id IS NULL OR bp.legal_entity_id = ANY(@legalEntityIds))
+                )
+                """,
+                [
+                    new ReportParameter("@tenantId", tenantId),
+                    new ReportParameter("@id", requestedSupplier),
+                    new ReportParameter("@legalEntityIds", entityIds),
+                ],
+                cancellationToken);
+
+            if (!valid)
+            {
+                fields["supplierId"] = "Must reference a supplier belonging to the report's legal entities.";
+            }
+        }
+
+        if (customerId is { } requestedCustomer)
+        {
+            var valid = requestedCustomer != Guid.Empty && await ReportingQuery.ExistsAsync(
+                database,
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM masterdata.business_partners bp
+                    WHERE bp.tenant_id = @tenantId
+                      AND bp.id = @id
+                      AND bp.is_customer
+                      AND (bp.legal_entity_id IS NULL OR bp.legal_entity_id = ANY(@legalEntityIds))
+                )
+                """,
+                [
+                    new ReportParameter("@tenantId", tenantId),
+                    new ReportParameter("@id", requestedCustomer),
+                    new ReportParameter("@legalEntityIds", entityIds),
+                ],
+                cancellationToken);
+
+            if (!valid)
+            {
+                fields["customerId"] = "Must reference a customer belonging to the report's legal entities.";
+            }
+        }
+
+        if (fields.Count != 0)
+        {
+            throw new Rejection(
+                RejectionCodes.REPORTING_FILTER_INVALID,
+                "One or more report filters are invalid.",
+                fields);
+        }
     }
 
     internal static (DateOnly From, DateOnly To) PeriodOrFallback(DateOnly? from, DateOnly? to)

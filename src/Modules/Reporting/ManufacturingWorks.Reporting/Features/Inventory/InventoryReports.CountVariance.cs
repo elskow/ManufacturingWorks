@@ -22,14 +22,14 @@ internal static partial class InventoryReports
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
-        var entity = scope.Entity;
+        IReadOnlyList<LegalEntitySnapshot> entities = scope.Entity is null ? [] : [scope.Entity];
         var (fromDate, toDate) = ReportScope.PeriodOrFallback(from, to);
 
         CountVarianceReport Build(IReadOnlyList<CountVarianceRow> rows) =>
             new(
                 ReportScope.Envelope(
                     session.RequiredTenantId,
-                    [entity],
+                    entities,
                     "Inventory",
                     toDate,
                     rows.Count),
@@ -37,12 +37,24 @@ internal static partial class InventoryReports
                 toDate,
                 rows);
 
-        if (scope.Forbidden)
+        if (scope.Forbidden || scope.Entity is null)
         {
-            return ReportFailures.ScopeForbidden(Build([]), [entity.LegalEntityId]);
+            return ReportFailures.ScopeForbidden(Build([]), [scope.RequestedEntityId]);
         }
 
+        var entity = scope.Entity;
         (fromDate, toDate) = ReportScope.Period(from, to);
+        await ReportScope.ValidateFiltersAsync(
+            database,
+            session.RequiredTenantId,
+            [entity.LegalEntityId],
+            warehouseId,
+            itemId,
+            null,
+            null,
+            null,
+            null,
+            cancellationToken);
         var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
         var entries = await CountVarianceEntriesAsync(
             database,
@@ -75,6 +87,8 @@ internal static partial class InventoryReports
                 entry.SerialId,
                 entry.SerialCode,
                 entry.StockStatus,
+                entry.Ownership,
+                entry.OwnerPartyId,
                 ReportFormat.Quantity(entry.ProjectedQuantity, entry.Uom),
                 ReportFormat.Quantity(entry.CountedQuantity, entry.Uom),
                 ReportFormat.Quantity(entry.DifferenceQuantity, entry.Uom),
@@ -103,10 +117,15 @@ internal static partial class InventoryReports
                    COALESCE(NULLIF(cl.uom, ''), i.base_uom_code, ''),
                    cl.lot_id, l.code, cl.serial_id, sn.code,
                    cl.stock_status, cl.projected_quantity, cl.counted_quantity,
-                   cl.difference_quantity, cl.adjustment_id
+                   cl.difference_quantity, cl.adjustment_id, cl.ownership, cl.owner_party_id
             FROM inventory.cycle_counts cc
             JOIN inventory.cycle_count_lines cl
                 ON cl.cycle_count_id = cc.id AND cl.tenant_id = cc.tenant_id
+            JOIN inventory.stock_adjustments sa
+                ON sa.id = cl.adjustment_id
+                AND sa.tenant_id = cl.tenant_id
+                AND sa.legal_entity_id = cc.legal_entity_id
+                AND sa.status = 'posted'
             LEFT JOIN masterdata.items i ON i.id = cl.item_id AND i.tenant_id = cc.tenant_id
             LEFT JOIN platform.warehouses w ON w.id = cc.warehouse_id AND w.tenant_id = cc.tenant_id
             LEFT JOIN platform.storage_locations sl
@@ -119,6 +138,24 @@ internal static partial class InventoryReports
               AND cc.counted_at >= @fromInstant
               AND cc.counted_at < @toInstant
               AND cl.difference_quantity <> 0
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM inventory.stock_adjustment_lines rev
+                  JOIN inventory.stock_adjustments rev_a
+                    ON rev_a.id = rev.adjustment_id AND rev_a.tenant_id = rev.tenant_id
+                  JOIN inventory.stock_ledger_entries orig
+                    ON orig.id = rev.reversal_of_entry_id AND orig.tenant_id = rev.tenant_id
+                  WHERE rev.tenant_id = cl.tenant_id
+                    AND rev_a.status = 'posted'
+                    AND orig.posting_id = cl.adjustment_id
+                    AND orig.item_id = cl.item_id
+                    AND orig.warehouse_id = cc.warehouse_id
+                    AND orig.storage_location_id = cc.storage_location_id
+                    AND orig.stock_status = cl.stock_status
+                    AND orig.lot_id IS NOT DISTINCT FROM cl.lot_id
+                    AND orig.serial_id IS NOT DISTINCT FROM cl.serial_id
+                    AND orig.ownership = cl.ownership
+                    AND orig.owner_party_id IS NOT DISTINCT FROM cl.owner_party_id)
             """);
         var parameters = new List<ReportParameter>
         {
@@ -169,7 +206,9 @@ internal static partial class InventoryReports
                 reader.Number(19),
                 reader.Number(20),
                 reader.Number(21),
-                reader.OptionalIdentifier(22)),
+                reader.OptionalIdentifier(22),
+                reader.Text(23),
+                reader.OptionalIdentifier(24)),
             cancellationToken);
     }
 
@@ -196,5 +235,7 @@ internal static partial class InventoryReports
         decimal ProjectedQuantity,
         decimal CountedQuantity,
         decimal DifferenceQuantity,
-        Guid? AdjustmentId);
+        Guid? AdjustmentId,
+        string Ownership,
+        Guid? OwnerPartyId);
 }

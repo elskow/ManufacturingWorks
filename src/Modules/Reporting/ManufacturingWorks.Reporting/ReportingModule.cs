@@ -89,6 +89,9 @@ public static class ReportingModule
         group.MapGet("/reports/capa-aging", QualityReports.CapaAging)
             .Produces<CapaAgingReport>()
             .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
+        group.MapGet("/reports/supplier-quality", QualityReports.SupplierQuality)
+            .Produces<SupplierQualityReport>()
+            .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);
         group.MapGet("/reports/group-summary", GroupReports.GroupSummary)
             .Produces<GroupSummaryReport>()
             .WithQueryParameter("legalEntityIds", required: true, format: "uuid", description: "One or more comma-separated legal entity identifiers.", array: true);

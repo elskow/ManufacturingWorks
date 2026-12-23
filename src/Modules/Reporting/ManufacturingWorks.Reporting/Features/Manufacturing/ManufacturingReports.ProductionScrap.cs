@@ -37,7 +37,7 @@ internal static partial class ManufacturingReports
                     toDate,
                     fallbackKpi,
                     []),
-                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+                scope.RequestedEntityIds);
         }
 
         (fromDate, toDate) = ReportScope.Period(from, to);
@@ -107,14 +107,16 @@ internal static partial class ManufacturingReports
                    sr.kind, sr.reason_code, COUNT(*)::int, SUM(sr.quantity),
                    po.planned_quantity, MAX(sr.created_at)
             FROM manufacturing.scrap_records sr
+            JOIN manufacturing.production_reports pr
+                ON pr.id = sr.report_id AND pr.tenant_id = sr.tenant_id
             JOIN manufacturing.production_orders po
                 ON po.id = sr.production_order_id AND po.tenant_id = sr.tenant_id
             LEFT JOIN masterdata.items i
                 ON i.id = sr.item_id AND i.tenant_id = sr.tenant_id
             WHERE sr.tenant_id = @tenantId
               AND po.legal_entity_id = @legalEntityId
-              AND sr.created_at >= @fromInstant
-              AND sr.created_at < @toInstant
+              AND pr.reported_at >= @fromInstant
+              AND pr.reported_at < @toInstant
             GROUP BY po.legal_entity_id, po.id, po.order_number, po.planned_quantity, sr.operation_sequence,
                      sr.item_id, i.code, i.name, COALESCE(NULLIF(sr.uom, ''), i.base_uom_code, ''),
                      sr.kind, sr.reason_code

@@ -34,7 +34,7 @@ internal static partial class SalesReports
                     fromDate,
                     toDate,
                     []),
-                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+                scope.RequestedEntityIds);
         }
 
         (fromDate, toDate) = ReportScope.Period(from, to);
@@ -106,9 +106,7 @@ internal static partial class SalesReports
 
         if (scope.Forbidden)
         {
-            return ReportFailures.ScopeForbidden(
-                Build([]),
-                entities.Select(entity => entity.LegalEntityId).ToList());
+            return ReportFailures.ScopeForbidden(Build([]), scope.RequestedEntityIds);
         }
 
         foreach (var entity in entities)
@@ -153,6 +151,9 @@ internal static partial class SalesReports
             entries.Select(entry => entry.CustomerId).Distinct().ToList(),
             cancellationToken);
         var rows = entries
+            .Where(entry => entry.OpenAmount > 0m
+                && !string.Equals(entry.Status, "cancelled", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(entry.Status, "paid", StringComparison.OrdinalIgnoreCase))
             .OrderBy(entry => entry.DueDate)
             .ThenBy(entry => entry.DocumentNumber, StringComparer.Ordinal)
             .Select(entry =>
@@ -200,8 +201,9 @@ internal static partial class SalesReports
                            - COALESCE((SELECT SUM(rc.quantity) FROM inventory.reservation_consumptions rc
                                        WHERE rc.tenant_id = r.tenant_id AND rc.reservation_id = r.id
                                          AND rc.created_at < @toInstant), 0)
-                           - CASE WHEN r.released_at IS NOT NULL AND r.released_at < @toInstant
-                                  THEN r.released_quantity ELSE 0 END))
+                           - COALESCE((SELECT SUM(rr.quantity) FROM inventory.reservation_releases rr
+                                       WHERE rr.tenant_id = r.tenant_id AND rr.reservation_id = r.id
+                                         AND rr.created_at < @toInstant), 0)))
                        FROM sales.sales_order_line_reservations slr
                        JOIN inventory.reservations r
                          ON r.id = slr.reservation_id AND r.tenant_id = slr.tenant_id
@@ -217,8 +219,9 @@ internal static partial class SalesReports
                        WHERE dr2.tenant_id = @tenantId
                          AND dr2.sales_order_id = so.id
                          AND drl.sales_order_line_id = sol.id
-                         AND dr2.status = 'confirmed'
+                         AND dr2.status IN ('confirmed', 'delivered')
                          AND dr2.stock_posting_id IS NOT NULL
+                         AND drl.delivered_quantity > 0
                          AND dr2.confirmed_at < @toInstant), 0) AS delivered_quantity,
                    COALESCE((
                        SELECT SUM(cirl.quantity)
@@ -243,7 +246,7 @@ internal static partial class SalesReports
             LEFT JOIN sales.delivery_requests dr
                 ON dr.sales_order_id = so.id
                 AND dr.tenant_id = so.tenant_id
-                AND dr.status = 'confirmed'
+                AND dr.status IN ('confirmed', 'delivered')
                 AND dr.stock_posting_id IS NOT NULL
                 AND dr.confirmed_at < @toInstant
             LEFT JOIN masterdata.items i ON i.id = sol.item_id AND i.tenant_id = sol.tenant_id

@@ -20,31 +20,46 @@ internal static partial class InventoryReports
         Guid? lotId,
         Guid? serialId,
         string? stockStatus,
+        string? ownership,
+        Guid? ownerPartyId,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
-        var entity = scope.Entity;
+        IReadOnlyList<LegalEntitySnapshot> entities = scope.Entity is null ? [] : [scope.Entity];
         var (fromDate, toDate) = ReportScope.PeriodOrFallback(from, to);
 
-        if (scope.Forbidden)
+        if (scope.Forbidden || scope.Entity is null)
         {
             return ReportFailures.ScopeForbidden(
                 new InventoryMovementReport(
                     ReportScope.Envelope(
                         session.RequiredTenantId,
-                        [entity],
+                        entities,
                         "Inventory",
                         toDate,
                         0),
                     fromDate,
                     toDate,
                     []),
-                [entity.LegalEntityId]);
+                [scope.RequestedEntityId]);
         }
 
+        var entity = scope.Entity;
         (fromDate, toDate) = ReportScope.Period(from, to);
+        await ReportScope.ValidateFiltersAsync(
+            database,
+            session.RequiredTenantId,
+            [entity.LegalEntityId],
+            warehouseId,
+            itemId,
+            lotId,
+            serialId,
+            null,
+            null,
+            cancellationToken);
         var normalizedStatus = NormalizeStockStatusFilter(stockStatus);
+        var normalizedOwnership = ReportScope.Ownership(ownership);
         var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
         var entries = await MovementsAsync(
             database,
@@ -57,6 +72,8 @@ internal static partial class InventoryReports
             lotId,
             serialId,
             normalizedStatus,
+            normalizedOwnership,
+            ownerPartyId,
             cancellationToken);
 
         var rows = entries
@@ -77,6 +94,8 @@ internal static partial class InventoryReports
                 entry.LotCode,
                 entry.SerialId,
                 entry.StockStatus,
+                entry.Ownership,
+                entry.OwnerPartyId,
                 entry.MovementType,
                 entry.Quantity >= 0m ? "in" : "out",
                 entry.SourceModule,
@@ -98,7 +117,7 @@ internal static partial class InventoryReports
         return Results.Ok(new InventoryMovementReport(
             ReportScope.Envelope(
                 session.RequiredTenantId,
-                [entity],
+                entities,
                 "Inventory",
                 toDate,
                 rows.Count),

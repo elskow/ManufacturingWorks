@@ -21,18 +21,20 @@ internal static partial class InventoryReports
         Guid? lotId,
         Guid? serialId,
         string? stockStatus,
+        string? ownership,
+        Guid? ownerPartyId,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
-        var entity = scope.Entity;
+        IReadOnlyList<LegalEntitySnapshot> entities = scope.Entity is null ? [] : [scope.Entity];
         var (fromDate, toDate) = ReportScope.PeriodOrFallback(from, to);
 
         StockCardReport Build(IReadOnlyList<StockCardRow> rows) =>
             new(
                 ReportScope.Envelope(
                     session.RequiredTenantId,
-                    [entity],
+                    entities,
                     "Inventory",
                     toDate,
                     rows.Count),
@@ -40,13 +42,26 @@ internal static partial class InventoryReports
                 toDate,
                 rows);
 
-        if (scope.Forbidden)
+        if (scope.Forbidden || scope.Entity is null)
         {
-            return ReportFailures.ScopeForbidden(Build([]), [entity.LegalEntityId]);
+            return ReportFailures.ScopeForbidden(Build([]), [scope.RequestedEntityId]);
         }
 
+        var entity = scope.Entity;
         (fromDate, toDate) = ReportScope.Period(from, to);
+        await ReportScope.ValidateFiltersAsync(
+            database,
+            session.RequiredTenantId,
+            [entity.LegalEntityId],
+            warehouseId,
+            itemId,
+            lotId,
+            serialId,
+            null,
+            null,
+            cancellationToken);
         var normalizedStatus = NormalizeStockStatusFilter(stockStatus);
+        var normalizedOwnership = ReportScope.Ownership(ownership);
         var (fromInstant, toInstant) = ReportTime.UtcRange(fromDate, toDate, entity.TimeZone);
         var entries = await StockCardRowsAsync(
             database,
@@ -59,6 +74,8 @@ internal static partial class InventoryReports
             lotId,
             serialId,
             normalizedStatus,
+            normalizedOwnership,
+            ownerPartyId,
             cancellationToken);
         var documentEntries = await StockCardDocumentsAsync(
             database,
@@ -71,6 +88,8 @@ internal static partial class InventoryReports
             lotId,
             serialId,
             normalizedStatus,
+            normalizedOwnership,
+            ownerPartyId,
             cancellationToken);
         var documentsByKey = documentEntries
             .GroupBy(entry => entry.Key)
@@ -109,6 +128,8 @@ internal static partial class InventoryReports
                     entry.SerialId,
                     entry.SerialCode,
                     entry.StockStatus,
+                    entry.Key.Ownership,
+                    entry.Key.OwnerPartyId,
                     ReportFormat.Quantity(entry.OpeningQuantity, entry.Uom),
                     ReportFormat.Money(entry.OpeningValue, currency),
                     ReportFormat.Quantity(entry.InQuantity, entry.Uom),
@@ -136,13 +157,15 @@ internal static partial class InventoryReports
         Guid? lotId,
         Guid? serialId,
         string? stockStatus,
+        string? ownership,
+        Guid? ownerPartyId,
         CancellationToken cancellationToken)
     {
         var sql = new StringBuilder(
             """
             WITH scoped AS (
                 SELECT e.item_id, e.warehouse_id, e.storage_location_id, e.lot_id, e.serial_id,
-                       e.stock_status, e.quantity, e.value, e.posted_at
+                       e.ownership, e.owner_party_id, e.stock_status, e.quantity, e.value, e.posted_at
                 FROM inventory.stock_ledger_entries e
                 WHERE e.tenant_id = @tenantId
                   AND e.legal_entity_id = @legalEntityId
@@ -155,12 +178,13 @@ internal static partial class InventoryReports
             new("@fromInstant", fromInstant),
             new("@toInstant", toInstant),
         };
-        AppendStockCardFilters(sql, parameters, itemId, warehouseId, lotId, serialId, stockStatus);
+        AppendStockCardFilters(sql, parameters, itemId, warehouseId, lotId, serialId, stockStatus, ownership, ownerPartyId);
         sql.AppendLine(
             """
             ),
             keyed AS (
-                SELECT item_id, warehouse_id, storage_location_id, lot_id, serial_id, stock_status,
+                SELECT item_id, warehouse_id, storage_location_id, lot_id, serial_id, ownership, owner_party_id,
+                       stock_status,
                        COALESCE(SUM(quantity) FILTER (WHERE posted_at < @fromInstant), 0) AS opening_quantity,
                        COALESCE(SUM(value) FILTER (WHERE posted_at < @fromInstant), 0) AS opening_value,
                        COALESCE(SUM(quantity) FILTER (WHERE posted_at >= @fromInstant AND quantity > 0), 0) AS in_quantity,
@@ -170,7 +194,8 @@ internal static partial class InventoryReports
                        COALESCE(SUM(quantity), 0) AS closing_quantity,
                        COALESCE(SUM(value), 0) AS closing_value
                 FROM scoped
-                GROUP BY item_id, warehouse_id, storage_location_id, lot_id, serial_id, stock_status
+                GROUP BY item_id, warehouse_id, storage_location_id, lot_id, serial_id, ownership,
+                         owner_party_id, stock_status
                 HAVING COALESCE(SUM(quantity) FILTER (WHERE posted_at < @fromInstant), 0) <> 0
                     OR COUNT(*) FILTER (WHERE posted_at >= @fromInstant) > 0
             )
@@ -179,7 +204,8 @@ internal static partial class InventoryReports
                    k.storage_location_id, COALESCE(sl.code, ''), COALESCE(sl.name, ''),
                    k.lot_id, l.code, k.serial_id, sn.code, k.stock_status,
                    k.opening_quantity, k.opening_value, k.in_quantity, k.in_value,
-                   k.out_quantity, k.out_value, k.closing_quantity, k.closing_value
+                   k.out_quantity, k.out_value, k.closing_quantity, k.closing_value,
+                   k.ownership, k.owner_party_id
             FROM keyed k
             LEFT JOIN masterdata.items i ON i.id = k.item_id AND i.tenant_id = @tenantId
             LEFT JOIN platform.warehouses w ON w.id = k.warehouse_id AND w.tenant_id = @tenantId
@@ -203,7 +229,9 @@ internal static partial class InventoryReports
                     reader.Identifier(7),
                     reader.OptionalIdentifier(10),
                     reader.OptionalIdentifier(12),
-                    reader.Text(14));
+                    reader.Text(14),
+                    reader.Text(23),
+                    reader.OptionalIdentifier(24));
 
                 return new StockCardEntry(
                     key,
@@ -239,12 +267,15 @@ internal static partial class InventoryReports
         Guid? lotId,
         Guid? serialId,
         string? stockStatus,
+        string? ownership,
+        Guid? ownerPartyId,
         CancellationToken cancellationToken)
     {
         var sql = new StringBuilder(
             """
             SELECT DISTINCT e.item_id, e.warehouse_id, e.storage_location_id, e.lot_id, e.serial_id,
-                   e.stock_status, e.source_module, e.source_type, e.source_id, e.document_number
+                   e.ownership, e.owner_party_id, e.stock_status, e.source_module, e.source_type,
+                   e.source_id, e.document_number
             FROM inventory.stock_ledger_entries e
             WHERE e.tenant_id = @tenantId
               AND e.legal_entity_id = @legalEntityId
@@ -258,11 +289,12 @@ internal static partial class InventoryReports
             new("@fromInstant", fromInstant),
             new("@toInstant", toInstant),
         };
-        AppendStockCardFilters(sql, parameters, itemId, warehouseId, lotId, serialId, stockStatus);
+        AppendStockCardFilters(sql, parameters, itemId, warehouseId, lotId, serialId, stockStatus, ownership, ownerPartyId);
         sql.AppendLine();
         sql.AppendLine(
             """
             ORDER BY e.item_id, e.warehouse_id, e.storage_location_id, e.lot_id, e.serial_id,
+                     e.ownership, e.owner_party_id,
                      e.stock_status, e.source_module, e.source_type, e.source_id, e.document_number
             """);
 
@@ -277,12 +309,14 @@ internal static partial class InventoryReports
                     reader.Identifier(2),
                     reader.OptionalIdentifier(3),
                     reader.OptionalIdentifier(4),
-                    reader.Text(5)),
-                new ReportDocumentRef(
-                    reader.Text(6),
                     reader.Text(7),
-                    reader.Identifier(8),
-                    reader.OptionalText(9))),
+                    reader.Text(5),
+                    reader.OptionalIdentifier(6)),
+                new ReportDocumentRef(
+                    reader.Text(8),
+                    reader.Text(9),
+                    reader.Identifier(10),
+                    reader.OptionalText(11))),
             cancellationToken);
     }
 
@@ -293,7 +327,9 @@ internal static partial class InventoryReports
         Guid? warehouseId,
         Guid? lotId,
         Guid? serialId,
-        string? stockStatus)
+        string? stockStatus,
+        string? ownership,
+        Guid? ownerPartyId)
     {
         if (itemId is { } item)
         {
@@ -324,6 +360,9 @@ internal static partial class InventoryReports
             sql.AppendLine("                  AND e.stock_status = @stockStatus");
             parameters.Add(new ReportParameter("@stockStatus", status));
         }
+
+        AppendOwnershipFilter(sql, parameters, ownership, ownerPartyId);
+        AppendActiveLedgerFilter(sql);
     }
 
     private readonly record struct StockCardKey(
@@ -332,7 +371,9 @@ internal static partial class InventoryReports
         Guid StorageLocationId,
         Guid? LotId,
         Guid? SerialId,
-        string StockStatus);
+        string StockStatus,
+        string Ownership,
+        Guid? OwnerPartyId);
 
     private sealed record StockCardEntry(
         StockCardKey Key,

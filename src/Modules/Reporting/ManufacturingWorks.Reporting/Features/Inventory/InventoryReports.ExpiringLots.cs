@@ -16,13 +16,15 @@ internal static partial class InventoryReports
         Guid? legalEntityId,
         Guid? warehouseId,
         Guid? itemId,
+        string? ownership,
+        Guid? ownerPartyId,
         DateOnly? asOf,
         int? withinDays,
         CancellationToken cancellationToken)
     {
         var session = ReportScope.Demand(principal);
         var scope = await ReportScope.Entity(legalEntities, permissions, legalEntityId, cancellationToken);
-        var entity = scope.Entity;
+        IReadOnlyList<LegalEntitySnapshot> entities = scope.Entity is null ? [] : [scope.Entity];
         var reportDate = ReportScope.AsOfOrFallback(asOf);
         var days = withinDays ?? 30;
 
@@ -30,7 +32,7 @@ internal static partial class InventoryReports
             new(
                 ReportScope.Envelope(
                     session.RequiredTenantId,
-                    [entity],
+                    entities,
                     "Inventory",
                     reportDate,
                     rows.Count),
@@ -38,22 +40,32 @@ internal static partial class InventoryReports
                 days,
                 rows);
 
-        if (scope.Forbidden)
+        if (scope.Forbidden || scope.Entity is null)
         {
-            return ReportFailures.ScopeForbidden(Build([]), [entity.LegalEntityId]);
+            return ReportFailures.ScopeForbidden(Build([]), [scope.RequestedEntityId]);
         }
 
         if (days is < 0 or > 3650)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "withinDays must be between 0 and 3650.",
-                new Dictionary<string, string> { ["withinDays"] = "0 to 3650." });
+            throw ReportScope.InvalidFilter("withinDays", "withinDays must be between 0 and 3650.");
         }
 
+        var entity = scope.Entity;
         reportDate = ReportScope.AsOf(asOf, entity.TimeZone);
+        await ReportScope.ValidateFiltersAsync(
+            database,
+            session.RequiredTenantId,
+            [entity.LegalEntityId],
+            warehouseId,
+            itemId,
+            null,
+            null,
+            null,
+            null,
+            cancellationToken);
+        var normalizedOwnership = ReportScope.Ownership(ownership);
         var (_, asOfExclusive) = ReportTime.UtcDay(reportDate, entity.TimeZone);
-        var windowEndExclusive = ReportTime.UtcDay(reportDate.AddDays(days + 1), entity.TimeZone).Start;
+        var (_, windowEndExclusive) = ReportTime.UtcRange(reportDate, reportDate.AddDays(days), entity.TimeZone);
         var entries = await ExpiringLotEntriesAsync(
             database,
             session.RequiredTenantId,
@@ -62,6 +74,8 @@ internal static partial class InventoryReports
             windowEndExclusive,
             warehouseId,
             itemId,
+            normalizedOwnership,
+            ownerPartyId,
             cancellationToken);
         var currency = entity.BaseCurrency;
         var rows = entries
@@ -91,6 +105,8 @@ internal static partial class InventoryReports
                     entry.SerialId,
                     entry.SerialCode,
                     entry.StockStatus,
+                    entry.Ownership,
+                    entry.OwnerPartyId,
                     ReportFormat.Quantity(entry.Quantity, entry.Uom),
                     ReportFormat.Money(entry.Value, currency));
             })
@@ -107,13 +123,16 @@ internal static partial class InventoryReports
         DateTimeOffset windowEndExclusive,
         Guid? warehouseId,
         Guid? itemId,
+        string? ownership,
+        Guid? ownerPartyId,
         CancellationToken cancellationToken)
     {
         var sql = new StringBuilder(
             """
             WITH stock AS (
                 SELECT e.item_id, e.warehouse_id, e.storage_location_id, e.lot_id, e.serial_id,
-                       e.stock_status, SUM(e.quantity) AS quantity, SUM(e.value) AS value
+                       e.ownership, e.owner_party_id, e.stock_status,
+                       SUM(e.quantity) AS quantity, SUM(e.value) AS value
                 FROM inventory.stock_ledger_entries e
                 JOIN inventory.lots l ON l.id = e.lot_id AND l.tenant_id = e.tenant_id
                 WHERE e.tenant_id = @tenantId
@@ -143,17 +162,20 @@ internal static partial class InventoryReports
             parameters.Add(new ReportParameter("@itemId", item));
         }
 
+        AppendOwnershipFilter(sql, parameters, ownership, ownerPartyId);
+        AppendActiveLedgerFilter(sql);
+
         sql.AppendLine(
             """
                 GROUP BY e.item_id, e.warehouse_id, e.storage_location_id, e.lot_id, e.serial_id,
-                         e.stock_status
+                         e.ownership, e.owner_party_id, e.stock_status
                 HAVING SUM(e.quantity) > 0
             )
             SELECT s.item_id, COALESCE(i.code, ''), COALESCE(i.name, ''), COALESCE(i.base_uom_code, ''),
                    s.warehouse_id, COALESCE(w.code, ''), COALESCE(w.name, ''),
                    s.storage_location_id, COALESCE(sl.code, ''), COALESCE(sl.name, ''),
                    s.serial_id, sn.code, s.stock_status, s.quantity, s.value,
-                   s.lot_id, l.code, l.expires_at
+                   s.lot_id, l.code, l.expires_at, s.ownership, s.owner_party_id
             FROM stock s
             JOIN inventory.lots l ON l.id = s.lot_id AND l.tenant_id = @tenantId
             LEFT JOIN masterdata.items i ON i.id = s.item_id AND i.tenant_id = @tenantId
@@ -162,7 +184,7 @@ internal static partial class InventoryReports
                 ON sl.id = s.storage_location_id AND sl.tenant_id = @tenantId
             LEFT JOIN inventory.serial_numbers sn ON sn.id = s.serial_id AND sn.tenant_id = @tenantId
             ORDER BY l.expires_at, i.code, s.item_id, s.warehouse_id, s.storage_location_id, l.code,
-                     s.lot_id, s.serial_id, s.stock_status
+                     s.lot_id, s.serial_id, s.ownership, s.owner_party_id, s.stock_status
             """);
 
         return await ReportingQuery.ReadAsync(
@@ -187,7 +209,9 @@ internal static partial class InventoryReports
                 reader.Number(14),
                 reader.Identifier(15),
                 reader.Text(16),
-                reader.Timestamp(17)),
+                reader.Timestamp(17),
+                reader.Text(18),
+                reader.OptionalIdentifier(19)),
             cancellationToken);
     }
 
@@ -209,5 +233,7 @@ internal static partial class InventoryReports
         decimal Value,
         Guid LotId,
         string LotCode,
-        DateTimeOffset ExpiresAt);
+        DateTimeOffset ExpiresAt,
+        string Ownership,
+        Guid? OwnerPartyId);
 }

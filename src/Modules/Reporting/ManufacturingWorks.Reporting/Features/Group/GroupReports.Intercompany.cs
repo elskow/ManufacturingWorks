@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ManufacturingWorks.Contracts.Accounting;
+using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -13,6 +14,7 @@ internal static partial class GroupReports
         ILegalEntityDirectory legalEntities,
         IPermissionEvaluator permissions,
         IAccountingReporting accounting,
+        IExchangeRateReader fxRates,
         ClaimsPrincipal principal,
         HttpRequest request,
         DateOnly? asOf,
@@ -23,10 +25,11 @@ internal static partial class GroupReports
         var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
         var reportDate = ReportScope.AsOfOrFallback(asOf);
+        var groupCurrency = entities.FirstOrDefault()?.BaseCurrency ?? "";
 
         IntercompanyReport Build(IReadOnlyList<IntercompanyPairRow> rows) =>
             new(
-                ReportScope.Envelope(tenantId, entities, "Accounting", reportDate, rows.Count),
+                ReportScope.Envelope(tenantId, entities, "Accounting", reportDate, rows.Count) with { Currency = groupCurrency },
                 reportDate,
                 rows,
                 false,
@@ -36,11 +39,17 @@ internal static partial class GroupReports
         {
             return ReportFailures.ScopeForbidden(
                 Build([]),
-                entities.Select(entity => entity.LegalEntityId).ToList());
+                scope.RequestedEntityIds);
         }
 
         var included = entities.Select(entity => entity.LegalEntityId).ToHashSet();
         var pairs = new Dictionary<(Guid Seller, Guid Buyer, string Currency), PairAccumulator>();
+        var rates = new Dictionary<string, decimal>(StringComparer.Ordinal);
+
+        if (groupCurrency.Length > 0)
+        {
+            rates[groupCurrency] = 1m;
+        }
 
         foreach (var entity in entities)
         {
@@ -69,13 +78,38 @@ internal static partial class GroupReports
                     continue;
                 }
 
-                var asSeller = Accumulator(pairs, entity.LegalEntityId, item.CounterpartLegalEntityId, item.Currency);
-                asSeller.Sales += item.InvoicedSalesAmount;
-                asSeller.Receivable += item.OpenReceivableAmount;
+                var itemCurrency = string.IsNullOrWhiteSpace(item.Currency)
+                    ? entity.BaseCurrency
+                    : item.Currency.Trim().ToUpperInvariant();
 
-                var asBuyer = Accumulator(pairs, item.CounterpartLegalEntityId, entity.LegalEntityId, item.Currency);
-                asBuyer.Purchases += item.InvoicedPurchasesAmount;
-                asBuyer.Payable += item.OpenPayableAmount;
+                if (!rates.TryGetValue(itemCurrency, out var rate))
+                {
+                    var foundRate = await fxRates.GetRateAsync(
+                        tenantId,
+                        itemCurrency,
+                        groupCurrency,
+                        entityDate,
+                        cancellationToken);
+
+                    if (foundRate is null)
+                    {
+                        throw new Rejection(
+                            RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                            $"No {itemCurrency}->{groupCurrency} group currency exchange rate is effective on or before {entityDate:yyyy-MM-dd}.",
+                            new Dictionary<string, string> { ["currency"] = $"{itemCurrency}->{groupCurrency}" });
+                    }
+
+                    rate = foundRate.Value;
+                    rates[itemCurrency] = rate;
+                }
+
+                var asSeller = Accumulator(pairs, entity.LegalEntityId, item.CounterpartLegalEntityId, groupCurrency);
+                asSeller.Sales += Amounts.ConvertCurrency(item.InvoicedSalesAmount, rate);
+                asSeller.Receivable += Amounts.ConvertCurrency(item.OpenReceivableAmount, rate);
+
+                var asBuyer = Accumulator(pairs, item.CounterpartLegalEntityId, entity.LegalEntityId, groupCurrency);
+                asBuyer.Purchases += Amounts.ConvertCurrency(item.InvoicedPurchasesAmount, rate);
+                asBuyer.Payable += Amounts.ConvertCurrency(item.OpenPayableAmount, rate);
             }
         }
 
@@ -88,8 +122,7 @@ internal static partial class GroupReports
                 continue;
             }
 
-            var sellerEntity = entities.First(x => x.LegalEntityId == seller);
-            Accumulator(pairs, seller, buyer, sellerEntity.BaseCurrency);
+            Accumulator(pairs, seller, buyer, groupCurrency);
         }
 
         var labels = await EntityLabelsAsync(

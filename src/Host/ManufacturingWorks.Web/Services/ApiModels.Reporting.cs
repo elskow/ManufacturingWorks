@@ -111,5 +111,7 @@ public sealed record LotGenealogyResult(
     IReadOnlyList<LotGenealogyLink> Parents,
     IReadOnlyList<LotGenealogyLink> Children,
     bool Truncated,
-    int MaxDepthReached);
+    int MaxDepthReached,
+    bool CycleDetected,
+    int MaxDepthLimit);
 

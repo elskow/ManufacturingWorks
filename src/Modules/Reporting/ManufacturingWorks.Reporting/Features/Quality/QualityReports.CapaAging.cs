@@ -33,7 +33,7 @@ internal static partial class QualityReports
                         0),
                     toDate,
                     []),
-                scope.Entities.Select(entity => entity.LegalEntityId).ToList());
+                scope.RequestedEntityIds);
         }
 
         (fromDate, toDate) = ReportScope.Period(from, to);
@@ -98,13 +98,14 @@ internal static partial class QualityReports
             """
             SELECT ca.id, ca.action_number, ca.legal_entity_id, ca.owner_id, ca.status,
                    ca.due_date, ca.created_at, ca.closed_at,
-                   COUNT(DISTINCT link.nonconformance_id)::int,
+                   COUNT(DISTINCT nc.id)::int,
                    COALESCE(STRING_AGG(nc.nonconformance_number, ', ' ORDER BY nc.nonconformance_number), '')
             FROM quality.corrective_actions ca
             LEFT JOIN quality.corrective_action_nonconformances link
                 ON link.tenant_id = ca.tenant_id AND link.corrective_action_id = ca.id
             LEFT JOIN quality.nonconformances nc
                 ON nc.tenant_id = ca.tenant_id AND nc.id = link.nonconformance_id
+               AND nc.voided_at IS NULL
             WHERE ca.tenant_id = @tenantId
               AND ca.legal_entity_id = @legalEntityId
               AND ca.created_at < @toInstant

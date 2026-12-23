@@ -31,8 +31,20 @@ internal static partial class ProcurementReports
                     ReportScope.Envelope(tenantId, entities, "Procurement", reportDate, 0),
                     reportDate,
                     []),
-                entities.Select(entity => entity.LegalEntityId).ToList());
+                scope.RequestedEntityIds);
         }
+
+        await ReportScope.ValidateFiltersAsync(
+            database,
+            tenantId,
+            entities.Select(entity => entity.LegalEntityId).ToList(),
+            null,
+            null,
+            null,
+            null,
+            supplierId,
+            null,
+            cancellationToken);
 
         foreach (var entity in entities)
         {
@@ -186,7 +198,7 @@ internal static partial class ProcurementReports
                 LEFT JOIN invoiced inv ON inv.purchase_order_line_id = pol.id
                 WHERE pol.tenant_id = @tenantId
                   AND po.legal_entity_id = @legalEntityId
-                  AND po.status IN ('approved', 'issued', 'partially_received', 'fully_received', 'closed', 'cancelled')
+                  AND po.status IN ('approved', 'issued', 'partially_received', 'fully_received', 'closed')
                   AND (
                       (po.issued_at IS NOT NULL AND po.issued_at < @asOfExclusive)
                       OR (po.issued_at IS NULL AND po.created_at < @asOfExclusive)

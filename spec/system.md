@@ -21,6 +21,7 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 ### Invariants
 - Every transaction must belong to one tenant, legal entity; references must match its legal entity unless authorized cross-entity.
 - Users must hold scope permission and derive tenant identity only from the authenticated session.
+- Scoped reads and reports must intersect requested scope with permitted scope; unpermitted or unknown identifiers reject with the owning module's forbidden problem, never appear in results, and missing claims never default to all scope.
 - Documents must follow permitted transitions; approvals must be authorized and segregation-compliant.
 - Cancellation must respect downstream receipts, deliveries, invoices, payments, postings.
 - Reversal must reference original; posted financial records must not be edited or deleted.

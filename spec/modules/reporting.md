@@ -2,7 +2,7 @@
 
 ## Scope
 
-Reporting owns the `Reporting` OpenAPI tag and 27 read-only GET endpoints under `/api/v1/reports/...`. It covers inventory, procurement, sales, manufacturing, quality, financial, group, intercompany, and KPI reports.
+Reporting owns the `Reporting` OpenAPI tag and 28 read-only GET endpoints under `/api/v1/reports/...`. It covers inventory, procurement, sales, manufacturing, quality, supplier quality, financial, group, intercompany, and KPI reports.
 
 Reporting reads live data and performs no writes. It stores no projection and owns no business fact. It owns only the `reporting` schema and `reporting.kpi_definitions` table. It publishes no integration events.
 
@@ -22,6 +22,7 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 - Inventory statuses: `available`, `quality_hold`, `blocked`, `in_transit`, `scrap`. Aging buckets: `0_30`, `31_60`, `61_90`, `91_180`, `over_180`.
 - Reconciliation uses `reconciled` and optional `REPORTING_RECONCILIATION_MISMATCH` code.
 - Group financials and intercompany set `consolidation: false` with `eliminations` `none` and `intercompany_balances`.
+- Group financials and intercompany convert entity rows and counterparty amounts to group currency before totals and symmetric elimination.
 - Purchase order lines use `deliveryState` `open`, `due_today`, `overdue`, and status `issued`, `partially_received`, `cancelled`.
 
 ### Invariants
@@ -32,7 +33,8 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 - Identical requests reproduce identical figures; later postings do not change earlier as-of results.
 - One `reporting.view` assignment must cover all requested entities.
 - As-of dates before `2021-01-01` fail; cutoffs use next local day start.
-- Group totals are arithmetic sums without elimination or translation.
+- Group totals sum translated group-currency rows; intercompany rows and linked counts include only permitted entities in the requested group.
+- Requested unauthorized or unknown legal entities never appear in an envelope or result; any requested entity without `reporting.view` scope returns 403 `REPORTING_SCOPE_FORBIDDEN` with only the permitted subset in the empty envelope.
 
 ## Workflows
 
@@ -106,20 +108,21 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 - Duplicates are removed and response identifiers sort ascending.
 - Entities resolve through `ILegalEntityDirectory`; unknown or cross-tenant return 404 `PLATFORM_RESOURCE_NOT_FOUND`.
 - `IPermissionEvaluator.EvaluateCovering` checks `reporting.view` across all entities; one assignment must cover all.
-- Denied scope returns 403 `REPORTING_SCOPE_FORBIDDEN` with the envelope, `rowCount: 0`, and empty collections.
+- Denied scope returns 403 `REPORTING_SCOPE_FORBIDDEN` with the envelope carrying only permitted requested entities, `rowCount: 0`, and empty collections; missing authorization claims never default to all entities.
 - Required envelope fields: `tenantId`, `legalEntityIds`, `currency`, `asOf`, `source`, `rowCount`, `freshness`, `retainedFrom`. `retainedFrom` is `2021-01-01`.
 - `source` is `Inventory`, `Procurement`, `Sales`, `Manufacturing`, `Quality`, `Accounting`, or `Reporting`.
-- `currency` is the single distinct base currency or null when mixed; translated statements use presentation currency.
+- `currency` is the single distinct base currency or null when mixed; translated statements use presentation currency; group financials and intercompany use the group currency (first permitted entity base currency) after conversion.
 - `asOf` is the effective date: requested date, `to` for periods, or first entity local today for group summary.
 - `rowCount` counts primary rows or lines, or parent plus child links for lot genealogy.
 - Money uses `{amount, currency}` with four decimals; quantities use `{value, uom}` with six; percentages use two rounded away from zero.
-- Period reports need `from` and `to`; missing values or `from > to` return 400 `PLATFORM_SETTING_VALUE_INVALID`.
+- Period reports need `from` and `to`; missing values, `from > to`, or a declared range ceiling violation return 422 `REPORTING_FILTER_INVALID` with `fields` for `from` and `to`.
+- Filter identifiers (`warehouseId`, `itemId`, `lotId`, `serialId`, `supplierId`, `customerId`) must exist in the tenant and belong to the report's legal entities; invalid identifiers return 422 `REPORTING_FILTER_INVALID` with `fields`.
 - Omitted `asOf` uses entity-local today; dates before `2021-01-01` return 503 `REPORTING_DATA_UNAVAILABLE` with fields `retainedFrom: 2021-01-01` and the date field.
 - Cutoff is next local day start in entity time zone; `Asia/Jakarta` on `2024-01-15` yields `2024-01-15T17:00:00Z`.
 - Period timestamp ranges use start of `from` to start of day after `to`; specified date filters are inclusive.
 - Multi-entity as-of reports use each entity's local date when `asOf` is omitted; envelope `asOf` is latest.
 - Accounting reads time out after five seconds; failure, timeout, null, or unavailable returns 503 `REPORTING_SOURCE_UNAVAILABLE` with empty payload.
-- `REPORTING_KPI_UNDEFINED`, `REPORTING_CONSOLIDATION_UNSUPPORTED`, `REPORTING_CURRENCY_MIXED`, and `ACCOUNTING_CURRENCY_UNSUPPORTED` return 422; invalid input returns 400.
+- `REPORTING_KPI_UNDEFINED`, `REPORTING_CONSOLIDATION_UNSUPPORTED`, `ACCOUNTING_CURRENCY_UNSUPPORTED`, and `REPORTING_FILTER_INVALID` return 422 with field details; malformed identifier syntax returns 422 `REPORTING_FILTER_INVALID`.
 
 ### Inventory reports
 
@@ -264,8 +267,8 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 #### Sales margin
 
 - Parameters: `legalEntityIds`, `from`, `to` required. Period selects confirmed delivery requests with `confirmed_at` inside entity-time-zone range.
-- Rows group delivery lines by delivery, item, and unit. Quantity sums requested quantity; revenue sums line `line_amount`; unit falls back to item base. Row money uses entity base currency.
-- Cost sums negated Inventory ledger value per delivery and item for source module `Sales`, source type `delivery`, and matching identifier.
+- Rows group delivery lines by delivery, item, and unit. Quantity sums delivered quantity; revenue sums posted customer invoice line `net_amount` net of proportional posted credit notes, converting transaction currency to entity base currency through the posted invoice/credit-note journal exchange rate; unit falls back to item base. Row money uses entity base currency.
+- Cost sums negated Inventory ledger value per delivery and item for source module `Sales`, source type `delivery`, and matching identifier, excluding reversed ledger entries.
 - `margin` is rounded revenue minus cost. `marginPercentage` is `margin * 100 / revenue` rounded to two decimals when revenue is positive, else null.
 - `deliveryDate` is local date of `confirmed_at`. Rows order by delivery date, delivery number, then item code. Source is `Sales`.
 
@@ -292,7 +295,7 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 - Order yield is output basis divided by input basis times 100, rounded to two decimals, when both are positive; otherwise null.
 - Orders without positive output skip when `closed` or `cancelled`; others increment `openOrders` and return zero actual quantity, null yield, and matching scrap.
 - `yieldPercentage` repeats order yield per row; report `yieldPercent` divides total output basis by total input basis across yielded orders, rounded to two decimals.
-- Scrap quantity sums `scrap_records` created in period for matching order, item, and unit.
+- Scrap quantity sums `scrap_records` whose production report `reported_at` is in period for matching order, item, and base unit; reversed report records are excluded.
 - Response includes `kpi` and `scrapKpi`; rows order by order number, item code, lot code, then serial code; source is `Manufacturing`.
 
 #### Production variance
@@ -312,7 +315,7 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 #### Production scrap
 
 - Parameters: `legalEntityIds`, `from`, `to` required; `kpi` optional. Default KPI is `scrap_rate`.
-- Reporting groups `scrap_records` created in period by order, operation sequence, item, unit, kind, and reason code.
+- Reporting groups `scrap_records` whose production report `reported_at` is in period by order, operation sequence, item, unit, kind, and reason code.
 - Groups include `recordCount`, quantity rounded to six decimals, and `lastRecordedAt`. Unit falls back to item base unit.
 - Rate percentage is quantity divided by order planned quantity times 100, rounded to two decimals. Zero planned quantity gives zero.
 - Rows order by order number, operation sequence, reason code, then item code. Operations without records emit no row. Response includes resolved `kpi`. Source is `Manufacturing`.
@@ -320,9 +323,9 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 ### Quality metrics
 
 - Parameters: `legalEntityIds`, `from`, `to` required; period uses entity time zone; rows aggregate by item and reporting unit across entities.
-- Inspections use `opened_at` in period; `inspectionCount` counts them. `passedInspectionCount` counts `passed` with `completed_at` before period end; `failedInspectionCount` counts `failed` with `completed_at` before period end.
+- Inspections use `opened_at` in period; `inspectionCount` counts them. `passedInspectionCount` counts `passed` with `completed_at` before period end; `failedInspectionCount` counts `failed` with `completed_at` before period end. Pass rate uses completed inspections only (passed plus failed).
 - `openInspectionCount` counts inspections without completion or with completion at or after period end.
-- Nonconformances use `detected_at` in period; `nonconformanceCount` counts them; `openNonconformanceCount` counts reports without close or with close at or after period end.
+- Nonconformances use `detected_at` in period; voided nonconformances (`voided_at` set) are excluded. `nonconformanceCount` counts them; `openNonconformanceCount` counts reports without close or with close at or after period end.
 - Nonconformance reporting unit is the item base unit when the nonconformance unit is blank, equals the base unit, or matches a `masterdata.item_uom_conversions.uom_code` for the item; matching quantities divide by the conversion factor. Without a conversion, quantities keep the trimmed original unit and form a separate row. Rows never sum across different reporting units.
 - `affectedQuantity` sums normalized affected quantity. `remainingQuantity` reconstructs as of period end: records closed with `closed_at` before period end contribute zero; otherwise it is affected quantity minus dispositions decided before period end and not reversed by then, floored at zero, then normalized to the reporting unit.
 - Corrective actions link to nonconformances and group by nonconformance item base unit; `correctiveActionCount` counts actions created in period.
@@ -334,7 +337,7 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 #### Quality reason Pareto
 
 - Parameters: `legalEntityIds`, `from`, `to` required; nonconformances use `detected_at` in the entity-local period.
-- Rows group by reason code and nonconformance reporting unit using the quality-metrics normalization and remaining-quantity reconstruction rules. Quality stores no severity field, so grouping is by reason code and unit.
+- Rows group nonconformances (not dispositions or reverse-release entries) by reason code and nonconformance reporting unit using the quality-metrics normalization and remaining-quantity reconstruction rules; voided nonconformances are excluded. Quality stores no severity field, so grouping is by reason code and unit.
 - `description` comes from `quality.quality_reason_codes` for the tenant and code, or empty when absent.
 - Rows carry `reasonCode`, `description`, `uom`, `nonconformanceCount`, `openNonconformanceCount`, `itemCount` (distinct item identifiers across entities), `affectedQuantity`, `remainingQuantity`, and `sharePercentage`.
 - `sharePercentage` is row nonconformance count times 100 divided by all period nonconformance count, rounded to two decimals, or null when the total is zero.
@@ -342,9 +345,9 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 
 #### Disposition outcomes
 
-- Parameters: `legalEntityIds`, `from`, `to` required. Reporting selects dispositions with `decided_at` in the entity-local period whose `reversed_at` is null or at or after period end.
+- Parameters: `legalEntityIds`, `from`, `to` required. Reporting selects non-reversed dispositions with `decided_at` in the entity-local period whose `reversed_at` is null and `reversal_of_disposition_id` is null; dispositions whose nonconformance is voided are excluded.
 - Quantity uses the item from the linked nonconformance or inspection, normalized to item base unit with `masterdata.item_uom_conversions` when a conversion exists; otherwise it keeps the trimmed disposition unit.
-- Rows group by `decision`, `targetStatus`, and reporting unit. They include inspection release decisions and `reverse_release` rows.
+- Rows group by `decision`, `targetStatus`, and reporting unit. Release decisions are included; reverse-release entries, reversed dispositions, and dispositions linked to voided nonconformances are excluded.
 - Rows carry `decision`, `targetStatus`, `uom`, `dispositionCount`, `nonconformanceCount` (distinct non-empty nonconformance identifiers), and `quantity`.
 - Rows order by decision, target status, then unit. Source is `Quality`; `asOf` is `to`.
 
@@ -352,8 +355,15 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 
 - Parameters: `legalEntityIds`, `from`, `to` required. Rows are corrective actions created before period end with `closed_at` null or at or after period end, so they are open as of period end.
 - `ageDays` is period end date minus the entity-local creation date in days, floored at zero. `dueDate` is the action due date; `overdue` is true when due date is before period end and `daysOverdue` is the positive day difference to period end, else zero.
-- Rows carry legal entity, corrective action identifier, action number, owner identifier, status, due date, creation timestamp, optional close timestamp, aging fields, linked nonconformance count, and comma-separated linked nonconformance numbers ordered by number.
+- Rows carry legal entity, corrective action identifier, action number, owner identifier, status, due date, creation timestamp, optional close timestamp, aging fields, linked nonconformance count, and comma-separated linked nonconformance numbers ordered by number. Voided nonconformances are excluded from linked counts and numbers; due dates use the entity time zone.
 - Rows order by due date, action number, legal entity identifier, then action identifier. Source is `Quality`; envelope `asOf` and response `asOf` equal `to`.
+
+#### Supplier quality
+
+- Parameters: `legalEntityIds`, `from`, `to` required; `supplierId` optional. Nonconformances use `detected_at` in the entity-local period and exclude voided reports.
+- Supplier attribution comes from the purchase order linked to the goods receipt linked to the source inspection; rows require a supplier and filter by `supplierId` when supplied.
+- Rows group by supplier, item, and reporting unit, order by supplier code, item code, then unit, and carry supplier code/name, item code/name, unit, total and open nonconformance counts, critical/major/minor counts, affected quantity, and remaining quantity.
+- Report includes `from`, `to`, and `rows`; source is `Quality`.
 
 ### Financial reports
 
@@ -399,23 +409,23 @@ Reporting can read module schemas, including `accounting`, by read-only SQL or r
 #### Group financials
 
 - Parameters: `legalEntityIds` required; `asOf`, `consolidate` optional. Invalid `consolidate` returns 400 `PLATFORM_SETTING_VALUE_INVALID`.
-- `consolidate: true` returns 422 `REPORTING_CONSOLIDATION_UNSUPPORTED`. Mixed base currencies after trim and uppercase return 422 `REPORTING_CURRENCY_MIXED`.
+- `consolidate: true` returns 422 `REPORTING_CONSOLIDATION_UNSUPPORTED`. Every entity row converts its control balances, revenue, and money fields from its base currency to group currency (first permitted entity base currency) at the entity as-of date using `IExchangeRateReader`; a missing rate returns 422 `ACCOUNTING_CURRENCY_UNSUPPORTED` rather than zero.
 - Each entity's as-of month needs a `closed` row in `accounting.fiscal_periods`, read directly; missing months return 503 `REPORTING_DATA_UNAVAILABLE` with fields `legalEntityIds`, `periodMonths`.
 - Per entity, Reporting reads control balances for `inventory`, `wip`, `ar`, and `ap` at entity date and base currency.
 - Reporting reads income statement from first day of entity as-of month through entity date; revenue is section `revenue`.
 - Row fields `inventoryValue`, `workInProgress`, `accountsReceivable`, `accountsPayable`, `revenue` sum control kinds and section `revenue`; missing values give zero; rows order by legal entity code.
-- `total` sums lines across entities in one currency and carries `currency` plus the five money fields. `periodStart` is first day of envelope as-of month; `consolidation` is false, `eliminations` is `none`, source `Accounting`.
+- Rows carry group currency. `total` sums converted lines in group currency and carries `currency` plus the five money fields. `periodStart` is first day of envelope as-of month; `consolidation` is false, `eliminations` is `none`, source `Accounting`.
 
 #### Intercompany eliminations
 
 - Parameters: `legalEntityIds` required; `asOf` optional. Reporting calls `GetIntercompanySummary` per entity at entity date and base currency.
 - Contract uses non-draft customer and supplier invoices through as-of date; invoiced uses gross amounts and open uses Accounting open-item reconstruction.
 - Contract maps partners to counterpart entities and excludes missing or self counterparts.
-- Reporting keeps pairs for included counterparts and builds directed seller-to-buyer currency keys. `intercompanySales` and `openReceivable` come from seller books; `intercompanyPurchases` and `openPayable` come from buyer books.
+- Reporting keeps pairs for included counterparts, converts invoice and open amounts from their document currency to group currency (first permitted entity base currency) at the entity as-of date using `IExchangeRateReader`, and builds directed seller-to-buyer group-currency keys. A missing rate returns 422 `ACCOUNTING_CURRENCY_UNSUPPORTED`. `intercompanySales` and `openReceivable` come from seller books; `intercompanyPurchases` and `openPayable` come from buyer books.
 - Linked order pairs also create seller-currency pairs when no amount exists; `linkedSalesOrderCount` counts seller orders with buyer counterpart and linked purchase order.
 - `linkedPurchaseOrderCount` counts buyer orders with seller counterpart and linked sales order; rows with zero amounts and zero counts are omitted.
 - Rows order by seller identifier, buyer identifier, then currency.
-- `receivablePayableElimination` is lesser of `openReceivable` and `openPayable`; `unmatchedReceivable` is `openReceivable` minus elimination; `unmatchedPayable` is `openPayable` minus elimination.
+- `receivablePayableElimination` is lesser of `openReceivable` and `openPayable`; `unmatchedReceivable` is `openReceivable` minus elimination; `unmatchedPayable` is `openPayable` minus elimination. Both sides and the elimination use group currency.
 - Report sets `consolidation: false`, `eliminations: intercompany_balances`, source `Accounting`; it never alters ledgers.
 
 ### KPI registry

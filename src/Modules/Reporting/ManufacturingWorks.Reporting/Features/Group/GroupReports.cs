@@ -18,7 +18,9 @@ internal static partial class GroupReports
         var scope = await ReportScope.Entities(legalEntities, permissions, request, cancellationToken);
         var entities = scope.Entities;
         var tenantId = session.RequiredTenantId;
-        var reportDate = ReportTime.Today(entities[0].TimeZone);
+        var reportDate = entities.Count > 0
+            ? ReportTime.Today(entities[0].TimeZone)
+            : ReportTime.Today("UTC");
 
         if (scope.Forbidden)
         {
@@ -26,7 +28,7 @@ internal static partial class GroupReports
                 new GroupSummaryReport(
                     ReportScope.Envelope(tenantId, entities, "Reporting", reportDate, 0),
                     []),
-                entities.Select(entity => entity.LegalEntityId).ToList());
+                scope.RequestedEntityIds);
         }
 
         var rows = new List<GroupSummaryRow>();

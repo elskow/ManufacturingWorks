@@ -52,6 +52,7 @@ internal static class ManufacturingProblems
             "MANUFACTURING_WORK_CENTER_IN_USE" => "This work center is still used by production or routing operations.",
             "MANUFACTURING_RESCHEDULE_NOT_ALLOWED" => "This order cannot be rescheduled after operations or reports have recorded movement.",
             "MANUFACTURING_RESCHEDULE_DATE_INVALID" => "Check the planned start and finish dates.",
+            "MANUFACTURING_ALLOCATION_INVALID" => "Output cost allocations must each be above zero and total 100%.",
             "MANUFACTURING_OUTPUT_LINE_DUPLICATE" => "An output item appears more than once. Report each output item once.",
             "MANUFACTURING_OUTPUT_CONFLICT" => "Two output lines conflict on the same lot or serial.",
             "MANUFACTURING_REPORT_DATE_OUT_OF_BOUNDS" => "The report date is outside the planned order dates. Supply a date exception reason.",
@@ -115,6 +116,11 @@ internal static class ManufacturingProblems
             if (rest.Equals("total", StringComparison.Ordinal))
             {
                 return "Total planned yield";
+            }
+
+            if (rest.Equals("allocationPercentage", StringComparison.Ordinal))
+            {
+                return "Total cost allocation";
             }
 
             return IndexedLabel("Line", rest, sequence: false);
@@ -209,6 +215,7 @@ internal static class ManufacturingProblems
         "lineType" => "Line type",
         "plannedYieldPercentage" => "Planned yield %",
         "outputType" => "Output type",
+        "allocationPercentage" => "Cost allocation %",
         "sequence" => "Sequence",
         "workCenterId" => "Work center",
         "setupMinutes" => "Setup minutes",

@@ -142,7 +142,10 @@ internal static class ProductionDefinitionQueries
         line.ScrapFactor.ToString("0.0000", CultureInfo.InvariantCulture),
         line.IssuePolicy,
         line.PlannedYieldPercentage?.ToString("0.0000", CultureInfo.InvariantCulture),
-        line.OutputType);
+        line.OutputType,
+        string.Equals(line.LineType, DefinitionLineTypes.Output, StringComparison.Ordinal)
+            ? ProductionAllocations.Format(ProductionAllocations.Effective(line.AllocationPercentage, line.OutputType))
+            : null);
 
     internal static RoutingOperationView OperationView(RoutingOperation operation) => new(
         operation.Id,

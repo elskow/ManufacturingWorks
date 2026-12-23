@@ -48,6 +48,7 @@ public sealed record BomLine
     public string IssuePolicy { get; init; } = "";
     public decimal? PlannedYieldPercentage { get; init; }
     public string? OutputType { get; init; }
+    public decimal? AllocationPercentage { get; init; }
 }
 
 public sealed record RoutingOperation

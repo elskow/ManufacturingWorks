@@ -117,7 +117,10 @@ internal static class ProductionReportQueries
                     x.PlannedOutputPercentage.ToString("0.0000", CultureInfo.InvariantCulture),
                     x.YieldPercentage.ToString("0.0000", CultureInfo.InvariantCulture),
                     x.QualityStatus,
-                    x.MovementReference))
+                    x.MovementReference,
+                    x.UnitCost is { } unitCost
+                        ? Format.Money(Amounts.RoundMoney(x.Quantity * unitCost), currency)
+                        : null))
                 .ToList(),
             scrap
                 .OrderBy(x => x.OperationSequence)

@@ -1062,6 +1062,7 @@ internal static class ProductionReportRecorder
             }
         }
 
+        var outputUnitCosts = new Dictionary<Guid, decimal?>();
         StockMovement? movement = null;
 
         if (plan.Outputs.Count > 0)
@@ -1150,25 +1151,79 @@ internal static class ProductionReportRecorder
                 + priorConversionValue
                 + currentConversion.Total);
 
-            var priorOutputQuantity = await dependencies.Database.ProductionReportOutputs
+            var priorOutputs = await dependencies.Database.ProductionReportOutputs
                 .AsNoTracking()
                 .Where(x => x.TenantId == command.TenantId
                     && x.ProductionOrderId == order.Id
-                    && x.ItemId == order.OutputItemId
-                    && x.Uom == order.Uom
                     && !reversedReportIds.Contains(x.ReportId))
-                .Select(x => (decimal?)x.Quantity)
-                .SumAsync(cancellationToken) ?? 0m;
+                .GroupBy(x => x.ItemId)
+                .Select(group => new { ItemId = group.Key, Quantity = group.Sum(x => x.Quantity) })
+                .ToListAsync(cancellationToken);
 
-            var currentOutputQuantity = plan.Outputs
-                .Where(x => x.ItemId == order.OutputItemId && string.Equals(x.Uom, order.Uom, StringComparison.Ordinal))
-                .Sum(x => x.Quantity);
+            var cumulativeOutputQuantityByItem = priorOutputs.ToDictionary(
+                x => x.ItemId,
+                x => Amounts.RoundQuantity(x.Quantity));
 
-            var cumulativeOutputQuantity = priorOutputQuantity + currentOutputQuantity;
+            foreach (var group in plan.Outputs.GroupBy(x => x.ItemId))
+            {
+                cumulativeOutputQuantityByItem[group.Key] = Amounts.RoundQuantity(
+                    cumulativeOutputQuantityByItem.GetValueOrDefault(group.Key) + group.Sum(x => x.Quantity));
+            }
 
-            decimal? wipUnitCost = cumulativeOutputQuantity > 0m
-                ? Math.Round(accumulatedWipValue / cumulativeOutputQuantity, 6, MidpointRounding.AwayFromZero)
-                : null;
+            var allocationByItem = new Dictionary<Guid, decimal>();
+
+            if (string.Equals(order.ProductionModel, ProductionModels.Discrete, StringComparison.Ordinal))
+            {
+                allocationByItem[order.OutputItemId] = 100m;
+            }
+            else
+            {
+                foreach (var group in context.Snapshot.Lines
+                    .Where(x => string.Equals(x.LineType, DefinitionLineTypes.Output, StringComparison.Ordinal))
+                    .GroupBy(x => x.ItemId))
+                {
+                    allocationByItem[group.Key] = group.Sum(x =>
+                        ProductionAllocations.Effective(x.AllocationPercentage, x.OutputType));
+                }
+            }
+
+            foreach (var itemId in plan.Outputs.Select(x => x.ItemId).Distinct())
+            {
+                if (!allocationByItem.ContainsKey(itemId))
+                {
+                    allocationByItem[itemId] = itemId == order.OutputItemId ? 100m : 0m;
+                }
+            }
+
+            var allocatedValueByItem = new Dictionary<Guid, decimal>();
+
+            foreach (var allocation in allocationByItem)
+            {
+                if (cumulativeOutputQuantityByItem.GetValueOrDefault(allocation.Key) <= 0m)
+                {
+                    continue;
+                }
+
+                allocatedValueByItem[allocation.Key] = Amounts.RoundMoney(
+                    accumulatedWipValue * allocation.Value / 100m);
+            }
+
+            if (allocatedValueByItem.ContainsKey(order.OutputItemId))
+            {
+                var otherAllocatedValue = allocatedValueByItem
+                    .Where(x => x.Key != order.OutputItemId)
+                    .Sum(x => x.Value);
+                allocatedValueByItem[order.OutputItemId] = Math.Max(0m,
+                    Amounts.RoundMoney(accumulatedWipValue - otherAllocatedValue));
+            }
+
+            foreach (var allocation in allocatedValueByItem)
+            {
+                var cumulativeQuantity = cumulativeOutputQuantityByItem.GetValueOrDefault(allocation.Key);
+                outputUnitCosts[allocation.Key] = cumulativeQuantity > 0m
+                    ? Math.Round(allocation.Value / cumulativeQuantity, 6, MidpointRounding.AwayFromZero)
+                    : null;
+            }
 
             movement = await dependencies.StockMovements.PostProductionOutput(
                 new StockMovementRequest(
@@ -1186,9 +1241,7 @@ internal static class ProductionReportRecorder
                             x.Uom,
                             x.WarehouseId,
                             x.StorageLocationId,
-                            x.ItemId == order.OutputItemId && string.Equals(x.Uom, order.Uom, StringComparison.Ordinal)
-                                ? wipUnitCost
-                                : null,
+                            outputUnitCosts.GetValueOrDefault(x.ItemId),
                             x.LotId,
                             x.SerialId,
                             parentLotConsumptions,
@@ -1197,19 +1250,6 @@ internal static class ProductionReportRecorder
                             x.SerialCode))
                         .ToList()),
                 cancellationToken);
-        }
-
-        var outputUnitCosts = new Dictionary<Guid, decimal?>();
-
-        if (movement is not null)
-        {
-            foreach (var resultLine in movement.Lines)
-            {
-                if (resultLine.LineIndex >= 0 && resultLine.LineIndex < plan.Outputs.Count)
-                {
-                    outputUnitCosts[plan.Outputs[resultLine.LineIndex].ItemId] = resultLine.UnitCost;
-                }
-            }
         }
 
         return new ConsumptionStockPlan(

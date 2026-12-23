@@ -119,6 +119,19 @@ internal static class OutputTypes
     internal const string ByProduct = "by_product";
 }
 
+internal static class ProductionAllocations
+{
+    internal static decimal Effective(decimal? allocationPercentage, string? outputType) =>
+        allocationPercentage
+        ?? (string.Equals(outputType, OutputTypes.CoProduct, StringComparison.Ordinal)
+            || string.Equals(outputType, OutputTypes.ByProduct, StringComparison.Ordinal)
+                ? 0m
+                : 100m);
+
+    internal static string Format(decimal value) =>
+        value.ToString("0.000000", CultureInfo.InvariantCulture);
+}
+
 internal static class IssuePolicies
 {
     internal const string Manual = "manual";

@@ -37,7 +37,8 @@ internal static class ProductionDefinitionSnapshots
                         x.ScrapFactor,
                         x.IssuePolicy,
                         x.PlannedYieldPercentage,
-                        x.OutputType))
+                        x.OutputType,
+                        x.AllocationPercentage))
                     .ToList(),
                 operations
                     .OrderBy(x => x.Sequence)

@@ -29,7 +29,7 @@
                 <h4>Bill of material</h4>
                 <p class="m-0 mb-2 text-xs text-muted">
                     @(IsProcess
-                        ? "Process definitions need at least one input and output lines whose planned yields total 100%."
+                        ? "Process definitions need at least one input and output lines whose planned yields total 100%. Output cost allocations must each be positive and total 100% when more than one output exists."
                         : "Discrete definitions need at least one component line.")
                 </p>
 
@@ -77,6 +77,10 @@
                             <div class="min-w-0">
                                 <label class="block mb-1 text-xs font-semibold text-ink" for="@($"line-yield-{index}")">Planned yield %</label>
                                 <input id="@($"line-yield-{index}")" class="tabular-nums" @bind="line.YieldPercentage" inputmode="decimal" placeholder="100.0000" />
+                            </div>
+                            <div class="min-w-0">
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="@($"line-allocation-{index}")">Cost allocation %</label>
+                                <input id="@($"line-allocation-{index}")" class="tabular-nums" @bind="line.AllocationPercentage" inputmode="decimal" placeholder="100.000000" />
                             </div>
                         }
                         else

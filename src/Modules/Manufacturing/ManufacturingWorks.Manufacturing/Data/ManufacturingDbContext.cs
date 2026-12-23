@@ -70,6 +70,7 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
             entity.Property(x => x.QuantityPerParent).HasPrecision(18, 6);
             entity.Property(x => x.ScrapFactor).HasPrecision(9, 4);
             entity.Property(x => x.PlannedYieldPercentage).HasPrecision(9, 4);
+            entity.Property(x => x.AllocationPercentage).HasPrecision(9, 6);
             entity.HasOne<ProductionDefinitionRevision>().WithMany()
                 .HasForeignKey(x => x.RevisionId)
                 .OnDelete(DeleteBehavior.Restrict);

@@ -30,6 +30,11 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<decimal?>("AllocationPercentage")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("allocation_percentage");
+
                     b.Property<string>("IssuePolicy")
                         .IsRequired()
                         .HasMaxLength(16)

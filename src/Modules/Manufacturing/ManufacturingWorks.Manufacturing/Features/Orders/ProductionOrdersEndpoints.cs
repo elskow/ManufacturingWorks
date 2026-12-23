@@ -494,6 +494,14 @@ internal static class ProductionOrdersEndpoints
         var outputLinesByRevision = outputLines
             .GroupBy(x => x.RevisionId)
             .ToDictionary(x => x.Key, x => x.ToList());
+        var closedOrders = rows
+            .Where(x => string.Equals(x.Status, ProductionOrderStatuses.Closed, StringComparison.Ordinal))
+            .ToList();
+        var outputCostsByOrder = await ProductionOrderQueries.OutputCostsAsync(
+            database,
+            tenantId,
+            closedOrders,
+            cancellationToken);
 
         var page = new PageMetaView(
             hasMore && rows.Count > 0 ? CursorCodec.Encode(rows[^1].Id) : null,
@@ -506,7 +514,8 @@ internal static class ProductionOrdersEndpoints
                 operationsByOrder.GetValueOrDefault(order.Id, []),
                 order.DefinitionSnapshot is null
                     ? outputLinesByRevision.GetValueOrDefault(order.DefinitionRevisionId, [])
-                    : null))
+                    : null,
+                outputCostsByOrder.GetValueOrDefault(order.Id, [])))
                 .ToList(),
             page));
     }
@@ -540,8 +549,12 @@ internal static class ProductionOrdersEndpoints
         var outputLines = order.DefinitionSnapshot is null
             ? await ProductionOrderQueries.OutputLinesAsync(database, tenantId, order.DefinitionRevisionId, cancellationToken)
             : null;
+        var outputCosts = order.Status == ProductionOrderStatuses.Closed
+            ? (await ProductionOrderQueries.OutputCostsAsync(database, tenantId, [order], cancellationToken))
+                .GetValueOrDefault(order.Id, [])
+            : [];
 
         context.SetVersionHeader(order.Version);
-        return Results.Ok(ProductionOrderQueries.View(order, materials, operations, outputLines));
+        return Results.Ok(ProductionOrderQueries.View(order, materials, operations, outputLines, outputCosts));
     }
 }

@@ -132,9 +132,21 @@ internal static class ProductionRevisionBuilder
                     IssuePolicy = IssuePolicies.Manual,
                     PlannedYieldPercentage = yieldPercentage,
                     OutputType = outputType,
+                    AllocationPercentage = ParseAllocationPercentage(line.AllocationPercentage, currentLineNumber),
                 });
 
                 continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(line.AllocationPercentage))
+            {
+                throw new Rejection(
+                    RejectionCodes.MANUFACTURING_ALLOCATION_INVALID,
+                    "Only output lines may carry a cost allocation percentage.",
+                    new Dictionary<string, string>
+                    {
+                        [$"lines.{currentLineNumber - 1}.allocationPercentage"] = "Remove the allocation from an input line.",
+                    });
             }
 
             if (line.ItemId == definition.ItemId)
@@ -173,7 +185,66 @@ internal static class ProductionRevisionBuilder
                 IssuePolicy = NormalizeIssuePolicy(line.IssuePolicy, currentLineNumber),
                 PlannedYieldPercentage = null,
                 OutputType = null,
+                AllocationPercentage = null,
             });
+        }
+
+        var outputLines = lines
+            .Where(x => string.Equals(x.LineType, DefinitionLineTypes.Output, StringComparison.Ordinal))
+            .ToList();
+
+        if (outputLines.Count == 1)
+        {
+            var only = outputLines[0];
+
+            if (only.AllocationPercentage is { } supplied && Math.Abs(supplied - 100m) > 0.0001m)
+            {
+                throw new Rejection(
+                    RejectionCodes.MANUFACTURING_ALLOCATION_INVALID,
+                    "A single output line carries the full cost allocation of 100.000000.",
+                    new Dictionary<string, string>
+                    {
+                        [$"lines.{only.LineNumber - 1}.allocationPercentage"] = "Use 100.000000 or omit it.",
+                    });
+            }
+
+            var index = lines.FindIndex(x => x.LineNumber == only.LineNumber);
+            lines[index] = only with { AllocationPercentage = 100m };
+        }
+        else if (outputLines.Count > 1)
+        {
+            decimal totalAllocation = 0m;
+            var allocationFields = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            foreach (var output in outputLines)
+            {
+                if (output.AllocationPercentage is not { } allocation || allocation <= 0m)
+                {
+                    allocationFields[$"lines.{output.LineNumber - 1}.allocationPercentage"] = "Greater than zero.";
+                    continue;
+                }
+
+                totalAllocation += allocation;
+            }
+
+            if (allocationFields.Count > 0)
+            {
+                throw new Rejection(
+                    RejectionCodes.MANUFACTURING_ALLOCATION_INVALID,
+                    "Every output line of a multi-output revision requires a positive cost allocation percentage.",
+                    allocationFields);
+            }
+
+            if (Math.Abs(totalAllocation - 100m) > 0.0001m)
+            {
+                throw new Rejection(
+                    RejectionCodes.MANUFACTURING_ALLOCATION_INVALID,
+                    "The cost allocation percentages of output lines must total 100.000000.",
+                    new Dictionary<string, string>
+                    {
+                        ["lines.allocationPercentage"] = totalAllocation.ToString("0.000000", CultureInfo.InvariantCulture),
+                    });
+            }
         }
 
         if (string.Equals(definition.ProductionModel, ProductionModels.Process, StringComparison.Ordinal))
@@ -296,6 +367,7 @@ internal static class ProductionRevisionBuilder
         if (string.IsNullOrEmpty(requested))
         {
             return line.PlannedYieldPercentage is null && line.OutputType is null
+                && string.IsNullOrWhiteSpace(line.AllocationPercentage)
                 ? DefinitionLineTypes.Input
                 : DefinitionLineTypes.Output;
         }
@@ -309,6 +381,29 @@ internal static class ProductionRevisionBuilder
                 "The line type must be input or output.",
                 new Dictionary<string, string> { ["lineType"] = "input or output." }),
         };
+    }
+
+    private static decimal? ParseAllocationPercentage(string? value, int lineNumber)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        if (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed)
+            || parsed <= 0m
+            || parsed > 100m)
+        {
+            throw new Rejection(
+                RejectionCodes.MANUFACTURING_ALLOCATION_INVALID,
+                "A cost allocation percentage must be greater than zero and at most 100.",
+                new Dictionary<string, string>
+                {
+                    [$"lines.{lineNumber - 1}.allocationPercentage"] = "Greater than 0 and at most 100.",
+                });
+        }
+
+        return Math.Round(parsed, 6, MidpointRounding.AwayFromZero);
     }
 
     private static string NormalizeIssuePolicy(string? value, int lineNumber)

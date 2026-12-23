@@ -26,7 +26,8 @@ internal sealed record ProductionLinePayload(
     string? ScrapFactor,
     string? IssuePolicy,
     string? PlannedYieldPercentage,
-    string? OutputType);
+    string? OutputType,
+    string? AllocationPercentage = null);
 
 internal sealed record RoutingOperationPayload(
     int Sequence,
@@ -77,7 +78,8 @@ internal sealed record BomLineView(
     string ScrapFactor,
     string IssuePolicy,
     string? PlannedYieldPercentage,
-    string? OutputType);
+    string? OutputType,
+    string? AllocationPercentage);
 
 internal sealed record RoutingOperationView(
     Guid Id,
@@ -193,14 +195,21 @@ internal sealed record ProductionOrderOutputLineView(
     Guid ItemId,
     string Uom,
     string? PlannedYieldPercentage,
-    string? OutputType);
+    string? OutputType,
+    string? AllocationPercentage);
 
 internal sealed record ProductionCostFactsView(
     MoneyView MaterialValue,
     MoneyView LaborValue,
     MoneyView MachineValue,
     MoneyView OverheadValue,
-    MoneyView WipValue);
+    MoneyView WipValue,
+    IReadOnlyList<ProductionOutputCostView> Outputs);
+
+internal sealed record ProductionOutputCostView(
+    Guid ItemId,
+    QuantityView Quantity,
+    MoneyView AllocatedValue);
 
 internal sealed record ProductionOrderMaterialView(
     Guid Id,
@@ -375,7 +384,8 @@ internal sealed record ProductionReportOutputView(
     string PlannedOutputPercentage,
     string YieldPercentage,
     string QualityStatus,
-    string MovementReference);
+    string MovementReference,
+    MoneyView? AllocatedValue = null);
 
 internal sealed record ScrapRecordView(
     Guid Id,
@@ -527,7 +537,8 @@ internal sealed record SnapshotLine(
     decimal ScrapFactor,
     string IssuePolicy,
     decimal? PlannedYieldPercentage,
-    string? OutputType);
+    string? OutputType,
+    decimal? AllocationPercentage = null);
 
 internal sealed record SnapshotOperation(
     int Sequence,

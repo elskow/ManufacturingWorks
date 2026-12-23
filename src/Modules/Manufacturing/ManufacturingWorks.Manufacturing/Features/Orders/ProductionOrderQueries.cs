@@ -111,7 +111,8 @@ internal static class ProductionOrderQueries
         ProductionOrder order,
         IEnumerable<ProductionOrderMaterial> materials,
         IEnumerable<ProductionOrderOperation> operations,
-        IReadOnlyList<BomLine>? outputLines = null)
+        IReadOnlyList<BomLine>? outputLines = null,
+        IReadOnlyList<ProductionOutputCostView>? outputCosts = null)
     {
         var resolvedOutputLines = outputLines ?? OutputLinesFromSnapshot(order);
         var closed = string.Equals(order.Status, ProductionOrderStatuses.Closed, StringComparison.Ordinal);
@@ -148,7 +149,8 @@ internal static class ProductionOrderQueries
                     Format.Money(order.LaborValue, order.Currency),
                     Format.Money(order.MachineValue, order.Currency),
                     Format.Money(order.OverheadValue, order.Currency),
-                    Format.Money(order.WipValue, order.Currency))
+                    Format.Money(order.WipValue, order.Currency),
+                    outputCosts ?? [])
                 : null,
             order.VarianceValue is { } variance
                 ? Format.Money(variance, order.Currency)
@@ -196,7 +198,8 @@ internal static class ProductionOrderQueries
                     line.ItemId,
                     line.Uom,
                     line.PlannedYieldPercentage?.ToString("0.0000", CultureInfo.InvariantCulture),
-                    line.OutputType))
+                    line.OutputType,
+                    ProductionAllocations.Format(ProductionAllocations.Effective(line.AllocationPercentage, line.OutputType))))
                 .ToList(),
             order.DepartmentId);
     }
@@ -225,6 +228,7 @@ internal static class ProductionOrderQueries
                 IssuePolicy = line.IssuePolicy,
                 PlannedYieldPercentage = line.PlannedYieldPercentage,
                 OutputType = line.OutputType,
+                AllocationPercentage = line.AllocationPercentage,
             })
             .ToList();
     }
@@ -256,9 +260,55 @@ internal static class ProductionOrderQueries
         var outputLines = order.DefinitionSnapshot is null
             ? await OutputLinesAsync(database, tenantId, order.DefinitionRevisionId, cancellationToken)
             : null;
+        var outputCosts = order.Status == ProductionOrderStatuses.Closed
+            ? (await OutputCostsAsync(database, tenantId, [order], cancellationToken)).GetValueOrDefault(order.Id, [])
+            : [];
 
-        return View(order, materials, operations, outputLines);
+        return View(order, materials, operations, outputLines, outputCosts);
 
+    }
+
+    internal static async Task<Dictionary<Guid, List<ProductionOutputCostView>>> OutputCostsAsync(
+        ManufacturingDbContext database,
+        Guid tenantId,
+        IReadOnlyList<ProductionOrder> orders,
+        CancellationToken cancellationToken)
+    {
+        if (orders.Count == 0)
+        {
+            return [];
+        }
+
+        var orderIds = orders.Select(x => x.Id).ToList();
+        var reversedReportIds = database.ProductionReportReversals
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && orderIds.Contains(x.ProductionOrderId))
+            .Select(x => x.OriginalReportId);
+        var outputs = await database.ProductionReportOutputs
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && orderIds.Contains(x.ProductionOrderId)
+                && !reversedReportIds.Contains(x.ReportId))
+            .OrderBy(x => x.LineNumber)
+            .ToListAsync(cancellationToken);
+        var currencyByOrder = orders.ToDictionary(x => x.Id, x => x.Currency);
+
+        return outputs
+            .GroupBy(x => x.ProductionOrderId)
+            .ToDictionary(
+                group => group.Key,
+                group => group
+                    .GroupBy(x => x.ItemId)
+                    .Select(itemGroup => new ProductionOutputCostView(
+                        itemGroup.Key,
+                        Format.Quantity(
+                            Amounts.RoundQuantity(itemGroup.Sum(x => x.Quantity)),
+                            itemGroup.First().Uom),
+                        Format.Money(
+                            Amounts.RoundMoney(itemGroup.Sum(x => Amounts.RoundMoney(
+                                x.Quantity * (x.UnitCost ?? 0m)))),
+                            currencyByOrder[group.Key])))
+                    .ToList());
     }
 
     internal static async Task<bool> HasExecutedFactsAsync(

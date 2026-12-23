@@ -351,6 +351,37 @@
             </div>
         }
 
+    @if (Order.OutputLines.Count > 0)
+    {
+        <h4>Output lines</h4>
+        <div class="w-full overflow-auto rounded-control border border-line">
+            <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-9 [&_thead_th]:px-3 [&_thead_th]:bg-surface-2/60 [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-[0.6875rem] [&_thead_th]:font-semibold [&_thead_th]:uppercase [&_thead_th]:tracking-[0.06em] [&_thead_th]:text-muted [&_thead_th]:text-left [&_td]:h-9 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0">
+                <caption class="sr-only">Order output lines</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Item</th>
+                        <th scope="col">Output type</th>
+                        <th scope="col">Unit</th>
+                        <th scope="col" class="text-right tabular-nums">Planned yield %</th>
+                        <th scope="col" class="text-right tabular-nums">Cost allocation %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in Order.OutputLines)
+                    {
+                        <tr @key="line">
+                            <td>@ItemLabel(line.ItemId)</td>
+                            <td>@(line.OutputType is { } outputType ? Display.Label(outputType) : "—")</td>
+                            <td>@line.Uom</td>
+                            <td class="text-right tabular-nums">@(line.PlannedYieldPercentage ?? "100.0000")%</td>
+                            <td class="text-right tabular-nums">@(line.AllocationPercentage ?? "100.000000")%</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
     @if (Order.MaterialRequirements.Count > 0)
     {
         <h4>Material requirements</h4>
@@ -640,6 +671,10 @@
                                 <span class="tabular-nums">
                                     Output @ItemLabel(line.ItemId) · @Display.Quantity(line.Quantity) ·
                                     <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(line.QualityStatus)">@Display.Label(line.QualityStatus)</span>
+                                    @if (line.AllocatedValue is { } allocatedValue)
+                                    {
+                                        <text> · allocated @Display.Money(allocatedValue)</text>
+                                    }
                                     @if (line.LotId is { } lotId)
                                     {
                                         <text> · lot @ShortId(lotId)</text>
@@ -734,6 +769,15 @@
             overhead @Display.Money(cost.OverheadValue) ·
             variance @(Order.VarianceValue is { } variance ? Display.Money(variance) : "None")
         </p>
+        @if (cost.Outputs is { Count: > 0 })
+        {
+            <ul class="m-0 mt-1 grid list-none gap-1 p-0 text-xs text-muted">
+                @foreach (var output in cost.Outputs)
+                {
+                    <li class="tabular-nums">@ItemLabel(output.ItemId) · @Display.Quantity(output.Quantity) · allocated @Display.Money(output.AllocatedValue)</li>
+                }
+            </ul>
+        }
     }
 
         </ChildContent>

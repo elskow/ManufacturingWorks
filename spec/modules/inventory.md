@@ -91,9 +91,9 @@ Reservation stays `active` until full release sets `released` or full consumptio
 
 ### Receive production output
 
-1. Operator reports output, lot, destination, optional unit cost.
+1. Operator reports output, lot, destination, allocated unit cost.
 2. Inventory validates tracking, quality gate, genealogy consumptions.
-3. Inventory posts at WIP cost and writes genealogy.
+3. Inventory posts at the explicit allocated unit cost through normal valuation and writes genealogy.
 
 ### Return issued production material
 
@@ -211,6 +211,8 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Issue above reservation open quantity fails with `INVENTORY_RESERVATION_EXCEEDS_OPEN`.
 - Valid citation consumes reservation in posting transaction, reduces reserved, records history, emits `ReservationConsumed`.
 - Production output requires lot for lot-tracked item and quantity 1.000000 for serial-tracked item.
+- Production output lines carry the explicit unit cost allocated by Manufacturing; Inventory values each receipt line at that unit cost through normal moving-average valuation and posts `inventory.production_output` accounting. Receipts without an explicit unit cost fall back to current valuation cost.
+- Production report reversal issues output stock at the recorded output unit cost and does not recompute Manufacturing WIP allocations.
 - Production return receipts use the recorded unit cost, moving-average receipt valuation, and `inventory.production_output` accounting event; they skip inspection gates and genealogy checks and publish `ProductionReturnReceived`.
 - `IQualitySourceEventReader` lists positive `quality_hold` ledger entries and maps goods receipt to Procurement `goods_receipt`, production output to Manufacturing `production_order`, and sales return to Sales `sales_return`.
 - If output lot exists, every input lot with negative ledger entry for order must appear in `LotConsumptions`, else `INVENTORY_GENEALOGY_CONSUMPTIONS_REQUIRED`.
@@ -449,7 +451,7 @@ Inventory consumes no integration events. It uses synchronous contracts and publ
 | `IOpenScopeTransactionReader` | Outbound | Platform | Lists open transfers, adjustments, reservations, non-zero balances. |
 | `GoodsReceiptPosted` | Outbound | Procurement, Accounting, Reporting | Receipt posting, document, lines, accounting status. |
 | `GoodsIssuePosted` | Outbound | Sales, Manufacturing, Accounting, Reporting | Issue posting, document, lines, accounting status. |
-| `ProductionOutputRecorded` | Outbound | Manufacturing, Quality, Accounting, Reporting | Output posting, document, lines, accounting status. |
+|`ProductionOutputRecorded` | Outbound | Manufacturing, Quality, Accounting, Reporting | Output posting, document, lines with explicit allocated unit costs, accounting status. |
 | `ProductionIssuePosted` | Outbound | Manufacturing, Accounting, Reporting | Issue posting, document, lines. |
 | `ProductionReturnReceived` | Outbound | Manufacturing, Accounting, Reporting | Return receipt posting, document, lines, accounting status. |
 | `SalesReturnReceived` | Outbound | Sales, Quality, Accounting | Return posting, status lines, accounting status. |

@@ -139,7 +139,7 @@
                                     <th scope="col">Type</th>
                                     <th scope="col">Item</th>
                                     <th scope="col" class="text-right tabular-nums">Quantity</th>
-                                    <th scope="col">Policy or yield</th>
+                                    <th scope="col">Policy / yield / allocation</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -153,7 +153,7 @@
                                         <td>
                                             @if (line.OutputType is not null)
                                             {
-                                                <span>@Display.Label(line.OutputType) · yield @(line.PlannedYieldPercentage ?? "100.0000")%</span>
+                                                <span>@Display.Label(line.OutputType) · yield @(line.PlannedYieldPercentage ?? "100.0000")% · allocation @(line.AllocationPercentage ?? "100.000000")%</span>
                                             }
                                             else
                                             {

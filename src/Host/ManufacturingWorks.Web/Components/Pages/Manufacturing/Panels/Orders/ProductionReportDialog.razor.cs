@@ -132,6 +132,7 @@ public partial class ProductionReportDialog
                     Uom = line.Uom,
                     PlannedYieldPercentage = line.PlannedYieldPercentage ?? "",
                     OutputType = line.OutputType,
+                    AllocationPercentage = line.AllocationPercentage,
                 })
                 .ToList()
             : [
@@ -140,6 +141,7 @@ public partial class ProductionReportDialog
                     ItemId = Order.OutputItemId,
                     Uom = Order.PlannedQuantity.Uom,
                     PlannedYieldPercentage = "100.0000",
+                    AllocationPercentage = "100.000000",
                 },
             ];
 
@@ -613,6 +615,8 @@ public partial class ProductionReportDialog
         public string PlannedYieldPercentage { get; set; } = "";
 
         public string? OutputType { get; set; }
+
+        public string? AllocationPercentage { get; set; }
 
         public string Quantity { get; set; } = "";
 

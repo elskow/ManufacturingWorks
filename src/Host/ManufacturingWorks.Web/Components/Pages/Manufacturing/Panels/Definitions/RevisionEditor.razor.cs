@@ -31,6 +31,7 @@ public partial class RevisionEditor
         public string IssuePolicy { get; set; } = "manual";
         public string YieldPercentage { get; set; } = "100.0000";
         public string OutputType { get; set; } = "main";
+        public string AllocationPercentage { get; set; } = "";
     }
 
     private sealed class OperationDraft
@@ -89,6 +90,7 @@ public partial class RevisionEditor
                     ItemId = Definition.ItemId,
                     YieldPercentage = "100.0000",
                     OutputType = "main",
+                    AllocationPercentage = "100.000000",
                 });
             }
         }
@@ -119,6 +121,7 @@ public partial class RevisionEditor
         IssuePolicy = string.IsNullOrWhiteSpace(line.IssuePolicy) ? "manual" : line.IssuePolicy,
         YieldPercentage = string.IsNullOrWhiteSpace(line.PlannedYieldPercentage) ? "100.0000" : line.PlannedYieldPercentage,
         OutputType = string.IsNullOrWhiteSpace(line.OutputType) ? "main" : line.OutputType,
+        AllocationPercentage = line.AllocationPercentage ?? "",
     };
 
     private static string SuggestCode(string? current)
@@ -277,6 +280,9 @@ public partial class RevisionEditor
                     quantity = new { value = "1.000000", uom = item.BaseUom },
                     plannedYieldPercentage = percentage.ToString("0.0000", CultureInfo.InvariantCulture),
                     outputType = line.OutputType,
+                    allocationPercentage = string.IsNullOrWhiteSpace(line.AllocationPercentage)
+                        ? null
+                        : line.AllocationPercentage.Trim(),
                 });
 
                 continue;

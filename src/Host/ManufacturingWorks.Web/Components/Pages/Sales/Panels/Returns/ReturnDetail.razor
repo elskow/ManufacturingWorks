@@ -8,6 +8,14 @@
                            Disabled="@Busy"
                            OnConfirm="@(() => OnAuthorize.InvokeAsync(Return))" />
         }
+        @if (CanCancel)
+        {
+            <ConfirmAction Label="Cancel return" Variant="secondary"
+                           Prompt="@($"Cancel sales return {Return.ReturnNumber}?")"
+                           ConfirmLabel="Cancel return"
+                           Disabled="@Busy"
+                           OnConfirm="@(() => OnCancel.InvokeAsync(Return))" />
+        }
     </Actions>
     <ChildContent>
         <dl class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 m-0 mb-3 text-[0.8125rem]">
@@ -28,6 +36,10 @@
         <StatusTrack Steps="ReturnProgressSteps" CurrentIndex="ReturnProgressIndex(Return.Status)" AriaLabel="Sales return progress" />
         <DocumentFlow Steps="ReturnFlow(Return)" AriaLabel="Sales return document flow" />
         <p class="text-muted text-xs mt-2 mb-3">Reason @Return.Reason · authorized @Display.Timestamp(Return.AuthorizedAt)@(string.IsNullOrWhiteSpace(Return.StockPostingNumber) ? "" : $" · stock posting {Return.StockPostingNumber}")@(string.IsNullOrWhiteSpace(Return.AccountingReference) ? "" : $" · credit note {Return.AccountingReference}").</p>
+        @if (Return.CancelledAt is { } cancelledAt)
+        {
+            <p class="text-muted text-xs mt-0 mb-3">Cancelled @Display.Timestamp(cancelledAt)@(string.IsNullOrWhiteSpace(Return.CancellationReason) ? "" : $" · {Return.CancellationReason}").</p>
+        }
         @if (!string.IsNullOrWhiteSpace(Return.StockStatus))
         {
             <p class="text-muted text-xs mt-0 mb-3">Returned stock status <strong class="text-ink">@Display.Label(Return.StockStatus)</strong>@(string.IsNullOrWhiteSpace(Return.DispositionReference) ? "" : $" · disposition reference {Return.DispositionReference}").</p>

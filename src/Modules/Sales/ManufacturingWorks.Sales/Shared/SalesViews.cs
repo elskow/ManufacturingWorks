@@ -49,8 +49,12 @@ internal sealed record QuotationView(
     string Currency,
     MoneyView TotalAmount,
     DateTimeOffset? AcceptedAt,
+    DateTimeOffset? RejectedAt,
+    string? RejectionReason,
     IReadOnlyList<QuotationLineView> Lines,
     int Version);
+
+internal sealed record RejectQuotationRequest(string? Reason);
 
 internal sealed record CreateSalesOrderLinePayload(
     Guid ItemId,
@@ -168,6 +172,7 @@ internal sealed record SalesOrderView(
     DateTimeOffset? ConfirmedAt,
     DateTimeOffset? CancelledAt,
     DateTimeOffset? RejectedAt,
+    Guid CreatedBy,
     IReadOnlyList<SalesOrderLineView> Lines,
     int Version,
     Guid? CounterpartLegalEntityId,
@@ -212,6 +217,8 @@ internal sealed record DeliveryRequestView(
     string Status,
     DateOnly ShipDate,
     DateTimeOffset? ConfirmedAt,
+    DateTimeOffset? CancelledAt,
+    string? CancellationReason,
     Guid? StockPostingId,
     string? StockPostingNumber,
     Guid? InvoiceId,
@@ -222,6 +229,8 @@ internal sealed record DeliveryRequestView(
     ShipToView? ShipTo,
     IReadOnlyList<DeliveryRequestLineView> Lines,
     int Version);
+
+internal sealed record CancelDeliveryRequest(string? Reason);
 
 internal sealed record CreateCustomerInvoiceRequestRequest(
     Guid SalesOrderId,
@@ -273,6 +282,8 @@ internal sealed record CreateSalesReturnRequest(
     string? Reason,
     IReadOnlyList<CreateSalesReturnLinePayload>? Lines);
 
+internal sealed record CancelSalesReturnRequest(string? Reason);
+
 internal sealed record SalesReturnLineView(
     Guid Id,
     int LineNumber,
@@ -302,6 +313,8 @@ internal sealed record SalesReturnView(
     string Status,
     string Reason,
     DateTimeOffset? AuthorizedAt,
+    DateTimeOffset? CancelledAt,
+    string? CancellationReason,
     Guid? StockPostingId,
     string? StockPostingNumber,
     string? StockStatus,

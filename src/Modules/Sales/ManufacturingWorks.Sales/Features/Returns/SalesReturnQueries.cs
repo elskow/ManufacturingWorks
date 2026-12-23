@@ -187,6 +187,8 @@ internal static class SalesReturnQueries
             salesReturn.Status,
             salesReturn.Reason,
             salesReturn.AuthorizedAt,
+            salesReturn.CancelledAt,
+            salesReturn.CancellationReason,
             salesReturn.StockPostingId,
             salesReturn.StockPostingNumber,
             headerStockStatus,

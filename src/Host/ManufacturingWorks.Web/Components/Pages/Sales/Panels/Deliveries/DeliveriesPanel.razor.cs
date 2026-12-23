@@ -32,6 +32,7 @@ public partial class DeliveriesPanel
     private bool _busy;
     private ApiProblem? _pageProblem;
     private ApiProblem? _actionProblem;
+    private ApiProblem? _deliveryProblem;
     private string? _success;
 
     private Guid? _loadedEntityId;
@@ -131,6 +132,7 @@ public partial class DeliveriesPanel
         _busy = false;
         _pageProblem = null;
         _actionProblem = null;
+        _deliveryProblem = null;
         _success = null;
         _appliedDeliveryPreselect = null;
     }
@@ -230,8 +232,44 @@ public partial class DeliveriesPanel
         _selectedDelivery = delivery;
     }
 
-    private void SelectDelivery(DeliveryRequest delivery) =>
+    private void SelectDelivery(DeliveryRequest delivery)
+    {
+        _deliveryProblem = null;
         _selectedDelivery = _selectedDelivery?.Id == delivery.Id ? null : delivery;
+    }
+
+    private void CloseDeliveryDetail()
+    {
+        _selectedDelivery = null;
+        _deliveryProblem = null;
+    }
+
+    private async Task CancelDeliveryAsync(DeliveryRequest delivery)
+    {
+        _actionProblem = null;
+        _deliveryProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<DeliveryRequest>(
+            $"delivery-requests/{delivery.Id}/cancel",
+            new { reason = "Cancelled from the web console." },
+            idempotencyKey: $"web-delivery-cancel:{delivery.Id}:{delivery.Version}",
+            ifMatch: delivery.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _deliveryProblem = result.Problem;
+            _selectedDelivery = _deliveries.FirstOrDefault(x => x.Id == delivery.Id) ?? delivery;
+            return;
+        }
+
+        _success = $"Delivery request {result.Value.DeliveryRequestNumber} cancelled.";
+        await LoadAsync();
+        _selectedDelivery = _deliveries.FirstOrDefault(x => x.Id == delivery.Id);
+    }
 
     private async Task ConfirmDeliveryAsync(DeliveryRequest delivery)
     {
@@ -249,7 +287,8 @@ public partial class DeliveriesPanel
 
         if (!result.Ok || result.Value is null)
         {
-            _actionProblem = result.Problem;
+            _deliveryProblem = result.Problem;
+            _selectedDelivery = _deliveries.FirstOrDefault(x => x.Id == delivery.Id) ?? delivery;
             return;
         }
 

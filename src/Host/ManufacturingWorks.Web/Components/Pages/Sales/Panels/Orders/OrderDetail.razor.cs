@@ -50,6 +50,8 @@ public partial class OrderDetail
 
     [Parameter] public EventCallback<SalesOrder> OnCancel { get; set; }
 
+    [Parameter] public EventCallback<SalesOrderLine> OnCancelLine { get; set; }
+
     private readonly Dictionary<Guid, ReserveLineState> _reserveStates = [];
     private readonly Dictionary<Guid, List<StorageLocation>> _locations = [];
 
@@ -83,6 +85,19 @@ public partial class OrderDetail
 
     private static bool IsReservableStatus(string status) =>
         status is "confirmed" or "partially_reserved" or "reserved" or "partially_delivered" or "partially_invoiced";
+
+    private static decimal CancellableLineQuantity(SalesOrderLine line) =>
+        Math.Max(
+            0m,
+            line.OrderedQuantity.Amount
+            - Math.Max(line.DeliveredQuantity.Amount, line.InvoicedQuantity.Amount)
+            - line.ReservedQuantity.Amount
+            - line.CancelledQuantity.Amount);
+
+    private bool CanCancelLine(SalesOrderLine line) =>
+        _canOrderManage
+        && IsReservableStatus(Order.Status)
+        && CancellableLineQuantity(line) > 0;
 
     private async Task LoadReserveStatesAsync()
     {

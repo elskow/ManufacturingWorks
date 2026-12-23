@@ -37,16 +37,17 @@ These flows show the cross-module sequence and the key handoff objects. The modu
 2. Sales → request credit and availability checks → Accounting checks credit exposure and Inventory checks availability.
 3. Inventory → when stock is available, reserve stock for the sales order → the reservation secures stock allocation.
 4. Sales → create pick, pack, and delivery instructions → Inventory prepares the goods issue.
-5. Inventory → post the goods issue → stock leaves inventory and Accounting receives the issue fact.
-6. Accounting → recognize cost of goods sold at goods issue → the issue value reaches the ledger.
-7. Sales → request the customer invoice → Accounting creates the invoice from delivery and sales facts.
-8. Accounting → post accounts receivable, revenue, and tax → the customer balance and revenue reach the ledger.
-9. Accounting → record the customer payment → the payment closes or reduces the receivable.
-10. Accounting → reconcile the bank statement → the payment reaches reconciled status.
-11. Inventory → receive returned goods → if Quality inspection is required, Inventory requests inspection.
-12. Quality (inspection gate) → when inspection is required, inspect returned goods → Quality records the return disposition.
-13. Inventory → apply the return disposition → returned stock enters accepted, held, or rejected status.
-14. Accounting → issue the customer return credit → Accounting reverses the related receivable and revenue.
+5. Sales → cancel a draft, confirmed, partially reserved, or reserved order before delivery, or cancel an unposted delivery → Inventory releases remaining reservations and Sales restores reserved quantities.
+6. Inventory → post the goods issue → stock leaves inventory and Accounting receives the issue fact. A posted delivery cannot be cancelled and is corrected through returns.
+7. Accounting → recognize cost of goods sold at goods issue → the issue value reaches the ledger.
+8. Sales → request the customer invoice → Accounting creates the invoice from delivery and sales facts.
+9. Accounting → post accounts receivable, revenue, and tax → the customer balance and revenue reach the ledger.
+10. Accounting → record the customer payment → the payment closes or reduces the receivable.
+11. Accounting → reconcile the bank statement → the payment reaches reconciled status.
+12. Inventory → receive returned goods → if Quality inspection is required, Inventory requests inspection.
+13. Quality (inspection gate) → when inspection is required, inspect returned goods → Quality records the return disposition.
+14. Inventory → apply the return disposition → returned stock enters accepted, held, or rejected status.
+15. Accounting → issue the customer return credit → Accounting reverses the related receivable and revenue. A draft or pre-posting sales return may be cancelled to restore ordered quantities; a posted return is reversed through Inventory return-receipt reversal and Accounting credit-note reversal.
 
 ## Record-to-Report
 

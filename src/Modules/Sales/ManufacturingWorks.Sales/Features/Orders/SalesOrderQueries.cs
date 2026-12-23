@@ -146,6 +146,7 @@ internal static class SalesOrderQueries
         order.ConfirmedAt,
         order.CancelledAt,
         order.RejectedAt,
+        order.CreatedBy,
         lines
             .OrderBy(x => x.LineNumber)
             .Select(line => new SalesOrderLineView(

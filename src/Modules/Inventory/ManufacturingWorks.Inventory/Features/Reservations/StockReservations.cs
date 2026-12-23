@@ -413,6 +413,56 @@ public sealed class StockReservations(
             cancellationToken);
     }
 
+    public async Task ReleaseQuantity(
+        Guid reservationId,
+        decimal quantity,
+        string uom,
+        string idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        var session = InventoryRequestContext.Session(httpContextAccessor);
+        var tenantId = session.RequiredTenantId;
+        var reservation = await LoadAsync(tenantId, reservationId, cancellationToken);
+        var normalizedUom = uom?.Trim() ?? "";
+
+        if (quantity <= 0)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_QUANTITY_INVALID,
+                "The release quantity must be positive.",
+                new Dictionary<string, string> { ["quantity"] = "Must be positive." });
+        }
+
+        if (normalizedUom.Length == 0)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_UOM_MISMATCH,
+                "A unit of measure is required.",
+                new Dictionary<string, string> { ["uom"] = "Required." });
+        }
+
+        var releaseQuantity = Amounts.RoundQuantity(quantity);
+
+        if (!string.Equals(normalizedUom, reservation.Uom, StringComparison.OrdinalIgnoreCase))
+        {
+            var snapshot = await items.Get(tenantId, reservation.ItemId, cancellationToken);
+            releaseQuantity = Amounts.RoundQuantity(await InventoryItems.BaseQuantityAsync(
+                uomConverter,
+                tenantId,
+                snapshot,
+                quantity,
+                normalizedUom,
+                cancellationToken));
+        }
+
+        await ReleaseAsync(
+            reservation,
+            releaseQuantity,
+            idempotencyKey,
+            cancellationToken,
+            "sales_cancellation");
+    }
+
     public async Task<IReadOnlyList<ReservationDetail>> GetActiveByDemand(
         Guid tenantId,
         DocumentReference demand,

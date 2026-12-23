@@ -62,6 +62,7 @@
                              Busy="_busy"
                              OnIssue="IssueQuotationAsync"
                              OnAccept="AcceptQuotationAsync"
+                             OnReject="RejectQuotationAsync"
                              OnClose="() => _selectedQuotation = null" />
         }
 
@@ -132,6 +133,11 @@
                                                            ConfirmLabel="Accept"
                                                            Disabled="@_busy"
                                                            OnConfirm="@(() => AcceptQuotationAsync(quotation))" />
+                                            <ConfirmAction Label="Reject" Variant="secondary"
+                                                           Prompt="@($"Reject {quotation.QuotationNumber}?")"
+                                                           ConfirmLabel="Reject"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => RejectQuotationAsync(quotation))" />
                                         }
                                     }
                                 </td>
@@ -189,6 +195,11 @@
                                                    ConfirmLabel="Accept"
                                                    Disabled="@_busy"
                                                    OnConfirm="@(() => AcceptQuotationAsync(quotation))" />
+                                    <ConfirmAction Label="Reject" Variant="secondary"
+                                                   Prompt="@($"Reject {quotation.QuotationNumber}?")"
+                                                   ConfirmLabel="Reject"
+                                                   Disabled="@_busy"
+                                                   OnConfirm="@(() => RejectQuotationAsync(quotation))" />
                                 }
                             }
                         </div>

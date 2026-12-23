@@ -269,6 +269,30 @@ public partial class QuotationsPanel
         _selectedQuotation = _quotations.FirstOrDefault(x => x.Id == quotation.Id);
     }
 
+    private async Task RejectQuotationAsync(Quotation quotation)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<Quotation>(
+            $"quotations/{quotation.Id}/reject",
+            new { reason = "Rejected from the web console." },
+            ifMatch: quotation.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Quotation {result.Value.QuotationNumber} rejected.";
+        await LoadAsync();
+        _selectedQuotation = _quotations.FirstOrDefault(x => x.Id == quotation.Id);
+    }
+
     private async Task AcceptQuotationAsync(Quotation quotation)
     {
         _actionProblem = null;

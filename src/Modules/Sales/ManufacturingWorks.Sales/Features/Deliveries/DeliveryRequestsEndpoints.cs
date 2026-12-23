@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
-internal static class DeliveryRequestsEndpoints
+internal static partial class DeliveryRequestsEndpoints
 {
     internal static async Task<IResult> List(
         SalesDbContext database,
@@ -45,6 +45,18 @@ internal static class DeliveryRequestsEndpoints
         {
             query = query.Where(x => x.LegalEntityId == entity);
         }
+        else
+        {
+            var candidateEntityIds = await query
+                .Select(x => x.LegalEntityId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            var allowedEntityIds = await scopeAuthorizer.AllowedLegalEntityIds(
+                SalesPermissions.Read,
+                candidateEntityIds,
+                cancellationToken);
+            query = query.Where(x => allowedEntityIds.Contains(x.LegalEntityId));
+        }
 
         if (salesOrderId is { } orderId)
         {
@@ -55,12 +67,12 @@ internal static class DeliveryRequestsEndpoints
         {
             var normalized = status.Trim();
 
-            if (normalized is not (DeliveryRequestStatuses.Open or DeliveryRequestStatuses.Confirmed))
+            if (normalized is not (DeliveryRequestStatuses.Open or DeliveryRequestStatuses.Confirmed or DeliveryRequestStatuses.Cancelled))
             {
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status is not a delivery request status.",
-                    new Dictionary<string, string> { ["status"] = "open or confirmed." });
+                    new Dictionary<string, string> { ["status"] = "open, confirmed, or cancelled." });
             }
 
             query = query.Where(x => x.Status == normalized);
@@ -101,6 +113,7 @@ internal static class DeliveryRequestsEndpoints
         IStockReservations reservations,
         IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
+        IWarehouseDirectory warehouses,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -277,6 +290,17 @@ internal static class DeliveryRequestsEndpoints
                     "A storage location is required before goods can be issued.",
                     new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Required." });
             }
+
+            await SalesOrderLineValidation.EnsureWarehouseAsync(
+                warehouses,
+                scopeAuthorizer,
+                SalesPermissions.DeliveryManage,
+                tenantId,
+                order.LegalEntityId,
+                body.WarehouseId,
+                storageLocationId,
+                field,
+                cancellationToken);
 
             prepared.Add(new DeliveryRequestLine
             {

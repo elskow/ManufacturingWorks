@@ -31,6 +31,7 @@ internal static class QuotationStatuses
     internal const string Draft = "draft";
     internal const string Confirmed = "confirmed";
     internal const string Accepted = "accepted";
+    internal const string Rejected = "rejected";
 }
 
 internal static class SalesOrderStatuses
@@ -52,12 +53,14 @@ internal static class DeliveryRequestStatuses
 {
     internal const string Open = "open";
     internal const string Confirmed = "confirmed";
+    internal const string Cancelled = "cancelled";
 }
 
 internal static class SalesReturnStatuses
 {
     internal const string Draft = "draft";
     internal const string Authorized = "authorized";
+    internal const string Cancelled = "cancelled";
 }
 
 internal static class CustomerInvoiceRequestStatuses
@@ -231,7 +234,7 @@ internal static class SalesOrderLineValidation
         if (warehouse is null || warehouse.TenantId != tenantId)
         {
             throw new Rejection(
-                RejectionCodes.INVENTORY_LOCATION_INVALID,
+                RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "No warehouse matches the identifier.",
                 new Dictionary<string, string> { [$"{field}.warehouseId"] = "Unknown warehouse." });
         }
@@ -239,11 +242,11 @@ internal static class SalesOrderLineValidation
         if (warehouse.LegalEntityId != legalEntityId)
         {
             throw new Rejection(
-                RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH,
+                RejectionCodes.SALES_WAREHOUSE_ENTITY_MISMATCH,
                 "The warehouse belongs to another legal entity.",
                 new Dictionary<string, string>
                 {
-                    [$"{field}.warehouseId"] = "Must belong to the order legal entity.",
+                    [$"{field}.warehouseId"] = "Must belong to the legal entity.",
                     ["legalEntityId"] = legalEntityId.ToString(),
                 });
         }
@@ -251,7 +254,7 @@ internal static class SalesOrderLineValidation
         if (!warehouse.IsActive)
         {
             throw new Rejection(
-                RejectionCodes.INVENTORY_LOCATION_INVALID,
+                RejectionCodes.SALES_LOCATION_INVALID,
                 "The warehouse is inactive.",
                 new Dictionary<string, string> { [$"{field}.warehouseId"] = "Must be active." });
         }
@@ -261,7 +264,7 @@ internal static class SalesOrderLineValidation
             if (locationId == Guid.Empty)
             {
                 throw new Rejection(
-                    RejectionCodes.INVENTORY_LOCATION_INVALID,
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No storage location matches the identifier.",
                     new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Unknown storage location." });
             }
@@ -271,7 +274,7 @@ internal static class SalesOrderLineValidation
             if (location is null)
             {
                 throw new Rejection(
-                    RejectionCodes.INVENTORY_LOCATION_INVALID,
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                     "No storage location matches the identifier.",
                     new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Unknown storage location." });
             }
@@ -279,7 +282,7 @@ internal static class SalesOrderLineValidation
             if (location.WarehouseId != warehouseId)
             {
                 throw new Rejection(
-                    RejectionCodes.INVENTORY_LOCATION_WAREHOUSE_MISMATCH,
+                    RejectionCodes.SALES_LOCATION_WAREHOUSE_MISMATCH,
                     "The storage location belongs to another warehouse.",
                     new Dictionary<string, string>
                     {
@@ -291,7 +294,7 @@ internal static class SalesOrderLineValidation
             if (!location.IsActive)
             {
                 throw new Rejection(
-                    RejectionCodes.INVENTORY_LOCATION_INVALID,
+                    RejectionCodes.SALES_LOCATION_INVALID,
                     "The storage location is inactive.",
                     new Dictionary<string, string> { [$"{field}.storageLocationId"] = "Must be active." });
             }
@@ -482,7 +485,7 @@ internal static class SalesFormat
         if (!string.Equals(normalized, baseCurrency, StringComparison.OrdinalIgnoreCase))
         {
             throw new Rejection(
-                RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                RejectionCodes.SALES_CURRENCY_UNSUPPORTED,
                 $"The legal entity posts in {baseCurrency}.",
                 new Dictionary<string, string> { [field] = baseCurrency });
         }

@@ -17,8 +17,22 @@
                            Disabled="@Busy"
                            OnConfirm="@(() => OnConfirm.InvokeAsync(Delivery))" />
         }
+        @if (Delivery.Status == "open" && _canDelivery)
+        {
+            <ConfirmAction Label="Cancel delivery" Variant="secondary"
+                           Prompt="@($"Cancel delivery request {Delivery.DeliveryRequestNumber} and release its reservations?")"
+                           ConfirmLabel="Cancel delivery"
+                           Disabled="@Busy"
+                           OnConfirm="@(() => OnCancel.InvokeAsync(Delivery))" />
+        }
     </Actions>
     <ChildContent>
+        @if (Problem is not null)
+        {
+            <div class="mb-3">
+                <ProblemAlert Problem="@Problem" />
+            </div>
+        }
         @{
             var invoiceRequest = InvoiceRequests.FirstOrDefault(x => x.DeliveryRequestId == Delivery.Id);
             var order = Orders.FirstOrDefault(x => x.Id == Delivery.SalesOrderId);
@@ -97,6 +111,10 @@
             </div>
         </dl>
 
+        @if (!string.IsNullOrWhiteSpace(Delivery.CancellationReason))
+        {
+            <p class="text-muted text-xs mt-0 mb-3">Cancellation reason: @Delivery.CancellationReason</p>
+        }
         @if (!string.IsNullOrWhiteSpace(order?.CustomerPurchaseOrderNumber)
             || order?.CustomerPurchaseOrderDate is not null
             || Delivery.ShipTo is not null)

@@ -70,7 +70,8 @@
                          OnConfirm="ConfirmOrderAsync"
                          OnConfirmWithOverride="ConfirmOverrideAsync"
                          OnReserveLines="ReserveOrderWithSelectionsAsync"
-                         OnCancel="CancelOrderAsync" />
+                         OnCancel="CancelOrderAsync"
+                         OnCancelLine="CancelLineAsync" />
         }
 
         @if (filteredOrders.Count == 0)

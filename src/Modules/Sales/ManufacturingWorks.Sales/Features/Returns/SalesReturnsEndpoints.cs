@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
-internal static class SalesReturnsEndpoints
+internal static partial class SalesReturnsEndpoints
 {
     internal static async Task<IResult> List(
         SalesDbContext database,
@@ -47,6 +47,18 @@ internal static class SalesReturnsEndpoints
         {
             query = query.Where(x => x.LegalEntityId == entity);
         }
+        else
+        {
+            var candidateEntityIds = await query
+                .Select(x => x.LegalEntityId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            var allowedEntityIds = await scopeAuthorizer.AllowedLegalEntityIds(
+                SalesPermissions.Read,
+                candidateEntityIds,
+                cancellationToken);
+            query = query.Where(x => allowedEntityIds.Contains(x.LegalEntityId));
+        }
 
         if (salesOrderId is { } orderId)
         {
@@ -57,12 +69,12 @@ internal static class SalesReturnsEndpoints
         {
             var normalized = status.Trim();
 
-            if (normalized is not (SalesReturnStatuses.Draft or SalesReturnStatuses.Authorized))
+            if (normalized is not (SalesReturnStatuses.Draft or SalesReturnStatuses.Authorized or SalesReturnStatuses.Cancelled))
             {
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status is not a sales return status.",
-                    new Dictionary<string, string> { ["status"] = "draft or authorized." });
+                    new Dictionary<string, string> { ["status"] = "draft, authorized, or cancelled." });
             }
 
             query = query.Where(x => x.Status == normalized);
@@ -141,6 +153,7 @@ internal static class SalesReturnsEndpoints
         SalesDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
+        IWarehouseDirectory warehouses,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -319,6 +332,17 @@ internal static class SalesReturnsEndpoints
             }
 
             requestedByDeliveryLine[deliveryLine.Id] = requested;
+            var storageLocationId = payload.StorageLocationId ?? orderLine.StorageLocationId ?? deliveryLine.StorageLocationId;
+            await SalesOrderLineValidation.EnsureWarehouseAsync(
+                warehouses,
+                scopeAuthorizer,
+                SalesPermissions.ReturnManage,
+                tenantId,
+                order.LegalEntityId,
+                orderLine.WarehouseId,
+                storageLocationId,
+                field,
+                cancellationToken);
 
             prepared.Add(new SalesReturnLine
             {
@@ -330,7 +354,7 @@ internal static class SalesReturnsEndpoints
                 DeliveryRequestLineId = deliveryLine.Id,
                 ItemId = deliveryLine.ItemId,
                 WarehouseId = orderLine.WarehouseId,
-                StorageLocationId = payload.StorageLocationId ?? orderLine.StorageLocationId ?? deliveryLine.StorageLocationId,
+                StorageLocationId = storageLocationId,
                 LotId = lotId,
                 SerialId = serialId,
                 Uom = quantity.Uom,

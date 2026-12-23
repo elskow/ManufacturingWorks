@@ -56,6 +56,18 @@ internal static class CustomerInvoiceRequestsEndpoints
         {
             query = query.Where(x => x.LegalEntityId == entity);
         }
+        else
+        {
+            var candidateEntityIds = await query
+                .Select(x => x.LegalEntityId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            var allowedEntityIds = await scopeAuthorizer.AllowedLegalEntityIds(
+                SalesPermissions.Read,
+                candidateEntityIds,
+                cancellationToken);
+            query = query.Where(x => allowedEntityIds.Contains(x.LegalEntityId));
+        }
 
         if (!string.IsNullOrWhiteSpace(status))
         {

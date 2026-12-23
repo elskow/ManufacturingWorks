@@ -44,6 +44,18 @@ internal static partial class QuotationsEndpoints
         {
             query = query.Where(x => x.LegalEntityId == entity);
         }
+        else
+        {
+            var candidateEntityIds = await query
+                .Select(x => x.LegalEntityId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            var allowedEntityIds = await scopeAuthorizer.AllowedLegalEntityIds(
+                SalesPermissions.Read,
+                candidateEntityIds,
+                cancellationToken);
+            query = query.Where(x => allowedEntityIds.Contains(x.LegalEntityId));
+        }
 
         if (customerId is { } customer)
         {
@@ -54,12 +66,12 @@ internal static partial class QuotationsEndpoints
         {
             query = query.Where(x => x.Status == status.Trim());
 
-            if (status.Trim() is not (QuotationStatuses.Draft or QuotationStatuses.Confirmed or QuotationStatuses.Accepted))
+            if (status.Trim() is not (QuotationStatuses.Draft or QuotationStatuses.Confirmed or QuotationStatuses.Accepted or QuotationStatuses.Rejected))
             {
                 throw new Rejection(
                     RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
                     "status is not a quotation status.",
-                    new Dictionary<string, string> { ["status"] = "draft, confirmed, or accepted." });
+                    new Dictionary<string, string> { ["status"] = "draft, confirmed, accepted, or rejected." });
             }
         }
 

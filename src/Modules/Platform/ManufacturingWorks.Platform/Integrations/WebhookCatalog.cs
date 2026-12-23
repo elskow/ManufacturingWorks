@@ -126,6 +126,7 @@ public static class WebhookCatalog
         new("Sales",
         [
             "CustomerInvoiceRequested",
+            "DeliveryCancelled",
             "DeliveryConfirmed",
             "DeliveryRequested",
             "PackRecorded",
@@ -134,6 +135,7 @@ public static class WebhookCatalog
             "QuotationAccepted",
             "QuotationCreated",
             "QuotationIssued",
+            "QuotationRejected",
             "SalesOrderAmended",
             "SalesOrderCancelled",
             "SalesOrderConfirmed",
@@ -142,6 +144,7 @@ public static class WebhookCatalog
             "SalesOrderRejected",
             "SalesOrderReserved",
             "SalesReturnAuthorized",
+            "SalesReturnCancelled",
             "SalesReturnCreated",
             "ShipmentCreated",
             "ShipmentDelivered",

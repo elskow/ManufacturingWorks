@@ -23,6 +23,11 @@
                            ConfirmLabel="Accept"
                            Disabled="@Busy"
                            OnConfirm="@(() => OnAccept.InvokeAsync(Quotation))" />
+            <ConfirmAction Label="Reject" Variant="secondary"
+                           Prompt="@($"Reject {Quotation.QuotationNumber}?")"
+                           ConfirmLabel="Reject"
+                           Disabled="@Busy"
+                           OnConfirm="@(() => OnReject.InvokeAsync(Quotation))" />
         }
         @if (ActiveLinkedOrderFor(Quotation) is { } linkedOrder)
         {

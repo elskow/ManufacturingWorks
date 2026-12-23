@@ -203,6 +203,38 @@ public partial class ReturnsPanel
         }
     }
 
+    private bool CanCancelReturn(SalesReturn salesReturn) =>
+        _canReturn
+        && (salesReturn.Status == "draft"
+            || (salesReturn.Status == "authorized"
+                && salesReturn.StockPostingId is null
+                && salesReturn.CreditNoteId is null));
+
+    private async Task CancelReturnAsync(SalesReturn salesReturn)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<SalesReturn>(
+            $"sales-returns/{salesReturn.Id}/cancel",
+            new { reason = "Cancelled from the web console." },
+            idempotencyKey: $"web-return-cancel:{salesReturn.Id}:{salesReturn.Version}",
+            ifMatch: salesReturn.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Sales return {result.Value.ReturnNumber} cancelled.";
+        await LoadAsync();
+        _selectedReturn = _returns.FirstOrDefault(x => x.Id == salesReturn.Id);
+    }
+
     private async Task SelectReturnAsync(SalesReturn salesReturn)
     {
         if (_selectedReturn?.Id == salesReturn.Id)
@@ -235,7 +267,11 @@ public partial class ReturnsPanel
         _success = null;
         _busy = true;
 
-        var result = await Api.PostAsync<SalesReturn>($"sales-returns/{salesReturn.Id}/authorize", null, ifMatch: salesReturn.Version);
+        var result = await Api.PostAsync<SalesReturn>(
+            $"sales-returns/{salesReturn.Id}/authorize",
+            null,
+            idempotencyKey: $"web-return-authorize:{salesReturn.Id}:{salesReturn.Version}",
+            ifMatch: salesReturn.Version);
 
         _busy = false;
 

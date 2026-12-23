@@ -58,9 +58,11 @@
                             Warehouses="_warehouses"
                             Locations="@Locations"
                             InvoiceRequests="_invoiceRequests"
-                            Busy="@_busy"
-                            OnConfirm="ConfirmDeliveryAsync"
-                            OnClose="() => _selectedDelivery = null" />
+                             Busy="@_busy"
+                             Problem="@_deliveryProblem"
+                             OnConfirm="ConfirmDeliveryAsync"
+                             OnCancel="CancelDeliveryAsync"
+                             OnClose="CloseDeliveryDetail" />
         }
 
         @if (filteredDeliveries.Count == 0)
@@ -113,6 +115,11 @@
                                                        ConfirmLabel="Confirm delivery"
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => ConfirmDeliveryAsync(delivery))" />
+                                        <ConfirmAction Label="Cancel" Variant="secondary"
+                                                       Prompt="@($"Cancel delivery request {delivery.DeliveryRequestNumber} and release its reservations?")"
+                                                       ConfirmLabel="Cancel delivery"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => CancelDeliveryAsync(delivery))" />
                                     }
                                 </td>
                             </tr>
@@ -145,6 +152,11 @@
                                                ConfirmLabel="Confirm delivery"
                                                Disabled="@_busy"
                                                OnConfirm="@(() => ConfirmDeliveryAsync(delivery))" />
+                                <ConfirmAction Label="Cancel" Variant="secondary"
+                                               Prompt="@($"Cancel delivery request {delivery.DeliveryRequestNumber} and release its reservations?")"
+                                               ConfirmLabel="Cancel delivery"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => CancelDeliveryAsync(delivery))" />
                             }
                         </div>
                     </li>

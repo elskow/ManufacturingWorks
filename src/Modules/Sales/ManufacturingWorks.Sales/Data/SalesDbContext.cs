@@ -34,6 +34,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.Property(x => x.Status).HasMaxLength(32);
             entity.Property(x => x.Currency).HasMaxLength(3);
             entity.Property(x => x.TotalAmount).HasPrecision(19, 4);
+            entity.Property(x => x.RejectionReason).HasMaxLength(500);
         });
 
         modelBuilder.Entity<QuotationLine>(entity =>
@@ -125,6 +126,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.HasIndex(x => new { x.TenantId, x.SalesOrderId, x.Status });
             entity.Property(x => x.DocumentNumber).HasMaxLength(64);
             entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.CancellationReason).HasMaxLength(500);
             entity.Property(x => x.StockPostingNumber).HasMaxLength(64);
             entity.Property(x => x.InvoiceNumber).HasMaxLength(64);
             entity.Property(x => x.ShipToName).HasMaxLength(200);
@@ -200,6 +202,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.Property(x => x.DocumentNumber).HasMaxLength(64);
             entity.Property(x => x.Status).HasMaxLength(32);
             entity.Property(x => x.Reason).HasMaxLength(500);
+            entity.Property(x => x.CancellationReason).HasMaxLength(500);
             entity.Property(x => x.StockPostingNumber).HasMaxLength(64);
             entity.Property(x => x.StockStatus).HasMaxLength(32).HasDefaultValue("");
             entity.Property(x => x.DispositionReference).HasMaxLength(128);

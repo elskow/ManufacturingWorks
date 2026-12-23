@@ -16,6 +16,8 @@ public sealed record Quotation
     public string Currency { get; init; } = "";
     public decimal TotalAmount { get; init; }
     public DateTimeOffset? AcceptedAt { get; init; }
+    public string? RejectionReason { get; init; }
+    public DateTimeOffset? RejectedAt { get; init; }
     public Guid CreatedBy { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
@@ -142,6 +144,8 @@ public sealed record DeliveryRequest
     public string Status { get; init; } = "";
     public DateOnly ShipDate { get; init; }
     public DateTimeOffset? ConfirmedAt { get; init; }
+    public DateTimeOffset? CancelledAt { get; init; }
+    public string? CancellationReason { get; init; }
     public DateTimeOffset? GoodsIssueAt { get; init; }
     public DateOnly? GoodsIssueDate { get; init; }
     public Guid? StockPostingId { get; init; }
@@ -236,6 +240,8 @@ public sealed record SalesReturn
     public string Status { get; init; } = "";
     public string Reason { get; init; } = "";
     public DateTimeOffset? AuthorizedAt { get; init; }
+    public DateTimeOffset? CancelledAt { get; init; }
+    public string? CancellationReason { get; init; }
     public Guid? StockPostingId { get; init; }
     public string? StockPostingNumber { get; init; }
     public string StockStatus { get; init; } = "";

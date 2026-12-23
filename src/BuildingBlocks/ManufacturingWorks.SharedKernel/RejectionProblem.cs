@@ -40,13 +40,15 @@ public static class RejectionProblem
     {
         RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND or RejectionCodes.PLATFORM_USER_NOT_FOUND or RejectionCodes.MASTERDATA_CONVERSION_NOT_FOUND
             or RejectionCodes.PLATFORM_WEBHOOK_NOT_FOUND or RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND
-            or RejectionCodes.PLATFORM_ENDPOINT_NOT_FOUND => StatusCodes.Status404NotFound,
+            or RejectionCodes.PLATFORM_ENDPOINT_NOT_FOUND or RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH
+            or RejectionCodes.SALES_WAREHOUSE_ENTITY_MISMATCH => StatusCodes.Status404NotFound,
         RejectionCodes.PLATFORM_SESSION_EXPIRED or RejectionCodes.PLATFORM_SESSION_REVOKED or RejectionCodes.PLATFORM_CREDENTIALS_INVALID
             or RejectionCodes.PLATFORM_ACCOUNT_LOCKED or RejectionCodes.PLATFORM_AUTHENTICATION_LOCKED
             or RejectionCodes.PLATFORM_MFA_REQUIRED or RejectionCodes.PLATFORM_MFA_INVALID => StatusCodes.Status401Unauthorized,
         RejectionCodes.PLATFORM_PERMISSION_DENIED or RejectionCodes.PLATFORM_SCOPE_FORBIDDEN or RejectionCodes.PLATFORM_ACCESS_DENIED
             or RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN or RejectionCodes.MANUFACTURING_OVERRIDE_FORBIDDEN
-            or RejectionCodes.PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN or RejectionCodes.REPORTING_SCOPE_FORBIDDEN => StatusCodes.Status403Forbidden,
+            or RejectionCodes.PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN or RejectionCodes.REPORTING_SCOPE_FORBIDDEN
+            or RejectionCodes.SALES_CREDIT_OVERRIDE_FORBIDDEN => StatusCodes.Status403Forbidden,
         RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT or RejectionCodes.PLATFORM_MEMBERSHIP_SELECTION_REQUIRED
             or RejectionCodes.PLATFORM_CODE_CONFLICT or RejectionCodes.PLATFORM_SCOPE_IN_USE or RejectionCodes.PLATFORM_DOCUMENT_SERIES_IN_USE
             or RejectionCodes.PLATFORM_PROVISIONING_KEY_REUSED
@@ -84,10 +86,10 @@ public static class RejectionProblem
             or RejectionCodes.QUALITY_CAPA_ALREADY_CLOSED
             or RejectionCodes.INVENTORY_ACCOUNTING_PENDING
             or RejectionCodes.SALES_ORDER_TRANSITION_INVALID or RejectionCodes.SALES_ORDER_HAS_DELIVERIES or RejectionCodes.SALES_QUOTATION_TRANSITION_INVALID
+            or RejectionCodes.SALES_ORDER_NOT_CANCELLABLE or RejectionCodes.SALES_DELIVERY_POSTED or RejectionCodes.SALES_RETURN_POSTED
             or RejectionCodes.SALES_DELIVERY_TRANSITION_INVALID or RejectionCodes.SALES_RETURN_TRANSITION_INVALID
             or RejectionCodes.SALES_DELIVERY_NOT_CONFIRMED or RejectionCodes.SALES_QUOTATION_NOT_ACCEPTED
-            or RejectionCodes.SALES_DELIVERY_EXCEEDS_RESERVATION or RejectionCodes.SALES_CREDIT_BLOCKED
-            or RejectionCodes.SALES_RETURN_EXCEEDS_DELIVERED or RejectionCodes.SALES_RETURN_DELIVERY_REQUIRED
+            or RejectionCodes.SALES_CREDIT_BLOCKED
             or RejectionCodes.INVENTORY_RESERVATION_NOT_OPEN or RejectionCodes.INVENTORY_RESERVATION_EXCEEDS_OPEN
             or RejectionCodes.INVENTORY_IDEMPOTENCY_KEY_REUSED or RejectionCodes.SALES_RESERVATION_MISSING
             or RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_MISSING
@@ -136,7 +138,7 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_CURRENCY_INVALID or RejectionCodes.MASTERDATA_CURRENCY_INVALID => StatusCodes.Status422UnprocessableEntity,
         RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE or RejectionCodes.SALES_INVOICE_UNAVAILABLE or RejectionCodes.REPORTING_DATA_UNAVAILABLE
             or RejectionCodes.REPORTING_SOURCE_UNAVAILABLE => StatusCodes.Status503ServiceUnavailable,
-        RejectionCodes.INVENTORY_DEMAND_INVALID or RejectionCodes.INVENTORY_LOCATION_INVALID or RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH
+        RejectionCodes.INVENTORY_DEMAND_INVALID or RejectionCodes.INVENTORY_LOCATION_INVALID
             or RejectionCodes.INVENTORY_OWNERSHIP_INVALID or RejectionCodes.INVENTORY_RESERVATION_EXCEEDS
             or RejectionCodes.PROCUREMENT_RETURN_EXCEEDS
             or RejectionCodes.MASTERDATA_CATEGORY_CYCLE or RejectionCodes.MASTERDATA_CURRENCY_UNKNOWN

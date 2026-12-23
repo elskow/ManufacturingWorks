@@ -26,11 +26,20 @@ public partial class ReturnDetail
 
     [Parameter] public EventCallback<SalesReturn> OnAuthorize { get; set; }
 
+    [Parameter] public EventCallback<SalesReturn> OnCancel { get; set; }
+
     [Parameter] public EventCallback OnClose { get; set; }
 
     private static readonly string[] ReturnProgressSteps = ["Draft", "Authorized"];
 
     private bool _canReturn => Session.HasPermission("sales.return.manage");
+
+    private bool CanCancel =>
+        _canReturn
+        && (Return.Status == "draft"
+            || (Return.Status == "authorized"
+                && Return.StockPostingId is null
+                && Return.CreditNoteId is null));
 
     private string OrderNumber(Guid orderId) => SalesPanelHelpers.OrderNumber(Orders, orderId);
 

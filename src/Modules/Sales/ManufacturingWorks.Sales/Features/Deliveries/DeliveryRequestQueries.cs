@@ -83,6 +83,8 @@ internal static class DeliveryRequestQueries
         delivery.Status,
         delivery.ShipDate,
         delivery.ConfirmedAt,
+        delivery.CancelledAt,
+        delivery.CancellationReason,
         delivery.StockPostingId,
         delivery.StockPostingNumber,
         delivery.InvoiceId,

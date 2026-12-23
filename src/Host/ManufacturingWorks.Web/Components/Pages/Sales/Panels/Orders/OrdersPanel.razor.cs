@@ -421,6 +421,43 @@ public partial class OrdersPanel
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
 
+    private async Task CancelLineAsync(SalesOrderLine line)
+    {
+        if (_selectedOrder is not { } order)
+        {
+            return;
+        }
+
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var fulfilled = Math.Max(line.DeliveredQuantity.Amount, line.InvoicedQuantity.Amount);
+        var quantity = Math.Max(
+            0m,
+            line.OrderedQuantity.Amount
+            - fulfilled
+            - line.ReservedQuantity.Amount
+            - line.CancelledQuantity.Amount);
+
+        var result = await Api.PostAsync<SalesOrder>(
+            $"sales-orders/{order.Id}/lines/{line.Id}/cancel",
+            new { quantity },
+            ifMatch: order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Line {line.LineNumber} on {result.Value.OrderNumber} cancelled.";
+        await LoadAsync();
+        _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
+    }
+
     private async Task CancelOrderAsync(SalesOrder order)
     {
         _actionProblem = null;

@@ -133,6 +133,21 @@ internal static class OrderLifecycleEndpoints
         if (creditBlocked)
         {
             var canCreditOverride = await scopeAuthorizer.Allows(SalesPermissions.CreditOverride, order.LegalEntityId, cancellationToken);
+
+            if (canCreditOverride
+                && session.UserId == order.CreatedBy
+                && !string.IsNullOrWhiteSpace(body?.OverrideReason))
+            {
+                throw new Rejection(
+                    RejectionCodes.SALES_CREDIT_OVERRIDE_FORBIDDEN,
+                    "The order creator cannot approve a credit limit override.",
+                    new Dictionary<string, string>
+                    {
+                        ["overrideReason"] = "A different user must approve the override.",
+                        ["createdBy"] = order.CreatedBy.ToString(),
+                    });
+            }
+
             var reason = canCreditOverride
                 ? Format.Text(body?.OverrideReason, "overrideReason", 500, false)
                 : "";
@@ -307,8 +322,9 @@ internal static class OrderLifecycleEndpoints
 
         foreach (var line in lines)
         {
+            var fulfilled = Math.Max(line.DeliveredQuantity, line.InvoicedQuantity);
             var remaining = Amounts.RoundQuantity(
-                line.OrderedQuantity - line.ReservedQuantity - line.DeliveredQuantity - line.CancelledQuantity);
+                line.OrderedQuantity - line.ReservedQuantity - fulfilled - line.CancelledQuantity);
 
             if (remaining <= 0)
             {
@@ -333,18 +349,13 @@ internal static class OrderLifecycleEndpoints
 
         var candidateItemIds = candidates.Select(x => x.Line.ItemId).Distinct().ToArray();
         var itemSnapshots = new Dictionary<Guid, ItemSnapshot>();
-        var availabilityByItem = new Dictionary<Guid, List<StockAvailability>>();
+        var availabilityByKey = new Dictionary<(Guid ItemId, Guid WarehouseId, Guid StorageLocationId, Guid? LotId, Guid? SerialId), List<StockAvailability>>();
 
         if (candidateItemIds.Length > 0)
         {
             foreach (var item in await items.GetMany(tenantId, candidateItemIds, cancellationToken))
             {
                 itemSnapshots[item.ItemId] = item;
-            }
-
-            foreach (var group in (await availability.GetMany(order.LegalEntityId, candidateItemIds, cancellationToken)).GroupBy(x => x.ItemId))
-            {
-                availabilityByItem[group.Key] = group.ToList();
             }
         }
 
@@ -374,13 +385,29 @@ internal static class OrderLifecycleEndpoints
             }
             else
             {
-                var rows = availabilityByItem.GetValueOrDefault(candidate.Line.ItemId) ?? [];
-                var available = Amounts.RoundQuantity(rows
-                    .Where(x => x.WarehouseId == candidate.Line.WarehouseId
-                        && x.StorageLocationId == candidate.StorageLocationId
-                        && x.LotId == candidate.LotId
-                        && x.SerialId == candidate.SerialId)
-                    .Sum(x => x.Available));
+                var availabilityKey = (
+                    candidate.Line.ItemId,
+                    candidate.Line.WarehouseId,
+                    candidate.StorageLocationId,
+                    candidate.LotId,
+                    candidate.SerialId);
+
+                if (!availabilityByKey.TryGetValue(availabilityKey, out var rows))
+                {
+                    rows = (await availability.Get(
+                        new StockAvailabilityQuery(
+                            order.LegalEntityId,
+                            candidate.Line.ItemId,
+                            candidate.Line.WarehouseId,
+                            candidate.StorageLocationId,
+                            candidate.LotId,
+                            candidate.SerialId,
+                            Ownership: "owned"),
+                        cancellationToken)).ToList();
+                    availabilityByKey[availabilityKey] = rows;
+                }
+
+                var available = Amounts.RoundQuantity(rows.Sum(x => x.Available));
 
                 if (!string.Equals(item.BaseUom, candidate.Line.Uom, StringComparison.OrdinalIgnoreCase))
                 {
@@ -599,13 +626,24 @@ internal static class OrderLifecycleEndpoints
             return Results.Ok(SalesOrderQueries.View(order, cancelledLines));
         }
 
-        var lines = await SalesOrderQueries.LockLinesAsync(database, tenantId, salesOrderId, cancellationToken);
-
-        if (lines.Any(x => x.DeliveredQuantity > 0))
+        if (order.Status is not (SalesOrderStatuses.Draft
+            or SalesOrderStatuses.Confirmed
+            or SalesOrderStatuses.PartiallyReserved
+            or SalesOrderStatuses.Reserved))
         {
             throw new Rejection(
-                SalesRejections.OrderHasDeliveries,
-                "A sales order with a posted goods issue cannot be cancelled.",
+                RejectionCodes.SALES_ORDER_NOT_CANCELLABLE,
+                $"A sales order in {order.Status} cannot be cancelled.",
+                new Dictionary<string, string> { ["status"] = order.Status });
+        }
+
+        var lines = await SalesOrderQueries.LockLinesAsync(database, tenantId, salesOrderId, cancellationToken);
+
+        if (lines.Any(x => x.DeliveredQuantity > 0 || x.InvoicedQuantity > 0))
+        {
+            throw new Rejection(
+                RejectionCodes.SALES_ORDER_NOT_CANCELLABLE,
+                "A sales order with delivered or invoiced quantity cannot be cancelled.",
                 new Dictionary<string, string> { ["status"] = order.Status });
         }
 
@@ -644,7 +682,9 @@ internal static class OrderLifecycleEndpoints
             var cancelledQuantity = Math.Max(
                 0,
                 Amounts.RoundQuantity(
-                    line.OrderedQuantity - line.DeliveredQuantity - line.CancelledQuantity));
+                    line.OrderedQuantity
+                    - Math.Max(line.DeliveredQuantity, line.InvoicedQuantity)
+                    - line.CancelledQuantity));
 
             var updatedLine = line with
             {
@@ -910,7 +950,8 @@ internal static class OrderLifecycleEndpoints
         var line = lines[targetIndex];
 
         var fulfilled = Math.Max(line.DeliveredQuantity, line.InvoicedQuantity);
-        var remaining = Amounts.RoundQuantity(line.OrderedQuantity - fulfilled - line.CancelledQuantity);
+        var remaining = Amounts.RoundQuantity(
+            line.OrderedQuantity - fulfilled - line.ReservedQuantity - line.CancelledQuantity);
 
         if (remaining <= 0)
         {
@@ -951,34 +992,14 @@ internal static class OrderLifecycleEndpoints
             }
         }
 
-        var lineRows = projection.Rows.Where(x => x.SalesOrderLineId == lineId).ToList();
-        var released = 0;
-
-        foreach (var row in lineRows)
-        {
-            if (row.Quantity <= 0)
-            {
-                continue;
-            }
-
-            await reservations.Release(row.ReservationId, cancellationToken);
-            released++;
-        }
-
-        if (lineRows.Count > 0)
-        {
-            database.SalesOrderLineReservations.RemoveRange(lineRows);
-        }
-
         var cancelledQuantity = Amounts.RoundQuantity(line.CancelledQuantity + quantity);
         var updatedLine = line with
         {
             CancelledQuantity = cancelledQuantity,
-            ReservedQuantity = 0,
             BackorderQuantity = Math.Max(
                 0,
-                Amounts.RoundQuantity(line.OrderedQuantity - line.DeliveredQuantity - cancelledQuantity)),
-            ReservationId = null,
+                Amounts.RoundQuantity(
+                    line.OrderedQuantity - line.ReservedQuantity - line.DeliveredQuantity - cancelledQuantity)),
         };
 
         SalesReservations.UpdateLine(database, updatedLine);
@@ -1031,7 +1052,7 @@ internal static class OrderLifecycleEndpoints
                     reason = reason.Length == 0 ? null : reason,
                     actorUserId = session.UserId,
                     status = nextStatus,
-                    releasedReservations = released,
+                    releasedReservations = 0,
                 },
                 now,
                 SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
@@ -1046,7 +1067,7 @@ internal static class OrderLifecycleEndpoints
                 order.Id,
                 order.LegalEntityId,
                 new { status = order.Status, order.Version },
-                new { status = updated.Status, updated.Version, salesOrderLineId = lineId, cancelledQuantity = quantity, released }),
+                new { status = updated.Status, updated.Version, salesOrderLineId = lineId, cancelledQuantity = quantity, released = 0 }),
             cancellationToken);
 
         context.SetVersionHeader(updated.Version);

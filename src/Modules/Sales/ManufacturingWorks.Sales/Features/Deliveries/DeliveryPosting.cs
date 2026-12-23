@@ -21,6 +21,7 @@ internal static class DeliveryPosting
         ILegalEntityDirectory legalEntities,
         IItemCatalog items,
         ICustomerCreditSettings creditSettings,
+        IWarehouseDirectory warehouses,
         ICustomerInvoicing invoicing,
         IStockMovementPostings movements,
         IStockReservations reservations,
@@ -146,6 +147,18 @@ internal static class DeliveryPosting
                 delivery.SalesOrderId,
                 cancellationToken);
 
+            if (order.LegalEntityId != delivery.LegalEntityId)
+            {
+                throw new Rejection(
+                    RejectionCodes.SALES_DELIVERY_ORDER_MISMATCH,
+                    "The delivery request does not belong to the order legal entity.",
+                    new Dictionary<string, string>
+                    {
+                        ["deliveryRequestId"] = delivery.Id.ToString(),
+                        ["legalEntityId"] = delivery.LegalEntityId.ToString(),
+                    });
+            }
+
             if (order.Status is not (SalesOrderStatuses.PartiallyReserved
                 or SalesOrderStatuses.Reserved
                 or SalesOrderStatuses.PartiallyDelivered
@@ -198,6 +211,17 @@ internal static class DeliveryPosting
             for (var index = 0; index < deliveryLines.Count; index++)
             {
                 var line = deliveryLines[index];
+
+                await SalesOrderLineValidation.EnsureWarehouseAsync(
+                    warehouses,
+                    scopeAuthorizer,
+                    SalesPermissions.DeliveryManage,
+                    tenantId,
+                    delivery.LegalEntityId,
+                    delivery.WarehouseId,
+                    line.StorageLocationId,
+                    $"lines[{index}]",
+                    cancellationToken);
 
                 if (!itemSnapshots.TryGetValue(line.ItemId, out var itemSnapshot))
                 {
@@ -331,8 +355,8 @@ internal static class DeliveryPosting
             if (movement.Lines.Count != movementLines.Count)
             {
                 throw new Rejection(
-                    RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH,
-                    "The Inventory issue result did not report one line per requested movement line.",
+                    RejectionCodes.SALES_DELIVERY_ISSUE_MISMATCH,
+                    "The Inventory issue result did not report one line per requested delivery movement line.",
                     new Dictionary<string, string>
                     {
                         ["expectedLines"] = movementLines.Count.ToString(CultureInfo.InvariantCulture),
@@ -340,32 +364,74 @@ internal static class DeliveryPosting
                     });
             }
 
-            var acceptedByMovementLine = movement.Lines.ToDictionary(x => x.LineIndex, x => x.AcceptedQuantity);
+            var movementByIndex = movement.Lines
+                .GroupBy(x => x.LineIndex)
+                .ToDictionary(group => group.Key, group => group.Single());
             var deliveredByDeliveryLine = deliveryLines.ToDictionary(x => x.Id, _ => 0m);
             var deliveredByOrderLine = currentOrderLines.ToDictionary(x => x.Id, _ => 0m);
 
             for (var index = 0; index < movementLines.Count; index++)
             {
-                if (!acceptedByMovementLine.TryGetValue(index, out var accepted))
+                var requestedLine = movementLines[index];
+
+                if (!movementByIndex.TryGetValue(index, out var resultLine))
                 {
                     throw new Rejection(
-                        RejectionCodes.INVENTORY_LEDGER_PROJECTION_MISMATCH,
-                        "The Inventory issue result omitted a requested movement line.",
+                        RejectionCodes.SALES_DELIVERY_ISSUE_MISMATCH,
+                        "The Inventory issue result omitted a requested delivery movement line.",
                         new Dictionary<string, string>
                         {
                             ["lineIndex"] = index.ToString(CultureInfo.InvariantCulture),
                         });
                 }
 
+                var requestedQuantity = Amounts.RoundQuantity(requestedLine.Quantity);
+                var acceptedQuantity = Amounts.RoundQuantity(resultLine.AcceptedQuantity);
+                var rejectedQuantity = Amounts.RoundQuantity(resultLine.RejectedQuantity);
+
+                if (acceptedQuantity != requestedQuantity
+                    || rejectedQuantity != 0m
+                    || resultLine.ItemId != requestedLine.ItemId
+                    || resultLine.WarehouseId != requestedLine.WarehouseId
+                    || resultLine.StorageLocationId != requestedLine.StorageLocationId
+                    || resultLine.LotId != requestedLine.LotId
+                    || resultLine.SerialId != requestedLine.SerialId)
+                {
+                    throw new Rejection(
+                        RejectionCodes.SALES_DELIVERY_ISSUE_MISMATCH,
+                        "The Inventory issue result quantity or stock key differs from the requested delivery movement.",
+                        new Dictionary<string, string>
+                        {
+                            ["lineIndex"] = index.ToString(CultureInfo.InvariantCulture),
+                            ["requested"] = requestedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["accepted"] = acceptedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["rejected"] = rejectedQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        });
+                }
+
                 var deliveryLineId = movementSources[index];
                 deliveredByDeliveryLine[deliveryLineId] = Amounts.RoundQuantity(
-                    deliveredByDeliveryLine[deliveryLineId] + accepted);
+                    deliveredByDeliveryLine[deliveryLineId] + acceptedQuantity);
             }
 
             for (var index = 0; index < deliveryLines.Count; index++)
             {
                 var line = deliveryLines[index];
                 var deliveredQuantity = deliveredByDeliveryLine[line.Id];
+
+                if (Amounts.RoundQuantity(line.RequestedQuantity) != deliveredQuantity)
+                {
+                    throw new Rejection(
+                        RejectionCodes.SALES_DELIVERY_ISSUE_MISMATCH,
+                        "The accepted delivery quantity differs from the requested delivery line quantity.",
+                        new Dictionary<string, string>
+                        {
+                            ["deliveryRequestLineId"] = line.Id.ToString(),
+                            ["requested"] = Amounts.RoundQuantity(line.RequestedQuantity).ToString("0.000000", CultureInfo.InvariantCulture),
+                            ["accepted"] = deliveredQuantity.ToString("0.000000", CultureInfo.InvariantCulture),
+                        });
+                }
+
                 var updatedLine = line with { DeliveredQuantity = deliveredQuantity };
                 database.Entry(line).CurrentValues.SetValues(updatedLine);
                 deliveryLines[index] = updatedLine;

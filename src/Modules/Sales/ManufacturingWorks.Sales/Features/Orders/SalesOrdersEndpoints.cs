@@ -48,6 +48,18 @@ internal static class SalesOrdersEndpoints
         {
             query = query.Where(x => x.LegalEntityId == entity);
         }
+        else
+        {
+            var candidateEntityIds = await query
+                .Select(x => x.LegalEntityId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            var allowedEntityIds = await scopeAuthorizer.AllowedLegalEntityIds(
+                SalesPermissions.Read,
+                candidateEntityIds,
+                cancellationToken);
+            query = query.Where(x => allowedEntityIds.Contains(x.LegalEntityId));
+        }
 
         if (customerId is { } customer)
         {
@@ -188,11 +200,19 @@ internal static class SalesOrdersEndpoints
             quotation = await QuotationQueries.FindAsync(database, tenantId, quotationId, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No quotation matches the identifier.");
 
-            if (quotation.LegalEntityId != body.LegalEntityId || quotation.CustomerId != body.CustomerId)
+            if (quotation.LegalEntityId != body.LegalEntityId)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                    "No quotation matches the identifier in the legal entity.",
+                    new Dictionary<string, string> { ["sourceQuotationId"] = quotationId.ToString() });
+            }
+
+            if (quotation.CustomerId != body.CustomerId)
             {
                 throw new Rejection(
                     RejectionCodes.SALES_QUOTATION_MISMATCH,
-                    "The quotation belongs to another legal entity or customer.",
+                    "The quotation belongs to another customer.",
                     new Dictionary<string, string> { ["sourceQuotationId"] = quotationId.ToString() });
             }
 

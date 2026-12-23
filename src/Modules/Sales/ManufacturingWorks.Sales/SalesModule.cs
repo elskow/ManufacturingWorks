@@ -31,6 +31,7 @@ public static class SalesModule
         services.AddScoped<IBusinessPartnerUsageReader, SalesBusinessPartnerUsageReader>();
         services.AddScoped<ISalesDemandReader, SalesDemandReader>();
         services.AddScoped<IOpenScopeTransactionReader, SalesScopeTransactionReader>();
+        services.AddScoped<IAttachmentEntityValidator, SalesAttachmentEntityValidator>();
         services.AddHostedService<GoodsIssueInboxWorker>();
 
         return services;
@@ -54,6 +55,10 @@ public static class SalesModule
             .WithIfMatch()
             .WithETag();
         group.MapPost("/quotations/{quotationId:guid}/accept", QuotationsEndpoints.Accept)
+            .Produces<QuotationView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/quotations/{quotationId:guid}/reject", QuotationsEndpoints.Reject)
             .Produces<QuotationView>()
             .WithIfMatch()
             .WithETag();
@@ -105,6 +110,17 @@ public static class SalesModule
         group.MapPost("/delivery-requests/{deliveryRequestId:guid}/confirm", DeliveryPosting.Confirm)
             .Produces<DeliveryRequestView>()
             .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
+        group.MapPost("/deliveries/{deliveryRequestId:guid}/cancel", DeliveryRequestsEndpoints.Cancel)
+            .Produces<DeliveryRequestView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
+        group.MapPost("/delivery-requests/{deliveryRequestId:guid}/cancel", DeliveryRequestsEndpoints.CancelByDeliveryRequest)
+            .Produces<DeliveryRequestView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
             .WithETag();
 
         group.MapGet("/customer-invoice-requests", CustomerInvoiceRequestsEndpoints.List)
@@ -127,6 +143,12 @@ public static class SalesModule
         group.MapPost("/sales-returns/{salesReturnId:guid}/authorize", SalesReturnsEndpoints.Authorize)
             .Produces<SalesReturnView>()
             .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
+        group.MapPost("/sales-returns/{salesReturnId:guid}/cancel", SalesReturnsEndpoints.Cancel)
+            .Produces<SalesReturnView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
             .WithETag();
 
         return app;

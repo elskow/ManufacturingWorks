@@ -32,6 +32,8 @@ public partial class QuotationDetail
 
     [Parameter] public EventCallback<Quotation> OnAccept { get; set; }
 
+    [Parameter] public EventCallback<Quotation> OnReject { get; set; }
+
     private static readonly string[] QuotationProgressSteps = ["Draft", "Confirmed", "Accepted"];
 
     private bool _canOrderManage => Session.HasPermission("sales.order.manage");

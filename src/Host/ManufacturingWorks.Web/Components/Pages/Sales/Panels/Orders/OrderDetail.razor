@@ -21,7 +21,7 @@
                            Disabled="@Busy"
                            OnConfirm="@(() => OnConfirm.InvokeAsync(Order))" />
         }
-        @if (Order.Status == "draft" && _canOrderManage && _canCreditOverride)
+        @if (Order.Status == "draft" && _canOrderManage && _canCreditOverride && Order.CreatedBy != Session.UserId)
         {
             <div class="inline-flex flex-wrap items-center gap-1.5">
                 <input type="text"
@@ -125,6 +125,10 @@
                         @if (Order.CancelledAt is { } cancelledAt)
                         {
                             <span>Cancelled @Display.Timestamp(cancelledAt)</span>
+                        }
+                        else if (Order.RejectedAt is { } rejectedAt)
+                        {
+                            <span>Rejected @Display.Timestamp(rejectedAt)</span>
                         }
                         else if (Order.ConfirmedAt is { } confirmedAt)
                         {
@@ -356,6 +360,7 @@
                             <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Ordered</th>
                             <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Fulfilment</th>
                             <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Amount</th>
+                            <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Actions</th>
                         </tr>
                     </thead>
                     <tbody class="max-sm:block max-sm:space-y-2">
@@ -390,6 +395,8 @@
                                         <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">Reserved</span><span class="tabular-nums">@Display.Number(line.ReservedQuantity.Amount)</span></span>
                                         <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">Delivered</span><span class="tabular-nums">@Display.Number(line.DeliveredQuantity.Amount)</span></span>
                                         <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">Invoiced</span><span class="tabular-nums">@Display.Number(line.InvoicedQuantity.Amount)</span></span>
+                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">Cancelled</span><span class="tabular-nums">@Display.Number(line.CancelledQuantity.Amount)</span></span>
+                                        <span class="flex items-baseline gap-1.5 whitespace-nowrap"><span class="text-muted">Returned</span><span class="tabular-nums">@Display.Number(line.ReturnedQuantity.Amount)</span></span>
                                         <span class="flex items-baseline gap-1.5 whitespace-nowrap font-semibold"><span>Backorder</span><span class="tabular-nums">@Display.Number(line.BackorderQuantity.Amount)</span></span>
                                     </div>
                                 </td>
@@ -407,6 +414,20 @@
                                         </span>
                                     }
                                 </td>
+                                <td class="whitespace-nowrap border-b border-line px-2.5 py-2.5 text-right align-top max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-2 max-sm:text-left">
+                                    @if (CanCancelLine(line))
+                                    {
+                                        <ConfirmAction Label="Cancel line" Variant="secondary"
+                                                       Prompt="@($"Cancel the remaining {Display.Number(CancellableLineQuantity(line))} of line {line.LineNumber}?")"
+                                                       ConfirmLabel="Cancel line"
+                                                       Disabled="@Busy"
+                                                       OnConfirm="@(() => OnCancelLine.InvokeAsync(line))" />
+                                    }
+                                    else
+                                    {
+                                        <span class="text-xs text-muted">—</span>
+                                    }
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -416,6 +437,10 @@
         @if (!string.IsNullOrWhiteSpace(Order.CancellationReason))
         {
             <p class="text-muted text-xs mt-2 mb-0">Cancellation reason: @Order.CancellationReason</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(Order.RejectionReason))
+        {
+            <p class="text-muted text-xs mt-2 mb-0">Rejection reason: @Order.RejectionReason</p>
         }
     </ChildContent>
 </DetailPanel>

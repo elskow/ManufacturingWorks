@@ -70,6 +70,7 @@
                           Locations="@Locations"
                           Busy="@_busy"
                           OnAuthorize="AuthorizeReturnAsync"
+                          OnCancel="CancelReturnAsync"
                           OnClose="() => _selectedReturn = null" />
         }
 
@@ -130,6 +131,14 @@
                                                        Disabled="@_busy"
                                                        OnConfirm="@(() => AuthorizeReturnAsync(salesReturn))" />
                                     }
+                                    @if (CanCancelReturn(salesReturn))
+                                    {
+                                        <ConfirmAction Label="Cancel" Variant="secondary"
+                                                       Prompt="@($"Cancel sales return {salesReturn.ReturnNumber}?")"
+                                                       ConfirmLabel="Cancel return"
+                                                       Disabled="@_busy"
+                                                       OnConfirm="@(() => CancelReturnAsync(salesReturn))" />
+                                    }
                                 </td>
                             </tr>
                         }
@@ -167,6 +176,14 @@
                                                ConfirmLabel="Authorize"
                                                Disabled="@_busy"
                                                OnConfirm="@(() => AuthorizeReturnAsync(salesReturn))" />
+                            }
+                            @if (CanCancelReturn(salesReturn))
+                            {
+                                <ConfirmAction Label="Cancel" Variant="secondary"
+                                               Prompt="@($"Cancel sales return {salesReturn.ReturnNumber}?")"
+                                               ConfirmLabel="Cancel return"
+                                               Disabled="@_busy"
+                                               OnConfirm="@(() => CancelReturnAsync(salesReturn))" />
                             }
                         </div>
                     </li>

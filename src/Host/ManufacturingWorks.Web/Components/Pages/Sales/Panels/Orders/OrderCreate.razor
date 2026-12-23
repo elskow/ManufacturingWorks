@@ -9,7 +9,7 @@
                         <option value="">Choose a customer</option>
                         @foreach (var customer in Customers)
                         {
-                            <option value="@customer.Id">@customer.Code · @customer.Name</option>
+                            <option value="@customer.Id">@customer.Code · @customer.Name@(customer.LegalEntityId is { } linkedEntity && linkedEntity != EntityId ? " · intercompany" : "")</option>
                         }
                     </select>
                 </div>

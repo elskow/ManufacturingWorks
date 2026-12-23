@@ -67,6 +67,8 @@ internal static class QuotationQueries
         quotation.Currency,
         Format.Money(quotation.TotalAmount, quotation.Currency),
         quotation.AcceptedAt,
+        quotation.RejectedAt,
+        quotation.RejectionReason,
         lines
             .OrderBy(x => x.LineNumber)
             .Select(line => new QuotationLineView(

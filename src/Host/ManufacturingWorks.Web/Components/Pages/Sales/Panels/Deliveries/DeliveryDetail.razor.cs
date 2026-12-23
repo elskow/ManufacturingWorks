@@ -24,7 +24,11 @@ public partial class DeliveryDetail
 
     [Parameter] public bool Busy { get; set; }
 
+    [Parameter] public ApiProblem? Problem { get; set; }
+
     [Parameter] public EventCallback<DeliveryRequest> OnConfirm { get; set; }
+
+    [Parameter] public EventCallback<DeliveryRequest> OnCancel { get; set; }
 
     [Parameter] public EventCallback OnClose { get; set; }
 

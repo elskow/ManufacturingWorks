@@ -348,6 +348,9 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - List needs entity type/id, resolves owning scope, demands `platform.settings.manage`; missing entity returns `PLATFORM_RESOURCE_NOT_FOUND`.
 - Metadata/content reads enforce owning scope; cross-tenant or missing content returns `PLATFORM_RESOURCE_NOT_FOUND`; download returns type, filename, range support.
 - `IAttachmentDirectory.Get` returns tenant-scoped attachment snapshot.
+- `DELETE /attachments/{attachmentId}` requires `platform.settings.manage` at the owning scope (or `platform.tenant.provision` for a platform session), returns 404 for cross-tenant or missing attachments, and deletes only while the owning document is `draft`; platform entities and non-draft documents return 409 `PLATFORM_ATTACHMENT_NOT_DRAFT`.
+- Draft attachment deletion removes metadata and content, writes a `deleted` audit record with the attachment snapshot before deletion, returns 204, and logs content-removal failures after the metadata transaction commits.
+- `IAttachmentEntityValidator.ResolveAsync` reports `CanDelete` only for draft `accounting.journal_entry`, `accounting.supplier_invoice`, `accounting.customer_invoice`, `procurement.purchase_order`, `procurement.purchase_return`, `sales.quotation`, `sales.order`, `sales.return`, and `manufacturing.production_order` records.
 
 ### Audit and retention
 

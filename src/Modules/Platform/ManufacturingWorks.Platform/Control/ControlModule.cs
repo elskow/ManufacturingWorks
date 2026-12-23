@@ -87,6 +87,8 @@ public static class ControlModule
             .Produces<AttachmentEndpoints.AttachmentView>();
         group.MapGet("/attachments/{attachmentId:guid}/content", AttachmentEndpoints.Content)
             .Produces<byte[]>(StatusCodes.Status200OK, "application/octet-stream");
+        group.MapDelete("/attachments/{attachmentId:guid}", AttachmentEndpoints.Delete)
+            .Produces(StatusCodes.Status204NoContent);
         group.MapGet("/tenant-settings", TenantSettingsEndpoints.Get)
             .Produces<TenantSettingsEndpoints.SettingsView>()
             .WithETag();

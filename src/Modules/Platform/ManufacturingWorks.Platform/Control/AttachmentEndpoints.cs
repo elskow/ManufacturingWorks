@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace ManufacturingWorks.Platform.Control;
 
@@ -351,6 +352,122 @@ internal static class AttachmentEndpoints
         }
 
         return Results.File(path, attachment.ContentType, attachment.FileName, enableRangeProcessing: true);
+    }
+
+    internal static async Task<IResult> Delete(
+        Guid attachmentId,
+        HttpRequest request,
+        PlatformDbContext database,
+        IScopeAuthorizer authorizer,
+        IEnumerable<IAttachmentEntityValidator> validators,
+        ClaimsPrincipal principal,
+        IConfiguration configuration,
+        IHostEnvironment environment,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var attachment = await database.Attachments
+            .FirstOrDefaultAsync(x => x.Id == attachmentId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No attachment matches the identifier.");
+
+        if (!session.IsPlatformOperator && attachment.TenantId != session.RequiredTenantId)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No attachment matches the identifier.");
+        }
+
+        var validator = validators.FirstOrDefault(candidate => candidate.Supports(attachment.EntityType))
+            ?? throw new Rejection(
+                RejectionCodes.PLATFORM_ATTACHMENT_INVALID,
+                $"Unsupported attachment entity type: {attachment.EntityType}.");
+
+        var scope = await validator.ResolveAsync(
+            attachment.TenantId,
+            attachment.EntityType,
+            attachment.EntityId,
+            cancellationToken);
+
+        if (session.IsPlatformOperator)
+        {
+            session.Demand("platform.tenant.provision");
+        }
+        else
+        {
+            await authorizer.DemandScope(
+                "platform.settings.manage",
+                scope is null ? ScopeType.Tenant : ParseScopeType(scope.ScopeType),
+                scope?.ScopeId ?? attachment.TenantId,
+                cancellationToken);
+        }
+
+        if (scope is not { CanDelete: true })
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_ATTACHMENT_NOT_DRAFT,
+                "Attachments can only be deleted while the owning document is in draft.",
+                new Dictionary<string, string> { ["entityType"] = attachment.EntityType });
+        }
+
+        var path = Path.Combine(AttachmentRoot(configuration, environment), attachment.StorageKey);
+        var now = DateTimeOffset.UtcNow;
+
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+        try
+        {
+            database.Attachments.Remove(attachment);
+            database.AuditRecords.Add(new AuditRecord
+            {
+                Id = Guid.NewGuid(),
+                TenantId = attachment.TenantId,
+                LegalEntityId = scope.ScopeType == "legal_entity" ? scope.ScopeId : null,
+                ActorUserId = session.UserId,
+                ScopeType = scope.ScopeType,
+                ScopeId = scope.ScopeId,
+                Action = "deleted",
+                EntityType = "Attachment",
+                EntityId = attachment.Id,
+                BeforeJson = JsonSerializer.Serialize(
+                    new
+                    {
+                        attachmentId = attachment.Id,
+                        entityType = attachment.EntityType,
+                        entityId = attachment.EntityId,
+                        fileName = attachment.FileName,
+                        contentType = attachment.ContentType,
+                        sizeBytes = attachment.SizeBytes,
+                        checksum = attachment.Checksum,
+                        uploadedByUserId = attachment.UploadedByUserId,
+                        uploadedAt = attachment.UploadedAt,
+                    },
+                    AuditJson),
+                CorrelationId = request.HttpContext.TraceIdentifier,
+                OccurredAt = now,
+            });
+
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
+
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            loggerFactory.CreateLogger("ManufacturingWorks.Platform.AttachmentDeletion")
+                .LogWarning(exception, "Attachment {AttachmentId} was deleted but its content file could not be removed.", attachmentId);
+        }
+
+        return Results.NoContent();
     }
 
     private static async Task<Attachment> FindAsync(

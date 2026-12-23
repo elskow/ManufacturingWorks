@@ -17,28 +17,24 @@ public sealed class ProcurementAttachmentEntityValidator(ProcurementDbContext da
         Guid entityId,
         CancellationToken cancellationToken)
     {
-        var legalEntityId = entityType switch
+        return entityType switch
         {
             "inventory.goods_receipt" => await database.GoodsReceipts
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
-                .Select(x => (Guid?)x.LegalEntityId)
+                .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId))
                 .FirstOrDefaultAsync(cancellationToken),
             "procurement.purchase_order" => await database.PurchaseOrders
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
-                .Select(x => (Guid?)x.LegalEntityId)
+                .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId, x.Status == PurchaseOrderStatuses.Draft))
                 .FirstOrDefaultAsync(cancellationToken),
             "procurement.purchase_return" => await database.PurchaseReturns
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
-                .Select(x => (Guid?)x.LegalEntityId)
+                .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId, x.Status == PurchaseReturnStatuses.Draft))
                 .FirstOrDefaultAsync(cancellationToken),
             _ => null,
         };
-
-        return legalEntityId is { } entity
-            ? new AttachmentEntityScope("legal_entity", entity)
-            : null;
     }
 }

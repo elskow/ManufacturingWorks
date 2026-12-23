@@ -173,7 +173,7 @@ public interface IApprovalWorkflow
         CancellationToken cancellationToken);
 }
 
-public sealed record AttachmentEntityScope(string ScopeType, Guid ScopeId);
+public sealed record AttachmentEntityScope(string ScopeType, Guid ScopeId, bool CanDelete = false);
 
 public sealed record AttachmentSnapshot(Guid Id, Guid TenantId, string EntityType, Guid EntityId);
 

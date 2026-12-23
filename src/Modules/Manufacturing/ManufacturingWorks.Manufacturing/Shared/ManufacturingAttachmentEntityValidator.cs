@@ -17,25 +17,21 @@ public sealed class ManufacturingAttachmentEntityValidator(ManufacturingDbContex
         Guid entityId,
         CancellationToken cancellationToken)
     {
-        var legalEntityId = entityType switch
+        return entityType switch
         {
             "manufacturing.production_order" => await database.ProductionOrders
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
-                .Select(x => (Guid?)x.LegalEntityId)
+                .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId, x.Status == ProductionOrderStatuses.Draft))
                 .FirstOrDefaultAsync(cancellationToken),
             "manufacturing.production_report" => await (
                     from report in database.ProductionReports.AsNoTracking()
                     join order in database.ProductionOrders.AsNoTracking()
                         on report.ProductionOrderId equals order.Id
                     where report.TenantId == tenantId && order.TenantId == tenantId && report.Id == entityId
-                    select (Guid?)order.LegalEntityId)
+                    select new AttachmentEntityScope("legal_entity", order.LegalEntityId))
                 .FirstOrDefaultAsync(cancellationToken),
             _ => null,
         };
-
-        return legalEntityId is { } entity
-            ? new AttachmentEntityScope("legal_entity", entity)
-            : null;
     }
 }

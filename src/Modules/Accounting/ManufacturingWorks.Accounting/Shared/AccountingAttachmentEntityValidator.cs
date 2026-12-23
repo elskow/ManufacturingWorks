@@ -17,28 +17,24 @@ public sealed class AccountingAttachmentEntityValidator(AccountingDbContext data
         Guid entityId,
         CancellationToken cancellationToken)
     {
-        var legalEntityId = entityType switch
+        return entityType switch
         {
             "accounting.journal_entry" => await database.JournalEntries
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
-                .Select(x => (Guid?)x.LegalEntityId)
+                .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId, x.Status == JournalStatuses.Draft))
                 .FirstOrDefaultAsync(cancellationToken),
             "accounting.supplier_invoice" => await database.SupplierInvoices
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
-                .Select(x => (Guid?)x.LegalEntityId)
+                .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId, x.Status == SubledgerStatuses.Draft))
                 .FirstOrDefaultAsync(cancellationToken),
             "accounting.customer_invoice" => await database.CustomerInvoices
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
-                .Select(x => (Guid?)x.LegalEntityId)
+                .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId, x.Status == SubledgerStatuses.Draft))
                 .FirstOrDefaultAsync(cancellationToken),
             _ => null,
         };
-
-        return legalEntityId is { } entity
-            ? new AttachmentEntityScope("legal_entity", entity)
-            : null;
     }
 }

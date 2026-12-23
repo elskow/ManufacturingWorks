@@ -17,33 +17,29 @@ public sealed class SalesAttachmentEntityValidator(SalesDbContext database) : IA
         Guid entityId,
         CancellationToken cancellationToken)
     {
-        var legalEntityId = entityType switch
+        return entityType switch
         {
             "sales.quotation" => await database.Quotations
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
-                .Select(x => (Guid?)x.LegalEntityId)
+                .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId, x.Status == QuotationStatuses.Draft))
                 .FirstOrDefaultAsync(cancellationToken),
             "sales.order" => await database.SalesOrders
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
-                .Select(x => (Guid?)x.LegalEntityId)
+                .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId, x.Status == SalesOrderStatuses.Draft))
                 .FirstOrDefaultAsync(cancellationToken),
             "sales.delivery" => await database.DeliveryRequests
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
-                .Select(x => (Guid?)x.LegalEntityId)
+                .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId))
                 .FirstOrDefaultAsync(cancellationToken),
             "sales.return" => await database.SalesReturns
                 .AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.Id == entityId)
-                .Select(x => (Guid?)x.LegalEntityId)
+                .Select(x => new AttachmentEntityScope("legal_entity", x.LegalEntityId, x.Status == SalesReturnStatuses.Draft))
                 .FirstOrDefaultAsync(cancellationToken),
             _ => null,
         };
-
-        return legalEntityId is { } entity
-            ? new AttachmentEntityScope("legal_entity", entity)
-            : null;
     }
 }

@@ -75,6 +75,7 @@ internal sealed class PeriodCloseService(
         var accounts = await database.Accounts
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == period.LegalEntityId
                 && x.IsControl
                 && x.IsActive)
             .OrderBy(x => x.Code)
@@ -106,7 +107,7 @@ internal sealed class PeriodCloseService(
             }
 
             var controlLines = await LoadControlLinesAsync(tenantId, period.LegalEntityId, account, asOfDate, cancellationToken);
-            var partnerBySource = await LoadPartnerMapAsync(tenantId, controlLines, cancellationToken);
+            var partnerBySource = await LoadPartnerMapAsync(tenantId, period.LegalEntityId, controlLines, cancellationToken);
             var controlByPartner = new Dictionary<Guid, decimal>();
             var unattributedControl = 0m;
 
@@ -177,6 +178,7 @@ internal sealed class PeriodCloseService(
             .AsNoTracking()
             .CountAsync(
                 x => x.TenantId == tenantId
+                    && x.LegalEntityId == period.LegalEntityId
                     && x.FiscalPeriodId == period.Id
                     && x.Status == JournalStatuses.Draft,
                 cancellationToken);
@@ -703,6 +705,7 @@ internal sealed class PeriodCloseService(
 
     private async Task<Dictionary<(string Type, Guid Id), Guid>> LoadPartnerMapAsync(
         Guid tenantId,
+        Guid legalEntityId,
         IReadOnlyList<ControlLineData> lines,
         CancellationToken cancellationToken)
     {
@@ -717,7 +720,7 @@ internal sealed class PeriodCloseService(
                 case SubledgerDocuments.SupplierInvoice:
                     await AddMapAsync(
                         database.SupplierInvoices.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
                             .Select(x => new Pair(x.Id, x.SupplierId)),
                         group.Key,
                         map,
@@ -726,7 +729,7 @@ internal sealed class PeriodCloseService(
                 case SubledgerDocuments.SupplierPayment:
                     await AddMapAsync(
                         database.SupplierPayments.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
                             .Select(x => new Pair(x.Id, x.SupplierId)),
                         group.Key,
                         map,
@@ -736,7 +739,7 @@ internal sealed class PeriodCloseService(
                 case SubledgerDocuments.SupplierDebitNote:
                     await AddMapAsync(
                         database.SupplierNotes.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
                             .Select(x => new Pair(x.Id, x.SupplierId)),
                         group.Key,
                         map,
@@ -745,7 +748,7 @@ internal sealed class PeriodCloseService(
                 case SubledgerDocuments.CustomerInvoice:
                     await AddMapAsync(
                         database.CustomerInvoices.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
                             .Select(x => new Pair(x.Id, x.CustomerId)),
                         group.Key,
                         map,
@@ -754,7 +757,7 @@ internal sealed class PeriodCloseService(
                 case SubledgerDocuments.CustomerCreditNote:
                     await AddMapAsync(
                         database.CustomerCreditNotes.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
                             .Select(x => new Pair(x.Id, x.CustomerId)),
                         group.Key,
                         map,
@@ -763,7 +766,7 @@ internal sealed class PeriodCloseService(
                 case SubledgerDocuments.CustomerReceipt:
                     await AddMapAsync(
                         database.CustomerReceipts.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && ids.Contains(x.Id))
                             .Select(x => new Pair(x.Id, x.CustomerId)),
                         group.Key,
                         map,
@@ -915,7 +918,9 @@ internal sealed class PeriodCloseService(
     {
         var apAccountIds = await database.Accounts
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ControlKind == ControlRoles.Ap)
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && x.ControlKind == ControlRoles.Ap)
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
 

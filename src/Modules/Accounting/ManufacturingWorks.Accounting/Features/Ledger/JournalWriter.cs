@@ -49,7 +49,7 @@ internal static class JournalWriter
         CancellationToken cancellationToken,
         FxConversion? fx = null)
     {
-        var replay = await FindReplayAsync(database, tenantId, idempotencyKey, source, cancellationToken);
+        var replay = await FindReplayAsync(database, tenantId, legalEntityId, idempotencyKey, source, cancellationToken);
 
         if (replay is not null)
         {
@@ -83,7 +83,10 @@ internal static class JournalWriter
         var accountIds = prepared.Lines.Select(x => x.AccountId).Distinct().ToList();
         var inactive = await database.Accounts
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && accountIds.Contains(x.Id) && !x.IsActive)
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && accountIds.Contains(x.Id)
+                && !x.IsActive)
             .Select(x => x.Code)
             .ToListAsync(cancellationToken);
 
@@ -188,6 +191,7 @@ internal static class JournalWriter
     private static async Task<JournalEntry?> FindReplayAsync(
         AccountingDbContext database,
         Guid tenantId,
+        Guid legalEntityId,
         string idempotencyKey,
         JournalSource source,
         CancellationToken cancellationToken)
@@ -200,7 +204,8 @@ internal static class JournalWriter
 
         if (byKey is not null)
         {
-            if (!string.Equals(byKey.SourceType, source.DocumentType, StringComparison.Ordinal)
+            if (byKey.LegalEntityId != legalEntityId
+                || !string.Equals(byKey.SourceType, source.DocumentType, StringComparison.Ordinal)
                 || byKey.SourceId != source.DocumentId)
             {
                 throw new Rejection(
@@ -216,6 +221,7 @@ internal static class JournalWriter
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 x => x.TenantId == tenantId
+                    && x.LegalEntityId == legalEntityId
                     && x.SourceType == source.DocumentType
                     && x.SourceId == source.DocumentId,
                 cancellationToken);

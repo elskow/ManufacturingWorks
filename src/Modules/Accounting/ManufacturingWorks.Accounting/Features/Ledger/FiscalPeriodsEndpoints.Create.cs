@@ -105,7 +105,9 @@ internal static partial class FiscalPeriodsEndpoints
 
             var hasEntries = await database.JournalEntries
                 .AnyAsync(
-                    x => x.TenantId == tenantId && x.FiscalPeriodId == target.Id,
+                    x => x.TenantId == tenantId
+                        && x.LegalEntityId == body.LegalEntityId
+                        && x.FiscalPeriodId == target.Id,
                     cancellationToken);
 
             if (target.ClosedAt is not null || hasEntries)

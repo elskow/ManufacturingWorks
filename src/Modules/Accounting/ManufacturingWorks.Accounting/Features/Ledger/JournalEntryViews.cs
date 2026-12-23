@@ -31,6 +31,7 @@ internal static class JournalEntryViews
         }
 
         var tenantId = entries[0].TenantId;
+        var legalEntityIds = entries.Select(x => x.LegalEntityId).Distinct().ToList();
         var entryIds = entries.Select(x => x.Id).ToList();
 
         var lines = await database.JournalLines
@@ -42,18 +43,22 @@ internal static class JournalEntryViews
         var accountIds = lines.Select(x => x.AccountId).Distinct().ToList();
         var accounts = await database.Accounts
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && accountIds.Contains(x.Id))
+            .Where(x => x.TenantId == tenantId
+                && legalEntityIds.Contains(x.LegalEntityId)
+                && accountIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.Code, cancellationToken);
 
         var byEntry = lines
             .GroupBy(x => x.JournalEntryId)
             .ToDictionary(group => group.Key, group => group.ToList());
 
-        var sourceNumbers = await SourceNumbersAsync(database, tenantId, entries, cancellationToken);
+        var sourceNumbers = await SourceNumbersAsync(database, tenantId, legalEntityIds, entries, cancellationToken);
         var periodIds = entries.Select(x => x.FiscalPeriodId).Distinct().ToList();
         var periods = await database.FiscalPeriods
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && periodIds.Contains(x.Id))
+            .Where(x => x.TenantId == tenantId
+                && legalEntityIds.Contains(x.LegalEntityId)
+                && periodIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => $"{x.Year:0000}-{x.Month:00}", cancellationToken);
         var userIds = entries
             .Select(x => x.CreatedByUserId)
@@ -118,6 +123,7 @@ internal static class JournalEntryViews
     private static async Task<Dictionary<(string Type, Guid Id), string>> SourceNumbersAsync(
         AccountingDbContext database,
         Guid tenantId,
+        IReadOnlyList<Guid> legalEntityIds,
         IReadOnlyList<JournalEntry> entries,
         CancellationToken cancellationToken)
     {
@@ -132,7 +138,9 @@ internal static class JournalEntryViews
                 case SubledgerDocuments.SupplierInvoice:
                     await AddSourceNumbersAsync(
                         database.SupplierInvoices.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Where(x => x.TenantId == tenantId
+                                && legalEntityIds.Contains(x.LegalEntityId)
+                                && ids.Contains(x.Id))
                             .Select(x => new SourceNumber(x.Id, x.Number)),
                         group.Key,
                         numbers,
@@ -142,7 +150,9 @@ internal static class JournalEntryViews
                 case SubledgerDocuments.SupplierDebitNote:
                     await AddSourceNumbersAsync(
                         database.SupplierNotes.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Where(x => x.TenantId == tenantId
+                                && legalEntityIds.Contains(x.LegalEntityId)
+                                && ids.Contains(x.Id))
                             .Select(x => new SourceNumber(x.Id, x.Number)),
                         group.Key,
                         numbers,
@@ -151,7 +161,9 @@ internal static class JournalEntryViews
                 case SubledgerDocuments.SupplierPayment:
                     await AddSourceNumbersAsync(
                         database.SupplierPayments.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Where(x => x.TenantId == tenantId
+                                && legalEntityIds.Contains(x.LegalEntityId)
+                                && ids.Contains(x.Id))
                             .Select(x => new SourceNumber(x.Id, x.Number)),
                         group.Key,
                         numbers,
@@ -160,7 +172,9 @@ internal static class JournalEntryViews
                 case SubledgerDocuments.CustomerInvoice:
                     await AddSourceNumbersAsync(
                         database.CustomerInvoices.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Where(x => x.TenantId == tenantId
+                                && legalEntityIds.Contains(x.LegalEntityId)
+                                && ids.Contains(x.Id))
                             .Select(x => new SourceNumber(x.Id, x.Number)),
                         group.Key,
                         numbers,
@@ -169,7 +183,9 @@ internal static class JournalEntryViews
                 case SubledgerDocuments.CustomerReceipt:
                     await AddSourceNumbersAsync(
                         database.CustomerReceipts.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Where(x => x.TenantId == tenantId
+                                && legalEntityIds.Contains(x.LegalEntityId)
+                                && ids.Contains(x.Id))
                             .Select(x => new SourceNumber(x.Id, x.Number)),
                         group.Key,
                         numbers,
@@ -178,7 +194,9 @@ internal static class JournalEntryViews
                 case SubledgerDocuments.CustomerCreditNote:
                     await AddSourceNumbersAsync(
                         database.CustomerCreditNotes.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Where(x => x.TenantId == tenantId
+                                && legalEntityIds.Contains(x.LegalEntityId)
+                                && ids.Contains(x.Id))
                             .Select(x => new SourceNumber(x.Id, x.Number)),
                         group.Key,
                         numbers,
@@ -187,7 +205,9 @@ internal static class JournalEntryViews
                 case "journal_entry":
                     await AddSourceNumbersAsync(
                         database.JournalEntries.AsNoTracking()
-                            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                            .Where(x => x.TenantId == tenantId
+                                && legalEntityIds.Contains(x.LegalEntityId)
+                                && ids.Contains(x.Id))
                             .Select(x => new SourceNumber(x.Id, x.Number)),
                         group.Key,
                         numbers,

@@ -13,7 +13,10 @@
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-        <h2 id="journals">Entry list</h2>
+        <div>
+            <h2 id="journals">Entry list</h2>
+            <p class="m-0 mt-1 text-xs text-muted">@EntityLabel@(string.IsNullOrWhiteSpace(Currency) ? "" : $" · Base currency {Currency}")</p>
+        </div>
         <div class="flex flex-wrap items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_journals.Count</span>
             @if (_journals.Count > 0)

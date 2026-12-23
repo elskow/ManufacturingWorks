@@ -14,7 +14,10 @@
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3] [&_h3]:m-0 [&_h3]:text-sm">
-        <h2 id="periods">Period list</h2>
+        <div>
+            <h2 id="periods">Period list</h2>
+            <p class="m-0 mt-1 text-xs text-muted">@EntityLabel@(string.IsNullOrWhiteSpace(Currency) ? "" : $" · Base currency {Currency}")</p>
+        </div>
         <div class="flex flex-wrap items-center gap-2">
             <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_periods.Count</span>
             @if (_periods.Count > 0)
@@ -85,15 +88,13 @@
                                                        Prompt="@ClosePrompt(period)"
                                                        ConfirmLabel="Close period"
                                                        Disabled="@_busy"
-                                                       OnConfirm="@(() => TogglePeriodAsync(period))" />
+                                                       OnConfirm="@(() => ClosePeriodAsync(period))" />
                                     }
                                     @if (_canReopenPeriod && period.Status == "closed" && period.ClosedAt is not null)
                                     {
-                                        <ConfirmAction Label="Reopen" Variant="primary"
-                                                       Prompt="@ReopenPrompt(period)"
-                                                       ConfirmLabel="Reopen period"
-                                                       Disabled="@_busy"
-                                                       OnConfirm="@(() => TogglePeriodAsync(period))" />
+                                        <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenReopenAsync(period)" disabled="@_busy">
+                                            Reopen
+                                        </button>
                                     }
                                 </div>
                             </td>
@@ -124,15 +125,13 @@
                                            Prompt="@ClosePrompt(period)"
                                            ConfirmLabel="Close period"
                                            Disabled="@_busy"
-                                           OnConfirm="@(() => TogglePeriodAsync(period))" />
+                                           OnConfirm="@(() => ClosePeriodAsync(period))" />
                         }
                         @if (_canReopenPeriod && period.Status == "closed" && period.ClosedAt is not null)
                         {
-                            <ConfirmAction Label="Reopen" Variant="primary"
-                                           Prompt="@ReopenPrompt(period)"
-                                           ConfirmLabel="Reopen period"
-                                           Disabled="@_busy"
-                                           OnConfirm="@(() => TogglePeriodAsync(period))" />
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OpenReopenAsync(period)" disabled="@_busy">
+                                Reopen
+                            </button>
                         }
                     </div>
                 </article>
@@ -257,10 +256,42 @@
             </form>
         </CreatePanel>
     }
+
+    @if (_canReopenPeriod)
+    {
+        <CreatePanel Id="reopen-period" Label="Reopen a fiscal period" Description="Reopening is audited and requires a reason." Icon="Lucide.RotateCcw" Compact="true">
+            <ProblemAlert Problem="@_reopenProblem" />
+            <form class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4" @onsubmit="ReopenPeriodAsync" @onsubmit:preventDefault novalidate>
+                <div class="min-w-0 col-span-full">
+                    <p class="m-0 mb-3 text-sm text-muted">
+                        @if (_reopenPeriod is { } period)
+                        {
+                            <span>Reopening <strong class="font-mono text-ink">@period.PeriodMonth</strong> allows postings again for the legal entity.</span>
+                        }
+                    </p>
+                    <label class="block mb-1 text-xs font-semibold text-ink" for="reopen-reason">Reason <span class="text-danger-text">*</span></label>
+                    <textarea id="reopen-reason" @bind="_reopenReason" maxlength="512" rows="3" required aria-invalid="@AccountingInputs.Invalid(_reopenProblem, "reason")"></textarea>
+                    <p class="m-0 mt-1 text-xs text-muted">Required: 1 to 512 characters. The reason is recorded in the audit trail and PeriodReopened event.</p>
+                </div>
+                <div class="min-w-0 col-span-full flex flex-wrap items-center gap-2">
+                    <button class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" type="submit" disabled="@_busy">
+                        @(_busy ? "Working…" : "Reopen period")
+                    </button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-line-strong bg-surface text-accent-hover hover:bg-surface-2" @onclick="CancelReopenAsync" disabled="@_busy">
+                        Cancel
+                    </button>
+                </div>
+            </form>
+        </CreatePanel>
+    }
 </section>
 
 @code {
     [Parameter] public Guid? EntityId { get; set; }
+
+    [Parameter] public string EntityLabel { get; set; } = "";
+
+    [Parameter] public string Currency { get; set; } = "";
 
     [Parameter] public bool Active { get; set; }
 
@@ -273,6 +304,9 @@
     private ApiProblem? _actionProblem;
     private ApiProblem? _formProblem;
     private string? _success;
+    private FiscalPeriod? _reopenPeriod;
+    private string _reopenReason = "";
+    private ApiProblem? _reopenProblem;
 
     private string _newPeriodMonth = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM");
 
@@ -330,6 +364,9 @@
         _checklistPeriodId = null;
         _checklistProblem = null;
         _loadingChecklist = false;
+        _reopenPeriod = null;
+        _reopenReason = "";
+        _reopenProblem = null;
         await LoadAsync(entityId);
     }
 
@@ -425,7 +462,7 @@
         var period = _periods.FirstOrDefault(x => x.Id == _checklist.FiscalPeriodId);
         if (period is not null)
         {
-            await TogglePeriodAsync(period);
+            await ClosePeriodAsync(period);
         }
     }
 
@@ -500,17 +537,15 @@
         }
     }
 
-    private async Task TogglePeriodAsync(FiscalPeriod period)
+    private async Task ClosePeriodAsync(FiscalPeriod period)
     {
         _actionProblem = null;
         _success = null;
-
-        var action = period.Status == "open" ? "close" : "reopen";
         _busy = true;
 
         var result = await Api.PostAsync<FiscalPeriod>(
-            $"fiscal-periods/{period.Id}/{action}",
-            idempotencyKey: AccountingInputs.NewKey($"fiscal_period_{action}"),
+            $"fiscal-periods/{period.Id}/close",
+            idempotencyKey: AccountingInputs.NewKey("fiscal_period_close"),
             ifMatch: period.Version);
 
         _busy = false;
@@ -518,15 +553,68 @@
         if (!result.Ok || result.Value is null)
         {
             _actionProblem = result.Problem;
-            if (action == "close")
-            {
-                await LoadChecklistAsync(period);
-            }
-
+            await LoadChecklistAsync(period);
             return;
         }
 
-        _success = $"Fiscal period {result.Value.PeriodMonth} {result.Value.Status}.";
+        _success = $"Fiscal period {result.Value.PeriodMonth} closed.";
+        await LoadAsync(period.LegalEntityId);
+    }
+
+    private async Task OpenReopenAsync(FiscalPeriod period)
+    {
+        _actionProblem = null;
+        _reopenPeriod = period;
+        _reopenReason = "";
+        _reopenProblem = null;
+        await JS.InvokeVoidAsync("mwShell.openCreatePanel", "reopen-period");
+    }
+
+    private async Task CancelReopenAsync()
+    {
+        _reopenPeriod = null;
+        _reopenReason = "";
+        _reopenProblem = null;
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "reopen-period");
+    }
+
+    private async Task ReopenPeriodAsync()
+    {
+        _reopenProblem = null;
+
+        if (_reopenPeriod is not { } period)
+        {
+            return;
+        }
+
+        var reason = _reopenReason.Trim();
+
+        if (reason.Length is < 1 or > 512)
+        {
+            _reopenProblem = AccountingInputs.Missing("reason", "Enter a reason of 1 to 512 characters.");
+            return;
+        }
+
+        _busy = true;
+
+        var result = await Api.PostAsync<FiscalPeriod>(
+            $"fiscal-periods/{period.Id}/reopen",
+            new { reason },
+            idempotencyKey: AccountingInputs.NewKey("fiscal_period_reopen"),
+            ifMatch: period.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _reopenProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Fiscal period {result.Value.PeriodMonth} reopened.";
+        _reopenPeriod = null;
+        _reopenReason = "";
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "reopen-period");
         await LoadAsync(period.LegalEntityId);
     }
 
@@ -542,9 +630,6 @@
             ? $"Close fiscal period {period.PeriodMonth}? The close checklist must pass; {period.PeriodMonth} accepts no new postings afterwards and the close records your user and UTC timestamp."
             : ChecklistClosePrompt(checklist);
     }
-
-    private static string ReopenPrompt(FiscalPeriod period) =>
-        $"Reopen fiscal period {period.PeriodMonth}? Posting into {period.PeriodMonth} is allowed again; if another period is open now it must be the next month and its close checklist must pass.";
 
     private static string ChecklistClosePrompt(CloseChecklist checklist)
     {

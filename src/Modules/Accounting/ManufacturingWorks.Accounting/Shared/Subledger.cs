@@ -196,6 +196,7 @@ internal static class Subledger
         var accounts = await database.Accounts
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
                 && x.IsActive
                 && x.IsControl
                 && x.ControlKind != null

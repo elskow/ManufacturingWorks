@@ -16,6 +16,7 @@ internal static partial class PostingRulesEndpoints
         ILegalEntityDirectory legalEntities,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
+        HttpContext httpContext,
         PostingRuleCreateRequest body,
         CancellationToken cancellationToken)
     {
@@ -140,6 +141,7 @@ internal static partial class PostingRulesEndpoints
                 }),
             cancellationToken);
 
+        httpContext.SetVersionHeader(rule.Version);
         return Results.Created(
             $"/api/v1/posting-rules/{rule.RuleId}",
             new PostingRuleView(

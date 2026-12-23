@@ -23,7 +23,7 @@
         {
             <div class="flex items-center gap-2 max-sm:w-full">
                 <label class="text-xs font-semibold text-muted whitespace-nowrap" for="accounting-entity">Legal entity</label>
-                <select id="accounting-entity" class="min-w-[17rem] max-sm:min-w-0 max-sm:flex-1" @bind="_entityId" @bind:after="EntityChangedAsync" disabled="@_loading">
+                <select id="accounting-entity" class="min-w-[17rem] max-sm:min-w-0 max-sm:flex-1" @bind="_entityId" @bind:after="EntityChanged" disabled="@_loading">
                     @foreach (var entity in _entities.Where(x => x.Status == "active"))
                     {
                         <option value="@entity.Id">@entity.Code · @entity.Name · @entity.BaseCurrency</option>
@@ -60,7 +60,7 @@ else
     }
     else if (IsSection("accounts"))
     {
-        <AccountsPanel EntityId="_entityId" Active="true" />
+        <AccountsPanel EntityId="_entityId" Active="true" EntityLabel="@EntityLabel" Currency="@EntityCurrency" />
     }
     else if (IsSection("posting-rules"))
     {
@@ -68,11 +68,11 @@ else
     }
     else if (IsSection("periods"))
     {
-        <PeriodsPanel EntityId="_entityId" Active="true" />
+        <PeriodsPanel EntityId="_entityId" Active="true" EntityLabel="@EntityLabel" Currency="@EntityCurrency" />
     }
     else if (IsSection("journals"))
     {
-        <JournalsPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" PreselectJournal="@JournalPreselect" />
+        <JournalsPanel EntityId="_entityId" Currency="@EntityCurrency" Active="true" EntityLabel="@EntityLabel" PreselectJournal="@JournalPreselect" />
     }
     else if (_canRead && IsSection("customer-invoices"))
     {

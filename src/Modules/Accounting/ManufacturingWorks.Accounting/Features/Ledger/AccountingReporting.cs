@@ -18,7 +18,8 @@ public sealed class AccountingReporting(
         TrialBalanceQuery query,
         CancellationToken cancellationToken)
     {
-        var accounts = await AccountsAsync(query.TenantId, cancellationToken);
+        EnsureQueryRange(query.LegalEntityId, query.From, query.To);
+        var accounts = await AccountsAsync(query.TenantId, query.LegalEntityId, cancellationToken);
         var totals = await AccountTotalsAsync(
             query.TenantId,
             query.LegalEntityId,
@@ -91,7 +92,8 @@ public sealed class AccountingReporting(
         }
 
         var balanceSheet = statement == BalanceSheet;
-        var accounts = await AccountsAsync(query.TenantId, cancellationToken);
+        EnsureQueryRange(query.LegalEntityId, query.From, query.To);
+        var accounts = await AccountsAsync(query.TenantId, query.LegalEntityId, cancellationToken);
         var totals = await AccountTotalsAsync(
             query.TenantId,
             query.LegalEntityId,
@@ -221,7 +223,10 @@ public sealed class AccountingReporting(
     {
         var allAccounts = await database.Accounts
             .AsNoTracking()
-            .Where(x => x.TenantId == query.TenantId && x.IsControl && x.ControlKind != null)
+            .Where(x => x.TenantId == query.TenantId
+                && x.LegalEntityId == query.LegalEntityId
+                && x.IsControl
+                && x.ControlKind != null)
             .OrderBy(x => x.Code)
             .ToListAsync(cancellationToken);
         var requestedKinds = query.ControlKinds?
@@ -307,6 +312,7 @@ public sealed class AccountingReporting(
                         on allocation.CustomerReceiptId equals receipt.Id
                     where allocation.TenantId == query.TenantId
                         && receipt.TenantId == query.TenantId
+                        && receipt.LegalEntityId == query.LegalEntityId
                         && invoiceIds.Contains(allocation.CustomerInvoiceId)
                         && receipt.Status == SubledgerStatuses.Posted
                         && receipt.ValueDate <= query.AsOfDate
@@ -391,6 +397,7 @@ public sealed class AccountingReporting(
                         on allocation.SupplierPaymentId equals payment.Id
                     where allocation.TenantId == query.TenantId
                         && payment.TenantId == query.TenantId
+                        && payment.LegalEntityId == query.LegalEntityId
                         && invoiceIds.Contains(allocation.SupplierInvoiceId)
                         && payment.Status == SubledgerStatuses.Posted
                         && payment.PaymentDate <= query.AsOfDate
@@ -406,6 +413,7 @@ public sealed class AccountingReporting(
             : await database.SupplierNotes
                 .AsNoTracking()
                 .Where(x => x.TenantId == query.TenantId
+                    && x.LegalEntityId == query.LegalEntityId
                     && x.Status == SubledgerStatuses.Posted
                     && x.NoteDate <= query.AsOfDate
                     && invoiceIds.Contains(x.CorrectsInvoiceId))
@@ -544,7 +552,8 @@ public sealed class AccountingReporting(
         FinancialStatementQuery query,
         CancellationToken cancellationToken)
     {
-        var accounts = await AccountsAsync(query.TenantId, cancellationToken);
+        EnsureQueryRange(query.LegalEntityId, query.From, query.To);
+        var accounts = await AccountsAsync(query.TenantId, query.LegalEntityId, cancellationToken);
         var cashAccounts = accounts
             .Where(account => string.Equals(account.ControlKind?.Trim(), "bank", StringComparison.OrdinalIgnoreCase))
             .ToList();
@@ -717,10 +726,49 @@ public sealed class AccountingReporting(
         };
     }
 
-    private Task<List<Account>> AccountsAsync(Guid tenantId, CancellationToken cancellationToken) =>
+    private static void EnsureQueryRange(Guid legalEntityId, DateOnly from, DateOnly to)
+    {
+        if (legalEntityId == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "legalEntityId is required.",
+                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+        }
+
+        if (from == default || to == default)
+        {
+            var fields = new Dictionary<string, string>();
+
+            if (from == default)
+            {
+                fields["from"] = "Required.";
+            }
+
+            if (to == default)
+            {
+                fields["to"] = "Required.";
+            }
+
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "from and to are required together.",
+                fields);
+        }
+
+        if (to < from)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "to may not precede from.",
+                new Dictionary<string, string> { ["to"] = "On or after from." });
+        }
+    }
+
+    private Task<List<Account>> AccountsAsync(Guid tenantId, Guid legalEntityId, CancellationToken cancellationToken) =>
         database.Accounts
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId)
+            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId)
             .OrderBy(x => x.Code)
             .ToListAsync(cancellationToken);
 

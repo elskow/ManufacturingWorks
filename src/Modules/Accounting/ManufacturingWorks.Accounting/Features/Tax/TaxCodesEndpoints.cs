@@ -181,6 +181,7 @@ internal static class TaxCodesEndpoints
                 new { taxCode.Code, taxCode.Rate, taxCode.Kind, taxCode.AccountId, taxCode.Recoverable, taxCode.IsInclusive, taxCode.Jurisdiction, taxCode.ReportCode }),
             cancellationToken);
 
+        httpContext.SetVersionHeader(taxCode.Version);
         return Results.Created($"/api/v1/tax-codes/{taxCode.Id}", View(taxCode));
     }
 

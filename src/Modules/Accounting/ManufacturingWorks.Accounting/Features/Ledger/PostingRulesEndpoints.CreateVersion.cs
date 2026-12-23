@@ -17,7 +17,9 @@ internal static partial class PostingRulesEndpoints
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
+        HttpContext httpContext,
         PostingRuleVersionCreateRequest body,
+        Guid? legalEntityId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -42,6 +44,11 @@ internal static partial class PostingRulesEndpoints
         }
 
         await scopeAuthorizer.Demand(AccountingPermissions.AccountManage, active.LegalEntityId, cancellationToken);
+
+        if (legalEntityId is { } requestedEntity && requestedEntity != active.LegalEntityId)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No posting rule matches the identifier.");
+        }
 
         request.RequireVersion(active.Version);
 
@@ -124,6 +131,7 @@ internal static partial class PostingRulesEndpoints
                 }),
             cancellationToken);
 
+        httpContext.SetVersionHeader(version.Version);
         return Results.Created(
             $"/api/v1/posting-rules/{version.RuleId}",
             new PostingRuleVersionView(

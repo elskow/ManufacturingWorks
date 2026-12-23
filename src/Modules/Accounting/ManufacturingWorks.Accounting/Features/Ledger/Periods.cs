@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ManufacturingWorks.Accounting;
 
 internal sealed record FiscalPeriodCreateRequest(Guid LegalEntityId, string? PeriodMonth);
+internal sealed record FiscalPeriodReopenRequest(string? Reason);
 
 internal static partial class FiscalPeriodsEndpoints
 {

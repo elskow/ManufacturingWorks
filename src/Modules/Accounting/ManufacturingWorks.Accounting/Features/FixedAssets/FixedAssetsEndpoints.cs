@@ -221,6 +221,7 @@ internal static class FixedAssetsEndpoints
 
         await transaction.CommitAsync(cancellationToken);
 
+        http.SetVersionHeader(asset.Version);
         return Results.Created($"/api/v1/fixed-assets/{asset.Id}", View(asset, entity.BaseCurrency));
     }
 
@@ -278,6 +279,7 @@ internal static class FixedAssetsEndpoints
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
         ClaimsPrincipal principal,
+        HttpContext http,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -289,6 +291,7 @@ internal static class FixedAssetsEndpoints
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, asset.LegalEntityId, cancellationToken);
 
+        http.SetVersionHeader(asset.Version);
         return Results.Ok(View(asset, (await legalEntities.GetForTenant(tenantId, asset.LegalEntityId, cancellationToken)).BaseCurrency));
     }
 
@@ -337,7 +340,9 @@ internal static class FixedAssetsEndpoints
             ? new Dictionary<Guid, Account>()
             : await database.Accounts
                 .AsNoTracking()
-                .Where(x => x.TenantId == tenantId && accountIds.Contains(x.Id))
+                .Where(x => x.TenantId == tenantId
+                    && x.LegalEntityId == request.LegalEntityId
+                    && accountIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, cancellationToken);
 
         foreach (var asset in assets)
@@ -447,7 +452,7 @@ internal static class FixedAssetsEndpoints
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No fixed asset matches the identifier.");
 
         await scopeAuthorizer.Demand(AccountingPermissions.SubledgerManage, asset.LegalEntityId, cancellationToken);
-        EnsureVersion(http, asset);
+        http.Request.RequireVersion(asset.Version);
 
         if (!string.Equals(asset.Status, FixedAssetStatuses.Active, StringComparison.Ordinal))
         {
@@ -485,6 +490,7 @@ internal static class FixedAssetsEndpoints
                 new { updated.Status, reason }),
             cancellationToken);
 
+        http.SetVersionHeader(updated.Version);
         return Results.Ok(View(updated, (await legalEntities.GetForTenant(tenantId, asset.LegalEntityId, cancellationToken)).BaseCurrency));
     }
 
@@ -514,7 +520,7 @@ internal static class FixedAssetsEndpoints
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No fixed asset matches the identifier.");
 
         await scopeAuthorizer.Demand(AccountingPermissions.JournalPost, asset.LegalEntityId, cancellationToken);
-        EnsureVersion(http, asset);
+        http.Request.RequireVersion(asset.Version);
         var entity = await legalEntities.GetForTenant(tenantId, asset.LegalEntityId, cancellationToken);
 
         if (!string.Equals(asset.Status, FixedAssetStatuses.Active, StringComparison.Ordinal)
@@ -646,6 +652,7 @@ internal static class FixedAssetsEndpoints
 
         await transaction.CommitAsync(cancellationToken);
 
+        http.SetVersionHeader(updated.Version);
         return Results.Ok(View(updated, entity.BaseCurrency));
     }
 
@@ -682,24 +689,6 @@ internal static class FixedAssetsEndpoints
         }
 
         return accounts;
-    }
-
-    private static void EnsureVersion(HttpContext http, FixedAsset asset)
-    {
-        var value = http.Request.Headers["If-Match"].ToString();
-
-        if (value.StartsWith("W/", StringComparison.OrdinalIgnoreCase))
-        {
-            value = value[2..];
-        }
-
-        value = value.Trim('"');
-
-        if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var version)
-            || version != asset.Version)
-        {
-            throw new Rejection(RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT, "If-Match must carry the current version of the fixed asset.");
-        }
     }
 
     private static FixedAssetView View(FixedAsset asset, string baseCurrency) => new(

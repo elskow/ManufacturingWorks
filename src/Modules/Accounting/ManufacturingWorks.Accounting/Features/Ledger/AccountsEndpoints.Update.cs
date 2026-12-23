@@ -72,7 +72,10 @@ internal static partial class AccountsEndpoints
         {
             var referenced = await database.PostingRules
                 .AnyAsync(
-                    x => x.TenantId == tenantId && x.IsActive && x.ControlAccountId == accountId,
+                    x => x.TenantId == tenantId
+                        && x.LegalEntityId == account.LegalEntityId
+                        && x.IsActive
+                        && x.ControlAccountId == accountId,
                     cancellationToken);
 
             if (referenced)
@@ -90,7 +93,10 @@ internal static partial class AccountsEndpoints
             {
                 var referenced = await database.PostingRules
                     .AnyAsync(
-                        x => x.TenantId == tenantId && x.IsActive && x.ControlAccountId == accountId,
+                        x => x.TenantId == tenantId
+                        && x.LegalEntityId == account.LegalEntityId
+                        && x.IsActive
+                        && x.ControlAccountId == accountId,
                         cancellationToken);
 
                 if (referenced)
@@ -108,6 +114,7 @@ internal static partial class AccountsEndpoints
                     where line.TenantId == tenantId
                         && line.AccountId == accountId
                         && entry.TenantId == tenantId
+                        && entry.LegalEntityId == account.LegalEntityId
                         && entry.Status != JournalStatuses.Draft
                     select line.Id)
                 .AnyAsync(cancellationToken);

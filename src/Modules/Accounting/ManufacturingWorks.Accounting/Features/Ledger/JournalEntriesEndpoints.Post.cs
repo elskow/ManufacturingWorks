@@ -111,7 +111,9 @@ internal static partial class JournalEntriesEndpoints
             entry.FiscalPeriodId,
             cancellationToken);
 
-        if (period is null || period.Status != "open")
+        if (period is null
+            || period.LegalEntityId != entry.LegalEntityId
+            || period.Status != "open")
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
@@ -159,7 +161,9 @@ internal static partial class JournalEntriesEndpoints
         var accountIds = lines.Select(x => x.AccountId).Distinct().ToList();
         var accounts = await database.Accounts
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && accountIds.Contains(x.Id))
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == entry.LegalEntityId
+                && accountIds.Contains(x.Id))
             .ToListAsync(cancellationToken);
         var inactiveAccounts = accounts
             .Where(x => !x.IsActive)

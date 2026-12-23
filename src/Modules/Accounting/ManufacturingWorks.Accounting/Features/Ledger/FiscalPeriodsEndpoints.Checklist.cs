@@ -15,6 +15,7 @@ internal static partial class FiscalPeriodsEndpoints
         PeriodCloseService closeService,
         ILegalEntityDirectory legalEntities,
         ClaimsPrincipal principal,
+        HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -30,6 +31,7 @@ internal static partial class FiscalPeriodsEndpoints
 
         var entity = await legalEntities.GetForTenant(tenantId, period.LegalEntityId, cancellationToken);
         var report = await closeService.ReconcileAsync(tenantId, entity, period, cancellationToken);
+        httpContext.SetVersionHeader(period.Version);
         return Results.Ok(closeService.BuildChecklist(period, report).View);
     }
 }

@@ -1,5 +1,5 @@
-using ManufacturingWorks.Contracts;
 using System.Security.Claims;
+using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -32,62 +32,88 @@ internal static class TaxReportsEndpoints
 
         await scopeAuthorizer.Demand(AccountingPermissions.Read, entity, cancellationToken);
 
-        if (periodFrom is not { } start || periodTo is not { } end)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "periodFrom and periodTo are required.",
-                new Dictionary<string, string>
-                {
-                    ["periodFrom"] = "Required.",
-                    ["periodTo"] = "Required.",
-                });
-        }
-
-        if (end < start)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "periodTo may not precede periodFrom.",
-                new Dictionary<string, string> { ["periodTo"] = "On or after periodFrom." });
-        }
-
-        var legalEntity = await legalEntities.Get(entity, cancellationToken);
+        var (start, end) = AccountingReportPeriod.Require(legalEntityId, periodFrom, periodTo);
+        var legalEntity = await legalEntities.GetForTenant(tenantId, entity, cancellationToken);
+        var baseCurrency = legalEntity.BaseCurrency;
         var now = DateTimeOffset.UtcNow;
 
-        var transactions = await (
-                from transaction in database.TaxTransactions
-                join journal in database.JournalEntries on transaction.JournalEntryId equals journal.Id
-                where transaction.TenantId == tenantId
-                    && journal.TenantId == tenantId
-                    && transaction.LegalEntityId == entity
-                    && journal.LegalEntityId == entity
-                    && journal.Status == JournalStatuses.Posted
-                    && transaction.EntryDate >= start
-                    && transaction.EntryDate <= end
-                select transaction)
+        var transactions = await database.TaxTransactions
             .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == entity
+                && x.EntryDate >= start
+                && x.EntryDate <= end)
             .ToListAsync(cancellationToken);
+        var journalIds = transactions.Select(x => x.JournalEntryId).Distinct().ToList();
+        var journals = journalIds.Count == 0
+            ? new Dictionary<Guid, JournalEntry>()
+            : await database.JournalEntries
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && journalIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id, cancellationToken);
 
-        var mapped = transactions
-            .Select(transaction => new
+        var mapped = new List<(TaxTransaction Transaction, decimal TaxableAmount, decimal TaxAmount)>();
+
+        foreach (var transaction in transactions)
+        {
+            if (!journals.TryGetValue(transaction.JournalEntryId, out var journal))
             {
-                transaction.TaxCode,
-                transaction.Rate,
-                transaction.Direction,
-                transaction.Recoverable,
-                Jurisdiction = string.IsNullOrWhiteSpace(transaction.Jurisdiction)
-                    ? legalEntity.CountryCode.Trim().ToUpperInvariant()
-                    : transaction.Jurisdiction.Trim().ToUpperInvariant(),
-                ReportCode = string.IsNullOrWhiteSpace(transaction.ReportCode)
-                    ? TaxTransactions.NormalizeCode(transaction.TaxCode)
-                    : transaction.ReportCode.Trim().ToUpperInvariant(),
-                transaction.TaxableAmount,
-                transaction.TaxAmount,
-            })
-            .ToList();
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                    "A tax transaction links to a journal entry that is not available for the legal entity.",
+                    new Dictionary<string, string> { ["journalEntryId"] = transaction.JournalEntryId.ToString() });
+            }
+
+            if (journal.LegalEntityId != entity)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                    "A tax transaction links to a journal entry of another legal entity.",
+                    new Dictionary<string, string> { ["journalEntryId"] = journal.Id.ToString() });
+            }
+
+            if (journal.Status != JournalStatuses.Posted)
+            {
+                continue;
+            }
+
+            var transactionCurrency = string.IsNullOrWhiteSpace(journal.TransactionCurrency)
+                ? journal.Currency
+                : journal.TransactionCurrency;
+            var rate = string.Equals(transactionCurrency, baseCurrency, StringComparison.OrdinalIgnoreCase)
+                ? 1m
+                : journal.ExchangeRate;
+
+            if (rate <= 0m)
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                    "The tax report could not convert a linked journal entry to the legal entity base currency.",
+                    new Dictionary<string, string> { ["journalEntryId"] = journal.Id.ToString() });
+            }
+
+            mapped.Add((
+                transaction,
+                Amounts.RoundMoney(Amounts.ConvertCurrency(transaction.TaxableAmount, rate)),
+                Amounts.RoundMoney(Amounts.ConvertCurrency(transaction.TaxAmount, rate))));
+        }
 
         var groups = mapped
+            .Select(row => new
+            {
+                row.Transaction.TaxCode,
+                row.Transaction.Rate,
+                row.Transaction.Direction,
+                row.Transaction.Recoverable,
+                Jurisdiction = string.IsNullOrWhiteSpace(row.Transaction.Jurisdiction)
+                    ? legalEntity.CountryCode.Trim().ToUpperInvariant()
+                    : row.Transaction.Jurisdiction.Trim().ToUpperInvariant(),
+                ReportCode = string.IsNullOrWhiteSpace(row.Transaction.ReportCode)
+                    ? TaxTransactions.NormalizeCode(row.Transaction.TaxCode)
+                    : row.Transaction.ReportCode.Trim().ToUpperInvariant(),
+                row.TaxableAmount,
+                row.TaxAmount,
+            })
             .GroupBy(x => new { x.Jurisdiction, x.ReportCode, x.TaxCode, x.Rate, x.Direction, x.Recoverable })
             .Select(group => new
             {
@@ -112,9 +138,9 @@ internal static class TaxReportsEndpoints
             line.TaxCode,
             line.Rate,
             line.Direction,
-            Format.Money(line.Net, legalEntity.BaseCurrency),
-            Format.Money(line.Tax, legalEntity.BaseCurrency),
-            Format.Money(Amounts.RoundMoney(line.Net + line.Tax), legalEntity.BaseCurrency),
+            Format.Money(line.Net, baseCurrency),
+            Format.Money(line.Tax, baseCurrency),
+            Format.Money(Amounts.RoundMoney(line.Net + line.Tax), baseCurrency),
             line.Recoverable,
             line.Count,
             line.Jurisdiction,
@@ -130,15 +156,15 @@ internal static class TaxReportsEndpoints
             .Sum(x => x.Tax));
 
         var report = new TaxReportView(
-            new ScopeView(tenantId, [entity], legalEntity.BaseCurrency, now, "Accounting"),
+            new ScopeView(tenantId, [entity], baseCurrency, now, "Accounting"),
             start,
             end,
-            Format.Money(totalNet, legalEntity.BaseCurrency),
-            Format.Money(totalTax, legalEntity.BaseCurrency),
-            Format.Money(Amounts.RoundMoney(totalNet + totalTax), legalEntity.BaseCurrency),
+            Format.Money(totalNet, baseCurrency),
+            Format.Money(totalTax, baseCurrency),
+            Format.Money(Amounts.RoundMoney(totalNet + totalTax), baseCurrency),
             lines,
             legalEntity.CountryCode.Trim().ToUpperInvariant(),
-            Format.Money(Amounts.RoundMoney(outputTax - recoverableInputTax), legalEntity.BaseCurrency));
+            Format.Money(Amounts.RoundMoney(outputTax - recoverableInputTax), baseCurrency));
 
         return Results.Ok(report);
     }

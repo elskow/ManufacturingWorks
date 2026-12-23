@@ -122,7 +122,7 @@ Accounting implements transaction-currency postings, FX settlement and revaluati
 | Open or close fiscal periods | `accounting.period.close` |
 | Reopen a fiscal period | `accounting.period.reopen` |
 
-Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. Missing permission returns `PLATFORM_PERMISSION_DENIED`. Mutable resources need `If-Match`. Stale versions fail `PLATFORM_CONCURRENCY_CONFLICT`.
+Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. Missing permission returns `PLATFORM_PERMISSION_DENIED`. Mutable resources need `If-Match`. Stale versions fail `PLATFORM_CONCURRENCY_CONFLICT` with `fields.version`. Aggregate-creating and version-reading endpoints emit `ETag`; status 201 responses also carry the initial version.
 
 ### Subledger conventions
 
@@ -141,6 +141,7 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - `normalBalance` is `debit` for asset/expense, `credit` for liability/equity/revenue (`ACCOUNTING_NORMAL_BALANCE_INVALID`).
 - `controlRole` is `inventory`, `wip`, `production_variance`, `ap`, `ar`, `tax`, `tax_output`, `tax_input`, `revenue`, `expense`, `gr_ir`, `bank`, or `fx_gain_loss` (`ACCOUNTING_CONTROL_ROLE_INVALID`).
 - Update changes `name`, `controlRole`, and `active`; needs `active` and `If-Match`; null keeps a field; empty `controlRole` clears it.
+- Account reads, updates, and control-role in-use checks address one legal entity. Active posting rules and posted journal lines in another entity do not block a change in this entity.
 - Active-rule control accounts keep role and stay active (`ACCOUNTING_CONTROL_ACCOUNT_IN_USE`); posted-line accounts stay active (`ACCOUNTING_ACCOUNT_IN_USE`).
 - Provision seeds assets/liabilities: `1010` bank, `1100` cash, `1200` ar, `1210` gr_ir, `1300` inventory, `1310` wip, `2100` ap, `2200` tax_output, `2210` tax_input.
 - Provision seeds revenue/expense: `4000` revenue, `4100` expense, `4101` expense control, `4900` fx_gain_loss, `5100` cost of goods sold, `5200` inventory adjustment, `5300` scrap expense.
@@ -152,7 +153,8 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Rule accounts are active in the entity chart (`ACCOUNTING_ACCOUNT_MISSING`, `ACCOUNTING_ACCOUNT_INACTIVE`). Control accounts are active and control-role (`ACCOUNTING_CONTROL_ACCOUNT_MISSING`).
 - Create supersedes the active version; first version is 1. Concurrent activation fails `ACCOUNTING_POSTING_RULE_VERSION_CONFLICT`.
 - New version needs `If-Match`. No active version fails `ACCOUNTING_POSTING_RULE_SUPERSEDED`; unknown rule fails `PLATFORM_RESOURCE_NOT_FOUND`.
-- Version query needs `accounting.read`; returns versions with account codes, times, active flag.
+- Create and new-version responses emit `ETag`; the new-version endpoint accepts `legalEntityId` and rejects another entity's rule with `PLATFORM_RESOURCE_NOT_FOUND`.
+- Version query needs `accounting.read`; returns versions with account codes, times, active flag; optional `legalEntityId` narrows lookup and a mismatch fails `PLATFORM_RESOURCE_NOT_FOUND`. Account codes resolve only within the rule's legal entity.
 - Posting resolves the active entity rule and stores `postingRuleVersion` (`ACCOUNTING_POSTING_RULE_MISSING` when absent). Other journals store 1.
 
 ### Operational posting contract
@@ -284,8 +286,9 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Every posted tax-bearing line writes one tax transaction keyed by tenant, entry, tax code, source line.
 - Stores direction, rate, recoverable, taxable, tax, account, jurisdiction/report-code snapshots, source document, source line.
 - Sources: posted supplier invoices, customer invoices, customer credit notes, supplier notes, purchase returns; corrections affect later postings only.
-- `GET /api/v1/tax-reports` needs `accounting.read`, `legalEntityId`, `periodFrom`, `periodTo` (`periodTo ≥ periodFrom`).
-- Report reads posted transactions in range; groups by jurisdiction, report code, tax code, rate, direction, recoverable; returns net, tax, gross, count, totals, jurisdiction, `netPayable`.
+- `GET /api/v1/tax-reports` needs `accounting.read`, `legalEntityId`, `periodFrom`, `periodTo` (`periodTo ≥ periodFrom`). `periodFrom` and `periodTo` are required together, and the range cannot exceed one fiscal year; invalid values fail `PLATFORM_SETTING_VALUE_INVALID` with `fields`.
+- Report reads tax transactions in the entity and range and resolves each linked journal in the tenant. A missing journal or one from another legal entity fails `PLATFORM_RESOURCE_NOT_FOUND` with `fields.journalEntryId`; non-posted journals are excluded.
+- Each transaction's taxable and tax amounts convert to the entity base currency through the linked posted journal `exchangeRate` (`1` when transaction currency equals base) with money rounding before grouping. Groups by jurisdiction, report code, tax code, rate, direction, recoverable; returns net, tax, gross, count, totals, jurisdiction, `netPayable` in base currency. Zero-amount groups remain when backed by posted transactions.
 - `netPayable = output tax - recoverable input tax`; report writes no data.
 
 ### Tax invoices
@@ -348,6 +351,7 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Run updates accumulated and `lastDepreciatedThrough`; same-date replay idempotent.
 - Retire needs `If-Match`, reason 1–512; only `active` assets retire (`ACCOUNTING_ASSET_NOT_ACTIVE`); sets `retired`, stops depreciation, keeps register row.
 - Dispose needs `If-Match`, date, non-negative base proceeds, proceeds account; `active`/`retired` only (`ACCOUNTING_ASSET_NOT_ACTIVE`).
+- Create, get, retire, and dispose emit `ETag`; missing `If-Match` fails `PLATFORM_PRECONDITION_REQUIRED`. Depreciation account lookup is restricted to the asset's legal entity.
 - Disposal date ≥ `placedInServiceDate`; active assets catch up depreciation through disposal month.
 - Book value = cost - accumulated including catch-up; result = proceeds - book value.
 - Disposal journal debits expense and credits accumulated for catch-up, debits accumulated total, and debits proceeds for positive proceeds.
@@ -374,7 +378,8 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 ### Fiscal periods and period close
 
 - Month: `YYYY-MM`, year 2000–9999 (`PLATFORM_SETTING_VALUE_INVALID`); provision creates 12 monthly rows per entity/year; list returns status range.
-- Close checklist needs `accounting.read`, writes no data.
+- Close checklist needs `accounting.read`, writes no data, and emits `ETag`.
+- Checklist and close/reopen evaluate only the requested legal entity: accounts, journals, bank statements, partner maps, subledger rows, and control lines are restricted to that entity. Cross-entity IDs fail `PLATFORM_RESOURCE_NOT_FOUND`.
 - Checks: `draft_journals` (blocking, Financial accountant), `unposted_posting_requests` (blocking, Inventory), `ap_control_reconciliation`, `ar_control_reconciliation`, `inventory_control_reconciliation`, `wip_control_reconciliation`, `gr_ir_control_reconciliation` (blocking), `bank_reconciliation` (advisory, Finance).
 - GR/IR checklist detail reports open receipt value, posted supplier invoice clearing, purchase return clearing, open GR/IR, control balance, and difference.
 - Rows expose key, label, owner, status, blocking flag, count, detail; `canClose` true only for open period with zero blocking rows.
@@ -388,11 +393,11 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Close runs checks, stores discrepancies, publishes `ControlMismatchDetected` per mismatch.
 - Blocked close commits discrepancies, fails `ACCOUNTING_PERIOD_NOT_CLOSABLE` with blocked names/counts.
 - Clear close stores `closed`, `closedAt`, closer, version; writes `PeriodClosed`.
-- Reopen needs `If-Match`; open/unsigned fails `ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED`.
+- Reopen needs `If-Match` and a body `{ reason }` of 1–512 characters (`ACCOUNTING_REASON_REQUIRED` with `fields.reason`); open/unsigned fails `ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED`.
 - With another open, target is preceding month (`ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED`).
 - Open checklist must pass (`ACCOUNTING_PERIOD_NOT_CLOSABLE`, no change); success closes open period in same transaction.
 - No open period: only latest signed-closed period reopens (`ACCOUNTING_PERIOD_REOPEN_UNSUPPORTED`).
-- Reopen sets `open`, clears close fields, writes `accounting.period.reopen` audit and `PeriodReopened`.
+- Reopen sets `open`, clears close fields, bumps version, emits `ETag`, writes `accounting.period.reopen` audit with reason, and publishes `PeriodReopened` with reason. Period boundaries use the legal entity's timezone.
 
 ### Control reconciliation
 
@@ -424,14 +429,16 @@ Permissions apply per entity. Scope failure returns `PLATFORM_SCOPE_FORBIDDEN`. 
 - Cash flow classifies bank lines by dominant counterpart: `ar`, `ap`, `tax`, `tax_output`, `tax_input`, `inventory`, `wip`, `gr_ir` are operating.
 - Other assets are investing; liabilities/equity are financing; other accounts are operating.
 - Sections are `operating`, `investing`, `financing`, `net_change_cash`, `opening_cash`, `closing_cash`; no bank account yields zeros.
-- `GetControlBalances` returns posted control balances as of a date, signed by normal balance, optionally filtered by kind.
-- `GetArOpenItems` selects non-draft customer invoices ≤ as-of; open is gross minus posted receipt allocations and credit notes ≤ as-of.
-- `GetApOpenItems` selects non-draft supplier invoices ≤ cutoff; open is gross minus posted payment allocations and credit notes plus debit notes ≤ as-of.
+- Trial balance, financial statements, and cash flow restrict accounts and entries to the query legal entity and reject missing entity, default dates, or reversed ranges with `PLATFORM_SETTING_VALUE_INVALID` and fields.
+- `GetControlBalances` returns posted control balances as of a date, signed by normal balance, optionally filtered by kind; control accounts and entries are restricted to the query legal entity.
+- `GetArOpenItems` selects non-draft customer invoices for the entity ≤ as-of; open is gross minus posted receipt allocations and credit notes ≤ as-of, each applied once.
+- `GetApOpenItems` selects non-draft supplier invoices for the entity ≤ cutoff; open is gross minus posted payment allocations and credit notes plus debit notes ≤ as-of, each applied once; allocations and notes are scoped to the entity and partner.
 - Open items skip open ≤ 0; status is `partially_paid` when settled, else `posted`; days overdue ≥ 0.
 - `GetIntercompanySummary` returns invoiced sales, purchases, open receivables, and open payables per partner and currency as of date.
 - It uses non-draft invoices ≤ date, resolves partners via `IBusinessPartnerDirectory`, skips absent or same-entity partners, and orders by partner and currency.
-- `ICreditExposureReader.Get` sums open `posted`/`partially_paid` invoices plus confirmed order commitments.
-- Limit is profile limit or 0; currency is entity base; `customerInactive` reflects inactive profile; `blocked` means exposure > limit.
+- `ICreditExposureReader.Get` selects open `posted`/`partially_paid` invoices with `OpenAmount > 0` for the customer and entity; cancelled and paid invoices are excluded and credit notes already reflected in `OpenAmount` are not subtracted again.
+- Invoice `OpenAmount` converts to entity base currency using the linked posted journal `exchangeRate` (`1` when invoice currency equals base); a missing, non-posted, or cross-entity journal rejects conversion with `ACCOUNTING_CURRENCY_UNSUPPORTED` and `fields.journalEntryId`. Confirmed order commitments are added once; exposure is rounded in base currency.
+- Limit is profile limit or 0; `CreditExposure` compares base-currency exposure and limit and returns the entity base currency; `customerInactive` reflects inactive profile; `blocked` means exposure > limit.
 - `ITaxCodeDirectory.Find` and `ISupplierInvoiceReader.GetForMatching` return a code snapshot or invoice with lines, or null.
 - `IPostedJournalReader.HasPostedJournal` is true only for posted entries.
 

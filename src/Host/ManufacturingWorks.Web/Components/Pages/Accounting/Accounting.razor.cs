@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
 using ManufacturingWorks.Web.Services;
 
 namespace ManufacturingWorks.Web.Components.Pages.Accounting;
@@ -20,10 +19,7 @@ public partial class Accounting
     [Inject] private ApiClient Api { get; set; } = default!;
     [Inject] private SessionStore Session { get; set; } = default!;
     [Inject] private WorkspaceScope Scope { get; set; } = default!;
-    [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private NavigationManager Nav { get; set; } = default!;
-
-    private const string EntityStorageKey = "mw-accounting-entity";
 
     private static readonly string[] KnownSections =
     [
@@ -48,6 +44,11 @@ public partial class Accounting
     private string EntityCurrency =>
         _entities.FirstOrDefault(x => x.Id == _entityId)?.BaseCurrency ?? "";
 
+    private string EntityLabel =>
+        _entities.FirstOrDefault(x => x.Id == _entityId) is { } entity
+            ? $"{entity.Code} · {entity.Name}"
+            : "";
+
     protected override async Task OnInitializedAsync()
     {
         if (!RendererInfo.IsInteractive || !Session.IsAuthenticated)
@@ -65,77 +66,43 @@ public partial class Accounting
         }
 
         _entities = entities.Value;
-        _entityId = await ResolveInitialEntityAsync();
-        _loading = false;
-
-        if (_entityId is { } resolved)
-        {
-            await RememberEntityAsync(resolved, syncUrl: EntityPreselect != resolved);
-        }
-    }
-
-    private async Task<Guid?> ResolveInitialEntityAsync()
-    {
         var active = _entities.Where(x => x.Status == "active").ToList();
 
-        if (active.Count == 0)
+        if (active.Count > 0)
         {
-            return null;
-        }
+            var requested = EntityPreselect is { } preselect && active.Any(entity => entity.Id == preselect)
+                ? EntityPreselect
+                : null;
+            _entityId = requested ?? Scope.Resolve(active);
 
-        var storedRaw = await JS.InvokeAsync<string?>("mwScope.get", EntityStorageKey);
-        Guid? stored = Guid.TryParse(storedRaw, out var parsed) ? parsed : null;
-        var candidates = new Guid?[] { EntityPreselect, stored, Scope.Resolve(_entities) }
-            .Where(id => id is { } candidate && active.Any(entity => entity.Id == candidate))
-            .Select(id => id!.Value)
-            .Distinct()
-            .ToList();
-
-        foreach (var candidate in candidates)
-        {
-            if (await HasAccountingDataAsync(candidate))
+            if (_entityId is { } resolved)
             {
-                return candidate;
+                Scope.Remember(resolved);
             }
         }
 
-        foreach (var entity in active)
+        _loading = false;
+
+        if (_entityId is { } selected && EntityPreselect != selected)
         {
-            if (await HasAccountingDataAsync(entity.Id))
-            {
-                return entity.Id;
-            }
+            NavigateToEntity(selected);
         }
-
-        Guid? fallback = candidates.Count > 0 ? candidates[0] : null;
-        return fallback ?? active[0].Id;
     }
 
-    private async Task<bool> HasAccountingDataAsync(Guid entityId)
+    private void EntityChanged()
     {
-        var result = await Api.GetAsync<Page<Account>>($"accounts?legalEntityId={entityId}&limit=1");
-        return result.Ok && result.Value is { Items.Count: > 0 };
-    }
-
-    private async Task RememberEntityAsync(Guid entityId, bool syncUrl)
-    {
-        Scope.Remember(entityId);
-        await JS.InvokeVoidAsync("mwScope.set", EntityStorageKey, entityId.ToString());
-
-        if (!syncUrl)
+        if (_entityId is not { } entityId)
         {
             return;
         }
 
-        var path = new Uri(Nav.Uri).AbsolutePath;
-        Nav.NavigateTo($"{path}?entity={entityId}", replace: true);
+        Scope.Remember(entityId);
+        NavigateToEntity(entityId);
     }
 
-    private async Task EntityChangedAsync()
+    private void NavigateToEntity(Guid entityId)
     {
-        if (_entityId is { } entityId)
-        {
-            await RememberEntityAsync(entityId, syncUrl: true);
-        }
+        var path = new Uri(Nav.Uri).AbsolutePath;
+        Nav.NavigateTo($"{path}?entity={entityId}", replace: true);
     }
 }

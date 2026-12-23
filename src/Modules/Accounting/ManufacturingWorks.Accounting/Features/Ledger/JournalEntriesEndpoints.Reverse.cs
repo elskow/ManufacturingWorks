@@ -80,6 +80,7 @@ internal static partial class JournalEntriesEndpoints
                 $"""
                 SELECT * FROM accounting.journal_entries
                 WHERE tenant_id = {tenantId}
+                  AND legal_entity_id = {original.LegalEntityId}
                   AND reversal_of_entry_id = {journalEntryId}
                 FOR UPDATE
                 """)
@@ -252,7 +253,9 @@ internal static partial class JournalEntriesEndpoints
                     x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey,
                     cancellationToken);
 
-            if (duplicate is not null && duplicate.ReversalOfEntryId == journalEntryId)
+            if (duplicate is not null
+                && duplicate.LegalEntityId == original.LegalEntityId
+                && duplicate.ReversalOfEntryId == journalEntryId)
             {
                 httpContext.SetVersionHeader(duplicate.Version);
                 return Results.Ok(await JournalEntryViews.BuildOneAsync(database, users, duplicate, cancellationToken));

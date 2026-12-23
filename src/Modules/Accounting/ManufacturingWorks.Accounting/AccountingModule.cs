@@ -64,12 +64,14 @@ public static class AccountingModule
         group.MapGet("/posting-rules/events", PostingRulesEndpoints.Events)
             .Produces<List<PostingEventView>>();
         group.MapPost("/posting-rules", PostingRulesEndpoints.Create)
-            .Produces<PostingRuleView>(StatusCodes.Status201Created);
+            .Produces<PostingRuleView>(StatusCodes.Status201Created)
+            .WithETag(StatusCodes.Status201Created);
         group.MapGet("/posting-rules/{postingRuleId:guid}/versions", PostingRulesEndpoints.Versions)
             .Produces<List<PostingRuleHistoryVersionView>>();
         group.MapPost("/posting-rules/{postingRuleId:guid}/versions", PostingRulesEndpoints.CreateVersion)
             .Produces<PostingRuleVersionView>(StatusCodes.Status201Created)
-            .WithIfMatch();
+            .WithIfMatch()
+            .WithETag(StatusCodes.Status201Created);
 
         group.MapGet("/journal-entries", JournalEntriesEndpoints.List)
             .Produces<PageView<JournalEntryView>>()
@@ -97,20 +99,24 @@ public static class AccountingModule
         group.MapPost("/fx-revaluations/run", FxRevaluationsEndpoints.Run)
             .Produces<FxRevaluationRunView>();
         group.MapPost("/fixed-assets", FixedAssetsEndpoints.Create)
-            .Produces<FixedAssetView>(StatusCodes.Status201Created);
+            .Produces<FixedAssetView>(StatusCodes.Status201Created)
+            .WithETag(StatusCodes.Status201Created);
         group.MapGet("/fixed-assets", FixedAssetsEndpoints.List)
             .Produces<PageView<FixedAssetView>>()
             .WithPaging();
         group.MapGet("/fixed-assets/{fixedAssetId:guid}", FixedAssetsEndpoints.Get)
-            .Produces<FixedAssetView>();
+            .Produces<FixedAssetView>()
+            .WithETag();
         group.MapPost("/fixed-assets/depreciation/run", FixedAssetsEndpoints.RunDepreciation)
             .Produces<FixedAssetDepreciationRunView>();
         group.MapPost("/fixed-assets/{fixedAssetId:guid}/retire", FixedAssetsEndpoints.Retire)
             .Produces<FixedAssetView>()
-            .WithIfMatch();
+            .WithIfMatch()
+            .WithETag();
         group.MapPost("/fixed-assets/{fixedAssetId:guid}/dispose", FixedAssetsEndpoints.Dispose)
             .Produces<FixedAssetView>()
-            .WithIfMatch();
+            .WithIfMatch()
+            .WithETag();
 
         group.MapGet("/fiscal-periods", FiscalPeriodsEndpoints.List)
             .Produces<PageView<FiscalPeriodView>>()
@@ -119,7 +125,8 @@ public static class AccountingModule
             .Produces<FiscalPeriodView>(StatusCodes.Status201Created)
             .WithETag();
         group.MapGet("/fiscal-periods/{fiscalPeriodId:guid}/close-checklist", FiscalPeriodsEndpoints.CloseChecklist)
-            .Produces<CloseChecklistView>();
+            .Produces<CloseChecklistView>()
+            .WithETag();
         group.MapPost("/fiscal-periods/{fiscalPeriodId:guid}/close", FiscalPeriodsEndpoints.Close)
             .Produces<FiscalPeriodView>()
             .WithIfMatch()
@@ -135,7 +142,8 @@ public static class AccountingModule
             .Produces<PageView<TaxCodeView>>()
             .WithPaging();
         group.MapPost("/tax-codes", TaxCodesEndpoints.Create)
-            .Produces<TaxCodeView>(StatusCodes.Status201Created);
+            .Produces<TaxCodeView>(StatusCodes.Status201Created)
+            .WithETag(StatusCodes.Status201Created);
         group.MapPut("/tax-codes/{taxCodeId:guid}", TaxCodesEndpoints.Update)
             .Produces<TaxCodeView>()
             .WithIfMatch()

@@ -360,3 +360,50 @@ internal static class AccountingPeriods
             .FirstOrDefaultAsync(cancellationToken);
 }
 
+
+internal static class AccountingReportPeriod
+{
+    internal static (DateOnly Start, DateOnly End) Require(
+        Guid? legalEntityId,
+        DateOnly? periodFrom,
+        DateOnly? periodTo)
+    {
+        if (legalEntityId is not { } entity || entity == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "legalEntityId is required.",
+                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+        }
+
+        if (periodFrom is not { } start || periodTo is not { } end)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "periodFrom and periodTo are required together.",
+                new Dictionary<string, string>
+                {
+                    ["periodFrom"] = periodFrom is null ? "Required." : "Required with periodTo.",
+                    ["periodTo"] = periodTo is null ? "Required." : "Required with periodFrom.",
+                });
+        }
+
+        if (end < start)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "periodTo may not precede periodFrom.",
+                new Dictionary<string, string> { ["periodTo"] = "On or after periodFrom." });
+        }
+
+        if (end > start.AddYears(1).AddDays(-1))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "The period may not span more than one fiscal year.",
+                new Dictionary<string, string> { ["periodTo"] = "Within one fiscal year of periodFrom." });
+        }
+
+        return (start, end);
+    }
+}

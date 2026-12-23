@@ -19,6 +19,7 @@ internal static partial class FiscalPeriodsEndpoints
         ClaimsPrincipal principal,
         HttpRequest request,
         HttpContext httpContext,
+        FiscalPeriodReopenRequest? body,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -34,6 +35,16 @@ internal static partial class FiscalPeriodsEndpoints
         await scopeAuthorizer.Demand(AccountingPermissions.PeriodReopen, period.LegalEntityId, cancellationToken);
 
         request.RequireVersion(period.Version);
+
+        var reason = (body?.Reason ?? "").Trim();
+
+        if (reason.Length is < 1 or > 512)
+        {
+            throw new Rejection(
+                RejectionCodes.ACCOUNTING_REASON_REQUIRED,
+                "A reopen reason of 1 to 512 characters is required.",
+                new Dictionary<string, string> { ["reason"] = "Required (1-512 characters)." });
+        }
 
         if (period.Status != "closed")
         {
@@ -172,6 +183,7 @@ internal static partial class FiscalPeriodsEndpoints
                     month = period.Month,
                     reopenedBy = session.UserId,
                     reopenedAt = now,
+                    reason,
                     occurredAt = now,
                 },
                 now,
@@ -207,7 +219,7 @@ internal static partial class FiscalPeriodsEndpoints
                 period.Id,
                 period.LegalEntityId,
                 new { status = "closed", closedAt = previousClosedAt },
-                new { status = "open", reopenedAt = now, reopenedBy = session.UserId }),
+                new { status = "open", reopenedAt = now, reopenedBy = session.UserId, reason }),
             cancellationToken);
 
         httpContext.SetVersionHeader(reopened.Version);

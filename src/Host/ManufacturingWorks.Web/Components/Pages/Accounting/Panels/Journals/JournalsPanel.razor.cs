@@ -12,6 +12,8 @@ public partial class JournalsPanel
 
     [Parameter] public string Currency { get; set; } = "";
 
+    [Parameter] public string EntityLabel { get; set; } = "";
+
     [Parameter] public bool Active { get; set; }
 
     [Parameter] public Guid? PreselectJournal { get; set; }

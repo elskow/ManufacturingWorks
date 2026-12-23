@@ -53,7 +53,7 @@ public sealed class AccountingPosting(
                 "A source document, an event type, and a legal entity are required.");
         }
 
-        var replay = await FindReplayAsync(database, tenantId, idempotencyKey, sourceType, sourceId, cancellationToken);
+        var replay = await FindReplayAsync(database, tenantId, request.LegalEntityId, idempotencyKey, sourceType, sourceId, cancellationToken);
 
         if (replay is not null)
         {
@@ -132,7 +132,10 @@ public sealed class AccountingPosting(
         var accountIds = new[] { debitAccountId, creditAccountId };
         var inactiveAccounts = await database.Accounts
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && accountIds.Contains(x.Id) && !x.IsActive)
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == request.LegalEntityId
+                && accountIds.Contains(x.Id)
+                && !x.IsActive)
             .Select(x => x.Code)
             .ToListAsync(cancellationToken);
 
@@ -234,7 +237,7 @@ public sealed class AccountingPosting(
             : null;
         var transaction = existingTransaction ?? ownedTransaction!;
 
-        var raced = await FindReplayAsync(database, tenantId, idempotencyKey, sourceType, sourceId, cancellationToken);
+        var raced = await FindReplayAsync(database, tenantId, request.LegalEntityId, idempotencyKey, sourceType, sourceId, cancellationToken);
 
         if (raced is not null)
         {
@@ -249,7 +252,9 @@ public sealed class AccountingPosting(
             period.Id,
             cancellationToken);
 
-        if (lockedPeriod is null || lockedPeriod.Status != "open")
+        if (lockedPeriod is null
+            || lockedPeriod.LegalEntityId != request.LegalEntityId
+            || lockedPeriod.Status != "open")
         {
             throw new Rejection(
                 RejectionCodes.ACCOUNTING_PERIOD_CLOSED,
@@ -340,6 +345,7 @@ public sealed class AccountingPosting(
             var duplicate = await FindReplayAsync(
                 database,
                 tenantId,
+                request.LegalEntityId,
                 idempotencyKey,
                 sourceType,
                 sourceId,
@@ -439,6 +445,7 @@ public sealed class AccountingPosting(
     private static async Task<JournalEntry?> FindReplayAsync(
         AccountingDbContext database,
         Guid tenantId,
+        Guid legalEntityId,
         string idempotencyKey,
         string sourceType,
         Guid sourceId,
@@ -452,7 +459,9 @@ public sealed class AccountingPosting(
 
         if (byKey is not null)
         {
-            if (byKey.SourceType != sourceType || byKey.SourceId != sourceId)
+            if (byKey.LegalEntityId != legalEntityId
+                || byKey.SourceType != sourceType
+                || byKey.SourceId != sourceId)
             {
                 throw new Rejection(
                     RejectionCodes.ACCOUNTING_IDEMPOTENCY_KEY_REUSED,
@@ -466,7 +475,10 @@ public sealed class AccountingPosting(
         return await database.JournalEntries
             .AsNoTracking()
             .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.SourceType == sourceType && x.SourceId == sourceId,
+                x => x.TenantId == tenantId
+                    && x.LegalEntityId == legalEntityId
+                    && x.SourceType == sourceType
+                    && x.SourceId == sourceId,
                 cancellationToken);
     }
 }

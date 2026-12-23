@@ -13,6 +13,7 @@ internal static partial class PostingRulesEndpoints
         AccountingDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
+        Guid? legalEntityId,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -20,7 +21,9 @@ internal static partial class PostingRulesEndpoints
 
         var rows = await database.PostingRules
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.RuleId == postingRuleId)
+            .Where(x => x.TenantId == tenantId
+                && x.RuleId == postingRuleId
+                && (legalEntityId == null || x.LegalEntityId == legalEntityId))
             .OrderBy(x => x.Version)
             .ToListAsync(cancellationToken);
 
@@ -41,7 +44,9 @@ internal static partial class PostingRulesEndpoints
             ? new Dictionary<Guid, string>()
             : await database.Accounts
                 .AsNoTracking()
-                .Where(x => x.TenantId == tenantId && accountIds.Contains(x.Id))
+                .Where(x => x.TenantId == tenantId
+                    && x.LegalEntityId == rows[0].LegalEntityId
+                    && accountIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => x.Code, cancellationToken);
 
         var views = rows.Select(rule => new PostingRuleHistoryVersionView(

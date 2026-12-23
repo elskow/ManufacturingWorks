@@ -66,7 +66,9 @@ internal static partial class PostingRulesEndpoints
             ? new Dictionary<Guid, string>()
             : await database.Accounts
                 .AsNoTracking()
-                .Where(x => x.TenantId == tenantId && accountIds.Contains(x.Id))
+                .Where(x => x.TenantId == tenantId
+                    && x.LegalEntityId == entity
+                    && accountIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => x.Code, cancellationToken);
 
         return Results.Ok(new PageView<PostingRuleView>(rows.Select(rule => View(rule, accountCodes)).ToList(), page));

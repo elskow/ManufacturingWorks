@@ -54,6 +54,8 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_MFA_ALREADY_ENROLLED or RejectionCodes.PLATFORM_MFA_NOT_ENROLLED
             or RejectionCodes.PLATFORM_MEMBERSHIP_EXISTS or RejectionCodes.PLATFORM_MEMBERSHIP_PROTECTED
             or RejectionCodes.PLATFORM_ROLE_ASSIGNMENT_EXISTS or RejectionCodes.PLATFORM_LAST_ADMINISTRATOR
+            or RejectionCodes.PLATFORM_LAST_ADMIN or RejectionCodes.PLATFORM_STRUCTURE_IN_USE
+            or RejectionCodes.PLATFORM_INVITATION_REVOKED or RejectionCodes.PLATFORM_INVITATION_EXPIRED
             or RejectionCodes.MASTERDATA_CODE_DUPLICATE or RejectionCodes.MASTERDATA_CONVERSION_DUPLICATE
             or RejectionCodes.MASTERDATA_TAX_REGISTRATION_DUPLICATE
             or RejectionCodes.INVENTORY_CONCURRENCY_CONFLICT or RejectionCodes.INVENTORY_TRANSFER_ALREADY_RECEIVED
@@ -108,7 +110,6 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_RETRYABLE or RejectionCodes.PLATFORM_WEBHOOK_SUBSCRIPTION_INACTIVE
             or RejectionCodes.PLATFORM_PERMISSION_CATALOG_READ_ONLY
             or RejectionCodes.WORKFLOW_APPROVAL_INSTANCE_NOT_PENDING => StatusCodes.Status409Conflict,
-        RejectionCodes.PLATFORM_INVITATION_EXPIRED => StatusCodes.Status410Gone,
         RejectionCodes.PLATFORM_PRECONDITION_REQUIRED => StatusCodes.Status428PreconditionRequired,
         RejectionCodes.PLATFORM_ATTACHMENT_TOO_LARGE => StatusCodes.Status413PayloadTooLarge,
         RejectionCodes.PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED => StatusCodes.Status415UnsupportedMediaType,

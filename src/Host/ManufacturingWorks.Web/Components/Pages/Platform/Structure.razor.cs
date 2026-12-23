@@ -63,6 +63,10 @@ public partial class Structure
     private int _locationTotal;
     private List<Department> _departments = [];
 
+    private string _newOrganizationCode = "";
+    private string _newOrganizationName = "";
+    private ApiProblem? _organizationFormProblem;
+
     private Guid? _newEntityOrganizationId;
     private string _newEntityCode = "";
     private string _newEntityName = "";
@@ -106,9 +110,13 @@ public partial class Structure
     private LegalEntity? _editingEntity;
     private Facility? _editingFacility;
     private Warehouse? _editingWarehouse;
+    private Department? _editingDepartment;
+    private StorageLocation? _editingLocation;
     private ApiProblem? _editEntityProblem;
     private ApiProblem? _editFacilityProblem;
     private ApiProblem? _editWarehouseProblem;
+    private ApiProblem? _editDepartmentProblem;
+    private ApiProblem? _editLocationProblem;
 
     private string _editEntityName = "";
     private string _editEntityTimeZone = "";
@@ -126,6 +134,16 @@ public partial class Structure
     private string _editFacilityCountry = "";
 
     private string _editWarehouseName = "";
+    private Guid? _editWarehouseFacilityId;
+
+    private string _editDepartmentName = "";
+    private string _editDepartmentCostCenter = "";
+    private Guid? _editDepartmentFacilityId;
+
+    private string _editLocationName = "";
+    private string _editLocationZone = "";
+    private int _editLocationPutawayPriority;
+    private int _editLocationPickPriority;
 
     private sealed record FootprintRow(string Label, IReadOnlyList<DistributionBar.Segment> Segments)
     {
@@ -136,7 +154,11 @@ public partial class Structure
 
     private sealed record NextStepInfo(string Text, string LinkLabel, string Href);
 
-    private bool EditOpen => _editingEntity is not null || _editingFacility is not null || _editingWarehouse is not null;
+    private bool EditOpen => _editingEntity is not null
+        || _editingFacility is not null
+        || _editingWarehouse is not null
+        || _editingDepartment is not null
+        || _editingLocation is not null;
 
     private bool HasActiveEntity => _entities.Any(x => x.Status == "active");
 
@@ -507,6 +529,35 @@ public partial class Structure
         _locationFilter = "";
     }
 
+    private async Task CreateOrganizationAsync()
+    {
+        _busy = true;
+        _organizationFormProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.PostAsync<Organization>("organizations", new
+        {
+            code = _newOrganizationCode.Trim(),
+            name = _newOrganizationName.Trim(),
+        });
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _organizationFormProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Organization {result.Value.Code} created.";
+        _newOrganizationCode = "";
+        _newOrganizationName = "";
+        _newEntityOrganizationId = result.Value.Id;
+        await JS.InvokeVoidAsync("mwShell.closeCreatePanel", "create-organization");
+        await LoadOrganizationsAsync();
+    }
+
     private async Task CreateEntityAsync()
     {
         _busy = true;
@@ -724,6 +775,30 @@ public partial class Structure
         ClearEdit();
         _editingWarehouse = warehouse;
         _editWarehouseName = warehouse.Name;
+        _editWarehouseFacilityId = warehouse.FacilityId;
+        _actionProblem = null;
+        _success = null;
+    }
+
+    private void StartEditDepartment(Department department)
+    {
+        ClearEdit();
+        _editingDepartment = department;
+        _editDepartmentName = department.Name;
+        _editDepartmentCostCenter = department.CostCenterCode ?? "";
+        _editDepartmentFacilityId = department.FacilityId;
+        _actionProblem = null;
+        _success = null;
+    }
+
+    private void StartEditLocation(StorageLocation location)
+    {
+        ClearEdit();
+        _editingLocation = location;
+        _editLocationName = location.Name;
+        _editLocationZone = location.Zone ?? "";
+        _editLocationPutawayPriority = location.PutawayPriority;
+        _editLocationPickPriority = location.PickPriority;
         _actionProblem = null;
         _success = null;
     }
@@ -743,9 +818,13 @@ public partial class Structure
         _editingEntity = null;
         _editingFacility = null;
         _editingWarehouse = null;
+        _editingDepartment = null;
+        _editingLocation = null;
         _editEntityProblem = null;
         _editFacilityProblem = null;
         _editWarehouseProblem = null;
+        _editDepartmentProblem = null;
+        _editLocationProblem = null;
     }
 
     private static string TaxIdentity(LegalEntity entity)
@@ -849,7 +928,11 @@ public partial class Structure
 
         var result = await Api.PatchAsync<Warehouse>(
             $"warehouses/{warehouse.Id}",
-            new { name = _editWarehouseName.Trim() },
+            new Dictionary<string, object?>
+            {
+                ["name"] = _editWarehouseName.Trim(),
+                ["facilityId"] = _editWarehouseFacilityId,
+            },
             warehouse.Version);
 
         _busy = false;
@@ -865,12 +948,83 @@ public partial class Structure
         await LoadWarehousesAsync();
     }
 
+    private async Task SaveDepartmentAsync()
+    {
+        if (_editingDepartment is not { } department)
+        {
+            return;
+        }
+
+        _busy = true;
+        _editDepartmentProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.PatchAsync<Department>(
+            $"departments/{department.Id}",
+            new Dictionary<string, object?>
+            {
+                ["name"] = _editDepartmentName.Trim(),
+                ["costCenterCode"] = NullIfEmpty(_editDepartmentCostCenter),
+                ["facilityId"] = _editDepartmentFacilityId,
+            },
+            department.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _editDepartmentProblem = result.Problem;
+            return;
+        }
+
+        ClearEdit();
+        _success = $"Department {result.Value.Code} updated.";
+        await LoadDepartmentsAsync();
+    }
+
+    private async Task SaveLocationAsync()
+    {
+        if (_editingLocation is not { } location)
+        {
+            return;
+        }
+
+        _busy = true;
+        _editLocationProblem = null;
+        _actionProblem = null;
+        _success = null;
+
+        var result = await Api.PatchAsync<StorageLocation>(
+            $"storage-locations/{location.Id}",
+            new
+            {
+                name = _editLocationName.Trim(),
+                zone = _editLocationZone.Trim(),
+                putawayPriority = _editLocationPutawayPriority,
+                pickPriority = _editLocationPickPriority,
+            },
+            location.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _editLocationProblem = result.Problem;
+            return;
+        }
+
+        ClearEdit();
+        _success = $"Storage location {result.Value.Code} updated.";
+        await LoadLocationsAsync();
+    }
+
     private async Task DeactivateEntityAsync(LegalEntity entity)
     {
         _actionProblem = null;
         _success = null;
         _busy = true;
-        var result = await Api.PostAsync<LegalEntity>($"legal-entities/{entity.Id}/deactivate");
+        var result = await Api.PostAsync<LegalEntity>($"legal-entities/{entity.Id}/deactivate", ifMatch: entity.Version);
         _busy = false;
 
         if (!result.Ok)
@@ -888,7 +1042,7 @@ public partial class Structure
         _actionProblem = null;
         _success = null;
         _busy = true;
-        var result = await Api.PostAsync<Facility>($"facilities/{facility.Id}/deactivate");
+        var result = await Api.PostAsync<Facility>($"facilities/{facility.Id}/deactivate", ifMatch: facility.Version);
         _busy = false;
 
         if (!result.Ok)
@@ -906,7 +1060,7 @@ public partial class Structure
         _actionProblem = null;
         _success = null;
         _busy = true;
-        var result = await Api.PostAsync<Warehouse>($"warehouses/{warehouse.Id}/deactivate");
+        var result = await Api.PostAsync<Warehouse>($"warehouses/{warehouse.Id}/deactivate", ifMatch: warehouse.Version);
         _busy = false;
 
         if (!result.Ok)
@@ -963,7 +1117,7 @@ public partial class Structure
         _actionProblem = null;
         _success = null;
         _busy = true;
-        var result = await Api.PostAsync<StorageLocation>($"storage-locations/{location.Id}/deactivate");
+        var result = await Api.PostAsync<StorageLocation>($"storage-locations/{location.Id}/deactivate", ifMatch: location.Version);
         _busy = false;
 
         if (!result.Ok)
@@ -1147,7 +1301,7 @@ public partial class Structure
         $"Deactivate facility {facility.Code} · {facility.Name}? It must have no active warehouses, and it can be reactivated later.";
 
     private static string DeactivateWarehousePrompt(Warehouse warehouse) =>
-        $"Deactivate warehouse {warehouse.Code} · {warehouse.Name}? Its storage locations are deactivated with it; reactivating the warehouse restores or recreates its default location.";
+        $"Deactivate warehouse {warehouse.Code} · {warehouse.Name}? It must have no active storage locations other than its default; the default location deactivates with the warehouse and is restored on reactivation.";
 
     private string DeactivateLocationPrompt(StorageLocation location) =>
         $"Deactivate storage location {location.Code} · {location.Name} in warehouse {WarehouseLabel(location.WarehouseId)}? It will no longer be available for stock movements; the default location of an active warehouse cannot be deactivated.";

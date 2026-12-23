@@ -273,12 +273,15 @@ public partial class Audit
 
     [SupplyParameterFromQuery(Name = "to")] public string? ToQuery { get; set; }
 
+    [SupplyParameterFromQuery(Name = "tenantId")] public string? TenantIdQuery { get; set; }
+
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
     private CursorPage<AuditRecord> _page = null!;
     private int _pageSize = 50;
     private ApiProblem? _problem;
     private ApiProblem? _filterProblem;
+    private List<Tenant> _tenants = [];
     private List<Membership> _memberships = [];
     private string _timeZoneId = "UTC";
     private TimeZoneInfo _zone = TimeZoneInfo.Utc;
@@ -286,6 +289,7 @@ public partial class Audit
     private bool _initialized;
     private string _loadedKey = "";
 
+    private string _tenantId = "";
     private string _entityType = "";
     private string _actorUserId = "";
     private string _entityId = "";
@@ -293,6 +297,7 @@ public partial class Audit
     private string _from = "";
     private string _to = "";
 
+    private Guid? _appliedTenantId;
     private string _appliedEntityType = "";
     private Guid? _appliedActorUserId;
     private Guid? _appliedEntityId;
@@ -463,16 +468,27 @@ public partial class Audit
 
         var tenants = await tenantsTask;
 
-        if (tenants.Ok && tenants.Value is not null && Session.TenantId is { } tenantId)
+        if (tenants.Ok && tenants.Value is not null)
         {
-            var tenant = tenants.Value.FirstOrDefault(candidate => candidate.Id == tenantId);
+            _tenants = tenants.Value;
+            _timeZoneId = "UTC";
+            _zone = TimeZoneInfo.Utc;
 
-            if (tenant is not null
-                && !string.IsNullOrWhiteSpace(tenant.TimeZone)
-                && TimeZoneInfo.TryFindSystemTimeZoneById(tenant.TimeZone, out var zone))
+            if (Session.IsPlatformOperator)
             {
-                _timeZoneId = tenant.TimeZone;
-                _zone = zone;
+                if (string.IsNullOrWhiteSpace(_tenantId) && _tenants.Count > 0)
+                {
+                    _tenantId = _tenants[0].Id.ToString("D");
+                }
+
+                if (Guid.TryParse(_tenantId, out var selectedTenantId))
+                {
+                    ApplyTenantZone(selectedTenantId);
+                }
+            }
+            else
+            {
+                ApplyTenantZone(Session.TenantId);
             }
         }
 
@@ -492,7 +508,7 @@ public partial class Audit
     {
         _filterProblem = null;
 
-        if (!ValidateDraft(out var actorUserId, out var entityId, out var from, out var to, out var problem))
+        if (!ValidateDraft(out var actorUserId, out var entityId, out var from, out var to, out var tenantId, out var problem))
         {
             _filterProblem = problem;
             return;
@@ -505,6 +521,8 @@ public partial class Audit
             _correlationId.Trim(),
             from,
             to);
+        _appliedTenantId = Session.IsPlatformOperator ? tenantId : null;
+        ApplyTenantZone(_appliedTenantId ?? Session.TenantId);
         SyncDraftFromApplied();
 
         var query = FilterUrlQuery();
@@ -519,10 +537,19 @@ public partial class Audit
     {
         _filterProblem = null;
         SetApplied("", null, null, "", null, null);
+
+        if (Session.IsPlatformOperator && _appliedTenantId is null && _tenants.Count > 0)
+        {
+            _appliedTenantId = _tenants[0].Id;
+            _tenantId = _tenants[0].Id.ToString("D");
+        }
+
+        ApplyTenantZone(_appliedTenantId ?? Session.TenantId);
         SyncDraftFromApplied();
+        var query = FilterUrlQuery();
         _loadedKey = AppliedQueryKey();
         _selectedRecord = null;
-        Nav.NavigateTo("/audit", replace: true);
+        Nav.NavigateTo(query.Length == 0 ? "/audit" : $"/audit?{query}", replace: true);
         _problem = null;
         await _page.LoadAsync();
     }
@@ -616,6 +643,11 @@ public partial class Audit
     {
         var query = new List<string>();
 
+        if (_appliedTenantId is { } tenantId)
+        {
+            query.Add($"tenantId={tenantId:D}");
+        }
+
         if (_appliedEntityType.Length > 0)
         {
             query.Add($"entityType={Uri.EscapeDataString(_appliedEntityType)}");
@@ -655,6 +687,11 @@ public partial class Audit
     {
         var query = new List<string>();
 
+        if (_appliedTenantId is { } tenantId)
+        {
+            query.Add($"tenantId={tenantId:D}");
+        }
+
         if (_appliedEntityType.Length > 0)
         {
             query.Add($"entityType={Uri.EscapeDataString(_appliedEntityType)}");
@@ -689,6 +726,7 @@ public partial class Audit
     }
 
     private string CurrentParametersKey() => QueryKey(
+        TenantIdQuery?.Trim(),
         EntityTypeQuery?.Trim(),
         ActorUserIdQuery?.Trim(),
         EntityIdQuery?.Trim(),
@@ -697,6 +735,7 @@ public partial class Audit
         ToQuery?.Trim());
 
     private string AppliedQueryKey() => QueryKey(
+        _appliedTenantId?.ToString("D") ?? "",
         _appliedEntityType,
         _appliedActorUserId?.ToString("D") ?? "",
         _appliedEntityId?.ToString("D") ?? "",
@@ -704,9 +743,10 @@ public partial class Audit
         _appliedFrom is { } from ? FormatDate(from) : "",
         _appliedTo is { } to ? FormatDate(to) : "");
 
-    private static string QueryKey(string? entityType, string? actorUserId, string? entityId, string? correlationId, string? from, string? to) =>
+    private static string QueryKey(string? tenantId, string? entityType, string? actorUserId, string? entityId, string? correlationId, string? from, string? to) =>
         string.Join(QueryKeySeparator, new[]
         {
+            tenantId ?? "",
             entityType ?? "",
             actorUserId ?? "",
             entityId ?? "",
@@ -724,12 +764,25 @@ public partial class Audit
         _from = FromQuery?.Trim() ?? "";
         _to = ToQuery?.Trim() ?? "";
 
-        if (!ValidateDraft(out var actorUserId, out var entityId, out var from, out var to, out problem))
+        if (Session.IsPlatformOperator && !string.IsNullOrWhiteSpace(TenantIdQuery))
         {
+            _tenantId = TenantIdQuery.Trim();
+        }
+
+        if (!ValidateDraft(out var actorUserId, out var entityId, out var from, out var to, out var tenantId, out problem))
+        {
+            _appliedTenantId = null;
             SetApplied("", null, null, "", null, null);
             return false;
         }
 
+        _appliedTenantId = Session.IsPlatformOperator ? tenantId : null;
+        if (Session.IsPlatformOperator && _appliedTenantId is { } selectedTenantId)
+        {
+            _tenantId = selectedTenantId.ToString("D");
+        }
+
+        ApplyTenantZone(_appliedTenantId ?? Session.TenantId);
         SetApplied(_entityType, actorUserId, entityId, _correlationId, from, to);
         SyncDraftFromApplied();
         problem = null;
@@ -741,6 +794,7 @@ public partial class Audit
         out Guid? entityId,
         out DateOnly? from,
         out DateOnly? to,
+        out Guid? tenantId,
         out ApiProblem? problem)
     {
         var fields = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -748,6 +802,25 @@ public partial class Audit
         entityId = null;
         from = null;
         to = null;
+        tenantId = null;
+
+        if (Session.IsPlatformOperator)
+        {
+            var tenantRaw = _tenantId.Trim();
+
+            if (tenantRaw.Length == 0)
+            {
+                fields["Tenant"] = "Choose a tenant to view audit records.";
+            }
+            else if (!Guid.TryParse(tenantRaw, out var parsedTenant) || !_tenants.Any(candidate => candidate.Id == parsedTenant))
+            {
+                fields["Tenant"] = "Choose a tenant from the list.";
+            }
+            else
+            {
+                tenantId = parsedTenant;
+            }
+        }
 
         var actorRaw = _actorUserId.Trim();
 
@@ -844,6 +917,25 @@ public partial class Audit
         _correlationId = _appliedCorrelationId;
         _from = _appliedFrom is { } from ? FormatDate(from) : "";
         _to = _appliedTo is { } to ? FormatDate(to) : "";
+    }
+
+    private void ApplyTenantZone(Guid? tenantId)
+    {
+        var tenant = tenantId is { } id
+            ? _tenants.FirstOrDefault(candidate => candidate.Id == id)
+            : null;
+
+        if (tenant is not null
+            && !string.IsNullOrWhiteSpace(tenant.TimeZone)
+            && TimeZoneInfo.TryFindSystemTimeZoneById(tenant.TimeZone, out var zone))
+        {
+            _timeZoneId = tenant.TimeZone;
+            _zone = zone;
+            return;
+        }
+
+        _timeZoneId = "UTC";
+        _zone = TimeZoneInfo.Utc;
     }
 
     private static bool TryDate(string raw, out DateOnly value)

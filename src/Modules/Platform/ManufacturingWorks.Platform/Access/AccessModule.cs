@@ -33,11 +33,12 @@ public static class AccessModule
         group.MapGet("/user-invitations", Invitations.List.Handle)
             .Produces<PageView<InvitationView>>()
             .WithPaging()
-            .WithQueryParameter("tenantId", format: "uuid");
+            .WithQueryParameter("tenantId", format: "uuid")
+            .WithQueryParameter("status");
         group.MapPost("/user-invitations", Invitations.Create.Handle)
             .Produces<InvitationView>(StatusCodes.Status201Created);
-        group.MapDelete("/user-invitations/{invitationId:guid}", Invitations.Revoke.Handle)
-            .Produces(StatusCodes.Status204NoContent);
+        group.MapPost("/invitations/{invitationId:guid}/revoke", Invitations.Revoke.Handle)
+            .Produces<InvitationView>();
 
         group.MapGet("/memberships", Memberships.List.Handle)
             .Produces<PageView<MembershipView>>()
@@ -70,6 +71,8 @@ public static class AccessModule
         group.MapPatch("/users/{userId:guid}", Users.Update.Handle)
             .Produces<UserView>();
         group.MapPost("/users/{userId:guid}/deactivate", Users.Deactivate.Handle)
+            .Produces<UserView>();
+        group.MapPost("/users/{userId:guid}/unlock", Users.Unlock.Handle)
             .Produces<UserView>();
         group.MapPost("/users/{userId:guid}/reactivate", Users.Reactivate.Handle)
             .Produces<UserView>();

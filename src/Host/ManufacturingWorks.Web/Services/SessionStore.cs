@@ -10,12 +10,13 @@ public sealed class SessionStore(WebSessionStore webSessions)
         DateTimeOffset AccessTokenExpiresAt,
         DateTimeOffset RefreshTokenExpiresAt,
         Guid? TenantId,
+        bool IsPlatformOperator,
         Guid? UserId,
         Guid? SessionId,
         string? Email,
         IReadOnlySet<string> Permissions);
 
-    private static readonly State Empty = new(null, null, default, default, null, null, null, null, new HashSet<string>(StringComparer.Ordinal));
+    private static readonly State Empty = new(null, null, default, default, null, false, null, null, null, new HashSet<string>(StringComparer.Ordinal));
 
     private volatile State _state = Empty;
 
@@ -35,6 +36,8 @@ public sealed class SessionStore(WebSessionStore webSessions)
 
     public Guid? TenantId => _state.TenantId;
 
+    public bool IsPlatformOperator => _state.IsPlatformOperator;
+
     public Guid? UserId => _state.UserId;
 
     public Guid? SessionId => _state.SessionId;
@@ -49,16 +52,19 @@ public sealed class SessionStore(WebSessionStore webSessions)
     {
         _sid = sid;
 
+        var accessToken = ReadAccessToken(webSession.AccessToken);
+
         _state = new State(
             webSession.AccessToken,
             webSession.RefreshToken,
             webSession.AccessTokenExpiresAt,
             webSession.RefreshTokenExpiresAt,
             webSession.TenantId,
+            accessToken.IsPlatformOperator,
             webSession.UserId,
             webSession.SessionId,
             webSession.Email,
-            ReadPermissions(webSession.AccessToken));
+            accessToken.Permissions);
 
         Changed?.Invoke();
     }
@@ -72,13 +78,16 @@ public sealed class SessionStore(WebSessionStore webSessions)
             return;
         }
 
+        var accessToken = ReadAccessToken(tokens.AccessToken);
+
         _state = current with
         {
             AccessToken = tokens.AccessToken,
             RefreshToken = tokens.RefreshToken,
             AccessTokenExpiresAt = tokens.AccessTokenExpiresAt,
             RefreshTokenExpiresAt = tokens.RefreshTokenExpiresAt,
-            Permissions = ReadPermissions(tokens.AccessToken),
+            IsPlatformOperator = accessToken.IsPlatformOperator,
+            Permissions = accessToken.Permissions,
         };
 
         if (_sid is { } sid)
@@ -101,20 +110,21 @@ public sealed class SessionStore(WebSessionStore webSessions)
         Changed?.Invoke();
     }
 
-    private static IReadOnlySet<string> ReadPermissions(string? accessToken)
+    private static (IReadOnlySet<string> Permissions, bool IsPlatformOperator) ReadAccessToken(string? accessToken)
     {
         var permissions = new HashSet<string>(StringComparer.Ordinal);
+        var isPlatformOperator = false;
 
         if (string.IsNullOrEmpty(accessToken))
         {
-            return permissions;
+            return (permissions, isPlatformOperator);
         }
 
         var segments = accessToken.Split('.');
 
         if (segments.Length < 2)
         {
-            return permissions;
+            return (permissions, isPlatformOperator);
         }
 
         try
@@ -124,9 +134,16 @@ public sealed class SessionStore(WebSessionStore webSessions)
 
             using var document = JsonDocument.Parse(Convert.FromBase64String(payload));
 
+            if (document.RootElement.TryGetProperty("scope", out var scope)
+                && scope.ValueKind == JsonValueKind.String
+                && string.Equals(scope.GetString(), "platform", StringComparison.Ordinal))
+            {
+                isPlatformOperator = true;
+            }
+
             if (!document.RootElement.TryGetProperty("perm", out var claim))
             {
-                return permissions;
+                return (permissions, isPlatformOperator);
             }
 
             if (claim.ValueKind == JsonValueKind.Array)
@@ -147,8 +164,9 @@ public sealed class SessionStore(WebSessionStore webSessions)
         catch (Exception exception) when (exception is FormatException or JsonException)
         {
             permissions.Clear();
+            isPlatformOperator = false;
         }
 
-        return permissions;
+        return (permissions, isPlatformOperator);
     }
 }

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Identity;
+using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
@@ -307,6 +308,60 @@ internal static class AccessSupport
         if (!member)
         {
             throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No member matches the user identifier.");
+        }
+    }
+
+    internal static async Task EnsureNotLastAdminAsync(
+        PlatformDbContext database,
+        Guid tenantId,
+        Guid removingMembershipId,
+        CancellationToken cancellationToken)
+    {
+        const string tenantAdminRole = "tenant-admin";
+        var now = DateTimeOffset.UtcNow;
+        var adminRoles = RoleCatalog.RoleCodes
+            .Where(roleCode => roleCode == tenantAdminRole || RoleCatalog.Grants(roleCode, RoleAssign))
+            .ToArray();
+        var activeMembershipIds = await (
+                from membership in database.Memberships.AsNoTracking()
+                join user in database.Users.AsNoTracking() on membership.UserId equals user.Id
+                where membership.TenantId == tenantId
+                    && membership.Status == PlatformStatuses.Active
+                    && user.IsActive
+                select membership.Id)
+            .ToListAsync(cancellationToken);
+
+        if (!activeMembershipIds.Contains(removingMembershipId))
+        {
+            return;
+        }
+
+        var isAdmin = await database.RoleAssignments
+            .AsNoTracking()
+            .AnyAsync(
+                x => x.MembershipId == removingMembershipId
+                    && x.EffectiveFrom <= now
+                    && adminRoles.Contains(x.RoleCode),
+                cancellationToken);
+
+        if (!isAdmin)
+        {
+            return;
+        }
+
+        var anotherAdministrator = await database.RoleAssignments
+            .AsNoTracking()
+            .AnyAsync(
+                x => x.MembershipId != null
+                    && x.MembershipId != removingMembershipId
+                    && activeMembershipIds.Contains(x.MembershipId.Value)
+                    && x.EffectiveFrom <= now
+                    && adminRoles.Contains(x.RoleCode),
+                cancellationToken);
+
+        if (!anotherAdministrator)
+        {
+            throw new Rejection(RejectionCodes.PLATFORM_LAST_ADMIN, "The tenant must keep at least one active administrator membership.");
         }
     }
 

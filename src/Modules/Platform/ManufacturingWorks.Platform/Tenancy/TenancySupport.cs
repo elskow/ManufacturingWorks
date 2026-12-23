@@ -122,6 +122,30 @@ internal static class TenancySupport
         return name;
     }
 
+    internal static readonly object Unset = new();
+
+    internal static bool TryGuid(object? value, out Guid id)
+    {
+        if (value is string text)
+        {
+            return Guid.TryParse(text, out id);
+        }
+
+        if (value is JsonElement { ValueKind: JsonValueKind.String } element)
+        {
+            return Guid.TryParse(element.GetString(), out id);
+        }
+
+        id = Guid.Empty;
+        return false;
+    }
+
+    internal static Rejection StructureInUse(string field, Guid id, string message) =>
+        new(
+            RejectionCodes.PLATFORM_STRUCTURE_IN_USE,
+            message,
+            new Dictionary<string, string> { [field] = id.ToString() });
+
     internal static string CountryCode(string? value, string field = "countryCode")
     {
         var code = value?.Trim().ToUpperInvariant() ?? "";

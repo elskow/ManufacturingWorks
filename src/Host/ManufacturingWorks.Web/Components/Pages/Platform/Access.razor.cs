@@ -122,6 +122,7 @@ public partial class Access
 
     private string _email = "";
     private string _memberSearch = "";
+    private string _invitationStatusFilter = "";
 
     private List<Organization> _organizations = [];
     private List<LegalEntity> _legalEntities = [];
@@ -366,7 +367,7 @@ public partial class Access
     private async Task LoadAsync()
     {
         var memberships = await Api.GetAllAsync<Membership>("memberships");
-        var invitations = await Api.GetAllAsync<Invitation>("user-invitations");
+        var invitations = await Api.GetAllAsync<Invitation>(InvitationQuery());
         var roles = await Api.GetAsync<RoleCatalog>("roles");
 
         if (!memberships.Ok || memberships.Value is null)
@@ -630,7 +631,46 @@ public partial class Access
         _success = null;
         _busy = true;
 
-        var result = await Api.DeleteAsync($"user-invitations/{invitation.Id}");
+        var result = await Api.PostAsync<Invitation>($"invitations/{invitation.Id}/revoke");
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Invitation for {invitation.Email} revoked.";
+        await ReloadAsync();
+    }
+
+    private async Task LoadInvitationsFilteredAsync()
+    {
+        _pageProblem = null;
+        var result = await Api.GetAllAsync<Invitation>(InvitationQuery());
+
+        if (!result.Ok || result.Value is null)
+        {
+            _pageProblem = result.Problem;
+            return;
+        }
+
+        _invitations = result.Value.OrderByDescending(x => x.IssuedAt).ToList();
+    }
+
+    private string InvitationQuery() =>
+        string.IsNullOrWhiteSpace(_invitationStatusFilter)
+            ? "user-invitations"
+            : $"user-invitations?status={Uri.EscapeDataString(_invitationStatusFilter)}";
+
+    private async Task UnlockUserAsync(Membership membership)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<System.Text.Json.JsonElement>($"users/{membership.UserId}/unlock");
 
         _busy = false;
 
@@ -640,7 +680,7 @@ public partial class Access
             return;
         }
 
-        _success = $"Invitation for {invitation.Email} revoked.";
+        _success = $"User {membership.Email} unlocked.";
         await ReloadAsync();
     }
 
@@ -788,7 +828,7 @@ public partial class Access
     private async Task ReloadAsync()
     {
         var memberships = await Api.GetAllAsync<Membership>("memberships");
-        var invitations = await Api.GetAllAsync<Invitation>("user-invitations");
+        var invitations = await Api.GetAllAsync<Invitation>(InvitationQuery());
 
         if (memberships.Ok && memberships.Value is not null)
         {
@@ -837,6 +877,9 @@ public partial class Access
     private bool IsSelf(Membership membership) =>
         !string.IsNullOrWhiteSpace(Session.Email)
         && string.Equals(membership.Email, Session.Email, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLocked(Membership membership) =>
+        membership.LockedUntil is { } until && until > DateTimeOffset.UtcNow;
 
     private string RoleName(string roleCode) =>
         _roles.FirstOrDefault(role => string.Equals(role.Code, roleCode, StringComparison.OrdinalIgnoreCase))?.Name

@@ -14,7 +14,9 @@ internal sealed record MembershipView(
     string Status,
     IReadOnlyList<string> Roles,
     bool UserActive,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    int FailedAttempts,
+    DateTimeOffset? LockedUntil);
 
 internal static class Memberships
 {
@@ -54,10 +56,12 @@ internal static class Memberships
             var userRows = await database.Users
                 .AsNoTracking()
                 .Where(x => userIds.Contains(x.Id))
-                .Select(x => new { x.Id, x.Email, x.IsActive })
+                .Select(x => new { x.Id, x.Email, x.IsActive, x.FailedAttempts, x.LockedUntil })
                 .ToListAsync(cancellationToken);
             var emails = userRows.ToDictionary(x => x.Id, x => x.Email);
             var userActive = userRows.ToDictionary(x => x.Id, x => x.IsActive);
+            var failedAttempts = userRows.ToDictionary(x => x.Id, x => x.FailedAttempts);
+            var lockedUntil = userRows.ToDictionary(x => x.Id, x => x.LockedUntil);
 
             var roles = await database.RoleAssignments
                 .AsNoTracking()
@@ -83,7 +87,9 @@ internal static class Memberships
                     x.Status,
                     rolesByMembership.GetValueOrDefault(x.Id, []),
                     userActive.GetValueOrDefault(x.UserId),
-                    x.CreatedAt))
+                    x.CreatedAt,
+                    failedAttempts.GetValueOrDefault(x.UserId),
+                    lockedUntil.GetValueOrDefault(x.UserId)))
                 .ToList();
 
             var page = new PageMetaView(hasMore ? CursorCodec.Encode(items[^1].Id) : null, hasMore);
@@ -186,7 +192,16 @@ internal static class Memberships
 
             return Results.Created(
                 $"/api/v1/memberships/{membership.Id}",
-                new MembershipView(membership.Id, membership.UserId, user.Email, membership.Status, [roleCode], user.IsActive, membership.CreatedAt));
+                new MembershipView(
+                    membership.Id,
+                    membership.UserId,
+                    user.Email,
+                    membership.Status,
+                    [roleCode],
+                    user.IsActive,
+                    membership.CreatedAt,
+                    user.FailedAttempts,
+                    user.LockedUntil));
         }
     }
 
@@ -232,6 +247,7 @@ internal static class Memberships
 
             if (membership.Status != "suspended")
             {
+                await AccessSupport.EnsureNotLastAdminAsync(database, tenantId, membership.Id, cancellationToken);
                 var previousStatus = membership.Status;
                 var now = DateTimeOffset.UtcNow;
                 var suspended = membership with { Status = "suspended" };
@@ -338,11 +354,20 @@ internal static class Memberships
         var userRow = await database.Users
             .AsNoTracking()
             .Where(x => x.Id == membership.UserId)
-            .Select(x => new { x.Email, x.IsActive })
+            .Select(x => new { x.Email, x.IsActive, x.FailedAttempts, x.LockedUntil })
             .SingleOrDefaultAsync(cancellationToken);
 
         var roles = await AccessSupport.RolesOf(database, membership.Id, cancellationToken);
 
-        return new MembershipView(membership.Id, membership.UserId, userRow?.Email ?? "", membership.Status, roles, userRow?.IsActive ?? false, membership.CreatedAt);
+        return new MembershipView(
+            membership.Id,
+            membership.UserId,
+            userRow?.Email ?? "",
+            membership.Status,
+            roles,
+            userRow?.IsActive ?? false,
+            membership.CreatedAt,
+            userRow?.FailedAttempts ?? 0,
+            userRow?.LockedUntil);
     }
 }

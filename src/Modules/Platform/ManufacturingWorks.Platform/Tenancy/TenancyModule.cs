@@ -44,6 +44,7 @@ public static class TenancyModule
             .WithETag();
         app.MapPost("/api/v1/legal-entities/{legalEntityId:guid}/deactivate", DeactivateLegalEntity.Handle)
             .Produces<LegalEntityView>()
+            .WithIfMatch()
             .WithETag();
 
         app.MapPost("/api/v1/facilities", CreateFacility.Handle)
@@ -60,6 +61,7 @@ public static class TenancyModule
             .WithETag();
         app.MapPost("/api/v1/facilities/{facilityId:guid}/deactivate", DeactivateFacility.Handle)
             .Produces<FacilityView>()
+            .WithIfMatch()
             .WithETag();
 
         app.MapPost("/api/v1/warehouses", CreateWarehouse.Handle)
@@ -76,6 +78,7 @@ public static class TenancyModule
             .WithETag();
         app.MapPost("/api/v1/warehouses/{warehouseId:guid}/deactivate", DeactivateWarehouse.Handle)
             .Produces<WarehouseView>()
+            .WithIfMatch()
             .WithETag();
 
         app.MapPost("/api/v1/warehouses/{warehouseId:guid}/storage-locations", CreateStorageLocation.Handle)
@@ -84,7 +87,9 @@ public static class TenancyModule
             .Produces<PageView<StorageLocationView>>()
             .WithPaging();
         app.MapPost("/api/v1/storage-locations/{storageLocationId:guid}/deactivate", DeactivateStorageLocation.Handle)
-            .Produces<StorageLocationView>();
+            .Produces<StorageLocationView>()
+            .WithIfMatch()
+            .WithETag();
         app.MapPatch("/api/v1/storage-locations/{storageLocationId:guid}", PatchStorageLocation.Handle)
             .Produces<StorageLocationView>()
             .WithIfMatch()

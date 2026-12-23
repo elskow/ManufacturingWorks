@@ -55,7 +55,7 @@ public sealed record Facility(Guid Id, int Version, Guid LegalEntityId, string C
 
 public sealed record Warehouse(Guid Id, int Version, Guid LegalEntityId, Guid? FacilityId, string Code, string Name, Guid? DefaultStorageLocationId, string Status);
 
-public sealed record StorageLocation(Guid Id, int Version, Guid WarehouseId, string Code, string Name, bool IsDefault, string Status);
+public sealed record StorageLocation(Guid Id, int Version, Guid WarehouseId, string Code, string Name, bool IsDefault, string Status, string? Zone, decimal? CapacityQuantity, int PutawayPriority, int PickPriority);
 
 public sealed record DocumentRef(string Module, string DocumentType, Guid DocumentId, string? DocumentNumber, int? Version);
 
@@ -141,7 +141,7 @@ public sealed record AuditRecord(
     string? LegalEntityName = null,
     string? Actor = null);
 
-public sealed record Membership(Guid Id, Guid UserId, string Email, string Status, IReadOnlyList<string> Roles, bool UserActive, DateTimeOffset CreatedAt);
+public sealed record Membership(Guid Id, Guid UserId, string Email, string Status, IReadOnlyList<string> Roles, bool UserActive, DateTimeOffset CreatedAt, int FailedAttempts, DateTimeOffset? LockedUntil);
 
 public sealed record TotpStatus(bool Enrolled, bool Confirmed);
 
@@ -159,6 +159,7 @@ public sealed record Invitation(
     DateTimeOffset IssuedAt,
     DateTimeOffset ExpiresAt,
     DateTimeOffset? AcceptedAt,
+    DateTimeOffset? RevokedAt,
     Guid InvitedByUserId,
     bool EmailSent);
 
@@ -174,6 +175,7 @@ public sealed record InvitationCreated(
     DateTimeOffset IssuedAt,
     DateTimeOffset ExpiresAt,
     DateTimeOffset? AcceptedAt,
+    DateTimeOffset? RevokedAt,
     bool EmailSent,
     Guid InvitedByUserId);
 

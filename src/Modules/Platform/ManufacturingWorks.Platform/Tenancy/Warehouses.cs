@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
+using System.Text.Json;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -256,7 +257,12 @@ internal static class GetWarehouse
 
 internal static class PatchWarehouse
 {
-    internal sealed record Request(string? Name, string? Status);
+    internal sealed class Request
+    {
+        public string? Name { get; init; }
+        public string? Status { get; init; }
+        public object? FacilityId { get; init; } = TenancySupport.Unset;
+    }
 
     internal static async Task<IResult> Handle(
         Guid warehouseId,
@@ -283,6 +289,44 @@ internal static class PatchWarehouse
         var version = http.Request.RequireVersion(warehouse.Version);
         var name = request.Name is null ? warehouse.Name : TenancySupport.Name(request.Name);
         var status = request.Status is null ? warehouse.Status : WarehouseStatus(request.Status);
+        var facilityId = warehouse.FacilityId;
+
+        if (!ReferenceEquals(request.FacilityId, TenancySupport.Unset))
+        {
+            if (request.FacilityId is null)
+            {
+                facilityId = null;
+            }
+            else if (TenancySupport.TryGuid(request.FacilityId, out var parsedFacilityId))
+            {
+                var facilityMatches = await database.Facilities
+                    .AsNoTracking()
+                    .AnyAsync(
+                        x => x.TenantId == tenantId
+                            && x.Id == parsedFacilityId
+                            && x.LegalEntityId == warehouse.LegalEntityId
+                            && x.Status == PlatformStatuses.Active,
+                        cancellationToken);
+
+                if (!facilityMatches)
+                {
+                    throw new Rejection(
+                        RejectionCodes.PLATFORM_HIERARCHY_INVALID,
+                        "The facility must be active and belong to the warehouse's legal entity.",
+                        new Dictionary<string, string> { ["facilityId"] = parsedFacilityId.ToString() });
+                }
+
+                facilityId = parsedFacilityId;
+            }
+            else
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "facilityId must be a UUID or null.",
+                    new Dictionary<string, string> { ["facilityId"] = "A UUID or null." });
+            }
+        }
+
         var now = DateTimeOffset.UtcNow;
         var deactivatedAt = status == PlatformStatuses.Inactive
             ? warehouse.Status == PlatformStatuses.Inactive ? warehouse.DeactivatedAt : now
@@ -293,19 +337,22 @@ internal static class PatchWarehouse
 
         var defaultLocationId = defaultLocation?.Id;
 
-        if (name == warehouse.Name && status == warehouse.Status)
+        if (name == warehouse.Name && facilityId == warehouse.FacilityId && status == warehouse.Status)
         {
+            http.SetVersionHeader(warehouse.Version);
             return Results.Ok(WarehouseView.From(warehouse, defaultLocationId));
         }
 
         if (status == PlatformStatuses.Inactive && warehouse.Status != PlatformStatuses.Inactive)
         {
+            await WarehouseDeactivation.EnsureNoActiveLocationsAsync(database, tenantId, warehouseId, cancellationToken);
             await ScopeUsage.EnsureUnusedAsync(openScopeReaders, tenantId, ScopeType.Warehouse, warehouseId, cancellationToken);
         }
 
         var updated = warehouse with
         {
             Name = name,
+            FacilityId = facilityId,
             Status = status,
             DeactivatedAt = deactivatedAt,
             Version = version + 1,
@@ -316,7 +363,7 @@ internal static class PatchWarehouse
         var changeType = status == warehouse.Status
             ? "updated"
             : status == PlatformStatuses.Active ? "reactivated" : "deactivated";
-        TenancySupport.AddStructureEvent(database, http, tenantId, "warehouse", warehouseId, warehouse.FacilityId, changeType, warehouse.LegalEntityId, now);
+        TenancySupport.AddStructureEvent(database, http, tenantId, "warehouse", warehouseId, facilityId ?? warehouse.LegalEntityId, changeType, warehouse.LegalEntityId, now);
 
         if (status == PlatformStatuses.Inactive && warehouse.Status != PlatformStatuses.Inactive)
         {
@@ -408,6 +455,7 @@ internal static class DeactivateWarehouse
         }
 
         await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureManage, warehouseId, cancellationToken);
+        var version = http.Request.RequireVersion(warehouse.Version);
         var locations = await database.StorageLocations
             .Where(x => x.WarehouseId == warehouseId)
             .ToListAsync(cancellationToken);
@@ -417,18 +465,20 @@ internal static class DeactivateWarehouse
 
         if (warehouse.Status == PlatformStatuses.Inactive && activeLocations.Count == 0)
         {
+            http.SetVersionHeader(warehouse.Version);
             return Results.Ok(WarehouseView.From(warehouse, defaultLocationId));
         }
 
         if (warehouse.Status != PlatformStatuses.Inactive)
         {
+            await WarehouseDeactivation.EnsureNoActiveLocationsAsync(database, tenantId, warehouseId, cancellationToken);
             await ScopeUsage.EnsureUnusedAsync(openScopeReaders, tenantId, ScopeType.Warehouse, warehouseId, cancellationToken);
         }
 
         var now = DateTimeOffset.UtcNow;
         var updated = warehouse.Status == PlatformStatuses.Inactive
             ? warehouse
-            : warehouse with { Status = PlatformStatuses.Inactive, DeactivatedAt = now, Version = warehouse.Version + 1 };
+            : warehouse with { Status = PlatformStatuses.Inactive, DeactivatedAt = now, Version = version + 1 };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -456,6 +506,30 @@ internal static class DeactivateWarehouse
 
 internal static class WarehouseDeactivation
 {
+    internal static async Task EnsureNoActiveLocationsAsync(
+        PlatformDbContext database,
+        Guid tenantId,
+        Guid warehouseId,
+        CancellationToken cancellationToken)
+    {
+        var activeLocation = await database.StorageLocations
+            .AsNoTracking()
+            .AnyAsync(
+                x => x.TenantId == tenantId
+                    && x.WarehouseId == warehouseId
+                    && !x.IsDefault
+                    && x.Status != PlatformStatuses.Inactive,
+                cancellationToken);
+
+        if (activeLocation)
+        {
+            throw TenancySupport.StructureInUse(
+                "warehouseId",
+                warehouseId,
+                "Active storage locations still reference the warehouse.");
+        }
+    }
+
     internal static async Task CascadeAsync(
         PlatformDbContext database,
         HttpContext http,

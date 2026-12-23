@@ -152,6 +152,7 @@ internal static class DeactivateStorageLocation
         }
 
         await scopeAuthorizer.DemandWarehouse(TenancySupport.StructureManage, location.WarehouseId, cancellationToken);
+        var version = http.Request.RequireVersion(location.Version);
 
         if (location.IsDefault)
         {
@@ -171,6 +172,7 @@ internal static class DeactivateStorageLocation
 
         if (location.Status == PlatformStatuses.Inactive)
         {
+            http.SetVersionHeader(location.Version);
             return Results.Ok(StorageLocationView.From(location));
         }
 
@@ -184,7 +186,7 @@ internal static class DeactivateStorageLocation
         {
             Status = PlatformStatuses.Inactive,
             DeactivatedAt = DateTimeOffset.UtcNow,
-            Version = location.Version + 1,
+            Version = version + 1,
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -194,6 +196,8 @@ internal static class DeactivateStorageLocation
         database.Entry(location).CurrentValues.SetValues(updated);
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
+        http.SetVersionHeader(updated.Version);
 
         return Results.Ok(StorageLocationView.From(updated));
     }
@@ -269,6 +273,7 @@ internal static class PatchStorageLocation
             && status == location.Status
             && deactivatedAt == location.DeactivatedAt)
         {
+            http.SetVersionHeader(location.Version);
             return Results.Ok(StorageLocationView.From(location));
         }
 

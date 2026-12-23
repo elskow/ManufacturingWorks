@@ -233,6 +233,7 @@ internal static class PatchFacility
             && address.PostalCode == facility.PostalCode
             && address.CountryCode == facility.CountryCode)
         {
+            http.SetVersionHeader(facility.Version);
             return Results.Ok(FacilityView.From(facility));
         }
 
@@ -286,10 +287,10 @@ internal static class PatchFacility
 
         if (warehouseInUse)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SCOPE_IN_USE,
-                "An active warehouse still references the facility.",
-                new Dictionary<string, string> { ["facilityId"] = facilityId.ToString() });
+            throw TenancySupport.StructureInUse(
+                "facilityId",
+                facilityId,
+                "An active warehouse still references the facility.");
         }
     }
 }
@@ -317,9 +318,11 @@ internal static class DeactivateFacility
         }
 
         await scopeAuthorizer.DemandFacility(TenancySupport.StructureManage, facilityId, cancellationToken);
+        var version = http.Request.RequireVersion(facility.Version);
 
         if (facility.Status == PlatformStatuses.Inactive)
         {
+            http.SetVersionHeader(facility.Version);
             return Results.Ok(FacilityView.From(facility));
         }
 
@@ -330,7 +333,7 @@ internal static class DeactivateFacility
         {
             Status = PlatformStatuses.Inactive,
             DeactivatedAt = DateTimeOffset.UtcNow,
-            Version = facility.Version + 1,
+            Version = version + 1,
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

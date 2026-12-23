@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
+using System.Text.Json;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -117,7 +118,7 @@ internal static class CreateDepartment
         return Results.Created($"/api/v1/departments/{department.Id}", DepartmentView.From(department));
     }
 
-    private static string? NormalizeCostCenter(string? value)
+    internal static string? NormalizeCostCenter(string? value)
     {
         var code = value?.Trim().ToUpperInvariant();
 
@@ -253,6 +254,7 @@ internal static class DeactivateDepartment
 
         if (department.Status == PlatformStatuses.Inactive)
         {
+            http.SetVersionHeader(department.Version);
             return Results.Ok(DepartmentView.From(department));
         }
 
@@ -279,7 +281,13 @@ internal static class DeactivateDepartment
 
 internal static class PatchDepartment
 {
-    internal sealed record Request(string? Name, string? CostCenterCode, string? Status);
+    internal sealed class Request
+    {
+        public string? Name { get; init; }
+        public string? CostCenterCode { get; init; }
+        public string? Status { get; init; }
+        public object? FacilityId { get; init; } = TenancySupport.Unset;
+    }
 
     internal static async Task<IResult> Handle(
         Guid departmentId,
@@ -302,7 +310,40 @@ internal static class PatchDepartment
         var name = request.Name is null ? department.Name : TenancySupport.Name(request.Name);
         var costCenterCode = request.CostCenterCode is null
             ? department.CostCenterCode
-            : string.IsNullOrWhiteSpace(request.CostCenterCode) ? null : request.CostCenterCode.Trim();
+            : CreateDepartment.NormalizeCostCenter(request.CostCenterCode);
+        var facilityId = department.FacilityId;
+
+        if (!ReferenceEquals(request.FacilityId, TenancySupport.Unset))
+        {
+            if (request.FacilityId is null)
+            {
+                facilityId = null;
+            }
+            else if (TenancySupport.TryGuid(request.FacilityId, out var parsedFacilityId))
+            {
+                var facilityMatches = await database.Facilities
+                    .AsNoTracking()
+                    .AnyAsync(x => x.TenantId == tenantId && x.Id == parsedFacilityId && x.LegalEntityId == department.LegalEntityId, cancellationToken);
+
+                if (!facilityMatches)
+                {
+                    throw new Rejection(
+                        RejectionCodes.PLATFORM_HIERARCHY_INVALID,
+                        "The facility does not belong to the department's legal entity.",
+                        new Dictionary<string, string> { ["facilityId"] = parsedFacilityId.ToString() });
+                }
+
+                facilityId = parsedFacilityId;
+            }
+            else
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "facilityId must be a UUID or null.",
+                    new Dictionary<string, string> { ["facilityId"] = "A UUID or null." });
+            }
+        }
+
         var now = DateTimeOffset.UtcNow;
         var status = request.Status is null ? department.Status : DepartmentStatus(request.Status);
         var deactivatedAt = status == PlatformStatuses.Inactive
@@ -311,9 +352,11 @@ internal static class PatchDepartment
 
         if (name == department.Name
             && costCenterCode == department.CostCenterCode
+            && facilityId == department.FacilityId
             && status == department.Status
             && deactivatedAt == department.DeactivatedAt)
         {
+            http.SetVersionHeader(department.Version);
             return Results.Ok(DepartmentView.From(department));
         }
 
@@ -321,6 +364,7 @@ internal static class PatchDepartment
         {
             Name = name,
             CostCenterCode = costCenterCode,
+            FacilityId = facilityId,
             Status = status,
             DeactivatedAt = deactivatedAt,
             Version = version + 1,

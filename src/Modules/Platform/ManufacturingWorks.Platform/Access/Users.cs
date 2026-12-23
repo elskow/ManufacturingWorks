@@ -154,6 +154,15 @@ internal static class Users
 
             if (user.IsActive)
             {
+                var membership = await database.Memberships
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.UserId == userId, cancellationToken);
+
+                if (membership is not null)
+                {
+                    await AccessSupport.EnsureNotLastAdminAsync(database, tenantId, membership.Id, cancellationToken);
+                }
+
                 var now = DateTimeOffset.UtcNow;
                 var deactivated = user with { IsActive = false };
 
@@ -198,6 +207,60 @@ internal static class Users
             }
 
             return Results.Ok(ViewOf(user));
+        }
+    }
+
+    internal static class Unlock
+    {
+        internal static async Task<IResult> Handle(
+            Guid userId,
+            PlatformDbContext database,
+            IScopeAuthorizer authorizer,
+            ClaimsPrincipal principal,
+            HttpContext http,
+            CancellationToken cancellationToken)
+        {
+            var session = principal.Session();
+            session.Demand(AccessSupport.UserManage);
+            var tenantId = session.RequiredTenantId;
+            await AccessSupport.DemandTenantScopeAsync(authorizer, AccessSupport.UserManage, tenantId, cancellationToken);
+            await AccessSupport.RequireMembership(database, tenantId, userId, cancellationToken);
+
+            var user = await database.Users
+                .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
+                ?? throw new Rejection(RejectionCodes.PLATFORM_USER_NOT_FOUND, "No user matches the identifier.");
+
+            var updated = user with
+            {
+                FailedAttempts = 0,
+                LockedUntil = null,
+                LastFailedAttemptAt = null,
+            };
+
+            if (updated != user)
+            {
+                await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+                database.Entry(user).CurrentValues.SetValues(updated);
+                await TenancySupport.AuditAsync(
+                    database,
+                    http,
+                    tenantId,
+                    null,
+                    session.UserId,
+                    AccessSupport.TenantScope,
+                    tenantId,
+                    "user.unlocked",
+                    "AppUser",
+                    user.Id,
+                    new { user.FailedAttempts, user.LockedUntil, user.LastFailedAttemptAt },
+                    new { updated.FailedAttempts, updated.LockedUntil, updated.LastFailedAttemptAt },
+                    cancellationToken);
+                await database.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+
+            return Results.Ok(ViewOf(updated));
         }
     }
 

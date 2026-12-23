@@ -262,28 +262,62 @@ internal static class RoleAssignments
 
             await authorizer.DemandScope(AccessSupport.RoleAssign, deleteScopeType, deleteScopeId, cancellationToken);
 
-            if (RoleCatalog.Grants(assignment.RoleCode, AccessSupport.RoleAssign))
+            var now = DateTimeOffset.UtcNow;
+            var activeMembershipIds = await (
+                    from membership in database.Memberships.AsNoTracking()
+                    join user in database.Users.AsNoTracking() on membership.UserId equals user.Id
+                    where membership.TenantId == tenantId
+                        && membership.Status == PlatformStatuses.Active
+                        && user.IsActive
+                    select membership.Id)
+                .ToListAsync(cancellationToken);
+            var removingActiveAssignment = assignment.MembershipId is { } targetMembershipId
+                && activeMembershipIds.Contains(targetMembershipId)
+                && assignment.EffectiveFrom <= now;
+
+            if (removingActiveAssignment)
             {
-                var grantingRoles = RoleCatalog.RoleCodes
-                    .Where(roleCode => RoleCatalog.Grants(roleCode, AccessSupport.RoleAssign))
-                    .ToArray();
-
-                var anotherAdministrator = await database.RoleAssignments
-                    .AsNoTracking()
-                    .AnyAsync(
-                        x => x.Id != assignment.Id
-                            && x.MembershipId != null
-                            && grantingRoles.Contains(x.RoleCode)
-                            && database.Memberships.Any(membership => membership.Id == x.MembershipId && membership.TenantId == tenantId),
-                        cancellationToken);
-
-                if (!anotherAdministrator)
+                if (RoleCatalog.Grants(assignment.RoleCode, AccessSupport.RoleAssign))
                 {
-                    throw new Rejection(RejectionCodes.PLATFORM_LAST_ADMINISTRATOR, "The tenant must keep at least one role that grants platform.role.assign.");
+                    var grantingRoles = RoleCatalog.RoleCodes
+                        .Where(roleCode => RoleCatalog.Grants(roleCode, AccessSupport.RoleAssign))
+                        .ToArray();
+
+                    var anotherAdministrator = await database.RoleAssignments
+                        .AsNoTracking()
+                        .AnyAsync(
+                            x => x.Id != assignment.Id
+                                && x.MembershipId != null
+                                && activeMembershipIds.Contains(x.MembershipId.Value)
+                                && grantingRoles.Contains(x.RoleCode)
+                                && x.EffectiveFrom <= now,
+                            cancellationToken);
+
+                    if (!anotherAdministrator)
+                    {
+                        throw new Rejection(RejectionCodes.PLATFORM_LAST_ADMIN, "The tenant must keep at least one active role assignment that grants platform.role.assign.");
+                    }
+                }
+
+                if (assignment.RoleCode == "tenant-admin")
+                {
+                    var anotherTenantAdministrator = await database.RoleAssignments
+                        .AsNoTracking()
+                        .AnyAsync(
+                            x => x.Id != assignment.Id
+                                && x.MembershipId != null
+                                && activeMembershipIds.Contains(x.MembershipId.Value)
+                                && x.RoleCode == "tenant-admin"
+                                && x.EffectiveFrom <= now,
+                            cancellationToken);
+
+                    if (!anotherTenantAdministrator)
+                    {
+                        throw new Rejection(RejectionCodes.PLATFORM_LAST_ADMIN, "The tenant must keep at least one active tenant-admin membership.");
+                    }
                 }
             }
 
-            var now = DateTimeOffset.UtcNow;
             var userId = assignment.UserId ?? await database.Memberships
                 .AsNoTracking()
                 .Where(x => x.Id == assignment.MembershipId)

@@ -307,6 +307,7 @@ internal static class PatchLegalEntity
             && legalHold == legalEntity.LegalHold
             && deactivatedAt == legalEntity.DeactivatedAt)
         {
+            http.SetVersionHeader(legalEntity.Version);
             return Results.Ok(LegalEntityView.From(legalEntity));
         }
 
@@ -352,7 +353,7 @@ internal static class PatchLegalEntity
             new Dictionary<string, string> { ["status"] = "active or inactive." }),
     };
 
-    private static async Task EnsureUnusedAsync(
+    internal static async Task EnsureUnusedAsync(
         PlatformDbContext database,
         Guid tenantId,
         Guid legalEntityId,
@@ -366,10 +367,53 @@ internal static class PatchLegalEntity
 
         if (facilityInUse || warehouseInUse)
         {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SCOPE_IN_USE,
-                "An active facility or warehouse still references the legal entity.",
-                new Dictionary<string, string> { ["legalEntityId"] = legalEntityId.ToString() });
+            throw TenancySupport.StructureInUse(
+                "legalEntityId",
+                legalEntityId,
+                "An active facility or warehouse still references the legal entity.");
+        }
+
+        var facilityIds = await database.Facilities
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+        var warehouseIds = await database.Warehouses
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        var scopedAssignments = await database.RoleAssignments
+            .AsNoTracking()
+            .Where(x => x.EffectiveFrom <= now
+                && (x.ScopeType == "legal_entity" || x.ScopeType == "facility" || x.ScopeType == "warehouse"))
+            .Select(x => new { x.MembershipId, x.ScopeType, x.ScopeId })
+            .ToListAsync(cancellationToken);
+        var matchingMemberships = scopedAssignments
+            .Where(x => x.MembershipId is not null
+                && ((x.ScopeType == "legal_entity" && x.ScopeId == legalEntityId)
+                    || (x.ScopeType == "facility" && x.ScopeId is { } facilityId && facilityIds.Contains(facilityId))
+                    || (x.ScopeType == "warehouse" && x.ScopeId is { } warehouseId && warehouseIds.Contains(warehouseId))))
+            .Select(x => x.MembershipId!.Value)
+            .Distinct()
+            .ToList();
+
+        if (matchingMemberships.Count > 0)
+        {
+            var activeMember = await database.Memberships
+                .AsNoTracking()
+                .AnyAsync(
+                    x => x.TenantId == tenantId && x.Status == PlatformStatuses.Active && matchingMemberships.Contains(x.Id),
+                    cancellationToken);
+
+            if (activeMember)
+            {
+                throw TenancySupport.StructureInUse(
+                    "legalEntityId",
+                    legalEntityId,
+                    "Active memberships still hold scoped role assignments in the legal entity.");
+            }
         }
     }
 }
@@ -397,33 +441,22 @@ internal static class DeactivateLegalEntity
         }
 
         await scopeAuthorizer.Demand(TenancySupport.StructureManage, legalEntityId, cancellationToken);
+        var version = http.Request.RequireVersion(legalEntity.Version);
 
         if (legalEntity.Status == PlatformStatuses.Inactive)
         {
+            http.SetVersionHeader(legalEntity.Version);
             return Results.Ok(LegalEntityView.From(legalEntity));
         }
 
-        var facilityInUse = await database.Facilities
-            .AnyAsync(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Status != PlatformStatuses.Inactive, cancellationToken);
-
-        var warehouseInUse = await database.Warehouses
-            .AnyAsync(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId && x.Status != PlatformStatuses.Inactive, cancellationToken);
-
-        if (facilityInUse || warehouseInUse)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SCOPE_IN_USE,
-                "An active facility or warehouse still references the legal entity.",
-                new Dictionary<string, string> { ["legalEntityId"] = legalEntityId.ToString() });
-        }
-
+        await PatchLegalEntity.EnsureUnusedAsync(database, tenantId, legalEntityId, cancellationToken);
         await ScopeUsage.EnsureUnusedAsync(openScopeReaders, tenantId, ScopeType.LegalEntity, legalEntityId, cancellationToken);
 
         var updated = legalEntity with
         {
             Status = PlatformStatuses.Inactive,
             DeactivatedAt = DateTimeOffset.UtcNow,
-            Version = legalEntity.Version + 1,
+            Version = version + 1,
         };
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

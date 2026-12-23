@@ -17,7 +17,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Department: one legal entity, optional facility, code unique per legal entity, optional cost-center code.
 - Document series: unique `(TenantId, LegalEntityId, Module, DocumentType, Year)` with prefix, `NextNumber`, `Financial`.
 - Approval configuration: active single-step rule per legal entity and document type. Band: minimum amount, effective date, 1-5 ordered role steps. Instance: document approval with instance number, status, steps, requester, amount, currency.
-- User, membership, assignment, invitation: user has email, password hash, active flag, lock, TOTP. Membership `(TenantId, UserId)` unique. Assignment has role, scope, `EffectiveFrom`. Invitation has email, token hash, expiry, `ConsumedAt`.
+- User, membership, assignment, invitation: user has email, password hash, active flag, lock, TOTP. Membership `(TenantId, UserId)` unique. Assignment has role, scope, `EffectiveFrom`. Invitation has email, token hash, expiry, `ConsumedAt`, `RevokedAt`.
 - Session, external identity, OIDC code: session has user, optional tenant/membership, scope, refresh hash, expiries, activity, `RevokedAt`. External identity links issuer, subject. OIDC code is hashed, single-use, two-minute.
 - Tenant settings: version, MFA policy, time zone, session limits, MIME allowlist.
 - Attachment: tenant, entity type/id, file name, type, size, SHA-256, storage key, uploader, time.
@@ -28,7 +28,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 
 - Hierarchy nodes are `active` or `inactive` with `DeactivatedAt`; provisioning creates them active; organizations cannot deactivate.
 - Membership is `active` or `suspended`. User is active or inactive. Session is active, revoked, or expired.
-- Invitation stays pending until consumed or expired; acceptance sets `ConsumedAt`; revocation deletes it.
+- Invitation status is computed as `pending`, `expired`, `consumed`, or `revoked`; acceptance sets `ConsumedAt`; revocation sets `RevokedAt` on an unconsumed invitation and leaves a retained record.
 - Approval configuration is active or inactive. Approval instance and steps are `pending`, `approved`, or `rejected`.
 - Webhook subscription is active or inactive. Delivery is `pending`, `succeeded`, or `failed`.
 
@@ -41,6 +41,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Role assignment grants at its scope and descendants only, never ancestor or sibling.
 - Membership belongs to one tenant. Tenant session has one tenant and membership; platform session has none.
 - Deactivation preserves rows and identifiers; it never deletes. Warehouse deactivation changes location status only.
+- A tenant keeps at least one active administrator: deleting, suspending, or deactivating the last active assignment granting `platform.role.assign` or active `tenant-admin` membership returns 409 `PLATFORM_LAST_ADMIN`.
 - Evaluation uses tenant, organization, legal entity, facility, warehouse, storage location. Role assignments use the first five.
 - Provisioning creates `MAIN` facility before warehouse.
 - Base currency changes only without posted journals; drafts do not lock it.
@@ -140,7 +141,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Concurrent unique violation rolls back and replays by key; without key tenant, returns `PLATFORM_CODE_CONFLICT`.
 - Provisioning consumer processes both events in batches, retries failures.
 - Consumer calls `ITenantAccountingProvisioning` once per tenant and legal entity without `AccountingProvisioningMarks`; Accounting seeds accounts, rules, 12 monthly periods idempotently.
-- Tenant reads need `platform.tenant.read`; tenant sessions see own tenant, platform operators see all, other tenants return `PLATFORM_RESOURCE_NOT_FOUND`.
+- Tenant reads need `platform.tenant.read`; tenant sessions see own tenant, platform operators see all, non-operator requests for another tenant or without a tenant scope return `PLATFORM_RESOURCE_NOT_FOUND`; tenant list is cursor paginated.
 
 ### Organizational hierarchy
 
@@ -148,9 +149,10 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Legal-entity creation needs `platform.structure.manage` at tenant scope and organization in tenant else `PLATFORM_HIERARCHY_INVALID`; it creates default series, enqueues `LegalEntityProvisioningRequested`.
 - Legal-entity create and patch accept optional `taxRegistrationNumber` (trimmed, 0 or up to 32 chars), `isVatRegistered` (create defaults false), optional `taxOfficeCode` (trimmed, up to 8 chars), and optional `registeredAddress` (trimmed, up to 512 chars). Blank values store null; overlong values return 400 `PLATFORM_SETTING_VALUE_INVALID` with the field.
 - Legal-entity patch changes name, time zone, base currency, tax fields, status, `legalHold`. Omitted tax strings leave the stored value; an empty string clears a nullable tax field. Base currency after posted journal returns 409 `PLATFORM_BASE_CURRENCY_LOCKED`; drafts do not lock.
+- Structure patches and deactivations need `platform.structure.manage` at the owning scope, resolve tenant and parents from the session and records, require `If-Match` against the stored version, and set `ETag` on every successful response including idempotent no-ops; stale versions return 409 `PLATFORM_CONCURRENCY_CONFLICT`.
 - Legal-entity GET/list responses include `taxRegistrationNumber`, `isVatRegistered`, `taxOfficeCode`, and `registeredAddress`.
 - `ILegalEntityDirectory` snapshots carry the tax fields and legal entity name after the existing fields; existing snapshot construction remains valid.
-- Legal-entity deactivation is blocked by active facility/warehouse with `PLATFORM_SCOPE_IN_USE` and open documents.
+- Legal-entity deactivation is blocked by active facilities or warehouses, or active memberships holding scoped role assignments in the legal entity, with 409 `PLATFORM_STRUCTURE_IN_USE`; open documents still return 409 `PLATFORM_SCOPE_IN_USE`.
 - Deactivating legal entity, facility, warehouse, or storage location is blocked by open documents with 409 `PLATFORM_SCOPE_IN_USE`.
 - `fields["documents"]` lists distinct sorted `Module:Type:Number`; blank number uses document id.
 - Inventory blocks: in-transit transfers, pending adjustments, cycle counts, active reservations, non-zero balances.
@@ -160,18 +162,19 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Accounting blocks: draft journals, draft invoices, notes, payments, receipts; open bank statements.
 - Quality blocks: pending/in-progress inspections, open nonconformances, open corrective actions.
 - Posted, completed, closed, cancelled, rejected history does not block. Open fiscal period alone does not block.
-- Facility creation needs legal entity in tenant, valid address; duplicate code returns `PLATFORM_CODE_CONFLICT`.
+- Facility creation needs legal entity in tenant, valid address; duplicate code returns `PLATFORM_CODE_CONFLICT`. Facility deactivation is blocked while active warehouses reference it with 409 `PLATFORM_STRUCTURE_IN_USE`.
 - Warehouse creation needs active facility of same legal entity else `PLATFORM_HIERARCHY_INVALID`, and structure permission at legal entity or facility.
 - Warehouse creation stores warehouse and default location `<code>-DEFAULT`, `Default`, `IsDefault=true` in one transaction.
+- Warehouse patch accepts optional `facilityId`; explicit null clears the facility and is recorded in audit, while a non-null facility must be active and belong to the same tenant and legal entity else `PLATFORM_HIERARCHY_INVALID`.
 - Storage-location creation needs active warehouse, warehouse permission; duplicate code returns `PLATFORM_CODE_CONFLICT`; new locations have `IsDefault=false`.
 - Default location cannot deactivate while warehouse active else `PLATFORM_DEFAULT_LOCATION_REQUIRED`.
-- Warehouse deactivation needs no open documents and cascades inactive status to active locations.
+- Warehouse deactivation is blocked by active non-default storage locations with 409 `PLATFORM_STRUCTURE_IN_USE`; the default location deactivates with the warehouse, and open documents still return 409 `PLATFORM_SCOPE_IN_USE`.
 - Warehouse reactivation restores default location; if missing, creates `<code>-DEFAULT`.
 - Department creation needs legal entity in tenant; optional facility must belong to it else `PLATFORM_HIERARCHY_INVALID`.
-- Department management needs structure permission at legal entity or facility else `PLATFORM_SCOPE_FORBIDDEN`; codes are unique per legal entity; cost center normalizes on create.
-- Department deactivation has no open-document guard; needs `If-Match`, sets `inactive`, audits, is idempotent.
+- Department management needs structure permission at legal entity or facility else `PLATFORM_SCOPE_FORBIDDEN`; codes are unique per legal entity; cost center normalizes on create and patch. Department patch accepts optional `facilityId`; explicit null clears it and is recorded in audit, while a non-null facility must belong to the same tenant and legal entity else `PLATFORM_HIERARCHY_INVALID`.
+- Department deactivation has no open-document guard; needs `If-Match`, sets `inactive`, audits, and is idempotent with the current ETag.
 - Created, updated, deactivated, reactivated nodes publish `OrganizationStructureChanged` with node type, parent, legal entity, change type, effective time.
-- Structure mutations audit in state-change transaction.
+- Structure mutations audit in state-change transaction, including cleared nullable parent values.
 
 ### Identity, sessions, and MFA
 
@@ -194,9 +197,10 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Refresh rotates refresh hash, issues token with current roles, applies tenant policy.
 - Unknown/expired refresh returns `PLATFORM_SESSION_EXPIRED`; revoked session returns `PLATFORM_SESSION_REVOKED`.
 - Sign-out sets `RevokedAt`; read returns `PLATFORM_SESSION_REVOKED` after revocation, `PLATFORM_SESSION_EXPIRED` after expiry.
-- User deactivation revokes active sessions, publishes `UserDeactivated` with revoked session ids.
+- User deactivation revokes active sessions, publishes `UserDeactivated` with revoked session ids, and is rejected with 409 `PLATFORM_LAST_ADMIN` when it would remove the tenant's last active administrator.
 - Reactivation audits, issues no session. Update changes email or sets `unlock=true` to clear failures; duplicate email returns 409 `PLATFORM_USER_EXISTS`.
-- User management needs `platform.user.manage` at tenant scope, target membership in tenant.
+- `POST /api/v1/users/{userId}/unlock` needs `platform.user.manage` at tenant scope and target membership in tenant; clears `FailedAttempts`, `LockedUntil`, and `LastFailedAttemptAt`, audits `user.unlocked`, and returns the current user view idempotently.
+- Membership and user views expose `failedAttempts` and `lockedUntil`; user management needs `platform.user.manage` at tenant scope, target membership in tenant.
 - OIDC needs authority, client id, redirect URI, web base URL else login returns 422 `PLATFORM_SETTING_VALUE_INVALID`.
 - Discovery caches one hour; login redirects with code flow, `openid email profile`, state, nonce, optional tenant.
 - OIDC cookies: HTTP-only, secure on HTTPS, SameSite Lax, 10 minutes, path `/api/v1/auth/oidc`.
@@ -210,16 +214,16 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 ### Invitations, memberships, and users
 
 - Invitation creation needs `platform.user.manage` at tenant scope only.
-- Existing membership email returns 409 `PLATFORM_MEMBERSHIP_EXISTS`; live unconsumed invitation returns 409 `PLATFORM_INVITATION_PENDING`.
+- Existing membership email returns 409 `PLATFORM_MEMBERSHIP_EXISTS`; creating an invitation revokes any live pending invitations for the same email in the tenant (`RevokedAt`, audited `invitation.revoked`) before storing the replacement.
 - Token: random 32-byte URL-safe; SHA-256 hash stored, constant-time compare; expires after seven days.
 - Create returns token once, `emailSent`. Email needs SMTP host, from address, web base URL; link holds invitation id, token.
-- Email failure keeps invitation, reports `emailSent=false`; list returns pending unexpired invitations, never tokens.
-- Revoke deletes unconsumed invitation, audits; consumed returns 409 `PLATFORM_INVITATION_CONSUMED`.
-- Acceptance is anonymous; wrong token returns 401 `PLATFORM_CREDENTIALS_INVALID`, consumed 409 `PLATFORM_INVITATION_CONSUMED`, expired 410 `PLATFORM_INVITATION_EXPIRED` with no membership.
+- Email failure keeps invitation, reports `emailSent=false`; list returns invitations with computed status, never tokens, and accepts optional `status` filter `pending`, `revoked`, `consumed`, `expired`, or `all`.
+- Revoke `POST /api/v1/invitations/{invitationId:guid}/revoke` needs `platform.user.manage` at tenant scope; consumed returns 409 `PLATFORM_INVITATION_CONSUMED`; revokes an unconsumed invitation, audits `invitation.revoked`, and returns the invitation view; repeat returns the same revoked view.
+- Acceptance is anonymous; wrong token returns 401 `PLATFORM_CREDENTIALS_INVALID`, consumed 409 `PLATFORM_INVITATION_CONSUMED`, revoked 409 `PLATFORM_INVITATION_REVOKED`, expired 409 `PLATFORM_INVITATION_EXPIRED` with no membership.
 - Existing membership email returns `PLATFORM_MEMBERSHIP_EXISTS`; existing nonmember user returns `PLATFORM_USER_EXISTS`.
 - Acceptance creates active user, zero-role active membership, sets `ConsumedAt`, audits `invitation.accepted`.
 - Membership creation needs `platform.user.manage`, `platform.role.assign` at tenant scope, active user, one tenant role; stores tenant assignment, publishes `RoleAssignmentChanged`, audits.
-- Suspension needs `platform.user.manage`, sets `suspended`, revokes sessions, publishes `MembershipSuspended`, audits.
+- Suspension needs `platform.user.manage`, sets `suspended`, revokes sessions, publishes `MembershipSuspended`, audits, and is rejected with 409 `PLATFORM_LAST_ADMIN` when it would remove the tenant's last active administrator.
 - Own membership or platform-scope user membership returns 409 `PLATFORM_MEMBERSHIP_PROTECTED`.
 - Reactivation sets `active`, audits, publishes no event, keeps sessions revoked; repeat returns current view.
 
@@ -239,7 +243,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Target must exist in tenant; caller must hold `platform.role.assign` at target scope else `PLATFORM_SCOPE_FORBIDDEN`.
 - Duplicate membership, role, scope type, scope id returns 409 `PLATFORM_ROLE_ASSIGNMENT_EXISTS`. `EffectiveFrom` defaults now; future assignments grant nothing early.
 - Create and delete publish `RoleAssignmentChanged` (`created` or `deleted`) and audit; delete needs permission at assignment scope.
-- Deleting the last tenant assignment granting `platform.role.assign` returns 409 `PLATFORM_LAST_ADMINISTRATOR`.
+- Deleting, suspending, or deactivating the last active administrator (assignment granting `platform.role.assign` or `tenant-admin` membership) returns 409 `PLATFORM_LAST_ADMIN`; deleting an assignment on a suspended membership or inactive user does not count as active administration.
 - Unknown permission returns 400 `PLATFORM_PERMISSION_UNKNOWN`. Evaluation loads session membership or platform assignments with `EffectiveFrom` ≤ now.
 - Evaluation resolves chain through organization, legal entity, facility, warehouse, storage location. Missing or foreign scope returns not permitted with `PLATFORM_RESOURCE_NOT_FOUND`.
 - Assignment covers target when scope is in chain; deepest covering granting assignment decides. Denial with a covering assignment returns `PLATFORM_ACCESS_DENIED` and nearest scope; without one, deciding scope is null.
@@ -334,7 +338,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - HTTPS required outside Development; HTTP allowed only in Development for loopback/private addresses.
 - Event types: 1-64 trimmed unique entries; empty, unknown, or `*` with another type returns 400 `PLATFORM_WEBHOOK_EVENT_INVALID`.
 - `Module:Type` must exist in catalog; unqualified types expand per publishing module; stored unqualified values match sole owner.
-- Catalog groups Accounting, Inventory, Manufacturing, MasterData, Platform, Procurement, Quality, Sales; Platform lists eight domain events, two provisioning requests.
+- Catalog groups Accounting, Inventory, Manufacturing, MasterData, Platform, Procurement, Quality, Sales; Platform lists nine domain events, two provisioning requests.
 - Create stores version 1, returns view and secret once, audits; active defaults true. Patch needs `If-Match`, updates fields/version, audits; no-op returns view.
 - Rotation generates secret, increments version/time, audits, returns secret once; no read returns secret; secrets are Data Protection encrypted.
 - List includes pending and failed counters.

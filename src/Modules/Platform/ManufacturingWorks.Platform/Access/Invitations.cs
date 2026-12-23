@@ -19,12 +19,19 @@ internal sealed record InvitationView(
     DateTimeOffset IssuedAt,
     DateTimeOffset ExpiresAt,
     DateTimeOffset? AcceptedAt,
+    DateTimeOffset? RevokedAt,
     Guid InvitedByUserId,
     string? Token,
     bool EmailSent);
 
 internal static class Invitations
 {
+    internal static string StatusOf(Invitation invitation, DateTimeOffset now) =>
+        invitation.RevokedAt is not null
+            ? "revoked"
+            : invitation.ConsumedAt is not null
+                ? "consumed"
+                : invitation.ExpiresAt <= now ? "expired" : "pending";
     internal static class Create
     {
         internal sealed record Request(string? Email, string? ScopeType, Guid? ScopeId);
@@ -80,18 +87,12 @@ internal static class Invitations
 
             var now = DateTimeOffset.UtcNow;
             var pending = await database.Invitations
-                .AsNoTracking()
-                .AnyAsync(
-                    x => x.TenantId == tenantId
-                        && x.Email == email
-                        && x.ConsumedAt == null
-                        && x.ExpiresAt > now,
-                    cancellationToken);
-
-            if (pending)
-            {
-                throw new Rejection(RejectionCodes.PLATFORM_INVITATION_PENDING, "A pending invitation exists for the email address.");
-            }
+                .Where(x => x.TenantId == tenantId
+                    && x.Email == email
+                    && x.ConsumedAt == null
+                    && x.RevokedAt == null
+                    && x.ExpiresAt > now)
+                .ToListAsync(cancellationToken);
 
             var token = AccessSupport.CreateInvitationToken();
             var invitation = new Invitation
@@ -106,6 +107,27 @@ internal static class Invitations
             };
 
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+
+            foreach (var existing in pending)
+            {
+                var revoked = existing with { RevokedAt = now };
+                database.Entry(existing).CurrentValues.SetValues(revoked);
+                database.AuditRecords.Add(new AuditRecord
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    ActorUserId = session.UserId,
+                    ScopeType = session.IsPlatformOperator ? AccessSupport.PlatformScope : AccessSupport.TenantScope,
+                    ScopeId = session.IsPlatformOperator ? null : tenantId,
+                    Action = "invitation.revoked",
+                    EntityType = "Invitation",
+                    EntityId = existing.Id,
+                    BeforeJson = JsonSerializer.Serialize(new { existing.Email, existing.ExpiresAt, existing.RevokedAt }),
+                    AfterJson = JsonSerializer.Serialize(new { existing.Email, existing.ExpiresAt, revoked.RevokedAt }),
+                    CorrelationId = http.TraceIdentifier,
+                    OccurredAt = now,
+                });
+            }
 
             database.Invitations.Add(invitation);
             database.AuditRecords.Add(new AuditRecord
@@ -147,6 +169,7 @@ internal static class Invitations
                     invitation.CreatedAt,
                     invitation.ExpiresAt,
                     null,
+                    null,
                     session.UserId,
                     token,
                     emailSent));
@@ -177,10 +200,28 @@ internal static class Invitations
             var limit = request.Limit();
             var cursor = request.Cursor();
             var now = DateTimeOffset.UtcNow;
+            var statusFilter = request.Query["status"].ToString().Trim().ToLowerInvariant();
+
+            if (statusFilter is not ("" or "all" or "pending" or "revoked" or "consumed" or "expired"))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "status must be pending, revoked, consumed, or expired.",
+                    new Dictionary<string, string> { ["status"] = "pending, revoked, consumed, or expired." });
+            }
 
             var query = database.Invitations
                 .AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.ConsumedAt == null && x.ExpiresAt > now);
+                .Where(x => x.TenantId == tenantId);
+
+            query = statusFilter switch
+            {
+                "pending" => query.Where(x => x.ConsumedAt == null && x.RevokedAt == null && x.ExpiresAt > now),
+                "revoked" => query.Where(x => x.RevokedAt != null),
+                "consumed" => query.Where(x => x.ConsumedAt != null),
+                "expired" => query.Where(x => x.ConsumedAt == null && x.RevokedAt == null && x.ExpiresAt <= now),
+                _ => query,
+            };
 
             if (cursor is { } after)
             {
@@ -198,10 +239,11 @@ internal static class Invitations
                     x.Email,
                     AccessSupport.TenantScope,
                     x.TenantId,
-                    "pending",
+                    StatusOf(x, now),
                     x.CreatedAt,
                     x.ExpiresAt,
-                    null,
+                    x.ConsumedAt,
+                    x.RevokedAt,
                     x.InvitedByUserId,
                     null,
                     false))
@@ -235,9 +277,17 @@ internal static class Invitations
                 throw new Rejection(RejectionCodes.PLATFORM_INVITATION_CONSUMED, "The invitation was already accepted.");
             }
 
+            if (invitation.RevokedAt is not null)
+            {
+                return Results.Ok(ViewOf(invitation, tenantId));
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            var updated = invitation with { RevokedAt = now };
+
             await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
-            database.Invitations.Remove(invitation);
+            database.Entry(invitation).CurrentValues.SetValues(updated);
             await TenancySupport.AuditAsync(
                 database,
                 http,
@@ -249,14 +299,29 @@ internal static class Invitations
                 "invitation.revoked",
                 "Invitation",
                 invitation.Id,
-                new { invitation.Email, invitation.ExpiresAt },
-                null,
+                new { invitation.Email, invitation.ExpiresAt, invitation.ConsumedAt, invitation.RevokedAt },
+                new { updated.Email, updated.ExpiresAt, updated.ConsumedAt, updated.RevokedAt },
                 cancellationToken);
             await database.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
-            return Results.NoContent();
+            return Results.Ok(ViewOf(updated, tenantId));
         }
+
+        private static InvitationView ViewOf(Invitation invitation, Guid tenantId) =>
+            new(
+                invitation.Id,
+                invitation.Email,
+                AccessSupport.TenantScope,
+                tenantId,
+                StatusOf(invitation, DateTimeOffset.UtcNow),
+                invitation.CreatedAt,
+                invitation.ExpiresAt,
+                invitation.ConsumedAt,
+                invitation.RevokedAt,
+                invitation.InvitedByUserId,
+                null,
+                false);
     }
 
     internal static class Accept
@@ -289,6 +354,11 @@ internal static class Invitations
             if (invitation.ConsumedAt is not null)
             {
                 throw new Rejection(RejectionCodes.PLATFORM_INVITATION_CONSUMED, "The invitation was already accepted.");
+            }
+
+            if (invitation.RevokedAt is not null)
+            {
+                throw new Rejection(RejectionCodes.PLATFORM_INVITATION_REVOKED, "The invitation was revoked.");
             }
 
             if (invitation.ExpiresAt <= now)
@@ -369,7 +439,9 @@ internal static class Invitations
                 membership.Status,
                 [],
                 user.IsActive,
-                membership.CreatedAt));
+                membership.CreatedAt,
+                user.FailedAttempts,
+                user.LockedUntil));
         }
     }
 }

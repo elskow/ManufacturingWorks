@@ -211,6 +211,7 @@ public sealed record Invitation
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset ExpiresAt { get; init; }
     public DateTimeOffset? ConsumedAt { get; init; }
+    public DateTimeOffset? RevokedAt { get; init; }
 }
 
 public sealed record UserSession

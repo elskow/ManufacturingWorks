@@ -20,6 +20,9 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
     public DbSet<ProductionReport> ProductionReports => Set<ProductionReport>();
     public DbSet<ProductionReportConsumption> ProductionReportConsumptions => Set<ProductionReportConsumption>();
     public DbSet<ProductionReportOutput> ProductionReportOutputs => Set<ProductionReportOutput>();
+    public DbSet<ProductionReportReversal> ProductionReportReversals => Set<ProductionReportReversal>();
+    public DbSet<MaterialReturn> MaterialReturns => Set<MaterialReturn>();
+    public DbSet<MaterialReturnLine> MaterialReturnLines => Set<MaterialReturnLine>();
     public DbSet<ScrapRecord> ScrapRecords => Set<ScrapRecord>();
     public DbSet<MaterialPlan> MaterialPlans => Set<MaterialPlan>();
     public DbSet<MaterialPlanLine> MaterialPlanLines => Set<MaterialPlanLine>();
@@ -205,10 +208,13 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
         {
             entity.HasIndex(x => new { x.TenantId, x.ReportId, x.MaterialLineId }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.ProductionOrderId });
+            entity.HasIndex(x => new { x.TenantId, x.ProductionOrderId, x.ReportId });
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.OverrideReason).HasMaxLength(200);
             entity.Property(x => x.MovementReference).HasMaxLength(64);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.MovementQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitCost).HasPrecision(18, 8);
             entity.Property(x => x.PlannedQuantity).HasPrecision(18, 6);
             entity.Property(x => x.OverConsumptionQuantity).HasPrecision(18, 6);
             entity.HasOne<ProductionReport>().WithMany()
@@ -220,14 +226,58 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
         {
             entity.HasIndex(x => new { x.TenantId, x.ReportId, x.LineNumber }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.ProductionOrderId });
+            entity.HasIndex(x => new { x.TenantId, x.ProductionOrderId, x.ReportId });
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.QualityStatus).HasMaxLength(32);
             entity.Property(x => x.MovementReference).HasMaxLength(64);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitCost).HasPrecision(18, 8);
             entity.Property(x => x.PlannedOutputPercentage).HasPrecision(9, 4);
             entity.Property(x => x.YieldPercentage).HasPrecision(9, 4);
             entity.HasOne<ProductionReport>().WithMany()
                 .HasForeignKey(x => x.ReportId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProductionReportReversal>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.OriginalReportId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.ProductionOrderId, x.CreatedAt });
+            entity.Property(x => x.Reason).HasMaxLength(500);
+            entity.Property(x => x.ReversalMovementReference).HasMaxLength(256);
+            entity.Property(x => x.Version).HasDefaultValue(1);
+            entity.HasOne<ProductionReport>().WithMany()
+                .HasForeignKey(x => x.OriginalReportId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ProductionOrder>().WithMany()
+                .HasForeignKey(x => x.ProductionOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MaterialReturn>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ReturnNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.ProductionOrderId, x.CreatedAt });
+            entity.Property(x => x.ReturnNumber).HasMaxLength(64);
+            entity.Property(x => x.Reason).HasMaxLength(500);
+            entity.Property(x => x.MovementReference).HasMaxLength(256);
+            entity.Property(x => x.Version).HasDefaultValue(1);
+            entity.HasOne<ProductionOrder>().WithMany()
+                .HasForeignKey(x => x.ProductionOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MaterialReturnLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.MaterialReturnId });
+            entity.HasIndex(x => new { x.TenantId, x.MaterialLineId });
+            entity.Property(x => x.Uom).HasMaxLength(16);
+            entity.Property(x => x.BaseUom).HasMaxLength(16);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.BaseQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.Reason).HasMaxLength(500);
+            entity.HasOne<MaterialReturn>().WithMany()
+                .HasForeignKey(x => x.MaterialReturnId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -306,6 +356,7 @@ public sealed class ManufacturingDbContext(DbContextOptions<ManufacturingDbConte
             entity.HasIndex(x => new { x.TenantId, x.Operation, x.Key }).IsUnique();
             entity.Property(x => x.Operation).HasMaxLength(48);
             entity.Property(x => x.Key).HasMaxLength(200);
+            entity.Property(x => x.RequestFingerprint).HasMaxLength(64).HasDefaultValue("");
         });
 
         modelBuilder.Entity<ProductionDefinition>().HasIndex(x => new { x.TenantId, x.Id });

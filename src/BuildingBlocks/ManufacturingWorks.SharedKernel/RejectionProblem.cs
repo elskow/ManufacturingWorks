@@ -116,6 +116,8 @@ public static class RejectionProblem
             or RejectionCodes.MANUFACTURING_ORDER_STATE_INVALID or RejectionCodes.MANUFACTURING_REVISION_ALREADY_ACTIVE
             or RejectionCodes.MANUFACTURING_DEFINITION_IMMUTABLE or RejectionCodes.MANUFACTURING_CANCEL_TOO_LATE
             or RejectionCodes.MANUFACTURING_IDEMPOTENCY_KEY_REUSED
+            or RejectionCodes.MANUFACTURING_REPORT_ALREADY_REVERSED
+            or RejectionCodes.MANUFACTURING_REPORT_REVERSAL_NOT_ALLOWED
             or RejectionCodes.MANUFACTURING_PLANNED_ORDER_ACTION_INVALID
             or RejectionCodes.MANUFACTURING_PLANNED_ORDER_STATE_INVALID
             or RejectionCodes.PROCUREMENT_REQUISITION_TRANSITION_INVALID or RejectionCodes.PROCUREMENT_RFQ_CLOSED
@@ -147,6 +149,7 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_WEBHOOK_EVENT_UNKNOWN or RejectionCodes.PLATFORM_PASSWORD_POLICY_INVALID
             or RejectionCodes.PROCUREMENT_DEPARTMENT_INVALID or RejectionCodes.MANUFACTURING_DEPARTMENT_INVALID
             or RejectionCodes.MANUFACTURING_RESCHEDULE_DATE_INVALID
+            or RejectionCodes.MANUFACTURING_RETURN_EXCEEDS_ISSUED
             or RejectionCodes.PLATFORM_CURRENCY_INVALID or RejectionCodes.MASTERDATA_CURRENCY_INVALID => StatusCodes.Status422UnprocessableEntity,
         RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE or RejectionCodes.SALES_INVOICE_UNAVAILABLE or RejectionCodes.REPORTING_DATA_UNAVAILABLE
             or RejectionCodes.REPORTING_SOURCE_UNAVAILABLE => StatusCodes.Status503ServiceUnavailable,

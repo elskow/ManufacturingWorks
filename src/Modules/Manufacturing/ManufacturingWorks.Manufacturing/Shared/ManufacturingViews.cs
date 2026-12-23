@@ -346,7 +346,12 @@ internal sealed record ProductionReportView(
     DateTimeOffset CreatedAt,
     IReadOnlyList<ProductionReportConsumptionView> Consumptions,
     IReadOnlyList<ProductionReportOutputView> Outputs,
-    IReadOnlyList<ScrapRecordView> Scrap);
+    IReadOnlyList<ScrapRecordView> Scrap,
+    bool Reversed = false,
+    Guid? ReversalId = null,
+    string? ReversalReason = null,
+    DateTimeOffset? ReversedAt = null,
+    string? ReversalMovementReference = null);
 
 internal sealed record ProductionReportConsumptionView(
     Guid Id,
@@ -380,6 +385,57 @@ internal sealed record ScrapRecordView(
     string Kind,
     string ReasonCode,
     string? Note);
+
+internal sealed record ReverseProductionReportRequest(string? Reason);
+
+internal sealed record ProductionReportReversalView(
+    Guid Id,
+    Guid OriginalReportId,
+    Guid ProductionOrderId,
+    string Reason,
+    string ReversalMovementReference,
+    Guid CreatedBy,
+    DateTimeOffset CreatedAt,
+    int Version);
+
+internal sealed record MaterialReturnLinePayload(
+    Guid? MaterialLineId,
+    decimal? Quantity,
+    string? Uom,
+    Guid? LotId,
+    Guid? WarehouseId,
+    Guid? StorageLocationId,
+    string? Reason,
+    Guid? SerialId = null);
+
+internal sealed record CreateMaterialReturnRequest(
+    IReadOnlyList<MaterialReturnLinePayload>? Lines,
+    string? Reason);
+
+internal sealed record MaterialReturnLineView(
+    Guid Id,
+    Guid MaterialLineId,
+    Guid ItemId,
+    QuantityView Quantity,
+    decimal BaseQuantity,
+    string BaseUom,
+    Guid? LotId,
+    Guid? SerialId,
+    Guid WarehouseId,
+    Guid StorageLocationId,
+    string? Reason);
+
+internal sealed record MaterialReturnView(
+    Guid Id,
+    Guid ProductionOrderId,
+    string ReturnNumber,
+    Guid LegalEntityId,
+    string Reason,
+    string MovementReference,
+    Guid CreatedBy,
+    DateTimeOffset CreatedAt,
+    int Version,
+    IReadOnlyList<MaterialReturnLineView> Lines);
 
 internal sealed record MaterialPlanDemandPayload(
     Guid ItemId,

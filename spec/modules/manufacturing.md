@@ -19,8 +19,10 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - `ProductionOrder`: unique per-entity order number, legal entity, facility, optional department, output item, planned quantity and unit. It stores model, revision references, snapshot, status, planned dates, output, scrap, loss, and yield. It also stores parent order and lot, output lot, rework sequences, material plan, reasons, costs, variance, currency, posting reference, times, creator, and version.
 - `ProductionOrderMaterial`: line number, BOM line, item, required, issued, consumed, over-consumed quantities, unit, scrap factor, issue policy, reservation identifier, and `RequiredDate`. Required dates start at the order planned start when material requirements materialize and shift by the reschedule delta.
 - `ProductionOrderOperation`: sequence, work center, setup and run time, planned, started, completed, rejected quantities, status, `StartedAt`, `CompletedAt`, and `OperatorUserId`.
-- `ProductionReport`: type `material_issue` or `production`, number, operation, work center, quantities, minutes, applied rates, movement and consumption values, currency, reporter, reported time. `ProductionReportConsumption`: material line, operation, item, lot, quantity, planned and over-consumed quantities, override reason, movement reference. `ProductionReportOutput`: line, item, lot, serial, quantity, unit, planned and yield percentages, quality status, movement reference. `ScrapRecord`: operation, item, quantity, unit, kind, reason code, note.
-- `IdempotencyKey`: tenant, operation, key, resource identifier for issue, report, and close replays.
+- `ProductionReport`: immutable append-only record with type `material_issue` or `production`, number, operation, work center, quantities, minutes, applied rates, movement and consumption values, currency, reporter, reported time. `ProductionReportConsumption`: material line, operation, item, lot, serial, warehouse, location, quantity, movement quantity, unit cost, planned and over-consumed quantities, override reason, movement reference. `ProductionReportOutput`: line, item, lot, serial, warehouse, location, quantity, unit cost, planned and yield percentages, quality status, movement reference. `ScrapRecord`: operation, item, quantity, unit, kind, reason code, note.
+- `ProductionReportReversal`: append-only record with original report, production order, reason, reversal movement reference, creator, creation time, and version; one reversal per original report in a tenant.
+- `MaterialReturn`: document with legal entity, production order, allocated return number via `material_return`, reason, inventory movement reference, creator, creation time, and version. `MaterialReturnLine`: material line, item, quantity, unit, base quantity, base unit, lot, serial, destination warehouse and location, and optional line reason.
+- `IdempotencyKey`: tenant, operation, key, resource identifier, and request fingerprint for issue, report, reversal, material return, and close replays.
 
 ### States
 
@@ -28,7 +30,7 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - `ProductionDefinitionRevision`: created `draft`; activation stores `active` and sets other active revisions of the definition to `inactive`; an `inactive` revision can activate again. Only unlocked `draft` revisions with no referencing order outside `draft`, `planned`, or `cancelled` change.
 - `WorkCenter`: created `active`; `active` or `inactive`. Deactivation is blocked while active orders have pending operations at the center; a work center referenced by routing operations, production operations, or reports cannot be deleted.
 - `PlannedOrder`: `planned` → `confirmed` or `ignored`.
-- `ProductionOrder`: `draft` → `planned` → `released` → `in_progress` → `completed` → `closed`. `released` or `in_progress` → `on_hold`; `on_hold` → `in_progress`. `draft`, `planned`, `released`, `in_progress`, or `on_hold` → `cancelled` only before any report, consumption, or output. `completed` and `closed` cannot cancel. `plan`, `release`, `complete`, `close`, and `cancel` return HTTP 200 in their target state and publish no extra event. Transitions enforce `manufacturing.order.release` for release, `manufacturing.order.complete` for complete, `manufacturing.order.close` for close, and `manufacturing.order.cancel` for cancel; `manufacturing.order.approve` is not accepted as a substitute for release.
+- `ProductionOrder`: `draft` → `planned` → `released` → `in_progress` → `completed` → `closed`. `released` or `in_progress` → `on_hold`; `on_hold` → `in_progress`. `draft`, `planned`, `released`, `in_progress`, or `on_hold` → `cancelled` only before any report, consumption, or output. `completed` and `closed` cannot cancel. Reversing an output report on a `completed` order returns it to `released` and clears completion time; closed orders reject report reversal. `plan`, `release`, `complete`, `close`, and `cancel` return HTTP 200 in their target state and publish no extra event. Transitions enforce `manufacturing.order.release` for release, `manufacturing.order.complete` for complete, `manufacturing.order.close` for close, and `manufacturing.order.cancel` for cancel; `manufacturing.order.approve` is not accepted as a substitute for release.
 - `ProductionOrderOperation`: `pending` → `in_progress` → `completed`. Completed when completed plus rejected reaches planned quantity. Progress requires every lower-sequence operation completed. The first progress stores `StartedAt` and `OperatorUserId`; completion stores `CompletedAt`.
 
 ### Invariants
@@ -98,6 +100,11 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 3. Operator → report production → require completed predecessor operations; post consumption and output; store facts and operation timestamps.
 4. System → update order, yield, and operation status.
 
+### Reverse a production report and return material
+
+1. Supervisor → `POST /api/v1/production-orders/{id}/reports/{reportId}/reverse` with `{ reason }` → validate the report and order, post opposite Inventory movements, update order quantities and status, and append the reversal record.
+2. Supervisor → `POST /api/v1/production-orders/{id}/material-returns` with lines and reason → validate issued quantities, tracking, and destination, post an Inventory production return receipt, deduct issued quantities, and store the material return document.
+
 ### Complete and close a production order
 
 1. Planner → complete order → validate every operation completed, materials, and output; store `completed`.
@@ -110,8 +117,10 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 
 ### Query production history
 
-1. Planner or auditor → `GET /api/v1/production-orders/{productionOrderId}/reports` → cursor page of stored reports with consumption, output, and scrap lines.
+1. Planner or auditor → `GET /api/v1/production-orders/{productionOrderId}/reports` → cursor page of stored reports with consumption, output, scrap lines, and reversal state.
 2. Planner or auditor → `GET /api/v1/production-orders/{productionOrderId}/scrap` → cursor page of stored scrap and loss records.
+3. Planner or auditor → `GET /api/v1/production-orders/{productionOrderId}/reports/reversals` → cursor page of report reversal records.
+4. Planner or auditor → `GET /api/v1/production-orders/{productionOrderId}/material-returns` → cursor page of material return documents and lines.
 
 ### Hold, resume, or cancel a production order
 
@@ -254,9 +263,32 @@ Manufacturing does not own stock, reservations, stock status, or valuation. Inve
 - Success publishes `ProductionReportRecorded`, plus `MaterialConsumed`, `ProductionOutputRecorded`, and `ScrapRecorded` when present.
 - Same idempotency key returns HTTP 200 with the original report; reuse for another order rejects `MANUFACTURING_IDEMPOTENCY_KEY_REUSED`.
 
+### Production report reversal
+
+- `POST /api/v1/production-orders/{productionOrderId}/reports/{reportId}/reverse` accepts `{ reason }`, requires `manufacturing.order.manage` at the order legal entity, `If-Match` current order version, and `Idempotency-Key`. Reports containing over-consumption additionally require `manufacturing.consumption.override`.
+- Reason is required, 1 to 500 characters after trim; missing or malformed input rejects `PLATFORM_SETTING_VALUE_INVALID`.
+- The report must belong to the order and tenant; unknown rejects `PLATFORM_RESOURCE_NOT_FOUND`. A report reversed once rejects `MANUFACTURING_REPORT_ALREADY_REVERSED` (409). A closed order rejects `MANUFACTURING_ORDER_STATE_INVALID` (409).
+- Output lines post opposite stock through `IStockMovementPostings.PostGoodsIssue` using recorded item, quantity, unit, unit cost, warehouse, location, lot, and serial. Material consumption with a stock movement posts opposite receipt through `IStockMovementPostings.PostProductionReturn` using recorded item, movement quantity, unit cost, warehouse, location, lot, and serial. Both use the deterministic Inventory key `production-report-reverse:{reportId}`; Inventory shortages, closed or expired lots, and other rejections propagate without partial changes.
+- Reversal removes the report's output, scrap, and loss from order totals and reduces material issued and consumed quantities from its lines. Reversing any output of a `completed` order returns the status to `released` and clears completion time. Reversals update version, write `ProductionReportReversal`, audit `production_report_reversed`, set `ETag`, and publish `ProductionReportReversed` with report, reversal, movement references, and updated order state.
+- Reversing a report that has no stock movement, such as manual consumption without backflush, appends the reversal and updates consumption without posting stock.
+- Same `Idempotency-Key` and identical payload returns the original reversal with HTTP 200 and current order `ETag`; the same key with another payload or reason rejects `MANUFACTURING_IDEMPOTENCY_KEY_REUSED` (409).
+- `GET /api/v1/production-orders/{productionOrderId}/reports/reversals` requires `manufacturing.read`, optional `legalEntityId` matching the order (mismatch answers 404), and cursor pagination with default 50, maximum 200, ordered by identifier.
+
+### Material return
+
+- `POST /api/v1/production-orders/{productionOrderId}/material-returns` accepts `{ lines: [{ materialLineId, quantity, uom, lotId?, serialId?, warehouseId?, storageLocationId?, reason? }], reason }`, requires `manufacturing.order.manage`, `If-Match` current order version, and `Idempotency-Key`.
+- Order status must be `released`, `in_progress`, `on_hold`, or `completed`; `draft`, `planned`, `cancelled`, and `closed` reject `MANUFACTURING_ORDER_STATE_INVALID`.
+- Return reason is required, 1 to 500 characters after trim. Each line requires a material line belonging to the order, a unique material line across lines, positive quantity, and a non-empty unit; unknown material line rejects `PLATFORM_RESOURCE_NOT_FOUND`, duplicates or malformed lines reject `PLATFORM_SETTING_VALUE_INVALID`.
+- Quantity converts to item base unit. Cumulative returned quantity must not exceed the unreturned issued quantity of the material line; excess rejects `MANUFACTURING_RETURN_EXCEEDS_ISSUED` (422) with field `lines.{index}.quantity`. Returned material is unused issued material; consumption quantities are not changed by material return.
+- Lot-tracked items require a lot that appears on non-reversed consumption records for the material line; missing rejects `INVENTORY_LOT_REQUIRED`, mismatch rejects `INVENTORY_LOT_MISMATCH`. Serial-tracked items require a serial appearing on those records with base quantity 1.000000; missing rejects `INVENTORY_SERIAL_REQUIRED`, mismatch rejects `INVENTORY_SERIAL_MISMATCH`, invalid quantity rejects `INVENTORY_SERIAL_QUANTITY_INVALID`. Supplying lot or serial for untracked items rejects `INVENTORY_LOT_NOT_APPLICABLE` or `INVENTORY_SERIAL_NOT_APPLICABLE`.
+- Destination warehouse and location either come from the request, item company default, or entity default warehouse. Destination must belong to order legal entity and be active; failures propagate Inventory location and entity mismatch rejections. Item must be stock-managed for the entity, else `INVENTORY_ITEM_NOT_STOCK_MANAGED`.
+- Inventory receipt posts through `IStockMovementPostings.PostProductionReturn` with a deterministic derived key, uses recorded consumption unit cost when available, allocates `material_return` document number, writes `MaterialReturn` and `MaterialReturnLine`, deducts `IssuedQuantity` and recalculates over-consumed quantity, audits `material_returned`, increments order version, sets `ETag`, and publishes `MaterialReturned`. Inventory expiry, closed lot, or other rejection rolls back all Manufacturing changes.
+- Same `Idempotency-Key` and identical payload returns the original material return with HTTP 200; the same key with another payload rejects `MANUFACTURING_IDEMPOTENCY_KEY_REUSED` (409).
+- `GET /api/v1/production-orders/{productionOrderId}/material-returns` requires `manufacturing.read`, optional `legalEntityId` matching the order (mismatch answers 404), and cursor pagination with default 50, maximum 200, ordered by identifier.
+
 ### Production report and scrap history
 
-- `GET /api/v1/production-orders/{productionOrderId}/reports` requires `manufacturing.read` at the order legal entity and tenant isolation, accepts optional `legalEntityId` (mismatch answers 404), and returns cursor-paginated rows ordered by identifier with default limit 50 and limit 1 to 200. Each row carries report identifier, report number, type, operation sequence, work center, started, completed, and rejected quantities, labor and machine minutes, applied rates, movement and consumption values, computed labor, machine, and overhead values, reporter, reported time, creation time, consumption lines, output lines, and scrap lines.
+- `GET /api/v1/production-orders/{productionOrderId}/reports` requires `manufacturing.read` at the order legal entity and tenant isolation, accepts optional `legalEntityId` (mismatch answers 404), and returns cursor-paginated rows ordered by identifier with default limit 50 and limit 1 to 200. Each row carries report identifier, report number, type, operation sequence, work center, started, completed, and rejected quantities, labor and machine minutes, applied rates, movement and consumption values, computed labor, machine, and overhead values, reporter, reported time, creation time, consumption lines, output lines, scrap lines, and reversal state (`reversed`, `reversalId`, `reversalReason`, `reversedAt`, `reversalMovementReference`).
 - `GET /api/v1/production-orders/{productionOrderId}/scrap` uses the same scope, optional `legalEntityId` filter, and paging, ordered by identifier, and returns scrap and loss records with record identifier, order identifier, report identifier, report number, report type, operation sequence, item, quantity, kind, reason code, note, reporter, reported time, and creation time. Order, definition, work-center, routing, and report list queries intersect requested legal entities with the caller's permitted entity scope; detail reads require the entity scope.
 - Unknown orders, including orders of another tenant, reject `PLATFORM_RESOURCE_NOT_FOUND`. Invalid cursors reject `PLATFORM_CURSOR_INVALID`; invalid limits reject `PLATFORM_PAGE_SIZE_EXCEEDED`.
 
@@ -326,6 +358,8 @@ Published events also reach platform webhooks.
 |`IStockReservations.Release`|Inbound|Inventory|Release reservations on failed release or cancel.|
 |`IStockMovementPostings.PostProductionIssue`|Inbound|Inventory|Issue and consume materials.|
 |`IStockMovementPostings.PostProductionOutput`|Inbound|Inventory|Receive output with WIP cost and genealogy.|
+|`IStockMovementPostings.PostGoodsIssue`|Inbound|Inventory|Reverse output stock on report reversal.|
+|`IStockMovementPostings.PostProductionReturn`|Inbound|Inventory|Receive returned issued material and reversed production consumption.|
 |`ITrackingDirectory.ResolveLot` / `ResolveSerial`|Inbound|Inventory|Resolve or create lots and serials.|
 |`IWarehouseDirectory.Resolve` / `FindDefault`|Inbound|Platform|Resolve warehouse and default location.|
 |`IInventorySettingsReader.Get`|Inbound|Inventory|Read reservation expiry days.|
@@ -337,7 +371,7 @@ Published events also reach platform webhooks.
 |`IItemCatalog`|Inbound|Master Data|Read items, tracking, stock management, settings.|
 |`IUomConverter.Convert`|Inbound|Master Data|Convert quantities to base units.|
 |`ILegalEntityDirectory` / `IFacilityDirectory` / `IDepartmentDirectory`|Inbound|Platform|Validate legal entities, facilities, departments.|
-|`IDocumentNumbering.Allocate`|Inbound|Platform|Allocate production order numbers.|
+|`IDocumentNumbering.Allocate`|Inbound|Platform|Allocate production order and material return numbers.|
 |`IScopeAuthorizer` / `IAuditTrail` / `IMembershipDirectory`|Inbound|Platform|Scope checks, audit, scheduled membership.|
 |`IReserveDemandSource`|Outbound|Inventory|Released and in-progress orders as reservable demand.|
 |`IWipControlFactsReader.GetWipValue`|Outbound|Accounting|Open-order WIP value for period close.|
@@ -365,6 +399,8 @@ Published events also reach platform webhooks.
 |`ProductionOrderHeld`|Published|Reporting|Held order with previous status, reason, version.|
 |`ProductionOrderResumed`|Published|Reporting|Resumed order with previous status, version.|
 |`ProductionReportRecorded`|Published|Reporting|Report with progress, applied rates, consumption, output, scrap.|
+|`ProductionReportReversed`|Published|Reporting|Report, reversal, movement references, and updated order state.|
+|`MaterialReturned`|Published|Reporting|Returned material lines, movement reference, value, and order version.|
 |`MaterialConsumed`|Published|Reporting|Consumed lines with quantities, lots, over-consumption, valuation.|
 |`ProductionOutputRecorded`|Published|Reporting|Output posting with items, lots, serials, quantities, statuses.|
 |`ScrapRecorded`|Published|Reporting|Scrap and loss records with item, quantity, kind, reason, operation.|

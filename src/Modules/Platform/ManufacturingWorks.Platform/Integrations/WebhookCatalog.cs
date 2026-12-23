@@ -34,6 +34,7 @@ public static class WebhookCatalog
             "InventoryValuationChanged",
             "ProductionIssuePosted",
             "ProductionOutputRecorded",
+            "ProductionReturnReceived",
             "PurchaseReturnIssued",
             "ReservationConsumed",
             "ReservationCreated",
@@ -47,6 +48,7 @@ public static class WebhookCatalog
         [
             "MaterialConsumed",
             "MaterialPlanCompleted",
+            "MaterialReturned",
             "ProductionCostFactsReady",
             "ProductionDefinitionCreated",
             "ProductionDefinitionDeactivated",

@@ -95,6 +95,12 @@ Reservation stays `active` until full release sets `released` or full consumptio
 2. Inventory validates tracking, quality gate, genealogy consumptions.
 3. Inventory posts at WIP cost and writes genealogy.
 
+### Return issued production material
+
+1. Operator returns unused issued material with quantity, unit, lot or serial, and destination.
+2. Inventory validates stock-managed item, tracking, location, expiry, and valuation.
+3. Inventory posts a receipt with production-output accounting treatment and no inspection gate or genealogy.
+
 ### Receive a sales return
 
 1. Clerk selects authorized sales return lines in Sales.
@@ -205,6 +211,7 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Issue above reservation open quantity fails with `INVENTORY_RESERVATION_EXCEEDS_OPEN`.
 - Valid citation consumes reservation in posting transaction, reduces reserved, records history, emits `ReservationConsumed`.
 - Production output requires lot for lot-tracked item and quantity 1.000000 for serial-tracked item.
+- Production return receipts use the recorded unit cost, moving-average receipt valuation, and `inventory.production_output` accounting event; they skip inspection gates and genealogy checks and publish `ProductionReturnReceived`.
 - `IQualitySourceEventReader` lists positive `quality_hold` ledger entries and maps goods receipt to Procurement `goods_receipt`, production output to Manufacturing `production_order`, and sales return to Sales `sales_return`.
 - If output lot exists, every input lot with negative ledger entry for order must appear in `LotConsumptions`, else `INVENTORY_GENEALOGY_CONSUMPTIONS_REQUIRED`.
 - Issued input lots come from ledger, not caller.
@@ -428,7 +435,7 @@ Inventory consumes no integration events. It uses synchronous contracts and publ
 | `IAttachmentDirectory` | Inbound | Platform | Verifies evidence attachments. |
 | `IUserDirectory` | Inbound | Platform | Resolves actor email. |
 | `IAccountingPosting.Post` | Inbound | Accounting | Posts stock, scrap, adjustment journals. |
-| `IStockMovementPostings` | Outbound | Procurement, Sales, Manufacturing | Posts receipts, issues, production, returns. |
+| `IStockMovementPostings` | Outbound | Procurement, Sales, Manufacturing | Posts receipts, issues, `PostProductionIssue`, `PostProductionOutput`, and `PostProductionReturn`. |
 | `IStockReservations` | Outbound | Sales, Manufacturing | `Reserve`, `ReserveMany`, `Release`, `GetActiveByDemand`. |
 | `IStockAvailabilityReader` | Outbound | Sales, Manufacturing, Quality, Master Data | Central `Get` and `GetMany` availability. |
 | `IStockStatusApplier` | Outbound | Quality | Applies transition with verified reference. |
@@ -444,6 +451,7 @@ Inventory consumes no integration events. It uses synchronous contracts and publ
 | `GoodsIssuePosted` | Outbound | Sales, Manufacturing, Accounting, Reporting | Issue posting, document, lines, accounting status. |
 | `ProductionOutputRecorded` | Outbound | Manufacturing, Quality, Accounting, Reporting | Output posting, document, lines, accounting status. |
 | `ProductionIssuePosted` | Outbound | Manufacturing, Accounting, Reporting | Issue posting, document, lines. |
+| `ProductionReturnReceived` | Outbound | Manufacturing, Accounting, Reporting | Return receipt posting, document, lines, accounting status. |
 | `SalesReturnReceived` | Outbound | Sales, Quality, Accounting | Return posting, status lines, accounting status. |
 | `PurchaseReturnIssued` | Outbound | Procurement, Reporting | Return issue posting, document, lines. |
 | `StockTransferred` | Outbound | Accounting, Reporting | Transfer leg, reference, `legType`, lines, value. |

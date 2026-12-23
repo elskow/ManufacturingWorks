@@ -82,12 +82,18 @@ public sealed record ProductionOperation(Guid Id, int Sequence, Guid WorkCenterI
 
 public sealed record ProductionCostFacts(MoneyValue MaterialValue, MoneyValue LaborValue, MoneyValue MachineValue, MoneyValue OverheadValue, MoneyValue WipValue, Guid ProductionOrderId = default, int OrderVersion = default);
 
-public sealed record ProductionReport(Guid Id, Guid ProductionOrderId, string ReportType, string? ReportNumber, int? OperationSequence, Guid? WorkCenterId, QuantityValue? StartedQuantity, QuantityValue? CompletedQuantity, QuantityValue? RejectedQuantity, string? LaborRatePerHour, string? MachineRatePerHour, string? OverheadPercentage, decimal? LaborMinutes, decimal? MachineMinutes, MoneyValue? MovementValue, MoneyValue? ConsumptionValue, MoneyValue? LaborValue, MoneyValue? MachineValue, MoneyValue? OverheadValue, Guid ReportedBy, DateTimeOffset ReportedAt, DateTimeOffset CreatedAt, IReadOnlyList<ProductionReportConsumption> Consumptions, IReadOnlyList<ProductionReportOutput> Outputs, IReadOnlyList<ProductionScrapRecord> Scrap);
+public sealed record ProductionReport(Guid Id, Guid ProductionOrderId, string ReportType, string? ReportNumber, int? OperationSequence, Guid? WorkCenterId, QuantityValue? StartedQuantity, QuantityValue? CompletedQuantity, QuantityValue? RejectedQuantity, string? LaborRatePerHour, string? MachineRatePerHour, string? OverheadPercentage, decimal? LaborMinutes, decimal? MachineMinutes, MoneyValue? MovementValue, MoneyValue? ConsumptionValue, MoneyValue? LaborValue, MoneyValue? MachineValue, MoneyValue? OverheadValue, Guid ReportedBy, DateTimeOffset ReportedAt, DateTimeOffset CreatedAt, IReadOnlyList<ProductionReportConsumption> Consumptions, IReadOnlyList<ProductionReportOutput> Outputs, IReadOnlyList<ProductionScrapRecord> Scrap, bool Reversed = false, Guid? ReversalId = null, string? ReversalReason = null, DateTimeOffset? ReversedAt = null, string? ReversalMovementReference = null);
 
 public sealed record ProductionReportConsumption(Guid Id, Guid MaterialLineId, int? OperationSequence, Guid ItemId, Guid? LotId, QuantityValue Quantity, QuantityValue PlannedQuantity, QuantityValue OverConsumptionQuantity, string? OverrideReason, string MovementReference);
 
 public sealed record ProductionReportOutput(Guid Id, int LineNumber, Guid ItemId, Guid? LotId, Guid? SerialId, QuantityValue Quantity, string PlannedOutputPercentage, string YieldPercentage, string QualityStatus, string MovementReference);
 
 public sealed record ProductionScrapRecord(Guid Id, int OperationSequence, Guid ItemId, QuantityValue Quantity, string Kind, string ReasonCode, string? Note);
+
+public sealed record ProductionReportReversal(Guid Id, Guid OriginalReportId, Guid ProductionOrderId, string Reason, string ReversalMovementReference, Guid CreatedBy, DateTimeOffset CreatedAt, int Version);
+
+public sealed record MaterialReturnLine(Guid Id, Guid MaterialLineId, Guid ItemId, QuantityValue Quantity, decimal BaseQuantity, string BaseUom, Guid? LotId, Guid? SerialId, Guid WarehouseId, Guid StorageLocationId, string? Reason);
+
+public sealed record MaterialReturn(Guid Id, Guid ProductionOrderId, string ReturnNumber, Guid LegalEntityId, string Reason, string MovementReference, Guid CreatedBy, DateTimeOffset CreatedAt, int Version, IReadOnlyList<MaterialReturnLine> Lines);
 
 public sealed record ScrapHistory(Guid Id, Guid ProductionOrderId, Guid ReportId, string? ReportNumber, string ReportType, int OperationSequence, Guid ItemId, QuantityValue Quantity, string Kind, string ReasonCode, string? Note, Guid ReportedBy, DateTimeOffset ReportedAt, DateTimeOffset CreatedAt);

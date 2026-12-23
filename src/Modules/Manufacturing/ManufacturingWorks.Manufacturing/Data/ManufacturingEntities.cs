@@ -233,8 +233,13 @@ public sealed record ProductionReportConsumption
     public int? OperationSequence { get; init; }
     public Guid ItemId { get; init; }
     public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
+    public Guid? WarehouseId { get; init; }
+    public Guid? StorageLocationId { get; init; }
     public decimal Quantity { get; init; }
     public string Uom { get; init; } = "";
+    public decimal MovementQuantity { get; init; }
+    public decimal? UnitCost { get; init; }
     public decimal PlannedQuantity { get; init; }
     public decimal OverConsumptionQuantity { get; init; }
     public string? OverrideReason { get; init; }
@@ -252,12 +257,62 @@ public sealed record ProductionReportOutput
     public Guid ItemId { get; init; }
     public Guid? LotId { get; init; }
     public Guid? SerialId { get; init; }
+    public Guid? WarehouseId { get; init; }
+    public Guid? StorageLocationId { get; init; }
     public decimal Quantity { get; init; }
     public string Uom { get; init; } = "";
+    public decimal? UnitCost { get; init; }
     public decimal PlannedOutputPercentage { get; init; }
     public decimal YieldPercentage { get; init; }
     public string QualityStatus { get; init; } = "";
     public string MovementReference { get; init; } = "";
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record ProductionReportReversal
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid OriginalReportId { get; init; }
+    public Guid ProductionOrderId { get; init; }
+    public string Reason { get; init; } = "";
+    public string ReversalMovementReference { get; init; } = "";
+    public Guid CreatedBy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record MaterialReturn
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid ProductionOrderId { get; init; }
+    public string ReturnNumber { get; init; } = "";
+    public string Reason { get; init; } = "";
+    public string MovementReference { get; init; } = "";
+    public Guid CreatedBy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record MaterialReturnLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid MaterialReturnId { get; init; }
+    public Guid ProductionOrderId { get; init; }
+    public Guid MaterialLineId { get; init; }
+    public Guid ItemId { get; init; }
+    public decimal Quantity { get; init; }
+    public string Uom { get; init; } = "";
+    public decimal BaseQuantity { get; init; }
+    public string BaseUom { get; init; } = "";
+    public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
+    public Guid WarehouseId { get; init; }
+    public Guid StorageLocationId { get; init; }
+    public string? Reason { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 }
 
@@ -362,5 +417,6 @@ public sealed record IdempotencyKey
     public string Operation { get; init; } = "";
     public string Key { get; init; } = "";
     public Guid ResourceId { get; init; }
+    public string RequestFingerprint { get; init; } = "";
     public DateTimeOffset CreatedAt { get; init; }
 }

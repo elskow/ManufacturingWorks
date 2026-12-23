@@ -58,9 +58,22 @@ public partial class ProductionOrderDetail
     private Dictionary<Guid, List<SerialView>> _issueSerials = [];
     private List<ProductionReport> _reports = [];
     private List<ScrapHistory> _scrapHistory = [];
+    private List<ProductionReportReversal> _reversals = [];
+    private List<MaterialReturn> _materialReturns = [];
     private ProductionOrder? _preparedOrder;
+    private ProductionReport? _reversingReport;
+    private string _reverseReason = "";
+    private bool _returning;
+    private string _returnReason = "";
+    private List<MaterialReturnDraft> _returnLines = [];
+    private Dictionary<Guid, List<LotView>> _returnLots = [];
+    private Dictionary<Guid, List<SerialView>> _returnSerials = [];
+    private Guid? _returnWarehouseId;
+    private Guid? _returnLocationId;
+    private List<StorageLocation> _returnLocations = [];
 
     private bool _canOrderManage => Session.HasPermission("manufacturing.order.manage");
+    private bool _canConsumptionOverride => Session.HasPermission("manufacturing.consumption.override");
     private bool _canOrderPlan => Session.HasPermission("manufacturing.order.manage");
     private bool _canOrderRelease => Session.HasPermission("manufacturing.order.release");
     private bool _canOrderComplete => Session.HasPermission("manufacturing.order.complete");
@@ -190,6 +203,8 @@ public partial class ProductionOrderDetail
     {
         _reports = [];
         _scrapHistory = [];
+        _reversals = [];
+        _materialReturns = [];
 
         var reports = await Api.GetAsync<Page<ProductionReport>>($"production-orders/{Order.Id}/reports?limit=50");
 
@@ -207,6 +222,26 @@ public partial class ProductionOrderDetail
         {
             _scrapHistory = scrap.Value.Items
                 .OrderByDescending(x => x.ReportedAt)
+                .ThenBy(x => x.Id)
+                .ToList();
+        }
+
+        var reversals = await Api.GetAsync<Page<ProductionReportReversal>>($"production-orders/{Order.Id}/reports/reversals?limit=50");
+
+        if (reversals.Ok && reversals.Value is not null)
+        {
+            _reversals = reversals.Value.Items
+                .OrderByDescending(x => x.CreatedAt)
+                .ThenBy(x => x.Id)
+                .ToList();
+        }
+
+        var materialReturns = await Api.GetAsync<Page<MaterialReturn>>($"production-orders/{Order.Id}/material-returns?limit=50");
+
+        if (materialReturns.Ok && materialReturns.Value is not null)
+        {
+            _materialReturns = materialReturns.Value.Items
+                .OrderByDescending(x => x.CreatedAt)
                 .ThenBy(x => x.Id)
                 .ToList();
         }
@@ -337,12 +372,281 @@ public partial class ProductionOrderDetail
         await NotifyAsync($"Material issue {result.Value.ReportNumber} recorded.");
     }
 
+    private bool CanReverseReport(ProductionReport report) =>
+        _canOrderManage
+        && !report.Reversed
+        && Order.Status != "closed"
+        && (!report.Consumptions.Any(x => x.OverConsumptionQuantity.Amount > 0m) || _canConsumptionOverride);
+
+    private void BeginReverse(ProductionReport report)
+    {
+        _reversingReport = report;
+        _reverseReason = "";
+        _holding = false;
+        _cancelling = false;
+        _reworking = false;
+        _scheduling = false;
+        _returning = false;
+        _problem = null;
+        _notice = null;
+    }
+
+    private void AbortReverse()
+    {
+        _reversingReport = null;
+        _reverseReason = "";
+    }
+
+    private async Task ReverseReportAsync()
+    {
+        if (_reversingReport is not { } report)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_reverseReason))
+        {
+            await ShowProblemAsync(Missing("reason", "Say why the production report is being reversed."));
+            return;
+        }
+
+        _busy = true;
+        _problem = null;
+
+        var result = await Api.PostAsync<ProductionReportReversal>(
+            $"production-orders/{Order.Id}/reports/{report.Id}/reverse",
+            new { reason = _reverseReason.Trim() },
+            idempotencyKey: NewKey("report_reverse"),
+            ifMatch: Order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        _reversingReport = null;
+        _reverseReason = "";
+        await NotifyAsync($"Production report {report.ReportNumber ?? report.Id.ToString()[..8]} reversed; movement {result.Value.ReversalMovementReference} posted.");
+    }
+
+    private async Task BeginReturnAsync()
+    {
+        _returning = true;
+        _returnReason = "";
+        _returnWarehouseId = null;
+        _returnLocationId = null;
+        _returnLocations = [];
+        _returnLines = [new MaterialReturnDraft()];
+        _holding = false;
+        _cancelling = false;
+        _reworking = false;
+        _scheduling = false;
+        _reversingReport = null;
+        _problem = null;
+        _notice = null;
+        _returnLots = [];
+        _returnSerials = [];
+
+        foreach (var itemId in Order.MaterialRequirements.Select(x => x.ItemId).Distinct())
+        {
+            _returnLots[itemId] = await Api.GetLotsAsync(itemId);
+            _returnSerials[itemId] = await Api.GetSerialsAsync(itemId);
+        }
+    }
+
+    private void AbortReturn()
+    {
+        _returning = false;
+        _returnReason = "";
+        _returnLines = [];
+        _returnLocations = [];
+        _returnWarehouseId = null;
+        _returnLocationId = null;
+    }
+
+    private void AddReturnLine()
+    {
+        _returnLines.Add(new MaterialReturnDraft());
+    }
+
+    private void RemoveReturnLine(MaterialReturnDraft line)
+    {
+        _returnLines.Remove(line);
+
+        if (_returnLines.Count == 0)
+        {
+            _returnLines.Add(new MaterialReturnDraft());
+        }
+    }
+
+    private void OnReturnLineChanged(MaterialReturnDraft line)
+    {
+        line.LotId = null;
+        line.SerialId = null;
+        line.Reason = "";
+
+        if (line.MaterialLineId is not { } materialLineId)
+        {
+            line.Quantity = "";
+            line.Uom = "";
+            return;
+        }
+
+        var requirement = Order.MaterialRequirements.FirstOrDefault(x => x.Id == materialLineId);
+
+        if (requirement is null)
+        {
+            line.Quantity = "";
+            line.Uom = "";
+            return;
+        }
+
+        line.Uom = requirement.RequiredQuantity.Uom;
+        line.Quantity = requirement.IssuedQuantity.Amount > 0m
+            ? requirement.IssuedQuantity.Amount.ToString("0.######", CultureInfo.InvariantCulture)
+            : "";
+    }
+
+    private async Task ReturnWarehouseChangedAsync()
+    {
+        _returnLocations = [];
+        _returnLocationId = null;
+
+        if (_returnWarehouseId is not { } warehouseId)
+        {
+            return;
+        }
+
+        var result = await Api.GetAllAsync<StorageLocation>($"warehouses/{warehouseId}/storage-locations");
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        _returnLocations = result.Value.Where(x => x.Status == "active").ToList();
+        _returnLocationId = _returnLocations.FirstOrDefault(x => x.IsDefault)?.Id
+            ?? _returnLocations.FirstOrDefault()?.Id;
+    }
+
+    private async Task ReturnMaterialsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_returnReason))
+        {
+            await ShowProblemAsync(Missing("reason", "Say why the issued material is being returned."));
+            return;
+        }
+
+        if (_returnWarehouseId is not { } warehouseId || _returnLocationId is not { } locationId)
+        {
+            await ShowProblemAsync(Missing("return", "Choose a warehouse and storage location for the returned material."));
+            return;
+        }
+
+        var lines = new List<object>();
+
+        for (var index = 0; index < _returnLines.Count; index++)
+        {
+            var line = _returnLines[index];
+
+            if (line.MaterialLineId is not { } materialLineId)
+            {
+                await ShowProblemAsync(Missing($"lines.{index}.materialLineId", "Choose a material line for every return line."));
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(line.Uom))
+            {
+                await ShowProblemAsync(Missing($"lines.{index}.uom", "Enter the return unit of measure."));
+                return;
+            }
+
+            if (!decimal.TryParse(line.Quantity.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
+                || quantity <= 0m)
+            {
+                await ShowProblemAsync(Missing($"lines.{index}.quantity", "Enter a positive return quantity."));
+                return;
+            }
+
+            lines.Add(new
+            {
+                materialLineId,
+                quantity,
+                uom = line.Uom.Trim(),
+                lotId = line.LotId,
+                serialId = line.SerialId,
+                warehouseId,
+                storageLocationId = locationId,
+                reason = string.IsNullOrWhiteSpace(line.Reason) ? null : line.Reason.Trim(),
+            });
+        }
+
+        if (lines.Count == 0)
+        {
+            await ShowProblemAsync(Missing("lines", "Add at least one material return line."));
+            return;
+        }
+
+        _busy = true;
+        _problem = null;
+
+        var result = await Api.PostAsync<MaterialReturn>(
+            $"production-orders/{Order.Id}/material-returns",
+            new
+            {
+                lines,
+                reason = _returnReason.Trim(),
+            },
+            idempotencyKey: NewKey("material_return"),
+            ifMatch: Order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            await ShowProblemAsync(result.Problem);
+            return;
+        }
+
+        AbortReturn();
+        await NotifyAsync($"Material return {result.Value.ReturnNumber} recorded.");
+    }
+
+    private List<LotView> ReturnLotsFor(Guid? materialLineId)
+    {
+        var requirement = materialLineId is { } id
+            ? Order.MaterialRequirements.FirstOrDefault(x => x.Id == id)
+            : null;
+
+        return requirement is not null && _returnLots.TryGetValue(requirement.ItemId, out var lots)
+            ? lots
+            : [];
+    }
+
+    private List<SerialView> ReturnSerialsFor(Guid? materialLineId)
+    {
+        var requirement = materialLineId is { } id
+            ? Order.MaterialRequirements.FirstOrDefault(x => x.Id == id)
+            : null;
+
+        return requirement is not null && _returnSerials.TryGetValue(requirement.ItemId, out var serials)
+            ? serials
+            : [];
+    }
+
     private void BeginHold()
     {
         _holding = true;
         _holdReason = "";
         _cancelling = false;
         _reworking = false;
+        _scheduling = false;
+        _reversingReport = null;
+        _returning = false;
         _problem = null;
         _notice = null;
     }
@@ -385,6 +689,8 @@ public partial class ProductionOrderDetail
         _holding = false;
         _cancelling = false;
         _reworking = false;
+        _reversingReport = null;
+        _returning = false;
         _problem = null;
         _notice = null;
     }
@@ -471,6 +777,11 @@ public partial class ProductionOrderDetail
     {
         _reworking = true;
         _reworkQuantity = Order.OutputQuantity.Amount.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+        _holding = false;
+        _cancelling = false;
+        _scheduling = false;
+        _reversingReport = null;
+        _returning = false;
         _problem = null;
         _notice = null;
         _reworkLots = await Api.GetLotsAsync(Order.OutputItemId);
@@ -549,6 +860,10 @@ public partial class ProductionOrderDetail
         _cancelling = true;
         _cancelReason = "";
         _holding = false;
+        _reworking = false;
+        _scheduling = false;
+        _reversingReport = null;
+        _returning = false;
         _problem = null;
         _notice = null;
     }
@@ -730,5 +1045,20 @@ public partial class ProductionOrderDetail
         public Guid? SerialId { get; set; }
 
         public string OverrideReason { get; set; } = "";
+    }
+
+    private sealed class MaterialReturnDraft
+    {
+        public Guid? MaterialLineId { get; set; }
+
+        public string Quantity { get; set; } = "";
+
+        public string Uom { get; set; } = "";
+
+        public Guid? LotId { get; set; }
+
+        public Guid? SerialId { get; set; }
+
+        public string Reason { get; set; } = "";
     }
 }

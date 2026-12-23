@@ -211,6 +211,7 @@ internal static class ProductionReportsEndpoints
             tenantId,
             $"material-issue:{order.Id}:{idempotencyKey}");
 
+        var movementLineCounts = prepared.Select(x => x.MovementLines.Count).ToList();
         var movement = await stockMovements.PostProductionIssue(
             new StockMovementRequest(
                 $"production-issue:{order.Id}:{reportId}",
@@ -222,6 +223,14 @@ internal static class ProductionReportsEndpoints
                 },
                 prepared.SelectMany(x => x.MovementLines).ToList()),
             cancellationToken);
+        var consumptionUnitCosts = new List<decimal?>(prepared.Count);
+        var movementLineIndex = 0;
+
+        foreach (var lineCount in movementLineCounts)
+        {
+            consumptionUnitCosts.Add(AverageUnitCost(movement, movementLineIndex, lineCount));
+            movementLineIndex += lineCount;
+        }
 
         var report = new ProductionReport
         {
@@ -250,8 +259,9 @@ internal static class ProductionReportsEndpoints
 
         var consumptions = new List<ProductionReportConsumption>(prepared.Count);
 
-        foreach (var entry in prepared)
+        for (var preparedIndex = 0; preparedIndex < prepared.Count; preparedIndex++)
         {
+            var entry = prepared[preparedIndex];
             var line = entry.Material;
 
             consumptions.Add(new ProductionReportConsumption
@@ -264,8 +274,13 @@ internal static class ProductionReportsEndpoints
                 OperationSequence = null,
                 ItemId = line.ItemId,
                 LotId = entry.LotId,
+                SerialId = entry.SerialId,
+                WarehouseId = entry.WarehouseId == Guid.Empty ? null : entry.WarehouseId,
+                StorageLocationId = entry.StorageLocationId == Guid.Empty ? null : entry.StorageLocationId,
                 Quantity = entry.Quantity,
                 Uom = line.Uom,
+                MovementQuantity = entry.IssuedQuantity,
+                UnitCost = consumptionUnitCosts[preparedIndex],
                 PlannedQuantity = line.RequiredQuantity,
                 OverConsumptionQuantity = entry.OverConsumption,
                 OverrideReason = entry.OverrideReason,
@@ -407,6 +422,27 @@ internal static class ProductionReportsEndpoints
         return Results.Created(
             $"/api/v1/production-orders/{order.Id}",
             ProductionReportQueries.View(report, order.Uom, order.Currency, consumptions, [], []));
+    }
+
+    private static decimal? AverageUnitCost(StockMovement movement, int startLineIndex, int lineCount)
+    {
+        decimal quantity = 0m;
+        decimal value = 0m;
+
+        for (var index = startLineIndex; index < startLineIndex + lineCount; index++)
+        {
+            var result = movement.Lines.FirstOrDefault(x => x.LineIndex == index);
+
+            if (result is { UnitCost: { } unitCost } && result.AcceptedQuantity > 0m)
+            {
+                quantity += result.AcceptedQuantity;
+                value += result.AcceptedQuantity * unitCost;
+            }
+        }
+
+        return quantity > 0m
+            ? Math.Round(value / quantity, 8, MidpointRounding.AwayFromZero)
+            : null;
     }
 
     internal static async Task<IResult> ListReports(

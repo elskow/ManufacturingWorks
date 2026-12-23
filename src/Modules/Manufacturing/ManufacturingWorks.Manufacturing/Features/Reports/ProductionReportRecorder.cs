@@ -112,7 +112,9 @@ internal static class ProductionReportRecorder
     private sealed record ConsumptionStockPlan(
         IReadOnlyList<PreparedMaterialConsumption> PreparedConsumptions,
         StockMovement? ConsumptionMovement,
-        StockMovement? Movement);
+        StockMovement? Movement,
+        IReadOnlyDictionary<Guid, decimal?> ConsumptionUnitCosts,
+        IReadOnlyDictionary<Guid, decimal?> OutputUnitCosts);
 
     private sealed record PersistedReport(
         ProductionReport Report,
@@ -702,9 +704,15 @@ internal static class ProductionReportRecorder
 
         if (outputs.Count > 0)
         {
-            var priorOutputs = await dependencies.Database.ProductionReportOutputs
+            var reversedReportIds = dependencies.Database.ProductionReportReversals
                 .AsNoTracking()
                 .Where(x => x.TenantId == command.TenantId && x.ProductionOrderId == order.Id)
+                .Select(x => x.OriginalReportId);
+            var priorOutputs = await dependencies.Database.ProductionReportOutputs
+                .AsNoTracking()
+                .Where(x => x.TenantId == command.TenantId
+                    && x.ProductionOrderId == order.Id
+                    && !reversedReportIds.Contains(x.ReportId))
                 .GroupBy(x => x.ItemId)
                 .Select(group => new { ItemId = group.Key, Quantity = group.Sum(x => x.Quantity) })
                 .ToListAsync(cancellationToken);
@@ -960,6 +968,7 @@ internal static class ProductionReportRecorder
 
         var preparedConsumptions = new List<PreparedMaterialConsumption>(consumptionDrafts.Count);
         StockMovement? consumptionMovement = null;
+        var consumptionUnitCosts = new Dictionary<Guid, decimal?>();
 
         if (consumptionDrafts.Count > 0)
         {
@@ -1031,15 +1040,42 @@ internal static class ProductionReportRecorder
                         stockLines),
                     cancellationToken);
             }
+
+            if (consumptionMovement is not null)
+            {
+                var movementIndex = 0;
+
+                foreach (var prepared in preparedConsumptions)
+                {
+                    var lineCount = prepared.MovementLines.Count;
+
+                    if (lineCount > 0)
+                    {
+                        consumptionUnitCosts[prepared.Material.Id] = AverageUnitCost(
+                            consumptionMovement,
+                            movementIndex,
+                            lineCount);
+                    }
+
+                    movementIndex += lineCount;
+                }
+            }
         }
 
         StockMovement? movement = null;
 
         if (plan.Outputs.Count > 0)
         {
+            var reversedReportIds = dependencies.Database.ProductionReportReversals
+                .AsNoTracking()
+                .Where(x => x.TenantId == command.TenantId && x.ProductionOrderId == order.Id)
+                .Select(x => x.OriginalReportId);
             var priorConsumptions = await dependencies.Database.ProductionReportConsumptions
                 .AsNoTracking()
-                .Where(x => x.TenantId == command.TenantId && x.ProductionOrderId == order.Id && x.LotId != null)
+                .Where(x => x.TenantId == command.TenantId
+                    && x.ProductionOrderId == order.Id
+                    && x.LotId != null
+                    && !reversedReportIds.Contains(x.ReportId))
                 .Select(x => new { LotId = x.LotId!.Value, x.Quantity, x.Uom })
                 .ToListAsync(cancellationToken);
             var consumedByLot = new Dictionary<Guid, (decimal Quantity, string Uom)>();
@@ -1083,7 +1119,9 @@ internal static class ProductionReportRecorder
 
             var priorReports = await dependencies.Database.ProductionReports
                 .AsNoTracking()
-                .Where(x => x.TenantId == command.TenantId && x.ProductionOrderId == order.Id)
+                .Where(x => x.TenantId == command.TenantId
+                    && x.ProductionOrderId == order.Id
+                    && !reversedReportIds.Contains(x.Id))
                 .ToListAsync(cancellationToken);
 
             var priorProductionReports = priorReports
@@ -1117,7 +1155,8 @@ internal static class ProductionReportRecorder
                 .Where(x => x.TenantId == command.TenantId
                     && x.ProductionOrderId == order.Id
                     && x.ItemId == order.OutputItemId
-                    && x.Uom == order.Uom)
+                    && x.Uom == order.Uom
+                    && !reversedReportIds.Contains(x.ReportId))
                 .Select(x => (decimal?)x.Quantity)
                 .SumAsync(cancellationToken) ?? 0m;
 
@@ -1160,7 +1199,25 @@ internal static class ProductionReportRecorder
                 cancellationToken);
         }
 
-        return new ConsumptionStockPlan(preparedConsumptions, consumptionMovement, movement);
+        var outputUnitCosts = new Dictionary<Guid, decimal?>();
+
+        if (movement is not null)
+        {
+            foreach (var resultLine in movement.Lines)
+            {
+                if (resultLine.LineIndex >= 0 && resultLine.LineIndex < plan.Outputs.Count)
+                {
+                    outputUnitCosts[plan.Outputs[resultLine.LineIndex].ItemId] = resultLine.UnitCost;
+                }
+            }
+        }
+
+        return new ConsumptionStockPlan(
+            preparedConsumptions,
+            consumptionMovement,
+            movement,
+            consumptionUnitCosts,
+            outputUnitCosts);
     }
 
     private static async Task<PersistedReport> PersistReportAndAccountingAsync(
@@ -1214,8 +1271,13 @@ internal static class ProductionReportRecorder
                 OperationSequence = entry.OperationSequence,
                 ItemId = material.ItemId,
                 LotId = entry.LotId,
+                SerialId = entry.SerialId,
+                WarehouseId = entry.WarehouseId == Guid.Empty ? null : entry.WarehouseId,
+                StorageLocationId = entry.StorageLocationId == Guid.Empty ? null : entry.StorageLocationId,
                 Quantity = entry.Quantity,
                 Uom = material.Uom,
+                MovementQuantity = entry.IssuedQuantity,
+                UnitCost = stock.ConsumptionUnitCosts.GetValueOrDefault(material.Id),
                 PlannedQuantity = material.RequiredQuantity,
                 OverConsumptionQuantity = entry.OverConsumption,
                 OverrideReason = entry.OverrideReason,
@@ -1297,8 +1359,11 @@ internal static class ProductionReportRecorder
                 ItemId = x.ItemId,
                 LotId = lotId,
                 SerialId = serialId,
+                WarehouseId = x.WarehouseId,
+                StorageLocationId = x.StorageLocationId,
                 Quantity = x.Quantity,
                 Uom = x.Uom,
+                UnitCost = stock.OutputUnitCosts.GetValueOrDefault(x.ItemId),
                 PlannedOutputPercentage = x.PlannedOutputPercentage,
                 YieldPercentage = x.YieldPercentage,
                 QualityStatus = x.QualityStatus,
@@ -1630,6 +1695,27 @@ internal static class ProductionReportRecorder
                 persisted.ConsumptionRecords,
                 persisted.OutputRecords,
                 plan.ScrapRecords));
+    }
+
+    private static decimal? AverageUnitCost(StockMovement movement, int startLineIndex, int lineCount)
+    {
+        decimal quantity = 0m;
+        decimal value = 0m;
+
+        for (var index = startLineIndex; index < startLineIndex + lineCount; index++)
+        {
+            var result = movement.Lines.FirstOrDefault(x => x.LineIndex == index);
+
+            if (result is { UnitCost: { } unitCost } && result.AcceptedQuantity > 0m)
+            {
+                quantity += result.AcceptedQuantity;
+                value += result.AcceptedQuantity * unitCost;
+            }
+        }
+
+        return quantity > 0m
+            ? Math.Round(value / quantity, 8, MidpointRounding.AwayFromZero)
+            : null;
     }
 
     private static decimal? ParseActualMinutes(string? raw, string field)

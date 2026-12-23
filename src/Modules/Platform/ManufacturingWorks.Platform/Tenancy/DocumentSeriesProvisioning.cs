@@ -21,6 +21,7 @@ internal static class DocumentSeriesProvisioning
         ("Sales", "pack_record", "PKG", false),
         ("Sales", "sales_return", "SRT", false),
         ("Manufacturing", "production_order", "PRO", false),
+        ("Manufacturing", "material_return", "MRT", false),
         ("Accounting", "journal_entry", "MJ", true),
         ("Accounting", "supplier_invoice", "PI", true),
         ("Accounting", "customer_invoice", "SI", true),

@@ -53,7 +53,8 @@ internal static class ProductionReportQueries
         string orderCurrency,
         IEnumerable<ProductionReportConsumption> consumptions,
         IEnumerable<ProductionReportOutput> outputs,
-        IEnumerable<ScrapRecord> scrap)
+        IEnumerable<ScrapRecord> scrap,
+        ProductionReportReversal? reversal = null)
     {
         var quantity = (decimal? value) => value is { } amount
             ? Format.Quantity(amount, orderUom)
@@ -128,7 +129,12 @@ internal static class ProductionReportQueries
                     x.Kind,
                     x.ReasonCode,
                     x.Note))
-                .ToList());
+                .ToList(),
+            reversal is not null,
+            reversal?.Id,
+            reversal?.Reason,
+            reversal?.CreatedAt,
+            reversal?.ReversalMovementReference);
     }
 
     internal static async Task<List<ProductionReportView>> ViewsAsync(
@@ -159,6 +165,11 @@ internal static class ProductionReportQueries
             .Where(x => x.TenantId == tenantId && reportIds.Contains(x.ReportId))
             .OrderBy(x => x.OperationSequence)
             .ToListAsync(cancellationToken);
+        var reversals = await database.ProductionReportReversals
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && reportIds.Contains(x.OriginalReportId))
+            .ToListAsync(cancellationToken);
+        var reversalsByReport = reversals.ToDictionary(x => x.OriginalReportId);
         var consumptionsByReport = consumptions
             .GroupBy(x => x.ReportId)
             .ToDictionary(x => x.Key, x => x.ToList());
@@ -176,7 +187,8 @@ internal static class ProductionReportQueries
                 order.Currency,
                 consumptionsByReport.GetValueOrDefault(report.Id, []),
                 outputsByReport.GetValueOrDefault(report.Id, []),
-                scrapByReport.GetValueOrDefault(report.Id, [])))
+                scrapByReport.GetValueOrDefault(report.Id, []),
+                reversalsByReport.GetValueOrDefault(report.Id)))
             .ToList();
     }
 
@@ -249,7 +261,101 @@ internal static class ProductionReportQueries
         var consumptions = await ConsumptionsAsync(database, tenantId, reportId, cancellationToken);
         var outputs = await OutputsAsync(database, tenantId, reportId, cancellationToken);
         var scrap = await ScrapAsync(database, tenantId, reportId, cancellationToken);
+        var reversal = await database.ProductionReportReversals
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.OriginalReportId == reportId,
+                cancellationToken);
 
-        return View(report, order.Uom, order.Currency, consumptions, outputs, scrap);
+        return View(report, order.Uom, order.Currency, consumptions, outputs, scrap, reversal);
+    }
+
+    internal static ProductionReportReversalView ReversalView(ProductionReportReversal reversal) =>
+        new(
+            reversal.Id,
+            reversal.OriginalReportId,
+            reversal.ProductionOrderId,
+            reversal.Reason,
+            reversal.ReversalMovementReference,
+            reversal.CreatedBy,
+            reversal.CreatedAt,
+            reversal.Version);
+
+    internal static MaterialReturnView MaterialReturnView(
+        MaterialReturn materialReturn,
+        IEnumerable<MaterialReturnLine> lines) =>
+        new(
+            materialReturn.Id,
+            materialReturn.ProductionOrderId,
+            materialReturn.ReturnNumber,
+            materialReturn.LegalEntityId,
+            materialReturn.Reason,
+            materialReturn.MovementReference,
+            materialReturn.CreatedBy,
+            materialReturn.CreatedAt,
+            materialReturn.Version,
+            lines
+                .OrderBy(x => x.Id)
+                .Select(line => new MaterialReturnLineView(
+                    line.Id,
+                    line.MaterialLineId,
+                    line.ItemId,
+                    Format.Quantity(line.Quantity, line.Uom),
+                    line.BaseQuantity,
+                    line.BaseUom,
+                    line.LotId,
+                    line.SerialId,
+                    line.WarehouseId,
+                    line.StorageLocationId,
+                    line.Reason))
+                .ToList());
+
+    internal static async Task<MaterialReturnView> MaterialReturnViewAsync(
+        ManufacturingDbContext database,
+        Guid tenantId,
+        Guid materialReturnId,
+        CancellationToken cancellationToken)
+    {
+        var materialReturn = await database.MaterialReturns
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.Id == materialReturnId,
+                cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No material return matches the identifier.");
+        var lines = await database.MaterialReturnLines
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.MaterialReturnId == materialReturnId)
+            .OrderBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        return MaterialReturnView(materialReturn, lines);
+    }
+
+    internal static async Task<List<MaterialReturnView>> MaterialReturnViewsAsync(
+        ManufacturingDbContext database,
+        Guid tenantId,
+        IReadOnlyList<MaterialReturn> materialReturns,
+        CancellationToken cancellationToken)
+    {
+        if (materialReturns.Count == 0)
+        {
+            return [];
+        }
+
+        var returnIds = materialReturns.Select(x => x.Id).Distinct().ToList();
+        var lines = await database.MaterialReturnLines
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && returnIds.Contains(x.MaterialReturnId))
+            .OrderBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+        var linesByReturn = lines
+            .GroupBy(x => x.MaterialReturnId)
+            .ToDictionary(x => x.Key, x => x.ToList());
+
+        return materialReturns
+            .Select(materialReturn => MaterialReturnView(
+                materialReturn,
+                linesByReturn.GetValueOrDefault(materialReturn.Id, [])))
+            .ToList();
     }
 }

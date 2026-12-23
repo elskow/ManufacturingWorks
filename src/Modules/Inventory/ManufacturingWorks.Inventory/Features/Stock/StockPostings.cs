@@ -41,6 +41,9 @@ public sealed class StockMovementPostings(
     private static readonly PostingDefinition ProductionIssue =
         new("production_issue", "ProductionIssuePosted", "goods_issue", null, false, InventoryAccounting.ProductionIssue);
 
+    private static readonly PostingDefinition ProductionReturn =
+        new("production_return", "ProductionReturnReceived", "goods_receipt", null, true, InventoryAccounting.ProductionOutput);
+
     private static readonly PostingDefinition SalesReturnReceipt =
         new("sales_return_receipt", "SalesReturnReceived", "goods_receipt", InspectionSourceType.SalesReturn, true, InventoryAccounting.SalesReturnReceipt);
 
@@ -127,6 +130,11 @@ public sealed class StockMovementPostings(
         StockMovementRequest request,
         CancellationToken cancellationToken) =>
         PostAsync(request, ProductionIssue, cancellationToken);
+
+    public Task<StockMovement> PostProductionReturn(
+        StockMovementRequest request,
+        CancellationToken cancellationToken) =>
+        PostAsync(request, ProductionReturn, cancellationToken);
 
     public Task<StockMovement> PostSalesReturnReceipt(
         StockMovementRequest request,
@@ -426,13 +434,13 @@ public sealed class StockMovementPostings(
 
             var status = StockStatuses.Available;
 
-            if (definition.IsReceipt)
+            if (definition.IsReceipt && definition.InspectionSource is { } inspectionSource)
             {
                 if (!receiptStatuses.TryGetValue(item.ItemId, out status))
                 {
                     status = await ReceiptStatusAsync(
                         item.ItemId,
-                        definition.InspectionSource!.Value,
+                        inspectionSource,
                         request.LegalEntityId,
                         cancellationToken);
                     receiptStatuses[item.ItemId] = status;
@@ -894,17 +902,19 @@ public sealed class StockMovementPostings(
                                 context.CorrelationId));
                     }
 
+                    var issueUnitCost = line.UnitCost ?? currentUnitCost;
                     var quantityAfter = Amounts.RoundQuantity(valuation.Quantity - line.Quantity);
                     var issueValue = quantityAfter == 0
                         ? valuation.Value
-                        : Valuation.IssueValue(line.Quantity, currentUnitCost);
+                        : Valuation.IssueValue(line.Quantity, issueUnitCost);
+                    unitCost = issueUnitCost;
                     signedQuantity = -line.Quantity;
                     signedValue = -issueValue;
                     updatedValuation = valuation with
                     {
                         Quantity = quantityAfter,
                         Value = Valuation.RoundValue(valuation.Value + signedValue),
-                        AverageCost = quantityAfter == 0 ? 0 : currentUnitCost,
+                        AverageCost = quantityAfter == 0 ? 0 : issueUnitCost,
                         Version = valuation.Version + 1,
                         UpdatedAt = now,
                     };
@@ -1158,21 +1168,25 @@ public sealed class StockMovementPostings(
             entity.BaseCurrency,
             lines.Select(x => x.StorageLocationId).ToList(),
             lines
-                .Select(x => new StockMovementResultLine(
-                    x.LineNumber,
-                    x.ItemId,
-                    x.ResultAcceptedQuantity,
-                    x.ResultRejectedQuantity,
-                    x.StockStatus,
-                    x.WarehouseId,
-                    x.StorageLocationId,
-                    x.LotId,
-                    x.SerialId,
-                    x.ReservationId,
-                    movement.EntryByLineNumber.TryGetValue(x.LineNumber, out var entry)
-                        && completion.InspectionReferences.TryGetValue(entry.Id, out var inspectionId)
+                .Select(x =>
+                {
+                    movement.EntryByLineNumber.TryGetValue(x.LineNumber, out var entry);
+                    return new StockMovementResultLine(
+                        x.LineNumber,
+                        x.ItemId,
+                        x.ResultAcceptedQuantity,
+                        x.ResultRejectedQuantity,
+                        x.StockStatus,
+                        x.WarehouseId,
+                        x.StorageLocationId,
+                        x.LotId,
+                        x.SerialId,
+                        x.ReservationId,
+                        entry is not null && completion.InspectionReferences.TryGetValue(entry.Id, out var inspectionId)
                             ? inspectionId.ToString()
-                            : null))
+                            : null,
+                        entry?.UnitCost);
+                })
                 .ToList());
     }
 
@@ -1344,7 +1358,8 @@ public sealed class StockMovementPostings(
                 line.ReservationId,
                 entry is not null && inspectionReferences.TryGetValue(entry.Id, out var inspectionId)
                     ? inspectionId.ToString()
-                    : null));
+                    : null,
+                entry?.UnitCost));
         }
 
         return new StockMovement(

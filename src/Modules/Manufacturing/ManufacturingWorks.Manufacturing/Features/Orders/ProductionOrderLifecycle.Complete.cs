@@ -77,13 +77,21 @@ internal static partial class ProductionOrderLifecycle
             ?? throw new Rejection(
                 RejectionCodes.MANUFACTURING_DEFINITION_SNAPSHOT_INVALID,
                 "A released production order carries no definition revision."));
-        var outputs = await database.ProductionReportOutputs
+        var reversedReportIds = database.ProductionReportReversals
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ProductionOrderId == order.Id)
+            .Select(x => x.OriginalReportId);
+        var outputs = await database.ProductionReportOutputs
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.ProductionOrderId == order.Id
+                && !reversedReportIds.Contains(x.ReportId))
             .ToListAsync(cancellationToken);
         var scraps = await database.ScrapRecords
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ProductionOrderId == order.Id)
+            .Where(x => x.TenantId == tenantId
+                && x.ProductionOrderId == order.Id
+                && !reversedReportIds.Contains(x.ReportId))
             .ToListAsync(cancellationToken);
         var outputLines = snapshot.Lines
             .Where(x => string.Equals(x.LineType, DefinitionLineTypes.Output, StringComparison.Ordinal))

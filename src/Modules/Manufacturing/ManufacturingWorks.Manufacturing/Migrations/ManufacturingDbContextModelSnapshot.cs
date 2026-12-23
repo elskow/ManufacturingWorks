@@ -123,6 +123,14 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("character varying(48)")
                         .HasColumnName("operation");
 
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("")
+                        .HasColumnName("request_fingerprint");
+
                     b.Property<Guid>("ResourceId")
                         .HasColumnType("uuid")
                         .HasColumnName("resource_id");
@@ -330,6 +338,162 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasDatabaseName("ix_material_plan_lines_tenant_id_plan_id_item_id_bucket_start");
 
                     b.ToTable("material_plan_lines", "manufacturing");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Manufacturing.MaterialReturn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<string>("MovementReference")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("movement_reference");
+
+                    b.Property<Guid>("ProductionOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("production_order_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("ReturnNumber")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("return_number");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_material_returns");
+
+                    b.HasIndex("ProductionOrderId")
+                        .HasDatabaseName("ix_material_returns_production_order_id");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "ReturnNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_material_returns_tenant_id_legal_entity_id_return_number");
+
+                    b.HasIndex("TenantId", "ProductionOrderId", "CreatedAt")
+                        .HasDatabaseName("ix_material_returns_tenant_id_production_order_id_created_at");
+
+                    b.ToTable("material_returns", "manufacturing");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Manufacturing.MaterialReturnLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("BaseQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("base_quantity");
+
+                    b.Property<string>("BaseUom")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("base_uom");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid?>("LotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lot_id");
+
+                    b.Property<Guid>("MaterialLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_line_id");
+
+                    b.Property<Guid>("MaterialReturnId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_return_id");
+
+                    b.Property<Guid>("ProductionOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("production_order_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("SerialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("serial_id");
+
+                    b.Property<Guid>("StorageLocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("storage_location_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Uom")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("uom");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_material_return_lines");
+
+                    b.HasIndex("MaterialReturnId")
+                        .HasDatabaseName("ix_material_return_lines_material_return_id");
+
+                    b.HasIndex("TenantId", "MaterialLineId")
+                        .HasDatabaseName("ix_material_return_lines_tenant_id_material_line_id");
+
+                    b.HasIndex("TenantId", "MaterialReturnId")
+                        .HasDatabaseName("ix_material_return_lines_tenant_id_material_return_id");
+
+                    b.ToTable("material_return_lines", "manufacturing");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Manufacturing.OutboxMessage", b =>
@@ -1201,6 +1365,11 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("material_line_id");
 
+                    b.Property<decimal>("MovementQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("movement_quantity");
+
                     b.Property<string>("MovementReference")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -1239,15 +1408,32 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("report_id");
 
+                    b.Property<Guid?>("SerialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("serial_id");
+
+                    b.Property<Guid?>("StorageLocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("storage_location_id");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
+
+                    b.Property<decimal?>("UnitCost")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("unit_cost");
 
                     b.Property<string>("Uom")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("uom");
+
+                    b.Property<Guid?>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
 
                     b.HasKey("Id")
                         .HasName("pk_production_report_consumptions");
@@ -1257,6 +1443,9 @@ namespace ManufacturingWorks.Manufacturing.Migrations
 
                     b.HasIndex("TenantId", "ProductionOrderId")
                         .HasDatabaseName("ix_production_report_consumptions_tenant_id_production_order_id");
+
+                    b.HasIndex("TenantId", "ProductionOrderId", "ReportId")
+                        .HasDatabaseName("ix_production_report_consumptions_tenant_id_production_order_i~");
 
                     b.HasIndex("TenantId", "ReportId", "MaterialLineId")
                         .IsUnique()
@@ -1322,15 +1511,28 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("serial_id");
 
+                    b.Property<Guid?>("StorageLocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("storage_location_id");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
+
+                    b.Property<decimal?>("UnitCost")
+                        .HasPrecision(18, 8)
+                        .HasColumnType("numeric(18,8)")
+                        .HasColumnName("unit_cost");
 
                     b.Property<string>("Uom")
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("uom");
+
+                    b.Property<Guid?>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
 
                     b.Property<decimal>("YieldPercentage")
                         .HasPrecision(9, 4)
@@ -1346,11 +1548,78 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                     b.HasIndex("TenantId", "ProductionOrderId")
                         .HasDatabaseName("ix_production_report_outputs_tenant_id_production_order_id");
 
+                    b.HasIndex("TenantId", "ProductionOrderId", "ReportId")
+                        .HasDatabaseName("ix_production_report_outputs_tenant_id_production_order_id_rep~");
+
                     b.HasIndex("TenantId", "ReportId", "LineNumber")
                         .IsUnique()
                         .HasDatabaseName("ix_production_report_outputs_tenant_id_report_id_line_number");
 
                     b.ToTable("production_report_outputs", "manufacturing");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Manufacturing.ProductionReportReversal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("OriginalReportId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("original_report_id");
+
+                    b.Property<Guid>("ProductionOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("production_order_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("ReversalMovementReference")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("reversal_movement_reference");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_production_report_reversals");
+
+                    b.HasIndex("OriginalReportId")
+                        .HasDatabaseName("ix_production_report_reversals_original_report_id");
+
+                    b.HasIndex("ProductionOrderId")
+                        .HasDatabaseName("ix_production_report_reversals_production_order_id");
+
+                    b.HasIndex("TenantId", "OriginalReportId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_production_report_reversals_tenant_id_original_report_id");
+
+                    b.HasIndex("TenantId", "ProductionOrderId", "CreatedAt")
+                        .HasDatabaseName("ix_production_report_reversals_tenant_id_production_order_id_c~");
+
+                    b.ToTable("production_report_reversals", "manufacturing");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Manufacturing.RoutingOperation", b =>
@@ -1700,6 +1969,26 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .HasConstraintName("fk_material_plan_lines_material_plans_plan_id");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Manufacturing.MaterialReturn", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Manufacturing.ProductionOrder", null)
+                        .WithMany()
+                        .HasForeignKey("ProductionOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_returns_production_orders_production_order_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Manufacturing.MaterialReturnLine", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Manufacturing.MaterialReturn", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialReturnId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_return_lines_material_returns_material_return_id");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Manufacturing.PlannedOrder", b =>
                 {
                     b.HasOne("ManufacturingWorks.Manufacturing.MaterialPlan", null)
@@ -1768,6 +2057,23 @@ namespace ManufacturingWorks.Manufacturing.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_production_report_outputs_production_reports_report_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Manufacturing.ProductionReportReversal", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Manufacturing.ProductionReport", null)
+                        .WithMany()
+                        .HasForeignKey("OriginalReportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_production_report_reversals_production_reports_original_rep~");
+
+                    b.HasOne("ManufacturingWorks.Manufacturing.ProductionOrder", null)
+                        .WithMany()
+                        .HasForeignKey("ProductionOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_production_report_reversals_production_orders_production_or~");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Manufacturing.RoutingOperation", b =>

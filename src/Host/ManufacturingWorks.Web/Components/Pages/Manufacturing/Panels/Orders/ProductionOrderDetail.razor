@@ -26,6 +26,12 @@
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => OnReport.InvokeAsync(Order)" disabled="@_busy">Report</button>
             }
+            @if (_canOrderManage
+                && (Order.Status is "released" or "in_progress" or "on_hold" or "completed")
+                && Order.MaterialRequirements.Any(x => x.IssuedQuantity.Amount > 0m))
+            {
+                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginReturnAsync" disabled="@_busy">Return material</button>
+            }
             @if (_canOrderManage && (Order.Status is "released" or "in_progress"))
             {
                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="BeginHold" disabled="@_busy">Hold order</button>
@@ -219,6 +225,115 @@
                         </div>
                     </fieldset>
                 }
+            </form>
+        }
+        @if (_reversingReport is { } targetReport)
+        {
+            <form class="mb-3 grid gap-2 rounded-control border border-danger-line bg-danger-bg p-3" @onsubmit="ReverseReportAsync" @onsubmit:preventDefault>
+                <h4 class="m-0">Reverse report @(targetReport.ReportNumber ?? ShortId(targetReport.Id))</h4>
+                <p class="m-0 text-xs text-muted">
+                    Reverse this @Display.Label(targetReport.ReportType) report? Opposite inventory movements are posted. If the final output report is reversed, a completed order returns to released.
+                </p>
+                <label class="grid gap-1 text-xs font-semibold text-ink" for="reverse-reason">
+                    Reason
+                    <textarea id="reverse-reason" rows="2" maxlength="500" required @bind="_reverseReason" @bind:event="oninput" placeholder="Explain why this production report is being reversed."></textarea>
+                </label>
+                <div class="flex flex-wrap justify-end gap-2">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AbortReverse" disabled="@_busy">Keep report</button>
+                    <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-danger-line bg-surface text-danger-text hover:bg-danger-bg" disabled="@(_busy || string.IsNullOrWhiteSpace(_reverseReason))">@(_busy ? "Reversing…" : "Reverse report")</button>
+                </div>
+            </form>
+        }
+        @if (_returning)
+        {
+            <form class="mb-3 grid gap-3 rounded-control border border-line-strong bg-surface-2 p-3" @onsubmit="ReturnMaterialsAsync" @onsubmit:preventDefault>
+                <div>
+                    <h4 class="m-0">Return unused material</h4>
+                    <p class="m-0 mt-1 text-xs text-muted">Return issued material to stock. The returned quantity is deducted from the issued quantity of each selected material line.</p>
+                </div>
+                <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-3">
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="return-warehouse">Destination warehouse</label>
+                        <select id="return-warehouse" @bind="_returnWarehouseId" @bind:after="ReturnWarehouseChangedAsync">
+                            <option value="">Choose a warehouse</option>
+                            @foreach (var warehouse in Warehouses)
+                            {
+                                <option value="@warehouse.Id">@warehouse.Code · @warehouse.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="return-location">Destination location</label>
+                        <select id="return-location" @bind="_returnLocationId">
+                            <option value="">Choose a location</option>
+                            @foreach (var location in _returnLocations)
+                            {
+                                <option value="@location.Id">@location.Code · @location.Name</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="grid gap-2">
+                    @foreach (var line in _returnLines)
+                    {
+                        <div @key="line" class="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-2 rounded-control border border-line bg-surface p-2">
+                            <label class="grid gap-1 text-xs font-semibold text-ink">
+                                Material line
+                                <select @bind="line.MaterialLineId" @bind:after="() => OnReturnLineChanged(line)" aria-label="Return material line">
+                                    <option value="">Choose a material line</option>
+                                    @foreach (var requirement in Order.MaterialRequirements.Where(x => x.IssuedQuantity.Amount > 0m))
+                                    {
+                                        <option value="@requirement.Id">Line @requirement.LineNumber · @ItemLabel(requirement.ItemId) · issued @Display.Quantity(requirement.IssuedQuantity)</option>
+                                    }
+                                </select>
+                            </label>
+                            <label class="grid gap-1 text-xs font-semibold text-ink">
+                                Quantity
+                                <input @bind="line.Quantity" inputmode="decimal" aria-label="Return quantity" />
+                            </label>
+                            <label class="grid gap-1 text-xs font-semibold text-ink">
+                                UOM
+                                <input @bind="line.Uom" maxlength="16" aria-label="Return unit of measure" />
+                            </label>
+                            <label class="grid gap-1 text-xs font-semibold text-ink">
+                                Lot
+                                <select @bind="line.LotId" aria-label="Return lot">
+                                    <option value="">No lot</option>
+                                    @foreach (var lot in ReturnLotsFor(line.MaterialLineId))
+                                    {
+                                        <option value="@lot.Id">@lot.Code</option>
+                                    }
+                                </select>
+                            </label>
+                            <label class="grid gap-1 text-xs font-semibold text-ink">
+                                Serial
+                                <select @bind="line.SerialId" aria-label="Return serial">
+                                    <option value="">No serial</option>
+                                    @foreach (var serial in ReturnSerialsFor(line.MaterialLineId))
+                                    {
+                                        <option value="@serial.Id">@serial.Code</option>
+                                    }
+                                </select>
+                            </label>
+                            <label class="grid gap-1 text-xs font-semibold text-ink">
+                                Line reason <span class="font-normal text-muted">optional</span>
+                                <input @bind="line.Reason" maxlength="500" aria-label="Return line reason" />
+                            </label>
+                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-3 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="() => RemoveReturnLine(line)" disabled="@_busy">Remove</button>
+                        </div>
+                    }
+                </div>
+                <div>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AddReturnLine" disabled="@_busy">Add return line</button>
+                </div>
+                <label class="grid gap-1 text-xs font-semibold text-ink" for="return-reason">
+                    Return reason
+                    <textarea id="return-reason" rows="2" maxlength="500" required @bind="_returnReason" @bind:event="oninput" placeholder="Explain why this material is being returned."></textarea>
+                </label>
+                <div class="flex flex-wrap justify-end gap-2">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="AbortReturn" disabled="@_busy">Keep material</button>
+                    <button type="submit" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" disabled="@(_busy || string.IsNullOrWhiteSpace(_returnReason))">@(_busy ? "Returning…" : "Post material return")</button>
+                </div>
             </form>
         }
         <StatusTrack Steps="OrderProgressSteps" CurrentIndex="OrderProgressIndex(Order.Status)" AriaLabel="Production order progress" />
@@ -446,7 +561,7 @@
         </ul>
     }
 
-    @if (_reports.Count > 0 || _scrapHistory.Count > 0)
+    @if (_reports.Count > 0 || _scrapHistory.Count > 0 || _reversals.Count > 0 || _materialReturns.Count > 0)
     {
         <h4>Production history</h4>
         @if (_reports.Count > 0)
@@ -456,8 +571,20 @@
                 {
                     <li @key="report.Id" class="grid gap-1 rounded-panel border border-line bg-surface p-3">
                         <div class="flex flex-wrap items-start justify-between gap-2">
-                            <span class="text-sm font-semibold">@Display.Label(report.ReportType) · @(report.ReportNumber ?? "No number")</span>
-                            <span class="text-xs text-muted">@Display.Timestamp(report.ReportedAt)</span>
+                            <span class="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                                @Display.Label(report.ReportType) · @(report.ReportNumber ?? "No number")
+                                @if (report.Reversed)
+                                {
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-danger-line bg-danger-bg text-danger-text">Reversed</span>
+                                }
+                            </span>
+                            <span class="flex flex-wrap items-center gap-2">
+                                @if (CanReverseReport(report))
+                                {
+                                    <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 rounded-control border px-2.5 text-xs font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg" @onclick="() => BeginReverse(report)" disabled="@_busy">Reverse</button>
+                                }
+                                <span class="text-xs text-muted">@Display.Timestamp(report.ReportedAt)</span>
+                            </span>
                         </div>
                         <div class="grid gap-0.5 text-xs text-muted">
                             <span class="tabular-nums">
@@ -519,7 +646,61 @@
                                     }
                                 </span>
                             }
+                            @if (report.Reversed)
+                            {
+                                <span class="text-danger-text">
+                                    Reversed @Display.Timestamp(report.ReversedAt) · @report.ReversalReason · movement @report.ReversalMovementReference
+                                </span>
+                            }
                         </div>
+                    </li>
+                }
+            </ul>
+        }
+        @if (_reversals.Count > 0)
+        {
+            <h5 class="m-0 mt-3">Report reversals</h5>
+            <ul class="m-0 grid list-none gap-2 p-0">
+                @foreach (var reversal in _reversals)
+                {
+                    var reversedReport = _reports.FirstOrDefault(x => x.Id == reversal.OriginalReportId);
+                    <li @key="reversal.Id" class="grid gap-0.5 rounded-panel border border-line bg-surface p-3 text-xs text-muted">
+                        <div class="flex flex-wrap items-start justify-between gap-2 text-sm font-semibold text-ink">
+                            <span>@(reversedReport?.ReportNumber ?? ShortId(reversal.OriginalReportId)) · @Display.Label(reversedReport?.ReportType ?? "Report")</span>
+                            <span class="text-xs font-normal text-muted">@Display.Timestamp(reversal.CreatedAt)</span>
+                        </div>
+                        <span>Reason @reversal.Reason</span>
+                        <span class="font-mono">Movement @reversal.ReversalMovementReference · by @ShortId(reversal.CreatedBy)</span>
+                    </li>
+                }
+            </ul>
+        }
+        @if (_materialReturns.Count > 0)
+        {
+            <h5 class="m-0 mt-3">Material returns</h5>
+            <ul class="m-0 grid list-none gap-2 p-0">
+                @foreach (var materialReturn in _materialReturns)
+                {
+                    <li @key="materialReturn.Id" class="grid gap-0.5 rounded-panel border border-line bg-surface p-3 text-xs text-muted">
+                        <div class="flex flex-wrap items-start justify-between gap-2 text-sm font-semibold text-ink">
+                            <span>@materialReturn.ReturnNumber · @materialReturn.Reason</span>
+                            <span class="text-xs font-normal text-muted">@Display.Timestamp(materialReturn.CreatedAt)</span>
+                        </div>
+                        @foreach (var line in materialReturn.Lines)
+                        {
+                            <span class="tabular-nums">
+                                @ItemLabel(line.ItemId) · @Display.Quantity(line.Quantity)
+                                @if (line.LotId is { } lotId)
+                                {
+                                    <text> · lot @ShortId(lotId)</text>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(line.Reason))
+                                {
+                                    <text> · @line.Reason</text>
+                                }
+                            </span>
+                        }
+                        <span class="font-mono">Movement @materialReturn.MovementReference · by @ShortId(materialReturn.CreatedBy)</span>
                     </li>
                 }
             </ul>

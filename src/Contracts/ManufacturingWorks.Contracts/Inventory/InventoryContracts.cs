@@ -195,7 +195,8 @@ public sealed record StockMovementResultLine(
     Guid? LotId,
     Guid? SerialId,
     Guid? ReservationId,
-    string? DispositionReference = null);
+    string? DispositionReference = null,
+    decimal? UnitCost = null);
 
 public sealed record StockMovement(
     Guid PostingId,
@@ -215,6 +216,8 @@ public interface IStockMovementPostings
     Task<StockMovement> PostProductionOutput(StockMovementRequest request, CancellationToken cancellationToken);
 
     Task<StockMovement> PostProductionIssue(StockMovementRequest request, CancellationToken cancellationToken);
+
+    Task<StockMovement> PostProductionReturn(StockMovementRequest request, CancellationToken cancellationToken);
 
     Task<StockMovement> PostSalesReturnReceipt(StockMovementRequest request, CancellationToken cancellationToken);
 

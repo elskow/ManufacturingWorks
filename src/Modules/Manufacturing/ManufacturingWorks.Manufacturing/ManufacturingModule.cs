@@ -184,6 +184,31 @@ public static class ManufacturingModule
         group.MapGet("/production-orders/{productionOrderId:guid}/reports", ProductionReportsEndpoints.ListReports)
             .Produces<PageView<ProductionReportView>>()
             .WithPaging();
+        group.MapPost(
+            "/production-orders/{productionOrderId:guid}/reports/{reportId:guid}/reverse",
+            ProductionReportReversalEndpoints.Reverse)
+            .Produces<ProductionReportReversalView>()
+            .WithIdempotencyKey()
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet(
+            "/production-orders/{productionOrderId:guid}/reports/reversals",
+            ProductionReportReversalEndpoints.List)
+            .Produces<PageView<ProductionReportReversalView>>()
+            .WithPaging();
+        group.MapPost(
+            "/production-orders/{productionOrderId:guid}/material-returns",
+            MaterialReturnsEndpoints.Create)
+            .Produces<MaterialReturnView>()
+            .Produces<MaterialReturnView>(StatusCodes.Status201Created)
+            .WithIdempotencyKey()
+            .WithIfMatch()
+            .WithETag(StatusCodes.Status201Created);
+        group.MapGet(
+            "/production-orders/{productionOrderId:guid}/material-returns",
+            MaterialReturnsEndpoints.List)
+            .Produces<PageView<MaterialReturnView>>()
+            .WithPaging();
         group.MapGet("/production-orders/{productionOrderId:guid}/scrap", ProductionReportsEndpoints.ListScrap)
             .Produces<PageView<ScrapHistoryView>>()
             .WithPaging();

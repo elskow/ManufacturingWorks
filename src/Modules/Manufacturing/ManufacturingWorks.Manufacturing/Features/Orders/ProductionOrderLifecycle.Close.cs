@@ -111,9 +111,15 @@ internal static partial class ProductionOrderLifecycle
             includeNonconformances: true,
             cancellationToken);
 
-        var reports = await database.ProductionReports
+        var reversedReportIds = database.ProductionReportReversals
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ProductionOrderId == order.Id)
+            .Select(x => x.OriginalReportId);
+        var reports = await database.ProductionReports
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.ProductionOrderId == order.Id
+                && !reversedReportIds.Contains(x.Id))
             .ToListAsync(cancellationToken);
 
         var productionReports = reports

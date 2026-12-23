@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using ManufacturingWorks.Contracts.Accounting;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
@@ -250,6 +251,42 @@ internal static class ManufacturingRequest
 {
     internal static Guid DeterministicId(Guid tenantId, string key) =>
         new(SHA256.HashData(Encoding.UTF8.GetBytes($"{tenantId:N}:{key}")).AsSpan(0, 16));
+}
+
+internal static class ManufacturingIdempotency
+{
+    private static readonly JsonSerializerOptions FingerprintJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    internal static string Fingerprint(object payload) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload, FingerprintJson)))
+            .ToLowerInvariant();
+
+    internal static Task<IdempotencyKey?> FindAsync(
+        ManufacturingDbContext database,
+        Guid tenantId,
+        string operation,
+        string key,
+        CancellationToken cancellationToken) =>
+        database.IdempotencyKeys
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.Operation == operation && x.Key == key,
+                cancellationToken);
+
+    internal static void EnsureMatch(IdempotencyKey existing, string fingerprint)
+    {
+        if (!string.IsNullOrEmpty(existing.RequestFingerprint)
+            && !string.Equals(existing.RequestFingerprint, fingerprint, StringComparison.Ordinal))
+        {
+            throw new Rejection(
+                RejectionCodes.MANUFACTURING_IDEMPOTENCY_KEY_REUSED,
+                "The idempotency key is already bound to a different request.",
+                new Dictionary<string, string> { ["Idempotency-Key"] = "Reused with a different request." });
+        }
+    }
 }
 
 internal static class ManufacturingFormat

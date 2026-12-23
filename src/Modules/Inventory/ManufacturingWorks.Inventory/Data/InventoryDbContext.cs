@@ -10,6 +10,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<PickTask> PickTasks => Set<PickTask>();
     public DbSet<PickTaskLine> PickTaskLines => Set<PickTaskLine>();
     public DbSet<StockValuation> StockValuations => Set<StockValuation>();
+    public DbSet<InventoryCostLayer> InventoryCostLayers => Set<InventoryCostLayer>();
+    public DbSet<InventoryCostLayerAllocation> InventoryCostLayerAllocations => Set<InventoryCostLayerAllocation>();
     public DbSet<InventorySetting> InventorySettings => Set<InventorySetting>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<ReservationConsumptionRecord> ReservationConsumptions => Set<ReservationConsumptionRecord>();
@@ -115,11 +117,79 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
             entity.Property(x => x.AverageCost).HasPrecision(18, 4);
         });
 
+        modelBuilder.Entity<InventoryCostLayer>(entity =>
+        {
+            entity.ToTable("inventory_cost_layers", "inventory", table =>
+            {
+                table.HasCheckConstraint(
+                    "ck_inventory_cost_layers_remaining_quantity",
+                    "remaining_quantity >= 0 AND remaining_quantity <= original_quantity");
+                table.HasCheckConstraint(
+                    "ck_inventory_cost_layers_original_quantity",
+                    "original_quantity > 0");
+                table.HasCheckConstraint(
+                    "ck_inventory_cost_layers_remaining_value",
+                    "remaining_value >= 0");
+                table.HasCheckConstraint(
+                    "ck_inventory_cost_layers_original_value",
+                    "original_value >= 0");
+            });
+            entity.HasIndex(x => new { x.TenantId, x.SourceLedgerEntryId, x.SourceLineNumber })
+                .IsUnique()
+                .HasFilter("source_ledger_entry_id IS NOT NULL");
+            entity.HasIndex(x => new
+            {
+                x.TenantId,
+                x.LegalEntityId,
+                x.ItemId,
+                x.WarehouseId,
+                x.StorageLocationId,
+                x.LotId,
+                x.SerialId,
+                x.StockStatus,
+                x.Ownership,
+                x.OwnerPartyId,
+                x.RemainingQuantity,
+            });
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ItemId, x.ReceivedAt });
+            entity.HasOne<StockLedgerEntry>()
+                .WithMany()
+                .HasForeignKey(x => x.SourceLedgerEntryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.Property(x => x.StockStatus).HasMaxLength(32);
+            entity.Property(x => x.Ownership).HasMaxLength(16);
+            entity.Property(x => x.OriginalQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.RemainingQuantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitCost).HasPrecision(18, 6);
+            entity.Property(x => x.OriginalValue).HasPrecision(18, 6);
+            entity.Property(x => x.RemainingValue).HasPrecision(18, 6);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<InventoryCostLayerAllocation>(entity =>
+        {
+            entity.ToTable("inventory_cost_layer_allocations", "inventory");
+            entity.HasIndex(x => new { x.TenantId, x.LayerId });
+            entity.HasIndex(x => new { x.TenantId, x.IssueLedgerEntryId });
+            entity.HasOne<InventoryCostLayer>()
+                .WithMany()
+                .HasForeignKey(x => x.LayerId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<StockLedgerEntry>()
+                .WithMany()
+                .HasForeignKey(x => x.IssueLedgerEntryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.UnitCost).HasPrecision(18, 6);
+            entity.Property(x => x.Value).HasPrecision(18, 6);
+        });
+
         modelBuilder.Entity<InventorySetting>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId }).IsUnique();
             entity.Property(x => x.TransitTimeoutDays).HasDefaultValue(7);
             entity.Property(x => x.ReservationExpiryDays).HasDefaultValue(30);
+            entity.Property(x => x.ValuationMethod).HasMaxLength(32).HasDefaultValue(InventoryValuationMethods.MovingAverage);
             entity.Property(x => x.Version).IsConcurrencyToken();
         });
 

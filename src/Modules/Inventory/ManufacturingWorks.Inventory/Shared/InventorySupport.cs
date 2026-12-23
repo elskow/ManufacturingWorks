@@ -1,4 +1,5 @@
 using ManufacturingWorks.Contracts;
+using ManufacturingWorks.Contracts.Inventory;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -852,10 +853,184 @@ internal static class InventoryPostingKeys
     }
 }
 
+internal static class InventoryValuationMethods
+{
+    internal const string MovingAverage = "moving_average";
+    internal const string Fifo = "fifo";
+    internal const string LockedCode = "INVENTORY_VALUATION_METHOD_LOCKED";
+
+    internal static string Normalize(string? value)
+    {
+        var normalized = value?.Trim().ToLowerInvariant() ?? "";
+
+        return normalized switch
+        {
+            MovingAverage => MovingAverage,
+            Fifo => Fifo,
+            _ => throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "valuationMethod must be moving_average or fifo.",
+                new Dictionary<string, string> { ["valuationMethod"] = "Use moving_average or fifo." }),
+        };
+    }
+
+    internal static string DefaultOr(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? MovingAverage : Normalize(value);
+
+    internal static bool IsFifo(string? value) =>
+        string.Equals(value, Fifo, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsValuedStockStatus(string stockStatus) =>
+        !string.Equals(stockStatus, StockStatuses.InTransit, StringComparison.Ordinal)
+        && !string.Equals(stockStatus, StockStatuses.Scrap, StringComparison.Ordinal);
+}
+
+internal static class InventoryCostLayers
+{
+    internal static async Task<List<InventoryCostLayer>> LoadAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        StockKey key,
+        CancellationToken cancellationToken) =>
+        await database.InventoryCostLayers
+            .AsTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.LegalEntityId == legalEntityId
+                && x.ItemId == key.ItemId
+                && x.WarehouseId == key.WarehouseId
+                && x.StorageLocationId == key.StorageLocationId
+                && x.LotId == key.LotId
+                && x.SerialId == key.SerialId
+                && x.StockStatus == key.StockStatus
+                && x.Ownership == key.Ownership
+                && x.OwnerPartyId == key.OwnerPartyId
+                && x.RemainingQuantity > 0)
+            .OrderBy(x => x.ReceivedAt)
+            .ThenBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+    internal static IReadOnlyList<FifoAllocation> Consume(
+        InventoryDbContext database,
+        List<InventoryCostLayer> layers,
+        decimal quantity,
+        Guid tenantId,
+        Guid issueLedgerEntryId,
+        int? issueLineNumber,
+        DateTimeOffset now)
+    {
+        var allocations = ValuationFifo.Allocate(layers, quantity);
+
+        foreach (var allocation in allocations)
+        {
+            var index = layers.FindIndex(x => x.Id == allocation.LayerId);
+
+            if (index < 0)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                    "The FIFO cost layer no longer covers the issue.");
+            }
+
+            var current = layers[index];
+            var updated = current with
+            {
+                RemainingQuantity = allocation.RemainingQuantity,
+                RemainingValue = allocation.RemainingValue,
+                Version = current.Version + 1,
+            };
+
+            database.Entry(current).CurrentValues.SetValues(updated);
+            layers[index] = updated;
+            database.InventoryCostLayerAllocations.Add(new InventoryCostLayerAllocation
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                LayerId = allocation.LayerId,
+                IssueLedgerEntryId = issueLedgerEntryId,
+                IssueLineNumber = issueLineNumber,
+                Quantity = allocation.Quantity,
+                UnitCost = allocation.UnitCost,
+                Value = allocation.Value,
+                CreatedAt = now,
+            });
+        }
+
+        return allocations;
+    }
+
+    internal static InventoryCostLayer? AddReceipt(
+        InventoryDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        StockKey key,
+        decimal quantity,
+        decimal value,
+        Guid sourceLedgerEntryId,
+        int? sourceLineNumber,
+        DateTimeOffset receivedAt,
+        DateTimeOffset createdAt)
+    {
+        if (!InventoryValuationMethods.IsValuedStockStatus(key.StockStatus))
+        {
+            return null;
+        }
+
+        var layer = new InventoryCostLayer
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            LegalEntityId = legalEntityId,
+            ItemId = key.ItemId,
+            WarehouseId = key.WarehouseId,
+            StorageLocationId = key.StorageLocationId,
+            LotId = key.LotId,
+            SerialId = key.SerialId,
+            StockStatus = key.StockStatus,
+            Ownership = key.Ownership,
+            OwnerPartyId = key.OwnerPartyId,
+            SourceLedgerEntryId = sourceLedgerEntryId,
+            SourceLineNumber = sourceLineNumber,
+            OriginalQuantity = Amounts.RoundQuantity(quantity),
+            RemainingQuantity = Amounts.RoundQuantity(quantity),
+            UnitCost = ValuationFifo.UnitCost(quantity, value),
+            OriginalValue = Valuation.RoundValue(value),
+            RemainingValue = Valuation.RoundValue(value),
+            ReceivedAt = receivedAt,
+            CreatedAt = createdAt,
+            Version = 1,
+        };
+
+        database.InventoryCostLayers.Add(layer);
+
+        return layer;
+    }
+}
+
+internal static class InventorySettingLookup
+{
+    internal static async Task<string> ValuationMethodAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        CancellationToken cancellationToken)
+    {
+        var valuationMethod = await database.InventorySettings
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId)
+            .Select(x => x.ValuationMethod)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return InventoryValuationMethods.DefaultOr(valuationMethod);
+    }
+}
+
 internal static class InventorySettingDefaults
 {
     internal const int TransitTimeoutDays = 7;
     internal const int ReservationExpiryDays = 30;
     internal const int MinimumDays = 1;
     internal const int MaximumDays = 365;
+    internal const string ValuationMethod = InventoryValuationMethods.MovingAverage;
 }

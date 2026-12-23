@@ -79,9 +79,10 @@ internal static partial class StockTransfers
         string correlationId,
         DateTimeOffset now,
         string ownership = StockOwnership.Owned,
-        Guid? ownerPartyId = null) => new()
+        Guid? ownerPartyId = null,
+        Guid? entryId = null) => new()
     {
-        Id = Guid.NewGuid(),
+        Id = entryId ?? Guid.NewGuid(),
         TenantId = tenantId,
         LegalEntityId = legalEntityId,
         PostingId = postingId,

@@ -97,6 +97,36 @@ internal sealed class StockReconciliationReader(
         }
 
         var stockValuations = await valuationQuery.ToListAsync(cancellationToken);
+        var useFifo = InventoryValuationMethods.IsFifo(await InventorySettingLookup.ValuationMethodAsync(
+            database,
+            tenantId,
+            legalEntityId,
+            cancellationToken));
+        var layerQuery = database.InventoryCostLayers
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId);
+
+        if (itemId is { } layerItemFilter)
+        {
+            layerQuery = layerQuery.Where(x => x.ItemId == layerItemFilter);
+        }
+
+        if (!useFifo)
+        {
+            layerQuery = layerQuery.Where(x => x.RemainingQuantity > 0 || x.RemainingValue > 0);
+        }
+
+        var layerAggregates = await layerQuery
+            .GroupBy(x => new { x.ItemId, x.Ownership, x.OwnerPartyId })
+            .Select(group => new
+            {
+                group.Key.ItemId,
+                group.Key.Ownership,
+                group.Key.OwnerPartyId,
+                Quantity = group.Sum(x => x.RemainingQuantity),
+                Value = group.Sum(x => x.RemainingValue),
+            })
+            .ToListAsync(cancellationToken);
         var ledgerByKey = ledgerRows.ToDictionary(
             x => new StockKey(
                 x.ItemId,
@@ -135,10 +165,21 @@ internal sealed class StockReconciliationReader(
             .ThenBy(x => x.Ownership)
             .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "")
             .ToList();
+        var layerByItem = layerAggregates.ToDictionary(
+            x => new ValuationKey(x.ItemId, x.Ownership, x.OwnerPartyId),
+            x => (x.Quantity, Valuation.RoundValue(x.Value)));
+        var layerKeys = useFifo
+            ? layerByItem.Keys.Union(valuationByItem.Keys)
+            : layerByItem.Keys;
+        var layerItems = layerKeys
+            .OrderBy(x => x.ItemId)
+            .ThenBy(x => x.Ownership)
+            .ThenBy(x => x.OwnerPartyId?.ToString("N") ?? "")
+            .ToList();
         var itemSnapshots = await InventoryItems.SnapshotsAsync(
             items,
             tenantId,
-            keys.Select(x => x.ItemId).Concat(valuationItems.Select(x => x.ItemId)).Distinct(),
+            keys.Select(x => x.ItemId).Concat(valuationItems.Select(x => x.ItemId)).Concat(layerItems.Select(x => x.ItemId)).Distinct(),
             cancellationToken);
         var balanceRows = new List<StockReconciliationBalanceRow>(keys.Count);
 
@@ -191,7 +232,32 @@ internal sealed class StockReconciliationReader(
                 valuationItem.OwnerPartyId));
         }
 
-        var discrepancyCount = balanceRows.Count(x => !x.Matches) + valuationRows.Count(x => !x.Matches);
+        var layerReconciliationRows = new List<StockReconciliationLayerRow>(layerItems.Count);
+
+        foreach (var layerItem in layerItems)
+        {
+            var layers = layerByItem.GetValueOrDefault(layerItem);
+            var valuation = valuationByItem.GetValueOrDefault(layerItem);
+            var quantityDifference = Amounts.RoundQuantity(layers.Item1 - valuation.Item1);
+            var valueDifference = Valuation.RoundValue(layers.Item2 - valuation.Item2);
+            var uom = itemSnapshots.TryGetValue(layerItem.ItemId, out var snapshot) ? snapshot.BaseUom : "";
+
+            layerReconciliationRows.Add(new StockReconciliationLayerRow(
+                layerItem.ItemId,
+                Format.Quantity(layers.Item1, uom),
+                Format.Quantity(valuation.Item1, uom),
+                Format.Quantity(quantityDifference, uom),
+                Format.Money(layers.Item2, entity.BaseCurrency),
+                Format.Money(valuation.Item2, entity.BaseCurrency),
+                Format.Money(valueDifference, entity.BaseCurrency),
+                quantityDifference == 0m && valueDifference == 0m,
+                layerItem.Ownership,
+                layerItem.OwnerPartyId));
+        }
+
+        var discrepancyCount = balanceRows.Count(x => !x.Matches)
+            + valuationRows.Count(x => !x.Matches)
+            + layerReconciliationRows.Count(x => !x.Matches);
 
         return new StockReconciliationView(
             legalEntityId,
@@ -199,6 +265,7 @@ internal sealed class StockReconciliationReader(
             discrepancyCount == 0,
             discrepancyCount,
             balanceRows,
-            valuationRows);
+            valuationRows,
+            layerReconciliationRows);
     }
 }

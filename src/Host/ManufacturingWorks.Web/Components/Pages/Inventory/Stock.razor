@@ -702,6 +702,106 @@ else
         }
     </section>
 
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("cost-layers"))">
+        <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+            <h2 id="cost-layers">FIFO cost layers</h2>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">
+                    @(_inventorySettings is null ? "Valuation method" : _inventorySettings.ValuationMethod == "fifo" ? "FIFO" : "Moving average")
+                </span>
+                @if (_costLayersLoading)
+                {
+                    <span class="text-xs font-semibold text-accent-hover" role="status" aria-live="polite">Loading…</span>
+                }
+            </div>
+        </div>
+        <p class="text-muted">Each receipt or production output creates a cost layer for its item, stock key, and ownership. Issues consume the oldest remaining layer first, preserving the exact cost value in the ledger and valuation.</p>
+        @if (_entityId is null)
+        {
+            <p class="text-muted mt-3 mb-0">Choose a legal entity to view its cost layers.</p>
+        }
+        else if (_costLayersLoading)
+        {
+            <LoadingState Label="Loading cost layers…" />
+        }
+        else if (_costLayers.Count == 0)
+        {
+            <EmptyState Icon="Lucide.Layers" Title="No remaining cost layers" Description="Receipts and production outputs create FIFO cost layers for the selected scope." />
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line">
+                <table class="@TableClass">
+                    <caption class="sr-only">FIFO inventory cost layers</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Item</th>
+                            <th scope="col">Location</th>
+                            <th scope="col">Lot / serial</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Ownership</th>
+                            <th scope="col" class="text-right">Remaining / original qty</th>
+                            <th scope="col" class="text-right">Unit cost</th>
+                            <th scope="col" class="text-right">Remaining value</th>
+                            <th scope="col">Received</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var layer in _costLayers)
+                        {
+                            <tr @key="layer.Id">
+                                <td>
+                                    <span class="font-mono text-[0.82em]">@(string.IsNullOrWhiteSpace(layer.ItemCode) ? ShortId(layer.ItemId) : layer.ItemCode)</span>
+                                    <span class="block text-xs text-muted">@layer.ItemName</span>
+                                </td>
+                                <td>
+                                    <span>@WarehouseLabel(layer.WarehouseId)</span>
+                                    <span class="block text-xs text-muted">@(layer.StorageLocationId is { } locationId ? LocationCode(locationId) : "—")</span>
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(layer.LotCode))
+                                    {
+                                        <span class="font-mono text-[0.82em]">@layer.LotCode</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(layer.SerialCode))
+                                    {
+                                        <span class="block font-mono text-[0.82em]">@layer.SerialCode</span>
+                                    }
+                                    @if (string.IsNullOrWhiteSpace(layer.LotCode) && string.IsNullOrWhiteSpace(layer.SerialCode))
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(layer.StockStatus)">@Display.Label(layer.StockStatus)</span></td>
+                                <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @OwnershipBadgeClass(layer.Ownership)">@OwnershipLabel(layer.Ownership, layer.OwnerPartyId)</span></td>
+                                <td class="text-right tabular-nums">
+                                    @Display.Quantity(layer.RemainingQuantity)
+                                    <span class="block text-xs text-muted">of @Display.Quantity(layer.OriginalQuantity)</span>
+                                </td>
+                                <td class="text-right tabular-nums">@Display.Money(layer.UnitCost)</td>
+                                <td class="text-right tabular-nums">@Display.Money(layer.RemainingValue)</td>
+                                <td>
+                                    <time datetime="@layer.ReceivedAt.ToString("O", CultureInfo.InvariantCulture)" title="@Display.Timestamp(layer.ReceivedAt)">@TimestampZone(layer.ReceivedAt, EntityTimeZone)</time>
+                                    <span class="block text-xs text-muted">@layer.AgeDays day@(layer.AgeDays == 1 ? "" : "s") old</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <p class="text-muted text-xs m-0">Showing @_costLayers.Count remaining layer rows for @EntityLabel.</p>
+                @if (_costLayersTruncated)
+                {
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="LoadMoreCostLayersAsync" disabled="@_costLayersLoadingMore">
+                        <Blazicon Svg="@(Lucide.ChevronDown.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                        <span>@(_costLayersLoadingMore ? "Loading…" : "Load more")</span>
+                    </button>
+                }
+            </div>
+        }
+    </section>
+
     <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold" hidden="@(!IsSection("adjustments"))">
         <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
             <h2 id="adjustments">Adjustments</h2>
@@ -1856,11 +1956,11 @@ else
         }
         else if (_reconciliation is not null)
         {
-            <p class="mt-0 mb-3 text-xs text-muted">Ledger-derived quantities and values compared with the projections for @EntityLabel at @TimestampZone(_reconciliation.GeneratedAt, EntityTimeZone). Only discrepant rows are listed.</p>
+            <p class="mt-0 mb-3 text-xs text-muted">Ledger-derived quantities and values compared with the projections and FIFO cost layers for @EntityLabel at @TimestampZone(_reconciliation.GeneratedAt, EntityTimeZone). Only discrepant rows are listed.</p>
 
-            @if (_reconciliation.Balances.All(row => row.Matches) && _reconciliation.Valuations.All(row => row.Matches))
+            @if (_reconciliation.Balances.All(row => row.Matches) && _reconciliation.Valuations.All(row => row.Matches) && _reconciliation.Layers.All(row => row.Matches))
             {
-                <EmptyState Icon="Lucide.Scale" Title="Ledger and projections agree" Description="Every balance and valuation row matches the ledger for this legal entity." />
+                <EmptyState Icon="Lucide.Scale" Title="Ledger and projections agree" Description="Every balance, valuation, and FIFO cost layer aggregate matches for this legal entity." />
             }
             else
             {
@@ -1896,7 +1996,7 @@ else
 
                 @if (_reconciliation.Valuations.Any(row => !row.Matches))
                 {
-                    <div class="w-full overflow-auto rounded-control border border-line">
+                    <div class="w-full overflow-auto rounded-control border border-line @(_reconciliation.Layers.Any(row => !row.Matches) ? "mb-3" : null)">
                         <table class="@TableClass">
                             <caption class="sr-only">Valuation discrepancies</caption>
                             <thead>
@@ -1913,6 +2013,40 @@ else
                                     <tr @key="row.ItemId">
                                         <td>@ItemLabel(row.ItemId)</td>
                                         <td class="text-right">@Display.Money(row.LedgerValue)</td>
+                                        <td class="text-right">@Display.Money(row.ValuationValue)</td>
+                                        <td class="text-right">@Display.Money(row.ValueDifference)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                @if (DiscrepantLayers.Any())
+                {
+                    <div class="w-full overflow-auto rounded-control border border-line">
+                        <table class="@TableClass">
+                            <caption class="sr-only">Cost layer discrepancies</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Item</th>
+                                    <th scope="col">Ownership</th>
+                                    <th scope="col" class="text-right">Layer qty</th>
+                                    <th scope="col" class="text-right">Valuation qty</th>
+                                    <th scope="col" class="text-right">Layer value</th>
+                                    <th scope="col" class="text-right">Valuation value</th>
+                                    <th scope="col" class="text-right">Value difference</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in DiscrepantLayers)
+                                {
+                                    <tr @key="@($"{row.ItemId}:{row.Ownership}")">
+                                        <td>@ItemLabel(row.ItemId)</td>
+                                        <td>@row.Ownership</td>
+                                        <td class="text-right">@Display.Quantity(row.LayerQuantity)</td>
+                                        <td class="text-right">@Display.Quantity(row.ValuationQuantity)</td>
+                                        <td class="text-right">@Display.Money(row.LayerValue)</td>
                                         <td class="text-right">@Display.Money(row.ValuationValue)</td>
                                         <td class="text-right">@Display.Money(row.ValueDifference)</td>
                                     </tr>
@@ -2015,7 +2149,7 @@ else
                 <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">Version @_inventorySettings.Version</span>
             }
         </div>
-        <p class="text-muted">Reservation expiry controls how long a new reservation stays open. Transfer transit timeout controls when an in-transit transfer becomes overdue. Each legal entity has its own settings, defaulting to 30-day reservation expiry and 7-day transit timeout.</p>
+        <p class="text-muted">Reservation expiry controls how long a new reservation stays open. Transfer transit timeout controls when an in-transit transfer becomes overdue. Valuation method controls whether issued stock uses weighted moving average or FIFO cost layers. Each legal entity has its own settings, defaulting to 30-day reservation expiry, 7-day transit timeout, and moving average valuation.</p>
         @if (_entityId is null)
         {
             <p class="text-muted mt-3 mb-0">Choose a legal entity to view its inventory settings.</p>
@@ -2050,6 +2184,19 @@ else
                         @if (FieldError("settings-reservation") is { } reservationError)
                         {
                             <p id="settings-reservation-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@reservationError</p>
+                        }
+                    </div>
+                    <div class="min-w-0">
+                        <label class="block mb-1 text-xs font-semibold text-ink" for="settings-valuation">Valuation method</label>
+                        <select id="settings-valuation" @bind="_settingsValuationMethod" disabled="@(!CanAdjust || _savingSettings)"
+                                aria-invalid="@FieldAriaInvalid("settings-valuation")" aria-describedby="@FieldAriaDescribedBy("settings-valuation")">
+                            <option value="moving_average">Moving average</option>
+                            <option value="fifo">FIFO cost layers</option>
+                        </select>
+                        <p class="mt-1 mb-0 text-xs text-muted">Moving average or FIFO. A method cannot change while the legal entity has stock on hand or remaining cost layers.</p>
+                        @if (FieldError("settings-valuation") is { } valuationError)
+                        {
+                            <p id="settings-valuation-error" class="mt-1 mb-0 text-xs text-danger" role="alert">@valuationError</p>
                         }
                     </div>
                 </div>

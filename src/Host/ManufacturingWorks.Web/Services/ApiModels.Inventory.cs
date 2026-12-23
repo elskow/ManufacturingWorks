@@ -101,8 +101,37 @@ public sealed record InventorySettings(
     Guid LegalEntityId,
     int TransitTimeoutDays,
     int ReservationExpiryDays,
+    string ValuationMethod,
     int Version,
     DateTimeOffset? UpdatedAt);
+
+public sealed record InventoryCostLayer(
+    Guid Id,
+    Guid LegalEntityId,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    Guid WarehouseId,
+    Guid? StorageLocationId,
+    Guid? LotId,
+    string? LotCode,
+    Guid? SerialId,
+    string? SerialCode,
+    string StockStatus,
+    string Ownership,
+    Guid? OwnerPartyId,
+    Guid? SourceLedgerEntryId,
+    int? SourceLineNumber,
+    QuantityValue OriginalQuantity,
+    QuantityValue RemainingQuantity,
+    MoneyValue UnitCost,
+    MoneyValue OriginalValue,
+    MoneyValue RemainingValue,
+    DateTimeOffset ReceivedAt,
+    DateTimeOffset CreatedAt,
+    int AgeDays,
+    int Version);
 
 public sealed record StockTransfer(
     Guid Id,
@@ -265,11 +294,24 @@ public sealed record StockReconciliationValuationRow(
     MoneyValue ValueDifference,
     bool Matches);
 
+public sealed record StockReconciliationLayerRow(
+    Guid ItemId,
+    QuantityValue LayerQuantity,
+    QuantityValue ValuationQuantity,
+    QuantityValue QuantityDifference,
+    MoneyValue LayerValue,
+    MoneyValue ValuationValue,
+    MoneyValue ValueDifference,
+    bool Matches,
+    string Ownership,
+    Guid? OwnerPartyId);
+
 public sealed record StockReconciliation(
     Guid LegalEntityId,
     DateTimeOffset GeneratedAt,
     bool Balanced,
     int DiscrepancyCount,
     IReadOnlyList<StockReconciliationBalanceRow> Balances,
-    IReadOnlyList<StockReconciliationValuationRow> Valuations);
+    IReadOnlyList<StockReconciliationValuationRow> Valuations,
+    IReadOnlyList<StockReconciliationLayerRow> Layers);
 

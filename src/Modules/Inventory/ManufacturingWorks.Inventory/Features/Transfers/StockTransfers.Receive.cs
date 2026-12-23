@@ -19,6 +19,7 @@ internal static partial class StockTransfers
         ILegalEntityDirectory legalEntities,
         IScopeAuthorizer scopeAuthorizer,
         IWarehouseDirectory warehouseDirectory,
+        IInventorySettingsReader inventorySettings,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -76,6 +77,8 @@ internal static partial class StockTransfers
         InventoryItems.EnsureLotNotExpired(item, lot, now);
 
         var entity = await legalEntities.Get(document.Header.LegalEntityId, cancellationToken);
+        var settings = await inventorySettings.Get(tenantId, document.Header.LegalEntityId, cancellationToken);
+        var useFifo = InventoryValuationMethods.IsFifo(settings.ValuationMethod);
         var fromStorageLocationId = await InventoryLocations.ResolveAsync(
             warehouseDirectory,
             document.Header.LegalEntityId,
@@ -109,6 +112,7 @@ internal static partial class StockTransfers
             document.Line.ToOwnerPartyId);
 
         var receiptPostingId = Guid.NewGuid();
+        var receiptEntryId = Guid.NewGuid();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -169,12 +173,15 @@ internal static partial class StockTransfers
         var unitCost = document.Line.UnitCost;
         var value = document.Line.Value;
         var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + document.Line.Quantity);
-        var average = Valuation.MovingAverage(valuation.Quantity, valuation.Value, document.Line.Quantity, value);
+        var valuationValueAfter = Valuation.RoundValue(valuation.Value + value);
+        var average = useFifo
+            ? ValuationFifo.UnitCost(quantityAfter, valuationValueAfter)
+            : Valuation.MovingAverage(valuation.Quantity, valuation.Value, document.Line.Quantity, value);
         var updatedValuation = valuation with
         {
             Quantity = quantityAfter,
-            Value = Valuation.RoundValue(valuation.Value + value),
-            AverageCost = average,
+            Value = valuationValueAfter,
+            AverageCost = quantityAfter == 0 ? 0 : average,
             Version = valuation.Version + 1,
             UpdatedAt = now,
         };
@@ -202,6 +209,21 @@ internal static partial class StockTransfers
         InventoryBalances.Set(database, transit, updatedTransit);
         InventoryBalances.Set(database, destination, updatedDestination);
 
+        if (useFifo)
+        {
+            InventoryCostLayers.AddReceipt(
+                database,
+                tenantId,
+                document.Header.LegalEntityId,
+                destinationKey,
+                document.Line.Quantity,
+                value,
+                receiptEntryId,
+                1,
+                now,
+                now);
+        }
+
         var eventId = Guid.NewGuid();
         var entries = new[]
         {
@@ -214,7 +236,7 @@ internal static partial class StockTransfers
                 document.Line.ItemId, document.Header.ToWarehouseId, toStorageLocationId,
                 document.Line.LotId, document.Line.SerialId, StockStatuses.Available,
                 document.Line.Quantity, unitCost, value, entity.BaseCurrency, actorUserId, eventId, correlationId, now,
-                document.Line.ToOwnership, document.Line.ToOwnerPartyId),
+                document.Line.ToOwnership, document.Line.ToOwnerPartyId, receiptEntryId),
         };
 
         var updatedHeader = document.Header with

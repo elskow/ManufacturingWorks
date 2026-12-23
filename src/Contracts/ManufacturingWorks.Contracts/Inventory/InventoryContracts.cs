@@ -368,6 +368,7 @@ public sealed record InventorySettingsSnapshot(
     Guid LegalEntityId,
     int TransitTimeoutDays,
     int ReservationExpiryDays,
+    string ValuationMethod,
     int Version);
 
 public interface IInventorySettingsReader

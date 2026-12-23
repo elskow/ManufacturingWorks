@@ -80,7 +80,8 @@ public static class AppCatalog
                     new("Overview", "/stock", Exact: true),
                     new("Availability", "/stock/availability"),
                     new("Balances", "/stock/balances"),
-                    new("Ledger", "/stock/ledger")
+                    new("Ledger", "/stock/ledger"),
+                    new("Cost layers", "/stock/cost-layers", "inventory.stock.read")
                 ]),
                 new("Operations", [
                     new("Adjustments", "/stock/adjustments"),

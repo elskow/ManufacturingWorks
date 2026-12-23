@@ -107,7 +107,9 @@ internal static partial class StockTransfers
         var snapshot = await items.Get(tenantId, body.ItemId, cancellationToken);
         var itemSettings = await items.GetCompanySettings(tenantId, body.ItemId, body.LegalEntityId, cancellationToken);
         InventoryItems.EnsureStockManaged(snapshot, itemSettings);
-        var transferTimeoutDays = (await inventorySettings.Get(tenantId, body.LegalEntityId, cancellationToken)).TransitTimeoutDays;
+        var settings = await inventorySettings.Get(tenantId, body.LegalEntityId, cancellationToken);
+        var transferTimeoutDays = settings.TransitTimeoutDays;
+        var useFifo = InventoryValuationMethods.IsFifo(settings.ValuationMethod);
 
         var baseQuantity = await InventoryItems.BaseQuantityAsync(
             uomConverter,
@@ -139,6 +141,7 @@ internal static partial class StockTransfers
 
         var transferId = Guid.NewGuid();
         var issuePostingId = Guid.NewGuid();
+        var issueEntryId = Guid.NewGuid();
         var reference = (await numbering.Allocate(
             new DocumentNumberRequest("Inventory", "stock_transfer", body.LegalEntityId),
             cancellationToken)).Value;
@@ -227,19 +230,56 @@ internal static partial class StockTransfers
                 });
         }
 
-        var unitCost = InventoryValuations.CurrentUnitCost(valuation);
         var quantityAfter = Amounts.RoundQuantity(valuation.Quantity - baseQuantity);
-        var value = quantityAfter == 0
-            ? valuation.Value
-            : Valuation.IssueValue(baseQuantity, unitCost);
-        var updatedValuation = valuation with
+        decimal unitCost;
+        decimal value;
+        StockValuation updatedValuation;
+
+        if (useFifo)
         {
-            Quantity = quantityAfter,
-            Value = quantityAfter == 0 ? 0 : Math.Max(0, Valuation.RoundValue(valuation.Value - value)),
-            AverageCost = quantityAfter == 0 ? 0 : unitCost,
-            Version = valuation.Version + 1,
-            UpdatedAt = now,
-        };
+            var layers = await InventoryCostLayers.LoadAsync(
+                database,
+                tenantId,
+                body.LegalEntityId,
+                sourceKey,
+                cancellationToken);
+            var allocations = InventoryCostLayers.Consume(
+                database,
+                layers,
+                baseQuantity,
+                tenantId,
+                issueEntryId,
+                null,
+                now);
+            value = ValuationFifo.TotalValue(allocations);
+            unitCost = ValuationFifo.UnitCost(baseQuantity, value);
+            var valueAfter = quantityAfter == 0
+                ? 0
+                : Math.Max(0, Valuation.RoundValue(valuation.Value - value));
+            updatedValuation = valuation with
+            {
+                Quantity = quantityAfter,
+                Value = valueAfter,
+                AverageCost = quantityAfter == 0 ? 0 : ValuationFifo.UnitCost(quantityAfter, valueAfter),
+                Version = valuation.Version + 1,
+                UpdatedAt = now,
+            };
+        }
+        else
+        {
+            unitCost = InventoryValuations.CurrentUnitCost(valuation);
+            value = quantityAfter == 0
+                ? valuation.Value
+                : Valuation.IssueValue(baseQuantity, unitCost);
+            updatedValuation = valuation with
+            {
+                Quantity = quantityAfter,
+                Value = quantityAfter == 0 ? 0 : Math.Max(0, Valuation.RoundValue(valuation.Value - value)),
+                AverageCost = quantityAfter == 0 ? 0 : unitCost,
+                Version = valuation.Version + 1,
+                UpdatedAt = now,
+            };
+        }
         var beforeValuation = valuation with { };
         InventoryValuations.Set(database, valuation, updatedValuation);
         InventoryValuations.EnqueueChanged(database, tenantId, beforeValuation, updatedValuation, reference, now, correlationId);
@@ -310,7 +350,7 @@ internal static partial class StockTransfers
             Entry(tenantId, body.LegalEntityId, issuePostingId, transferId, reference, body.ItemId,
                 body.FromWarehouseId, fromStorageLocationId, resolved.LotId, resolved.SerialId,
                 StockStatuses.Available, -baseQuantity, unitCost, -value, entity.BaseCurrency,
-                actorUserId, eventId, correlationId, now, fromOwnership, fromOwnerPartyId),
+                actorUserId, eventId, correlationId, now, fromOwnership, fromOwnerPartyId, issueEntryId),
             Entry(tenantId, body.LegalEntityId, issuePostingId, transferId, reference, body.ItemId,
                 body.FromWarehouseId, fromStorageLocationId, resolved.LotId, resolved.SerialId,
                 StockStatuses.InTransit, baseQuantity, unitCost, value, entity.BaseCurrency,

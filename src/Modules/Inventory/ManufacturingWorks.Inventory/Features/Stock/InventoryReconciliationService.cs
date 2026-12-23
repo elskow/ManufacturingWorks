@@ -49,6 +49,9 @@ public sealed class InventoryReconciliationService(
             .Union(database.StockValuations
                 .AsNoTracking()
                 .Select(x => new { x.TenantId, x.LegalEntityId }))
+            .Union(database.InventoryCostLayers
+                .AsNoTracking()
+                .Select(x => new { x.TenantId, x.LegalEntityId }))
             .ToListAsync(cancellationToken);
 
         foreach (var item in scopes)
@@ -85,6 +88,19 @@ public sealed class InventoryReconciliationService(
                         row.LedgerQuantity.Value,
                         row.ValuationQuantity.Value,
                         row.LedgerValue.Amount,
+                        row.ValuationValue.Amount);
+                }
+
+                foreach (var row in result.Layers.Where(x => !x.Matches))
+                {
+                    logger.LogWarning(
+                        "INVENTORY_COST_LAYER_MISMATCH tenant {TenantId} legal entity {LegalEntityId} item {ItemId} layer quantity {LayerQuantity} valuation quantity {ValuationQuantity} layer value {LayerValue} valuation value {ValuationValue}",
+                        item.TenantId,
+                        item.LegalEntityId,
+                        row.ItemId,
+                        row.LayerQuantity.Value,
+                        row.ValuationQuantity.Value,
+                        row.LayerValue.Amount,
                         row.ValuationValue.Amount);
                 }
             }

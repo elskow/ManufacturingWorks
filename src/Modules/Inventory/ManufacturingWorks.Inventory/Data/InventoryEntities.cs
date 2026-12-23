@@ -88,6 +88,7 @@ public sealed record InventorySetting
     public Guid LegalEntityId { get; init; }
     public int TransitTimeoutDays { get; init; }
     public int ReservationExpiryDays { get; init; }
+    public string ValuationMethod { get; init; } = InventoryValuationMethods.MovingAverage;
     public int Version { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
@@ -106,6 +107,44 @@ public sealed record StockValuation
     public decimal AverageCost { get; init; }
     public int Version { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
+}
+
+public sealed record InventoryCostLayer
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid ItemId { get; init; }
+    public Guid WarehouseId { get; init; }
+    public Guid? StorageLocationId { get; init; }
+    public Guid? LotId { get; init; }
+    public Guid? SerialId { get; init; }
+    public string StockStatus { get; init; } = "";
+    public string Ownership { get; init; } = StockOwnership.Owned;
+    public Guid? OwnerPartyId { get; init; }
+    public Guid? SourceLedgerEntryId { get; init; }
+    public int? SourceLineNumber { get; init; }
+    public decimal OriginalQuantity { get; init; }
+    public decimal RemainingQuantity { get; init; }
+    public decimal UnitCost { get; init; }
+    public decimal OriginalValue { get; init; }
+    public decimal RemainingValue { get; init; }
+    public DateTimeOffset ReceivedAt { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record InventoryCostLayerAllocation
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid LayerId { get; init; }
+    public Guid? IssueLedgerEntryId { get; init; }
+    public int? IssueLineNumber { get; init; }
+    public decimal Quantity { get; init; }
+    public decimal UnitCost { get; init; }
+    public decimal Value { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
 }
 
 public sealed record Reservation

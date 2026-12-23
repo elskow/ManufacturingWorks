@@ -63,12 +63,26 @@ internal static class InventorySettingsEndpoint
 
         var transitTimeoutDays = ValidateDays(body.TransitTimeoutDays, "transitTimeoutDays");
         var reservationExpiryDays = ValidateDays(body.ReservationExpiryDays, "reservationExpiryDays");
+        var requestedValuationMethod = body.ValuationMethod is null
+            ? null
+            : InventoryValuationMethods.Normalize(body.ValuationMethod);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         var existing = await database.InventorySettings
             .FirstOrDefaultAsync(
                 x => x.TenantId == tenantId && x.LegalEntityId == body.LegalEntityId,
                 cancellationToken);
+        var currentValuationMethod = InventoryValuationMethods.DefaultOr(existing?.ValuationMethod);
+        var valuationMethod = requestedValuationMethod ?? currentValuationMethod;
+
+        if (!string.Equals(currentValuationMethod, valuationMethod, StringComparison.Ordinal))
+        {
+            await EnsureValuationMethodChangeableAsync(
+                database,
+                tenantId,
+                body.LegalEntityId,
+                cancellationToken);
+        }
 
         InventorySetting updated;
 
@@ -81,6 +95,7 @@ internal static class InventorySettingsEndpoint
                 LegalEntityId = body.LegalEntityId,
                 TransitTimeoutDays = transitTimeoutDays,
                 ReservationExpiryDays = reservationExpiryDays,
+                ValuationMethod = valuationMethod,
                 Version = 1,
                 CreatedAt = now,
                 UpdatedAt = now,
@@ -93,6 +108,7 @@ internal static class InventorySettingsEndpoint
             {
                 TransitTimeoutDays = transitTimeoutDays,
                 ReservationExpiryDays = reservationExpiryDays,
+                ValuationMethod = valuationMethod,
                 Version = existing.Version + 1,
                 UpdatedAt = now,
             };
@@ -133,17 +149,64 @@ internal static class InventorySettingsEndpoint
                     {
                         existing.TransitTimeoutDays,
                         existing.ReservationExpiryDays,
+                        existing.ValuationMethod,
                         existing.Version,
                     },
                 new
                 {
                     updated.TransitTimeoutDays,
                     updated.ReservationExpiryDays,
+                    updated.ValuationMethod,
                     updated.Version,
                 }),
             cancellationToken);
 
         return Results.Ok(View(body.LegalEntityId, updated));
+    }
+
+    private static async Task EnsureValuationMethodChangeableAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        Guid legalEntityId,
+        CancellationToken cancellationToken)
+    {
+        var hasBalance = await database.StockBalances
+            .AsNoTracking()
+            .AnyAsync(
+                x => x.TenantId == tenantId
+                    && x.LegalEntityId == legalEntityId
+                    && x.Quantity != 0,
+                cancellationToken);
+
+        if (!hasBalance)
+        {
+            hasBalance = await database.StockValuations
+                .AsNoTracking()
+                .AnyAsync(
+                    x => x.TenantId == tenantId
+                        && x.LegalEntityId == legalEntityId
+                        && (x.Quantity != 0 || x.Value != 0),
+                    cancellationToken);
+        }
+
+        if (!hasBalance)
+        {
+            hasBalance = await database.InventoryCostLayers
+                .AsNoTracking()
+                .AnyAsync(
+                    x => x.TenantId == tenantId
+                        && x.LegalEntityId == legalEntityId
+                        && x.RemainingQuantity > 0,
+                    cancellationToken);
+        }
+
+        if (hasBalance)
+        {
+            throw new Rejection(
+                InventoryValuationMethods.LockedCode,
+                "The valuation method cannot change while the legal entity has stock on hand or remaining cost layers.",
+                new Dictionary<string, string> { ["valuationMethod"] = "Stock must be zero before changing valuation." });
+        }
     }
 
     private static Task<InventorySetting?> LoadAsync(
@@ -179,6 +242,7 @@ internal static class InventorySettingsEndpoint
         legalEntityId,
         settings?.TransitTimeoutDays ?? InventorySettingDefaults.TransitTimeoutDays,
         settings?.ReservationExpiryDays ?? InventorySettingDefaults.ReservationExpiryDays,
+        InventoryValuationMethods.DefaultOr(settings?.ValuationMethod),
         settings?.Version ?? 0,
         settings?.UpdatedAt);
 }

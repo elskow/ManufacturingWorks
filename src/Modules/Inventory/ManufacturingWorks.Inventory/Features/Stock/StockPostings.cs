@@ -90,7 +90,8 @@ public sealed class StockMovementPostings(
 
     private sealed record PreparedPosting(
         LegalEntitySnapshot Entity,
-        List<PostingLine> Lines);
+        List<PostingLine> Lines,
+        string ValuationMethod);
 
     private sealed record ReservationLocks(
         Dictionary<Guid, ReservationEntity> Locked,
@@ -218,6 +219,7 @@ public sealed class StockMovementPostings(
             documentNumber,
             eventId,
             reservations,
+            prepared.ValuationMethod,
             cancellationToken);
 
         RecordValuationAndGenealogyChanges(
@@ -281,6 +283,10 @@ public sealed class StockMovementPostings(
     {
         var entity = await legalEntities.Get(request.LegalEntityId, cancellationToken);
         InventoryFormat.EnsureActive(entity);
+        var valuationMethod = await ResolveValuationMethodAsync(
+            tenantId,
+            request.LegalEntityId,
+            cancellationToken);
 
         var snapshots = await InventoryItems.SnapshotsAsync(
             items,
@@ -545,7 +551,21 @@ public sealed class StockMovementPostings(
                 ownerPartyId));
         }
 
-        return new PreparedPosting(entity, lines);
+        return new PreparedPosting(entity, lines, valuationMethod);
+    }
+
+    private async Task<string> ResolveValuationMethodAsync(
+        Guid tenantId,
+        Guid legalEntityId,
+        CancellationToken cancellationToken)
+    {
+        var valuationMethod = await database.InventorySettings
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.LegalEntityId == legalEntityId)
+            .Select(x => x.ValuationMethod)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return InventoryValuationMethods.DefaultOr(valuationMethod);
     }
 
     private async Task<StockMovement?> TryReservePostingKeyAsync(
@@ -644,6 +664,7 @@ public sealed class StockMovementPostings(
         string documentNumber,
         Guid eventId,
         ReservationLocks reservations,
+        string valuationMethod,
         CancellationToken cancellationToken)
     {
         var entries = new List<StockLedgerEntry>(lines.Count);
@@ -671,9 +692,26 @@ public sealed class StockMovementPostings(
                 cancellationToken);
         }
 
+        var useFifo = InventoryValuationMethods.IsFifo(valuationMethod);
+        var issueLayers = new Dictionary<StockKey, List<InventoryCostLayer>>();
+
+        if (useFifo && !definition.IsReceipt)
+        {
+            foreach (var key in orderedLines.Select(Key).Distinct())
+            {
+                issueLayers[key] = await InventoryCostLayers.LoadAsync(
+                    database,
+                    context.TenantId,
+                    request.LegalEntityId,
+                    key,
+                    cancellationToken);
+            }
+        }
+
         foreach (var line in orderedLines)
         {
             var key = Key(line);
+            var entryId = Guid.NewGuid();
             var balance = balances[key];
 
                 var valuationKey = new ValuationKey(line.ItemId, line.Ownership, line.OwnerPartyId);
@@ -688,27 +726,35 @@ public sealed class StockMovementPostings(
                 if (definition.IsReceipt)
                 {
                     var receiptUnitCost = line.UnitCost ?? currentUnitCost;
-                    signedValue = Valuation.ReceiptValue(line.Quantity, receiptUnitCost);
+                    signedValue = useFifo
+                        ? ValuationFifo.ReceiptValue(line.Quantity, receiptUnitCost, line.LandedCostAmount ?? 0m)
+                        : Valuation.ReceiptValue(line.Quantity, receiptUnitCost);
 
-                    if (line.LandedCostAmount is { } landedCost && landedCost > 0)
+                    if (!useFifo && line.LandedCostAmount is { } landedCost && landedCost > 0)
                     {
                         signedValue = Valuation.RoundValue(signedValue + landedCost);
                     }
-                    var average = Valuation.MovingAverage(
-                        valuation.Quantity,
-                        valuation.Value,
-                        line.Quantity,
-                        signedValue);
+
                     var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + line.Quantity);
+                    var valueAfter = Valuation.RoundValue(valuation.Value + signedValue);
+                    var average = useFifo
+                        ? ValuationFifo.UnitCost(quantityAfter, valueAfter)
+                        : Valuation.MovingAverage(
+                            valuation.Quantity,
+                            valuation.Value,
+                            line.Quantity,
+                            signedValue);
                     updatedValuation = valuation with
                     {
                         Quantity = quantityAfter,
-                        Value = Valuation.RoundValue(valuation.Value + signedValue),
-                        AverageCost = average,
+                        Value = valueAfter,
+                        AverageCost = quantityAfter == 0 ? 0 : average,
                         Version = valuation.Version + 1,
                         UpdatedAt = now,
                     };
-                    unitCost = average;
+                    unitCost = useFifo
+                        ? ValuationFifo.UnitCost(line.Quantity, signedValue)
+                        : average;
 
                     updated = balance with
                     {
@@ -717,6 +763,21 @@ public sealed class StockMovementPostings(
                         AverageCost = InventoryValuations.DisplayAverage(updatedValuation),
                         Version = balance.Version + 1,
                     };
+
+                    if (useFifo)
+                    {
+                        InventoryCostLayers.AddReceipt(
+                            database,
+                            context.TenantId,
+                            request.LegalEntityId,
+                            key,
+                            line.Quantity,
+                            signedValue,
+                            entryId,
+                            line.LineNumber,
+                            now,
+                            now);
+                    }
                 }
                 else
                 {
@@ -902,32 +963,71 @@ public sealed class StockMovementPostings(
                                 context.CorrelationId));
                     }
 
-                    var issueUnitCost = line.UnitCost ?? currentUnitCost;
                     var quantityAfter = Amounts.RoundQuantity(valuation.Quantity - line.Quantity);
-                    var issueValue = quantityAfter == 0
-                        ? valuation.Value
-                        : Valuation.IssueValue(line.Quantity, issueUnitCost);
-                    unitCost = issueUnitCost;
-                    signedQuantity = -line.Quantity;
-                    signedValue = -issueValue;
-                    updatedValuation = valuation with
-                    {
-                        Quantity = quantityAfter,
-                        Value = Valuation.RoundValue(valuation.Value + signedValue),
-                        AverageCost = quantityAfter == 0 ? 0 : issueUnitCost,
-                        Version = valuation.Version + 1,
-                        UpdatedAt = now,
-                    };
                     var remaining = Amounts.RoundQuantity(balance.Quantity - line.Quantity);
 
-                    updated = balance with
+                    if (useFifo)
                     {
-                        Quantity = remaining,
-                        Reserved = reservedAfter,
-                        Value = Math.Max(0, Valuation.RoundValue(balance.Value + signedValue)),
-                        AverageCost = remaining == 0 ? 0 : InventoryValuations.DisplayAverage(updatedValuation),
-                        Version = balance.Version + 1,
-                    };
+                        var allocations = InventoryCostLayers.Consume(
+                            database,
+                            issueLayers[key],
+                            line.Quantity,
+                            context.TenantId,
+                            entryId,
+                            line.LineNumber,
+                            now);
+                        var issueValue = ValuationFifo.TotalValue(allocations);
+                        var valueAfter = quantityAfter == 0
+                            ? 0
+                            : Math.Max(0m, Valuation.RoundValue(valuation.Value - issueValue));
+                        unitCost = ValuationFifo.UnitCost(line.Quantity, issueValue);
+                        signedQuantity = -line.Quantity;
+                        signedValue = -issueValue;
+                        updatedValuation = valuation with
+                        {
+                            Quantity = quantityAfter,
+                            Value = valueAfter,
+                            AverageCost = quantityAfter == 0 ? 0 : ValuationFifo.UnitCost(quantityAfter, valueAfter),
+                            Version = valuation.Version + 1,
+                            UpdatedAt = now,
+                        };
+                        updated = balance with
+                        {
+                            Quantity = remaining,
+                            Reserved = reservedAfter,
+                            Value = remaining == 0
+                                ? 0
+                                : Math.Max(0, Valuation.RoundValue(balance.Value - issueValue)),
+                            AverageCost = remaining == 0 ? 0 : InventoryValuations.DisplayAverage(updatedValuation),
+                            Version = balance.Version + 1,
+                        };
+                    }
+                    else
+                    {
+                        var issueUnitCost = line.UnitCost ?? currentUnitCost;
+                        var issueValue = quantityAfter == 0
+                            ? valuation.Value
+                            : Valuation.IssueValue(line.Quantity, issueUnitCost);
+                        unitCost = issueUnitCost;
+                        signedQuantity = -line.Quantity;
+                        signedValue = -issueValue;
+                        updatedValuation = valuation with
+                        {
+                            Quantity = quantityAfter,
+                            Value = Valuation.RoundValue(valuation.Value + signedValue),
+                            AverageCost = quantityAfter == 0 ? 0 : issueUnitCost,
+                            Version = valuation.Version + 1,
+                            UpdatedAt = now,
+                        };
+                        updated = balance with
+                        {
+                            Quantity = remaining,
+                            Reserved = reservedAfter,
+                            Value = Math.Max(0, Valuation.RoundValue(balance.Value + signedValue)),
+                            AverageCost = remaining == 0 ? 0 : InventoryValuations.DisplayAverage(updatedValuation),
+                            Version = balance.Version + 1,
+                        };
+                    }
                 }
 
                 valuations[valuationKey] = updatedValuation;
@@ -936,7 +1036,7 @@ public sealed class StockMovementPostings(
 
                 var entry = new StockLedgerEntry
                 {
-                    Id = Guid.NewGuid(),
+                    Id = entryId,
                     TenantId = context.TenantId,
                     LegalEntityId = request.LegalEntityId,
                     PostingId = postingId,

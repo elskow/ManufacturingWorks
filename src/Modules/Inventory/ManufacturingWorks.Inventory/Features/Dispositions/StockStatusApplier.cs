@@ -123,6 +123,11 @@ public sealed class StockStatusApplier(
 
         var entity = await legalEntities.Get(legalEntityId, cancellationToken);
         InventoryFormat.EnsureActive(entity);
+        var useFifo = InventoryValuationMethods.IsFifo(await InventorySettingLookup.ValuationMethodAsync(
+            database,
+            tenantId,
+            legalEntityId,
+            cancellationToken));
 
         var dispositionId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
@@ -487,9 +492,12 @@ public sealed class StockStatusApplier(
                         ?? candidates.OrderByDescending(x => x.Quantity).ThenBy(x => x.StockStatus, StringComparer.Ordinal).First()
                     : candidates.OrderByDescending(x => x.Quantity).ThenBy(x => x.StockStatus, StringComparer.Ordinal).First();
                 var sourceStatus = source.StockStatus;
+                var sourceKey = new StockKey(line.ItemId, line.WarehouseId, line.StorageLocationId, line.LotId, line.SerialId, sourceStatus, line.Ownership, line.OwnerPartyId);
                 var targetKey = new StockKey(line.ItemId, line.WarehouseId, line.StorageLocationId, line.LotId, line.SerialId, line.TargetStatus, line.Ownership, line.OwnerPartyId);
                 var target = InventoryBalances.Find(rows, targetKey)
                     ?? throw new Rejection(RejectionCodes.INVENTORY_CONCURRENCY_CONFLICT, "The target balance row could not be locked.");
+                var sourceEntryId = Guid.NewGuid();
+                var targetEntryId = Guid.NewGuid();
                 var valuationKey = new ValuationKey(line.ItemId, line.Ownership, line.OwnerPartyId);
                 var valuation = valuations[valuationKey];
                 var currentUnitCost = InventoryValuations.CurrentUnitCost(valuation);
@@ -499,16 +507,50 @@ public sealed class StockStatusApplier(
                 var scrapQuantityAfter = targetIsScrap
                     ? Amounts.RoundQuantity(valuation.Quantity - line.Quantity)
                     : 0;
-                var value = targetIsScrap && scrapQuantityAfter == 0
-                    ? valuation.Value
-                    : transfersAtCost
-                        ? line.Quantity == source.Quantity
-                            ? source.Value
-                            : Valuation.RoundValue(source.Value * line.Quantity / source.Quantity)
-                        : Valuation.IssueValue(line.Quantity, currentUnitCost);
-                var unitCost = transfersAtCost
-                    ? Valuation.UnitCost(line.Quantity, value)
-                    : currentUnitCost;
+                decimal value;
+                decimal unitCost;
+                IReadOnlyList<FifoAllocation>? fifoAllocations = null;
+
+                if (useFifo)
+                {
+                    if (!sourceIsTransit && (transfersAtCost || targetIsScrap))
+                    {
+                        var layers = await InventoryCostLayers.LoadAsync(
+                            database,
+                            tenantId,
+                            legalEntityId,
+                            sourceKey,
+                            cancellationToken);
+                        fifoAllocations = InventoryCostLayers.Consume(
+                            database,
+                            layers,
+                            line.Quantity,
+                            tenantId,
+                            sourceEntryId,
+                            null,
+                            now);
+                        value = ValuationFifo.TotalValue(fifoAllocations);
+                        unitCost = ValuationFifo.UnitCost(line.Quantity, value);
+                    }
+                    else
+                    {
+                        value = Valuation.IssueValue(line.Quantity, currentUnitCost);
+                        unitCost = currentUnitCost;
+                    }
+                }
+                else
+                {
+                    value = targetIsScrap && scrapQuantityAfter == 0
+                        ? valuation.Value
+                        : transfersAtCost
+                            ? line.Quantity == source.Quantity
+                                ? source.Value
+                                : Valuation.RoundValue(source.Value * line.Quantity / source.Quantity)
+                            : Valuation.IssueValue(line.Quantity, currentUnitCost);
+                    unitCost = transfersAtCost
+                        ? Valuation.UnitCost(line.Quantity, value)
+                        : currentUnitCost;
+                }
 
                 if (targetIsScrap)
                 {
@@ -530,13 +572,18 @@ public sealed class StockStatusApplier(
                         hasAccountingScrap = true;
                         scrapValue += value;
                     }
+                    var scrapValueAfter = scrapQuantityAfter == 0
+                        ? 0
+                        : Math.Max(0, Valuation.RoundValue(valuation.Value - value));
                     valuations[valuationKey] = valuation with
                     {
                         Quantity = scrapQuantityAfter,
-                        Value = scrapQuantityAfter == 0
+                        Value = scrapValueAfter,
+                        AverageCost = scrapQuantityAfter == 0
                             ? 0
-                            : Math.Max(0, Valuation.RoundValue(valuation.Value - value)),
-                        AverageCost = scrapQuantityAfter == 0 ? 0 : currentUnitCost,
+                            : useFifo
+                                ? ValuationFifo.UnitCost(scrapQuantityAfter, scrapValueAfter)
+                                : currentUnitCost,
                         Version = valuation.Version + 1,
                         UpdatedAt = now,
                     };
@@ -544,15 +591,18 @@ public sealed class StockStatusApplier(
                 else if (sourceIsTransit)
                 {
                     var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + line.Quantity);
+                    var valueAfter = Valuation.RoundValue(valuation.Value + value);
                     valuations[valuationKey] = valuation with
                     {
                         Quantity = quantityAfter,
-                        Value = Valuation.RoundValue(valuation.Value + value),
-                        AverageCost = Valuation.MovingAverage(
-                            valuation.Quantity,
-                            valuation.Value,
-                            line.Quantity,
-                            value),
+                        Value = valueAfter,
+                        AverageCost = useFifo
+                            ? ValuationFifo.UnitCost(quantityAfter, valueAfter)
+                            : Valuation.MovingAverage(
+                                valuation.Quantity,
+                                valuation.Value,
+                                line.Quantity,
+                                value),
                         Version = valuation.Version + 1,
                         UpdatedAt = now,
                     };
@@ -580,10 +630,47 @@ public sealed class StockStatusApplier(
                 Replace(rows, updatedSource);
                 Replace(rows, updatedTarget);
 
+                if (useFifo && !targetIsScrap)
+                {
+                    if (fifoAllocations is not null)
+                    {
+                        var lineNumber = 1;
+
+                        foreach (var allocation in fifoAllocations)
+                        {
+                            InventoryCostLayers.AddReceipt(
+                                database,
+                                tenantId,
+                                legalEntityId,
+                                targetKey,
+                                allocation.Quantity,
+                                allocation.Value,
+                                targetEntryId,
+                                lineNumber++,
+                                allocation.ReceivedAt,
+                                allocation.CreatedAt);
+                        }
+                    }
+                    else
+                    {
+                        InventoryCostLayers.AddReceipt(
+                            database,
+                            tenantId,
+                            legalEntityId,
+                            targetKey,
+                            line.Quantity,
+                            value,
+                            targetEntryId,
+                            1,
+                            now,
+                            now);
+                    }
+                }
+
                 entries.Add(Entry(tenantId, legalEntityId, postingId, dispositionId, reference, line,
                     sourceModule, sourceType, sourceId,
                     sourceStatus, -line.Quantity, unitCost, -value, entity.BaseCurrency,
-                    actorUserId, eventId, correlationId, now));
+                    actorUserId, eventId, correlationId, now, sourceEntryId));
                 entries.Add(Entry(tenantId, legalEntityId, postingId, dispositionId, reference, line,
                     sourceModule, sourceType, sourceId,
                     line.TargetStatus,
@@ -594,7 +681,8 @@ public sealed class StockStatusApplier(
                     actorUserId,
                     eventId,
                     correlationId,
-                    now));
+                    now,
+                    targetEntryId));
 
                 linesOut.Add(new StockDispositionLine
                 {
@@ -862,9 +950,10 @@ public sealed class StockStatusApplier(
         Guid actorUserId,
         Guid eventId,
         string correlationId,
-        DateTimeOffset now) => new()
+        DateTimeOffset now,
+        Guid? entryId = null) => new()
     {
-        Id = Guid.NewGuid(),
+        Id = entryId ?? Guid.NewGuid(),
         TenantId = tenantId,
         LegalEntityId = legalEntityId,
         PostingId = postingId,

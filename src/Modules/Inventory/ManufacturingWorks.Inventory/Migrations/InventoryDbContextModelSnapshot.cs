@@ -187,6 +187,192 @@ namespace ManufacturingWorks.Inventory.Migrations
                     b.ToTable("cycle_count_lines", "inventory");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Inventory.InventoryCostLayer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<Guid?>("LotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lot_id");
+
+                    b.Property<decimal>("OriginalQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("original_quantity");
+
+                    b.Property<decimal>("OriginalValue")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("original_value");
+
+                    b.Property<Guid?>("OwnerPartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_party_id");
+
+                    b.Property<string>("Ownership")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("ownership");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<decimal>("RemainingQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("remaining_quantity");
+
+                    b.Property<decimal>("RemainingValue")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("remaining_value");
+
+                    b.Property<Guid?>("SerialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("serial_id");
+
+                    b.Property<Guid?>("SourceLedgerEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_ledger_entry_id");
+
+                    b.Property<int?>("SourceLineNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_line_number");
+
+                    b.Property<string>("StockStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("stock_status");
+
+                    b.Property<Guid?>("StorageLocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("storage_location_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("unit_cost");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_inventory_cost_layers");
+
+                    b.HasIndex("SourceLedgerEntryId")
+                        .HasDatabaseName("ix_inventory_cost_layers_source_ledger_entry_id");
+
+                    b.HasIndex("TenantId", "SourceLedgerEntryId", "SourceLineNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_inventory_cost_layers_tenant_id_source_ledger_entry_id_sour~")
+                        .HasFilter("source_ledger_entry_id IS NOT NULL");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "ItemId", "ReceivedAt")
+                        .HasDatabaseName("ix_inventory_cost_layers_tenant_id_legal_entity_id_item_id_rec~");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "ItemId", "WarehouseId", "StorageLocationId", "LotId", "SerialId", "StockStatus", "Ownership", "OwnerPartyId", "RemainingQuantity")
+                        .HasDatabaseName("ix_inventory_cost_layers_tenant_id_legal_entity_id_item_id_war~");
+
+                    b.ToTable("inventory_cost_layers", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_inventory_cost_layers_original_quantity", "original_quantity > 0");
+
+                            t.HasCheckConstraint("ck_inventory_cost_layers_original_value", "original_value >= 0");
+
+                            t.HasCheckConstraint("ck_inventory_cost_layers_remaining_quantity", "remaining_quantity >= 0 AND remaining_quantity <= original_quantity");
+
+                            t.HasCheckConstraint("ck_inventory_cost_layers_remaining_value", "remaining_value >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Inventory.InventoryCostLayerAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("IssueLedgerEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issue_ledger_entry_id");
+
+                    b.Property<int?>("IssueLineNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("issue_line_number");
+
+                    b.Property<Guid>("LayerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("layer_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("unit_cost");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("value");
+
+                    b.HasKey("Id")
+                        .HasName("pk_inventory_cost_layer_allocations");
+
+                    b.HasIndex("IssueLedgerEntryId")
+                        .HasDatabaseName("ix_inventory_cost_layer_allocations_issue_ledger_entry_id");
+
+                    b.HasIndex("LayerId")
+                        .HasDatabaseName("ix_inventory_cost_layer_allocations_layer_id");
+
+                    b.HasIndex("TenantId", "IssueLedgerEntryId")
+                        .HasDatabaseName("ix_inventory_cost_layer_allocations_tenant_id_issue_ledger_ent~");
+
+                    b.HasIndex("TenantId", "LayerId")
+                        .HasDatabaseName("ix_inventory_cost_layer_allocations_tenant_id_layer_id");
+
+                    b.ToTable("inventory_cost_layer_allocations", "inventory");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Inventory.InventorySetting", b =>
                 {
                     b.Property<Guid>("Id")
@@ -221,6 +407,14 @@ namespace ManufacturingWorks.Inventory.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
+
+                    b.Property<string>("ValuationMethod")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("moving_average")
+                        .HasColumnName("valuation_method");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -1768,6 +1962,31 @@ namespace ManufacturingWorks.Inventory.Migrations
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TenantId", "LegalEntityId", "ItemId", "Ownership", "OwnerPartyId"), false);
 
                     b.ToTable("stock_valuations", "inventory");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Inventory.InventoryCostLayer", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Inventory.StockLedgerEntry", null)
+                        .WithMany()
+                        .HasForeignKey("SourceLedgerEntryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_inventory_cost_layers_stock_ledger_entries_source_ledger_entr~");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Inventory.InventoryCostLayerAllocation", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Inventory.StockLedgerEntry", null)
+                        .WithMany()
+                        .HasForeignKey("IssueLedgerEntryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_inventory_cost_layer_allocations_stock_ledger_entries_issue_l~");
+
+                    b.HasOne("ManufacturingWorks.Inventory.InventoryCostLayer", null)
+                        .WithMany()
+                        .HasForeignKey("LayerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_cost_layer_allocations_inventory_cost_layers_laye~");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Inventory.ReservationConsumptionRecord", b =>

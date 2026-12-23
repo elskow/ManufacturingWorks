@@ -86,13 +86,15 @@ internal sealed record InventorySettingsView(
     Guid LegalEntityId,
     int TransitTimeoutDays,
     int ReservationExpiryDays,
+    string ValuationMethod,
     int Version,
     DateTimeOffset? UpdatedAt);
 
 internal sealed record UpdateInventorySettingsRequest(
     Guid LegalEntityId,
     int? TransitTimeoutDays,
-    int? ReservationExpiryDays);
+    int? ReservationExpiryDays,
+    string? ValuationMethod = null);
 
 internal sealed record StockReconciliationView(
     Guid LegalEntityId,
@@ -100,7 +102,8 @@ internal sealed record StockReconciliationView(
     bool Balanced,
     int DiscrepancyCount,
     IReadOnlyList<StockReconciliationBalanceRow> Balances,
-    IReadOnlyList<StockReconciliationValuationRow> Valuations);
+    IReadOnlyList<StockReconciliationValuationRow> Valuations,
+    IReadOnlyList<StockReconciliationLayerRow> Layers);
 
 internal sealed record StockReconciliationBalanceRow(
     Guid ItemId,
@@ -125,6 +128,18 @@ internal sealed record StockReconciliationValuationRow(
     QuantityView ValuationQuantity,
     QuantityView QuantityDifference,
     MoneyView LedgerValue,
+    MoneyView ValuationValue,
+    MoneyView ValueDifference,
+    bool Matches,
+    string Ownership,
+    Guid? OwnerPartyId);
+
+internal sealed record StockReconciliationLayerRow(
+    Guid ItemId,
+    QuantityView LayerQuantity,
+    QuantityView ValuationQuantity,
+    QuantityView QuantityDifference,
+    MoneyView LayerValue,
     MoneyView ValuationValue,
     MoneyView ValueDifference,
     bool Matches,
@@ -206,6 +221,34 @@ internal sealed record StockLedgerEntryView(
     Guid? ReversalOf,
     string Ownership,
     Guid? OwnerPartyId);
+
+internal sealed record InventoryCostLayerView(
+    Guid Id,
+    Guid LegalEntityId,
+    Guid ItemId,
+    string ItemCode,
+    string ItemName,
+    string Uom,
+    Guid WarehouseId,
+    Guid? StorageLocationId,
+    Guid? LotId,
+    string? LotCode,
+    Guid? SerialId,
+    string? SerialCode,
+    string StockStatus,
+    string Ownership,
+    Guid? OwnerPartyId,
+    Guid? SourceLedgerEntryId,
+    int? SourceLineNumber,
+    QuantityView OriginalQuantity,
+    QuantityView RemainingQuantity,
+    MoneyView UnitCost,
+    MoneyView OriginalValue,
+    MoneyView RemainingValue,
+    DateTimeOffset ReceivedAt,
+    DateTimeOffset CreatedAt,
+    int AgeDays,
+    int Version);
 
 internal sealed record PutawaySuggestionRowView(
     Guid StorageLocationId,

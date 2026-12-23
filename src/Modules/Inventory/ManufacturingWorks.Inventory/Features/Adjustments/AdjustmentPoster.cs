@@ -31,7 +31,8 @@ internal sealed record AdjustmentInstruction(
     string Ownership,
     Guid? OwnerPartyId,
     decimal? ExplicitUnitCost = null,
-    bool BypassApproval = false);
+    bool BypassApproval = false,
+    Guid? LedgerEntryId = null);
 
 internal sealed record AdjustmentComputation(
     decimal UnitCost,
@@ -59,7 +60,8 @@ internal static class AdjustmentPoster
         AdjustmentInstruction instruction,
         Guid tenantId,
         DateTimeOffset now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool applyFifo = false)
     {
         if (instruction.QuantityDelta == 0)
         {
@@ -173,9 +175,35 @@ internal static class AdjustmentPoster
             instruction.LegalEntityId,
             key,
             cancellationToken);
+        var useFifo = InventoryValuationMethods.IsFifo(await InventorySettingLookup.ValuationMethodAsync(
+            database,
+            tenantId,
+            instruction.LegalEntityId,
+            cancellationToken));
         var computation = originalEntry is not null
-            ? ComputeReversal(instruction, originalEntry, valuation, balance, now)
-            : Compute(instruction, valuation, balance, now);
+            ? useFifo && InventoryValuationMethods.IsValuedStockStatus(instruction.StockStatus)
+                ? await ComputeFifoReversalAsync(
+                    database,
+                    tenantId,
+                    instruction,
+                    originalEntry,
+                    valuation,
+                    balance,
+                    now,
+                    applyFifo,
+                    cancellationToken)
+                : ComputeReversal(instruction, originalEntry, valuation, balance, now)
+            : useFifo && InventoryValuationMethods.IsValuedStockStatus(instruction.StockStatus)
+                ? await ComputeFifoAsync(
+                    database,
+                    tenantId,
+                    instruction,
+                    valuation,
+                    balance,
+                    now,
+                    applyFifo,
+                    cancellationToken)
+                : Compute(instruction, valuation, balance, now);
 
         return new AdjustmentPreview(valuation, balance, computation);
     }
@@ -244,7 +272,8 @@ internal static class AdjustmentPoster
         Guid? approvalInstanceId,
         CancellationToken cancellationToken)
     {
-        var prepared = await PrepareAsync(database, instruction, tenantId, now, cancellationToken);
+        instruction = instruction with { LedgerEntryId = instruction.LedgerEntryId ?? Guid.NewGuid() };
+        var prepared = await PrepareAsync(database, instruction, tenantId, now, cancellationToken, applyFifo: true);
         var computation = prepared.Computation;
 
         if (computation.UpdatedValuation is { } updatedValuation)
@@ -344,7 +373,7 @@ internal static class AdjustmentPoster
 
         database.StockLedgerEntries.Add(new StockLedgerEntry
         {
-            Id = Guid.NewGuid(),
+            Id = instruction.LedgerEntryId ?? Guid.NewGuid(),
             TenantId = tenantId,
             LegalEntityId = instruction.LegalEntityId,
             PostingId = postingId,
@@ -430,6 +459,352 @@ internal static class AdjustmentPoster
         Outbox.Add(database, outbox);
 
         return new AdjustmentOutcome(header, line, posting, outbox);
+    }
+
+    private static async Task<AdjustmentComputation> ComputeFifoReversalAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        AdjustmentInstruction instruction,
+        StockLedgerEntry original,
+        StockValuation valuation,
+        StockBalance balance,
+        DateTimeOffset now,
+        bool applyFifo,
+        CancellationToken cancellationToken)
+    {
+        var quantity = Math.Abs(original.Quantity);
+        var key = new StockKey(
+            instruction.ItemId,
+            instruction.WarehouseId,
+            instruction.StorageLocationId,
+            instruction.LotId,
+            instruction.SerialId,
+            instruction.StockStatus,
+            instruction.Ownership,
+            instruction.OwnerPartyId);
+        decimal valueDelta;
+        var ledgerEntryId = instruction.LedgerEntryId;
+
+        if (original.Quantity > 0)
+        {
+            if (balance.Quantity < quantity)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                    "The reversal exceeds the on-hand quantity of the stock key.",
+                    new Dictionary<string, string>
+                    {
+                        ["onHand"] = balance.Quantity.ToString("0.000000"),
+                        ["requested"] = quantity.ToString("0.000000"),
+                    });
+            }
+
+            var layers = await database.InventoryCostLayers
+                .AsTracking()
+                .Where(x => x.TenantId == tenantId
+                    && x.LegalEntityId == instruction.LegalEntityId
+                    && x.SourceLedgerEntryId == original.Id
+                    && x.RemainingQuantity > 0)
+                .OrderBy(x => x.ReceivedAt)
+                .ThenBy(x => x.CreatedAt)
+                .ThenBy(x => x.Id)
+                .ToListAsync(cancellationToken);
+
+            if (applyFifo)
+            {
+                var allocationLedgerId = ledgerEntryId
+                    ?? throw new Rejection(
+                        RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED,
+                        "The adjustment ledger entry identifier is required for FIFO layers.");
+                var allocations = InventoryCostLayers.Consume(
+                    database,
+                    layers,
+                    quantity,
+                    tenantId,
+                    allocationLedgerId,
+                    null,
+                    now);
+                valueDelta = -ValuationFifo.TotalValue(allocations);
+            }
+            else
+            {
+                valueDelta = -ValuationFifo.TotalValue(ValuationFifo.Allocate(layers, quantity));
+            }
+        }
+        else
+        {
+            var allocations = await database.InventoryCostLayerAllocations
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.IssueLedgerEntryId == original.Id)
+                .OrderBy(x => x.CreatedAt)
+                .ThenBy(x => x.Id)
+                .ToListAsync(cancellationToken);
+
+            if (allocations.Count > 0)
+            {
+                valueDelta = Valuation.RoundValue(allocations.Sum(x => x.Value));
+
+                if (applyFifo)
+                {
+                    var layerIds = allocations.Select(x => x.LayerId).Distinct().ToList();
+                    var layers = await database.InventoryCostLayers
+                        .AsTracking()
+                        .Where(x => x.TenantId == tenantId
+                            && x.LegalEntityId == instruction.LegalEntityId
+                            && layerIds.Contains(x.Id))
+                        .OrderBy(x => x.Id)
+                        .ToListAsync(cancellationToken);
+
+                    foreach (var allocation in allocations)
+                    {
+                        var layer = layers.FirstOrDefault(x => x.Id == allocation.LayerId)
+                            ?? throw new Rejection(
+                                RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED,
+                                "The original FIFO allocation layer no longer exists.");
+                        var restoredQuantity = Amounts.RoundQuantity(layer.RemainingQuantity + allocation.Quantity);
+                        var restoredValue = Valuation.RoundValue(layer.RemainingValue + allocation.Value);
+
+                        if (restoredQuantity > layer.OriginalQuantity
+                            || restoredValue > layer.OriginalValue + 0.0001m)
+                        {
+                            throw new Rejection(
+                                RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED,
+                                "The original FIFO allocation no longer fits its cost layer.");
+                        }
+
+                        var updatedLayer = layer with
+                        {
+                            RemainingQuantity = restoredQuantity,
+                            RemainingValue = Math.Min(restoredValue, layer.OriginalValue),
+                            Version = layer.Version + 1,
+                        };
+                        database.Entry(layer).CurrentValues.SetValues(updatedLayer);
+                        var index = layers.FindIndex(x => x.Id == layer.Id);
+                        layers[index] = updatedLayer;
+                    }
+                }
+            }
+            else
+            {
+                valueDelta = -original.Value;
+
+                if (applyFifo)
+                {
+                    var allocationLedgerId = ledgerEntryId
+                        ?? throw new Rejection(
+                            RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED,
+                            "The adjustment ledger entry identifier is required for FIFO layers.");
+                    InventoryCostLayers.AddReceipt(
+                        database,
+                        tenantId,
+                        instruction.LegalEntityId,
+                        key,
+                        quantity,
+                        valueDelta,
+                        allocationLedgerId,
+                        1,
+                        now,
+                        now);
+                }
+            }
+        }
+
+        var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + (original.Quantity > 0 ? -quantity : quantity));
+        var valueAfter = quantityAfter == 0
+            ? 0
+            : Math.Max(0, Valuation.RoundValue(valuation.Value + valueDelta));
+        var updatedValuation = valuation with
+        {
+            Quantity = quantityAfter,
+            Value = valueAfter,
+            AverageCost = quantityAfter == 0 ? 0 : ValuationFifo.UnitCost(quantityAfter, valueAfter),
+            Version = valuation.Version + 1,
+            UpdatedAt = now,
+        };
+        var displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
+        var remaining = Amounts.RoundQuantity(balance.Quantity + (original.Quantity > 0 ? -quantity : quantity));
+        var updated = balance with
+        {
+            Quantity = remaining,
+            Value = remaining == 0
+                ? 0
+                : Math.Max(0, Valuation.RoundValue(balance.Value + valueDelta)),
+            AverageCost = remaining == 0 ? 0 : displayAverage,
+            Version = balance.Version + 1,
+        };
+        var threshold = Math.Abs(balance.Value) * AdjustmentStatuses.ApprovalRatio;
+        var requiresApproval = valueDelta != 0m && Math.Abs(valueDelta) > threshold;
+        var unitCost = ValuationFifo.UnitCost(quantity, Math.Abs(valueDelta));
+
+        return new AdjustmentComputation(
+            unitCost,
+            valueDelta,
+            displayAverage,
+            requiresApproval,
+            updatedValuation,
+            updated);
+    }
+
+    private static async Task<AdjustmentComputation> ComputeFifoAsync(
+        InventoryDbContext database,
+        Guid tenantId,
+        AdjustmentInstruction instruction,
+        StockValuation valuation,
+        StockBalance balance,
+        DateTimeOffset now,
+        bool applyFifo,
+        CancellationToken cancellationToken)
+    {
+        var quantity = Math.Abs(instruction.QuantityDelta);
+        var key = new StockKey(
+            instruction.ItemId,
+            instruction.WarehouseId,
+            instruction.StorageLocationId,
+            instruction.LotId,
+            instruction.SerialId,
+            instruction.StockStatus,
+            instruction.Ownership,
+            instruction.OwnerPartyId);
+        var displayAverage = InventoryValuations.DisplayAverage(valuation);
+        StockValuation? updatedValuation;
+        StockBalance updated;
+        decimal unitCost;
+        decimal valueDelta;
+
+        if (instruction.QuantityDelta > 0)
+        {
+            unitCost = instruction.ExplicitUnitCost ?? InventoryValuations.CurrentUnitCost(valuation);
+            valueDelta = ValuationFifo.ReceiptValue(quantity, unitCost, 0m);
+            var quantityAfter = Amounts.RoundQuantity(valuation.Quantity + quantity);
+            var valueAfter = Valuation.RoundValue(valuation.Value + valueDelta);
+            updatedValuation = valuation with
+            {
+                Quantity = quantityAfter,
+                Value = valueAfter,
+                AverageCost = quantityAfter == 0 ? 0 : ValuationFifo.UnitCost(quantityAfter, valueAfter),
+                Version = valuation.Version + 1,
+                UpdatedAt = now,
+            };
+            displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
+            updated = balance with
+            {
+                Quantity = Amounts.RoundQuantity(balance.Quantity + quantity),
+                Value = Valuation.RoundValue(balance.Value + valueDelta),
+                AverageCost = displayAverage,
+                Version = balance.Version + 1,
+            };
+
+            if (applyFifo)
+            {
+                var ledgerEntryId = instruction.LedgerEntryId
+                    ?? throw new Rejection(
+                        RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED,
+                        "The adjustment ledger entry identifier is required for FIFO layers.");
+                InventoryCostLayers.AddReceipt(
+                    database,
+                    tenantId,
+                    instruction.LegalEntityId,
+                    key,
+                    quantity,
+                    valueDelta,
+                    ledgerEntryId,
+                    1,
+                    now,
+                    now);
+            }
+        }
+        else
+        {
+            if (balance.Quantity < quantity)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                    "The adjustment exceeds the on-hand quantity of the stock key.",
+                    new Dictionary<string, string>
+                    {
+                        ["onHand"] = balance.Quantity.ToString("0.000000"),
+                        ["requested"] = quantity.ToString("0.000000"),
+                    });
+            }
+
+            if (valuation.Quantity < quantity)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_INSUFFICIENT_ON_HAND,
+                    "The adjustment exceeds the legal-entity quantity.",
+                    new Dictionary<string, string>
+                    {
+                        ["onHand"] = valuation.Quantity.ToString("0.000000"),
+                        ["requested"] = quantity.ToString("0.000000"),
+                    });
+            }
+
+            var layers = await InventoryCostLayers.LoadAsync(
+                database,
+                tenantId,
+                instruction.LegalEntityId,
+                key,
+                cancellationToken);
+            decimal issueValue;
+
+            if (applyFifo)
+            {
+                var ledgerEntryId = instruction.LedgerEntryId
+                    ?? throw new Rejection(
+                        RejectionCodes.INVENTORY_POSTING_REPLAY_FAILED,
+                        "The adjustment ledger entry identifier is required for FIFO layers.");
+                var allocations = InventoryCostLayers.Consume(
+                    database,
+                    layers,
+                    quantity,
+                    tenantId,
+                    ledgerEntryId,
+                    1,
+                    now);
+                issueValue = ValuationFifo.TotalValue(allocations);
+            }
+            else
+            {
+                issueValue = ValuationFifo.TotalValue(ValuationFifo.Allocate(layers, quantity));
+            }
+
+            unitCost = ValuationFifo.UnitCost(quantity, issueValue);
+            valueDelta = -issueValue;
+            var quantityAfter = Amounts.RoundQuantity(valuation.Quantity - quantity);
+            var valueAfter = quantityAfter == 0
+                ? 0
+                : Math.Max(0, Valuation.RoundValue(valuation.Value - issueValue));
+            updatedValuation = valuation with
+            {
+                Quantity = quantityAfter,
+                Value = valueAfter,
+                AverageCost = quantityAfter == 0 ? 0 : ValuationFifo.UnitCost(quantityAfter, valueAfter),
+                Version = valuation.Version + 1,
+                UpdatedAt = now,
+            };
+            displayAverage = InventoryValuations.DisplayAverage(updatedValuation);
+            var remaining = Amounts.RoundQuantity(balance.Quantity - quantity);
+            updated = balance with
+            {
+                Quantity = remaining,
+                Value = remaining == 0
+                    ? 0
+                    : Math.Max(0, Valuation.RoundValue(balance.Value - issueValue)),
+                AverageCost = remaining == 0 ? 0 : displayAverage,
+                Version = balance.Version + 1,
+            };
+        }
+
+        var threshold = Math.Abs(balance.Value) * AdjustmentStatuses.ApprovalRatio;
+        var requiresApproval = valueDelta != 0m && Math.Abs(valueDelta) > threshold;
+
+        return new AdjustmentComputation(
+            unitCost,
+            valueDelta,
+            displayAverage,
+            requiresApproval,
+            updatedValuation,
+            updated);
     }
 
     private static AdjustmentComputation ComputeReversal(

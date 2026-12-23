@@ -40,7 +40,7 @@ public partial class Stock : IDisposable
 
     private static readonly string[] KnownSections =
     [
-        "availability", "balances", "ledger", "adjustments",
+        "availability", "balances", "ledger", "cost-layers", "adjustments",
         "cycle-counts", "transfers", "reservations", "pick-tasks", "reconciliation", "settings",
     ];
 
@@ -120,6 +120,11 @@ public partial class Stock : IDisposable
     private List<StockLedgerEntry> _ledger = [];
     private string? _ledgerCursor;
     private bool _ledgerTruncated;
+    private List<InventoryCostLayer> _costLayers = [];
+    private string? _costLayersCursor;
+    private bool _costLayersTruncated;
+    private bool _costLayersLoading;
+    private bool _costLayersLoadingMore;
     private bool _ledgerLoading;
     private int _ledgerPageSize = 20;
     private DateTime? _ledgerFromDate;
@@ -140,6 +145,7 @@ public partial class Stock : IDisposable
     private bool _savingSettings;
     private string _settingsTransitDays = "";
     private string _settingsReservationDays = "";
+    private string _settingsValuationMethod = "moving_average";
     private readonly Dictionary<string, string> _fieldErrors = new(StringComparer.Ordinal);
     private List<Reservation> _reservations = [];
 
@@ -785,6 +791,7 @@ public partial class Stock : IDisposable
         await LoadAvailabilityAsync();
         await LoadBalancesAsync();
         await LoadLedgerAsync();
+        await LoadCostLayersAsync();
         await LoadReservationsAsync();
         await LoadTransfersAsync();
         await LoadCycleCountsAsync();
@@ -938,6 +945,87 @@ public partial class Stock : IDisposable
 
     private IEnumerable<StockReconciliationValuationRow> DiscrepantValuations =>
         _reconciliation?.Valuations.Where(row => !row.Matches) ?? [];
+
+    private IEnumerable<StockReconciliationLayerRow> DiscrepantLayers =>
+        _reconciliation?.Layers.Where(row => !row.Matches) ?? [];
+
+    private async Task LoadCostLayersAsync()
+    {
+        _costLayers = [];
+        _costLayersCursor = null;
+        _costLayersTruncated = false;
+
+        if (_entityId is not { } entityId)
+        {
+            return;
+        }
+
+        _costLayersLoading = true;
+
+        try
+        {
+            var result = await Api.GetAsync<Page<InventoryCostLayer>>(CostLayersPath(entityId, null));
+
+            if (!result.Ok || result.Value is null)
+            {
+                _actionProblem = result.Problem;
+                return;
+            }
+
+            _costLayers = result.Value.Items.ToList();
+            _costLayersCursor = result.Value.Meta.NextCursor;
+            _costLayersTruncated = result.Value.Meta.HasMore;
+        }
+        finally
+        {
+            _costLayersLoading = false;
+        }
+    }
+
+    private async Task LoadMoreCostLayersAsync()
+    {
+        if (_entityId is not { } entityId || _costLayersCursor is not { } cursor || _costLayersLoadingMore)
+        {
+            return;
+        }
+
+        _actionProblem = null;
+        _costLayersLoadingMore = true;
+        var result = await Api.GetAsync<Page<InventoryCostLayer>>(CostLayersPath(entityId, cursor));
+        _costLayersLoadingMore = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _costLayers.AddRange(result.Value.Items);
+        _costLayersCursor = result.Value.Meta.NextCursor;
+        _costLayersTruncated = result.Value.Meta.HasMore;
+    }
+
+    private string CostLayersPath(Guid entityId, string? cursor)
+    {
+        var path = $"inventory-cost-layers?legalEntityId={entityId}&remainingOnly=true&limit=100";
+
+        if (_warehouseId is { } warehouseId)
+        {
+            path += $"&warehouseId={warehouseId}";
+        }
+
+        if (_itemFilterId is { } itemId)
+        {
+            path += $"&itemId={itemId}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(cursor))
+        {
+            path += $"&cursor={Uri.EscapeDataString(cursor)}";
+        }
+
+        return path;
+    }
 
     private async Task LoadReconciliationAsync()
     {
@@ -1485,6 +1573,7 @@ public partial class Stock : IDisposable
         _inventorySettings = null;
         _settingsTransitDays = "";
         _settingsReservationDays = "";
+        _settingsValuationMethod = "moving_average";
 
         if (_entityId is not { } entityId)
         {
@@ -1509,6 +1598,9 @@ public partial class Stock : IDisposable
         _inventorySettings = settings;
         _settingsTransitDays = settings.TransitTimeoutDays.ToString(CultureInfo.InvariantCulture);
         _settingsReservationDays = settings.ReservationExpiryDays.ToString(CultureInfo.InvariantCulture);
+        _settingsValuationMethod = string.IsNullOrWhiteSpace(settings.ValuationMethod)
+            ? "moving_average"
+            : settings.ValuationMethod;
     }
 
     private async Task SaveInventorySettingsAsync()
@@ -1536,22 +1628,31 @@ public partial class Stock : IDisposable
             return;
         }
 
+        var valuationMethod = _settingsValuationMethod == "fifo" ? "fifo" : "moving_average";
         _savingSettings = true;
         var result = await Api.PutAsync<InventorySettings>("inventory-settings", new
         {
             legalEntityId = entityId,
             transitTimeoutDays = transit,
             reservationExpiryDays = reservationExpiry,
+            valuationMethod,
         });
         _savingSettings = false;
 
         if (!result.Ok || result.Value is null)
         {
             _actionProblem = result.Problem;
+
+            if (result.Problem?.Fields.TryGetValue("valuationMethod", out var valuationError) == true)
+            {
+                await ShowFieldErrorAsync("settings-valuation", valuationError);
+            }
+
             return;
         }
 
         ApplyInventorySettings(result.Value);
+        await LoadCostLayersAsync();
         _success = $"Inventory settings saved for {EntityLabel} (version {result.Value.Version}).";
     }
 

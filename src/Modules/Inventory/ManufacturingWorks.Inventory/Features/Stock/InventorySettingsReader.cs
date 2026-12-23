@@ -20,6 +20,7 @@ public sealed class InventorySettingsReader(InventoryDbContext database) : IInve
             legalEntityId,
             settings?.TransitTimeoutDays ?? InventorySettingDefaults.TransitTimeoutDays,
             settings?.ReservationExpiryDays ?? InventorySettingDefaults.ReservationExpiryDays,
+            InventoryValuationMethods.DefaultOr(settings?.ValuationMethod),
             settings?.Version ?? 0);
     }
 }

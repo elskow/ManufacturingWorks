@@ -46,6 +46,31 @@ public sealed record Quotation(
     DateTimeOffset? RejectedAt,
     string? RejectionReason,
     IReadOnlyList<QuotationLine> Lines,
+    int Version,
+    Guid CurrentRevisionId,
+    int RevisionNumber);
+
+public sealed record QuotationRevision(
+    Guid Id,
+    Guid QuotationId,
+    string QuotationNumber,
+    Guid LegalEntityId,
+    Guid CustomerId,
+    int RevisionNumber,
+    string Status,
+    bool IsCurrent,
+    DateOnly QuotationDate,
+    DateOnly RequestedDeliveryDate,
+    DateOnly ValidityEndDate,
+    string Currency,
+    MoneyValue TotalAmount,
+    DateTimeOffset? AcceptedAt,
+    DateTimeOffset? RejectedAt,
+    string? RejectionReason,
+    IReadOnlyList<QuotationLine> Lines,
+    Guid CreatedBy,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
     int Version);
 
 public sealed record SalesOrderLine(
@@ -104,6 +129,40 @@ public sealed record SalesOrder(
     string? CustomerPurchaseOrderNumber,
     DateOnly? CustomerPurchaseOrderDate,
     ShipToSnapshot? ShipTo);
+
+public sealed record SalesOrderAmendmentLine(
+    Guid SalesOrderLineId,
+    int LineNumber,
+    Guid ItemId,
+    string Uom,
+    DateOnly RequiredDate,
+    QuantityValue OrderedQuantity,
+    QuantityValue ReservedQuantity,
+    QuantityValue DeliveredQuantity,
+    MoneyValue UnitPrice,
+    string PriceSource,
+    Guid? PriceReferenceId,
+    string DiscountPercent,
+    string AppliedMaxDiscountPercent,
+    Guid? DiscountOverrideActorId,
+    string? DiscountOverrideReason,
+    MoneyValue LineAmount,
+    string Currency);
+
+public sealed record SalesOrderAmendment(
+    Guid Id,
+    Guid SalesOrderId,
+    int OrderVersion,
+    int PreviousOrderVersion,
+    string Status,
+    string PreviousStatus,
+    string Reason,
+    MoneyValue PreviousTotalAmount,
+    MoneyValue TotalAmount,
+    string Currency,
+    Guid ActorUserId,
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<SalesOrderAmendmentLine> Lines);
 
 public sealed record DeliveryRequestLine(
     Guid Id,

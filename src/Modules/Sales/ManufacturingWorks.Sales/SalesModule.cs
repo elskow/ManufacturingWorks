@@ -62,6 +62,32 @@ public static class SalesModule
             .Produces<QuotationView>()
             .WithIfMatch()
             .WithETag();
+        group.MapPost("/quotations/{quotationId:guid}/revisions", QuotationsEndpoints.CreateRevision)
+            .Produces<QuotationRevisionView>(StatusCodes.Status201Created)
+            .WithIfMatch()
+            .WithETag();
+        group.MapGet("/quotations/{quotationId:guid}/revisions", QuotationsEndpoints.ListRevisions)
+            .Produces<PageView<QuotationRevisionView>>()
+            .WithPaging();
+        group.MapGet("/quotations/{quotationId:guid}/revisions/{revisionId:guid}", QuotationsEndpoints.GetRevision)
+            .Produces<QuotationRevisionView>()
+            .WithETag();
+        group.MapPut("/quotations/{quotationId:guid}/revisions/{revisionId:guid}", QuotationsEndpoints.UpdateRevision)
+            .Produces<QuotationRevisionView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/quotations/{quotationId:guid}/revisions/{revisionId:guid}/issue", QuotationsEndpoints.IssueRevision)
+            .Produces<QuotationRevisionView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/quotations/{quotationId:guid}/revisions/{revisionId:guid}/accept", QuotationsEndpoints.AcceptRevision)
+            .Produces<QuotationRevisionView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/quotations/{quotationId:guid}/revisions/{revisionId:guid}/reject", QuotationsEndpoints.RejectRevision)
+            .Produces<QuotationRevisionView>()
+            .WithIfMatch()
+            .WithETag();
 
         group.MapGet("/sales-orders", SalesOrdersEndpoints.List)
             .Produces<PageView<SalesOrderView>>()
@@ -97,6 +123,14 @@ public static class SalesModule
             .Produces<SalesOrderView>()
             .WithIfMatch()
             .WithETag();
+        group.MapPost("/sales-orders/{salesOrderId:guid}/amendments", SalesOrderAmendmentEndpoints.Amend)
+            .Produces<SalesOrderView>()
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
+        group.MapGet("/sales-orders/{salesOrderId:guid}/amendments", SalesOrderAmendmentEndpoints.List)
+            .Produces<PageView<SalesOrderAmendmentView>>()
+            .WithPaging();
 
         group.MapGet("/delivery-requests", DeliveryRequestsEndpoints.List)
             .Produces<PageView<DeliveryRequestView>>()

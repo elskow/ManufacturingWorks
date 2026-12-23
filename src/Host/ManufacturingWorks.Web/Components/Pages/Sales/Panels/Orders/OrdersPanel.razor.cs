@@ -458,6 +458,14 @@ public partial class OrdersPanel
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
 
+    private async Task OrderAmendedAsync(SalesOrder order)
+    {
+        _actionProblem = null;
+        _success = $"Sales order {order.OrderNumber} amended to version {order.Version}.";
+        await LoadAsync();
+        _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
+    }
+
     private async Task CancelOrderAsync(SalesOrder order)
     {
         _actionProblem = null;

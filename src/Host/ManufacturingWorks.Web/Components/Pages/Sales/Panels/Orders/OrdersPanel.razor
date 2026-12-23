@@ -71,7 +71,8 @@
                          OnConfirmWithOverride="ConfirmOverrideAsync"
                          OnReserveLines="ReserveOrderWithSelectionsAsync"
                          OnCancel="CancelOrderAsync"
-                         OnCancelLine="CancelLineAsync" />
+                         OnCancelLine="CancelLineAsync"
+                         OnAmended="OrderAmendedAsync" />
         }
 
         @if (filteredOrders.Count == 0)

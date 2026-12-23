@@ -5,6 +5,7 @@ public sealed record Quotation
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
+    public Guid CurrentRevisionId { get; init; }
     public int Version { get; init; }
     public string DocumentNumber { get; init; } = "";
     public Guid LegalEntityId { get; init; }
@@ -23,11 +24,32 @@ public sealed record Quotation
     public DateTimeOffset UpdatedAt { get; init; }
 }
 
-public sealed record QuotationLine
+public sealed record QuotationRevision
 {
     public Guid Id { get; init; }
     public Guid TenantId { get; init; }
     public Guid QuotationId { get; init; }
+    public int RevisionNumber { get; init; }
+    public int Version { get; init; }
+    public string Status { get; init; } = "";
+    public DateOnly QuotationDate { get; init; }
+    public DateOnly RequestedDeliveryDate { get; init; }
+    public DateOnly ValidityEndDate { get; init; }
+    public string Currency { get; init; } = "";
+    public decimal TotalAmount { get; init; }
+    public DateTimeOffset? AcceptedAt { get; init; }
+    public string? RejectionReason { get; init; }
+    public DateTimeOffset? RejectedAt { get; init; }
+    public Guid CreatedBy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
+public sealed record QuotationRevisionLine
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid RevisionId { get; init; }
     public int LineNumber { get; init; }
     public Guid ItemId { get; init; }
     public decimal Quantity { get; init; }
@@ -342,6 +364,24 @@ public sealed record SalesReturnLine
     public string? DispositionReference { get; init; }
 }
 
+public sealed record SalesOrderAmendment
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid SalesOrderId { get; init; }
+    public int OrderVersion { get; init; }
+    public int PreviousOrderVersion { get; init; }
+    public string Status { get; init; } = "";
+    public string PreviousStatus { get; init; } = "";
+    public string Reason { get; init; } = "";
+    public decimal PreviousTotalAmount { get; init; }
+    public decimal TotalAmount { get; init; }
+    public string Currency { get; init; } = "";
+    public string LinesJson { get; init; } = "";
+    public Guid ActorUserId { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
 public sealed record IdempotencyKey
 {
     public Guid Id { get; init; }
@@ -349,6 +389,7 @@ public sealed record IdempotencyKey
     public string Operation { get; init; } = "";
     public string Key { get; init; } = "";
     public Guid ResourceId { get; init; }
+    public string? RequestFingerprint { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 }
 

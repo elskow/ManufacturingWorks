@@ -193,7 +193,8 @@ internal static class SalesOrdersEndpoints
         }
 
         Quotation? quotation = null;
-        List<QuotationLine> quotationLines = [];
+        QuotationRevision? quotationRevision = null;
+        List<QuotationRevisionLine> quotationLines = [];
 
         if (body.SourceQuotationId is { } quotationId)
         {
@@ -224,7 +225,9 @@ internal static class SalesOrdersEndpoints
                     new Dictionary<string, string> { ["sourceQuotationId"] = quotationId.ToString() });
             }
 
-            quotationLines = await QuotationQueries.LinesAsync(database, tenantId, quotationId, cancellationToken);
+            quotationRevision = await QuotationQueries.CurrentRevisionAsync(database, tenantId, quotation, cancellationToken)
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No quotation revision matches the identifier.");
+            quotationLines = await QuotationQueries.LinesAsync(database, tenantId, quotationRevision.Id, cancellationToken);
         }
 
         var orderDate = Format.EnsureDate(body.OrderDate, "orderDate");
@@ -309,7 +312,7 @@ internal static class SalesOrdersEndpoints
                 payload.RequiredDate ?? body.RequestedDeliveryDate,
                 $"{field}.requiredDate");
 
-            QuotationLine? quoted = null;
+            QuotationRevisionLine? quoted = null;
 
             if (quotation is not null)
             {
@@ -471,8 +474,18 @@ internal static class SalesOrdersEndpoints
         {
             var lockedQuotation = await QuotationQueries.LockAsync(database, tenantId, quotation.Id, cancellationToken);
 
-            if (lockedQuotation.Status != QuotationStatuses.Accepted)
+            if (lockedQuotation.Status != QuotationStatuses.Accepted
+                || quotationRevision is null
+                || lockedQuotation.CurrentRevisionId != quotationRevision.Id)
             {
+                if (quotationRevision is not null && lockedQuotation.CurrentRevisionId != quotationRevision.Id)
+                {
+                    throw new Rejection(
+                        RejectionCodes.SALES_QUOTATION_REVISION_SUPERSEDED,
+                        "The accepted quotation revision has been superseded.",
+                        new Dictionary<string, string> { ["currentRevisionId"] = lockedQuotation.CurrentRevisionId.ToString() });
+                }
+
                 throw new Rejection(
                     RejectionCodes.SALES_QUOTATION_NOT_ACCEPTED,
                     "A sales order can cite only an accepted quotation.",

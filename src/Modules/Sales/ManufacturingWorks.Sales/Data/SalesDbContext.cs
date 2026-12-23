@@ -7,7 +7,8 @@ namespace ManufacturingWorks.Sales;
 public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : DbContext(options)
 {
     public DbSet<Quotation> Quotations => Set<Quotation>();
-    public DbSet<QuotationLine> QuotationLines => Set<QuotationLine>();
+    public DbSet<QuotationRevision> QuotationRevisions => Set<QuotationRevision>();
+    public DbSet<QuotationRevisionLine> QuotationRevisionLines => Set<QuotationRevisionLine>();
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
     public DbSet<SalesOrderLine> SalesOrderLines => Set<SalesOrderLine>();
     public DbSet<SalesOrderLineReservation> SalesOrderLineReservations => Set<SalesOrderLineReservation>();
@@ -21,6 +22,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
     public DbSet<CustomerInvoiceRequestLine> CustomerInvoiceRequestLines => Set<CustomerInvoiceRequestLine>();
     public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
     public DbSet<SalesReturnLine> SalesReturnLines => Set<SalesReturnLine>();
+    public DbSet<SalesOrderAmendment> SalesOrderAmendments => Set<SalesOrderAmendment>();
     public DbSet<IdempotencyKey> IdempotencyKeys => Set<IdempotencyKey>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<SalesInboxMessage> SalesInboxMessages => Set<SalesInboxMessage>();
@@ -34,6 +36,7 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.DocumentNumber }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status, x.CreatedAt });
             entity.HasIndex(x => new { x.TenantId, x.CustomerId, x.CreatedAt });
+            entity.HasIndex(x => new { x.TenantId, x.CurrentRevisionId });
             entity.Property(x => x.DocumentNumber).HasMaxLength(64);
             entity.Property(x => x.Status).HasMaxLength(32);
             entity.Property(x => x.Currency).HasMaxLength(3);
@@ -41,9 +44,23 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.Property(x => x.RejectionReason).HasMaxLength(500);
         });
 
-        modelBuilder.Entity<QuotationLine>(entity =>
+        modelBuilder.Entity<QuotationRevision>(entity =>
         {
-            entity.HasIndex(x => new { x.TenantId, x.QuotationId, x.LineNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.QuotationId, x.RevisionNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.QuotationId });
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.TotalAmount).HasPrecision(19, 4);
+            entity.Property(x => x.RejectionReason).HasMaxLength(500);
+            entity.HasOne<Quotation>().WithMany()
+                .HasForeignKey(x => x.QuotationId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<QuotationRevisionLine>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.RevisionId, x.LineNumber }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.RevisionId });
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.PriceSource).HasMaxLength(32);
             entity.Property(x => x.Currency).HasMaxLength(3);
@@ -53,8 +70,8 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
             entity.Property(x => x.AppliedMaxDiscountPercent).HasPrecision(9, 4);
             entity.Property(x => x.LineAmount).HasPrecision(19, 4);
             entity.Property(x => x.DiscountOverrideReason).HasMaxLength(500);
-            entity.HasOne<Quotation>().WithMany()
-                .HasForeignKey(x => x.QuotationId)
+            entity.HasOne<QuotationRevision>().WithMany()
+                .HasForeignKey(x => x.RevisionId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
@@ -299,11 +316,28 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<SalesOrderAmendment>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.SalesOrderId, x.OrderVersion }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.SalesOrderId, x.CreatedAt });
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.PreviousStatus).HasMaxLength(32);
+            entity.Property(x => x.Reason).HasMaxLength(500);
+            entity.Property(x => x.Currency).HasMaxLength(3);
+            entity.Property(x => x.PreviousTotalAmount).HasPrecision(19, 4);
+            entity.Property(x => x.TotalAmount).HasPrecision(19, 4);
+            entity.Property(x => x.LinesJson).HasColumnType("jsonb");
+            entity.HasOne<SalesOrder>().WithMany()
+                .HasForeignKey(x => x.SalesOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<IdempotencyKey>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.Operation, x.Key }).IsUnique();
             entity.Property(x => x.Operation).HasMaxLength(48);
             entity.Property(x => x.Key).HasMaxLength(200);
+            entity.Property(x => x.RequestFingerprint).HasMaxLength(64);
         });
 
         modelBuilder.Entity<OutboxMessage>(entity =>

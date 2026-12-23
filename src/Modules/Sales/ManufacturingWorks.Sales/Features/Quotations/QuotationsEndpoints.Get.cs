@@ -29,13 +29,19 @@ internal static partial class QuotationsEndpoints
 
         await scopeAuthorizer.Demand(SalesPermissions.Read, quotation.LegalEntityId, cancellationToken);
 
+        var revision = await QuotationQueries.CurrentRevisionAsync(
+            database,
+            session.RequiredTenantId,
+            quotation,
+            cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No quotation revision matches the identifier.");
         var lines = await QuotationQueries.LinesAsync(
             database,
             session.RequiredTenantId,
-            quotationId,
+            revision.Id,
             cancellationToken);
 
         context.SetVersionHeader(quotation.Version);
-        return Results.Ok(QuotationQueries.View(quotation, lines));
+        return Results.Ok(QuotationQueries.View(quotation, revision, lines));
     }
 }

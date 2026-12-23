@@ -12,6 +12,8 @@ public partial class QuotationDetail
 
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
+    [Inject] private ApiClient Api { get; set; } = default!;
+
     [Parameter, EditorRequired] public Quotation Quotation { get; set; } = default!;
 
     [Parameter] public IReadOnlyList<Item> Items { get; set; } = [];
@@ -34,9 +36,73 @@ public partial class QuotationDetail
 
     [Parameter] public EventCallback<Quotation> OnReject { get; set; }
 
+    [Parameter] public EventCallback<Quotation> OnCreateRevision { get; set; }
+
     private static readonly string[] QuotationProgressSteps = ["Draft", "Confirmed", "Accepted"];
 
+    private List<QuotationRevision> _revisions = [];
+    private Guid? _selectedRevisionId;
+    private ApiProblem? _revisionsProblem;
+    private Guid? _loadedRevisionQuotationId;
+    private Guid _loadedRevisionCurrentId;
+    private int _loadedRevisionVersion;
+
     private bool _canOrderManage => Session.HasPermission("sales.order.manage");
+
+    private QuotationRevision? SelectedRevision =>
+        _revisions.FirstOrDefault(x => x.Id == _selectedRevisionId);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedRevisionQuotationId == Quotation.Id
+            && _loadedRevisionCurrentId == Quotation.CurrentRevisionId
+            && _loadedRevisionVersion == Quotation.Version)
+        {
+            return;
+        }
+
+        var currentChanged = _loadedRevisionQuotationId != Quotation.Id
+            || _loadedRevisionCurrentId != Quotation.CurrentRevisionId;
+        _loadedRevisionQuotationId = Quotation.Id;
+        _loadedRevisionCurrentId = Quotation.CurrentRevisionId;
+        _loadedRevisionVersion = Quotation.Version;
+        await LoadRevisionsAsync(currentChanged);
+    }
+
+    private async Task LoadRevisionsAsync(bool selectCurrent)
+    {
+        var quotationId = Quotation.Id;
+        _revisionsProblem = null;
+        var result = await Api.GetAllAsync<QuotationRevision>($"quotations/{quotationId}/revisions");
+
+        if (quotationId != Quotation.Id || _loadedRevisionCurrentId != Quotation.CurrentRevisionId)
+        {
+            return;
+        }
+
+        if (!result.Ok || result.Value is null)
+        {
+            _revisionsProblem = result.Problem;
+            _revisions = [];
+            _selectedRevisionId = null;
+            return;
+        }
+
+        _revisions = result.Value.OrderByDescending(x => x.RevisionNumber).ToList();
+
+        if (selectCurrent
+            || _selectedRevisionId is null
+            || _revisions.All(x => x.Id != _selectedRevisionId))
+        {
+            _selectedRevisionId = _revisions.FirstOrDefault(x => x.IsCurrent)?.Id ?? _revisions.FirstOrDefault()?.Id;
+        }
+    }
+
+    private string RevisionLabel(QuotationRevision revision) =>
+        $"Revision {revision.RevisionNumber} · {Display.Label(revision.Status)}{(revision.IsCurrent ? " · current" : "")}";
+
+    private void SelectRevision(ChangeEventArgs args) =>
+        _selectedRevisionId = Guid.TryParse(args.Value?.ToString(), out var revisionId) ? revisionId : null;
 
     private BusinessPartner? CustomerPartner =>
         Partners.FirstOrDefault(x => x.Id == Quotation.CustomerId);

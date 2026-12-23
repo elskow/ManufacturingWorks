@@ -33,8 +33,8 @@ These flows show the cross-module sequence and the key handoff objects. The modu
 
 ## Order-to-Cash
 
-1. Sales → create optional sales quotation and sales order → the order captures customer terms.
-2. Sales → request credit and availability checks → Accounting checks credit exposure and Inventory checks availability.
+1. Sales → create optional sales quotation, create and issue revisions, accept only the current issued revision, and create a sales order from that revision → the order captures customer terms; accepting a superseded revision is rejected.
+2. Sales → request credit and availability checks, and amend a draft, confirmed, partially reserved, or reserved order before any delivery or invoice request → changed lines reprice, discounts and credit recheck, reservations adjust only by delta or changed stock key, and the amendment history records totals and reservations.
 3. Inventory → when stock is available, reserve stock for the sales order → the reservation secures stock allocation.
 4. Sales → create a delivery request and generate a pick task from open delivery lines and reservations → Warehouse prepares the physical pick; no stock moves.
 5. Warehouse → record picked quantities with lot, serial, and storage location, then complete the pick task → delivery becomes `packed_ready`; picking validates reservations and available stock without consuming stock.

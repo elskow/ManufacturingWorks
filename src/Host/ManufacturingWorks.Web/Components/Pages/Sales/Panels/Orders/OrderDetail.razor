@@ -56,6 +56,17 @@
                            Disabled="@Busy"
                            OnConfirm="@(() => OnCancel.InvokeAsync(Order))" />
         }
+        @if (_canOrderManage)
+        {
+            <button type="button"
+                    class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs"
+                    disabled="@(Busy || _amendBusy || !CanAmendOrder)"
+                    title="@AmendDisabledReason"
+                    @onclick="OpenAmend">
+                <Blazicon Svg="@(Lucide.Pencil.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                <span>Amend order</span>
+            </button>
+        }
     </Actions>
     <ChildContent>
         <div class="mb-4 rounded-panel border border-line bg-surface-2/40 p-4">
@@ -446,6 +457,137 @@
         @if (!string.IsNullOrWhiteSpace(Order.RejectionReason))
         {
             <p class="text-muted text-xs mt-2 mb-0">Rejection reason: @Order.RejectionReason</p>
+        }
+        <section class="mt-4" aria-label="Amendment history">
+            <div class="mb-2 flex items-baseline justify-between gap-3">
+                <h3 class="m-0 text-sm font-semibold text-ink">Amendment history</h3>
+                <span class="text-xs text-muted">@_amendments.Count @(_amendments.Count == 1 ? "amendment" : "amendments")</span>
+            </div>
+            @if (_amendmentsProblem is not null)
+            {
+                <ProblemAlert Problem="@_amendmentsProblem" />
+            }
+            else if (_amendments.Count == 0)
+            {
+                <p class="m-0 text-xs text-muted">No amendments have been recorded for this order.</p>
+            }
+            else
+            {
+                <ul class="m-0 grid list-none gap-2 p-0">
+                    @foreach (var amendment in _amendments)
+                    {
+                        <li @key="amendment.Id" class="rounded-control border border-line bg-surface px-3 py-2 text-xs">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="font-semibold text-ink">Version @amendment.PreviousOrderVersion → @amendment.OrderVersion</span>
+                                <span class="text-muted tabular-nums">@Display.Timestamp(amendment.CreatedAt) · @SalesPanelHelpers.ShortId(amendment.ActorUserId)</span>
+                            </div>
+                            <div class="mt-1 flex flex-wrap items-center gap-2 text-muted">
+                                <span>@Display.Label(amendment.PreviousStatus) → @Display.Label(amendment.Status)</span>
+                                <span class="tabular-nums">@Display.Money(amendment.PreviousTotalAmount) → @Display.Money(amendment.TotalAmount)</span>
+                            </div>
+                            <p class="m-0 mt-1 text-ink">@amendment.Reason</p>
+                            <ul class="m-0 mt-1.5 grid list-none gap-0.5 p-0 text-muted">
+                                @foreach (var line in amendment.Lines)
+                                {
+                                    <li class="flex flex-wrap items-center justify-between gap-2">
+                                        <span>Line @line.LineNumber · @ItemLabel(line.ItemId) · @Display.Quantity(line.OrderedQuantity)</span>
+                                        <span class="tabular-nums">@Display.Money(line.UnitPrice) each · Reserved @Display.Quantity(line.ReservedQuantity) · @Display.Money(line.LineAmount)</span>
+                                    </li>
+                                }
+                            </ul>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+        @if (_amendOpen)
+        {
+            <div class="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4" @onclick="CloseAmend">
+                <div class="max-h-[88dvh] w-full max-w-5xl overflow-y-auto rounded-panel border border-line bg-surface p-4 shadow-dialog"
+                     role="dialog"
+                     aria-modal="true"
+                     aria-labelledby="amend-order-title"
+                     @onclick:stopPropagation="true">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <h3 id="amend-order-title" class="m-0 text-base font-semibold text-ink">Amend order @Order.OrderNumber</h3>
+                            <p class="m-0 mt-1 text-xs text-muted">Edit live lines and quantities. Leave unit price blank to reprice changed lines from the price list. Reserved quantity cannot be reduced below the committed quantity.</p>
+                        </div>
+                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(Order.Status)">@Display.Label(Order.Status)</span>
+                    </div>
+                    @if (_amendProblem is not null)
+                    {
+                        <div class="mt-3"><ProblemAlert Problem="@_amendProblem" /></div>
+                    }
+                    <div class="mt-3 w-full overflow-auto rounded-control border border-line">
+                        <table class="w-full border-collapse text-[0.8125rem]">
+                            <caption class="sr-only">Amendment line edits</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Item</th>
+                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Quantity</th>
+                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">UOM</th>
+                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Unit price override</th>
+                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Discount %</th>
+                                    <th scope="col" class="h-9 border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Required date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var draft in _amendLines)
+                                {
+                                    <tr @key="draft.SalesOrderLineId">
+                                        <td class="border-b border-line px-2.5 py-2 align-top">
+                                            <div class="font-medium text-ink">@draft.ItemLabel</div>
+                                            <div class="mt-0.5 text-[0.6875rem] text-muted">Current @draft.CurrentPriceLabel</div>
+                                        </td>
+                                        <td class="border-b border-line px-2.5 py-2 align-top">
+                                            <input value="@draft.Quantity" @onchange="e => draft.Quantity = e.Value?.ToString() ?? string.Empty" aria-label="@($"Quantity for {draft.ItemLabel}")" disabled="@_amendBusy" />
+                                        </td>
+                                        <td class="border-b border-line px-2.5 py-2 align-top font-mono text-xs">@draft.Uom</td>
+                                        <td class="border-b border-line px-2.5 py-2 align-top">
+                                            <input value="@draft.UnitPrice" placeholder="Reprice" @onchange="e => draft.UnitPrice = e.Value?.ToString() ?? string.Empty" aria-label="@($"Unit price override for {draft.ItemLabel}")" disabled="@_amendBusy" />
+                                        </td>
+                                        <td class="border-b border-line px-2.5 py-2 align-top">
+                                            <input value="@draft.DiscountPercent" @onchange="e => draft.DiscountPercent = e.Value?.ToString() ?? string.Empty" aria-label="@($"Discount percent for {draft.ItemLabel}")" disabled="@_amendBusy" />
+                                        </td>
+                                        <td class="border-b border-line px-2.5 py-2 align-top">
+                                            <input type="date" value="@draft.RequiredDate" @onchange="e => draft.RequiredDate = e.Value?.ToString() ?? string.Empty" aria-label="@($"Required date for {draft.ItemLabel}")" disabled="@_amendBusy" />
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                            <label class="mb-1 block text-[0.6875rem] font-semibold text-muted" for="amend-reason">Reason</label>
+                            <textarea id="amend-reason" rows="3" @bind="_amendReason" @bind:event="oninput" placeholder="Why is this order being amended?" disabled="@_amendBusy"></textarea>
+                        </div>
+                        @if (_canCreditOverride && Order.CreatedBy != Session.UserId)
+                        {
+                            <div>
+                                <label class="mb-1 block text-[0.6875rem] font-semibold text-muted" for="amend-credit-override">Credit override reason (if credit blocks)</label>
+                                <textarea id="amend-credit-override" rows="3" @bind="_amendCreditOverrideReason" @bind:event="oninput" placeholder="Optional approval note for a credit block" disabled="@_amendBusy"></textarea>
+                            </div>
+                        }
+                    </div>
+                    <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
+                        <button type="button"
+                                class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-8 px-3 text-xs"
+                                @onclick="CloseAmend"
+                                disabled="@_amendBusy">
+                            Cancel
+                        </button>
+                        <button type="button"
+                                class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-8 px-3 text-xs"
+                                @onclick="SubmitAmendAsync"
+                                disabled="@(_amendBusy || string.IsNullOrWhiteSpace(_amendReason))">
+                            <Blazicon Svg="@(Lucide.CircleCheck.WithSize("13px"))" aria-hidden="true" focusable="false" />
+                            <span>@(_amendBusy ? "Amending…" : "Amend order")</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
         }
     </ChildContent>
 </DetailPanel>

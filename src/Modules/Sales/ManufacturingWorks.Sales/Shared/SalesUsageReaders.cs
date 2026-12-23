@@ -36,10 +36,13 @@ public sealed class SalesUomUsageReader(SalesDbContext database) : IUomUsageRead
     {
         var normalized = uomCode.Trim().ToUpperInvariant();
 
-        var quotationLines = await (from line in database.QuotationLines.AsNoTracking()
-                                    join quotation in database.Quotations.AsNoTracking() on line.QuotationId equals quotation.Id
+        var quotationLines = await (from line in database.QuotationRevisionLines.AsNoTracking()
+                                    join revision in database.QuotationRevisions.AsNoTracking() on line.RevisionId equals revision.Id
+                                    join quotation in database.Quotations.AsNoTracking() on revision.QuotationId equals quotation.Id
                                     where line.TenantId == tenantId
+                                        && revision.TenantId == tenantId
                                         && quotation.TenantId == tenantId
+                                        && quotation.CurrentRevisionId == revision.Id
                                         && line.Uom == normalized
                                         && ActiveQuotationStatuses.Contains(quotation.Status)
                                     select line.Id).AnyAsync(cancellationToken);

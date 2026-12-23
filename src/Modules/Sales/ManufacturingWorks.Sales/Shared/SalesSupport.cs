@@ -32,6 +32,7 @@ internal static class QuotationStatuses
     internal const string Confirmed = "confirmed";
     internal const string Accepted = "accepted";
     internal const string Rejected = "rejected";
+    internal const string Superseded = "superseded";
 }
 
 internal static class SalesOrderStatuses
@@ -103,6 +104,7 @@ internal static class SalesRejections
     internal const string OrderHasDeliveries = "SALES_ORDER_HAS_DELIVERIES";
     internal const string QuotationAlreadyConverted = "SALES_QUOTATION_ALREADY_CONVERTED";
     internal const string InvoiceDateFuture = "SALES_INVOICE_DATE_FUTURE";
+    internal const string AmendmentOperation = "sales_order_amendment";
 }
 
 internal static class SalesIndexes
@@ -400,7 +402,11 @@ internal static class SalesRequest
         }
     }
 
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    internal static string Fingerprint(object payload) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload, JsonOptions))))
+            .ToLowerInvariant();
 }
 
 internal static class SalesFormat

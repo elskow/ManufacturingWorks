@@ -10,8 +10,9 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 
 ### Aggregates
 
-- `Quotation` and `QuotationLine`: customer, legal entity, dates, validity end, currency, total, status, version, rejection time, and rejection reason. Lines store item, base quantity and unit, price and discount fields, and amount.
+- `Quotation` and `QuotationRevision`: quotation header stores customer, legal entity, current revision identifier, current revision number, dates, validity end, currency, total, status, version, rejection time, and rejection reason. Header commercial fields mirror its current revision. `QuotationRevision` stores revision number, status, dates, validity end, currency, total, acceptance and rejection fields, creator, timestamps, and version. `QuotationRevisionLine` stores item, base quantity and unit, price and discount fields, and amount. Legacy `QuotationLine` rows migrate into revision 1.
 - `SalesOrder` and `SalesOrderLine`: customer, legal entity, optional source quotation and intercompany link, optional customer purchase order number and date, optional ship-to snapshot (name, address lines, city, postal code, country code, contact name, email, and phone), dates, currency, total, status, version, credit and cancellation or rejection fields. Lines store source quotation line, item, warehouse, location, lot, serial, required date, unit, ordered, reserved, delivered, invoiced, returned, cancelled, and backorder quantities, price fields, and amount.
+- `SalesOrderAmendment`: order, previous and resulting order version, previous and resulting status, required reason, previous and resulting total and currency, resulting line snapshots including reservation quantities, actor, and creation time. Amendments append only and never delete prior records.
 - `SalesOrderLineReservation`: order line, reservation identifier, remaining quantity, lot, and serial.
 - `DeliveryRequest` and `DeliveryRequestLine`: order, legal entity, warehouse, optional ship-to snapshot, status, planned ship date, version, confirmed time, cancellation time and reason, actual goods issue timestamp and entity-local business date, posting and invoice references, invoice date, and optional shipping instructions, carrier, tracking number, and special handling. Lines store order line, item, location, lot, serial, requested and delivered quantities, price, discount, and amount.
 - `PickTask` and `PickTaskLine`: delivery request, legal entity, warehouse, optional single storage location, document number, status, creator, creation and completion times, and version. Lines store delivery line, item, lot, serial, required and picked quantities, unit, storage location, and line status.
@@ -21,7 +22,7 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 
 ### States
 
-- `Quotation`: `draft` → `confirmed` → `accepted` or `rejected`. Only `draft` issues and only `confirmed` accepts or rejects. Repeat issue or accept is idempotent; `accepted` and `rejected` are terminal.
+- `Quotation` revision: `draft` → `confirmed` → `accepted` or `rejected`; a non-terminal current revision also becomes `superseded` when a newer revision is created. Only the current revision is editable, issuable, acceptable, or rejectable. Repeat issue or accept on the current revision is idempotent. `superseded`, `accepted`, and `rejected` revisions are immutable; prior accepted and rejected revisions keep their terminal status when a newer revision is created. The quotation header status mirrors the current revision and moves to `draft` when a revision is created.
 - `SalesOrder` transitions:
   - `draft` → `confirmed`, `cancelled`.
   - `confirmed` → `partially_reserved`, `reserved`, `rejected`, `cancelled`.
@@ -38,8 +39,10 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 
 ### Invariants
 
-- Confirmed order lines freeze price source, reference, currency, unit, discount, and applied maximum discount. Later catalogue changes affect later orders only.
+- Confirmed order lines freeze price source, reference, currency, unit, discount, and applied maximum discount. Later catalogue changes affect later orders only, except changed lines in an explicit order amendment, which reprice under the same pricing and discount rules.
+- A quotation always owns at least one revision. Creating a revision copies the current revision lines and dates into a new draft revision; accepted and rejected prior revisions remain immutable evidence. A quotation-derived order consumes the current accepted revision only.
 - An accepted quotation converts to at most one sales order regardless of order status. Converted order lines carry the matched `sourceQuotationLineId`.
+- Confirmed order amendments require no delivery request, shipment, or customer invoice request, and no delivered, invoiced, or returned quantity. Ordered quantity cannot fall below reserved plus delivered or invoiced plus cancelled quantity. Reservation adjustments are delta-only: only changed stock keys release old reservations, and new or increased quantity requests only the delta. Unchanged lines keep their pricing and reservations.
 - Order lines reference an active warehouse of the order legal entity and, when present, an active storage location of that warehouse. The actor has `sales.order.manage` scope at every referenced warehouse.
 - Delivery confirmation records the actual goods issue timestamp and the legal entity business date of that timestamp. The customer invoice date equals the delivery goods issue business date, not the planned ship date. A future-dated invoice request date fails with `SALES_INVOICE_DATE_FUTURE` before Accounting.
 - Customer purchase order number and date are optional on an order. A supplied ship-to snapshot requires a name and first address line and is copied to a delivery request unless the delivery request supplies its own validated snapshot.
@@ -61,10 +64,12 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 
 ### Quotation lifecycle
 
-1. Sales representative → `POST /api/v1/quotations` → store valid `draft`; publish `QuotationCreated`.
-2. Sales representative → `POST /api/v1/quotations/{quotationId}/issue` → store `confirmed`; publish `QuotationIssued`.
-3. Sales representative → `POST /api/v1/quotations/{quotationId}/accept` → store `accepted`; publish `QuotationAccepted`.
-4. Sales representative → `POST /api/v1/quotations/{quotationId}/reject` → store `rejected` with optional reason; publish `QuotationRejected`.
+1. Sales representative → `POST /api/v1/quotations` → store valid quotation and revision 1 as `draft`; publish `QuotationCreated`.
+2. Sales representative → `POST /api/v1/quotations/{quotationId}/revisions` → copy the current revision into a new draft revision, mark a non-terminal prior revision `superseded`, and preserve terminal prior revisions; publish `QuotationRevisionCreated`.
+3. Sales representative → `PUT /api/v1/quotations/{quotationId}/revisions/{revisionId}` → edit only the current draft revision under the revision version, recomputing price, discount, validity, and total.
+4. Sales representative → `POST /api/v1/quotations/{quotationId}/issue` or `POST /api/v1/quotations/{quotationId}/revisions/{revisionId}/issue` → store the current revision `confirmed`; publish `QuotationIssued`.
+5. Sales representative → `POST /api/v1/quotations/{quotationId}/accept` or `POST /api/v1/quotations/{quotationId}/revisions/{revisionId}/accept` → accept only the current confirmed revision and store `accepted`; publish `QuotationAccepted`.
+6. Sales representative → `POST /api/v1/quotations/{quotationId}/reject` or `POST /api/v1/quotations/{quotationId}/revisions/{revisionId}/reject` → reject the current confirmed revision with optional reason; publish `QuotationRejected`.
 
 ### Sales order creation and confirmation
 
@@ -108,6 +113,13 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 2. Sales representative → `POST /api/v1/sales-orders/{salesOrderId}/reject` → release reservations; set `rejected`; publish `SalesOrderRejected`.
 3. Sales representative → `POST /api/v1/sales-orders/{salesOrderId}/lines/{lineId}/cancel` → cancel unreserved line quantity; update status; publish `SalesOrderLineCancelled`.
 
+### Sales order amendments
+
+1. Sales representative → `POST /api/v1/sales-orders/{salesOrderId}/amendments` with a full target line list, reason, `If-Match`, and `Idempotency-Key` → validate the order has no delivery request, shipment, or customer invoice request, no delivered, invoiced, or returned quantity, and no unapproved credit hold.
+2. System → validate items, units, tracking, warehouses, storage locations, and committed quantity floors; reprice changed lines, recheck discount overrides, and recheck credit for non-draft orders.
+3. System → release reservations only for lines whose stock key changed, request reservation only for new or increased quantities, update lines, totals, reservations, and status, append the amendment record, increment the order version, write audit, and publish `SalesOrderAmended` atomically.
+4. Sales representative → `GET /api/v1/sales-orders/{salesOrderId}/amendments` → read the cursor-paginated amendment history with resulting line and reservation snapshots.
+
 ### Intercompany link
 
 1. Sales representative → `POST /api/v1/sales-orders/{salesOrderId}/link-purchase-order` → store valid link fields and increment version.
@@ -117,6 +129,7 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 ### Quotations
 
 - Quotation changes require `sales.order.manage` at the legal entity. Reads require entity `sales.read`, or tenant `sales.read` for unfiltered lists filtered to permitted entities. List filters legal entity, customer, and status; unknown status rejects with `PLATFORM_SETTING_VALUE_INVALID`. Lists use cursor pagination.
+- Creating a quotation stores revision 1 and sets `currentRevisionId` and `revisionNumber` in the quotation view. Quotation list and detail read the current revision lines; revision list and detail expose every revision with an `isCurrent` flag. Lists use cursor pagination with a page-size ceiling of 200.
 - Inactive legal entity rejects with `SALES_LEGAL_ENTITY_INACTIVE`. Inactive customer, non-customer partner, or inactive customer credit settings rejects with `SALES_CUSTOMER_INELIGIBLE`.
 - A quotation requires at least one line. Inactive item rejects with `SALES_ITEM_INACTIVE`. Non-sellable item or missing company settings rejects with `SALES_ITEM_NOT_SELLABLE` or `MASTERDATA_ITEM_SETTINGS_MISSING`.
 - Validity end date equals quotation date plus `Sales:QuotationValidityDays`. Default is 30. Negative values become zero.
@@ -126,6 +139,16 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 - Accept rejects a legal entity business date after validity end with `SALES_QUOTATION_EXPIRED`.
 - Valid accept increments version, stores `accepted` and `acceptedAt`, appends audit, and publishes `QuotationAccepted`.
 - Reject requires `sales.order.manage` at the legal entity, `If-Match` matching version, and `confirmed` status. It accepts an optional reason up to 500 characters, stores `rejected`, rejection time, and reason, increments version, appends audit, and publishes `QuotationRejected`. Already `rejected` returns HTTP 200 without another event. Other statuses reject with `SALES_QUOTATION_TRANSITION_INVALID`.
+
+### Quotation revisions
+
+- `POST /api/v1/quotations/{quotationId}/revisions` requires `sales.order.manage` at the quotation legal entity, `If-Match` matching quotation version, a current revision that is `draft` or `confirmed`, and an unexpired validity end date in the legal entity business date. Accepted, rejected, superseded, or expired quotations reject with `SALES_QUOTATION_TRANSITION_INVALID` or `SALES_QUOTATION_EXPIRED`. It copies the current revision dates, validity, currency, total, price, discount fields, and lines into a new draft revision with the next revision number, sets it current, supersedes the prior revision, increments quotation version, updates header commercial fields to the copy, and returns HTTP 201 with the revision view and quotation ETag. It publishes `QuotationRevisionCreated`.
+- `GET /api/v1/quotations/{quotationId}/revisions` lists revisions with cursor pagination and reads entity `sales.read`; `GET /api/v1/quotations/{quotationId}/revisions/{revisionId}` returns one revision with its ETag. Unknown quotation or revision rejects with `PLATFORM_RESOURCE_NOT_FOUND`.
+- `PUT /api/v1/quotations/{quotationId}/revisions/{revisionId}` requires `sales.order.manage`, the revision to be the current revision, revision status `draft`, an unexpired validity end date in the legal entity business date, and `If-Match` matching revision version. It recomputes prices, discounts, validity from `Sales:QuotationValidityDays`, totals, increments revision and quotation versions, replaces revision lines, and writes audit. Editing an accepted, rejected, confirmed, superseded, expired, or non-current revision rejects with `SALES_QUOTATION_TRANSITION_INVALID`, `SALES_QUOTATION_EXPIRED`, or HTTP 409 `SALES_QUOTATION_REVISION_SUPERSEDED`.
+- `POST /api/v1/quotations/{quotationId}/revisions/{revisionId}/issue` marks the current draft revision `confirmed` with matching revision `If-Match`, applies the same priced-line and validity checks as issue, increments both revision and quotation versions, and publishes `QuotationIssued`.
+- `POST .../revisions/{revisionId}/accept` and `POST .../revisions/{revisionId}/reject` act only on the current `confirmed` revision and require matching revision `If-Match`. Using an older revision, or a stale `X-Quotation-Revision-Id` request header on the current-revision accept or reject route, rejects with `SALES_QUOTATION_REVISION_SUPERSEDED` (409) without changing the quotation. Superseded revisions remain readable and immutable.
+- Accepting a revision validates expiry against the legal entity business date, stores acceptance on both revision and header, and preserves prior revision records. Rejecting stores the optional reason on both current revision and header. Repeat current revision accept or reject returns HTTP 200 with the current revision unchanged.
+- Quotation revisions preserve price, discount, validity, currency, and total snapshots through existing pricing and discount helpers; tax remains resolved at customer invoice time from item settings. Order creation from a quotation resolves the current revision under the quotation lock and rejects a superseded revision with `SALES_QUOTATION_REVISION_SUPERSEDED`.
 
 ### Pricing, currency, and discounts
 
@@ -182,6 +205,22 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 - Confirmation stores line price source, reference, currency, unit, and quantity, plus exposure, limit, decision, observation time, `confirmedAt`, and optional override actor and reason. It increments version and publishes `SalesOrderConfirmed`.
 - Confirmation and `SalesOrderConfirmed` commit together. Failed validation writes no confirmation event.
 - Confirmation creates no production order. Manufacturing reads demand through `ISalesDemandReader`.
+
+### Sales order amendments
+
+- `POST /api/v1/sales-orders/{salesOrderId}/amendments` requires `sales.order.manage` at the order legal entity, `If-Match` matching order version, HTTP `Idempotency-Key`, and a non-empty reason up to 500 characters. It returns the amended order view with the new ETag.
+- Idempotency stores operation `sales_order_amendment`, key, resulting amendment identifier, and a SHA-256 fingerprint of the order identifier, reason, target lines, and optional credit override reason. Replaying the same key and payload returns HTTP 200 with the order view and writes no duplicate amendment or reservation change. Reusing the key with another payload rejects with `SALES_IDEMPOTENCY_KEY_REUSED` (409).
+- Amendment is allowed only for `draft`, `confirmed`, `partially_reserved`, or `reserved` orders with no delivery request, customer invoice request, or existing shipment, no delivered, invoiced, or returned quantity, and no unapproved credit hold (`creditDecision = blocked` without an override actor). Otherwise, reject with `SALES_ORDER_AMENDMENT_BLOCKED` (409).
+- The request `lines` array is the full target line list. Every supplied line identifier must belong to the order and appear once; unknown identifiers reject with `PLATFORM_RESOURCE_NOT_FOUND`, duplicates or malformed payloads with `PLATFORM_SETTING_VALUE_INVALID`, and at least one line is required.
+- Each line revalidates active sellable item settings, UOM conversion to base unit, tracking shape, warehouse and storage location scope, lot context, and required date. Item, quantity, unit, warehouse, storage location, lot, and serial may change only within the order legal entity and permission scope.
+- Ordered quantity may not fall below the sum of existing reserved quantity, maximum delivered and invoiced quantity, and cancelled quantity. Reducing below that floor, or omitting such a committed line, rejects with `SALES_ORDER_QUANTITY_BELOW_COMMITTED` (422). Uncommitted omitted lines are removed; remaining lines are renumbered and at least one must remain.
+- Price reuses existing line fields when item, base quantity, and unit are unchanged and no explicit unit price is supplied. Otherwise, explicit unit price is parsed as manual base-currency price; omitted price resolves again through `IPriceResolver.ResolveSales` at the order date and customer. Discount reuses existing percent when omitted or recalculated when supplied; over-maximum discount requires `sales.discount.override` and a reason (line override reason or amendment reason), storing the current actor and applied maximum, otherwise rejecting with `SALES_DISCOUNT_OVERRIDE_REQUIRED`.
+- Draft amendments keep `draft`, reprice and update lines, totals, and version under the same order version rules, and defer credit and reservation evaluation until confirmation.
+- Non-draft amendments revalidate active customer settings and call `ICreditExposureReader.Get`. The observed exposure already includes the current confirmed order, so projected exposure equals observed minus previous order total plus amended total. Inactive customer or projected exposure above credit limit requires `sales.credit.override`, a different actor from the order creator, and non-empty override reason (body `creditOverrideReason` or amendment reason). Missing permission rejects with `SALES_CREDIT_BLOCKED`; creator self-override rejects with `SALES_CREDIT_OVERRIDE_FORBIDDEN`. Approved credit clears prior override fields; blocked-with-override stores the new override actor and reason.
+- Reservation adjustment reconciles active reservations first. Lines whose item, warehouse, storage location, lot, or serial changes release all old reservation rows through `IStockReservations.Release`; new lines, changed-key lines, and increased lines request only the needed quantity delta through `IStockReservations.ReserveMany` with key `sales-amend:{orderId}:{newOrderVersion}:{lineId}`. Unchanged lines keep existing reservations. Insufficient availability leaves a backorder rather than failing the amendment.
+- Non-draft status is recomputed from amended lines: all ordered quantities covered by reserved, delivered or invoiced, and cancelled quantity become `reserved`; any reservation becomes `partially_reserved`; otherwise `confirmed`. Zero reservation changes never duplicate reservation rows.
+- The amendment atomically stores the order and lines, appends a `SalesOrderAmendment` snapshot containing previous and resulting versions, statuses, totals, reason, and resulting line views with reserved quantities, writes the idempotency row, appends audit, and publishes `SalesOrderAmended`. Replayed or failed requests publish no duplicate event.
+- `GET /api/v1/sales-orders/{salesOrderId}/amendments` requires entity `sales.read` and returns cursor-paginated amendment history with resulting line reservation snapshots, up to 200 rows per page.
 
 ### Reservations and sales order cancellation
 
@@ -351,12 +390,14 @@ Sales stores no stock, status, movement, receivable, or posted invoice. Inventor
 | `QuotationIssued` | Published | Platform webhooks, Reporting | Confirmed quotation. |
 | `QuotationAccepted` | Published | Platform webhooks, Reporting | Accepted quotation. |
 | `QuotationRejected` | Published | Platform webhooks, Reporting | Rejected quotation with reason. |
+| `QuotationRevisionCreated` | Published | Platform webhooks, Reporting | New draft quotation revision copied from current. |
 | `SalesOrderCreated` | Published | Platform webhooks, Reporting | New draft order. |
 | `SalesOrderConfirmed` | Published | Accounting, Manufacturing, Procurement, Reporting | Confirmed order with credit result. |
 | `SalesOrderReserved` | Published | Platform webhooks, Reporting | Reservation result. |
 | `SalesOrderCancelled` | Published | Manufacturing, Reporting | Cancelled order with reason. |
 | `SalesOrderRejected` | Published | Reporting | Rejected order with reason. |
 | `SalesOrderLineCancelled` | Published | Reporting | Line cancellation result. |
+| `SalesOrderAmended` | Published | Platform webhooks, Inventory, Accounting, Reporting | Confirmed order amendment with totals, credit, and reservations. |
 | `DeliveryRequested` | Published | Inventory, Reporting | Open delivery request. |
 | `PickTaskCreated` | Published | Platform webhooks, Reporting | Open pick task generated from delivery lines. |
 | `PickCompleted` | Published | Platform webhooks, Reporting | Pick task completed and delivery packed-ready. |

@@ -29,6 +29,14 @@
                            Disabled="@Busy"
                            OnConfirm="@(() => OnReject.InvokeAsync(Quotation))" />
         }
+        @if (_canOrderManage)
+        {
+            <ConfirmAction Label="Create revision" Variant="secondary"
+                           Prompt="@($"Create a new draft revision from revision {Quotation.RevisionNumber} of {Quotation.QuotationNumber}?")"
+                           ConfirmLabel="Create revision"
+                           Disabled="@Busy"
+                           OnConfirm="@(() => OnCreateRevision.InvokeAsync(Quotation))" />
+        }
         @if (ActiveLinkedOrderFor(Quotation) is { } linkedOrder)
         {
             <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active min-h-8 px-3 text-xs"
@@ -62,6 +70,46 @@
         }
 
         
+        @if (_revisionsProblem is not null)
+        {
+            <div class="mb-3"><ProblemAlert Problem="@_revisionsProblem" /></div>
+        }
+        @if (_revisions.Count > 0)
+        {
+            <section class="mb-4 rounded-control border border-line bg-surface p-3" aria-label="Quotation revision history">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label class="text-[0.6875rem] font-semibold uppercase tracking-wider text-muted" for="quotation-revision-select">Revision history</label>
+                    <select id="quotation-revision-select" value="@_selectedRevisionId" @onchange="SelectRevision">
+                        @foreach (var revision in _revisions)
+                        {
+                            <option value="@revision.Id">@RevisionLabel(revision)</option>
+                        }
+                    </select>
+                </div>
+                @if (SelectedRevision is { IsCurrent: false } historical)
+                {
+                    <div class="mt-2 rounded-control border border-line bg-surface-2/40 p-2.5 text-xs">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-semibold text-ink">Revision @historical.RevisionNumber</span>
+                            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-[0.6875rem] font-semibold whitespace-nowrap @Display.BadgeClass(historical.Status)">@Display.Label(historical.Status)</span>
+                            <span class="text-muted tabular-nums">Quoted @historical.QuotationDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                            <span class="text-muted tabular-nums">Valid until @historical.ValidityEndDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                            <span class="text-muted tabular-nums">Total @Display.Money(historical.TotalAmount)</span>
+                        </div>
+                        <ul class="m-0 mt-2 grid list-none gap-1 p-0">
+                            @foreach (var line in historical.Lines)
+                            {
+                                <li class="flex flex-wrap items-center justify-between gap-2">
+                                    <span class="text-ink">@line.LineNumber · @ItemLabel(line.ItemId)</span>
+                                    <span class="text-muted tabular-nums">@Display.Quantity(line.Quantity) · @Display.Money(line.UnitPrice) · @Display.Money(line.LineAmount)</span>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                }
+            </section>
+        }
+
         <div class="mb-4 rounded-control border border-line bg-surface-2/60 px-3.5 py-2.5" role="group" aria-label="Quotation progress">
             <div class="flex items-center justify-between gap-2">
                 @for (var i = 0; i < QuotationProgressSteps.Length; i++)

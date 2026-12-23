@@ -150,6 +150,7 @@ public static class WebhookCatalog
             "QuotationCreated",
             "QuotationIssued",
             "QuotationRejected",
+            "QuotationRevisionCreated",
             "SalesOrderAmended",
             "SalesOrderCancelled",
             "SalesOrderConfirmed",

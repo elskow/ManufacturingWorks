@@ -52,9 +52,39 @@ internal sealed record QuotationView(
     DateTimeOffset? RejectedAt,
     string? RejectionReason,
     IReadOnlyList<QuotationLineView> Lines,
-    int Version);
+    int Version,
+    Guid CurrentRevisionId,
+    int RevisionNumber);
 
 internal sealed record RejectQuotationRequest(string? Reason);
+
+internal sealed record UpdateQuotationRevisionRequest(
+    DateOnly QuotationDate,
+    DateOnly RequestedDeliveryDate,
+    IReadOnlyList<CreateQuotationLinePayload>? Lines);
+
+internal sealed record QuotationRevisionView(
+    Guid Id,
+    Guid QuotationId,
+    string QuotationNumber,
+    Guid LegalEntityId,
+    Guid CustomerId,
+    int RevisionNumber,
+    string Status,
+    bool IsCurrent,
+    DateOnly QuotationDate,
+    DateOnly RequestedDeliveryDate,
+    DateOnly ValidityEndDate,
+    string Currency,
+    MoneyView TotalAmount,
+    DateTimeOffset? AcceptedAt,
+    DateTimeOffset? RejectedAt,
+    string? RejectionReason,
+    IReadOnlyList<QuotationLineView> Lines,
+    Guid CreatedBy,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    int Version);
 
 internal sealed record CreateSalesOrderLinePayload(
     Guid ItemId,
@@ -123,6 +153,59 @@ internal sealed record CancelSalesOrderRequest(string? Reason);
 internal sealed record RejectSalesOrderRequest(string? Reason);
 
 internal sealed record CancelSalesOrderLineRequest(string? Quantity, string? Reason);
+
+internal sealed record AmendSalesOrderLinePayload(
+    Guid? SalesOrderLineId,
+    Guid? ItemId,
+    QuantityPayload? Quantity,
+    string? Uom,
+    Guid? WarehouseId,
+    Guid? StorageLocationId,
+    Guid? LotId,
+    Guid? SerialId,
+    DateOnly? RequiredDate,
+    MoneyPayload? UnitPrice,
+    string? DiscountPercent,
+    string? DiscountOverrideReason);
+
+internal sealed record AmendSalesOrderRequest(
+    string? Reason,
+    IReadOnlyList<AmendSalesOrderLinePayload>? Lines,
+    string? CreditOverrideReason = null);
+
+internal sealed record SalesOrderAmendmentLineView(
+    Guid SalesOrderLineId,
+    int LineNumber,
+    Guid ItemId,
+    string Uom,
+    DateOnly RequiredDate,
+    QuantityView OrderedQuantity,
+    QuantityView ReservedQuantity,
+    QuantityView DeliveredQuantity,
+    MoneyView UnitPrice,
+    string PriceSource,
+    Guid? PriceReferenceId,
+    string DiscountPercent,
+    string AppliedMaxDiscountPercent,
+    Guid? DiscountOverrideActorId,
+    string? DiscountOverrideReason,
+    MoneyView LineAmount,
+    string Currency);
+
+internal sealed record SalesOrderAmendmentView(
+    Guid Id,
+    Guid SalesOrderId,
+    int OrderVersion,
+    int PreviousOrderVersion,
+    string Status,
+    string PreviousStatus,
+    string Reason,
+    MoneyView PreviousTotalAmount,
+    MoneyView TotalAmount,
+    string Currency,
+    Guid ActorUserId,
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<SalesOrderAmendmentLineView> Lines);
 
 internal sealed record SalesOrderLineView(
     Guid Id,

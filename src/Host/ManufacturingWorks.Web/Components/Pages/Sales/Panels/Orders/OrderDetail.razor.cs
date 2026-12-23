@@ -1,4 +1,5 @@
 using Blazicons;
+using System.Globalization;
 using ManufacturingWorks.Web.Components.Shared;
 using ManufacturingWorks.Web.Services;
 using Microsoft.AspNetCore.Components;
@@ -52,6 +53,8 @@ public partial class OrderDetail
 
     [Parameter] public EventCallback<SalesOrderLine> OnCancelLine { get; set; }
 
+    [Parameter] public EventCallback<SalesOrder> OnAmended { get; set; }
+
     private readonly Dictionary<Guid, ReserveLineState> _reserveStates = [];
     private readonly Dictionary<Guid, List<StorageLocation>> _locations = [];
 
@@ -64,6 +67,70 @@ public partial class OrderDetail
     private Guid? _loadedReserveOrderId;
     private int _loadedReserveVersion;
     private ApiProblem? _reserveProblem;
+    private Guid? _loadedAmendmentOrderId;
+    private int _loadedAmendmentVersion;
+    private List<SalesOrderAmendment> _amendments = [];
+    private ApiProblem? _amendmentsProblem;
+    private bool _amendOpen;
+    private bool _amendBusy;
+    private string _amendReason = "";
+    private string _amendCreditOverrideReason = "";
+    private ApiProblem? _amendProblem;
+    private List<AmendLineDraft> _amendLines = [];
+
+    private sealed record AmendQuantityPayload(string Value, string Uom);
+
+    private sealed record AmendPricePayload(string Amount, string Currency);
+
+    private sealed record AmendLinePayload(
+        Guid? SalesOrderLineId,
+        AmendQuantityPayload Quantity,
+        AmendPricePayload? UnitPrice,
+        string? DiscountPercent,
+        DateOnly? RequiredDate);
+
+    private sealed record AmendOrderPayload(
+        string Reason,
+        IReadOnlyList<AmendLinePayload> Lines,
+        string? CreditOverrideReason);
+
+    private sealed class AmendLineDraft
+    {
+        public Guid SalesOrderLineId { get; init; }
+        public string ItemLabel { get; init; } = "";
+        public string Quantity { get; set; } = "";
+        public string Uom { get; set; } = "";
+        public string CurrentPriceLabel { get; init; } = "";
+        public string UnitPrice { get; set; } = "";
+        public string DiscountPercent { get; set; } = "";
+        public string RequiredDate { get; set; } = "";
+    }
+
+    private bool HasOrderDeliveries => Deliveries.Any(x => x.SalesOrderId == Order.Id);
+
+    private bool HasOrderInvoiceRequests => InvoiceRequests.Any(x => x.SalesOrderId == Order.Id);
+
+    private bool HasOrderCommittedQuantity =>
+        Order.Lines.Any(x => x.DeliveredQuantity.Amount > 0 || x.InvoicedQuantity.Amount > 0 || x.ReturnedQuantity.Amount > 0);
+
+    private bool HasUnapprovedCreditHold =>
+        Order.CreditCheck?.Decision == "blocked" && Order.CreditOverrideActorId is null;
+
+    private bool CanAmendOrder =>
+        _canOrderManage
+        && Order.Status is "draft" or "confirmed" or "partially_reserved" or "reserved"
+        && !HasOrderDeliveries
+        && !HasOrderInvoiceRequests
+        && !HasOrderCommittedQuantity
+        && !HasUnapprovedCreditHold;
+
+    private string AmendDisabledReason =>
+        !_canOrderManage ? "Requires sales.order.manage."
+        : Order.Status is not ("draft" or "confirmed" or "partially_reserved" or "reserved") ? $"An order in {Display.Label(Order.Status)} cannot be amended."
+        : HasOrderDeliveries || HasOrderInvoiceRequests ? "Amendments are disabled after a delivery or invoice request exists."
+        : HasOrderCommittedQuantity ? "Amendments are disabled after delivered or invoiced quantity exists."
+        : HasUnapprovedCreditHold ? "Amendments are disabled while credit is on unapproved hold."
+        : "";
 
     protected override async Task OnParametersSetAsync()
     {
@@ -71,6 +138,16 @@ public partial class OrderDetail
         {
             _overrideOrderId = Order.Id;
             _overrideReason = "";
+            _amendOpen = false;
+            _amendLines = [];
+            _amendProblem = null;
+        }
+
+        if (_loadedAmendmentOrderId != Order.Id || _loadedAmendmentVersion != Order.Version)
+        {
+            _loadedAmendmentOrderId = Order.Id;
+            _loadedAmendmentVersion = Order.Version;
+            await LoadAmendmentsAsync();
         }
 
         if (_loadedReserveOrderId == Order.Id && _loadedReserveVersion == Order.Version)
@@ -279,6 +356,122 @@ public partial class OrderDetail
 
         _overrideReason = "";
         await OnConfirmWithOverride.InvokeAsync((Order, reason));
+    }
+
+    private async Task LoadAmendmentsAsync()
+    {
+        var orderId = Order.Id;
+        var orderVersion = Order.Version;
+        _amendmentsProblem = null;
+        var result = await Api.GetAllAsync<SalesOrderAmendment>($"sales-orders/{orderId}/amendments");
+
+        if (orderId != Order.Id || orderVersion != _loadedAmendmentVersion)
+        {
+            return;
+        }
+
+        if (!result.Ok || result.Value is null)
+        {
+            _amendmentsProblem = result.Problem;
+            _amendments = [];
+            return;
+        }
+
+        _amendments = result.Value.OrderByDescending(x => x.CreatedAt).ToList();
+    }
+
+    private void OpenAmend()
+    {
+        if (!CanAmendOrder)
+        {
+            return;
+        }
+
+        _amendProblem = null;
+        _amendReason = "";
+        _amendCreditOverrideReason = "";
+        _amendLines = Order.Lines
+            .OrderBy(x => x.LineNumber)
+            .Select(line => new AmendLineDraft
+            {
+                SalesOrderLineId = line.Id,
+                ItemLabel = ItemLabel(line.ItemId),
+                Quantity = line.OrderedQuantity.Value,
+                Uom = line.OrderedQuantity.Uom,
+                CurrentPriceLabel = Display.Money(line.UnitPrice),
+                UnitPrice = "",
+                DiscountPercent = line.DiscountPercent,
+                RequiredDate = line.RequiredDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            })
+            .ToList();
+        _amendOpen = true;
+    }
+
+    private void CloseAmend()
+    {
+        if (_amendBusy)
+        {
+            return;
+        }
+
+        _amendOpen = false;
+        _amendProblem = null;
+    }
+
+    private async Task SubmitAmendAsync()
+    {
+        if (_amendBusy)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_amendReason))
+        {
+            _amendProblem = new ApiProblem(
+                "PLATFORM_SETTING_VALUE_INVALID",
+                "An amendment reason is required.",
+                422,
+                new Dictionary<string, string> { ["reason"] = "Required." });
+            return;
+        }
+
+        _amendBusy = true;
+        _amendProblem = null;
+        var payload = new AmendOrderPayload(
+            _amendReason.Trim(),
+            _amendLines.Select(line => new AmendLinePayload(
+                line.SalesOrderLineId,
+                new AmendQuantityPayload(line.Quantity.Trim(), line.Uom),
+                string.IsNullOrWhiteSpace(line.UnitPrice)
+                    ? null
+                    : new AmendPricePayload(line.UnitPrice.Trim(), Order.Currency),
+                string.IsNullOrWhiteSpace(line.DiscountPercent) ? null : line.DiscountPercent.Trim(),
+                DateOnly.TryParse(line.RequiredDate, CultureInfo.InvariantCulture, out var requiredDate)
+                    ? requiredDate
+                    : null)).ToList(),
+            string.IsNullOrWhiteSpace(_amendCreditOverrideReason) ? null : _amendCreditOverrideReason.Trim());
+        var orderId = Order.Id;
+        var orderVersion = Order.Version;
+        var result = await Api.PostAsync<SalesOrder>(
+            $"sales-orders/{orderId}/amendments",
+            payload,
+            idempotencyKey: Guid.NewGuid().ToString("N"),
+            ifMatch: orderVersion);
+        _amendBusy = false;
+
+        if (orderId != Order.Id)
+        {
+            return;
+        }
+
+        if (!result.Ok || result.Value is null)
+        {
+            _amendProblem = result.Problem;
+            return;
+        }
+
+        _amendOpen = false;
+        await OnAmended.InvokeAsync(result.Value);
     }
 
     private string CustomerLabel(Guid customerId) => SalesPanelHelpers.CustomerLabel(Partners, customerId);

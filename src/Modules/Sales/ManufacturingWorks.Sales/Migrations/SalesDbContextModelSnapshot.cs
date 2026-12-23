@@ -511,6 +511,11 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("character varying(48)")
                         .HasColumnName("operation");
 
+                    b.Property<string>("RequestFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_fingerprint");
+
                     b.Property<Guid>("ResourceId")
                         .HasColumnType("uuid")
                         .HasColumnName("resource_id");
@@ -901,6 +906,10 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("character varying(3)")
                         .HasColumnName("currency");
 
+                    b.Property<Guid>("CurrentRevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("current_revision_id");
+
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("uuid")
                         .HasColumnName("customer_id");
@@ -962,6 +971,9 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.HasKey("Id")
                         .HasName("pk_quotations");
 
+                    b.HasIndex("TenantId", "CurrentRevisionId")
+                        .HasDatabaseName("ix_quotations_tenant_id_current_revision_id");
+
                     b.HasIndex("TenantId", "Id")
                         .HasDatabaseName("ix_quotations_tenant_id_id");
 
@@ -978,7 +990,100 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.ToTable("quotations", "sales");
                 });
 
-            modelBuilder.Entity("ManufacturingWorks.Sales.QuotationLine", b =>
+            modelBuilder.Entity("ManufacturingWorks.Sales.QuotationRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accepted_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<DateOnly>("QuotationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("quotation_date");
+
+                    b.Property<Guid>("QuotationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quotation_id");
+
+                    b.Property<DateTimeOffset?>("RejectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rejected_at");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("rejection_reason");
+
+                    b.Property<DateOnly>("RequestedDeliveryDate")
+                        .HasColumnType("date")
+                        .HasColumnName("requested_delivery_date");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision_number");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("total_amount");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<DateOnly>("ValidityEndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("validity_end_date");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quotation_revisions");
+
+                    b.HasIndex("QuotationId")
+                        .HasDatabaseName("ix_quotation_revisions_quotation_id");
+
+                    b.HasIndex("TenantId", "QuotationId")
+                        .HasDatabaseName("ix_quotation_revisions_tenant_id_quotation_id");
+
+                    b.HasIndex("TenantId", "QuotationId", "RevisionNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_quotation_revisions_tenant_id_quotation_id_revision_number");
+
+                    b.ToTable("quotation_revisions", "sales");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.QuotationRevisionLine", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -1038,9 +1143,9 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("quantity");
 
-                    b.Property<Guid>("QuotationId")
+                    b.Property<Guid>("RevisionId")
                         .HasColumnType("uuid")
-                        .HasColumnName("quotation_id");
+                        .HasColumnName("revision_id");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
@@ -1058,16 +1163,19 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasColumnName("uom");
 
                     b.HasKey("Id")
-                        .HasName("pk_quotation_lines");
+                        .HasName("pk_quotation_revision_lines");
 
-                    b.HasIndex("QuotationId")
-                        .HasDatabaseName("ix_quotation_lines_quotation_id");
+                    b.HasIndex("RevisionId")
+                        .HasDatabaseName("ix_quotation_revision_lines_revision_id");
 
-                    b.HasIndex("TenantId", "QuotationId", "LineNumber")
+                    b.HasIndex("TenantId", "RevisionId")
+                        .HasDatabaseName("ix_quotation_revision_lines_tenant_id_revision_id");
+
+                    b.HasIndex("TenantId", "RevisionId", "LineNumber")
                         .IsUnique()
-                        .HasDatabaseName("ix_quotation_lines_tenant_id_quotation_id_line_number");
+                        .HasDatabaseName("ix_quotation_revision_lines_tenant_id_revision_id_line_number");
 
-                    b.ToTable("quotation_lines", "sales");
+                    b.ToTable("quotation_revision_lines", "sales");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Sales.SalesInboxMessage", b =>
@@ -1326,6 +1434,92 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasDatabaseName("ix_sales_orders_tenant_id_legal_entity_id_status_created_at");
 
                     b.ToTable("sales_orders", "sales");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.SalesOrderAmendment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<string>("LinesJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lines_json");
+
+                    b.Property<int>("OrderVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("order_version");
+
+                    b.Property<int>("PreviousOrderVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("previous_order_version");
+
+                    b.Property<string>("PreviousStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("previous_status");
+
+                    b.Property<decimal>("PreviousTotalAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("previous_total_amount");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("SalesOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sales_order_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)")
+                        .HasColumnName("total_amount");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sales_order_amendments");
+
+                    b.HasIndex("SalesOrderId")
+                        .HasDatabaseName("ix_sales_order_amendments_sales_order_id");
+
+                    b.HasIndex("TenantId", "SalesOrderId", "CreatedAt")
+                        .HasDatabaseName("ix_sales_order_amendments_tenant_id_sales_order_id_created_at");
+
+                    b.HasIndex("TenantId", "SalesOrderId", "OrderVersion")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sales_order_amendments_tenant_id_sales_order_id_order_versi~");
+
+                    b.ToTable("sales_order_amendments", "sales");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Sales.SalesOrderLine", b =>
@@ -1876,14 +2070,34 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasConstraintName("fk_pick_task_lines_pick_tasks_pick_task_id");
                 });
 
-            modelBuilder.Entity("ManufacturingWorks.Sales.QuotationLine", b =>
+            modelBuilder.Entity("ManufacturingWorks.Sales.QuotationRevision", b =>
                 {
                     b.HasOne("ManufacturingWorks.Sales.Quotation", null)
                         .WithMany()
                         .HasForeignKey("QuotationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_quotation_lines_quotations_quotation_id");
+                        .HasConstraintName("fk_quotation_revisions_quotations_quotation_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.QuotationRevisionLine", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Sales.QuotationRevision", null)
+                        .WithMany()
+                        .HasForeignKey("RevisionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_quotation_revision_lines_quotation_revisions_revision_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.SalesOrderAmendment", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Sales.SalesOrder", null)
+                        .WithMany()
+                        .HasForeignKey("SalesOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sales_order_amendments_sales_orders_sales_order_id");
                 });
 
             modelBuilder.Entity("ManufacturingWorks.Sales.SalesOrderLine", b =>

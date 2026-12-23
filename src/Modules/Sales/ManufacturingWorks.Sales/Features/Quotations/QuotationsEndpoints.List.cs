@@ -84,17 +84,31 @@ internal static partial class QuotationsEndpoints
         limit,
         cancellationToken);
 
-        var lineRows = rows.Count == 0
+        var revisionIds = rows.Select(x => x.CurrentRevisionId).Distinct().ToList();
+        var revisions = revisionIds.Count == 0
             ? []
-            : await database.QuotationLines
+            : await database.QuotationRevisions
                 .AsNoTracking()
-                .Where(x => x.TenantId == tenantId && rows.Select(r => r.Id).Contains(x.QuotationId))
+                .Where(x => x.TenantId == tenantId && revisionIds.Contains(x.Id))
                 .ToListAsync(cancellationToken);
-
-        var byQuotation = lineRows.GroupBy(x => x.QuotationId).ToDictionary(x => x.Key, x => x.ToList());
-
+        var lineRows = revisionIds.Count == 0
+            ? []
+            : await database.QuotationRevisionLines
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && revisionIds.Contains(x.RevisionId))
+                .ToListAsync(cancellationToken);
+        var byRevision = revisions.ToDictionary(x => x.Id);
+        var linesByRevision = lineRows.GroupBy(x => x.RevisionId).ToDictionary(x => x.Key, x => x.ToList());
         var views = rows
-            .Select(row => QuotationQueries.View(row, byQuotation.GetValueOrDefault(row.Id, [])))
+            .Select(row =>
+            {
+                if (!byRevision.TryGetValue(row.CurrentRevisionId, out var revision))
+                {
+                    throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No quotation revision matches the identifier.");
+                }
+
+                return QuotationQueries.View(row, revision, linesByRevision.GetValueOrDefault(revision.Id, []));
+            })
             .ToList();
 
         return Results.Ok(new PageView<QuotationView>(

@@ -322,6 +322,30 @@ public partial class QuotationsPanel
         _selectedQuotation = _quotations.FirstOrDefault(x => x.Id == quotation.Id);
     }
 
+    private async Task CreateRevisionAsync(Quotation quotation)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<QuotationRevision>(
+            $"quotations/{quotation.Id}/revisions",
+            null,
+            ifMatch: quotation.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Revision {result.Value.RevisionNumber} of quotation {quotation.QuotationNumber} created as draft.";
+        await LoadAsync();
+        _selectedQuotation = _quotations.FirstOrDefault(x => x.Id == quotation.Id);
+    }
+
     private static (decimal Total, string Currency) QuotationTotals(IReadOnlyList<Quotation> quotations) =>
         (
             quotations.Sum(quotation => quotation.TotalAmount.AmountValue),

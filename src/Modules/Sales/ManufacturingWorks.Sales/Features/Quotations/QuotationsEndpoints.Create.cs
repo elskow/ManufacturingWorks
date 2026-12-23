@@ -48,134 +48,30 @@ internal static partial class QuotationsEndpoints
 
         await scopeAuthorizer.Demand(SalesPermissions.OrderManage, body.LegalEntityId, cancellationToken);
 
-        if (body.Lines is not { Count: > 0 })
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "A quotation requires at least one line.",
-                new Dictionary<string, string> { ["lines"] = "At least one line." });
-        }
-
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
-
-        if (!entity.IsActive)
-        {
-            throw new Rejection(RejectionCodes.SALES_LEGAL_ENTITY_INACTIVE, "The legal entity is inactive.");
-        }
-
-        await SalesPartners.EnsureCustomerAsync(
-            partners,
-            customerCreditSettings,
-            tenantId,
-            body.CustomerId,
-            body.LegalEntityId,
-            cancellationToken);
-
         var quotationDate = Format.EnsureDate(body.QuotationDate, "quotationDate");
         var requestedDeliveryDate = Format.EnsureDate(body.RequestedDeliveryDate, "requestedDeliveryDate");
-        var maxDiscount = SalesSettings.MaxDiscountPercent(configuration);
         var quotationId = Guid.NewGuid();
-        var lines = new List<QuotationLine>(body.Lines.Count);
-
-        for (var index = 0; index < body.Lines.Count; index++)
-        {
-            var payload = body.Lines[index];
-            var field = $"lines[{index}]";
-
-            if (payload.ItemId == Guid.Empty)
-            {
-                throw new Rejection(
-                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                    "Every line requires an item.",
-                    new Dictionary<string, string> { [$"{field}.itemId"] = "Required." });
-            }
-
-            var settings = await SalesItems.RequireSellableSettingsAsync(items, tenantId, payload.ItemId, body.LegalEntityId, cancellationToken);
-            var quantity = SalesFormat.ParseQuantity(payload.Quantity, payload.Uom ?? settings.SalesUomCode, $"{field}.quantity");
-            var (_, baseQuantity, baseUom) = await SalesItems.BaseAsync(
-                items,
-                uomConverter,
-                tenantId,
-                payload.ItemId,
-                quantity.Value,
-                quantity.Uom,
-                cancellationToken);
-            decimal basePrice;
-            string priceSource;
-            Guid? priceReferenceId;
-            string currency;
-
-            if (payload.UnitPrice is not null)
-            {
-                var price = SalesFormat.ParsePrice(payload.UnitPrice, entity.BaseCurrency, $"{field}.unitPrice");
-                basePrice = SalesItems.ConvertedUnitPrice(quantity.Value, baseQuantity, price.Amount);
-                priceSource = SalesSources.Manual;
-                priceReferenceId = null;
-                currency = price.Currency;
-            }
-            else
-            {
-                var resolved = await SalesPricing.ResolveAsync(
-                    priceResolver,
-                    tenantId,
-                    body.LegalEntityId,
-                    body.CustomerId,
-                    payload.ItemId,
-                    quotationDate,
-                    quantity.Uom,
-                    entity.BaseCurrency,
-                    $"{field}.unitPrice",
-                    cancellationToken);
-                basePrice = SalesItems.ConvertedUnitPrice(quantity.Value, baseQuantity, resolved.UnitPrice);
-                priceSource = resolved.Source;
-                priceReferenceId = resolved.ReferenceId;
-                currency = resolved.CurrencyCode;
-            }
-
-            var discount = SalesFormat.ParseDiscount(payload.DiscountPercent, $"{field}.discountPercent");
-            var overrideActorId = (Guid?)null;
-            var overrideReason = (string?)null;
-
-            if (discount > maxDiscount)
-            {
-                if (!await scopeAuthorizer.Allows(SalesPermissions.DiscountOverride, body.LegalEntityId, cancellationToken))
-                {
-                    throw new Rejection(
-                        RejectionCodes.SALES_DISCOUNT_OVERRIDE_REQUIRED,
-                        $"The discount exceeds the configured maximum of {maxDiscount:0.0000} percent.",
-                        new Dictionary<string, string> { [$"{field}.discountPercent"] = "Requires sales.discount.override." });
-                }
-
-                overrideReason = Format.Text(payload.DiscountOverrideReason, $"{field}.discountOverrideReason", 500, true);
-                overrideActorId = session.UserId;
-            }
-
-            lines.Add(new QuotationLine
-            {
-                Id = Guid.NewGuid(),
-                TenantId = tenantId,
-                QuotationId = quotationId,
-                LineNumber = index + 1,
-                ItemId = payload.ItemId,
-                Quantity = baseQuantity,
-                Uom = baseUom,
-                UnitPrice = basePrice,
-                PriceSource = priceSource,
-                PriceReferenceId = priceReferenceId,
-                DiscountPercent = discount,
-                AppliedMaxDiscountPercent = maxDiscount,
-                DiscountOverrideActorId = overrideActorId,
-                DiscountOverrideReason = overrideReason,
-                Currency = currency,
-                LineAmount = SalesFormat.LineAmount(baseQuantity, basePrice, discount),
-            });
-        }
-
-        var total = Amounts.RoundMoney(lines.Sum(x => x.LineAmount));
-        var validityDays = SalesSettings.QuotationValidityDays(configuration);
+        var revisionId = Guid.NewGuid();
+        var draft = await QuotationComposer.BuildAsync(
+            tenantId,
+            entity,
+            body.CustomerId,
+            quotationDate,
+            requestedDeliveryDate,
+            body.Lines,
+            revisionId,
+            session.UserId,
+            partners,
+            customerCreditSettings,
+            items,
+            priceResolver,
+            uomConverter,
+            scopeAuthorizer,
+            configuration,
+            cancellationToken);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-
         var allocated = await numbering.Allocate(
             new DocumentNumberRequest("Sales", "quotation", body.LegalEntityId),
             cancellationToken);
@@ -184,26 +80,44 @@ internal static partial class QuotationsEndpoints
         {
             Id = quotationId,
             TenantId = tenantId,
+            CurrentRevisionId = revisionId,
             Version = 1,
             DocumentNumber = allocated.Value,
             LegalEntityId = body.LegalEntityId,
             CustomerId = body.CustomerId,
             Status = QuotationStatuses.Draft,
-            QuotationDate = quotationDate,
-            RequestedDeliveryDate = requestedDeliveryDate,
-            ValidityEndDate = quotationDate.AddDays(validityDays),
+            QuotationDate = draft.QuotationDate,
+            RequestedDeliveryDate = draft.RequestedDeliveryDate,
+            ValidityEndDate = draft.ValidityEndDate,
             Currency = entity.BaseCurrency,
-            TotalAmount = total,
+            TotalAmount = draft.TotalAmount,
+            CreatedBy = session.UserId,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        var revision = new QuotationRevision
+        {
+            Id = revisionId,
+            TenantId = tenantId,
+            QuotationId = quotationId,
+            RevisionNumber = 1,
+            Version = 1,
+            Status = QuotationStatuses.Draft,
+            QuotationDate = draft.QuotationDate,
+            RequestedDeliveryDate = draft.RequestedDeliveryDate,
+            ValidityEndDate = draft.ValidityEndDate,
+            Currency = entity.BaseCurrency,
+            TotalAmount = draft.TotalAmount,
             CreatedBy = session.UserId,
             CreatedAt = now,
             UpdatedAt = now,
         };
 
         database.Quotations.Add(quotation);
-        database.QuotationLines.AddRange(lines);
+        database.QuotationRevisions.Add(revision);
+        database.QuotationRevisionLines.AddRange(draft.Lines);
 
         var eventId = Guid.NewGuid();
-
         Outbox.Add(
             database,
             Outbox.Create(
@@ -216,6 +130,8 @@ internal static partial class QuotationsEndpoints
                     tenantId,
                     occurredAt = now,
                     quotationId,
+                    revisionId,
+                    revisionNumber = revision.RevisionNumber,
                     quotation.DocumentNumber,
                     quotation.LegalEntityId,
                     quotation.CustomerId,
@@ -223,7 +139,7 @@ internal static partial class QuotationsEndpoints
                     quotation.ValidityEndDate,
                     quotation.Currency,
                     quotation.TotalAmount,
-                    lines = lines.Select(x => new
+                    lines = draft.Lines.Select(x => new
                     {
                         x.ItemId,
                         x.Quantity,
@@ -248,12 +164,20 @@ internal static partial class QuotationsEndpoints
                 quotation.Id,
                 quotation.LegalEntityId,
                 null,
-                new { quotation.DocumentNumber, quotation.CustomerId, quotation.TotalAmount, lineCount = lines.Count }),
+                new
+                {
+                    quotation.DocumentNumber,
+                    quotation.CustomerId,
+                    quotation.TotalAmount,
+                    revisionId,
+                    revisionNumber = revision.RevisionNumber,
+                    lineCount = draft.Lines.Count,
+                }),
             cancellationToken);
 
         context.SetVersionHeader(quotation.Version);
         return Results.Created(
             $"/api/v1/quotations/{quotation.Id}",
-            QuotationQueries.View(quotation, lines));
+            QuotationQueries.View(quotation, revision, draft.Lines));
     }
 }

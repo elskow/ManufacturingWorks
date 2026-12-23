@@ -1,12 +1,6 @@
 using ManufacturingWorks.Contracts;
-using System.Security.Claims;
-using ManufacturingWorks.Contracts.MasterData;
-using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ManufacturingWorks.Sales;
 
@@ -21,6 +15,29 @@ internal static class QuotationQueries
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 x => x.TenantId == tenantId && x.Id == quotationId,
+                cancellationToken);
+
+    internal static Task<QuotationRevision?> FindRevisionAsync(
+        SalesDbContext database,
+        Guid tenantId,
+        Guid quotationId,
+        Guid revisionId,
+        CancellationToken cancellationToken) =>
+        database.QuotationRevisions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.QuotationId == quotationId && x.Id == revisionId,
+                cancellationToken);
+
+    internal static Task<QuotationRevision?> CurrentRevisionAsync(
+        SalesDbContext database,
+        Guid tenantId,
+        Quotation quotation,
+        CancellationToken cancellationToken) =>
+        database.QuotationRevisions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.QuotationId == quotation.Id && x.Id == quotation.CurrentRevisionId,
                 cancellationToken);
 
     internal static async Task<Quotation> LockAsync(
@@ -44,18 +61,53 @@ internal static class QuotationQueries
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No quotation matches the identifier.");
     }
 
-    internal static Task<List<QuotationLine>> LinesAsync(
+    internal static async Task<QuotationRevision> LockRevisionAsync(
         SalesDbContext database,
         Guid tenantId,
         Guid quotationId,
+        Guid revisionId,
+        CancellationToken cancellationToken)
+    {
+        await database.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            SELECT id FROM sales.quotation_revisions
+            WHERE tenant_id = {tenantId} AND quotation_id = {quotationId} AND id = {revisionId}
+            FOR UPDATE
+            """,
+            cancellationToken);
+
+        return await database.QuotationRevisions
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.QuotationId == quotationId && x.Id == revisionId,
+                cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No quotation revision matches the identifier.");
+    }
+
+    internal static Task<List<QuotationRevisionLine>> LinesAsync(
+        SalesDbContext database,
+        Guid tenantId,
+        Guid revisionId,
         CancellationToken cancellationToken) =>
-        database.QuotationLines
+        database.QuotationRevisionLines
             .AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.QuotationId == quotationId)
+            .Where(x => x.TenantId == tenantId && x.RevisionId == revisionId)
             .OrderBy(x => x.LineNumber)
             .ToListAsync(cancellationToken);
 
-    internal static QuotationView View(Quotation quotation, IEnumerable<QuotationLine> lines) => new(
+    internal static Task<List<QuotationRevisionLine>> TrackedLinesAsync(
+        SalesDbContext database,
+        Guid tenantId,
+        Guid revisionId,
+        CancellationToken cancellationToken) =>
+        database.QuotationRevisionLines
+            .Where(x => x.TenantId == tenantId && x.RevisionId == revisionId)
+            .OrderBy(x => x.LineNumber)
+            .ToListAsync(cancellationToken);
+
+    internal static QuotationView View(
+        Quotation quotation,
+        QuotationRevision revision,
+        IEnumerable<QuotationRevisionLine> lines) => new(
         quotation.Id,
         quotation.DocumentNumber,
         quotation.LegalEntityId,
@@ -69,6 +121,38 @@ internal static class QuotationQueries
         quotation.AcceptedAt,
         quotation.RejectedAt,
         quotation.RejectionReason,
+        LineViews(lines),
+        quotation.Version,
+        quotation.CurrentRevisionId,
+        revision.RevisionNumber);
+
+    internal static QuotationRevisionView RevisionView(
+        Quotation quotation,
+        QuotationRevision revision,
+        IEnumerable<QuotationRevisionLine> lines) => new(
+        revision.Id,
+        revision.QuotationId,
+        quotation.DocumentNumber,
+        quotation.LegalEntityId,
+        quotation.CustomerId,
+        revision.RevisionNumber,
+        revision.Status,
+        quotation.CurrentRevisionId == revision.Id,
+        revision.QuotationDate,
+        revision.RequestedDeliveryDate,
+        revision.ValidityEndDate,
+        revision.Currency,
+        Format.Money(revision.TotalAmount, revision.Currency),
+        revision.AcceptedAt,
+        revision.RejectedAt,
+        revision.RejectionReason,
+        LineViews(lines),
+        revision.CreatedBy,
+        revision.CreatedAt,
+        revision.UpdatedAt,
+        revision.Version);
+
+    private static IReadOnlyList<QuotationLineView> LineViews(IEnumerable<QuotationRevisionLine> lines) =>
         lines
             .OrderBy(x => x.LineNumber)
             .Select(line => new QuotationLineView(
@@ -86,8 +170,7 @@ internal static class QuotationQueries
                 line.DiscountOverrideReason,
                 line.Currency,
                 Format.Money(line.LineAmount, line.Currency)))
-            .ToList(),
-        quotation.Version);
+            .ToList();
 
     internal static async Task<QuotationView> ViewAsync(
         SalesDbContext database,
@@ -97,8 +180,13 @@ internal static class QuotationQueries
     {
         var quotation = await FindAsync(database, tenantId, quotationId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No quotation matches the identifier.");
-
-        var lines = await LinesAsync(database, tenantId, quotationId, cancellationToken);
-        return View(quotation, lines);
+        var revision = await database.QuotationRevisions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.QuotationId == quotationId && x.Id == quotation.CurrentRevisionId,
+                cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No quotation revision matches the identifier.");
+        var lines = await LinesAsync(database, tenantId, revision.Id, cancellationToken);
+        return View(quotation, revision, lines);
     }
 }

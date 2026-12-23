@@ -1,0 +1,220 @@
+@page "/stock/postings"
+@using System.Globalization
+
+<PageTitle>Stock postings · ManufacturingWorks</PageTitle>
+
+<AppPageHeader Title="Stock postings" Subtitle="Stock movements and whether their accounting journal has posted, is pending, or failed.">
+    <Tabs><ProcessFlow AppKey="inventory" /></Tabs>
+</AppPageHeader>
+
+@if (_loading)
+{
+    <LoadingState Label="Loading stock postings…" />
+}
+else
+{
+    <div class="flex flex-col gap-2 mb-3">
+        <ProblemAlert Problem="@_problem" />
+        @if (!string.IsNullOrWhiteSpace(_success))
+        {
+            <div class="px-4 py-3 rounded-control border border-l-4 border-success-line border-l-success bg-success-bg text-success text-[0.8125rem]" role="status">@_success</div>
+        }
+    </div>
+
+    <section class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3">
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] items-end gap-4 mb-4">
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="posting-entity">Legal entity</label>
+                <select id="posting-entity" @bind="_entityId" @bind:after="LoadAsync">
+                    <option value="">Choose a legal entity</option>
+                    @foreach (var entity in _entities)
+                    {
+                        <option value="@entity.Id">@entity.Code · @entity.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="posting-status">Accounting status</label>
+                <select id="posting-status" @bind="_status" @bind:after="LoadAsync">
+                    <option value="">All statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="failed">Failed</option>
+                    <option value="posted">Posted</option>
+                    <option value="not_required">Not required</option>
+                </select>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-semibold text-ink" for="posting-document">Document number</label>
+                <input id="posting-document" @bind="_documentNumber" @bind:after="LoadAsync" placeholder="e.g. GR-2026-000001" />
+            </div>
+            <div class="min-w-0">
+                <button type="button" class="inline-flex items-center justify-center min-h-11 sm:min-h-9 rounded-control border border-line-strong bg-surface px-4 text-sm font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer" @onclick="LoadAsync">Refresh</button>
+            </div>
+        </div>
+
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p class="m-0 text-xs text-muted">Pending and failed postings retry automatically every two minutes. Use Retry to run a retry now.</p>
+            <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted">@_postings.Count rows</span>
+        </div>
+
+        @if (_postings.Count == 0)
+        {
+            <EmptyState Title="No stock postings match this scope" Description="Choose a legal entity and clear the filters to see stock movements and their accounting status." />
+        }
+        else
+        {
+            <div class="w-full overflow-auto rounded-control border border-line">
+                <table class="w-full border-collapse text-[0.8125rem] tabular-nums">
+                    <caption class="sr-only">Stock postings</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col" class="text-left">Posted</th>
+                            <th scope="col" class="text-left">Document</th>
+                            <th scope="col" class="text-left">Source</th>
+                            <th scope="col" class="text-left">Accounting</th>
+                            <th scope="col" class="text-left">Journal</th>
+                            <th scope="col" class="text-left">Error</th>
+                            <th scope="col" class="text-left">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var posting in _postings)
+                        {
+                            <tr @key="posting.PostingId">
+                                <td class="whitespace-nowrap">@Display.Timestamp(posting.PostedAt)</td>
+                                <td class="font-mono text-[0.82em]">@posting.DocumentNumber</td>
+                                <td>@posting.SourceModule · @posting.SourceType</td>
+                                <td>
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @StatusClass(posting.AccountingStatus)">@Display.Label(posting.AccountingStatus)</span>
+                                </td>
+                                <td class="font-mono text-[0.82em]">@(posting.JournalEntryNumber ?? "—")</td>
+                                <td class="font-mono text-[0.82em]">@(posting.AccountingCode ?? "—")</td>
+                                <td>
+                                    @if (posting.AccountingStatus is "pending" or "failed" && CanRetry)
+                                    {
+                                        <button type="button" class="inline-flex items-center justify-center min-h-7 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold text-accent-hover hover:bg-surface-2 cursor-pointer disabled:opacity-50" disabled="@_retrying" @onclick="() => RetryAsync(posting)">
+                                            Retry
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted text-xs">—</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Inject] private ApiClient Api { get; set; } = default!;
+    [Inject] private SessionStore Session { get; set; } = default!;
+    [Inject] private WorkspaceScope Scope { get; set; } = default!;
+    [SupplyParameterFromQuery(Name = "entity")] public Guid? EntityPreselect { get; set; }
+    [SupplyParameterFromQuery(Name = "document")] public string? DocumentPreselect { get; set; }
+
+    private List<LegalEntity> _entities = [];
+    private List<StockPostingStatus> _postings = [];
+    private Guid? _entityId;
+    private string _status = "";
+    private string _documentNumber = "";
+    private bool _loading = true;
+    private bool _retrying;
+    private ApiProblem? _problem;
+    private string? _success;
+
+    private bool CanRetry => Session.HasPermission("inventory.stock.post");
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (EntityPreselect is not null)
+        {
+            _entityId = EntityPreselect;
+        }
+
+        _documentNumber = DocumentPreselect ?? "";
+
+        var entities = await Api.GetAllAsync<LegalEntity>("legal-entities");
+        _entities = entities.Ok && entities.Value is not null
+            ? entities.Value.Where(x => x.Status == "active").OrderBy(x => x.Code, StringComparer.Ordinal).ToList()
+            : [];
+
+        if (_entityId is null)
+        {
+            _entityId = Scope.LegalEntityId is { } scoped && _entities.Any(x => x.Id == scoped)
+                ? scoped
+                : _entities.FirstOrDefault()?.Id;
+        }
+
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        _problem = null;
+        _success = null;
+        if (_entityId is not { } entityId)
+        {
+            _postings = [];
+            return;
+        }
+
+        Scope.Remember(entityId);
+        var path = $"stock-postings?legalEntityId={entityId}";
+        if (!string.IsNullOrWhiteSpace(_status))
+        {
+            path += $"&accountingStatus={Uri.EscapeDataString(_status)}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(_documentNumber))
+        {
+            path += $"&documentNumber={Uri.EscapeDataString(_documentNumber.Trim())}";
+        }
+
+        var result = await Api.GetAllAsync<StockPostingStatus>(path);
+        if (result.Ok && result.Value is not null)
+        {
+            _postings = result.Value.OrderByDescending(x => x.PostedAt).ToList();
+        }
+        else
+        {
+            _postings = [];
+            _problem = result.Problem;
+        }
+    }
+
+    private async Task RetryAsync(StockPostingStatus posting)
+    {
+        _retrying = true;
+        _problem = null;
+        _success = null;
+        var result = await Api.PostAsync<StockPostingStatus>(
+            $"stock-postings/{posting.PostingId}/retry",
+            null,
+            Guid.NewGuid().ToString("N"));
+        if (result.Ok)
+        {
+            _success = $"Retry completed for {posting.DocumentNumber}.";
+            await LoadAsync();
+        }
+        else
+        {
+            _problem = result.Problem;
+        }
+
+        _retrying = false;
+    }
+
+    private static string StatusClass(string status) => status switch
+    {
+        "pending" => "border-warn-line bg-warn-bg text-warn-text",
+        "failed" => "border-error-line bg-error-bg text-error-text",
+        "posted" => "border-success-line bg-success-bg text-success",
+        _ => "border-line bg-surface-2 text-muted",
+    };
+}

@@ -198,6 +198,10 @@ Reservation stays `active` until full release sets `released` or full consumptio
 - Accounting uses stable keys, event types, document types, amount codes, Inventory amounts.
 - Accounting rejection or unavailability leaves stock committed and returns `INVENTORY_ACCOUNTING_PENDING`.
 - `AccountingRetryService` retries pending and failed postings with same key every 2 minutes in batches of 50.
+- `GET /stock-postings` requires `legalEntityId` and `inventory.stock.read` at the entity, filters `sourceModule`, `sourceType`, `sourceId`, `accountingStatus`, and `documentNumber`, returns posted-newest cursor pages, and reports accounting status, code, and journal reference for each posting.
+- `GET /stock-postings/{postingId}` returns one tenant-scoped posting when the caller can read its legal entity.
+- `POST /stock-postings/{postingId}/retry` requires `Idempotency-Key` and `inventory.stock.post`; it retries only `pending` or `failed` postings with the stored accounting key, returns the current status for posted or not-required postings, and rejects with the accounting error when retry fails.
+- Document views and the inventory postings page surface pending and failed accounting status; document-number lookups report the most severe unresolved posting for that document.
 - Purchase return issue is `not_required` for Accounting.
 - Accounting event types are `inventory.goods_receipt`, `inventory.goods_issue`, `inventory.production_output`, `inventory.production_issue`, `inventory.sales_return_receipt`, `inventory.adjustment_gain`, `inventory.adjustment_loss`, `inventory.scrap`.
 

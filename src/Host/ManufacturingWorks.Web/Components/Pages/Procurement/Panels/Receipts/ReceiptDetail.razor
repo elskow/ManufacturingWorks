@@ -30,6 +30,10 @@
                                 <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@(Receipt.StockPostingId is { } postingId ? ShortId(postingId) : "Not posted")</dd>
                             </div>
                             <div>
+                                <dt class="text-[0.6875rem] font-semibold text-muted">Accounting</dt>
+                                <dd class="m-0 mt-0.5"><StockPostingStatusBadge PostingId="Receipt.StockPostingId" /></dd>
+                            </div>
+                            <div>
                                 <dt class="text-[0.6875rem] font-semibold text-muted">Lines</dt>
                                 <dd class="m-0 mt-0.5 tabular-nums">@Receipt.Lines.Count</dd>
                             </div>

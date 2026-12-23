@@ -46,7 +46,7 @@
 
         <StatusTrack Steps="ReturnProgressSteps" CurrentIndex="ReturnProgressIndex(Return.Status)" AriaLabel="Sales return progress" />
         <DocumentFlow Steps="ReturnFlow(Return)" AriaLabel="Sales return document flow" />
-        <p class="text-muted text-xs mt-2 mb-3">Reason @Return.Reason · authorized @Display.Timestamp(Return.AuthorizedAt)@(string.IsNullOrWhiteSpace(Return.StockPostingNumber) ? "" : $" · stock posting {Return.StockPostingNumber}")@(string.IsNullOrWhiteSpace(Return.AccountingReference) ? "" : $" · credit note {Return.AccountingReference}").</p>
+        <p class="text-muted text-xs mt-2 mb-3">Reason @Return.Reason · authorized @Display.Timestamp(Return.AuthorizedAt)@(string.IsNullOrWhiteSpace(Return.StockPostingNumber) ? "" : $" · stock posting {Return.StockPostingNumber}")@(string.IsNullOrWhiteSpace(Return.AccountingReference) ? "" : $" · credit note {Return.AccountingReference}") <StockPostingStatusBadge PostingId="Return.StockPostingId" /></p>
         @if (Return.CancelledAt is { } cancelledAt)
         {
             <p class="text-muted text-xs mt-0 mb-3">Cancelled @Display.Timestamp(cancelledAt)@(string.IsNullOrWhiteSpace(Return.CancellationReason) ? "" : $" · {Return.CancellationReason}").</p>

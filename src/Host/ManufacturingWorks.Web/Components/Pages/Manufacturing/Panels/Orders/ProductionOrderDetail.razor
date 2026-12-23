@@ -141,6 +141,10 @@
                     <dd class="m-0 mt-0.5 font-mono text-[0.82em]">@Order.PostingReference</dd>
                 </div>
             }
+            <div>
+                <dt class="text-[0.6875rem] font-semibold text-muted">Accounting</dt>
+                <dd class="m-0 mt-0.5"><StockPostingStatusBadge LegalEntityId="Order.LegalEntityId" DocumentNumber="@Order.OrderNumber" /></dd>
+            </div>
         </Facts>
         <ChildContent>
         @if (_scheduling)

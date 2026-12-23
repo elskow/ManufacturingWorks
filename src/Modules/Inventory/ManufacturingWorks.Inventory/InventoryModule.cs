@@ -33,6 +33,8 @@ public static class InventoryModule
         services.AddScoped<IStockReservations>(provider => provider.GetRequiredService<StockReservations>());
         services.AddScoped<StockMovementPostings>();
         services.AddScoped<IStockMovementPostings>(provider => provider.GetRequiredService<StockMovementPostings>());
+        services.AddScoped<StockPostingStatusReader>();
+        services.AddScoped<IStockPostingAccountingStatusReader>(provider => provider.GetRequiredService<StockPostingStatusReader>());
         services.AddScoped<StockStatusApplier>();
         services.AddScoped<IStockStatusApplier>(provider => provider.GetRequiredService<StockStatusApplier>());
         services.AddScoped<IInventoryControlFactsReader, InventoryControlFactsReader>();
@@ -71,6 +73,20 @@ public static class InventoryModule
         group.MapGet("/stock-ledger-entries", StockLedgerEntriesEndpoint.Handle)
             .Produces<PageView<StockLedgerEntryView>>()
             .WithPaging();
+        group.MapGet("/stock-postings", StockPostingEndpoints.List)
+            .Produces<PageView<StockPostingAccountingStatus>>()
+            .WithPaging()
+            .WithQueryParameter("legalEntityId", required: true, format: "uuid")
+            .WithQueryParameter("sourceModule")
+            .WithQueryParameter("sourceType")
+            .WithQueryParameter("sourceId", format: "uuid")
+            .WithQueryParameter("accountingStatus")
+            .WithQueryParameter("documentNumber");
+        group.MapGet("/stock-postings/{postingId:guid}", StockPostingEndpoints.Get)
+            .Produces<StockPostingAccountingStatus>();
+        group.MapPost("/stock-postings/{postingId:guid}/retry", StockPostingEndpoints.Retry)
+            .Produces<StockPostingAccountingStatus>()
+            .WithIdempotencyKey();
         group.MapGet("/stock-reconciliation", StockReconciliationEndpoint.Handle)
             .Produces<StockReconciliationView>();
         group.MapGet("/inventory-settings", InventorySettingsEndpoint.Get)

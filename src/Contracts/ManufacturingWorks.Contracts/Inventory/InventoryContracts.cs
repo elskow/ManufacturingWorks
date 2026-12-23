@@ -11,6 +11,34 @@ public static class StockStatuses
     public const string Scrap = "scrap";
 }
 
+public sealed record StockPostingAccountingStatus(
+    Guid PostingId,
+    Guid LegalEntityId,
+    string DocumentNumber,
+    string SourceModule,
+    string SourceType,
+    Guid SourceId,
+    string AccountingStatus,
+    Guid? JournalEntryId,
+    string? JournalEntryNumber,
+    string? AccountingCode,
+    DateTimeOffset PostedAt);
+
+public interface IStockPostingAccountingStatusReader
+{
+    Task<IReadOnlyDictionary<Guid, StockPostingAccountingStatus>> FindByPostingIds(
+        Guid tenantId,
+        Guid legalEntityId,
+        IReadOnlyCollection<Guid> postingIds,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<string, StockPostingAccountingStatus>> FindByDocumentNumbers(
+        Guid tenantId,
+        Guid legalEntityId,
+        IReadOnlyCollection<string> documentNumbers,
+        CancellationToken cancellationToken);
+}
+
 public sealed record StockAvailabilityQuery(
     Guid LegalEntityId,
     Guid ItemId,

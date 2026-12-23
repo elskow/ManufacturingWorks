@@ -74,7 +74,7 @@ public sealed class AccountingRetryService(
         }
     }
 
-    private static async Task RetryAsync(
+    internal static async Task RetryAsync(
         InventoryDbContext database,
         IAccountingPosting accounting,
         ILegalEntityDirectory legalEntities,

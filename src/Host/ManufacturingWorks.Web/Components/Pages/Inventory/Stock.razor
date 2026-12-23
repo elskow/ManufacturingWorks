@@ -782,6 +782,10 @@ else
                                     {
                                         <span class="text-muted text-xs">—</span>
                                     }
+                                    @if (adjustment.Status == "posted")
+                                    {
+                                        <div class="mt-1"><StockPostingStatusBadge PostingId="adjustment.MovementId" /></div>
+                                    }
                                 </td>
                             </tr>
                         }

@@ -219,6 +219,7 @@
                     <span>Confirmed @Display.Timestamp(Delivery.ConfirmedAt) · </span>
                 }
                 stock posting @Display.Text(Delivery.StockPostingNumber)
+                <StockPostingStatusBadge PostingId="Delivery.StockPostingId" />
             </p>
         }
 

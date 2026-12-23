@@ -63,6 +63,19 @@ public sealed record StockLedgerEntry(
     string Ownership,
     Guid? OwnerPartyId);
 
+public sealed record StockPostingStatus(
+    Guid PostingId,
+    Guid LegalEntityId,
+    string DocumentNumber,
+    string SourceModule,
+    string SourceType,
+    Guid SourceId,
+    string AccountingStatus,
+    Guid? JournalEntryId,
+    string? JournalEntryNumber,
+    string? AccountingCode,
+    DateTimeOffset PostedAt);
+
 public sealed record PutawaySuggestionRow(Guid StorageLocationId, string Code, string? Zone, int PutawayPriority, decimal CurrentQuantity, decimal? CapacityQuantity, bool IsDefault);
 
 public sealed record PutawaySuggestion(Guid WarehouseId, IReadOnlyList<PutawaySuggestionRow> Suggestions);

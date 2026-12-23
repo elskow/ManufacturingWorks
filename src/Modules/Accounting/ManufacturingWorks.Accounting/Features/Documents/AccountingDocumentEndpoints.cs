@@ -86,6 +86,38 @@ internal static class AccountingDocumentEndpoints
         return Results.Text(html, "text/html; charset=utf-8");
     }
 
+    internal static async Task<IResult> TaxInvoiceDocument(
+        Guid taxInvoiceId,
+        AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities,
+        IItemCatalog itemCatalog,
+        ClaimsPrincipal principal,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        var session = principal.Session();
+        var tenantId = session.RequiredTenantId;
+        var invoice = await database.TaxInvoices
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == taxInvoiceId, cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No tax invoice matches the identifier.");
+
+        await AuthorizeReadAsync(scopeAuthorizer, session, invoice.LegalEntityId, cancellationToken);
+
+        var lines = await database.TaxInvoiceLines
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.TaxInvoiceId == invoice.Id)
+            .OrderBy(x => x.LineNo)
+            .ToListAsync(cancellationToken);
+        var entity = await legalEntities.GetForTenant(tenantId, invoice.LegalEntityId, cancellationToken);
+        var items = await LoadItemsAsync(itemCatalog, tenantId, lines.Select(x => x.ItemId), cancellationToken);
+        var html = AccountingDocuments.TaxInvoice(invoice, lines, entity, items);
+
+        context.SetVersionHeader(invoice.Version);
+        return Results.Text(html, "text/html; charset=utf-8");
+    }
+
     internal static async Task<IResult> SupplierInvoiceDocument(
         Guid supplierInvoiceId,
         AccountingDbContext database,

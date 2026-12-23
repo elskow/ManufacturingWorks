@@ -81,7 +81,25 @@ internal static class TenancySupport
         return code;
     }
 
-    internal static string? TaxRegistrationNumber(string? value) => OptionalText(value, 32, "taxRegistrationNumber");
+    internal static string? TaxRegistrationNumber(string? value, string countryCode)
+    {
+        if (string.Equals(countryCode, "ID", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(value))
+        {
+            var digits = value.Trim().Replace(".", "").Replace("-", "").Replace(" ", "");
+
+            if (digits.Length is 15 or 16 && digits.All(char.IsAsciiDigit))
+            {
+                return digits;
+            }
+
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "An Indonesian legal-entity tax registration number (NPWP/NIK) must have 15 or 16 digits.",
+                new Dictionary<string, string> { ["taxRegistrationNumber"] = "15 or 16 digits after removing punctuation." });
+        }
+
+        return OptionalText(value, 32, "taxRegistrationNumber");
+    }
 
     internal static string? TaxOfficeCode(string? value) => OptionalText(value, 8, "taxOfficeCode");
 

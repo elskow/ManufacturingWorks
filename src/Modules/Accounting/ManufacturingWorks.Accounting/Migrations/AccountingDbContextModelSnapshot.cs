@@ -2208,6 +2208,11 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("buyer_tax_registration_number");
 
+                    b.Property<string>("BuyerTaxRegistrationType")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("buyer_tax_registration_type");
+
                     b.Property<string>("CancellationReason")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)")
@@ -2318,6 +2323,11 @@ namespace ManufacturingWorks.Accounting.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("seller_tax_registration_number");
+
+                    b.Property<string>("SellerTaxRegistrationType")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("seller_tax_registration_type");
 
                     b.Property<string>("Status")
                         .IsRequired()

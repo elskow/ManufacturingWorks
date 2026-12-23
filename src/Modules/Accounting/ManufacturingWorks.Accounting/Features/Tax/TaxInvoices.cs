@@ -26,6 +26,7 @@ internal static class TaxInvoiceRejectionCodes
     internal const string SellerNotVatRegistered = "ACCOUNTING_TAX_INVOICE_SELLER_NOT_VAT_REGISTERED";
     internal const string StatusInvalid = "ACCOUNTING_TAX_INVOICE_STATUS_INVALID";
     internal const string ExportFormatInvalid = "ACCOUNTING_TAX_INVOICE_EXPORT_FORMAT_INVALID";
+    internal const string EfakturSellerNotIndonesian = "ACCOUNTING_EFAKTUR_SELLER_NOT_INDONESIAN";
 }
 
 internal sealed record TaxInvoiceIssueRequest(string? TransactionCode, DateOnly? IssueDate);
@@ -61,11 +62,13 @@ internal sealed record TaxInvoiceView(
     string Currency,
     string SellerLegalEntityName,
     string? SellerTaxRegistrationNumber,
+    string? SellerTaxRegistrationType,
     bool SellerIsVatRegistered,
     string? SellerTaxOfficeCode,
     string? SellerRegisteredAddress,
     string? BuyerName,
     string? BuyerTaxRegistrationNumber,
+    string? BuyerTaxRegistrationType,
     MoneyView NetAmount,
     MoneyView TaxAmount,
     MoneyView GrossAmount,
@@ -144,11 +147,13 @@ internal static partial class TaxInvoicesEndpoints
         invoice.Currency,
         invoice.SellerLegalEntityName,
         invoice.SellerTaxRegistrationNumber,
+        invoice.SellerTaxRegistrationType,
         invoice.SellerIsVatRegistered,
         invoice.SellerTaxOfficeCode,
         invoice.SellerRegisteredAddress,
         invoice.BuyerName,
         invoice.BuyerTaxRegistrationNumber,
+        invoice.BuyerTaxRegistrationType,
         Format.Money(invoice.NetAmount, invoice.Currency),
         Format.Money(invoice.TaxAmount, invoice.Currency),
         Format.Money(invoice.GrossAmount, invoice.Currency),
@@ -265,9 +270,11 @@ internal static partial class TaxInvoicesEndpoints
                 "CustomerId",
                 "BuyerName",
                 "BuyerTaxRegistrationNumber",
+                "BuyerTaxRegistrationType",
                 "LegalEntityId",
                 "SellerLegalEntityName",
                 "SellerTaxRegistrationNumber",
+                "SellerTaxRegistrationType",
                 "SellerIsVatRegistered",
                 "SellerTaxOfficeCode",
                 "SellerRegisteredAddress",
@@ -306,9 +313,11 @@ internal static partial class TaxInvoicesEndpoints
             invoice.CustomerId.ToString(),
             invoice.BuyerName ?? "",
             invoice.BuyerTaxRegistrationNumber ?? "",
+            invoice.BuyerTaxRegistrationType ?? "",
             invoice.LegalEntityId.ToString(),
             invoice.SellerLegalEntityName,
             invoice.SellerTaxRegistrationNumber ?? "",
+            invoice.SellerTaxRegistrationType ?? "",
             invoice.SellerIsVatRegistered ? "true" : "false",
             invoice.SellerTaxOfficeCode ?? "",
             invoice.SellerRegisteredAddress ?? "",
@@ -326,7 +335,7 @@ internal static partial class TaxInvoicesEndpoints
 
         if (lines.Count == 0)
         {
-            var emptyLine = new[] { "", "", "", "", "", "", "", "", "", "", "", "" };
+            var emptyLine = new[] { "", "", "", "", "", "", "", "", "", "", "", "", "" };
             AppendCsvRow(builder, [.. prefix, .. emptyLine]);
             return builder.ToString();
         }

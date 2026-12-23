@@ -312,10 +312,12 @@ public sealed class AccountingDbContext(DbContextOptions<AccountingDbContext> op
             entity.Property(x => x.Currency).HasMaxLength(3);
             entity.Property(x => x.SellerLegalEntityName).HasMaxLength(128);
             entity.Property(x => x.SellerTaxRegistrationNumber).HasMaxLength(64);
+            entity.Property(x => x.SellerTaxRegistrationType).HasMaxLength(16);
             entity.Property(x => x.SellerTaxOfficeCode).HasMaxLength(64);
             entity.Property(x => x.SellerRegisteredAddress).HasMaxLength(512);
             entity.Property(x => x.BuyerName).HasMaxLength(128);
             entity.Property(x => x.BuyerTaxRegistrationNumber).HasMaxLength(64);
+            entity.Property(x => x.BuyerTaxRegistrationType).HasMaxLength(16);
             entity.Property(x => x.ReplacementReason).HasMaxLength(512);
             entity.Property(x => x.CancellationReason).HasMaxLength(512);
             entity.Property(x => x.NetAmount).HasPrecision(19, 4);

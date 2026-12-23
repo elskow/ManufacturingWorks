@@ -43,7 +43,8 @@ public sealed class BusinessPartnerDirectory(MasterDataDbContext database) : IBu
                 partner.IsCustomer,
                 partner.IsSupplier,
                 partner.IsActive,
-                partner.LegalEntityId);
+                partner.LegalEntityId,
+                partner.CountryCode);
     }
 }
 
@@ -92,9 +93,33 @@ public sealed class CustomerCreditSettingsReader(MasterDataDbContext database) :
             .OrderByDescending(x => string.Equals(x.CountryCode, partnerCountry, StringComparison.OrdinalIgnoreCase))
             .ThenBy(x => x.TaxType, StringComparer.Ordinal)
             .ThenBy(x => x.RegistrationNumber, StringComparer.Ordinal)
-            .Select(x => x.RegistrationNumber)
             .FirstOrDefault();
 
-        return new CustomerCreditSettings(profile.CreditLimit, paymentTermCode, profile.IsActive, taxRegistration);
+        return new CustomerCreditSettings(
+            profile.CreditLimit,
+            paymentTermCode,
+            profile.IsActive,
+            taxRegistration?.RegistrationNumber,
+            taxRegistration?.TaxType);
+    }
+}
+
+public sealed class TaxRegistrationDirectory(MasterDataDbContext database) : ITaxRegistrationDirectory
+{
+    public async Task<string?> FindType(
+        Guid tenantId,
+        Guid partnerId,
+        string registrationNumber,
+        CancellationToken cancellationToken)
+    {
+        var normalized = registrationNumber.Trim();
+        var registrations = await database.TaxRegistrations
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.PartnerId == partnerId && x.IsActive)
+            .ToListAsync(cancellationToken);
+
+        return registrations
+            .FirstOrDefault(x => string.Equals(x.RegistrationNumber, normalized, StringComparison.Ordinal))
+            ?.TaxType;
     }
 }

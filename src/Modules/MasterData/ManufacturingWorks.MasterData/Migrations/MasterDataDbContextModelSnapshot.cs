@@ -1343,7 +1343,7 @@ namespace ManufacturingWorks.MasterData.Migrations
 
                     b.ToTable("tax_registrations", "masterdata", t =>
                         {
-                            t.HasCheckConstraint("tax_registrations_tax_type_check", "tax_type IN ('VAT', 'EXCISE', 'OTHER')");
+                            t.HasCheckConstraint("tax_registrations_tax_type_check", "tax_type IN ('VAT', 'EXCISE', 'OTHER', 'NPWP', 'NIK')");
                         });
                 });
 

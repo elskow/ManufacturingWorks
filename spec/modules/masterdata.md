@@ -295,9 +295,10 @@ Identity is tenant-scoped; settings, profiles, addresses, price lists, and suppl
 ### Tax registrations
 
 - Tax registration creation needs an existing active partner; an inactive partner returns `MASTERDATA_PARTNER_INACTIVE`.
-- Tax type outside `VAT`, `EXCISE`, or `OTHER` returns `MASTERDATA_TAX_TYPE_INVALID`.
+- Tax type outside `VAT`, `EXCISE`, `OTHER`, `NPWP`, or `NIK` returns `MASTERDATA_TAX_TYPE_INVALID`.
 - A German `VAT` number has 9 digits with or without leading `DE`; the system stores `DE` plus the 9 digits.
-- An Indonesian number has 15 or 16 digits after removing dot, hyphen, and space; the system stores only digits.
+- Indonesian `NPWP` has 15 or 16 digits after removing dot, hyphen, and space; `NIK` has exactly 16 digits. Both store digits only; `NPWP`/`NIK` outside `ID` fail `MASTERDATA_TAX_NUMBER_INVALID` with `fields.taxType`.
+- An Indonesian `VAT`, `EXCISE`, or `OTHER` number has 15 or 16 digits after removing dot, hyphen, and space; the system stores only digits.
 - Other numbers have 4 to 32 uppercase letters, digits, hyphen, or dot; malformed numbers return `MASTERDATA_TAX_NUMBER_INVALID`.
 - Duplicate partner, country, and tax type registrations return `MASTERDATA_TAX_REGISTRATION_DUPLICATE`.
 - Tax registration update needs `If-Match`, at least one field, and revalidates the resulting number.

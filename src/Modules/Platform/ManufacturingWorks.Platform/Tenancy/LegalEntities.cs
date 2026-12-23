@@ -59,7 +59,7 @@ internal static class CreateLegalEntity
         var countryCode = TenancySupport.CountryCode(request.CountryCode);
         var timeZone = TenancySupport.TimeZone(request.TimeZone);
         var baseCurrency = TenancySupport.Currency(request.BaseCurrency);
-        var taxRegistrationNumber = TenancySupport.TaxRegistrationNumber(request.TaxRegistrationNumber);
+        var taxRegistrationNumber = TenancySupport.TaxRegistrationNumber(request.TaxRegistrationNumber, countryCode);
         var isVatRegistered = request.IsVatRegistered ?? false;
         var taxOfficeCode = TenancySupport.TaxOfficeCode(request.TaxOfficeCode);
         var registeredAddress = TenancySupport.RegisteredAddress(request.RegisteredAddress);
@@ -265,7 +265,7 @@ internal static class PatchLegalEntity
         var baseCurrency = request.BaseCurrency is null ? legalEntity.BaseCurrency : TenancySupport.Currency(request.BaseCurrency);
         var taxRegistrationNumber = request.TaxRegistrationNumber is null
             ? legalEntity.TaxRegistrationNumber
-            : TenancySupport.TaxRegistrationNumber(request.TaxRegistrationNumber);
+            : TenancySupport.TaxRegistrationNumber(request.TaxRegistrationNumber, legalEntity.CountryCode);
         var isVatRegistered = request.IsVatRegistered ?? legalEntity.IsVatRegistered;
         var taxOfficeCode = request.TaxOfficeCode is null
             ? legalEntity.TaxOfficeCode

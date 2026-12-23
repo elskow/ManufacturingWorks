@@ -116,7 +116,8 @@ public sealed record BusinessPartnerSnapshot(
     bool IsCustomer,
     bool IsSupplier,
     bool IsActive,
-    Guid? LegalEntityId);
+    Guid? LegalEntityId,
+    string? CountryCode = null);
 
 public interface IBusinessPartnerDirectory
 {
@@ -129,7 +130,8 @@ public sealed record CustomerCreditSettings(
     decimal? CreditLimit,
     string? PaymentTermCode,
     bool IsActive,
-    string? TaxRegistration = null);
+    string? TaxRegistration = null,
+    string? TaxRegistrationType = null);
 
 public interface ICustomerCreditSettings
 {
@@ -137,6 +139,15 @@ public interface ICustomerCreditSettings
         Guid tenantId,
         Guid customerId,
         Guid legalEntityId,
+        CancellationToken cancellationToken);
+}
+
+public interface ITaxRegistrationDirectory
+{
+    Task<string?> FindType(
+        Guid tenantId,
+        Guid partnerId,
+        string registrationNumber,
         CancellationToken cancellationToken);
 }
 

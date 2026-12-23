@@ -322,8 +322,8 @@ internal static class TaxRegistrationWrite
         {
             throw new Rejection(
                 RejectionCodes.MASTERDATA_TAX_TYPE_INVALID,
-                "The tax type is VAT, EXCISE, or OTHER.",
-                new Dictionary<string, string> { ["taxType"] = "VAT, EXCISE, or OTHER." });
+                "The tax type is VAT, EXCISE, OTHER, NPWP, or NIK.",
+                new Dictionary<string, string> { ["taxType"] = "VAT, EXCISE, OTHER, NPWP, or NIK." });
         }
 
         return taxType;
@@ -332,6 +332,30 @@ internal static class TaxRegistrationWrite
     internal static string Number(string countryCode, string taxType, string? value)
     {
         var number = value?.Trim().ToUpperInvariant() ?? "";
+
+        if (taxType is TaxTypes.Npwp or TaxTypes.Nik)
+        {
+            if (countryCode != "ID")
+            {
+                throw InvalidTaxNumber(
+                    taxType,
+                    "NPWP and NIK are Indonesian tax identity formats.");
+            }
+
+            var digits = number.Replace(".", "").Replace("-", "").Replace(" ", "");
+
+            if (taxType == TaxTypes.Nik && digits.Length == 16 && digits.All(char.IsAsciiDigit)
+                || taxType == TaxTypes.Npwp && digits.Length is 15 or 16 && digits.All(char.IsAsciiDigit))
+            {
+                return digits;
+            }
+
+            throw InvalidTaxNumber(
+                taxType,
+                taxType == TaxTypes.Nik
+                    ? "A NIK has exactly 16 digits."
+                    : "An NPWP has 15 or 16 digits after removing punctuation.");
+        }
 
         if (countryCode == "DE" && taxType == TaxTypes.Vat)
         {
@@ -357,9 +381,16 @@ internal static class TaxRegistrationWrite
             return number;
         }
 
-        throw new Rejection(
-            RejectionCodes.MASTERDATA_TAX_NUMBER_INVALID,
-            "The registration number does not match the country's tax-number format.",
-            new Dictionary<string, string> { ["number"] = "Check the country-specific registration number format." });
+        throw InvalidTaxNumber(taxType, "The registration number does not match the country's tax-number format.");
     }
+
+    private static Rejection InvalidTaxNumber(string taxType, string message) =>
+        new(
+            RejectionCodes.MASTERDATA_TAX_NUMBER_INVALID,
+            message,
+            new Dictionary<string, string>
+            {
+                ["number"] = "Check the country-specific registration number format.",
+                ["taxType"] = taxType,
+            });
 }

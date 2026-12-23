@@ -370,11 +370,13 @@ public sealed record TaxInvoice
     public string Currency { get; init; } = "";
     public string SellerLegalEntityName { get; init; } = "";
     public string? SellerTaxRegistrationNumber { get; init; }
+    public string? SellerTaxRegistrationType { get; init; }
     public bool SellerIsVatRegistered { get; init; }
     public string? SellerTaxOfficeCode { get; init; }
     public string? SellerRegisteredAddress { get; init; }
     public string? BuyerName { get; init; }
     public string? BuyerTaxRegistrationNumber { get; init; }
+    public string? BuyerTaxRegistrationType { get; init; }
     public decimal NetAmount { get; init; }
     public decimal TaxAmount { get; init; }
     public decimal GrossAmount { get; init; }

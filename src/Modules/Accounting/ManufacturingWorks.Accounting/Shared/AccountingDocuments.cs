@@ -201,10 +201,122 @@ internal static class AccountingDocuments
         return builder.ToString();
     }
 
-    private static void Begin(StringBuilder builder, string title)
+    internal static string TaxInvoice(
+        TaxInvoice invoice,
+        IReadOnlyList<TaxInvoiceLine> lines,
+        LegalEntitySnapshot legalEntity,
+        IReadOnlyDictionary<Guid, ItemSnapshot> items)
+    {
+        var indonesian = string.Equals(legalEntity.CountryCode, "ID", StringComparison.OrdinalIgnoreCase);
+        var builder = new StringBuilder();
+        Begin(builder, $"{(indonesian ? "Faktur Pajak" : "Tax invoice")} {invoice.Number}", indonesian ? "id-ID" : "en");
+        AppendHeader(
+            builder,
+            indonesian ? "Faktur Pajak" : "Tax invoice",
+            invoice.Number,
+            invoice.Status,
+            invoice.Version,
+            indonesian
+                ? "Salinan cetak Faktur Pajak. Gunakan ekspor e-Faktur/Coretax untuk menyiapkan data pelaporan; dokumen ini bukan pengiriman otomatis."
+                : "Printable tax invoice copy. Use the e-Faktur/Coretax export for reporting preparation; this document is not an automatic submission.");
+        AppendTaxInvoiceParties(builder, legalEntity, invoice, indonesian);
+        AppendFacts(
+            builder,
+            (indonesian ? "Tanggal Faktur" : "Issue date", Date(invoice.IssueDate)),
+            (indonesian ? "Kode Transaksi" : "Transaction code", invoice.TransactionCode),
+            (indonesian ? "Mata Uang" : "Currency", invoice.Currency),
+            (indonesian ? "Diterbitkan pada" : "Issued at", Timestamp(invoice.IssuedAt)),
+            (indonesian ? "Status" : "Status", invoice.Status));
+        builder.AppendLine(indonesian ? "<h2>Baris Faktur</h2>" : "<h2>Invoice lines</h2>");
+        builder.AppendLine("<table>");
+        builder.AppendLine(indonesian
+            ? "<thead><tr><th>#</th><th>Kode Barang/Jasa</th><th>Nama Barang/Jasa</th><th>Deskripsi</th><th class=\"num\">Jumlah</th><th>Satuan</th><th class=\"num\">Harga Satuan</th><th>Kode Pajak</th><th class=\"num\">Tarif Pajak</th><th class=\"num\">DPP</th><th class=\"num\">PPN</th><th class=\"num\">Total</th></tr></thead>"
+            : "<thead><tr><th>#</th><th>Item code</th><th>Item name</th><th>Description</th><th class=\"num\">Quantity</th><th>UOM</th><th class=\"num\">Unit price</th><th>Tax code</th><th class=\"num\">Tax rate</th><th class=\"num\">Net</th><th class=\"num\">Tax</th><th class=\"num\">Gross</th></tr></thead>");
+        builder.AppendLine("<tbody>");
+        foreach (var line in lines.OrderBy(x => x.LineNo))
+        {
+            builder.AppendLine("<tr>");
+            builder.Append("<td class=\"num\">").Append(line.LineNo.ToString(CultureInfo.InvariantCulture)).AppendLine("</td>");
+            AppendItemCells(builder, line.ItemId, items);
+            builder.Append("<td>").Append(Encode(OrDash(line.Description))).AppendLine("</td>");
+            builder.Append("<td class=\"num\">").Append(Encode(Format.QuantityValue(line.Quantity))).AppendLine("</td>");
+            builder.Append("<td>").Append(Encode(line.Uom)).AppendLine("</td>");
+            builder.Append("<td class=\"num\">").Append(Encode(Money(line.UnitPrice, invoice.Currency))).AppendLine("</td>");
+            builder.Append("<td>").Append(Encode(line.TaxCode)).AppendLine("</td>");
+            builder.Append("<td class=\"num\">").Append(Encode(TaxRate(line.TaxRate))).AppendLine("</td>");
+            builder.Append("<td class=\"num\">").Append(Encode(Money(line.NetAmount, invoice.Currency))).AppendLine("</td>");
+            builder.Append("<td class=\"num\">").Append(Encode(Money(line.TaxAmount, invoice.Currency))).AppendLine("</td>");
+            builder.Append("<td class=\"num\">").Append(Encode(Money(line.GrossAmount, invoice.Currency))).AppendLine("</td>");
+            builder.AppendLine("</tr>");
+        }
+        builder.AppendLine("</tbody>");
+        builder.AppendLine("</table>");
+        AppendTaxBreakdown(
+            builder,
+            lines.Select(line => (line.TaxCode, (decimal?)line.TaxRate, line.NetAmount, line.TaxAmount)),
+            invoice.Currency,
+            indonesian ? "Rincian Pajak" : "Tax breakdown",
+            indonesian ? "Kode Pajak" : "Tax code",
+            indonesian ? "Tarif" : "Rate",
+            indonesian ? "DPP" : "Taxable amount",
+            indonesian ? "Nilai Pajak" : "Tax amount");
+        AppendTotals(
+            builder,
+            (indonesian ? "DPP" : "Net", Money(invoice.NetAmount, invoice.Currency)),
+            (indonesian ? "PPN" : "Tax", Money(invoice.TaxAmount, invoice.Currency)),
+            (indonesian ? "Total" : "Gross", Money(invoice.GrossAmount, invoice.Currency)));
+        AppendSignatures(
+            builder,
+            indonesian ? "Penerbit" : "Issued by",
+            indonesian ? "Pembeli" : "Customer acknowledgement",
+            indonesian ? "Nama / tanda tangan / tanggal" : "Name / signature / date");
+        End(
+            builder,
+            indonesian
+                ? "Dihasilkan dari catatan Faktur Pajak yang tersimpan. Tidak memerlukan sumber daya eksternal untuk dicetak."
+                : null);
+        return builder.ToString();
+    }
+
+    private static void AppendTaxInvoiceParties(
+        StringBuilder builder,
+        LegalEntitySnapshot entity,
+        TaxInvoice invoice,
+        bool indonesian)
+    {
+        builder.AppendLine("<section class=\"parties\">");
+        builder.AppendLine("<div class=\"card\">");
+        builder.Append("<h3>").Append(Encode(indonesian ? "Penjual" : "Seller")).AppendLine("</h3>");
+        builder.Append("<p class=\"party-name\">").Append(Encode(EntityName(entity))).AppendLine("</p>");
+        if (!string.IsNullOrWhiteSpace(invoice.SellerRegisteredAddress))
+        {
+            builder.Append("<p class=\"instructions\">").Append(Encode(invoice.SellerRegisteredAddress)).AppendLine("</p>");
+        }
+        builder.Append("<p class=\"sub\">").Append(Encode(indonesian ? "NPWP/NIK: " : "Tax identity: "))
+            .Append(Encode(TaxIdentity(invoice.SellerTaxRegistrationType, invoice.SellerTaxRegistrationNumber))).AppendLine("</p>");
+        builder.Append("<p class=\"sub\">").Append(Encode(indonesian ? "Kode kantor pajak: " : "Tax office code: "))
+            .Append(Encode(OrDash(invoice.SellerTaxOfficeCode))).AppendLine("</p>");
+        builder.Append("<p class=\"sub\">").Append(Encode(indonesian ? "Status PKP: " : "VAT registered: "))
+            .Append(invoice.SellerIsVatRegistered ? (indonesian ? "Ya" : "Yes") : (indonesian ? "Tidak" : "No")).AppendLine("</p>");
+        builder.AppendLine("</div>");
+        builder.AppendLine("<div class=\"card\">");
+        builder.Append("<h3>").Append(Encode(indonesian ? "Pembeli" : "Buyer")).AppendLine("</h3>");
+        builder.Append("<p class=\"party-name\">").Append(Encode(OrDash(invoice.BuyerName))).AppendLine("</p>");
+        builder.Append("<p class=\"sub\">").Append(Encode(indonesian ? "NPWP/NIK: " : "Tax identity: "))
+            .Append(Encode(TaxIdentity(invoice.BuyerTaxRegistrationType, invoice.BuyerTaxRegistrationNumber))).AppendLine("</p>");
+        builder.AppendLine("</div>");
+        builder.AppendLine("</section>");
+    }
+
+    private static string TaxIdentity(string? type, string? number) =>
+        string.IsNullOrWhiteSpace(number)
+            ? "—"
+            : string.IsNullOrWhiteSpace(type) ? number : $"{type} {number}";
+
+    private static void Begin(StringBuilder builder, string title, string language = "en")
     {
         builder.AppendLine("<!DOCTYPE html>");
-        builder.AppendLine("<html lang=\"en\">");
+        builder.Append("<html lang=\"").Append(Encode(language)).AppendLine("\">");
         builder.AppendLine("<head>");
         builder.AppendLine("<meta charset=\"utf-8\">");
         builder.AppendLine("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
@@ -256,9 +368,9 @@ internal static class AccountingDocuments
         builder.AppendLine("<main>");
     }
 
-    private static void End(StringBuilder builder)
+    private static void End(StringBuilder builder, string? footer = null)
     {
-        builder.AppendLine("<footer>Generated from the posted accounting record. No external resources are required to print this document.</footer>");
+        builder.Append("<footer>").Append(Encode(footer ?? "Generated from the posted accounting record. No external resources are required to print this document.")).AppendLine("</footer>");
         builder.AppendLine("</main>");
         builder.AppendLine("</body>");
         builder.AppendLine("</html>");
@@ -342,7 +454,12 @@ internal static class AccountingDocuments
     private static void AppendTaxBreakdown(
         StringBuilder builder,
         IEnumerable<(string Code, decimal? Rate, decimal Taxable, decimal Tax)> values,
-        string currency)
+        string currency,
+        string heading = "Tax breakdown",
+        string codeHeader = "Tax code",
+        string rateHeader = "Rate",
+        string taxableHeader = "Taxable amount",
+        string taxHeader = "Tax amount")
     {
         var rows = values
             .GroupBy(x => (x.Code, x.Rate))
@@ -360,9 +477,10 @@ internal static class AccountingDocuments
             return;
         }
 
-        builder.AppendLine("<h2>Tax breakdown</h2>");
+        builder.Append("<h2>").Append(Encode(heading)).AppendLine("</h2>");
         builder.AppendLine("<table>");
-        builder.AppendLine("<thead><tr><th>Tax code</th><th class=\"num\">Rate</th><th class=\"num\">Taxable amount</th><th class=\"num\">Tax amount</th></tr></thead>");
+        builder.Append("<thead><tr><th>").Append(Encode(codeHeader)).Append("</th><th class=\"num\">").Append(Encode(rateHeader))
+            .Append("</th><th class=\"num\">").Append(Encode(taxableHeader)).Append("</th><th class=\"num\">").Append(Encode(taxHeader)).AppendLine("</th></tr></thead>");
         builder.AppendLine("<tbody>");
         foreach (var row in rows)
         {
@@ -389,11 +507,11 @@ internal static class AccountingDocuments
         builder.AppendLine("</section>");
     }
 
-    private static void AppendSignatures(StringBuilder builder, string left, string right)
+    private static void AppendSignatures(StringBuilder builder, string left, string right, string hint = "Name / signature / date")
     {
         builder.AppendLine("<section class=\"signatures\">");
-        builder.Append("<div class=\"signature\"><strong>").Append(Encode(left)).AppendLine("</strong>Name / signature / date</div>");
-        builder.Append("<div class=\"signature\"><strong>").Append(Encode(right)).AppendLine("</strong>Name / signature / date</div>");
+        builder.Append("<div class=\"signature\"><strong>").Append(Encode(left)).Append("</strong>").Append(Encode(hint)).AppendLine("</div>");
+        builder.Append("<div class=\"signature\"><strong>").Append(Encode(right)).Append("</strong>").Append(Encode(hint)).AppendLine("</div>");
         builder.AppendLine("</section>");
     }
 

@@ -296,6 +296,13 @@ public static class AccountingModule
             .Produces<TaxInvoiceView>()
             .Produces<string>(StatusCodes.Status200OK, "text/csv")
             .WithQueryParameter("format", false, null, "json or csv; defaults to json.");
+        group.MapGet("/tax-invoices/{taxInvoiceId:guid}/document", AccountingDocumentEndpoints.TaxInvoiceDocument)
+            .Produces<string>(StatusCodes.Status200OK, "text/html")
+            .WithETag();
+        group.MapGet("/tax-invoices/{taxInvoiceId:guid}/efaktur", TaxInvoicesEndpoints.Efaktur)
+            .Produces<EfakturExportView>()
+            .Produces<string>(StatusCodes.Status200OK, "text/csv")
+            .WithQueryParameter("format", false, null, "json or csv; defaults to json.");
 
         group.MapGet("/tax-reports", TaxReportsEndpoints.Get)
             .Produces<TaxReportView>();

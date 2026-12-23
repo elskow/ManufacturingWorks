@@ -94,11 +94,13 @@
                 <div><dt>Transaction code</dt><dd class="font-mono">@selectedInvoice.TransactionCode</dd></div>
                 <div><dt>Seller</dt><dd>@selectedInvoice.SellerLegalEntityName</dd></div>
                 <div><dt>Seller tax registration</dt><dd>@(selectedInvoice.SellerTaxRegistrationNumber ?? "—")</dd></div>
+                <div><dt>Seller tax type</dt><dd>@(selectedInvoice.SellerTaxRegistrationType ?? "—")</dd></div>
                 <div><dt>Seller tax office</dt><dd>@(selectedInvoice.SellerTaxOfficeCode ?? "—")</dd></div>
                 <div><dt>Seller VAT registered</dt><dd>@(selectedInvoice.SellerIsVatRegistered ? "Yes" : "No")</dd></div>
                 <div><dt>Seller registered address</dt><dd>@(selectedInvoice.SellerRegisteredAddress ?? "—")</dd></div>
                 <div><dt>Buyer</dt><dd>@(selectedInvoice.BuyerName ?? "—")</dd></div>
                 <div><dt>Buyer tax registration</dt><dd>@(selectedInvoice.BuyerTaxRegistrationNumber ?? "—")</dd></div>
+                <div><dt>Buyer tax type</dt><dd>@(selectedInvoice.BuyerTaxRegistrationType ?? "—")</dd></div>
                 <div><dt>Issued at</dt><dd>@AccountingInputs.Timestamp(selectedInvoice.IssuedAt)</dd></div>
                 @if (selectedInvoice.ReplacesTaxInvoiceId is { } replacesId)
                 {
@@ -153,6 +155,8 @@
                 </div>
 
                 <div class="mt-4 flex flex-wrap items-center gap-2">
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick="() => PrintInvoiceAsync(selectedInvoice)" disabled="@_printBusy">@(_printBusy ? "Preparing…" : "Print / Download")</button>
+                    <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick='() => DownloadEfakturAsync(selectedInvoice, "csv")' disabled="@_busy">Export e-Faktur CSV</button>
                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick='() => DownloadAsync(selectedInvoice, "csv")' disabled="@_busy">Export CSV</button>
                     <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" @onclick='() => DownloadAsync(selectedInvoice, "json")' disabled="@_busy">Export JSON</button>
                     @if (_canManage && selectedInvoice.Status == "issued")
@@ -205,6 +209,7 @@
     private TaxInvoice? _selected;
     private bool _loading;
     private bool _busy;
+    private bool _printBusy;
     private string _filter = "";
     private string? _statusFilter;
     private string? _action;
@@ -471,5 +476,53 @@
             $"tax-invoice-{invoice.DocumentNumber}.{format}",
             Encoding.UTF8.GetString(result.Value),
             mime);
+    }
+
+    private async Task DownloadEfakturAsync(TaxInvoice invoice, string format)
+    {
+        _actionProblem = null;
+        _busy = true;
+
+        var result = await Api.GetBytesAsync($"tax-invoices/{invoice.Id}/efaktur?format={format}");
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        var mime = format == "csv" ? "text/csv;charset=utf-8" : "application/json;charset=utf-8";
+        await JS.InvokeVoidAsync(
+            "mwShell.downloadText",
+            $"efaktur-{invoice.DocumentNumber}.{format}",
+            Encoding.UTF8.GetString(result.Value),
+            mime);
+    }
+
+    private async Task PrintInvoiceAsync(TaxInvoice invoice)
+    {
+        if (_printBusy)
+        {
+            return;
+        }
+
+        _printBusy = true;
+        _actionProblem = null;
+        _success = null;
+
+        try
+        {
+            _actionProblem = await DocumentPrinter.PrintAsync(Api, JS, $"tax-invoices/{invoice.Id}/document");
+
+            if (_actionProblem is null)
+            {
+                _success = $"Opened printable document for {invoice.DocumentNumber}.";
+            }
+        }
+        finally
+        {
+            _printBusy = false;
+        }
     }
 }

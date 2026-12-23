@@ -25,6 +25,7 @@ public static class MasterDataModule
         services.AddScoped<IUomConverter, UomConverter>();
         services.AddScoped<IBusinessPartnerDirectory, BusinessPartnerDirectory>();
         services.AddScoped<ICustomerCreditSettings, CustomerCreditSettingsReader>();
+        services.AddScoped<ITaxRegistrationDirectory, TaxRegistrationDirectory>();
         services.AddScoped<IPaymentTermsDirectory, PaymentTermDirectory>();
         services.AddScoped<IPriceResolver, PriceResolver>();
         services.AddScoped<IExchangeRateReader, ExchangeRateReader>();

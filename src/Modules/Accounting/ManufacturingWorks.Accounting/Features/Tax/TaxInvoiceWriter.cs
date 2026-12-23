@@ -16,6 +16,7 @@ internal static class TaxInvoiceWriter
         AccountingDbContext database,
         IBusinessPartnerDirectory partners,
         ICustomerCreditSettings customerCreditSettings,
+        ITaxRegistrationDirectory taxRegistrations,
         IDocumentNumbering numbering,
         Guid tenantId,
         Guid actorUserId,
@@ -38,8 +39,14 @@ internal static class TaxInvoiceWriter
 
         var partner = await partners.Get(tenantId, invoice.CustomerId, cancellationToken);
         var creditSettings = await customerCreditSettings.Get(tenantId, invoice.CustomerId, invoice.LegalEntityId, cancellationToken);
-        var buyerTaxRegistration = NormalizeText(invoice.TaxRegistration)
-            ?? NormalizeText(creditSettings?.TaxRegistration);
+        var invoiceTaxRegistration = NormalizeText(invoice.TaxRegistration);
+        var creditTaxRegistration = NormalizeText(creditSettings?.TaxRegistration);
+        var buyerTaxRegistration = invoiceTaxRegistration ?? creditTaxRegistration;
+        var buyerRegistrationType = invoiceTaxRegistration is not null && invoiceTaxRegistration != creditTaxRegistration
+            ? await taxRegistrations.FindType(tenantId, invoice.CustomerId, invoiceTaxRegistration, cancellationToken)
+            : creditSettings?.TaxRegistrationType;
+        var sellerTaxRegistrationNumber = TrimOrNull(entity.TaxRegistrationNumber, 64);
+        var buyerTaxRegistrationNumber = TrimOrNull(buyerTaxRegistration, 64);
         var sourceLines = await database.CustomerInvoiceLines
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.CustomerInvoiceId == invoice.Id)
@@ -86,12 +93,14 @@ internal static class TaxInvoiceWriter
             Status = TaxInvoiceStatuses.Issued,
             Currency = invoice.Currency,
             SellerLegalEntityName = Format.TrimTo(sellerName, 128),
-            SellerTaxRegistrationNumber = TrimOrNull(entity.TaxRegistrationNumber, 64),
+            SellerTaxRegistrationNumber = sellerTaxRegistrationNumber,
+            SellerTaxRegistrationType = IdentityType("NPWP", sellerTaxRegistrationNumber, entity.CountryCode),
             SellerIsVatRegistered = true,
             SellerTaxOfficeCode = TrimOrNull(entity.TaxOfficeCode, 64),
             SellerRegisteredAddress = TrimOrNull(entity.RegisteredAddress, 512),
             BuyerName = TrimOrNull(partner.Name, 128),
-            BuyerTaxRegistrationNumber = TrimOrNull(buyerTaxRegistration, 64),
+            BuyerTaxRegistrationNumber = buyerTaxRegistrationNumber,
+            BuyerTaxRegistrationType = IdentityType(buyerRegistrationType, buyerTaxRegistrationNumber, partner.CountryCode),
             NetAmount = invoice.NetAmount,
             TaxAmount = invoice.TaxAmount,
             GrossAmount = invoice.GrossAmount,
@@ -139,6 +148,28 @@ internal static class TaxInvoiceWriter
         }
 
         return code;
+    }
+
+    private static string? IdentityType(string? rawType, string? registrationNumber, string? countryCode)
+    {
+        if (string.IsNullOrWhiteSpace(registrationNumber))
+        {
+            return null;
+        }
+
+        var type = rawType?.Trim().ToUpperInvariant();
+
+        if (type is "NPWP" or "NIK")
+        {
+            return type;
+        }
+
+        if (string.Equals(countryCode, "ID", StringComparison.OrdinalIgnoreCase))
+        {
+            return "NPWP";
+        }
+
+        return type is null or "VAT" or "EXCISE" or "OTHER" ? null : type;
     }
 
     private static string? NormalizeText(string? value) =>

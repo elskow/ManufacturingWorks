@@ -78,12 +78,16 @@ internal static class TaxTypes
     internal const string Vat = "VAT";
     internal const string Excise = "EXCISE";
     internal const string Other = "OTHER";
+    internal const string Npwp = "NPWP";
+    internal const string Nik = "NIK";
 
     internal static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         Vat,
         Excise,
         Other,
+        Npwp,
+        Nik,
     };
 }
 

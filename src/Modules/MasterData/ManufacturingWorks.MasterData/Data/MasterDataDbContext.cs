@@ -310,7 +310,7 @@ public sealed class MasterDataDbContext(
         {
             entity.ToTable(table => table.HasCheckConstraint(
                 "tax_registrations_tax_type_check",
-                "tax_type IN ('VAT', 'EXCISE', 'OTHER')"));
+                "tax_type IN ('VAT', 'EXCISE', 'OTHER', 'NPWP', 'NIK')"));
             entity.Property(x => x.CountryCode).HasMaxLength(2);
             entity.Property(x => x.TaxType).HasMaxLength(16);
             if (dataProtectionProvider is not null)

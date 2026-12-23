@@ -130,7 +130,7 @@ public partial class Tax
 
         if (_entities.Count > 0)
         {
-            _entityId = Scope.Resolve(_entities);
+            _entityId = await Scope.ResolveAsync(_entities);
             Scope.Remember(_entityId);
             await LoadEntityAsync();
         }

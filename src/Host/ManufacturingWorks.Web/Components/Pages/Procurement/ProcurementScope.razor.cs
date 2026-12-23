@@ -40,7 +40,7 @@ public partial class ProcurementScope
         _entities = entities.Value;
         _entityId = Preselect is { } preselected && _entities.Any(x => x.Id == preselected && x.Status == "active")
             ? preselected
-            : Scope.Resolve(_entities);
+            : await Scope.ResolveAsync(_entities);
         Scope.Remember(_entityId);
         _appliedPreselect = Preselect;
         _loading = false;

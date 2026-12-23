@@ -2,9 +2,9 @@ using System.Globalization;
 
 namespace ManufacturingWorks.Web.Services;
 
-public sealed record ChainStep(string Key, string Label, string Effect);
+public sealed record ChainStep(string Key, string Label, string Effect, IReadOnlyList<string> Permissions);
 
-public sealed record ChainPlan(string Title, string Summary, string ConfirmLabel, IReadOnlyList<ChainStep> Steps);
+public sealed record ChainPlan(string Title, string Summary, string ConfirmLabel, IReadOnlyList<ChainStep> Steps, IReadOnlyList<string> Permissions);
 
 public enum ChainStepState
 {
@@ -23,6 +23,32 @@ public sealed record StockSource(Guid? LotId, Guid WarehouseId, Guid StorageLoca
 
 public sealed class FlowChains(ApiClient api, SessionStore session)
 {
+    public bool CanManageSalesOrders => session.HasPermission("sales.order.manage");
+
+    public bool CanDeliverSalesOrders => session.HasPermission("sales.delivery.manage");
+
+    public bool CanManagePurchaseOrders => session.HasPermission("procurement.order.manage");
+
+    public bool CanApprovePurchaseOrders => session.HasPermission("procurement.order.approve");
+
+    public bool CanIssuePurchaseOrders => session.HasPermission("procurement.order.approve");
+
+    public bool CanReceivePurchaseOrders => session.HasPermission("procurement.receipt.post");
+
+    public bool CanClosePurchaseOrders => session.HasPermission("procurement.order.approve");
+
+    public bool CanCancelPurchaseOrders => session.HasPermission("procurement.order.manage");
+
+    public bool CanManageProductionOrders => session.HasPermission("manufacturing.order.manage");
+
+    public bool CanReleaseProductionOrders => session.HasPermission("manufacturing.order.release");
+
+    public bool CanCompleteProductionOrders => session.HasPermission("manufacturing.order.complete");
+
+    public bool CanCloseProductionOrders => session.HasPermission("manufacturing.order.close");
+
+    public bool CanCancelProductionOrders => session.HasPermission("manufacturing.order.cancel");
+
     private const string ConfirmKey = "confirm";
     private const string ReserveKey = "reserve";
     private const string DeliverKey = "deliver";
@@ -43,34 +69,52 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
     public ChainPlan PlanSales(SalesOrder order)
     {
         var steps = new List<ChainStep>();
-        var canDeliver = session.HasPermission("sales.delivery.manage");
         var hasBackorder = order.Lines.Any(line =>
             line.OrderedQuantity.Amount
             - line.ReservedQuantity.Amount
             - line.DeliveredQuantity.Amount
             - line.CancelledQuantity.Amount > 0);
         var reservable = WorkflowCatalog.SalesInFulfilmentPlan(order.Status);
-        var deliverable = WorkflowCatalog.SalesInFulfilmentPlan(order.Status);
 
         if (WorkflowCatalog.SalesCanConfirm(order.Status))
         {
-            steps.Add(new ChainStep(ConfirmKey, "Confirm the order", "Runs the credit check and fixes the prices."));
+            steps.Add(new ChainStep(
+                ConfirmKey,
+                "Confirm the order",
+                "Runs the credit check and fixes the prices.",
+                ["sales.order.manage"]));
         }
 
         if (reservable && (WorkflowCatalog.SalesCanConfirm(order.Status) || hasBackorder))
         {
-            steps.Add(new ChainStep(ReserveKey, "Reserve stock", "Claims the remaining orderable quantity at each line's warehouse."));
+            steps.Add(new ChainStep(
+                ReserveKey,
+                "Reserve stock",
+                "Claims the remaining orderable quantity at each line's warehouse.",
+                ["sales.order.manage"]));
         }
 
-        if (canDeliver && deliverable)
+        if (reservable)
         {
-            steps.Add(new ChainStep(DeliverKey, "Deliver and invoice", "Posts one delivery per warehouse; its invoice follows from the delivery."));
-            steps.Add(new ChainStep(InvoiceKey, "Read the invoice number", "Takes the invoice the delivery raised."));
+            steps.Add(new ChainStep(
+                DeliverKey,
+                "Deliver and invoice",
+                "Posts one delivery per warehouse; its invoice follows from the delivery.",
+                ["sales.delivery.manage"]));
+            steps.Add(new ChainStep(
+                InvoiceKey,
+                "Read the invoice number",
+                "Takes the invoice the delivery raised.",
+                []));
         }
 
         if (steps.Count == 0)
         {
-            steps.Add(new ChainStep(InvoiceKey, "Nothing left to post", "This order is already past every step the chain runs."));
+            steps.Add(new ChainStep(
+                InvoiceKey,
+                "Nothing left to post",
+                "This order is already past every step the chain runs.",
+                []));
         }
 
         var target = order.Status switch
@@ -80,14 +124,15 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             "delivered" => "Delivered",
             "cancelled" => "Cancelled",
             "rejected" => "Rejected",
-            _ => canDeliver ? "Invoiced" : "Reserved"
+            _ => CanDeliverSalesOrders ? "Invoiced" : "Reserved"
         };
 
         return new ChainPlan(
             $"Fulfil {order.OrderNumber}",
             $"Takes the order from {Display.Label(order.Status)} to {target}, posting stock and the receivable as it goes.",
             "Fulfil order",
-            steps);
+            steps,
+            PermissionsOf(steps));
     }
 
     public ChainPlan PlanReceive(PurchaseOrder order)
@@ -97,16 +142,32 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (issues)
         {
-            steps.Add(new ChainStep(IssueKey, "Submit, approve, and issue the order", "Submits for approval, approves when required, and issues it to the supplier."));
+            steps.Add(new ChainStep(
+                IssueKey,
+                "Submit, approve, and issue the order",
+                "Submits for approval, approves when required, and issues it to the supplier.",
+                ["procurement.order.approve", "procurement.order.manage"]));
         }
 
         if (order.Lines.Any(line => line.RemainingQuantity.Amount > 0))
         {
-            steps.Add(new ChainStep(ReceiveKey, "Receive every remaining line", "Posts one goods receipt for the outstanding quantity."));
+            steps.Add(new ChainStep(
+                ReceiveKey,
+                "Receive every remaining line",
+                "Posts one goods receipt for the outstanding quantity.",
+                ["procurement.receipt.post"]));
         }
 
-        steps.Add(new ChainStep(QualityKey, "Check the received stock", "Stops when an inspection holds the stock."));
-        steps.Add(new ChainStep(CloseKey, "Close the order", "Closes it once nothing is outstanding."));
+        steps.Add(new ChainStep(
+            QualityKey,
+            "Check the received stock",
+            "Stops when an inspection holds the stock.",
+            []));
+        steps.Add(new ChainStep(
+            CloseKey,
+            "Close the order",
+            "Closes it once nothing is outstanding.",
+            ["procurement.order.approve"]));
 
         return new ChainPlan(
             issues ? $"Issue and receive {order.DocumentNumber}" : $"Receive {order.DocumentNumber}",
@@ -114,7 +175,8 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 ? "Issues the order to the supplier, receives what it still owes, and closes it when nothing is outstanding. Quality is never passed for you."
                 : "Receives what the supplier still owes and closes the order when nothing is outstanding. Quality is never passed for you.",
             issues ? "Issue & receive" : "Receive all",
-            steps);
+            steps,
+            PermissionsOf(steps));
     }
 
     public ChainPlan PlanProduction(ProductionOrder order)
@@ -123,22 +185,97 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (WorkflowCatalog.ProductionHasReleaseStep(order.Status))
         {
-            steps.Add(new ChainStep(ReleaseKey, "Plan and release the order", "Plans a draft order, then releases it with reservations and its revision fixed."));
+            var releasePermissions = new List<string>();
+
+            if (WorkflowCatalog.ProductionCanPlan(order.Status))
+            {
+                releasePermissions.Add("manufacturing.order.manage");
+            }
+
+            if (WorkflowCatalog.ProductionCanRelease(order.Status))
+            {
+                releasePermissions.Add("manufacturing.order.release");
+            }
+
+            steps.Add(new ChainStep(
+                ReleaseKey,
+                "Plan and release the order",
+                "Plans a draft order, then releases it with reservations and its revision fixed.",
+                releasePermissions));
         }
 
-        steps.Add(new ChainStep(MaterialKey, "Issue the materials", "Takes the remaining component quantity into the order."));
-        steps.Add(new ChainStep(OperationKey, "Report every operation", "Reports each operation at its planned quantity."));
-        steps.Add(new ChainStep(OutputKey, "Report the output", "Receives the finished quantity into stock."));
-        steps.Add(new ChainStep(QualityKey, "Check the output", "Stops when an inspection holds the output."));
-        steps.Add(new ChainStep(CompleteKey, "Complete the order", "Values the order and posts its variance."));
-        steps.Add(new ChainStep(CloseKey, "Close the order", "Closes it so nothing else can post."));
+        var materialPending = order.MaterialRequirements.Any(material =>
+            material.RequiredQuantity.Amount > material.ConsumedQuantity.Amount);
+        var operationsPending = order.Operations.Any(operation =>
+            operation.CompletedQuantity.Amount + operation.RejectedQuantity.Amount == 0);
+        var outputPending = order.PlannedQuantity.Amount > order.OutputQuantity.Amount;
+
+        steps.Add(new ChainStep(
+            MaterialKey,
+            "Issue the materials",
+            "Takes the remaining component quantity into the order.",
+            materialPending ? ["manufacturing.material.request"] : []));
+        steps.Add(new ChainStep(
+            OperationKey,
+            "Report every operation",
+            "Reports each operation at its planned quantity.",
+            operationsPending ? ["manufacturing.progress.record"] : []));
+        steps.Add(new ChainStep(
+            OutputKey,
+            "Report the output",
+            "Receives the finished quantity into stock.",
+            outputPending ? ["manufacturing.consumption.record"] : []));
+        steps.Add(new ChainStep(
+            QualityKey,
+            "Check the output",
+            "Stops when an inspection holds the output.",
+            []));
+        steps.Add(new ChainStep(
+            CompleteKey,
+            "Complete the order",
+            "Values the order and posts its variance.",
+            WorkflowCatalog.ProductionIsCompleted(order.Status) || WorkflowCatalog.ProductionIsClosed(order.Status)
+                ? []
+                : ["manufacturing.order.complete"]));
+        steps.Add(new ChainStep(
+            CloseKey,
+            "Close the order",
+            "Closes it so nothing else can post.",
+            WorkflowCatalog.ProductionIsClosed(order.Status) ? [] : ["manufacturing.order.close"]));
 
         return new ChainPlan(
             $"Run {order.OrderNumber}",
             $"Takes the order from {Display.Label(order.Status)} to closed: release, material, operations, output, then closing.",
             "Run order",
-            steps);
+            steps,
+            PermissionsOf(steps));
     }
+
+    public bool CanRun(ChainPlan plan) => plan.Permissions.All(session.HasPermission);
+
+    public bool CanRunSalesChain(SalesOrder order) =>
+        WorkflowCatalog.SalesInFulfilmentPlan(order.Status) && CanRun(PlanSales(order));
+
+    public bool CanRunPurchaseChain(PurchaseOrder order)
+    {
+        if (order.CreatedBy == session.UserId
+            && WorkflowCatalog.ProcurementSubmittedOrPendingApproval(order.Status))
+        {
+            return false;
+        }
+
+        var actionable = WorkflowCatalog.ProcurementInIssueStep(order.Status)
+            || (WorkflowCatalog.ProcurementCanReceive(order.Status)
+                && order.Lines.Any(line => line.RemainingQuantity.Amount > 0));
+
+        return actionable && CanRun(PlanReceive(order));
+    }
+
+    public bool CanRunProductionChain(ProductionOrder order) =>
+        WorkflowCatalog.ProductionCanRunChain(order.Status) && CanRun(PlanProduction(order));
+
+    private static IReadOnlyList<string> PermissionsOf(IReadOnlyList<ChainStep> steps) =>
+        steps.SelectMany(step => step.Permissions).Distinct(StringComparer.Ordinal).ToArray();
 
     public async Task<ChainResult> FulfilSalesAsync(SalesOrder order, Func<ChainStepResult, Task> progress, CancellationToken cancellationToken)
     {
@@ -153,7 +290,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (WorkflowCatalog.SalesCanConfirm(current.Status))
         {
-            if (!session.HasPermission("sales.order.manage"))
+            if (!CanManageSalesOrders)
             {
                 return await StopAsync(log, ConfirmKey, Problem(
                     "FLOW_PERMISSION_DENIED",
@@ -192,6 +329,14 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (needsStock && reservable)
         {
+            if (!CanManageSalesOrders)
+            {
+                return await StopAsync(log, ReserveKey, Problem(
+                    "FLOW_PERMISSION_DENIED",
+                    "Reserving stock requires a user with sales.order.manage.",
+                    403));
+            }
+
             await log.RunningAsync(ReserveKey);
 
             var body = await ReserveBodyAsync(current, cancellationToken);
@@ -238,7 +383,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         var deliveries = 0;
         var invoices = new List<string>();
 
-        if (!session.HasPermission("sales.delivery.manage"))
+        if (!CanDeliverSalesOrders)
         {
             await log.SkippedAsync(DeliverKey, "You do not carry delivery access, so the order stops at reserved.");
             await log.SkippedAsync(InvoiceKey, "No delivery was posted, so no invoice was raised.");
@@ -398,7 +543,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
             if (WorkflowCatalog.ProcurementSubmitted(po.Status))
             {
-                if (!session.HasPermission("procurement.order.manage"))
+                if (!CanManagePurchaseOrders)
                 {
                     return await StopAsync(log, IssueKey, Problem(
                         "FLOW_PERMISSION_DENIED",
@@ -429,7 +574,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                         403));
                 }
 
-                if (!session.HasPermission("procurement.order.approve"))
+                if (!CanApprovePurchaseOrders)
                 {
                     return await StopAsync(log, IssueKey, Problem(
                         "FLOW_PERMISSION_DENIED",
@@ -452,7 +597,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
             if (WorkflowCatalog.ProcurementApproved(po.Status))
             {
-                if (!session.HasPermission("procurement.order.manage"))
+                if (!CanManagePurchaseOrders)
                 {
                     return await StopAsync(log, IssueKey, Problem(
                         "FLOW_PERMISSION_DENIED",
@@ -490,6 +635,14 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         }
         else
         {
+            if (!CanReceivePurchaseOrders)
+            {
+                return await StopAsync(log, ReceiveKey, Problem(
+                    "FLOW_PERMISSION_DENIED",
+                    "Posting a goods receipt requires a user with procurement.receipt.post.",
+                    403));
+            }
+
             await log.RunningAsync(ReceiveKey);
 
             var warehouse = await EntityWarehouseAsync(po.LegalEntityId, cancellationToken);
@@ -591,7 +744,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
         if (WorkflowCatalog.ProcurementFullyReceived(po.Status))
         {
-            if (!session.HasPermission("procurement.order.approve"))
+            if (!CanApprovePurchaseOrders)
             {
                 await log.SkippedAsync(CloseKey, "Fully received; close it from Procurement with an approver account.");
                 return log.Finished(ReceivedSummary(po, receiptNumber, "fully received"));
@@ -884,7 +1037,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
 
             if (WorkflowCatalog.ProductionCanPlan(po.Status))
             {
-                if (!session.HasPermission("manufacturing.order.manage"))
+                if (!CanManageProductionOrders)
                 {
                     return await StopAsync(log, ReleaseKey, Problem(
                         "FLOW_PERMISSION_DENIED",
@@ -905,7 +1058,7 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
                 po = planned.Value;
             }
 
-            if (!session.HasPermission("manufacturing.order.release"))
+            if (!CanReleaseProductionOrders)
             {
                 return await StopAsync(log, ReleaseKey, Problem(
                     "FLOW_PERMISSION_DENIED",
@@ -964,6 +1117,14 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         }
         else
         {
+            if (!session.HasPermission("manufacturing.material.request"))
+            {
+                return await StopAsync(log, MaterialKey, Problem(
+                    "FLOW_PERMISSION_DENIED",
+                    "Issuing materials requires a user with manufacturing.material.request.",
+                    403));
+            }
+
             await log.RunningAsync(MaterialKey);
 
             var lines = new List<object>();
@@ -1049,6 +1210,14 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         }
         else
         {
+            if (!session.HasPermission("manufacturing.progress.record"))
+            {
+                return await StopAsync(log, OperationKey, Problem(
+                    "FLOW_PERMISSION_DENIED",
+                    "Reporting operations requires a user with manufacturing.progress.record.",
+                    403));
+            }
+
             await log.RunningAsync(OperationKey);
 
             foreach (var operation in operations)
@@ -1092,6 +1261,14 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         }
         else
         {
+            if (!session.HasPermission("manufacturing.consumption.record"))
+            {
+                return await StopAsync(log, OutputKey, Problem(
+                    "FLOW_PERMISSION_DENIED",
+                    "Reporting output requires a user with manufacturing.consumption.record.",
+                    403));
+            }
+
             await log.RunningAsync(OutputKey);
 
             var warehouse = await EntityWarehouseAsync(po.LegalEntityId, cancellationToken);
@@ -1249,6 +1426,14 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
             return await CloseProductionAsync(log, po, cancellationToken);
         }
 
+        if (!CanCompleteProductionOrders)
+        {
+            return await StopAsync(log, CompleteKey, Problem(
+                "FLOW_PERMISSION_DENIED",
+                "Completing the order requires a user with manufacturing.order.complete.",
+                403));
+        }
+
         await log.RunningAsync(CompleteKey);
 
         var completed = await api.PostAsync<ProductionOrder>(
@@ -1333,6 +1518,14 @@ public sealed class FlowChains(ApiClient api, SessionStore session)
         {
             await log.SkippedAsync(CloseKey, $"The order is {Display.Label(order.Status)}, so it was not closed.");
             return log.Finished($"{order.OrderNumber} left {Display.Label(order.Status).ToLowerInvariant()}");
+        }
+
+        if (!CanCloseProductionOrders)
+        {
+            return await StopAsync(log, CloseKey, Problem(
+                "FLOW_PERMISSION_DENIED",
+                "Closing the order requires a user with manufacturing.order.close.",
+                403));
         }
 
         await log.RunningAsync(CloseKey);

@@ -100,7 +100,7 @@ public partial class QualityPlayground : IDisposable
 
         _entityId = EntityPreselect is { } preselected && _entities.Any(x => x.Id == preselected)
             ? preselected
-            : Scope.Resolve(_entities);
+            : await Scope.ResolveAsync(_entities);
         Scope.Remember(_entityId);
         await LoadEntityAsync();
         _loading = false;

@@ -122,7 +122,7 @@ public partial class ApprovalConfigurations
 
         if (_entityId is null || _entities.All(x => x.Id != _entityId))
         {
-            _entityId = Scope.Resolve(_entities.Where(x => x.Status == "active").ToList());
+            _entityId = await Scope.ResolveAsync(_entities.Where(x => x.Status == "active").ToList());
         }
 
         if (_entityId is null && _configurations.Count > 0)

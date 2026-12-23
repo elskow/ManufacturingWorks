@@ -104,7 +104,7 @@ public partial class Manufacturing
         }
         else
         {
-            _entityId = await PreferredEntityAsync() ?? Scope.Resolve(_entities);
+            _entityId = await PreferredEntityAsync() ?? await Scope.ResolveAsync(_entities);
         }
 
         Scope.Remember(_entityId);

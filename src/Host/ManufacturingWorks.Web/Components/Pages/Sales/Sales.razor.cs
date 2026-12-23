@@ -72,7 +72,7 @@ public partial class Sales
         _entities = entities.Value;
         _entityId = EntityPreselect is { } preselected && _entities.Any(x => x.Id == preselected && x.Status == "active")
             ? preselected
-            : Scope.Resolve(_entities);
+            : await Scope.ResolveAsync(_entities);
         Scope.Remember(_entityId);
         _loading = false;
     }

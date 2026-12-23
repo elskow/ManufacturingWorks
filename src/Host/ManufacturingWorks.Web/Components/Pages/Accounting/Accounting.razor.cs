@@ -73,7 +73,7 @@ public partial class Accounting
             var requested = EntityPreselect is { } preselect && active.Any(entity => entity.Id == preselect)
                 ? EntityPreselect
                 : null;
-            _entityId = requested ?? Scope.Resolve(active);
+            _entityId = requested ?? await Scope.ResolveAsync(active);
 
             if (_entityId is { } resolved)
             {

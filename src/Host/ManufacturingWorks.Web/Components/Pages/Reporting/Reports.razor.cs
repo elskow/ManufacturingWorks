@@ -179,7 +179,7 @@ public partial class Reports
         }
 
         _entities = entities.Value;
-        var resolved = Scope.Resolve(_entities);
+        var resolved = await Scope.ResolveAsync(_entities);
         _entitySelection = resolved?.ToString() ?? "";
 
         if (resolved is { } entityId)

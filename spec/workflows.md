@@ -69,3 +69,11 @@ These flows show the cross-module sequence and the key handoff objects. The modu
 8. Inventory → query genealogy backward from a finished-goods lot → the query returns all input lots for that output.
 9. Inventory → query genealogy forward from an input lot → the query returns all affected production outputs and deliveries.
 10. Inventory → query stored genealogy links → the result does not depend on reconstructed movement timestamps.
+
+## Workflow board
+
+1. User → open `/flow/{board}` → the board resolves the active workspace legal entity from the session's permitted active entities and loads only purchase orders, production orders, or sales orders for that entity.
+2. Board → build card actions from the workflow status transitions and `FlowChains` permissions: production release requires `manufacturing.order.release`; production complete, close, and cancel require `manufacturing.order.complete`, `manufacturing.order.close`, and `manufacturing.order.cancel`; procurement issue and reject use `procurement.order.approve` and receipt posting requires `procurement.receipt.post`; sales confirmation, reservation, and cancellation use `sales.order.manage` and delivery uses `sales.delivery.manage`.
+3. Board → offer a chain action only when the endpoint transition is allowed and the user holds every permission the chain plan requires; a chain step stops with `FLOW_PERMISSION_DENIED` when its permission is missing at execution.
+4. Board → card links preserve the active `entity` query parameter and route to the owning module (`/procurement/orders`, `/manufacturing/orders`, `/sales/orders`); an invalid or foreign entity query value is cleared or answers the standard access-denied state.
+5. Chain runner → refresh the entity-scoped cards after each successful step and refresh the card list after failure or completion; the chain dialog reports each failed step and stops without applying later steps.

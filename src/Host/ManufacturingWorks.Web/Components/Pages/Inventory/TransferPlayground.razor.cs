@@ -144,7 +144,7 @@ public partial class TransferPlayground : IDisposable
 
         _entityId = EntityPreselect is { } preselect && _entities.Any(entity => entity.Id == preselect)
             ? preselect
-            : Scope.Resolve(_entities);
+            : await Scope.ResolveAsync(_entities);
         Scope.Remember(_entityId);
         await LoadEntityAsync();
         _loading = false;

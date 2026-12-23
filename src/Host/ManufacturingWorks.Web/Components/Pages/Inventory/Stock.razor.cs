@@ -568,7 +568,7 @@ public partial class Stock : IDisposable
                 ? preselectedEntity
                 : _entityId is { } currentEntity && activeEntities.Any(x => x.Id == currentEntity)
                     ? currentEntity
-                    : Scope.Resolve(activeEntities);
+                    : await Scope.ResolveAsync(activeEntities);
         var entityChanged = targetEntity != _entityId;
         _entityId = targetEntity;
         Scope.Remember(_entityId);

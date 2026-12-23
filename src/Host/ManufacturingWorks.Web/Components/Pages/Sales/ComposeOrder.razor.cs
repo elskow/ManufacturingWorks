@@ -137,7 +137,7 @@ public partial class ComposeOrder
 
         await LoadReferenceAsync();
 
-        _entityId = Scope.Resolve(_entities);
+        _entityId = await Scope.ResolveAsync(_entities);
         Scope.Remember(_entityId);
         await LoadEntityAsync();
 

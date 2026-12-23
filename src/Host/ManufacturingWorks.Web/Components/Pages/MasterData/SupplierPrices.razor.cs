@@ -85,7 +85,7 @@ public partial class SupplierPrices
 
         if (_entityId is null)
         {
-            _entityId = Scope.Resolve(_entities.Where(x => x.Status == "active").ToList());
+            _entityId = await Scope.ResolveAsync(_entities.Where(x => x.Status == "active").ToList());
         }
 
         await LoadCatalogAsync();

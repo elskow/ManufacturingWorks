@@ -164,7 +164,7 @@ public partial class DocumentSeriesPage
 
         if (_entityId is null || !EntityChoices.Contains(_entityId.Value))
         {
-            _entityId = Scope.Resolve(_entities) ?? EntityChoices.FirstOrDefault();
+            _entityId = await Scope.ResolveAsync(_entities) ?? EntityChoices.FirstOrDefault();
         }
 
         if (_entityId is null && EntityChoices.Count > 0)

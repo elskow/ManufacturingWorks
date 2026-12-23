@@ -138,6 +138,13 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Zone is optional uppercase ≤32 letters, digits, `-`, `_`; capacity optional, non-negative, ≤6 decimals; priorities 0-999, lower preferred.
 - Cost-center code is optional ≤32 chars.
 
+### Workspace scope
+
+- The web workspace resolves one active legal entity from the session's permitted active entities and stores the selection in browser `localStorage` under a key scoped to the tenant and user.
+- On sign-in, token or permission refresh, tenant switch, and sign-out the scope revalidates against the legal-entity directory: a stored entity is restored only when it is still permitted and active, a stale entity is cleared and removed from storage, and the first permitted active entity is selected when no valid selection exists.
+- Scope changes notify subscribed pages through the scope `Changed` event; entity-scoped pages resolve the scope before loading, and an invalid, foreign, inactive, or missing `entity` query value is cleared or answers the standard access-denied state instead of loading all tenant entities.
+- Web mutations use the resolved active legal entity or send an explicit entity in the request.
+
 ### Tenants and provisioning
 
 - `POST /api/v1/tenants` needs `platform.tenant.provision`; `Idempotency-Key` is 1-200 chars else `PLATFORM_SETTING_VALUE_INVALID`.

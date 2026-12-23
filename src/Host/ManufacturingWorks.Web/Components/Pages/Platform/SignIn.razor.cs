@@ -22,6 +22,21 @@ public partial class SignIn
     private ApiProblem? _problem;
     private bool _platformScope;
 
+    private string CurrentCulture =>
+        System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("id", StringComparison.OrdinalIgnoreCase)
+            ? "id-ID"
+            : "en-US";
+
+    private string CultureSwitchHref
+    {
+        get
+        {
+            var target = CurrentCulture == "id-ID" ? "en-US" : "id-ID";
+            var path = new Uri(Nav.Uri).PathAndQuery;
+            return $"/culture/set?culture={target}&returnUrl={Uri.EscapeDataString(path)}";
+        }
+    }
+
     private bool ShowRequestReset => string.Equals(Mode, "forgot", StringComparison.OrdinalIgnoreCase);
 
     private bool ShowConfirmReset => string.Equals(Mode, "reset", StringComparison.OrdinalIgnoreCase);

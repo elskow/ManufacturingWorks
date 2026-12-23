@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Brand" xml:space="preserve">
+    <value>ManufacturingWorks</value>
+  </data>
+  <data name="BrandHomeLabel" xml:space="preserve">
+    <value>Beranda ManufacturingWorks</value>
+  </data>
+  <data name="SignInPageTitle" xml:space="preserve">
+    <value>Masuk · ManufacturingWorks</value>
+  </data>
+  <data name="HeroTitle" xml:space="preserve">
+    <value>Manufaktur, dari hulu ke hilir.</value>
+  </data>
+  <data name="HeroText" xml:space="preserve">
+    <value>Satu ruang kerja untuk material, dokumen, dan keuangan setiap badan usaha yang Anda kelola.</value>
+  </data>
+  <data name="SignInHeading" xml:space="preserve">
+    <value>Masuk</value>
+  </data>
+  <data name="SignInIntro" xml:space="preserve">
+    <value>Gunakan akun ruang kerja Anda. ID tenant boleh dikosongkan bila akun hanya terdaftar di satu tenant.</value>
+  </data>
+  <data name="EmailLabel" xml:space="preserve">
+    <value>Email</value>
+  </data>
+  <data name="EmailPlaceholder" xml:space="preserve">
+    <value>anda@perusahaan.com</value>
+  </data>
+  <data name="PasswordLabel" xml:space="preserve">
+    <value>Kata sandi</value>
+  </data>
+  <data name="TotpLabel" xml:space="preserve">
+    <value>Kode autentikator</value>
+  </data>
+  <data name="TotpHint" xml:space="preserve">
+    <value>6 digit, bila diwajibkan</value>
+  </data>
+  <data name="TotpHelp" xml:space="preserve">
+    <value>Diperlukan bila tenant Anda mewajibkan autentikasi multifaktor. Jika Anda sudah menyiapkan autentikator, masukkan kode yang sedang berlaku.</value>
+  </data>
+  <data name="TenantLabel" xml:space="preserve">
+    <value>ID tenant</value>
+  </data>
+  <data name="PlatformScopeLabel" xml:space="preserve">
+    <value>Masuk sebagai operator platform (tanpa tenant)</value>
+  </data>
+  <data name="ForgotPasswordSummary" xml:space="preserve">
+    <value>Lupa kata sandi?</value>
+  </data>
+  <data name="ForgotPasswordHelp" xml:space="preserve">
+    <value>Masukkan alamat email Anda; kami akan mengirim token reset bila ada akun aktif yang cocok.</value>
+  </data>
+  <data name="SendResetToken" xml:space="preserve">
+    <value>Kirim token reset</value>
+  </data>
+  <data name="ResetPasswordSummary" xml:space="preserve">
+    <value>Sudah punya token reset?</value>
+  </data>
+  <data name="ResetTokenLabel" xml:space="preserve">
+    <value>Token reset</value>
+  </data>
+  <data name="ResetTokenHelp" xml:space="preserve">
+    <value>Tempelkan token sekali pakai dari email reset. Token berlaku satu jam sejak diminta.</value>
+  </data>
+  <data name="NewPasswordLabel" xml:space="preserve">
+    <value>Kata sandi baru</value>
+  </data>
+  <data name="ConfirmPasswordLabel" xml:space="preserve">
+    <value>Ulangi kata sandi</value>
+  </data>
+  <data name="ResetPasswordButton" xml:space="preserve">
+    <value>Simpan kata sandi baru</value>
+  </data>
+  <data name="NotFoundTitle" xml:space="preserve">
+    <value>Halaman tidak ditemukan · ManufacturingWorks</value>
+  </data>
+  <data name="NotFoundHeading" xml:space="preserve">
+    <value>Kami tidak menemukan halaman tersebut</value>
+  </data>
+  <data name="NotFoundText" xml:space="preserve">
+    <value>Halaman mungkin sudah dipindahkan atau alamatnya salah ketik. Ruang kerja Anda masih tersedia di sini.</value>
+  </data>
+  <data name="TakeMeHome" xml:space="preserve">
+    <value>Kembali ke beranda</value>
+  </data>
+  <data name="ProblemSecurityHint" xml:space="preserve">
+    <value>Demi keamanan, silakan masuk kembali untuk melanjutkan.</value>
+  </data>
+  <data name="ShowDetails" xml:space="preserve">
+    <value>Tampilkan detail</value>
+  </data>
+  <data name="TryAgain" xml:space="preserve">
+    <value>Coba lagi</value>
+  </data>
+  <data name="SkipToContent" xml:space="preserve">
+    <value>Lewati ke konten</value>
+  </data>
+  <data name="WorkspaceFallback" xml:space="preserve">
+    <value>Ruang kerja</value>
+  </data>
+  <data name="PlatformFallback" xml:space="preserve">
+    <value>Platform</value>
+  </data>
+  <data name="SearchAppsLabel" xml:space="preserve">
+    <value>Cari aplikasi, ruang kerja…</value>
+  </data>
+  <data name="SearchAppsTitle" xml:space="preserve">
+    <value>Cari aplikasi dan ruang kerja (Ctrl+K)</value>
+  </data>
+  <data name="SearchAppsAriaLabel" xml:space="preserve">
+    <value>Cari aplikasi dan ruang kerja</value>
+  </data>
+  <data name="SearchActionsLabel" xml:space="preserve">
+    <value>Cari aplikasi, ruang kerja, dan tindakan</value>
+  </data>
+  <data name="ChooseAppHint" xml:space="preserve">
+    <value>Pilih aplikasi di atas, atau ketik untuk mencari semua ruang kerja yang bisa Anda buka.</value>
+  </data>
+  <data name="SignOutLabel" xml:space="preserve">
+    <value>Keluar</value>
+  </data>
+  <data name="ContinueWithSso" xml:space="preserve">
+    <value>Lanjutkan dengan sign-on tunggal</value>
+  </data>
+  <data name="LanguageEnglish" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="LanguageIndonesian" xml:space="preserve">
+    <value>Bahasa Indonesia</value>
+  </data>
+  <data name="TenantBadge" xml:space="preserve">
+    <value>Tenant {0}</value>
+  </data>
+  <data name="PlatformScopeMenu" xml:space="preserve">
+    <value>Cakupan platform</value>
+  </data>
+  <data name="SecurityLabel" xml:space="preserve">
+    <value>Keamanan</value>
+  </data>
+  <data name="LightTheme" xml:space="preserve">
+    <value>Tema terang</value>
+  </data>
+  <data name="DarkTheme" xml:space="preserve">
+    <value>Tema gelap</value>
+  </data>
+  <data name="ComfortableRows" xml:space="preserve">
+    <value>Baris nyaman</value>
+  </data>
+  <data name="CompactRows" xml:space="preserve">
+    <value>Baris rapat</value>
+  </data>
+  <data name="UserMenu" xml:space="preserve">
+    <value>Menu pengguna</value>
+  </data>
+  <data name="HomeCrumb" xml:space="preserve">
+    <value>Beranda</value>
+  </data>
+  <data name="SorryTitle" xml:space="preserve">
+    <value>Maaf, halaman ini gagal dimuat</value>
+  </data>
+  <data name="SorryText" xml:space="preserve">
+    <value>Terjadi kendala di sisi kami. Coba lagi — jika terus berulang, muat ulang ruang kerja.</value>
+  </data>
+  <data name="Reload" xml:space="preserve">
+    <value>Muat ulang</value>
+  </data>
+  <data name="LaunchpadTitle" xml:space="preserve">
+    <value>Peluncur</value>
+  </data>
+  <data name="LaunchpadText" xml:space="preserve">
+    <value>Lompat ke aplikasi, ruang kerja, atau tindakan buat.</value>
+  </data>
+  <data name="CloseSearch" xml:space="preserve">
+    <value>Tutup pencarian</value>
+  </data>
+  <data name="RecentLabel" xml:space="preserve">
+    <value>Terbaru</value>
+  </data>
+  <data name="ActionsLabel" xml:space="preserve">
+    <value>Tindakan</value>
+  </data>
+  <data name="WorkspacesLabel" xml:space="preserve">
+    <value>Ruang kerja</value>
+  </data>
+  <data name="NoSearchMatches" xml:space="preserve">
+    <value>Tidak ada aplikasi, ruang kerja, atau tindakan yang cocok dengan "{0}".</value>
+  </data>
+  <data name="SearchNavigate" xml:space="preserve">
+    <value>navigasi</value>
+  </data>
+  <data name="SearchClose" xml:space="preserve">
+    <value>tutup</value>
+  </data>
+  <data name="MovingToSignIn" xml:space="preserve">
+    <value>Mengarahkan ke halaman masuk…</value>
+  </data>
+  <data name="ProblemValidationTitle" xml:space="preserve">
+    <value>Periksa kolom berikut</value>
+  </data>
+  <data name="ProblemUnreachable" xml:space="preserve">
+    <value>Server sedang tidak dapat dihubungi</value>
+  </data>
+  <data name="ProblemBadRequest" xml:space="preserve">
+    <value>Ada informasi yang perlu diperiksa ulang</value>
+  </data>
+  <data name="ProblemUnauthorized" xml:space="preserve">
+    <value>Sesi Anda telah berakhir</value>
+  </data>
+  <data name="ProblemForbidden" xml:space="preserve">
+    <value>Anda tidak memiliki akses ke bagian ini</value>
+  </data>
+  <data name="ProblemNotFound" xml:space="preserve">
+    <value>Kami tidak menemukan yang Anda minta</value>
+  </data>
+  <data name="ProblemConflict" xml:space="preserve">
+    <value>Data ini belum dapat disimpan</value>
+  </data>
+  <data name="ProblemTooLarge" xml:space="preserve">
+    <value>Berkas tersebut terlalu besar</value>
+  </data>
+  <data name="ProblemUnprocessable" xml:space="preserve">
+    <value>Periksa kolom yang ditandai</value>
+  </data>
+  <data name="ProblemRateLimited" xml:space="preserve">
+    <value>Terlalu banyak permintaan — mohon tunggu sebentar</value>
+  </data>
+  <data name="ProblemServer" xml:space="preserve">
+    <value>Terjadi kendala di sisi kami</value>
+  </data>
+  <data name="ProblemGeneric" xml:space="preserve">
+    <value>Ada yang tidak berjalan</value>
+  </data>
+</root>

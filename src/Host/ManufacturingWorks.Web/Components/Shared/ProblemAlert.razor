@@ -7,7 +7,7 @@
             <Blazicon Svg="@(IconFor(Problem).WithSize("16px"))" aria-hidden="true" focusable="false" />
         </span>
         <div class="grid min-w-0 flex-1 gap-0.5">
-            <p class="m-0 font-semibold">@Display.ProblemTitle(Problem)</p>
+            <p class="m-0 font-semibold">@UiText.ProblemTitle(L, Problem)</p>
             @if (HumanDetail(Problem) is { } detail)
             {
                 <p class="m-0">@detail</p>

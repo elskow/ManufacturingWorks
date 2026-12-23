@@ -82,9 +82,9 @@ file static class ProgramSetup
     public static WebApplication UseWebPipeline(this WebApplication app)
     {
         var localizationOptions = new RequestLocalizationOptions()
-            .AddSupportedCultures("en-US")
-            .AddSupportedUICultures("en-US")
-            .SetDefaultCulture("en-US");
+            .AddSupportedCultures("id-ID", "en-US")
+            .AddSupportedUICultures("id-ID", "en-US")
+            .SetDefaultCulture("id-ID");
         localizationOptions.RequestCultureProviders.Clear();
         localizationOptions.RequestCultureProviders.Add(new CookieRequestCultureProvider());
 
@@ -124,6 +124,7 @@ app.MapStaticAssets();
 
     public static void MapWebEndpoints(this WebApplication app) =>
         app.MapAuthEndpoints()
+            .MapCultureEndpoints()
             .MapDevEndpoints()
             .MapDownloadEndpoints()
             .MapRazorComponents<App>()

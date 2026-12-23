@@ -48,7 +48,7 @@
                         <div class="px-3.5 py-3">
                             <p class="m-0 text-[0.8125rem] font-semibold break-words text-ink">@Session.Email</p>
                             <p class="m-0 font-mono text-xs break-words text-muted" title="@Session.TenantId">@(Session.TenantId is { } tenantId ?
-                                                            $"Tenant {tenantId.ToString("N")[..8]}" : "Platform scope")</p>
+                                                            UiText.T(L, "TenantBadge", tenantId.ToString("N")[..8]) : UiText.T(L, "PlatformScopeMenu"))</p>
                             </div>
                             <div class="m-0 border-t border-line"></div>
                             <Menu Selectable="false">
@@ -56,21 +56,27 @@
                                     <IconTemplate>
                                         <Blazicon Svg="@(Lucide.KeyRound.WithSize("16px"))" aria-hidden="true" focusable="false" />
                                     </IconTemplate>
-                                    <ChildContent>Security</ChildContent>
+                                    <ChildContent>@UiText.T(L, "SecurityLabel")</ChildContent>
                                 </MenuItem>
                                 <MenuItem Key="theme" OnClick="ToggleTheme">
                                     <IconTemplate>
                                         <Blazicon Svg="@((_theme == "dark" ? Lucide.Sun : Lucide.Moon).WithSize("16px"))"
                                                   aria-hidden="true" focusable="false" />
                                     </IconTemplate>
-                                    <ChildContent>@(_theme == "dark" ? "Light theme" : "Dark theme")</ChildContent>
+                                    <ChildContent>@UiText.T(L, _theme == "dark" ? "LightTheme" : "DarkTheme")</ChildContent>
                                 </MenuItem>
                                 <MenuItem Key="density" OnClick="ToggleDensity">
                                     <IconTemplate>
                                         <Blazicon Svg="@((_density == "compact" ? Lucide.Rows2 : Lucide.Rows3).WithSize("16px"))"
                                                   aria-hidden="true" focusable="false" />
                                     </IconTemplate>
-                                    <ChildContent>@(_density == "compact" ? "Comfortable rows" : "Compact rows")</ChildContent>
+                                    <ChildContent>@UiText.T(L, _density == "compact" ? "ComfortableRows" : "CompactRows")</ChildContent>
+                                </MenuItem>
+                                <MenuItem Key="language" OnClick="SwitchCulture">
+                                    <IconTemplate>
+                                        <Blazicon Svg="@(Lucide.Languages.WithSize("16px"))" aria-hidden="true" focusable="false" />
+                                    </IconTemplate>
+                                    <ChildContent>@UiText.T(L, CurrentCulture == "id-ID" ? "LanguageEnglish" : "LanguageIndonesian")</ChildContent>
                                 </MenuItem>
                                 <MenuDivider />
                                 <MenuItem Key="signout" OnClick="SubmitSignOutAsync">
@@ -84,7 +90,7 @@
                         </div>
                     </Overlay>
                     <ChildContent>
-                        <button type="button" class="flex h-8 cursor-pointer items-center gap-2 rounded-control border-0 bg-transparent px-1.5 text-shell-ink hover:bg-surface" aria-label="User menu">
+                        <button type="button" class="flex h-8 cursor-pointer items-center gap-2 rounded-control border-0 bg-transparent px-1.5 text-shell-ink hover:bg-surface" aria-label="@UiText.T(L, "UserMenu")">
                             <span class="inline-grid size-6 shrink-0 basis-6 place-items-center rounded-full bg-accent text-[0.6875rem] font-bold text-accent-ink" aria-hidden="true">@Initials</span>
                             <span class="max-w-[18ch] overflow-hidden text-ellipsis whitespace-nowrap text-xs max-[900px]:hidden">@Session.Email</span>
                             <Blazicon Svg="@(Lucide.ChevronDown.WithSize("14px"))" aria-hidden="true" focusable="false" />
@@ -102,7 +108,7 @@
                 @if (IsTenantWorkspace && CurrentApp is { Key: not "home" })
                 {
                     <Breadcrumb>
-                        <BreadcrumbItem Href="/">Home</BreadcrumbItem>
+                        <BreadcrumbItem Href="/">@UiText.T(L, "HomeCrumb")</BreadcrumbItem>
                         <BreadcrumbItem Href="@CurrentApp.Href">@CurrentApp.Name</BreadcrumbItem>
                         @if (BreadcrumbLabel is { } label)
                         {
@@ -115,11 +121,11 @@
                         @Body
                     </ChildContent>
                     <ErrorContent Context="error">
-                        <MessagePage Icon="@Lucide.TriangleExclamationPoint" Title="Sorry, this page didn't load"
-                                     Text="Something went wrong on our side. Try again — if it keeps happening, reload the workspace.">
+                        <MessagePage Icon="@Lucide.TriangleExclamationPoint" Title="@UiText.T(L, "SorryTitle")"
+                                     Text="@UiText.T(L, "SorryText")">
                             <Actions>
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="RecoverFromError">Try again</button>
-                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="ReloadPage">Reload</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover active:bg-accent-active" @onclick="RecoverFromError">@UiText.T(L, "TryAgain")</button>
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-control rounded-control border px-4 text-sm font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2" @onclick="ReloadPage">@UiText.T(L, "Reload")</button>
                             </Actions>
                         </MessagePage>
                     </ErrorContent>
@@ -136,10 +142,10 @@
                          @onclick:stopPropagation="true">
                     <div class="mb-4 flex items-start justify-between gap-4">
                         <div>
-                            <h2 id="switcher-title" class="text-base">Launchpad</h2>
-                            <p class="mt-0.5 mb-0 text-xs text-muted">Jump to an app, workspace, or create action.</p>
+                            <h2 id="switcher-title" class="text-base">@UiText.T(L, "LaunchpadTitle")</h2>
+                            <p class="mt-0.5 mb-0 text-xs text-muted">@UiText.T(L, "LaunchpadText")</p>
                         </div>
-                        <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" @onclick="CloseSwitcher" aria-label="Close search">
+                        <button type="button" class="inline-grid place-items-center size-7 p-0 border-0 rounded-control bg-transparent text-muted cursor-pointer hover:bg-surface-2 hover:text-accent disabled:opacity-40 disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:min-w-11" @onclick="CloseSwitcher" aria-label="@UiText.T(L, "CloseSearch")">
                             <Blazicon Svg="@(Lucide.X.WithSize("18px"))" aria-hidden="true" focusable="false" />
                         </button>
                     </div>
@@ -157,7 +163,7 @@
                         <div class="mt-3 border-t border-line pt-3">
                             <div class="mb-2 flex items-center gap-1.5 text-muted">
                                 <Blazicon Svg="@(Lucide.Clock.WithSize("12px"))" aria-hidden="true" focusable="false" />
-                                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Recent</p>
+                                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T(L, "RecentLabel")</p>
                             </div>
                             <div class="grid gap-1">
                                 @foreach (var hit in _recent)
@@ -184,7 +190,7 @@
                         <div class="mt-3 border-t border-line pt-3">
                             <div class="mb-2 flex items-center gap-1.5 text-muted">
                                 <Blazicon Svg="@(Lucide.Plus.WithSize("12px"))" aria-hidden="true" focusable="false" />
-                                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Actions</p>
+                                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T(L, "ActionsLabel")</p>
                             </div>
                             <div class="grid gap-1">
                                 @foreach (var action in FilteredPaletteActions)
@@ -240,7 +246,7 @@
                         <div class="mt-3 border-t border-line pt-3">
                             <div class="mb-2 flex items-center gap-1.5 text-muted">
                                 <Blazicon Svg="@(Lucide.Grid2x2.WithSize("12px"))" aria-hidden="true" focusable="false" />
-                                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">Workspaces</p>
+                                <p class="m-0 mb-1 text-[0.6875rem] font-bold tracking-[0.06em] uppercase text-muted">@UiText.T(L, "WorkspacesLabel")</p>
                             </div>
                             <div class="grid gap-1">
                                 @foreach (var hit in FilteredWorkspaceLinks)
@@ -264,7 +270,7 @@
                     }
                     @if (!FilteredApps.Any() && !FilteredWorkspaceLinks.Any() && !FilteredPaletteActions.Any())
                     {
-                        <p class="mt-4 mb-1 text-muted">No apps, workspaces, or actions match "@_appFilter".</p>
+                        <p class="mt-4 mb-1 text-muted">@UiText.T(L, "NoSearchMatches", _appFilter)</p>
                     }
                     else if (_appFilter.Length == 0)
                     {
@@ -275,9 +281,9 @@
                         <span class="inline-flex flex-wrap items-center gap-1">
                             <kbd class="rounded-[0.25rem] border border-line-strong bg-surface-2 px-1 py-[0.0625rem] font-mono text-[0.6875rem]">↑</kbd>
                             <kbd class="rounded-[0.25rem] border border-line-strong bg-surface-2 px-1 py-[0.0625rem] font-mono text-[0.6875rem]">↓</kbd>
-                            navigate
+                            @UiText.T(L, "SearchNavigate")
                             <kbd class="rounded-[0.25rem] border border-line-strong bg-surface-2 px-1 py-[0.0625rem] font-mono text-[0.6875rem]">Esc</kbd>
-                            close
+                            @UiText.T(L, "SearchClose")
                         </span>
                     </div>
                 </section>
@@ -287,7 +293,7 @@
 else
     {
         <main id="main" class="min-w-0 min-h-[calc(100dvh-var(--spacing-shell))] px-8 py-6 pb-12 [--page-pad-x:2rem] [--page-pad-y:1.5rem] [&>.card]:mb-3 [&>.ant-breadcrumb]:-mx-(--page-pad-x) [&>.ant-breadcrumb]:-mt-(--page-pad-y) [&>.ant-breadcrumb]:m-0 [&>.ant-breadcrumb]:px-(--page-pad-x) [&>.ant-breadcrumb]:pt-3 [&>.ant-breadcrumb]:bg-surface max-[900px]:[--page-pad-x:1rem] max-sm:[--page-pad-y:1rem] max-sm:pb-8">
-            <p role="status" class="text-muted">Moving to sign-in…</p>
+            <p role="status" class="text-muted">@UiText.T(L, "MovingToSignIn")</p>
         </main>
     }
 @code {
@@ -654,6 +660,21 @@ Lucide.Factory, "manufacturing.order.manage"),
     {
         _density = _density == "compact" ? "comfortable" : "compact";
         await JS.InvokeVoidAsync("mwDensity.set", _density);
+    }
+
+    private string CurrentCulture =>
+        System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("id", StringComparison.OrdinalIgnoreCase)
+            ? "id-ID"
+            : "en-US";
+
+    private void SwitchCulture()
+    {
+        var target = CurrentCulture == "id-ID" ? "en-US" : "id-ID";
+        var returnUrl = new Uri(Nav.Uri).PathAndQuery;
+
+        Nav.NavigateTo(
+            $"/culture/set?culture={target}&returnUrl={Uri.EscapeDataString(returnUrl)}",
+            forceLoad: true);
     }
 
     private async Task SubmitSignOutAsync()

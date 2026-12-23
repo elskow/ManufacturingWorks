@@ -20,9 +20,9 @@ public static class Display
     };
 
     public static string Quantity(QuantityValue quantity) =>
-        $"{FormatDecimal(quantity.Amount, "#,##0.######")} {quantity.Uom}";
+        $"{quantity.Amount.ToString("#,##0.######", CultureInfo.CurrentCulture)} {quantity.Uom}";
 
-    public static string Number(decimal amount) => FormatDecimal(amount, "#,##0.###");
+    public static string Number(decimal amount) => amount.ToString("#,##0.###", CultureInfo.CurrentCulture);
 
     public static string Money(MoneyValue money) => Money(money.AmountValue, money.Currency);
 
@@ -223,23 +223,6 @@ public static class Display
     public static string Label(string value) =>
         string.Join(' ', value.Split('_', StringSplitOptions.RemoveEmptyEntries)
             .Select(part => char.ToUpperInvariant(part[0]) + part[1..]));
-
-    public static string ProblemTitle(ApiProblem problem) => problem.Code == "WEB_VALIDATION_FAILED"
-        ? "Check these fields"
-        : problem.Status switch
-    {
-        0 => "We can't reach the server right now",
-        400 => "Some of the information needs another look",
-        401 => "Your session has ended",
-        403 => "You don't have access to this",
-        404 => "We couldn't find what you asked for",
-        409 or 412 => "This can't be saved as it is",
-        413 => "That file is too large",
-        422 => "Please check the highlighted fields",
-        429 => "Too many requests — please wait a moment",
-        >= 500 => "Something went wrong on our side",
-        _ => "Something didn't work"
-    };
 
     private const string BadgeDot =
         "before:content-[''] before:inline-block before:size-1.5 before:rounded-full before:bg-current before:mr-1";

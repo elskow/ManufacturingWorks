@@ -70,4 +70,14 @@ public sealed class TokenIssuer
 
     public static string HashRefreshToken(string refreshToken) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
+
+    public static string CreateOpaqueToken() => Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+
+    public static string HashOpaqueToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
+    public static bool OpaqueTokenMatches(string token, string tokenHash) =>
+        CryptographicOperations.FixedTimeEquals(
+            Encoding.ASCII.GetBytes(HashOpaqueToken(token)),
+            Encoding.ASCII.GetBytes(tokenHash));
 }

@@ -74,6 +74,13 @@ public static class AccessModule
             .Produces<UserView>();
         group.MapPost("/users/{userId:guid}/unlock", Users.Unlock.Handle)
             .Produces<UserView>();
+        group.MapGet("/users/{userId:guid}/sessions", UserSessions.List.Handle)
+            .Produces<PageView<SessionView>>()
+            .WithPaging();
+        group.MapDelete("/users/{userId:guid}/sessions/{sessionId:guid}", UserSessions.Revoke.Handle)
+            .Produces(StatusCodes.Status204NoContent);
+        group.MapPost("/users/{userId:guid}/sessions/revoke-all", UserSessions.RevokeAll.Handle)
+            .Produces(StatusCodes.Status204NoContent);
         group.MapPost("/users/{userId:guid}/reactivate", Users.Reactivate.Handle)
             .Produces<UserView>();
         group.MapGet("/users/current/totp/status", Users.CurrentTotpStatus.Handle)

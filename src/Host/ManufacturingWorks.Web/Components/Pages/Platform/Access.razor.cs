@@ -132,6 +132,10 @@ public partial class Access
     private Guid? _selectedMembershipId;
     private bool _assignmentsLoading;
     private ApiProblem? _assignmentProblem;
+    private Guid? _sessionMembershipId;
+    private List<UserSessionView> _userSessions = [];
+    private bool _sessionsLoading;
+    private ApiProblem? _sessionsProblem;
     private TotpStatus? _totpStatus;
     private string _newMemberEmail = "";
     private string _newMemberRoleCode = "viewer";
@@ -154,6 +158,11 @@ public partial class Access
 
     private Membership? SelectedMembership =>
         _selectedMembershipId is { } membershipId
+            ? _memberships.FirstOrDefault(membership => membership.Id == membershipId)
+            : null;
+
+    private Membership? SelectedSessionMembership =>
+        _sessionMembershipId is { } membershipId
             ? _memberships.FirstOrDefault(membership => membership.Id == membershipId)
             : null;
 
@@ -450,6 +459,90 @@ public partial class Access
         _selectedMembershipId = null;
         _assignments = [];
         _assignmentProblem = null;
+    }
+
+    private async Task OpenSessionsAsync(Membership membership)
+    {
+        _sessionMembershipId = membership.Id;
+        _userSessions = [];
+        _sessionsProblem = null;
+        await LoadUserSessionsAsync();
+    }
+
+    private void CloseSessions()
+    {
+        _sessionMembershipId = null;
+        _userSessions = [];
+        _sessionsProblem = null;
+    }
+
+    private async Task LoadUserSessionsAsync()
+    {
+        if (SelectedSessionMembership is not { } membership)
+        {
+            _userSessions = [];
+            return;
+        }
+
+        _sessionsLoading = true;
+        _sessionsProblem = null;
+        var result = await Api.GetAllAsync<UserSessionView>($"users/{membership.UserId}/sessions");
+        _sessionsLoading = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _userSessions = [];
+            _sessionsProblem = result.Problem;
+            return;
+        }
+
+        _userSessions = result.Value
+            .OrderBy(session => session.RevokedAt is not null)
+            .ThenByDescending(session => session.IssuedAt)
+            .ToList();
+    }
+
+    private async Task RevokeUserSessionAsync(UserSessionView target)
+    {
+        if (SelectedSessionMembership is not { } membership)
+        {
+            return;
+        }
+
+        _sessionsProblem = null;
+        _success = null;
+        _busy = true;
+        var result = await Api.DeleteAsync($"users/{membership.UserId}/sessions/{target.Id}");
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _sessionsProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Session {target.Id.ToString()[..8]} revoked for {membership.Email}.";
+        await LoadUserSessionsAsync();
+    }
+
+    private async Task RevokeAllUserSessionsAsync(Membership membership)
+    {
+        _sessionsProblem = null;
+        _success = null;
+        _busy = true;
+        var result = await Api.PostAsync<System.Text.Json.JsonElement>(
+            $"users/{membership.UserId}/sessions/revoke-all",
+            new { });
+        _busy = false;
+
+        if (!result.Ok)
+        {
+            _sessionsProblem = result.Problem;
+            return;
+        }
+
+        _success = $"All active sessions for {membership.Email} were revoked.";
+        await LoadUserSessionsAsync();
     }
 
     private async Task LoadAssignmentsAsync()
@@ -880,6 +973,20 @@ public partial class Access
 
     private static bool IsLocked(Membership membership) =>
         membership.LockedUntil is { } until && until > DateTimeOffset.UtcNow;
+
+    private static string SessionState(UserSessionView session) =>
+        session.RevokedAt is not null
+            ? "revoked"
+            : session.RefreshExpiresAt <= DateTimeOffset.UtcNow || session.AccessExpiresAt <= DateTimeOffset.UtcNow
+                ? "expired"
+                : "active";
+
+    private string SessionTenantLabel(UserSessionView session) =>
+        session.TenantId is { } tenantId
+            ? tenantId == Session.TenantId
+                ? $"This tenant ({tenantId.ToString()[..8]})"
+                : $"Tenant {tenantId.ToString()[..8]}"
+            : "Platform";
 
     private string RoleName(string roleCode) =>
         _roles.FirstOrDefault(role => string.Equals(role.Code, roleCode, StringComparison.OrdinalIgnoreCase))?.Name

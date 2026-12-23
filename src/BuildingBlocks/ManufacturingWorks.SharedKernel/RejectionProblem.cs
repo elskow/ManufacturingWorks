@@ -116,7 +116,8 @@ public static class RejectionProblem
         RejectionCodes.PLATFORM_METHOD_NOT_ALLOWED => StatusCodes.Status405MethodNotAllowed,
         RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING or RejectionCodes.PLATFORM_CODE_INVALID or RejectionCodes.PLATFORM_HIERARCHY_INVALID
             or RejectionCodes.PLATFORM_SETTING_VALUE_INVALID or RejectionCodes.PLATFORM_AUDIT_RANGE_INVALID or RejectionCodes.PLATFORM_CURSOR_INVALID
-            or RejectionCodes.PLATFORM_PAGE_SIZE_EXCEEDED or RejectionCodes.PLATFORM_AUDIT_EXPORT_LIMIT or RejectionCodes.PLATFORM_DEFAULT_LOCATION_REQUIRED
+            or RejectionCodes.PLATFORM_PAGE_SIZE_EXCEEDED or RejectionCodes.PLATFORM_PASSWORD_RESET_INVALID
+            or RejectionCodes.PLATFORM_AUDIT_EXPORT_LIMIT or RejectionCodes.PLATFORM_DEFAULT_LOCATION_REQUIRED
             or RejectionCodes.PLATFORM_WEBHOOK_NAME_INVALID or RejectionCodes.PLATFORM_WEBHOOK_URL_INVALID
             or RejectionCodes.PLATFORM_WEBHOOK_EVENT_INVALID
             or RejectionCodes.PLATFORM_WEBHOOK_STATUS_INVALID
@@ -125,7 +126,7 @@ public static class RejectionProblem
             or RejectionCodes.QUALITY_HISTORY_RANGE_INVALID
             or RejectionCodes.PLATFORM_PERMISSION_UNKNOWN or RejectionCodes.PLATFORM_ROLE_UNKNOWN or RejectionCodes.PLATFORM_SETTING_UNKNOWN => StatusCodes.Status400BadRequest,
         RejectionCodes.REPORTING_KPI_UNDEFINED or RejectionCodes.PLATFORM_ATTACHMENT_INVALID
-            or RejectionCodes.PLATFORM_WEBHOOK_EVENT_UNKNOWN
+            or RejectionCodes.PLATFORM_WEBHOOK_EVENT_UNKNOWN or RejectionCodes.PLATFORM_PASSWORD_POLICY_INVALID
             or RejectionCodes.PROCUREMENT_DEPARTMENT_INVALID or RejectionCodes.MANUFACTURING_DEPARTMENT_INVALID
             or RejectionCodes.PLATFORM_CURRENCY_INVALID or RejectionCodes.MASTERDATA_CURRENCY_INVALID => StatusCodes.Status422UnprocessableEntity,
         RejectionCodes.SALES_CREDIT_CHECK_UNAVAILABLE or RejectionCodes.SALES_INVOICE_UNAVAILABLE or RejectionCodes.REPORTING_DATA_UNAVAILABLE

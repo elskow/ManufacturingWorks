@@ -1,11 +1,8 @@
-using System.Security.Cryptography;
-using System.Text;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.Platform.Identity;
 using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Platform.Access;
@@ -20,16 +17,12 @@ internal static class AccessSupport
 
     internal static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(7);
 
-    internal static string CreateInvitationToken() =>
-        WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+    internal static string CreateInvitationToken() => TokenIssuer.CreateOpaqueToken();
 
-    internal static string HashToken(string token) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+    internal static string HashToken(string token) => TokenIssuer.HashOpaqueToken(token);
 
     internal static bool TokenMatches(string token, string tokenHash) =>
-        CryptographicOperations.FixedTimeEquals(
-            Encoding.ASCII.GetBytes(HashToken(token)),
-            Encoding.ASCII.GetBytes(tokenHash));
+        TokenIssuer.OpaqueTokenMatches(token, tokenHash);
 
     internal static string Email(string? value)
     {
@@ -51,18 +44,8 @@ internal static class AccessSupport
         return email;
     }
 
-    internal static string Password(string? value)
-    {
-        if (value is null || value.Length is < 12 or > 256)
-        {
-            throw new Rejection(
-                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
-                "The password must be between 12 and 256 characters.",
-                new Dictionary<string, string> { ["password"] = "Between 12 and 256 characters." });
-        }
-
-        return value;
-    }
+    internal static string Password(string? value) =>
+        PasswordPolicy.Validate(value, "password", RejectionCodes.PLATFORM_SETTING_VALUE_INVALID);
 
     internal static string Role(string? value)
     {

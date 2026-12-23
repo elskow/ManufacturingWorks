@@ -214,6 +214,17 @@ public sealed record Invitation
     public DateTimeOffset? RevokedAt { get; init; }
 }
 
+public sealed record PasswordResetToken
+{
+    public Guid Id { get; init; }
+    public Guid UserId { get; init; }
+    public string TokenHash { get; init; } = "";
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset ExpiresAt { get; init; }
+    public DateTimeOffset? ConsumedAt { get; init; }
+    public string? RequestedByIp { get; init; }
+}
+
 public sealed record UserSession
 {
     public Guid Id { get; init; }

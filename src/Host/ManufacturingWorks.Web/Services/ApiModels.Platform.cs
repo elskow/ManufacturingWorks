@@ -143,6 +143,17 @@ public sealed record AuditRecord(
 
 public sealed record Membership(Guid Id, Guid UserId, string Email, string Status, IReadOnlyList<string> Roles, bool UserActive, DateTimeOffset CreatedAt, int FailedAttempts, DateTimeOffset? LockedUntil);
 
+public sealed record UserSessionView(
+    Guid Id,
+    Guid UserId,
+    Guid? TenantId,
+    string Scope,
+    DateTimeOffset IssuedAt,
+    DateTimeOffset LastActivityAt,
+    DateTimeOffset AccessExpiresAt,
+    DateTimeOffset RefreshExpiresAt,
+    DateTimeOffset? RevokedAt);
+
 public sealed record TotpStatus(bool Enrolled, bool Confirmed);
 
 public sealed record RoleAssignment(Guid Id, Guid MembershipId, Guid UserId, string RoleCode, string ScopeType, Guid? ScopeId, DateTimeOffset EffectiveFrom, DateTimeOffset CreatedAt);

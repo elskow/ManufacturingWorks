@@ -57,6 +57,33 @@
   <data name="PlatformScopeLabel" xml:space="preserve">
     <value>Sign in as platform operator (no tenant)</value>
   </data>
+  <data name="ForgotPasswordSummary" xml:space="preserve">
+    <value>Forgot password?</value>
+  </data>
+  <data name="ForgotPasswordHelp" xml:space="preserve">
+    <value>Enter your email address and we will send a reset token if an active account matches it.</value>
+  </data>
+  <data name="SendResetToken" xml:space="preserve">
+    <value>Send reset token</value>
+  </data>
+  <data name="ResetPasswordSummary" xml:space="preserve">
+    <value>Have a reset token?</value>
+  </data>
+  <data name="ResetTokenLabel" xml:space="preserve">
+    <value>Reset token</value>
+  </data>
+  <data name="ResetTokenHelp" xml:space="preserve">
+    <value>Paste the one-time token from the reset email. It expires one hour after it was requested.</value>
+  </data>
+  <data name="NewPasswordLabel" xml:space="preserve">
+    <value>New password</value>
+  </data>
+  <data name="ConfirmPasswordLabel" xml:space="preserve">
+    <value>Confirm password</value>
+  </data>
+  <data name="ResetPasswordButton" xml:space="preserve">
+    <value>Set new password</value>
+  </data>
   <data name="NotFoundTitle" xml:space="preserve">
     <value>Page not found · ManufacturingWorks</value>
   </data>

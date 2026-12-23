@@ -155,6 +155,7 @@ else
                                             {
                                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" disabled="@_busy" aria-label="@($"Manage role assignments for {membership.Email}")" @onclick="() => OpenAssignmentsAsync(membership)">Manage roles</button>
                                             }
+                                            <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-7 max-sm:min-h-11 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" disabled="@_busy" aria-label="@($"View sessions for {membership.Email}")" @onclick="() => OpenSessionsAsync(membership)">Sessions</button>
                                             @if (membership.Status == "active")
                                             {
                                                 if (IsSelf(membership))
@@ -243,6 +244,7 @@ else
                                 {
                                     <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" disabled="@_busy" aria-label="@($"Manage role assignments for {membership.Email}")" @onclick="() => OpenAssignmentsAsync(membership)">Manage roles</button>
                                 }
+                                <button type="button" class="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2 disabled:opacity-50 disabled:cursor-not-allowed" disabled="@_busy" aria-label="@($"View sessions for {membership.Email}")" @onclick="() => OpenSessionsAsync(membership)">Sessions</button>
                                 @if (membership.Status == "active")
                                 {
                                     if (IsSelf(membership))
@@ -296,6 +298,137 @@ else
             }
         }
     </section>
+
+    @if (SelectedSessionMembership is { } sessionMember)
+    {
+        <section aria-labelledby="user-sessions-title" class="rounded-panel border border-line bg-surface px-5 py-4 max-sm:px-3 max-sm:py-3 [&>h2:first-child]:m-0 [&>h2:first-child]:mb-4 [&>h2:first-child]:pb-2.5 [&>h2:first-child]:border-b [&>h2:first-child]:border-line [&>h2:first-child]:text-base [&>h2:first-child]:font-semibold">
+            <div class="flex flex-wrap items-center justify-between gap-3 m-0 mb-3.5 pb-2.5 border-b border-line [&_h2]:m-0 [&_h2]:text-base [&_h2]:leading-[1.3]">
+                <div class="min-w-0">
+                    <h2 id="user-sessions-title">User sessions</h2>
+                    <p class="m-0 mt-0.5 break-all text-xs text-muted">@sessionMember.Email</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    @if (_userSessions.Any(session => session.RevokedAt is null))
+                    {
+                        <ConfirmAction Label="Revoke all"
+                                       Variant="danger"
+                                       Prompt="@($"Revoke every active session for {sessionMember.Email}? They will need to sign in again.")"
+                                       ConfirmLabel="Revoke all sessions"
+                                       Disabled="@_busy"
+                                       OnConfirm="@(() => RevokeAllUserSessionsAsync(sessionMember))" />
+                    }
+                    <button type="button" class="inline-flex items-center justify-center min-h-7 max-sm:min-h-11 rounded-control border border-line-strong bg-surface px-2.5 text-xs font-semibold leading-[1.2] text-accent-hover transition-colors cursor-pointer hover:bg-surface-2" @onclick="CloseSessions">Close</button>
+                </div>
+            </div>
+
+            @if (_sessionsProblem is not null)
+            {
+                <div class="mb-3"><ProblemAlert Problem="@_sessionsProblem" /></div>
+            }
+
+            @if (_sessionsLoading)
+            {
+                <LoadingState Inline="true" Label="Loading sessions…" />
+            }
+            else if (_userSessions.Count == 0)
+            {
+                <p class="m-0 text-sm text-muted">No sessions are recorded for this user.</p>
+            }
+            else
+            {
+                <div class="hidden md:block w-full overflow-auto rounded-control border border-line">
+                    <table class="w-full border-collapse text-[0.8125rem] tabular-nums [&_thead_th]:h-10 [&_thead_th]:px-3 [&_thead_th]:bg-surface [&_thead_th]:border-b [&_thead_th]:border-line-strong [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-muted [&_thead_th]:text-left [&_thead_th]:whitespace-nowrap [&_td]:h-10 [&_td]:px-3 [&_td]:align-middle [&_td]:border-b [&_td]:border-line [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover]:bg-row-hover">
+                        <caption class="sr-only">Sessions for @sessionMember.Email</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Scope</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Issued</th>
+                                <th scope="col">Last activity</th>
+                                <th scope="col">Access expires</th>
+                                <th scope="col">Refresh expires</th>
+                                <th scope="col">Revoked</th>
+                                <th scope="col">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var session in _userSessions)
+                            {
+                                <tr @key="session.Id">
+                                    <td>
+                                        <div>@Display.Label(session.Scope)</div>
+                                        <div class="text-xs text-muted">@SessionTenantLabel(session)</div>
+                                    </td>
+                                    <td><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(SessionState(session))">@Display.Label(SessionState(session))</span></td>
+                                    <td>@Display.Timestamp(session.IssuedAt)</td>
+                                    <td>@Display.Timestamp(session.LastActivityAt)</td>
+                                    <td>@Display.Timestamp(session.AccessExpiresAt)</td>
+                                    <td>@Display.Timestamp(session.RefreshExpiresAt)</td>
+                                    <td>@Display.Timestamp(session.RevokedAt)</td>
+                                    <td>
+                                        @if (session.RevokedAt is null)
+                                        {
+                                            <ConfirmAction Label="Revoke"
+                                                           Prompt="@($"Revoke session {session.Id.ToString()[..8]} for {sessionMember.Email}? That session will be signed out immediately.")"
+                                                           ConfirmLabel="Revoke session"
+                                                           Disabled="@_busy"
+                                                           OnConfirm="@(() => RevokeUserSessionAsync(session))" />
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="grid gap-2 md:hidden">
+                    @foreach (var session in _userSessions)
+                    {
+                        <article @key="session.Id" class="rounded-control border border-line bg-surface p-3">
+                            <div class="flex flex-wrap items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="m-0 text-sm font-semibold text-ink">@Display.Label(session.Scope)</p>
+                                    <p class="m-0 mt-0.5 text-xs text-muted">@SessionTenantLabel(session)</p>
+                                </div>
+                                <span class="inline-flex shrink-0 items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(SessionState(session))">@Display.Label(SessionState(session))</span>
+                            </div>
+                            <dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                                <div>
+                                    <dt class="m-0 text-muted">Issued</dt>
+                                    <dd class="m-0 mt-0.5 text-ink">@Display.Timestamp(session.IssuedAt)</dd>
+                                </div>
+                                <div>
+                                    <dt class="m-0 text-muted">Last activity</dt>
+                                    <dd class="m-0 mt-0.5 text-ink">@Display.Timestamp(session.LastActivityAt)</dd>
+                                </div>
+                                <div>
+                                    <dt class="m-0 text-muted">Access expires</dt>
+                                    <dd class="m-0 mt-0.5 text-ink">@Display.Timestamp(session.AccessExpiresAt)</dd>
+                                </div>
+                                <div>
+                                    <dt class="m-0 text-muted">Refresh expires</dt>
+                                    <dd class="m-0 mt-0.5 text-ink">@Display.Timestamp(session.RefreshExpiresAt)</dd>
+                                </div>
+                                <div>
+                                    <dt class="m-0 text-muted">Revoked</dt>
+                                    <dd class="m-0 mt-0.5 text-ink">@Display.Timestamp(session.RevokedAt)</dd>
+                                </div>
+                            </dl>
+                            @if (session.RevokedAt is null)
+                            {
+                                <div class="mt-3 flex flex-wrap items-center gap-2 [&_button]:min-h-11">
+                                    <ConfirmAction Label="Revoke"
+                                                   Prompt="@($"Revoke session {session.Id.ToString()[..8]} for {sessionMember.Email}? That session will be signed out immediately.")"
+                                                   ConfirmLabel="Revoke session"
+                                                   Disabled="@_busy"
+                                                   OnConfirm="@(() => RevokeUserSessionAsync(session))" />
+                                </div>
+                            }
+                        </article>
+                    }
+                </div>
+            }
+        </section>
+    }
 
     @if (_canAssignRoles && SelectedMembership is { } assignmentMember)
     {

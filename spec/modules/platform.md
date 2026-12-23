@@ -18,6 +18,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Document series: unique `(TenantId, LegalEntityId, Module, DocumentType, Year)` with prefix, `NextNumber`, `Financial`.
 - Approval configuration: active single-step rule per legal entity and document type. Band: minimum amount, effective date, 1-5 ordered role steps. Instance: document approval with instance number, status, steps, requester, amount, currency.
 - User, membership, assignment, invitation: user has email, password hash, active flag, lock, TOTP. Membership `(TenantId, UserId)` unique. Assignment has role, scope, `EffectiveFrom`. Invitation has email, token hash, expiry, `ConsumedAt`, `RevokedAt`.
+- Password reset token: one user, SHA-256 token hash, creation and expiry times, optional `RequestedByIp`, and `ConsumedAt`.
 - Session, external identity, OIDC code: session has user, optional tenant/membership, scope, refresh hash, expiries, activity, `RevokedAt`. External identity links issuer, subject. OIDC code is hashed, single-use, two-minute.
 - Tenant settings: version, MFA policy, time zone, session limits, MIME allowlist.
 - Attachment: tenant, entity type/id, file name, type, size, SHA-256, storage key, uploader, time.
@@ -29,6 +30,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Hierarchy nodes are `active` or `inactive` with `DeactivatedAt`; provisioning creates them active; organizations cannot deactivate.
 - Membership is `active` or `suspended`. User is active or inactive. Session is active, revoked, or expired.
 - Invitation status is computed as `pending`, `expired`, `consumed`, or `revoked`; acceptance sets `ConsumedAt`; revocation sets `RevokedAt` on an unconsumed invitation and leaves a retained record.
+- Password reset token is active while unconsumed and unexpired; consumption is terminal.
 - Approval configuration is active or inactive. Approval instance and steps are `pending`, `approved`, or `rejected`.
 - Webhook subscription is active or inactive. Delivery is `pending`, `succeeded`, or `failed`. Dispatch outcome is `delivered`, `existing`, `unmatched`, `unknown_event`, `invalid_payload`, or `failed`; a retrying delivery is `pending` with attempts above zero, and a disabled delivery is a non-succeeded delivery whose subscription is inactive or removed.
 
@@ -40,6 +42,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Every warehouse has one default location; location needs warehouse; warehouse needs facility.
 - Role assignment grants at its scope and descendants only, never ancestor or sibling.
 - Membership belongs to one tenant. Tenant session has one tenant and membership; platform session has none.
+- A user has at most one unconsumed password reset token; issuing a new token marks prior unconsumed tokens consumed.
 - Deactivation preserves rows and identifiers; it never deletes. Warehouse deactivation changes location status only.
 - A tenant keeps at least one active administrator: deleting, suspending, or deactivating the last active assignment granting `platform.role.assign` or active `tenant-admin` membership returns 409 `PLATFORM_LAST_ADMIN`.
 - Evaluation uses tenant, organization, legal entity, facility, warehouse, storage location. Role assignments use the first five.
@@ -80,6 +83,13 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 2. User -> `POST /api/v1/sessions` with credentials, optional tenant/scope/TOTP -> tokens.
 3. User -> protected call -> validation, idle extension.
 4. User -> refresh/sign-out -> rotate/revoke.
+
+### Recover a password and administer sessions
+
+1. Anonymous caller -> `POST /api/v1/auth/password-reset/request` with email -> 202 with generic outcome; an active account gets a one-hour token by mail, or the token is logged when mail is disabled.
+2. Caller -> `POST /api/v1/auth/password-reset/confirm` with email, token, new password -> password replaced, token consumed, all user sessions revoked, audit written.
+3. User -> `GET /api/v1/sessions` or `DELETE /api/v1/sessions/{sessionId}` -> own session list or revocation.
+4. Administrator -> `GET /api/v1/users/{userId}/sessions`, `DELETE /api/v1/users/{userId}/sessions/{sessionId}`, or `POST /api/v1/users/{userId}/sessions/revoke-all` -> target-user session administration with audit and immediate revocation.
 
 ### Sign in through OIDC
 
@@ -181,7 +191,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 
 ### Identity, sessions, and MFA
 
-- Email trims/lowercases; 3-254 chars, one `@`, no spaces. Password 12-256 chars else `PLATFORM_SETTING_VALUE_INVALID`. Argon2id: 65536 KiB, 3 iterations, parallelism 4, 16-byte salt, 32-byte hash.
+- Email trims/lowercases; 3-254 chars, one `@`, no spaces. Password 12-256 chars; invitation acceptance rejects weak passwords with `PLATFORM_SETTING_VALUE_INVALID` and password reset confirmation rejects them with 422 `PLATFORM_PASSWORD_POLICY_INVALID` and `fields`. Argon2id: 65536 KiB, 3 iterations, parallelism 4, 16-byte salt, 32-byte hash.
 - TOTP enrollment: 20-byte Base32 secret, `otpauth://` URI; SHA1, six digits, 30 seconds, issuer `ManufacturingWorks`.
 - Code: six digits; matches 30-second step ±1; exceeds `LastTotpStep`.
 - Enrollment/confirmation after confirmation returns 409 `PLATFORM_MFA_ALREADY_ENROLLED`; confirmation before enrollment returns 409 `PLATFORM_MFA_NOT_ENROLLED`; bad/replayed code returns `PLATFORM_MFA_INVALID`.
@@ -204,6 +214,12 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Reactivation audits, issues no session. Update changes email or sets `unlock=true` to clear failures; duplicate email returns 409 `PLATFORM_USER_EXISTS`.
 - `POST /api/v1/users/{userId}/unlock` needs `platform.user.manage` at tenant scope and target membership in tenant; clears `FailedAttempts`, `LockedUntil`, and `LastFailedAttemptAt`, audits `user.unlocked`, and returns the current user view idempotently.
 - Membership and user views expose `failedAttempts` and `lockedUntil`; user management needs `platform.user.manage` at tenant scope, target membership in tenant.
+- Password reset request requires a non-empty email, normalizes it, and always returns 202 with no body; unknown or inactive accounts create no token and send no mail.
+- Password reset tokens are 32 random bytes encoded base64url, stored as SHA-256 hex, expire one hour after creation, and record the optional requesting IP; issuing a new token marks any prior unconsumed tokens consumed.
+- Password reset confirm normalizes email, requires the active user and a matching unconsumed unexpired token, and validates the password with the shared 12-256 character policy. Invalid, expired, or reused tokens return 400 `PLATFORM_PASSWORD_RESET_INVALID`; weak passwords return 422 `PLATFORM_PASSWORD_POLICY_INVALID` with `fields`. Success consumes the token, replaces the Argon2id hash, revokes all active sessions, audits `password.reset`, and returns 204.
+- `IPasswordResetMailer` sends the one-time token using the `Email` settings. When mail is not configured it logs the token and still returns 202; mail transport failures are logged and never fail the request.
+- `GET /api/v1/sessions` returns the caller's sessions cursor-paginated by id with `id`, `userId`, `tenantId`, `scope`, `issuedAt`, `lastActivityAt`, `accessExpiresAt`, `refreshExpiresAt`, and `revokedAt`, never token material. `DELETE /api/v1/sessions/{sessionId}` revokes one owned session, audits `session.revoked`, and returns 204.
+- Admin `GET /api/v1/users/{userId}/sessions`, `DELETE /api/v1/users/{userId}/sessions/{sessionId}`, and `POST /api/v1/users/{userId}/sessions/revoke-all` need `platform.user.manage` at tenant scope and target membership in that tenant; missing or cross-tenant targets return 404. Session lists use the same view and pagination; revocations set `RevokedAt` immediately so access and refresh reject with `PLATFORM_SESSION_REVOKED`. Admin actions audit `user.sessions_viewed`, `session.revoked`, and `user.sessions_revoked`.
 - OIDC needs authority, client id, redirect URI, web base URL else login returns 422 `PLATFORM_SETTING_VALUE_INVALID`.
 - Discovery caches one hour; login redirects with code flow, `openid email profile`, state, nonce, optional tenant.
 - OIDC cookies: HTTP-only, secure on HTTPS, SameSite Lax, 10 minutes, path `/api/v1/auth/oidc`.
@@ -213,6 +229,11 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Callback stores two-minute single-use bridge code with user, optional tenant, selection flag; picks requested tenant, sole active membership, or marks selection required.
 - Exchange rejects missing/consumed/expired code with 401 `PLATFORM_CREDENTIALS_INVALID`; ambiguity returns 409 `PLATFORM_MEMBERSHIP_SELECTION_REQUIRED`.
 - Exchange tenant without active membership returns `PLATFORM_RESOURCE_NOT_FOUND`; no membership/platform role returns `PLATFORM_CREDENTIALS_INVALID`. Exchange consumes code atomically, issues session.
+
+### Mailer configuration
+
+- Platform mailers use `Email` configuration keys `SmtpHost`, `SmtpPort` (port 587 enables TLS), `SmtpUsername`, `SmtpPassword`, `FromAddress`, `FromName`, and `WebBaseUrl`; mail is enabled only when host, from address, and web base URL are present.
+- Invitation mail sends the acceptance link and reports `emailSent`; password reset mail sends the one-time token. A disabled mailer logs the password reset token without failing the 202 request, while mail transport failures are logged without failing the request.
 
 ### Invitations, memberships, and users
 

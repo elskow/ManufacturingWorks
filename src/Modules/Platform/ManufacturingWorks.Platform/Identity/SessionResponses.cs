@@ -28,3 +28,14 @@ public sealed record CurrentSessionResponse(
     DateTimeOffset ExpiresAt,
     DateTimeOffset IdleExpiresAt,
     DateTimeOffset? RevokedAt);
+
+public sealed record SessionView(
+    Guid Id,
+    Guid UserId,
+    Guid? TenantId,
+    string Scope,
+    DateTimeOffset IssuedAt,
+    DateTimeOffset LastActivityAt,
+    DateTimeOffset AccessExpiresAt,
+    DateTimeOffset RefreshExpiresAt,
+    DateTimeOffset? RevokedAt);

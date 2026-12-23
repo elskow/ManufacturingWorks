@@ -6,13 +6,14 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 ## Domain model
 ### Aggregates
 - `Tenant`, `Organization`, `LegalEntity`, `Facility`, `Warehouse`, `StorageLocation`, `Department`.
-- `AppUser`, `Membership`, `Invitation`, `RoleAssignment`, `UserSession`, `ExternalIdentity`, `OidcLoginCode`.
+- `AppUser`, `Membership`, `Invitation`, `PasswordResetToken`, `RoleAssignment`, `UserSession`, `ExternalIdentity`, `OidcLoginCode`.
 - `TenantSettings`, `DocumentSeries`, `ApprovalConfiguration`, `ApprovalBand`, `ApprovalBandStep`, `ApprovalInstance`, `ApprovalStep`.
 - `Attachment`, append-only `AuditRecord`, `Money`, `Quantity`; scope chain `tenant` → `organization` → `legal_entity` → `facility` → `warehouse` → `storage_location`.
 
 ### States
 - Structure nodes, `AppUser`, `ApprovalConfiguration` are `active` or `inactive`.
 - `Membership` is `active`/`suspended`; `Invitation` pending, consumed, revoked.
+- `PasswordResetToken` active while unconsumed and unexpired; consumption terminal.
 - `UserSession` active, expired, revoked; expiry/revocation terminal.
 - `ApprovalInstance`, `ApprovalStep` are `pending`/`approved`/`rejected`.
 - Module documents define states locally.
@@ -35,6 +36,11 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 ### Session sign-in and refresh
 1. User → submits email, password, TOTP, tenant, scope → Platform checks lockout, membership, MFA → issues tokens.
 2. User → refreshes → Platform verifies session/policy expiry → rotates refresh, issues access.
+
+### Password recovery and session administration
+1. Anonymous caller → requests reset by email → Platform always answers 202 with no body; an active account gets a one-hour hashed token and prior unconsumed tokens are consumed; mail sends the token or logs it when SMTP is unset.
+2. Caller → confirms email, token, and new password → token consumed, password hash replaced, all user sessions revoked, `password.reset` audited.
+3. User or tenant administrator → lists/revokes sessions through own or `/users/{userId}/sessions` endpoints → revocation takes effect immediately for access and refresh.
 
 ### Approval decision
 1. Module → calls `IApprovalWorkflow` with entity, type, rounded amount, currency, date → Platform resolves rule, opens instance.
@@ -79,7 +85,9 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 - New policy must apply every request; shorter limits must expire sessions once elapsed.
 
 ### Passwords, TOTP, and lockout
-- Passwords must store Argon2id v19 hashes (64 MiB, 3 iterations, parallelism 4, 16-byte salt, 32-byte hash); invitation passwords need 12–256 chars.
+- Passwords must store Argon2id v19 hashes (64 MiB, 3 iterations, parallelism 4, 16-byte salt, 32-byte hash); invitation and password reset passwords need 12–256 chars.
+- Password reset request needs a non-empty email, normalizes it, and always returns 202 even for unknown or inactive accounts; active users receive a 32-byte base64url token stored as SHA-256 hex that expires after one hour and records the optional requesting IP. Issuing a token marks prior unconsumed tokens consumed; one unconsumed token per user.
+- Password reset confirm needs email, token, and new password; invalid, expired, or reused token rejects 400 `PLATFORM_PASSWORD_RESET_INVALID`; weak password rejects 422 `PLATFORM_PASSWORD_POLICY_INVALID` with `fields`; success consumes the token, replaces the hash, revokes all sessions, and audits `password.reset`.
 - Wrong password, inactive account, unknown user must return 401 `PLATFORM_CREDENTIALS_INVALID` without disclosure.
 - Five consecutive password/TOTP failures in 15 minutes must lock 15 minutes with 401 `PLATFORM_AUTHENTICATION_LOCKED`; success clears.
 - TOTP must use RFC 6238 HMAC-SHA1, 6 digits, 30-second steps, accepting current ±1; used steps reject replay.
@@ -106,8 +114,14 @@ These rules bind every module and the `Platform` OpenAPI tag. Platform owns tena
 - Absent or expired sessions must return 401 `PLATFORM_SESSION_EXPIRED`; revoked rejects `PLATFORM_SESSION_REVOKED`.
 - Requests must update `last_activity_at`, `idle_expires_at` to now plus current idle limit.
 - Refresh must rotate token, use earlier stored/current expiry; revoke sets `revoked_at` idempotently (204).
-- Membership suspension must revoke membership sessions; deactivation, TOTP reset revoke all sessions.
+- Own session list returns cursor-paginated sessions by id with `id`, `userId`, `tenantId`, `scope`, `issuedAt`, `lastActivityAt`, `accessExpiresAt`, `refreshExpiresAt`, `revokedAt`, never token material; own delete revokes only an owned session, audits `session.revoked`, and returns 204.
+- Admin user-session list/delete/revoke-all need `platform.user.manage` at tenant scope and target membership in that tenant; missing or cross-tenant targets return 404. List uses the same view and pagination; revocation sets `revoked_at` immediately, refresh rejects `PLATFORM_SESSION_REVOKED`; admin actions audit `user.sessions_viewed`, `session.revoked`, and `user.sessions_revoked`.
+- Membership suspension must revoke membership sessions; deactivation, TOTP reset, and password reset revoke all sessions.
 - No instance can hold session state; claims refresh at issue; scope checks load assignments.
+
+### Mailer configuration
+- Platform mailers use `Email` keys `SmtpHost`, `SmtpPort` (port 587 enables TLS), `SmtpUsername`, `SmtpPassword`, `FromAddress`, `FromName`, `WebBaseUrl`; mail is enabled only when host, from address, and web base URL are present.
+- Invitation mail reports `emailSent` and keeps the invitation on failure; password reset mail sends the one-time token, logs the token without failing the 202 request when mail is disabled, and logs transport failures without failing the request.
 
 ### Invitations, memberships, and users
 - Invitation actions must need `platform.user.manage` at tenant scope; platform operators need `platform.tenant.provision` with active tenant.

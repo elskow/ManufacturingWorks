@@ -17,8 +17,14 @@ public partial class SignIn
 
     [SupplyParameterFromQuery] public string? Notice { get; set; }
 
+    [SupplyParameterFromQuery] public string? Mode { get; set; }
+
     private ApiProblem? _problem;
     private bool _platformScope;
+
+    private bool ShowRequestReset => string.Equals(Mode, "forgot", StringComparison.OrdinalIgnoreCase);
+
+    private bool ShowConfirmReset => string.Equals(Mode, "reset", StringComparison.OrdinalIgnoreCase);
 
     private void OnPlatformScopeChanged(bool value) => _platformScope = value;
 

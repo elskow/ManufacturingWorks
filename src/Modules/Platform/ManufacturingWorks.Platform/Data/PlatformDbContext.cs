@@ -43,6 +43,11 @@ public sealed class PlatformDbContext(
     public DbSet<ApprovalInstance> ApprovalInstances => Set<ApprovalInstance>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<ImportJob> ImportJobs => Set<ImportJob>();
+    public DbSet<ServiceAccount> ServiceAccounts => Set<ServiceAccount>();
+    public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+    public DbSet<IntegrationRequestLog> IntegrationRequestLogs => Set<IntegrationRequestLog>();
+    public DbSet<IntegrationExternalReference> IntegrationExternalReferences => Set<IntegrationExternalReference>();
+    public DbSet<IntegrationInboxMessage> IntegrationInboxMessages => Set<IntegrationInboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -195,7 +200,10 @@ public sealed class PlatformDbContext(
             entity.Property(x => x.CorrelationId).HasMaxLength(128);
             entity.Property(x => x.Status).HasMaxLength(16);
             entity.Property(x => x.LastError).HasMaxLength(1000);
-            entity.HasIndex(x => new { x.SubscriptionId, x.Module, x.EventId }).IsUnique();
+            entity.Property(x => x.Sandbox).HasDefaultValue(false);
+            entity.HasIndex(x => new { x.SubscriptionId, x.Module, x.EventId })
+                .IsUnique()
+                .HasFilter("replay_of_delivery_id IS NULL");
             entity.HasIndex(x => new { x.TenantId, x.EventId });
             entity.HasIndex(x => new { x.Status, x.NextAttemptAt });
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt });
@@ -306,6 +314,109 @@ public sealed class PlatformDbContext(
             entity.HasIndex(x => new { x.TenantId, x.CommitIdempotencyKey })
                 .IsUnique()
                 .HasFilter("commit_idempotency_key IS NOT NULL");
+        });
+
+        modelBuilder.Entity<ServiceAccount>(entity =>
+        {
+            entity.Property(x => x.Name).HasMaxLength(120);
+            entity.Property(x => x.Description).HasMaxLength(500);
+            entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.Permissions).HasColumnType("text[]");
+            entity.Property(x => x.LegalEntityIds).HasColumnType("uuid[]");
+            entity.Property(x => x.AllowedIpRanges).HasColumnType("text[]");
+            entity.HasIndex(x => new { x.TenantId, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.Status });
+            entity.HasOne<Tenant>()
+                .WithMany()
+                .HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ApiKey>(entity =>
+        {
+            entity.Property(x => x.Name).HasMaxLength(120);
+            entity.Property(x => x.KeyPrefix).HasMaxLength(128);
+            entity.Property(x => x.KeyHash).HasMaxLength(64);
+            entity.HasIndex(x => new { x.TenantId, x.KeyPrefix }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.KeyHash }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.ServiceAccountId });
+            entity.HasOne<Tenant>()
+                .WithMany()
+                .HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ServiceAccount>()
+                .WithMany()
+                .HasForeignKey(x => x.ServiceAccountId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<IntegrationRequestLog>(entity =>
+        {
+            entity.Property(x => x.Method).HasMaxLength(16);
+            entity.Property(x => x.Path).HasMaxLength(2048);
+            entity.HasIndex(x => new { x.TenantId, x.OccurredAt, x.Id });
+            entity.HasIndex(x => new { x.TenantId, x.ApiKeyId });
+            entity.HasIndex(x => new { x.TenantId, x.ServiceAccountId });
+            entity.HasOne<Tenant>()
+                .WithMany()
+                .HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ApiKey>()
+                .WithMany()
+                .HasForeignKey(x => x.ApiKeyId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ServiceAccount>()
+                .WithMany()
+                .HasForeignKey(x => x.ServiceAccountId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<IntegrationExternalReference>(entity =>
+        {
+            entity.Property(x => x.Module).HasMaxLength(64);
+            entity.Property(x => x.EntityType).HasMaxLength(128);
+            entity.Property(x => x.ExternalSystem).HasMaxLength(128);
+            entity.Property(x => x.ExternalId).HasMaxLength(256);
+            entity.HasIndex(x => new { x.TenantId, x.Module, x.EntityType, x.ExternalSystem, x.ExternalId })
+                .IsUnique()
+                .HasDatabaseName("ix_integration_external_references_mapping");
+            entity.HasIndex(x => new { x.TenantId, x.ExternalSystem, x.EntityType, x.ExternalId })
+                .HasDatabaseName("ix_integration_external_references_resolve");
+            entity.HasIndex(x => new { x.TenantId, x.EntityType, x.EntityId })
+                .HasDatabaseName("ix_integration_external_references_entity");
+            entity.HasOne<Tenant>()
+                .WithMany()
+                .HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<IntegrationInboxMessage>(entity =>
+        {
+            entity.Property(x => x.Source).HasMaxLength(128);
+            entity.Property(x => x.ExternalId).HasMaxLength(256);
+            entity.Property(x => x.IdempotencyKey).HasMaxLength(256);
+            entity.Property(x => x.PayloadHash).HasMaxLength(64);
+            entity.Property(x => x.Payload).HasColumnType("text");
+            entity.Property(x => x.Status).HasMaxLength(16);
+            entity.Property(x => x.ResponseJson).HasColumnType("text");
+            entity.Property(x => x.Error).HasMaxLength(1000);
+            entity.HasIndex(x => new { x.TenantId, x.Source, x.IdempotencyKey })
+                .IsUnique()
+                .HasFilter("idempotency_key IS NOT NULL")
+                .HasDatabaseName("ix_integration_inbox_messages_idempotency_key");
+            entity.HasIndex(x => new { x.TenantId, x.Source, x.ExternalId })
+                .IsUnique()
+                .HasFilter("external_id IS NOT NULL")
+                .HasDatabaseName("ix_integration_inbox_messages_external_id");
+            entity.HasIndex(x => new { x.TenantId, x.ReceivedAt, x.Id })
+                .HasDatabaseName("ix_integration_inbox_messages_received");
+            entity.ToTable("integration_inbox_messages", table => table.HasCheckConstraint(
+                "integration_inbox_messages_key_required",
+                "idempotency_key IS NOT NULL OR external_id IS NOT NULL"));
+            entity.HasOne<Tenant>()
+                .WithMany()
+                .HasForeignKey(x => x.TenantId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Department>().HasIndex(x => new { x.TenantId, x.Id });

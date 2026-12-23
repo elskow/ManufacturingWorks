@@ -29,7 +29,7 @@ internal static partial class WebhookSubscriptionEndpoints
     {
         var counts = await database.WebhookDeliveries
             .AsNoTracking()
-            .Where(x => x.TenantId == subscription.TenantId && x.SubscriptionId == subscription.Id)
+            .Where(x => x.TenantId == subscription.TenantId && x.SubscriptionId == subscription.Id && !x.Sandbox)
             .GroupBy(x => x.Status)
             .Select(group => new { Status = group.Key, Count = group.Count() })
             .ToListAsync(cancellationToken);

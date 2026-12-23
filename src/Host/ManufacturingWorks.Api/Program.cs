@@ -16,6 +16,7 @@ using ManufacturingWorks.Platform;
 using ManufacturingWorks.Platform.Access;
 using ManufacturingWorks.Platform.Control;
 using ManufacturingWorks.Platform.Identity;
+using ManufacturingWorks.Platform.Integrations;
 using ManufacturingWorks.Platform.Tenancy;
 using ManufacturingWorks.Procurement;
 using ManufacturingWorks.Quality;
@@ -50,6 +51,7 @@ if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
         .SetApplicationName("ManufacturingWorks");
 }
 
+builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(30));
 builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection("Demo"));
 builder.Services.AddSingleton<DemoWorkspaceSeeder>();
 
@@ -213,6 +215,7 @@ file static class ProgramSetup
             })
             .UseExceptionHandler(errorApp => errorApp.Run(context => HandleExceptionAsync(context, app.Logger)))
             .UseAuthentication()
+            .UsePlatformIntegrationAuthentication()
             .UseAuthorization()
             .UseRateLimiter()
             .Use(async (context, next) =>

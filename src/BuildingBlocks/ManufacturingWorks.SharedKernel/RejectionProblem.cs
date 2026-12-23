@@ -39,18 +39,24 @@ public static class RejectionProblem
     public static int StatusFor(string code) => code switch
     {
         RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND or RejectionCodes.PLATFORM_USER_NOT_FOUND or RejectionCodes.MASTERDATA_CONVERSION_NOT_FOUND
+            or RejectionCodes.PLATFORM_SERVICE_ACCOUNT_NOT_FOUND or RejectionCodes.PLATFORM_API_KEY_NOT_FOUND
             or RejectionCodes.PLATFORM_IMPORT_KIND_UNKNOWN
+            or RejectionCodes.PLATFORM_INTEGRATION_EXTERNAL_REFERENCE_NOT_FOUND or RejectionCodes.PLATFORM_INTEGRATION_INBOX_NOT_FOUND
             or RejectionCodes.PLATFORM_WEBHOOK_NOT_FOUND or RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND
             or RejectionCodes.PLATFORM_ENDPOINT_NOT_FOUND or RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH
             or RejectionCodes.SALES_WAREHOUSE_ENTITY_MISMATCH or RejectionCodes.QUALITY_SAMPLE_NOT_FOUND => StatusCodes.Status404NotFound,
         RejectionCodes.PLATFORM_SESSION_EXPIRED or RejectionCodes.PLATFORM_SESSION_REVOKED or RejectionCodes.PLATFORM_CREDENTIALS_INVALID
+            or RejectionCodes.PLATFORM_API_KEY_INVALID or RejectionCodes.PLATFORM_API_KEY_REVOKED or RejectionCodes.PLATFORM_API_KEY_EXPIRED
             or RejectionCodes.PLATFORM_ACCOUNT_LOCKED or RejectionCodes.PLATFORM_AUTHENTICATION_LOCKED
             or RejectionCodes.PLATFORM_MFA_REQUIRED or RejectionCodes.PLATFORM_MFA_INVALID => StatusCodes.Status401Unauthorized,
         RejectionCodes.PLATFORM_PERMISSION_DENIED or RejectionCodes.PLATFORM_SCOPE_FORBIDDEN or RejectionCodes.PLATFORM_ACCESS_DENIED
+            or RejectionCodes.PLATFORM_API_KEY_IP_FORBIDDEN
             or RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN or RejectionCodes.MANUFACTURING_OVERRIDE_FORBIDDEN
             or RejectionCodes.PROCUREMENT_MATCH_OVERRIDE_FORBIDDEN or RejectionCodes.REPORTING_SCOPE_FORBIDDEN
             or RejectionCodes.SALES_CREDIT_OVERRIDE_FORBIDDEN => StatusCodes.Status403Forbidden,
         RejectionCodes.PLATFORM_CONCURRENCY_CONFLICT or RejectionCodes.PLATFORM_MEMBERSHIP_SELECTION_REQUIRED
+            or RejectionCodes.PLATFORM_SERVICE_ACCOUNT_LIMIT_REACHED or RejectionCodes.PLATFORM_API_KEY_LIMIT_REACHED
+            or RejectionCodes.PLATFORM_SERVICE_ACCOUNT_REVOKED or RejectionCodes.PLATFORM_API_KEY_INACTIVE
             or RejectionCodes.PLATFORM_CODE_CONFLICT or RejectionCodes.PLATFORM_SCOPE_IN_USE or RejectionCodes.PLATFORM_DOCUMENT_SERIES_IN_USE
             or RejectionCodes.PLATFORM_PROVISIONING_KEY_REUSED
             or RejectionCodes.PLATFORM_INVITATION_PENDING or RejectionCodes.PLATFORM_INVITATION_CONSUMED or RejectionCodes.PLATFORM_USER_EXISTS
@@ -138,6 +144,9 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_BASE_CURRENCY_LOCKED
             or RejectionCodes.PLATFORM_HIERARCHY_DEPTH_INVALID
             or RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_RETRYABLE
+            or RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_NOT_REPLAYABLE
+            or RejectionCodes.PLATFORM_INTEGRATION_EXTERNAL_REFERENCE_AMBIGUOUS
+            or RejectionCodes.PLATFORM_INTEGRATION_INBOX_CONFLICT
             or RejectionCodes.PLATFORM_WEBHOOK_SUBSCRIPTION_INACTIVE
             or RejectionCodes.PLATFORM_ATTACHMENT_NOT_DRAFT
             or RejectionCodes.PLATFORM_IMPORT_ALREADY_COMMITTED
@@ -147,23 +156,30 @@ public static class RejectionProblem
             or RejectionCodes.PLATFORM_PERMISSION_CATALOG_READ_ONLY
             or RejectionCodes.WORKFLOW_APPROVAL_INSTANCE_NOT_PENDING => StatusCodes.Status409Conflict,
         RejectionCodes.PLATFORM_PRECONDITION_REQUIRED => StatusCodes.Status428PreconditionRequired,
+        RejectionCodes.PLATFORM_API_KEY_RATE_LIMITED => StatusCodes.Status429TooManyRequests,
         RejectionCodes.PLATFORM_ATTACHMENT_TOO_LARGE
             or RejectionCodes.PLATFORM_IMPORT_TOO_LARGE => StatusCodes.Status413PayloadTooLarge,
         RejectionCodes.PLATFORM_ATTACHMENT_TYPE_NOT_ALLOWED => StatusCodes.Status415UnsupportedMediaType,
         RejectionCodes.PLATFORM_METHOD_NOT_ALLOWED => StatusCodes.Status405MethodNotAllowed,
         RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING or RejectionCodes.PLATFORM_CODE_INVALID or RejectionCodes.PLATFORM_HIERARCHY_INVALID
+            or RejectionCodes.PLATFORM_SERVICE_ACCOUNT_NAME_INVALID or RejectionCodes.PLATFORM_API_KEY_NAME_INVALID
             or RejectionCodes.PLATFORM_SETTING_VALUE_INVALID or RejectionCodes.PLATFORM_AUDIT_RANGE_INVALID or RejectionCodes.PLATFORM_CURSOR_INVALID
             or RejectionCodes.PLATFORM_PAGE_SIZE_EXCEEDED or RejectionCodes.PLATFORM_PASSWORD_RESET_INVALID
             or RejectionCodes.PLATFORM_AUDIT_EXPORT_LIMIT or RejectionCodes.PLATFORM_DEFAULT_LOCATION_REQUIRED
             or RejectionCodes.PLATFORM_WEBHOOK_NAME_INVALID or RejectionCodes.PLATFORM_WEBHOOK_URL_INVALID
             or RejectionCodes.PLATFORM_WEBHOOK_EVENT_INVALID
             or RejectionCodes.PLATFORM_WEBHOOK_STATUS_INVALID
+            or RejectionCodes.PLATFORM_INTEGRATION_EXTERNAL_REFERENCE_INVALID
+            or RejectionCodes.PLATFORM_INTEGRATION_INBOX_INVALID
             or RejectionCodes.WORKFLOW_APPROVAL_CONFIGURATION_INVALID
             or RejectionCodes.MASTERDATA_CODE_INVALID or RejectionCodes.MASTERDATA_TAX_NUMBER_INVALID or RejectionCodes.INVENTORY_STOCK_KEY_INCOMPLETE
             or RejectionCodes.QUALITY_HISTORY_RANGE_INVALID
             or RejectionCodes.PLATFORM_PERMISSION_UNKNOWN or RejectionCodes.PLATFORM_ROLE_UNKNOWN or RejectionCodes.PLATFORM_SETTING_UNKNOWN => StatusCodes.Status400BadRequest,
         RejectionCodes.REPORTING_KPI_UNDEFINED or RejectionCodes.PLATFORM_ATTACHMENT_INVALID
-            or RejectionCodes.PLATFORM_WEBHOOK_EVENT_UNKNOWN or RejectionCodes.PLATFORM_PASSWORD_POLICY_INVALID
+            or RejectionCodes.PLATFORM_SERVICE_ACCOUNT_PERMISSION_INVALID or RejectionCodes.PLATFORM_SERVICE_ACCOUNT_LEGAL_ENTITY_INVALID
+            or RejectionCodes.PLATFORM_SERVICE_ACCOUNT_IP_RANGE_INVALID or RejectionCodes.PLATFORM_API_KEY_EXPIRES_AT_INVALID
+            or RejectionCodes.PLATFORM_WEBHOOK_EVENT_UNKNOWN or RejectionCodes.PLATFORM_WEBHOOK_DELIVERY_INVALID
+            or RejectionCodes.PLATFORM_PASSWORD_POLICY_INVALID
             or RejectionCodes.PROCUREMENT_DEPARTMENT_INVALID or RejectionCodes.MANUFACTURING_DEPARTMENT_INVALID
             or RejectionCodes.MANUFACTURING_RESCHEDULE_DATE_INVALID
             or RejectionCodes.MANUFACTURING_ALLOCATION_INVALID

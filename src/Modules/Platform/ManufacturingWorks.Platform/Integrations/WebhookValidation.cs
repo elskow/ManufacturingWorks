@@ -159,6 +159,24 @@ internal static class WebhookValidation
 
     internal static string Truncate(string? value, int maximum) =>
         value is null ? "" : value.Length <= maximum ? value : value[..maximum];
+
+    internal static bool IsValidJson(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(value);
+            return true;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
 }
 
 internal static class WebhookUrlPolicy

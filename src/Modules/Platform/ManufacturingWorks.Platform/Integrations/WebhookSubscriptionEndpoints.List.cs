@@ -30,6 +30,7 @@ internal static partial class WebhookSubscriptionEndpoints
         var counts = await database.WebhookDeliveries
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId
+                && !x.Sandbox
                 && (x.Status == WebhookDeliveryStatus.Pending
                     || x.Status == WebhookDeliveryStatus.Failed))
             .GroupBy(x => new { x.SubscriptionId, x.Status })

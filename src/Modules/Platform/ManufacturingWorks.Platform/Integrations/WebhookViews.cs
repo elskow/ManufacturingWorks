@@ -49,7 +49,9 @@ public sealed record WebhookDeliveryView(
     int? ResponseStatus,
     string? LastError,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? CompletedAt)
+    DateTimeOffset? CompletedAt,
+    Guid? ReplayOfDeliveryId,
+    bool Sandbox)
 {
     internal static WebhookDeliveryView From(WebhookDelivery delivery) => new(
         delivery.Id,
@@ -64,7 +66,9 @@ public sealed record WebhookDeliveryView(
         delivery.ResponseStatus,
         delivery.LastError,
         delivery.CreatedAt,
-        delivery.CompletedAt);
+        delivery.CompletedAt,
+        delivery.ReplayOfDeliveryId,
+        delivery.Sandbox);
 }
 
 public sealed record WebhookTestView(Guid DeliveryId, bool Success, int? ResponseStatus, string? Error);

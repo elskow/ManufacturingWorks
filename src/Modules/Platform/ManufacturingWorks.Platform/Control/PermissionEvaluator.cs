@@ -24,9 +24,19 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
             return new PermissionDecision(false, ReasonCode: "PLATFORM_RESOURCE_NOT_FOUND");
         }
 
+        if (session.IsServiceAccount && session.TenantId != target.TenantId)
+        {
+            return new PermissionDecision(false, ReasonCode: "PLATFORM_RESOURCE_NOT_FOUND");
+        }
+
         if (session.TenantId is { } sessionTenant && sessionTenant != target.TenantId)
         {
             return new PermissionDecision(false, ReasonCode: "PLATFORM_RESOURCE_NOT_FOUND");
+        }
+
+        if (session.IsServiceAccount)
+        {
+            return DecideServiceAccount(request, target, session);
         }
 
         var assignments = await LoadAssignments(session, cancellationToken);
@@ -83,12 +93,29 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
         {
             var resolved = await ResolveScope(ScopeType.LegalEntity, id, cancellationToken);
 
-            if (resolved is null || (session.TenantId is { } tenantId && tenantId != resolved.TenantId))
+            if (resolved is null
+                || (session.TenantId is { } tenantId && tenantId != resolved.TenantId)
+                || (session.IsServiceAccount && session.TenantId is null))
             {
                 return new PermissionDecision(false, ReasonCode: "PLATFORM_RESOURCE_NOT_FOUND");
             }
 
             chains.Add(resolved);
+        }
+
+        if (session.IsServiceAccount)
+        {
+            if (!session.Permissions.Contains(permission, StringComparer.Ordinal))
+            {
+                return new PermissionDecision(false, ScopeType.Tenant, session.TenantId, "PLATFORM_ACCESS_DENIED");
+            }
+
+            if (session.AllowedLegalEntityIds is { } restricted && !ids.All(id => restricted.Contains(id)))
+            {
+                return new PermissionDecision(false, ScopeType.Tenant, session.TenantId, "PLATFORM_ACCESS_DENIED");
+            }
+
+            return new PermissionDecision(true, ScopeType.Tenant, session.TenantId);
         }
 
         var assignments = await LoadAssignments(session, cancellationToken);
@@ -132,6 +159,16 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
         var context = httpContextAccessor.HttpContext
             ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "A permission check requires an active request.");
         var session = context.User.Session();
+
+        if (session.IsServiceAccount)
+        {
+            var serviceDecision = await Evaluate(
+                new PermissionRequest(permission, ScopeType.LegalEntity, legalEntityId),
+                cancellationToken);
+
+            return serviceDecision.Permitted;
+        }
+
         var assignments = await LoadAssignments(session, cancellationToken);
 
         if (!assignments.Any(assignment => RoleCatalog.Grants(assignment.RoleCode, permission)))
@@ -160,6 +197,24 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
         if (ids.Length == 0)
         {
             return [];
+        }
+
+        if (session.IsServiceAccount)
+        {
+            if (!session.Permissions.Contains(permission, StringComparer.Ordinal) || session.TenantId is not { } tenantId)
+            {
+                return [];
+            }
+
+            var serviceEntities = await database.LegalEntities
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
+                .Select(x => x.Id)
+                .ToListAsync(cancellationToken);
+
+            return session.AllowedLegalEntityIds is { } restricted
+                ? serviceEntities.Where(restricted.Contains).ToList()
+                : serviceEntities;
         }
 
         var assignments = await LoadAssignments(session, cancellationToken);
@@ -226,6 +281,35 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
         var context = httpContextAccessor.HttpContext
             ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "A permission check requires an active request.");
         var session = context.User.Session();
+
+        if (session.IsServiceAccount)
+        {
+            if (!session.Permissions.Contains(permission, StringComparer.Ordinal))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_PERMISSION_DENIED,
+                    $"The session does not hold {permission}.");
+            }
+
+            var serviceDecision = await Evaluate(new PermissionRequest(permission, scopeType, scopeId), cancellationToken);
+
+            if (serviceDecision.Permitted)
+            {
+                return;
+            }
+
+            if (serviceDecision.ReasonCode == "PLATFORM_RESOURCE_NOT_FOUND")
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                    "No scoped target matches the identifier.");
+            }
+
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SCOPE_FORBIDDEN,
+                $"The service account does not cover {scopeType.ToString().ToLowerInvariant()} {scopeId}.");
+        }
+
         var assignments = await LoadAssignments(session, cancellationToken);
 
         if (!assignments.Any(assignment => RoleCatalog.Grants(assignment.RoleCode, permission)))
@@ -252,6 +336,36 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
         throw new Rejection(
             RejectionCodes.PLATFORM_SCOPE_FORBIDDEN,
             $"The assignment does not cover {scopeType.ToString().ToLowerInvariant()} {scopeId}.");
+    }
+
+    private static PermissionDecision DecideServiceAccount(
+        PermissionRequest request,
+        ScopeResolution target,
+        SessionIdentity session)
+    {
+        if (!session.Permissions.Contains(request.Permission, StringComparer.Ordinal))
+        {
+            return new PermissionDecision(false, ScopeType.Tenant, session.TenantId, "PLATFORM_ACCESS_DENIED");
+        }
+
+        if (session.AllowedLegalEntityIds is null)
+        {
+            return new PermissionDecision(true, ScopeType.Tenant, session.TenantId);
+        }
+
+        if (request.ScopeType == ScopeType.Tenant)
+        {
+            return new PermissionDecision(true, ScopeType.Tenant, session.TenantId);
+        }
+
+        var legalEntityId = target.LegalEntityId;
+
+        if (legalEntityId is null || !session.AllowedLegalEntityIds.Contains(legalEntityId.Value))
+        {
+            return new PermissionDecision(false, ScopeType.Tenant, session.TenantId, "PLATFORM_ACCESS_DENIED");
+        }
+
+        return new PermissionDecision(true, ScopeType.Tenant, session.TenantId);
     }
 
     private static void EnsureCatalog(string permission)
@@ -517,6 +631,11 @@ public sealed class PermissionEvaluator(PlatformDbContext database, IHttpContext
 
     private sealed record ScopeResolution(Guid TenantId, IReadOnlyList<ScopeNode> Chain)
     {
+        public Guid? LegalEntityId => Chain
+            .Where(node => node.Type == ScopeType.LegalEntity)
+            .Select(node => (Guid?)node.Id)
+            .FirstOrDefault();
+
         public int LevelOf(ScopeType scopeType, Guid? scopeId)
         {
             if (scopeId is null)

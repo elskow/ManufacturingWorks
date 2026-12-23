@@ -23,6 +23,80 @@ namespace ManufacturingWorks.Platform.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ManufacturingWorks.Platform.ApiKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("key_hash");
+
+                    b.Property<string>("KeyPrefix")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("key_prefix");
+
+                    b.Property<DateTimeOffset?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<Guid>("ServiceAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("service_account_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_api_keys");
+
+                    b.HasIndex("ServiceAccountId")
+                        .HasDatabaseName("ix_api_keys_service_account_id");
+
+                    b.HasIndex("TenantId", "KeyHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_api_keys_tenant_id_key_hash");
+
+                    b.HasIndex("TenantId", "KeyPrefix")
+                        .IsUnique()
+                        .HasDatabaseName("ix_api_keys_tenant_id_key_prefix");
+
+                    b.HasIndex("TenantId", "ServiceAccountId")
+                        .HasDatabaseName("ix_api_keys_tenant_id_service_account_id");
+
+                    b.ToTable("api_keys", "platform");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Platform.AppUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -932,6 +1006,222 @@ namespace ManufacturingWorks.Platform.Migrations
                     b.ToTable("import_jobs", "platform");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Platform.IntegrationRequestLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ApiKeyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("api_key_id");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("method");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("path");
+
+                    b.Property<Guid>("ServiceAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("service_account_id");
+
+                    b.Property<int>("StatusCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("status_code");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_integration_request_logs");
+
+                    b.HasIndex("ApiKeyId")
+                        .HasDatabaseName("ix_integration_request_logs_api_key_id");
+
+                    b.HasIndex("ServiceAccountId")
+                        .HasDatabaseName("ix_integration_request_logs_service_account_id");
+
+                    b.HasIndex("TenantId", "ApiKeyId")
+                        .HasDatabaseName("ix_integration_request_logs_tenant_id_api_key_id");
+
+                    b.HasIndex("TenantId", "ServiceAccountId")
+                        .HasDatabaseName("ix_integration_request_logs_tenant_id_service_account_id");
+
+                    b.HasIndex("TenantId", "OccurredAt", "Id")
+                        .HasDatabaseName("ix_integration_request_logs_tenant_id_occurred_at_id");
+
+                    b.ToTable("integration_request_logs", "platform");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Platform.Integrations.IntegrationExternalReference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entity_id");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("entity_type");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("external_id");
+
+                    b.Property<string>("ExternalSystem")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("external_system");
+
+                    b.Property<string>("Module")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("module");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_integration_external_references");
+
+                    b.HasIndex("TenantId", "EntityType", "EntityId")
+                        .HasDatabaseName("ix_integration_external_references_entity");
+
+                    b.HasIndex("TenantId", "ExternalSystem", "EntityType", "ExternalId")
+                        .HasDatabaseName("ix_integration_external_references_resolve");
+
+                    b.HasIndex("TenantId", "Module", "EntityType", "ExternalSystem", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_integration_external_references_mapping");
+
+                    b.ToTable("integration_external_references", "platform");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Platform.Integrations.IntegrationInboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("error");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("external_id");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("payload");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("payload_hash");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<string>("ResponseJson")
+                        .HasColumnType("text")
+                        .HasColumnName("response_json");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_integration_inbox_messages");
+
+                    b.HasIndex("TenantId", "ReceivedAt", "Id")
+                        .HasDatabaseName("ix_integration_inbox_messages_received");
+
+                    b.HasIndex("TenantId", "Source", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_integration_inbox_messages_external_id")
+                        .HasFilter("external_id IS NOT NULL");
+
+                    b.HasIndex("TenantId", "Source", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_integration_inbox_messages_idempotency_key")
+                        .HasFilter("idempotency_key IS NOT NULL");
+
+                    b.ToTable("integration_inbox_messages", "platform", t =>
+                        {
+                            t.HasCheckConstraint("integration_inbox_messages_key_required", "idempotency_key IS NOT NULL OR external_id IS NOT NULL");
+                        });
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Platform.Integrations.OutboxLease", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -1033,9 +1323,19 @@ namespace ManufacturingWorks.Platform.Migrations
                         .HasColumnType("text")
                         .HasColumnName("payload");
 
+                    b.Property<Guid?>("ReplayOfDeliveryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replay_of_delivery_id");
+
                     b.Property<int?>("ResponseStatus")
                         .HasColumnType("integer")
                         .HasColumnName("response_status");
+
+                    b.Property<bool>("Sandbox")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("sandbox");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -1065,7 +1365,8 @@ namespace ManufacturingWorks.Platform.Migrations
 
                     b.HasIndex("SubscriptionId", "Module", "EventId")
                         .IsUnique()
-                        .HasDatabaseName("ix_webhook_deliveries_subscription_id_module_event_id");
+                        .HasDatabaseName("ix_webhook_deliveries_subscription_id_module_event_id")
+                        .HasFilter("replay_of_delivery_id IS NULL");
 
                     b.HasIndex("TenantId", "SubscriptionId", "CreatedAt")
                         .HasDatabaseName("ix_webhook_deliveries_tenant_id_subscription_id_created_at");
@@ -1629,6 +1930,78 @@ namespace ManufacturingWorks.Platform.Migrations
                     b.ToTable("role_assignments", "platform");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Platform.ServiceAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AllLegalEntities")
+                        .HasColumnType("boolean")
+                        .HasColumnName("all_legal_entities");
+
+                    b.PrimitiveCollection<string[]>("AllowedIpRanges")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("allowed_ip_ranges");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.PrimitiveCollection<Guid[]>("LegalEntityIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("legal_entity_ids");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.PrimitiveCollection<string[]>("Permissions")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("permissions");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_service_accounts");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_service_accounts_tenant_id_id");
+
+                    b.HasIndex("TenantId", "Status")
+                        .HasDatabaseName("ix_service_accounts_tenant_id_status");
+
+                    b.ToTable("service_accounts", "platform");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Platform.StorageLocation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1955,6 +2328,67 @@ namespace ManufacturingWorks.Platform.Migrations
                     b.ToTable("warehouses", "platform");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Platform.ApiKey", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Platform.ServiceAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ServiceAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_api_keys_service_accounts_service_account_id");
+
+                    b.HasOne("ManufacturingWorks.Platform.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_api_keys_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Platform.IntegrationRequestLog", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Platform.ApiKey", null)
+                        .WithMany()
+                        .HasForeignKey("ApiKeyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_integration_request_logs_api_keys_api_key_id");
+
+                    b.HasOne("ManufacturingWorks.Platform.ServiceAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ServiceAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_integration_request_logs_service_accounts_service_account_id");
+
+                    b.HasOne("ManufacturingWorks.Platform.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_integration_request_logs_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Platform.Integrations.IntegrationExternalReference", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Platform.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_integration_external_references_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Platform.Integrations.IntegrationInboxMessage", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Platform.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_integration_inbox_messages_tenants_tenant_id");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Platform.Integrations.WebhookDelivery", b =>
                 {
                     b.HasOne("ManufacturingWorks.Platform.Integrations.WebhookSubscription", null)
@@ -1963,6 +2397,16 @@ namespace ManufacturingWorks.Platform.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_webhook_deliveries_webhook_subscriptions_subscription_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Platform.ServiceAccount", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Platform.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_service_accounts_tenants_tenant_id");
                 });
 #pragma warning restore 612, 618
         }

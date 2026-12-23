@@ -242,6 +242,55 @@ public sealed record UserSession
     public DateTimeOffset? RevokedAt { get; init; }
 }
 
+public sealed record ServiceAccount
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public string Name { get; init; } = "";
+    public string? Description { get; init; }
+    public string Status { get; init; } = ServiceAccountStatuses.Active;
+    public string[] Permissions { get; init; } = [];
+    public bool AllLegalEntities { get; init; }
+    public Guid[] LegalEntityIds { get; init; } = [];
+    public string[] AllowedIpRanges { get; init; } = [];
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record ApiKey
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid ServiceAccountId { get; init; }
+    public string Name { get; init; } = "";
+    public string KeyPrefix { get; init; } = "";
+    public string KeyHash { get; init; } = "";
+    public DateTimeOffset? ExpiresAt { get; init; }
+    public DateTimeOffset? RevokedAt { get; init; }
+    public DateTimeOffset? LastUsedAt { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public int Version { get; init; }
+}
+
+public sealed record IntegrationRequestLog
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid ApiKeyId { get; init; }
+    public Guid ServiceAccountId { get; init; }
+    public string Method { get; init; } = "";
+    public string Path { get; init; } = "";
+    public int StatusCode { get; init; }
+    public DateTimeOffset OccurredAt { get; init; }
+}
+
+internal static class ServiceAccountStatuses
+{
+    internal const string Active = "active";
+    internal const string Revoked = "revoked";
+}
+
 public sealed record Attachment
 {
     public Guid Id { get; init; }

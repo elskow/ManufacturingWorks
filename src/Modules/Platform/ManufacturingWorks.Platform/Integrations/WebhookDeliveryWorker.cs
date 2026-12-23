@@ -152,19 +152,22 @@ public sealed class WebhookDeliveryWorker(
                 deliveryEntry.Property(x => x.NextAttemptAt).CurrentValue = updated.NextAttemptAt;
                 deliveryEntry.Property(x => x.CompletedAt).CurrentValue = updated.CompletedAt;
 
-                var currentSubscription = latestSubscriptions[subscription.Id];
-                var lastSuccessAt = outcome.Success ? attemptedAt : currentSubscription.LastSuccessAt;
-                var lastFailureAt = outcome.Success ? currentSubscription.LastFailureAt : attemptedAt;
-                var entry = database.Entry(subscription);
-
-                entry.Property(x => x.LastSuccessAt).CurrentValue = lastSuccessAt;
-                entry.Property(x => x.LastFailureAt).CurrentValue = lastFailureAt;
-
-                latestSubscriptions[subscription.Id] = currentSubscription with
+                if (!delivery.Sandbox)
                 {
-                    LastSuccessAt = lastSuccessAt,
-                    LastFailureAt = lastFailureAt,
-                };
+                    var currentSubscription = latestSubscriptions[subscription.Id];
+                    var lastSuccessAt = outcome.Success ? attemptedAt : currentSubscription.LastSuccessAt;
+                    var lastFailureAt = outcome.Success ? currentSubscription.LastFailureAt : attemptedAt;
+                    var entry = database.Entry(subscription);
+
+                    entry.Property(x => x.LastSuccessAt).CurrentValue = lastSuccessAt;
+                    entry.Property(x => x.LastFailureAt).CurrentValue = lastFailureAt;
+
+                    latestSubscriptions[subscription.Id] = currentSubscription with
+                    {
+                        LastSuccessAt = lastSuccessAt,
+                        LastFailureAt = lastFailureAt,
+                    };
+                }
 
                 await database.SaveChangesAsync(cancellationToken);
             }

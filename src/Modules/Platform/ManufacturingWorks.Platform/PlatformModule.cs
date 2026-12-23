@@ -47,6 +47,10 @@ public static class PlatformModule
             });
 
         services.AddScoped<WebhookSender>();
+        services.AddScoped<IInboundIntegrationInbox, InboundIntegrationInbox>();
+        services.AddScoped<IExternalReferenceRegistry, ExternalReferenceRegistry>();
+        services.AddSingleton<ApiKeyRateLimiter>();
+        services.AddScoped<PlatformIntegrationAuthenticationMiddleware>();
         services.AddScoped<IAttachmentEntityValidator, PlatformAttachmentEntityValidator>();
         services.AddScoped<IAttachmentDirectory, PlatformAttachmentDirectory>();
         services.AddSingleton<AttachmentStorageValidator>();

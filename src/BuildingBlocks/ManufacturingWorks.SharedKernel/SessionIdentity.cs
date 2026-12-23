@@ -10,6 +10,8 @@ public static class SessionClaims
     public const string Scope = "scope";
     public const string Permission = "perm";
     public const string SessionId = "sid";
+    public const string ServiceAccountId = "sa";
+    public const string AllowedLegalEntityId = "le";
     public const string PlatformScope = "platform";
     public const string TenantScope = "tenant";
 }
@@ -19,8 +21,16 @@ public sealed record SessionIdentity(
     Guid? TenantId,
     Guid? MembershipId,
     bool IsPlatformOperator,
-    IReadOnlySet<string> Permissions)
+    IReadOnlySet<string> Permissions,
+    Guid? ServiceAccountId = null,
+    IReadOnlySet<Guid>? AllowedLegalEntityIds = null)
 {
+    public bool IsServiceAccount => ServiceAccountId is not null;
+
+    public IReadOnlySet<Guid>? RestrictedLegalEntityIds => AllowedLegalEntityIds;
+
+    public bool AllowsLegalEntity(Guid legalEntityId) =>
+        AllowedLegalEntityIds is null || AllowedLegalEntityIds.Contains(legalEntityId);
     public Guid RequiredTenantId =>
         TenantId ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The request carries no tenant in its session.");
 
@@ -40,12 +50,38 @@ public sealed record SessionIdentity(
 
 public static class SessionPrincipal
 {
-    public static SessionIdentity Session(this ClaimsPrincipal principal) => new(
-        Guid.Parse(principal.FindFirstValue(SessionClaims.UserId) ?? throw Unauthenticated()),
-        ParseOrNull(principal.FindFirstValue(SessionClaims.TenantId)),
-        ParseOrNull(principal.FindFirstValue(SessionClaims.MembershipId)),
-        principal.FindFirstValue(SessionClaims.Scope) == SessionClaims.PlatformScope,
-        principal.FindAll(SessionClaims.Permission).Select(c => c.Value).ToHashSet(StringComparer.Ordinal));
+    public static SessionIdentity Session(this ClaimsPrincipal principal)
+    {
+        var serviceAccountId = ParseOrNull(principal.FindFirstValue(SessionClaims.ServiceAccountId));
+        var allowedLegalEntityIds = serviceAccountId is null
+            ? null
+            : ParseLegalEntityIds(principal);
+
+        return new SessionIdentity(
+            Guid.Parse(principal.FindFirstValue(SessionClaims.UserId) ?? throw Unauthenticated()),
+            ParseOrNull(principal.FindFirstValue(SessionClaims.TenantId)),
+            ParseOrNull(principal.FindFirstValue(SessionClaims.MembershipId)),
+            principal.FindFirstValue(SessionClaims.Scope) == SessionClaims.PlatformScope,
+            principal.FindAll(SessionClaims.Permission).Select(c => c.Value).ToHashSet(StringComparer.Ordinal),
+            serviceAccountId,
+            allowedLegalEntityIds);
+    }
+
+    private static IReadOnlySet<Guid>? ParseLegalEntityIds(ClaimsPrincipal principal)
+    {
+        var claims = principal.FindAll(SessionClaims.AllowedLegalEntityId).ToArray();
+
+        if (claims.Length == 0)
+        {
+            return null;
+        }
+
+        return claims
+            .Select(claim => ParseOrNull(claim.Value))
+            .Where(id => id is not null)
+            .Select(id => id!.Value)
+            .ToHashSet();
+    }
 
     private static Guid? ParseOrNull(string? value) =>
         Guid.TryParse(value, out var parsed) ? parsed : null;

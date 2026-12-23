@@ -355,3 +355,74 @@ public interface IWarehouseDirectory
         Guid warehouseId,
         CancellationToken cancellationToken);
 }
+
+public sealed record InboundIntegrationRequest(
+    Guid TenantId,
+    string Source,
+    string? ExternalId,
+    string? IdempotencyKey,
+    string Payload);
+
+public sealed record InboundIntegrationReceipt(
+    Guid Id,
+    Guid TenantId,
+    string Source,
+    string? ExternalId,
+    string? IdempotencyKey,
+    string Payload,
+    string PayloadHash,
+    string Status,
+    string? ResponseJson,
+    string? Error,
+    DateTimeOffset ReceivedAt,
+    DateTimeOffset? ProcessedAt,
+    int Version,
+    bool Duplicate);
+
+public interface IInboundIntegrationInbox
+{
+    Task<InboundIntegrationReceipt> ReceiveAsync(
+        InboundIntegrationRequest request,
+        CancellationToken cancellationToken);
+
+    Task<InboundIntegrationReceipt> MarkProcessedAsync(
+        Guid tenantId,
+        Guid messageId,
+        string? responseJson,
+        CancellationToken cancellationToken);
+
+    Task<InboundIntegrationReceipt> MarkFailedAsync(
+        Guid tenantId,
+        Guid messageId,
+        string error,
+        CancellationToken cancellationToken);
+
+    Task<InboundIntegrationReceipt?> FindAsync(
+        Guid tenantId,
+        Guid messageId,
+        CancellationToken cancellationToken);
+}
+
+public sealed record ExternalReferenceSnapshot(
+    Guid Id,
+    Guid TenantId,
+    string Module,
+    string EntityType,
+    Guid EntityId,
+    string ExternalSystem,
+    string ExternalId,
+    int Version,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+public interface IExternalReferenceRegistry
+{
+    Task<ExternalReferenceSnapshot> UpsertAsync(
+        Guid tenantId,
+        string module,
+        string entityType,
+        Guid entityId,
+        string externalSystem,
+        string externalId,
+        CancellationToken cancellationToken);
+}

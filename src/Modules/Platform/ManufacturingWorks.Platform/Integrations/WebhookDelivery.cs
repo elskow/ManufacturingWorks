@@ -19,6 +19,8 @@ public sealed record WebhookDelivery
     public string? LastError { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? CompletedAt { get; init; }
+    public Guid? ReplayOfDeliveryId { get; init; }
+    public bool Sandbox { get; init; }
 }
 
 internal static class WebhookDeliveryStatus

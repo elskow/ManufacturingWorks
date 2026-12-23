@@ -2,7 +2,7 @@
 
 ## Scope
 
-Platform owns tenant boundary, provisioning, organizational hierarchy, identities and sessions, OIDC sign-in, invitations and memberships, roles and permission decisions. It also owns document series and numbering, approval configuration and workflow, tenant settings, attachments, audit log, outbound webhooks, and the bulk-import job framework. It owns no business document lifecycle, stock, accounting posting, or master data. Platform endpoints carry the `Platform` tag in the generated OpenAPI contract under `/api/v1`.
+Platform owns tenant boundary, provisioning, organizational hierarchy, identities and sessions, OIDC sign-in, invitations and memberships, roles and permission decisions. It also owns document series and numbering, approval configuration and workflow, tenant settings, attachments, audit log, outbound webhooks, integration service accounts and API keys, external entity references, the idempotent inbound integration inbox, integration activity logs, and the bulk-import job framework. It owns no business document lifecycle, stock, accounting posting, or master data. Platform endpoints carry the `Platform` tag in the generated OpenAPI contract under `/api/v1`.
 
 ## Domain model
 
@@ -23,7 +23,12 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Tenant settings: version, MFA policy, time zone, session limits, MIME allowlist.
 - Attachment: tenant, entity type/id, file name, type, size, SHA-256, storage key, uploader, time.
 - Audit record: tenant, legal entity, actor, scope, action, entity, before/after JSON, correlation ID, timestamp.
-- Webhook subscription: name, URL, secret, event types, active flag, version, timestamps. Delivery: subscription/module/event, payload, status, attempts, retry times, response, error, completion. Dispatch mark: tenant/module/event, outcome, failure reason, evaluation time. Processed event: tenant, consumer, event id, payload hash, processed time; unique `(TenantId, Consumer, EventId)`. Outbox lease: tenant, module, event id, owner, lease times.
+- Webhook subscription: name, URL, secret, event types, active flag, version, timestamps. Delivery: subscription/module/event, payload, status, attempts, retry times, response, error, completion, optional `ReplayOfDeliveryId`, `Sandbox` flag. Dispatch mark: tenant/module/event, outcome, failure reason, evaluation time. Processed event: tenant, consumer, event id, payload hash, processed time; unique `(TenantId, Consumer, EventId)`. Outbox lease: tenant, module, event id, owner, lease times.
+- Service account: tenant, name, optional description, status, catalog permissions, all-legal-entities flag, restricted legal entity ids, IP/CIDR allowlist, timestamps, version.
+- API key: tenant, service account, name, unique key prefix, SHA-256 secret hash, optional expiry, optional revocation and last-used timestamps, version.
+- Integration request log: tenant, API key, service account, method, path, response status code, occurrence time.
+- Integration external reference: tenant, module, entity type, entity id, external system, external id, timestamps, version; unique `(TenantId, Module, EntityType, ExternalSystem, ExternalId)`.
+- Integration inbox message: tenant, source, optional external id and idempotency key, payload JSON and SHA-256 hash, status, optional response JSON and error, received/processed timestamps, version. Unique `(TenantId, Source, IdempotencyKey)` when the key is non-null and unique `(TenantId, Source, ExternalId)` when the external id is non-null.
 - Bulk import job: tenant, handler kind, status, original file name, optional legal entity, raw CSV payload, row/valid/error/imported counts, JSON validation issues, creator, timestamps, optional commit time and commit idempotency key. Unique commit idempotency key per tenant while non-null.
 
 ### States
@@ -33,7 +38,9 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Invitation status is computed as `pending`, `expired`, `consumed`, or `revoked`; acceptance sets `ConsumedAt`; revocation sets `RevokedAt` on an unconsumed invitation and leaves a retained record.
 - Password reset token is active while unconsumed and unexpired; consumption is terminal.
 - Approval configuration is active or inactive. Approval instance and steps are `pending`, `approved`, or `rejected`.
-- Webhook subscription is active or inactive. Delivery is `pending`, `succeeded`, or `failed`. Dispatch outcome is `delivered`, `existing`, `unmatched`, `unknown_event`, `invalid_payload`, or `failed`; a retrying delivery is `pending` with attempts above zero, and a disabled delivery is a non-succeeded delivery whose subscription is inactive or removed.
+- Webhook subscription is active or inactive. Delivery is `pending`, `succeeded`, or `failed`; replay deliveries copy a terminal delivery into a new pending row carrying `ReplayOfDeliveryId`, and sandbox deliveries carry `Sandbox=true` without contributing to subscription production metrics or failure counters. Dispatch outcome is `delivered`, `existing`, `unmatched`, `unknown_event`, `invalid_payload`, or `failed`; a retrying delivery is `pending` with attempts above zero, and a disabled delivery is a non-succeeded delivery whose subscription is inactive or removed.
+- Service account is `active` or `revoked`; revocation is terminal. API key is active while unrevoked and unexpired, expired once `ExpiresAt` passes, and revoked when `RevokedAt` is set; revocation is terminal. Integration request logs are append-only.
+- Integration inbox message is `received`, `processed`, or `failed`; `processed` and `failed` are terminal. External reference mappings are upserted with a version and never deleted by the integration API.
 - Bulk import job is `previewed`, `committing`, `committed`, or `failed`. Commit claims a previewed or failed job into `committing`, then sets it `committed` after the handler succeeds; validation or handler failure returns it to `failed`.
 
 ### Invariants
@@ -54,6 +61,11 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Integration events enter outbox in state-change transaction; request trace ID is correlation ID.
 - Provisioning consumer records `ProcessedEvent` and `AccountingProvisioningMark` before acknowledging an outbox row; replaying a processed event id returns success without re-applying, while conflicting payload for the same idempotency key returns 409 `PLATFORM_PROVISIONING_KEY_REUSED`.
 - Webhook dispatcher leases every fresh outbox event; expired leases are reclaimed after `Platform:OutboxLeaseSeconds`; every evaluated event has one dispatch mark.
+- A tenant has at most 20 service accounts; one service account has at most 10 active API keys. Every service account permission must exist in the role catalog; restricted accounts carry at least one legal entity belonging to the tenant; allowlist entries must be valid IPv4 or IPv6 addresses or CIDR ranges.
+- API key tokens use `mwk_<keyId:N>.<secret>`; only the SHA-256 hash of the secret is stored. API-key requests evaluate permissions from the account and enforce its legal-entity restriction through the session principal; they never pass through user-session JWT validation.
+- External references resolve uniquely per tenant, module, entity type, external system, and external id; changing the mapped entity updates the existing row and increments its version.
+- Inbox messages require at least one of idempotency key or external id; reusing either key with a different payload or conflicting key mapping returns 409 `PLATFORM_INTEGRATION_INBOX_CONFLICT`. Received payloads must be valid JSON and are hashed with SHA-256.
+- Webhook replay rows are excluded from the production delivery unique key so a replay can preserve the original subscription, module, event id, event type, and payload.
 - Bulk import preview validates rows without creating imported records. Commit requires an idempotency key, claims the job before invoking the handler, and treats the same key on the same committed job as a replay while rejecting a key used by another import.
 
 ### Workflows
@@ -121,8 +133,28 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 
 1. Auditor -> query/export -> scoped rows; export count, checksum.
 2. Administrator -> create subscription -> version 1, secret.
-3. Administrator -> patch/rotate/test/list/retry -> state, audit.
-4. Dispatcher -> deliveries; worker signs, retries; attempt 8 fails.
+3. Administrator -> patch/rotate/test/sandbox/list/retry/replay -> state, audit.
+4. Sandbox -> marked delivery sent immediately, no production metrics; replay -> new pending row preserving subscription, event, payload, and sandbox flag.
+5. Dispatcher -> deliveries; worker signs, retries; attempt 8 fails.
+
+### Manage service accounts and API keys
+
+1. Administrator -> create, list, read, patch, or revoke service accounts under `/api/v1/service-accounts` -> tenant-scoped validation, version/ETag checks, limits, audit.
+2. Administrator -> create, list, revoke, or rotate API keys under `/api/v1/service-accounts/{serviceAccountId}/api-keys` -> secret and token returned once; list views never expose them.
+3. Revoke account -> status becomes `revoked` and every unrevoked key is revoked in the same transaction.
+
+### Call the API with an API key
+
+1. Client -> `Authorization: Bearer mwk_...` or `X-API-Key` -> API-key middleware parses the key id, verifies the SHA-256 secret hash in constant time, and checks key, service account, tenant, expiry, revocation, IP allowlist, and per-key rate limit.
+2. Middleware -> service-account principal with `sub`/`sa`, `tenant`, `scope=tenant`, `perm`, and restricted `le` claims -> permission evaluator checks account permissions and legal entity scope.
+3. Success -> response plus `LastUsedAt` and one integration request log row written best-effort after the response; failures answer a Problem with the owning code.
+
+### Link external references, receive inbox messages, and read integration logs
+
+1. Caller or module -> `POST /api/v1/integration/external-references` or `IExternalReferenceRegistry.UpsertAsync` -> validate mapping fields, lock the mapping key, create or update the row, increment version when the entity changes, audit.
+2. Caller -> `GET /api/v1/integration/external-references` or `/resolve` -> tenant-scoped filter or unique resolution by external system, entity type, and external id; ambiguous unqualified resolution returns 409.
+3. Caller -> `POST /api/v1/integration/inbox` -> validate at least one key and JSON payload -> `IInboundIntegrationInbox.ReceiveAsync` returns existing duplicate receipt or stores a `received` message with payload hash and audit.
+4. Caller -> `GET /api/v1/integration/inbox` or `/integration/logs` -> newest-first cursor pages merging API-key request logs, inbox messages, and webhook deliveries with source/status/date filters.
 
 ### Bulk import master data
 
@@ -388,6 +420,50 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - No update/delete endpoint; retention runs startup and daily, deletes records older than each tenant's `auditRetentionYears` (default 10) in batches of 5000.
 - `legalHold=true` legal entities are never purged; each batch writes one summary per tenant: `audit.retention.purge`, actor `system:audit-retention`, after `{purgedCount, cutoff}` using that tenant's cutoff.
 
+### Service accounts and API keys
+
+- All service-account and API-key endpoints require `platform.integration.manage` at tenant scope; missing or foreign records answer 404 `PLATFORM_SERVICE_ACCOUNT_NOT_FOUND` or `PLATFORM_API_KEY_NOT_FOUND`.
+- Creation requires a name 1–120 characters and optional description ≤500 characters. Names trim; empty names reject 400 `PLATFORM_SERVICE_ACCOUNT_NAME_INVALID` or `PLATFORM_API_KEY_NAME_INVALID`.
+- Permissions are distinct entries from the tenant-grantable catalog (permissions granted by tenant roles, excluding platform-operator-only permissions), sorted; any blank, unknown, or platform-only permission rejects 422 `PLATFORM_SERVICE_ACCOUNT_PERMISSION_INVALID` with `fields.permissions`. An empty permission set is allowed.
+- `allLegalEntities=true` requires an empty `legalEntityIds`; `allLegalEntities=false` requires a non-empty set of distinct legal entities belonging to the tenant. Invalid combinations or foreign ids reject 422 `PLATFORM_SERVICE_ACCOUNT_LEGAL_ENTITY_INVALID`. Creating with legal entity ids and omitted `allLegalEntities` infers `false`; patching with non-empty ids and omitted `allLegalEntities` also infers `false`. Setting `allLegalEntities=true` clears stored ids.
+- `allowedIpRanges` accepts trimmed IPv4/IPv6 addresses or CIDR ranges with prefix `0–32` for IPv4 and `0–128` for IPv6; entries dedupe and sort; invalid entries reject 422 `PLATFORM_SERVICE_ACCOUNT_IP_RANGE_INVALID`. An empty list disables IP filtering. Matching compares the request remote address by prefix family, mapping IPv4-mapped IPv6 addresses to IPv4.
+- Limits: 20 service accounts per tenant (counting revoked) and 10 active keys per account (unrevoked and unexpired) return 409 `PLATFORM_SERVICE_ACCOUNT_LIMIT_REACHED` and `PLATFORM_API_KEY_LIMIT_REACHED`. Creation and rotation take per-tenant/per-account advisory locks so concurrent requests cannot exceed limits.
+- Account create, update, and revoke increment version, audit `service-account.created`, `service-account.updated`, or `service-account.revoked` with `TenancySupport.AuditAsync`, and return `ETag`. Patch requires `If-Match`, treats omitted fields as unchanged, can clear `description` with explicit null, and returns the current row without a version bump on a no-op. Revoke requires `If-Match`, marks the account `revoked`, revokes every unrevoked key with a version increment, and is idempotent when already revoked.
+- Key creation accepts a name and optional future `expiresAt`; past or present expiry rejects 422 `PLATFORM_API_KEY_EXPIRES_AT_INVALID`. A key may not be created for a revoked account (409 `PLATFORM_SERVICE_ACCOUNT_REVOKED`).
+- A generated key has id `{keyId}`, prefix `mwk_{keyId:N}`, random URL-safe secret, token `{prefix}.{secret}`, and stored SHA-256 secret hash. Create and rotate return `key`, `secret`, and `token` exactly once; list views return key metadata and `keyPrefix` only. Key metadata carries version and `ETag`; list pagination uses the shared cursor contract.
+- Key revoke requires `If-Match`, sets `RevokedAt`, increments version, audits `api-key.revoked`, and returns the current key for repeated revocation. Rotation requires `If-Match` on the old key, only accepts an active unexpired key, revokes it, creates a replacement with the same name and expiry, audits both mutations, and returns 200 with the replacement's `key`, `secret`, `token`, and `replacedKeyId`; revoked or expired keys reject 409 `PLATFORM_API_KEY_INACTIVE`.
+- API key authentication runs between `UseAuthentication` and `UseAuthorization`. `Authorization: Bearer mwk_...` takes precedence; otherwise `X-API-Key` is used when no JWT principal is authenticated. Malformed tokens, hash mismatches, missing/foreign records, revoked accounts, or inactive tenants reject 401 `PLATFORM_API_KEY_INVALID`; revoked keys reject 401 `PLATFORM_API_KEY_REVOKED`; expired keys reject 401 `PLATFORM_API_KEY_EXPIRED`.
+- An allowlist miss rejects 403 `PLATFORM_API_KEY_IP_FORBIDDEN`. A fixed one-minute per-key window permits `RateLimit:ApiKeyPermitLimitPerMinute` requests (default 120); excess rejects 429 `PLATFORM_API_KEY_RATE_LIMITED` with `Retry-After` seconds.
+- Successful API-key authentication produces a principal with `sub` and `sa` equal to the service account id, `tenant`, `scope=tenant`, one `perm` per account permission, and one `le` per allowed legal entity when `allLegalEntities=false`. API-key principals are not JWT sessions and carry no `sid` or membership.
+- After the response, middleware best-effort updates the key's `LastUsedAt` and inserts one `IntegrationRequestLog` with tenant, key, service account, method, path, status code, and occurrence time; logging failures do not fail the request. Invalid, forbidden, or rate-limited authentication attempts do not log usage.
+- Permission evaluation for service-account sessions reads account permissions directly and does not load role assignments. Tenant-scope checks are allowed; restricted accounts are denied on organization scope and on any legal entity, facility, warehouse, or storage location whose resolved legal entity is outside the allowed set. `AllowedLegalEntityIds` intersects candidate tenant entities with the account restriction. Existing user-session evaluation is unchanged.
+
+### External references
+
+- All `/api/v1/integration/external-references` endpoints require `platform.integration.manage` at tenant scope; missing or foreign records answer 404 `PLATFORM_INTEGRATION_EXTERNAL_REFERENCE_NOT_FOUND`.
+- Mapping fields trim: `module` 1-64, `entityType` 1-128, `entityId` non-empty UUID, `externalSystem` 1-128, `externalId` 1-256. Invalid input returns 400 `PLATFORM_INTEGRATION_EXTERNAL_REFERENCE_INVALID` with `fields`.
+- The mapping key is `(TenantId, Module, EntityType, ExternalSystem, ExternalId)` with a unique index. Upsert takes an advisory lock on that key, creates version 1 when absent, updates `EntityId` and increments `Version`/`UpdatedAt` when the mapped entity differs, and returns the existing row without a version bump when unchanged. Successful responses carry `ETag`; POST upsert answers 200 with the mapping view.
+- List is cursor-paginated by id and filters by `module`, `entityType`, `entityId`, `externalSystem`, and `externalId`. Get by id returns one tenant-scoped mapping and `ETag`.
+- Resolve requires `externalSystem`, `entityType`, and `externalId`, with optional `module`; zero matches return 404, multiple matches without module return 409 `PLATFORM_INTEGRATION_EXTERNAL_REFERENCE_AMBIGUOUS`, and success returns the mapping with `ETag`.
+- Mutations audit `integration.external-reference.created` and `integration.external-reference.updated` with before/after payloads. `IExternalReferenceRegistry.UpsertAsync(tenantId, module, entityType, entityId, externalSystem, externalId, cancellationToken)` exposes the same idempotent upsert to modules without HTTP and returns an `ExternalReferenceSnapshot`; when called outside an HTTP request it records an audit row with actor `integration`.
+
+### Inbound integration inbox
+
+- `/api/v1/integration/inbox` endpoints require `platform.integration.manage` at tenant scope. Messages store source, optional external id and idempotency key, raw JSON payload and SHA-256 payload hash, status, optional response JSON and error, timestamps, and version.
+- `source` trims to 1-128 characters; `externalId` and `idempotencyKey` trim to at most 256 characters and at least one is required; `payload` is valid JSON of at most 1,000,000 characters. Invalid input returns 400 `PLATFORM_INTEGRATION_INBOX_INVALID` with `fields`.
+- `IInboundIntegrationInbox.ReceiveAsync` locks the supplied key(s), looks up an existing row by `(tenant, source, idempotencyKey)` or `(tenant, source, externalId)`, and returns it with `Duplicate=true` when the payload hash matches and key values do not conflict. Reusing a key with a different payload or conflicting key mapping returns 409 `PLATFORM_INTEGRATION_INBOX_CONFLICT`. New rows are `received`, version 1, with a SHA-256 hash of the exact payload text.
+- `POST /api/v1/integration/inbox` returns 201 with the receipt (`duplicate=false`, `outcome=created`) for a new message and 200 with the existing receipt (`duplicate=true`, `outcome=duplicate`) for a duplicate; no duplicate reprocessing occurs. New messages audit `integration.inbox.received`; duplicate delivery returns the stored receipt without writing another audit row.
+- `MarkProcessedAsync` stores optional valid JSON `responseJson`, `processedAt`, clears `error`, increments version, and is idempotent when already processed; `MarkFailedAsync` stores `error` ≤1000, `processedAt`, and increments version, idempotent when already failed. Conflicting terminal transitions return 409 `PLATFORM_INTEGRATION_INBOX_CONFLICT`; missing rows return 404 `PLATFORM_INTEGRATION_INBOX_NOT_FOUND`.
+- List is cursor-paginated newest-first by `receivedAt` then id and filters by `source`, `status`, `externalId`, `idempotencyKey`, inclusive `from`/`to`; status is `received`, `processed`, or `failed` else 400 `PLATFORM_INTEGRATION_INBOX_INVALID`. Get by id returns the message and `ETag`.
+
+### Integration activity logs
+
+- `GET /api/v1/integration/logs` requires `platform.integration.manage` at tenant scope and returns `PageView<IntegrationLogEntry>` merging API-key request logs, inbox messages, and webhook deliveries newest-first by occurrence time then id.
+- Filters: optional `source`, `status`, inclusive `from`/`to`; invalid dates or `from > to` return 400 `PLATFORM_SETTING_VALUE_INVALID`; status must be `succeeded`, `failed`, `pending`, `received`, or `processed`; invalid cursor returns `PLATFORM_CURSOR_INVALID`.
+- Source matches the entry source case-insensitively; type aliases `api-key-request`/`api-key`, `inbox-message`/`inbox`, and `webhook-delivery`/`webhook` select that source family. Entry fields: `type`, `source`, `status`, `method`, `endpoint`, `statusCode`, `externalId`, `occurredAt`, and `detail`.
+- API-key entries use type `api-key-request`, source service-account name, status `succeeded` for status codes below 400 or `failed` otherwise, method/path/status code from the request log, and detail containing the key prefix. Inbox entries use type `inbox-message`, source/message status/external id, and detail from error or response JSON. Webhook entries use type `webhook-delivery`, source module, delivery status, method `POST`, subscription URL endpoint, response status, and detail naming event type, target subscription, sandbox/replay marker, and last error.
+- Each source query applies date, cursor, source, and status filters and takes `limit + 1`; the merged list is truncated to the page limit with `hasMore` and a timestamp-plus-id cursor.
+
 ### Outbound webhooks
 
 - All endpoints need `platform.integration.manage` at tenant scope; tenant holds at most 20 subscriptions, twenty-first returns 409 `PLATFORM_WEBHOOK_LIMIT_REACHED` under advisory lock.
@@ -398,12 +474,14 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Catalog groups Accounting, Inventory, Manufacturing, MasterData, Platform, Procurement, Quality, Sales; Platform lists nine domain events, two provisioning requests.
 - Create stores version 1, returns view and secret once, audits; active defaults true. Patch needs `If-Match`, updates fields/version, audits; no-op returns view.
 - Rotation generates secret, increments version/time, audits, returns secret once; no read returns secret; secrets are Data Protection encrypted.
-- List includes pending and failed counters.
+- List includes pending and failed counters excluding sandbox deliveries.
 - Test creates `Platform` `WebhookTest` delivery with payload `{subscriptionId, test:true}`, sends immediately, returns `deliveryId`, `success`, `responseStatus`, `error`, updates last success/failure times, audits.
+- Sandbox (`POST /api/v1/webhooks/{webhookId}/sandbox`) creates a `Platform` `Platform:WebhookSandbox` delivery with payload `{subscriptionId, sandbox:true}`, marks `Sandbox=true`, sends immediately, returns the same `WebhookTestView` shape, audits `sandbox-sent`, and does not change subscription last success/failure times or pending/failed production counters. Background retries for sandbox deliveries also do not update subscription metrics.
 - Delivery log filters optional `pending`, `succeeded`, `failed` else 400 `PLATFORM_WEBHOOK_STATUS_INVALID`; newest first, limited; missing subscription returns 404 `PLATFORM_WEBHOOK_NOT_FOUND`.
-- Delivery views and the admin view show pending/retrying, succeeded, failed/dead-lettered, and disabled (inactive or removed subscription) states; Retry is offered only for failed deliveries with an active subscription.
+- Delivery views and the admin view show pending/retrying, succeeded, failed/dead-lettered, and disabled (inactive or removed subscription) states, plus `replayOfDeliveryId` and `sandbox`; Retry is offered only for failed deliveries with an active subscription.
 - Retry accepts only `failed` else 409 `PLATFORM_WEBHOOK_DELIVERY_NOT_RETRYABLE`; missing/inactive subscription returns 409 `PLATFORM_WEBHOOK_SUBSCRIPTION_INACTIVE`; foreign delivery returns 404 `PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND`.
 - Retry sets `pending`, attempts 0, next now, clears last attempt, error, completion.
+- Replay (`POST /api/v1/webhook-deliveries/{deliveryId}/replay`) accepts only `succeeded` or `failed` deliveries else 409 `PLATFORM_WEBHOOK_DELIVERY_NOT_REPLAYABLE`; invalid payload returns 422 `PLATFORM_WEBHOOK_DELIVERY_INVALID`; missing/inactive subscription returns 409 `PLATFORM_WEBHOOK_SUBSCRIPTION_INACTIVE`; foreign/missing delivery returns 404 `PLATFORM_WEBHOOK_DELIVERY_NOT_FOUND`. It creates a new `pending` delivery with the same subscription, module, event id/type, payload, occurrence time, correlation id, and sandbox flag, attempts 0, next now, `ReplayOfDeliveryId` set to the source delivery, audits `replayed`, returns 201 with the new delivery view, and leaves the source row untouched. The production unique key `(SubscriptionId, Module, EventId)` applies only where `ReplayOfDeliveryId` is null.
 - Dispatcher reads pending module outbox events via `IOutboxFeed` in batches of 200. It prunes expired leases and claims each fresh event in `platform.outbox_leases` with an owner and `LeaseUntil = now + Platform:OutboxLeaseSeconds` (default 60); unclaimed events wait, and leases left by a crashed dispatcher expire so another sweep reclaims them.
 - For each claimed event, dispatcher validates payload JSON, creates a pending delivery per matching active subscription, and writes one dispatch mark per tenant/module/event with outcome `delivered`, `existing`, `unmatched`, `unknown_event`, `invalid_payload`, or `failed` and an optional failure reason. Evaluation failures are isolated per event; a failed event still records its mark and does not stop other events in the batch.
 - Existing deliveries and dispatch marks are skipped on evaluation; invalid payloads create pending deliveries that fail permanently on attempt one, and unknown event types are marked without delivery unless a wildcard subscription matches.
@@ -413,7 +491,7 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 - Signature `sha256=<lowercase hex HMAC-SHA256>` over exact body bytes under secret; client timeout 10s, no redirects/cookies/proxies.
 - Outside Development, host must resolve to public addresses; blocked resolution records transport error.
 - 2xx succeeds; non-2xx responses, transport failures, and timeouts retry; delays after attempts 1-7 are 1m, 5m, 15m, 1h, 6h, 12h, and 24h; `Platform:WebhookMaxAttempts` (default 8) bounds attempts and reaching it fails terminally. Invalid JSON payloads and invalid subscription URLs fail permanently on the first attempt.
-- Delivery stores module, event id/type, status, attempts, next/last attempt, response status, last error ≤1000, created/completed time; at-least-once, receivers dedupe on event id.
+- Delivery stores module, event id/type, status, attempts, next/last attempt, response status, last error ≤1000, created/completed time, replay source id, and sandbox flag; at-least-once, receivers dedupe on event id.
 
 ## Contracts
 
@@ -438,6 +516,8 @@ Platform owns tenant boundary, provisioning, organizational hierarchy, identitie
 | `IPostedJournalReader` | Inbound | Accounting | Reports posted journal for legal entity. |
 | `ITenantAccountingProvisioning` | Inbound | Accounting | Seeds accounts, posting rules, fiscal periods. |
 | `IOutboxFeed` | Inbound | Accounting, Inventory, Manufacturing, MasterData, Platform, Procurement, Quality, Sales | Reads pending module events; marks dispatched. |
+| `IExternalReferenceRegistry` | Outbound | Inventory, Procurement, Manufacturing, Sales, Accounting, Quality | Idempotently upserts a tenant-scoped external reference mapping and returns its snapshot. |
+| `IInboundIntegrationInbox` | Outbound | All modules | Validates and stores inbound messages keyed by source plus idempotency key or external id; returns existing receipts on duplicate and exposes processed/failed transitions. |
 | `TenantProvisioned` | Outbound | All modules; Reporting | `tenantId`, `organizationId`, `legalEntityId`, `defaultWarehouseId`, `baseCurrency`, `fiscalCalendarId`, `eventId`, `occurredAt`. |
 | `OrganizationStructureChanged` | Outbound | All modules; Reporting | `tenantId`, `nodeType`, `nodeId`, `parentId`, `changeType`, `legalEntityId`, `effectiveFrom`, `eventId`. |
 | `UserDeactivated` | Outbound | All modules | `tenantId`, `userId`, `deactivatedAt`, `revokedSessionIds`, `actorId`, `eventId`. |

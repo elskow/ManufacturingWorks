@@ -33,6 +33,7 @@ public partial class ReceiptsPanel
     private Guid? _retryingReceiptId;
 
     private bool _canReceiptPost => Session.HasPermission("procurement.receipt.post");
+    private bool _canReturnManage => Session.HasPermission("procurement.return.manage");
 
     private List<Warehouse> WarehousesForEntity =>
         _warehouses.Where(x => x.LegalEntityId == EntityId && x.Status == "active").OrderBy(x => x.Code).ToList();
@@ -190,7 +191,9 @@ public partial class ReceiptsPanel
         _success = null;
         _retryingReceiptId = receipt.Id;
 
-        var result = await Api.PostAsync<GoodsReceipt>($"goods-receipts/{receipt.Id}/post");
+        var result = await Api.PostAsync<GoodsReceipt>(
+            $"goods-receipts/{receipt.Id}/post",
+            idempotencyKey: NewKey("goods_receipt_post"));
 
         _retryingReceiptId = null;
 
@@ -259,4 +262,7 @@ public partial class ReceiptsPanel
 
     private static string ShortId(Guid? id) =>
         id is null ? "None" : id.Value.ToString()[..8];
+
+    private static string NewKey(string kind) =>
+        $"web:{kind}:{Guid.NewGuid():N}:1";
 }

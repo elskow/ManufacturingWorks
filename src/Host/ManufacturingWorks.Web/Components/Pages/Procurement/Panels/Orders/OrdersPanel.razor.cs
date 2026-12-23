@@ -59,6 +59,8 @@ public partial class OrdersPanel
 
     private bool _canOrderManage => Session.HasPermission("procurement.order.manage");
     private bool _canOrderApprove => Session.HasPermission("procurement.order.approve");
+    private bool _canReceiptPost => Session.HasPermission("procurement.receipt.post");
+    private bool _canReturnManage => Session.HasPermission("procurement.return.manage");
     private bool _canManageTerms => Session.HasPermission("masterdata.payment-term.manage");
 
     private IEnumerable<BusinessPartner> Suppliers =>
@@ -333,6 +335,29 @@ public partial class OrdersPanel
         _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
     }
 
+    private async Task CancelOrderAsync(PurchaseOrder order)
+    {
+        _actionProblem = null;
+        _success = null;
+        _busy = true;
+
+        var result = await Api.PostAsync<PurchaseOrder>(
+            $"purchase-orders/{order.Id}/cancel",
+            ifMatch: order.Version);
+
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Purchase order {result.Value.DocumentNumber} cancelled.";
+        await LoadAsync();
+        _selectedOrder = _orders.FirstOrDefault(x => x.Id == order.Id);
+    }
+
     private async Task CloseOrderAsync(PurchaseOrder order)
     {
         _actionProblem = null;
@@ -476,6 +501,30 @@ public partial class OrdersPanel
 
     private bool CanIssueOrder(PurchaseOrder order) =>
         _canOrderManage && order.Status == "approved";
+
+    private bool CanReceiveAll(PurchaseOrder order) =>
+        _canReceiptPost
+        && order.Status is "issued" or "partially_received"
+        && order.Lines.Any(line => line.RemainingQuantity.Amount > 0);
+
+    private bool CanCancelOrder(PurchaseOrder order) =>
+        _canOrderManage
+        && order.Status is "draft" or "rejected" or "submitted" or "pending_approval" or "approved" or "issued" or "partially_received"
+        && order.Lines.All(line => line.ReceivedQuantity.Amount == 0)
+        && !_goodsReceipts.Any(receipt => receipt.PurchaseOrderId == order.Id);
+
+    private bool CanCloseOrder(PurchaseOrder order) =>
+        _canOrderApprove
+        && order.Status is "partially_received" or "fully_received"
+        && order.Lines.All(line => line.RemainingQuantity.Amount == 0);
+
+    private bool CanReturnOrder(PurchaseOrder order) =>
+        _canReturnManage
+        && order.Status is "issued" or "partially_received" or "fully_received"
+        && order.Lines.Any(line => line.ReceivedQuantity.Amount > 0);
+
+    private static string ReturnHref(PurchaseOrder order) =>
+        $"/procurement/returns?entity={order.LegalEntityId}&order={order.Id}";
 
     private bool OrderAwaitsAnotherApprover(PurchaseOrder order) =>
         _canOrderApprove

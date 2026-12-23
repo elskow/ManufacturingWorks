@@ -17,6 +17,9 @@ internal static class PurchaseReturnsEndpoints
         ProcurementDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
+        ITrackingDirectory tracking,
+        IWarehouseDirectory warehouses,
+        ILegalEntityDirectory legalEntities,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IStockMovementPostings stockMovements,
@@ -68,29 +71,46 @@ internal static class PurchaseReturnsEndpoints
         await scopeAuthorizer.DemandWarehouse(ProcurementPermissions.ReturnManage, body.WarehouseId, cancellationToken);
 
         var idempotencyKey = request.IdempotencyKey();
-
-        var replay = await database.IdempotencyKeys
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Operation == "purchase_return" && x.Key == idempotencyKey,
-                cancellationToken);
+        var fingerprint = ProcurementRequest.RequestFingerprint(body);
+        var replay = await ProcurementRequest.FindIdempotencyAsync(
+            database,
+            tenantId,
+            "purchase_return",
+            idempotencyKey,
+            fingerprint,
+            cancellationToken);
 
         if (replay is not null)
         {
-            var existing = await PurchaseReturnQueries.FindAsync(database, tenantId, replay.ResourceId, cancellationToken);
+            var existing = await PurchaseReturnQueries.FindAsync(database, tenantId, replay.ResourceId, cancellationToken)
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase return matches the identifier.");
 
-            if (existing is not null && existing.Status == PurchaseReturnStatuses.Draft)
+            if (existing.Status == PurchaseReturnStatuses.Draft)
             {
-                return Results.Ok(await CompleteCoreAsync(database, scopeAuthorizer, stockMovements, purchaseReturnCrediting, auditTrail, tenantId, session.UserId, correlationId, existing.Id, cancellationToken));
+                var completedReplay = await CompleteCoreAsync(database, scopeAuthorizer, stockMovements, purchaseReturnCrediting, auditTrail, tenantId, session.UserId, correlationId, existing.Id, null, cancellationToken);
+                context.SetVersionHeader(completedReplay.Version);
+                return Results.Ok(completedReplay);
             }
 
-            return Results.Ok(await PurchaseReturnQueries.ViewAsync(database, tenantId, replay.ResourceId, cancellationToken));
+            var replayView = await PurchaseReturnQueries.ViewAsync(database, tenantId, existing.Id, cancellationToken);
+            context.SetVersionHeader(replayView.Version);
+            return Results.Ok(replayView);
         }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         var order = await PurchaseOrderQueries.LockAsync(database, tenantId, body.PurchaseOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
+
+        var entity = await legalEntities.Get(order.LegalEntityId, cancellationToken);
+        ProcurementFormat.EnsureActive(entity);
+        await ProcurementScope.EnsureWarehouseAsync(
+            warehouses,
+            tenantId,
+            order.LegalEntityId,
+            body.WarehouseId,
+            body.StorageLocationId,
+            cancellationToken);
 
         var orderLine = await database.PurchaseOrderLines
             .FirstOrDefaultAsync(
@@ -149,7 +169,7 @@ internal static class PurchaseReturnsEndpoints
         if (returnQuantity > returnable)
         {
             throw new Rejection(
-                RejectionCodes.PROCUREMENT_RETURN_EXCEEDS_RECEIVED,
+                RejectionCodes.PROCUREMENT_RETURN_EXCEEDS,
                 "The return quantity exceeds the received quantity minus the quantity already returned.",
                 new Dictionary<string, string>
                 {
@@ -159,20 +179,193 @@ internal static class PurchaseReturnsEndpoints
                 });
         }
 
+        Guid? lotId = body.LotId;
+
+        if (lotId is null && item.Tracking.LotTracked)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_LOT_REQUIRED,
+                "A lot-tracked item requires a lot on the purchase return.",
+                new Dictionary<string, string> { ["lotId"] = "Required for a lot-tracked item." });
+        }
+
+        if (lotId is { } explicitLotId)
+        {
+            if (!item.Tracking.LotTracked)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LOT_NOT_APPLICABLE,
+                    $"The item {item.Code} is not lot-tracked.",
+                    new Dictionary<string, string> { ["lotId"] = "The item is not lot-tracked." });
+            }
+
+            var lot = await tracking.FindLot(explicitLotId, cancellationToken)
+                ?? throw new Rejection(
+                    RejectionCodes.INVENTORY_LOT_NOT_FOUND,
+                    "No lot matches the identifier.",
+                    new Dictionary<string, string> { ["lotId"] = explicitLotId.ToString() });
+
+            if (lot.ItemId != orderLine.ItemId)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LOT_ITEM_MISMATCH,
+                    "The lot belongs to another item.",
+                    new Dictionary<string, string> { ["lotId"] = explicitLotId.ToString() });
+            }
+        }
+
+        var suppliedSerialIds = body.SerialIds ?? [];
+        var serialIds = suppliedSerialIds.ToArray();
+
+        if (serialIds.Length != serialIds.Distinct().Count())
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_SERIAL_DUPLICATE,
+                "A serial number appears more than once on the return.",
+                new Dictionary<string, string> { ["serialIds"] = "Duplicate serial number." });
+        }
+
+        if (item.Tracking.SerialTracked)
+        {
+            if (serialIds.Length == 0)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_SERIAL_REQUIRED,
+                    "A serial-tracked item requires serial numbers on the purchase return.",
+                    new Dictionary<string, string> { ["serialIds"] = "Required for a serial-tracked item." });
+            }
+
+            if (returnQuantity != serialIds.Length)
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_RETURN_SERIAL_COUNT,
+                    "A serial-tracked return requires one serial number per returned unit.",
+                    new Dictionary<string, string>
+                    {
+                        ["serialIds"] = $"Expected {returnQuantity:0} serial numbers.",
+                    });
+            }
+
+            foreach (var serialId in serialIds)
+            {
+                var serial = await tracking.FindSerial(serialId, cancellationToken)
+                    ?? throw new Rejection(
+                        RejectionCodes.INVENTORY_SERIAL_NOT_FOUND,
+                        "No serial number matches the identifier.",
+                        new Dictionary<string, string> { ["serialIds"] = serialId.ToString() });
+
+                if (serial.ItemId != orderLine.ItemId)
+                {
+                    throw new Rejection(
+                        RejectionCodes.INVENTORY_SERIAL_ITEM_MISMATCH,
+                        "A serial number belongs to another item.",
+                        new Dictionary<string, string> { ["serialIds"] = serialId.ToString() });
+                }
+
+                if (lotId is { } expectedLotId
+                    && serial.LotId is { } serialLotId
+                    && serialLotId != expectedLotId)
+                {
+                    throw new Rejection(
+                        RejectionCodes.INVENTORY_SERIAL_LOT_MISMATCH,
+                        "A serial number belongs to another lot.",
+                        new Dictionary<string, string> { ["serialIds"] = serialId.ToString() });
+                }
+            }
+        }
+        else if (serialIds.Length > 0)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_SERIAL_NOT_APPLICABLE,
+                $"The item {item.Code} is not serial-tracked.",
+                new Dictionary<string, string> { ["serialIds"] = "The item is not serial-tracked." });
+        }
+
+        var postedReceiptLines = await (
+                from receiptLine in database.GoodsReceiptLines.AsNoTracking()
+                join receipt in database.GoodsReceipts.AsNoTracking() on receiptLine.GoodsReceiptId equals receipt.Id
+                where receiptLine.TenantId == tenantId
+                    && receipt.TenantId == tenantId
+                    && receipt.Status == GoodsReceiptStatuses.Posted
+                    && receipt.PurchaseOrderId == order.Id
+                    && receiptLine.PurchaseOrderLineId == orderLine.Id
+                select receiptLine)
+            .ToListAsync(cancellationToken);
+
+        if (postedReceiptLines.Count == 0)
+        {
+            throw new Rejection(
+                ProcurementRejections.ReceiptNotPosted,
+                "No posted goods receipt exists for the purchase order line.",
+                new Dictionary<string, string> { ["purchaseOrderLineId"] = orderLine.Id.ToString() });
+        }
+
+        var matchingReceiptLines = postedReceiptLines;
+
+        if (lotId is { } returnLotId)
+        {
+            matchingReceiptLines = matchingReceiptLines.Where(x => x.LotId == returnLotId).ToList();
+
+            if (matchingReceiptLines.Count == 0)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LOT_MISMATCH,
+                    "The lot was not received on a posted goods receipt for this purchase order line.",
+                    new Dictionary<string, string> { ["lotId"] = returnLotId.ToString() });
+            }
+        }
+
+        if (serialIds.Length > 0)
+        {
+            var returnedSerials = serialIds.ToHashSet();
+            var receivedSerials = postedReceiptLines.SelectMany(receiptLine => receiptLine.SerialIds).ToHashSet();
+
+            if (serialIds.Any(id => !receivedSerials.Contains(id)))
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_SERIAL_NOT_FOUND,
+                    "Every returned serial number must appear on a posted goods receipt for this purchase order line.",
+                    new Dictionary<string, string> { ["serialIds"] = "Serial numbers must match a posted receipt." });
+            }
+
+            matchingReceiptLines = matchingReceiptLines
+                .Where(receiptLine => receiptLine.SerialIds.Any(returnedSerials.Contains))
+                .ToList();
+        }
+
+        var ownerships = matchingReceiptLines
+            .Select(receiptLine => new
+            {
+                Ownership = string.IsNullOrWhiteSpace(receiptLine.Ownership)
+                    ? "owned"
+                    : receiptLine.Ownership.Trim().ToLowerInvariant(),
+                receiptLine.OwnerPartyId,
+            })
+            .Distinct()
+            .ToList();
+
+        if (ownerships.Count != 1)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_OWNERSHIP_INVALID,
+                "The return must match a single ownership and owner party from the posted receipt.",
+                new Dictionary<string, string> { ["ownership"] = "Select the lot or serials received under one owner." });
+        }
+
+        var ownership = ownerships[0].Ownership;
+        var ownerPartyId = ownerships[0].OwnerPartyId;
+
+        if (ownership == "consignment" && ownerPartyId is null)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_OWNERSHIP_INVALID,
+                "Consignment stock requires the owning party on the return.",
+                new Dictionary<string, string> { ["ownerPartyId"] = "Required for consignment stock." });
+        }
+
         var allocated = await numbering.Allocate(
             new DocumentNumberRequest("Procurement", "purchase_return", order.LegalEntityId),
             cancellationToken);
-
-        if (body.SerialIds is { Count: > 0 } && returnQuantity != body.SerialIds.Count)
-        {
-            throw new Rejection(
-                RejectionCodes.PROCUREMENT_RETURN_SERIAL_COUNT,
-                "A serial-tracked return requires one serial number per returned unit.",
-                new Dictionary<string, string>
-                {
-                    ["serialIds"] = $"Expected {returnQuantity:0} serial numbers.",
-                });
-        }
 
         var purchaseReturnId = Guid.NewGuid();
 
@@ -205,21 +398,22 @@ internal static class PurchaseReturnsEndpoints
             ReasonCode = reasonCode,
             WarehouseId = body.WarehouseId,
             StorageLocationId = body.StorageLocationId,
-            LotId = body.LotId,
-            SerialIds = body.SerialIds?.ToArray() ?? [],
+            LotId = lotId,
+            SerialIds = serialIds,
+            Ownership = ownership,
+            OwnerPartyId = ownerPartyId,
         };
 
         database.PurchaseReturns.Add(purchaseReturn);
         database.PurchaseReturnLines.Add(purchaseReturnLine);
-        database.IdempotencyKeys.Add(new IdempotencyKey
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            Operation = "purchase_return",
-            Key = idempotencyKey,
-            ResourceId = purchaseReturn.Id,
-            CreatedAt = now,
-        });
+        ProcurementRequest.AddIdempotencyKey(
+            database,
+            tenantId,
+            "purchase_return",
+            idempotencyKey,
+            fingerprint,
+            purchaseReturn.Id,
+            now);
 
         try
         {
@@ -230,28 +424,35 @@ internal static class PurchaseReturnsEndpoints
         {
             await transaction.RollbackAsync(cancellationToken);
 
-            var existing = await database.IdempotencyKeys
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.TenantId == tenantId && x.Operation == "purchase_return" && x.Key == idempotencyKey,
-                    cancellationToken);
+            var existing = await ProcurementRequest.FindIdempotencyAsync(
+                database,
+                tenantId,
+                "purchase_return",
+                idempotencyKey,
+                fingerprint,
+                cancellationToken);
 
             if (existing is null)
             {
                 throw;
             }
 
-            var existingReturn = await PurchaseReturnQueries.FindAsync(database, tenantId, existing.ResourceId, cancellationToken);
+            var existingReturn = await PurchaseReturnQueries.FindAsync(database, tenantId, existing.ResourceId, cancellationToken)
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase return matches the identifier.");
 
-            if (existingReturn is { Status: PurchaseReturnStatuses.Draft })
+            if (existingReturn.Status == PurchaseReturnStatuses.Draft)
             {
-                return Results.Ok(await CompleteCoreAsync(database, scopeAuthorizer, stockMovements, purchaseReturnCrediting, auditTrail, tenantId, session.UserId, correlationId, existingReturn.Id, cancellationToken));
+                var replayedCompletion = await CompleteCoreAsync(database, scopeAuthorizer, stockMovements, purchaseReturnCrediting, auditTrail, tenantId, session.UserId, correlationId, existingReturn.Id, null, cancellationToken);
+                context.SetVersionHeader(replayedCompletion.Version);
+                return Results.Ok(replayedCompletion);
             }
 
-            return Results.Ok(await PurchaseReturnQueries.ViewAsync(database, tenantId, existing.ResourceId, cancellationToken));
+            var replayedView = await PurchaseReturnQueries.ViewAsync(database, tenantId, existing.ResourceId, cancellationToken);
+            context.SetVersionHeader(replayedView.Version);
+            return Results.Ok(replayedView);
         }
 
-        var completed = await CompleteCoreAsync(database, scopeAuthorizer, stockMovements, purchaseReturnCrediting, auditTrail, tenantId, session.UserId, correlationId, purchaseReturn.Id, cancellationToken);
+        var completed = await CompleteCoreAsync(database, scopeAuthorizer, stockMovements, purchaseReturnCrediting, auditTrail, tenantId, session.UserId, correlationId, purchaseReturn.Id, null, cancellationToken);
 
         context.SetVersionHeader(completed.Version);
         return Results.Created($"/api/v1/purchase-returns/{purchaseReturn.Id}", completed);
@@ -266,12 +467,29 @@ internal static class PurchaseReturnsEndpoints
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
+        HttpRequest request,
+        HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var correlationId = ProcurementRequestContext.CorrelationId(httpContextAccessor.HttpContext);
+        request.IdempotencyKey();
 
-        return Results.Ok(await CompleteCoreAsync(database, scopeAuthorizer, stockMovements, purchaseReturnCrediting, auditTrail, session.RequiredTenantId, session.UserId, correlationId, purchaseReturnId, cancellationToken));
+        var view = await CompleteCoreAsync(
+            database,
+            scopeAuthorizer,
+            stockMovements,
+            purchaseReturnCrediting,
+            auditTrail,
+            session.RequiredTenantId,
+            session.UserId,
+            correlationId,
+            purchaseReturnId,
+            request,
+            cancellationToken);
+
+        context.SetVersionHeader(view.Version);
+        return Results.Ok(view);
     }
 
     private static async Task<PurchaseReturnView> CompleteCoreAsync(
@@ -284,9 +502,19 @@ internal static class PurchaseReturnsEndpoints
         Guid actorUserId,
         string correlationId,
         Guid purchaseReturnId,
+        HttpRequest? versionRequest,
         CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        await database.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            SELECT id FROM procurement.purchase_returns
+            WHERE tenant_id = {tenantId} AND id = {purchaseReturnId}
+            FOR UPDATE
+            """,
+            cancellationToken);
+
         var header = await database.PurchaseReturns
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == purchaseReturnId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase return matches the identifier.");
@@ -295,14 +523,28 @@ internal static class PurchaseReturnsEndpoints
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.PurchaseReturnId == header.Id)
             .OrderBy(x => x.LineNumber)
-            .FirstAsync(cancellationToken);
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase return line matches the identifier.");
+
+        await scopeAuthorizer.DemandWarehouse(ProcurementPermissions.ReturnManage, line.WarehouseId, cancellationToken);
 
         if (header.Status == PurchaseReturnStatuses.Completed)
         {
             return PurchaseReturnQueries.View(header, line);
         }
 
-        await scopeAuthorizer.DemandWarehouse(ProcurementPermissions.ReturnManage, line.WarehouseId, cancellationToken);
+        if (versionRequest is not null)
+        {
+            versionRequest.RequireVersion(header.Version);
+        }
+
+        if (header.Status != PurchaseReturnStatuses.Draft)
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_RETURN_TRANSITION_INVALID,
+                $"A purchase return in {header.Status} cannot be completed.",
+                new Dictionary<string, string> { ["status"] = header.Status });
+        }
 
         var order = await PurchaseOrderQueries.LockAsync(database, tenantId, header.PurchaseOrderId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
@@ -329,7 +571,7 @@ internal static class PurchaseReturnsEndpoints
         if (line.Quantity > returnable)
         {
             throw new Rejection(
-                RejectionCodes.PROCUREMENT_RETURN_EXCEEDS_RECEIVED,
+                RejectionCodes.PROCUREMENT_RETURN_EXCEEDS,
                 "The return quantity exceeds the received quantity minus the quantity already returned.",
                 new Dictionary<string, string>
                 {
@@ -361,7 +603,9 @@ internal static class PurchaseReturnsEndpoints
                         line.StorageLocationId,
                         orderLine.UnitPrice,
                         line.LotId,
-                        serialId));
+                        serialId,
+                        Ownership: line.Ownership,
+                        OwnerPartyId: line.OwnerPartyId));
                 }
             }
             else
@@ -373,7 +617,9 @@ internal static class PurchaseReturnsEndpoints
                     line.WarehouseId,
                     line.StorageLocationId,
                     orderLine.UnitPrice,
-                    line.LotId));
+                    line.LotId,
+                    Ownership: line.Ownership,
+                    OwnerPartyId: line.OwnerPartyId));
             }
 
             var movement = await stockMovements.PostPurchaseReturnIssue(
@@ -388,6 +634,7 @@ internal static class PurchaseReturnsEndpoints
             var withPosting = trackedHeader with { StockPostingId = stockPostingId, Version = trackedHeader.Version + 1 };
             database.Entry(trackedHeader).CurrentValues.SetValues(withPosting);
             await database.SaveChangesAsync(cancellationToken);
+            trackedHeader = withPosting;
             header = withPosting;
         }
 
@@ -451,6 +698,7 @@ internal static class PurchaseReturnsEndpoints
                 now,
                 correlationId));
         await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         await auditTrail.Append(
             new AuditEntry(

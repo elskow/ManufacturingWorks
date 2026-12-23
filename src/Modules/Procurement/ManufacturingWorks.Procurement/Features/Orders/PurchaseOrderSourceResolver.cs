@@ -87,6 +87,31 @@ internal static class PurchaseOrderSourceResolver
                 new Dictionary<string, string> { ["source.documentId"] = requisition.Status });
         }
 
+        var existingOrder = await database.PurchaseOrders
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.SourceType == ProcurementSources.PurchaseRequisition
+                && x.SourceDocumentId == requisition.Id
+                && x.Status != PurchaseOrderStatuses.Cancelled
+                && x.Status != PurchaseOrderStatuses.Rejected
+                && (excludeOrderId == null || x.Id != excludeOrderId.Value))
+            .OrderBy(x => x.CreatedAt)
+            .Select(x => new { x.Id, x.DocumentNumber })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (existingOrder is not null)
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_REQUISITION_ALREADY_CONVERTED,
+                "The purchase requisition is already converted to a purchase order.",
+                new Dictionary<string, string>
+                {
+                    ["source.documentId"] = requisition.Id.ToString(),
+                    ["purchaseOrderId"] = existingOrder.Id.ToString(),
+                    ["purchaseOrderNumber"] = existingOrder.DocumentNumber,
+                });
+        }
+
         var requisitionLines = await database.PurchaseRequisitionLines
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.PurchaseRequisitionId == requisition.Id)

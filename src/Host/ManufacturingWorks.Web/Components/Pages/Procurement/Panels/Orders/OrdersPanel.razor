@@ -121,6 +121,30 @@
                                                                Disabled="@_busy"
                                                                OnConfirm="@(() => IssueOrderAsync(order))" />
                                             }
+                                            @if (CanReceiveAll(order))
+                                            {
+                                                <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 border-transparent bg-accent text-accent-ink hover:bg-accent-hover min-h-7 px-2.5 text-xs" @onclick="() => OpenReceiveChain(order)" disabled="@_busy">Receive all</button>
+                                            }
+                                            @if (CanReturnOrder(order))
+                                            {
+                                                <a class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer pointer-coarse:min-h-11 bg-surface border-line-strong text-accent-hover hover:bg-surface-2 min-h-7 px-2.5 text-xs" href="@ReturnHref(order)">Return</a>
+                                            }
+                                            @if (CanCloseOrder(order))
+                                            {
+                                                <ConfirmAction Label="Close" Variant="secondary"
+                                                               Prompt="@($"Close {order.DocumentNumber}?")"
+                                                               ConfirmLabel="Close order"
+                                                               Disabled="@_busy"
+                                                               OnConfirm="@(() => CloseOrderAsync(order))" />
+                                            }
+                                            @if (CanCancelOrder(order))
+                                            {
+                                                <ConfirmAction Label="Cancel" Variant="secondary"
+                                                               Prompt="@($"Cancel {order.DocumentNumber}? This cannot be undone.")"
+                                                               ConfirmLabel="Cancel order"
+                                                               Disabled="@_busy"
+                                                               OnConfirm="@(() => CancelOrderAsync(order))" />
+                                            }
                                             @if (CanRejectOrder(order))
                                             {
                                                 <button type="button" class="inline-flex items-center justify-center gap-1.5 rounded-control border font-semibold leading-[1.2] no-underline transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed pointer-coarse:min-h-11 bg-surface border-danger-line text-danger-text hover:bg-danger-bg min-h-7 px-2.5 text-xs" @onclick="() => BeginReject(order)" disabled="@_busy">Reject</button>
@@ -164,6 +188,7 @@
                              Position="@OrderPosition"
                              OnPrevious="() => StepOrder(-1)"
                              OnNext="() => StepOrder(1)"
+                             HasReceipts="@_goodsReceipts.Any(receipt => receipt.PurchaseOrderId == orderDetail.Id)"
                              OnClose="CloseOrderDetail"
                              OnIssue="IssueOrderAsync"
                              OnCloseOrder="CloseOrderAsync"

@@ -152,7 +152,8 @@ public static class ProcurementModule
         group.MapGet("/goods-receipts/{goodsReceiptId:guid}", GoodsReceiptsEndpoints.Get)
             .Produces<GoodsReceiptView>();
         group.MapPost("/goods-receipts/{goodsReceiptId:guid}/post", GoodsReceiptsEndpoints.Post)
-            .Produces<GoodsReceiptView>();
+            .Produces<GoodsReceiptView>()
+            .WithIdempotencyKey();
 
         group.MapGet("/purchase-returns", PurchaseReturnsEndpoints.List)
             .Produces<PageView<PurchaseReturnView>>()
@@ -166,7 +167,10 @@ public static class ProcurementModule
             .Produces<PurchaseReturnView>()
             .WithETag();
         group.MapPost("/purchase-returns/{purchaseReturnId:guid}/complete", PurchaseReturnsEndpoints.Complete)
-            .Produces<PurchaseReturnView>();
+            .Produces<PurchaseReturnView>()
+            .WithIfMatch()
+            .WithETag()
+            .WithIdempotencyKey();
 
         group.MapGet("/suppliers/{supplierId:guid}/delivery-performance", DeliveryPerformanceEndpoint.Handle)
             .Produces<DeliveryPerformanceView>();

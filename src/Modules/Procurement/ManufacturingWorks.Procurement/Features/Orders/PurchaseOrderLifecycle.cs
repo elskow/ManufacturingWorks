@@ -16,7 +16,7 @@ internal static class PurchaseOrderLifecycle
             [PurchaseOrderStatuses.Submitted] =
                 [PurchaseOrderStatuses.Draft, PurchaseOrderStatuses.PendingApproval, PurchaseOrderStatuses.Approved, PurchaseOrderStatuses.Rejected, PurchaseOrderStatuses.Cancelled],
             [PurchaseOrderStatuses.PendingApproval] =
-                [PurchaseOrderStatuses.Draft, PurchaseOrderStatuses.Approved, PurchaseOrderStatuses.Rejected],
+                [PurchaseOrderStatuses.Draft, PurchaseOrderStatuses.Approved, PurchaseOrderStatuses.Rejected, PurchaseOrderStatuses.Cancelled],
             [PurchaseOrderStatuses.Approved] = [PurchaseOrderStatuses.Issued, PurchaseOrderStatuses.Cancelled],
             [PurchaseOrderStatuses.Issued] =
                 [PurchaseOrderStatuses.PartiallyReceived, PurchaseOrderStatuses.FullyReceived, PurchaseOrderStatuses.Cancelled],

@@ -158,13 +158,16 @@ internal sealed record WaivePurchaseOrderLinePayload(Guid PurchaseOrderLineId, Q
 
 internal sealed record RejectPurchaseOrderRequest(string? Reason);
 
+internal sealed record ClosePurchaseOrderRequest(string? Reason);
+
 internal sealed record CreateGoodsReceiptRequest(
     Guid LegalEntityId,
     Guid PurchaseOrderId,
     Guid WarehouseId,
     Guid? StorageLocationId,
     DateTimeOffset? ReceivedAt,
-    IReadOnlyList<CreateGoodsReceiptLinePayload>? Lines);
+    IReadOnlyList<CreateGoodsReceiptLinePayload>? Lines,
+    Guid? SupplierId = null);
 
 internal sealed record CreateGoodsReceiptLinePayload(
     Guid PurchaseOrderLineId,
@@ -213,7 +216,8 @@ internal sealed record PurchaseOrderView(
     DateTimeOffset UpdatedAt,
     IReadOnlyList<PurchaseOrderLineView> Lines,
     Guid? CounterpartLegalEntityId,
-    Guid? IntercompanySalesOrderId);
+    Guid? IntercompanySalesOrderId,
+    string? CloseReason = null);
 
 internal sealed record LinkIntercompanySalesOrderRequest(
     Guid? SalesOrderId,
@@ -293,7 +297,9 @@ internal sealed record PurchaseReturnView(
     IReadOnlyList<Guid> InventoryMovementRefs,
     string? AccountingReference,
     Guid CreatedBy,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string Ownership = "owned",
+    Guid? OwnerPartyId = null);
 
 internal sealed record DeliveryPerformanceView(
     Guid SupplierId,

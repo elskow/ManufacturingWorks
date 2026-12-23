@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
@@ -115,8 +116,177 @@ internal static class ProcurementRequestContext
 
 internal static class ProcurementRequest
 {
+    private static readonly JsonSerializerOptions FingerprintOptions = new(JsonSerializerDefaults.Web);
+
     internal static Guid DeterministicId(Guid tenantId, string key) =>
         new(SHA256.HashData(Encoding.UTF8.GetBytes($"{tenantId:N}:{key}")).AsSpan(0, 16));
+
+    internal static string RequestFingerprint(object payload) =>
+        Convert.ToHexString(
+            SHA256.HashData(
+                Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload, FingerprintOptions))))
+            .ToLowerInvariant();
+
+    internal static string? OptionalIdempotencyKey(HttpRequest request)
+    {
+        var key = request.Headers["Idempotency-Key"].ToString().Trim();
+
+        if (key.Length == 0)
+        {
+            return null;
+        }
+
+        if (key.Length > Limits.IdempotencyKeyMaxLength)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                $"Idempotency-Key may not exceed {Limits.IdempotencyKeyMaxLength} characters.",
+                new Dictionary<string, string> { ["Idempotency-Key"] = $"At most {Limits.IdempotencyKeyMaxLength} characters." });
+        }
+
+        return key;
+    }
+
+    internal static async Task<IdempotencyKey?> FindIdempotencyAsync(
+        ProcurementDbContext database,
+        Guid tenantId,
+        string operation,
+        string key,
+        string fingerprint,
+        CancellationToken cancellationToken)
+    {
+        var existing = await database.IdempotencyKeys
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId && x.Operation == operation && x.Key == key,
+                cancellationToken);
+
+        if (existing is null)
+        {
+            return null;
+        }
+
+        EnsureIdempotencyFingerprint(existing, fingerprint);
+        return existing;
+    }
+
+    internal static void EnsureIdempotencyFingerprint(IdempotencyKey existing, string fingerprint)
+    {
+        var stored = existing.RequestFingerprint ?? "";
+
+        if (stored.Length > 0 && !string.Equals(stored, fingerprint, StringComparison.Ordinal))
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_IDEMPOTENCY_KEY_REUSED,
+                "The Idempotency-Key was already used with a different request payload.",
+                new Dictionary<string, string> { ["Idempotency-Key"] = "Already used." });
+        }
+    }
+
+    internal static void AddIdempotencyKey(
+        ProcurementDbContext database,
+        Guid tenantId,
+        string operation,
+        string key,
+        string fingerprint,
+        Guid resourceId,
+        DateTimeOffset now) =>
+        database.IdempotencyKeys.Add(new IdempotencyKey
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            Operation = operation,
+            Key = key,
+            RequestFingerprint = fingerprint,
+            ResourceId = resourceId,
+            CreatedAt = now,
+        });
+}
+
+internal static class ProcurementScope
+{
+    internal static async Task<WarehouseSnapshot> EnsureWarehouseAsync(
+        IWarehouseDirectory warehouses,
+        Guid tenantId,
+        Guid legalEntityId,
+        Guid warehouseId,
+        Guid? storageLocationId,
+        CancellationToken cancellationToken)
+    {
+        var warehouse = await warehouses.Find(warehouseId, cancellationToken);
+
+        if (warehouse is null || warehouse.TenantId != tenantId)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                "No warehouse matches the identifier.",
+                new Dictionary<string, string> { ["warehouseId"] = warehouseId.ToString() });
+        }
+
+        if (warehouse.LegalEntityId != legalEntityId)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_WAREHOUSE_ENTITY_MISMATCH,
+                "The warehouse belongs to another legal entity.",
+                new Dictionary<string, string>
+                {
+                    ["warehouseId"] = warehouseId.ToString(),
+                    ["legalEntityId"] = legalEntityId.ToString(),
+                });
+        }
+
+        if (!warehouse.IsActive)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "The warehouse is inactive.",
+                new Dictionary<string, string> { ["warehouseId"] = "Must be active." });
+        }
+
+        if (storageLocationId is { } locationId)
+        {
+            await EnsureLocationAsync(warehouses, warehouseId, locationId, cancellationToken);
+        }
+
+        return warehouse;
+    }
+
+    internal static async Task EnsureLocationAsync(
+        IWarehouseDirectory warehouses,
+        Guid warehouseId,
+        Guid storageLocationId,
+        CancellationToken cancellationToken)
+    {
+        var location = await warehouses.FindLocation(storageLocationId, cancellationToken);
+
+        if (location is null)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                "No storage location matches the identifier.",
+                new Dictionary<string, string> { ["storageLocationId"] = storageLocationId.ToString() });
+        }
+
+        if (location.WarehouseId != warehouseId)
+        {
+            throw new Rejection(
+                RejectionCodes.INVENTORY_LOCATION_WAREHOUSE_MISMATCH,
+                "The storage location belongs to another warehouse.",
+                new Dictionary<string, string>
+                {
+                    ["storageLocationId"] = storageLocationId.ToString(),
+                    ["warehouseId"] = warehouseId.ToString(),
+                });
+        }
+
+        if (!location.IsActive)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "The storage location is inactive.",
+                new Dictionary<string, string> { ["storageLocationId"] = "Must be active." });
+        }
+    }
 }
 
 internal static class ProcurementFormat

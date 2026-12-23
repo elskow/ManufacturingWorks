@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ManufacturingWorks.Contracts;
 using ManufacturingWorks.Contracts.Platform;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
@@ -11,6 +12,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
 {
     internal static async Task<IResult> Close(
         Guid purchaseOrderId,
+        ClosePurchaseOrderRequest? body,
         ProcurementDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
@@ -24,6 +26,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
         var correlationId = ProcurementRequestContext.CorrelationId(httpContextAccessor.HttpContext);
+        var reason = Format.Text(body?.Reason, "reason", 500, false);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -36,13 +39,14 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         PurchaseOrderLifecycle.EnsureTransition(order.Status, PurchaseOrderStatuses.Closed);
 
         var lines = await PurchaseOrderQueries.LockLinesAsync(database, tenantId, order.Id, cancellationToken);
+        var shortClose = lines.Any(x => PurchaseOrderQueries.Remaining(x) > 0);
 
-        if (lines.Any(x => PurchaseOrderQueries.Remaining(x) > 0))
+        if (shortClose && reason.Length == 0)
         {
             throw new Rejection(
                 RejectionCodes.PROCUREMENT_PO_NOT_CLOSABLE,
-                "A purchase order closes only when received plus cancelled plus waived equals ordered on every line.",
-                new Dictionary<string, string> { ["status"] = order.Status });
+                "Closing a purchase order with outstanding quantity requires a short-close reason.",
+                new Dictionary<string, string> { ["reason"] = "Required for a short close." });
         }
 
         var updated = order with
@@ -50,6 +54,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
             Version = order.Version + 1,
             Status = PurchaseOrderStatuses.Closed,
             ClosedAt = now,
+            CloseReason = reason.Length == 0 ? null : reason,
             UpdatedAt = now,
         };
 
@@ -71,6 +76,8 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                     purchaseOrderId = order.Id,
                     order.DocumentNumber,
                     closedAt = now,
+                    closeReason = updated.CloseReason,
+                    shortClose,
                     totals = new
                     {
                         ordered = lines.Sum(x => x.OrderedQuantity),
@@ -92,7 +99,14 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 order.Id,
                 order.LegalEntityId,
                 new { status = order.Status, version = order.Version },
-                new { status = updated.Status, version = updated.Version, closedAt = now }),
+                new
+                {
+                    status = updated.Status,
+                    version = updated.Version,
+                    closedAt = now,
+                    closeReason = updated.CloseReason,
+                    shortClose,
+                }),
             cancellationToken);
 
         context.SetVersionHeader(updated.Version);

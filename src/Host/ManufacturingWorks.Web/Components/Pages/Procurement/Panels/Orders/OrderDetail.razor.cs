@@ -31,6 +31,8 @@ public partial class OrderDetail
 
     [Parameter] public EventCallback OnNext { get; set; }
 
+    [Parameter] public bool HasReceipts { get; set; }
+
     [Parameter] public bool HasPrevious { get; set; }
 
     [Parameter] public bool HasNext { get; set; }
@@ -78,10 +80,16 @@ public partial class OrderDetail
     private string _revisePromisedDate = "";
     private List<ReviseLineDraft> _reviseLines = [];
 
+    private bool _closing;
+    private string _closeReason = "";
+    private bool _closeBusy;
+    private ApiProblem? _closeProblem;
+
     private bool _canReceiptPost => Session.HasPermission("procurement.receipt.post");
     private bool _canOrderManage => Session.HasPermission("procurement.order.manage");
     private bool _canOrderApprove => Session.HasPermission("procurement.order.approve");
     private bool _canOrderAmend => Session.HasPermission("procurement.po.amend");
+    private bool _canReturnManage => Session.HasPermission("procurement.return.manage");
     private bool _canSubledgerManage => Session.HasPermission("accounting.subledger.manage");
     private bool _canLedgerPost => Session.HasPermission("accounting.ledger.post");
 
@@ -113,6 +121,7 @@ public partial class OrderDetail
         _amending = false;
         _waiving = false;
         _revising = false;
+        _closing = false;
         _versionHistory = null;
         _historyProblem = null;
 
@@ -131,7 +140,7 @@ public partial class OrderDetail
 
     private bool CanReceiveAll(PurchaseOrder order) =>
         _canReceiptPost
-        && order.Status is "approved" or "issued" or "partially_received"
+        && order.Status is "issued" or "partially_received"
         && order.Lines.Any(line => line.RemainingQuantity.Amount > 0);
 
     private bool CanInvoiceReceived(PurchaseOrder order) =>
@@ -164,12 +173,24 @@ public partial class OrderDetail
     private bool CanCancel(PurchaseOrder order) =>
         _canOrderManage
         && order.Status is "draft" or "rejected" or "submitted" or "approved" or "issued" or "partially_received"
-        && (order.Lines.All(line => line.ReceivedQuantity.Amount == 0) || _canOrderApprove);
+        && !HasReceipts
+        && order.Lines.All(line => line.ReceivedQuantity.Amount == 0);
 
     private bool CanCloseOrder(PurchaseOrder order) =>
         _canOrderApprove
-        && order.Status is "partially_received" or "fully_received"
-        && order.Lines.All(line => line.RemainingQuantity.Amount == 0);
+        && order.Status is "partially_received" or "fully_received";
+
+    private bool CanShortClose(PurchaseOrder order) =>
+        CanCloseOrder(order) && order.Lines.Any(line => line.RemainingQuantity.Amount > 0);
+
+    private bool CanCloseFullyReceived(PurchaseOrder order) =>
+        CanCloseOrder(order) && order.Lines.All(line => line.RemainingQuantity.Amount == 0);
+
+    private bool CanReturnOrder =>
+        _canReturnManage
+        && HasReceipts
+        && Order.Status is "issued" or "partially_received" or "fully_received"
+        && Order.Lines.Any(line => line.ReceivedQuantity.Amount > 0);
 
     private decimal InvoiceableSubtotal(PurchaseOrder order) =>
         order.Lines.Sum(line => Math.Max(0m, line.ReceivedQuantity.Amount - line.InvoicedQuantity.Amount) * line.UnitPrice.AmountValue);
@@ -215,6 +236,56 @@ public partial class OrderDetail
         }
 
         await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} approved.");
+    }
+
+    private void BeginClose()
+    {
+        _actionProblem = null;
+        _closeProblem = null;
+        _closeReason = "";
+        _closing = true;
+    }
+
+    private void CancelClose()
+    {
+        if (_closeBusy)
+        {
+            return;
+        }
+
+        _closing = false;
+        _closeReason = "";
+        _closeProblem = null;
+    }
+
+    private async Task ConfirmCloseAsync()
+    {
+        _closeProblem = null;
+
+        if (string.IsNullOrWhiteSpace(_closeReason))
+        {
+            _closeProblem = Missing("reason", "Enter a short-close reason.");
+            return;
+        }
+
+        _closeBusy = true;
+
+        var result = await Api.PostAsync<PurchaseOrder>(
+            $"purchase-orders/{Order.Id}/close",
+            new { reason = _closeReason.Trim() },
+            ifMatch: Order.Version);
+
+        _closeBusy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _closeProblem = result.Problem;
+            return;
+        }
+
+        _closing = false;
+        _closeReason = "";
+        await OnUpdated.InvokeAsync($"Purchase order {result.Value.DocumentNumber} closed.");
     }
 
     private async Task CancelOrderAsync()

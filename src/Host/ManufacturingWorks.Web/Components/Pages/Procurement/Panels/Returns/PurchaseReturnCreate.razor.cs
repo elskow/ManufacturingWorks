@@ -13,6 +13,8 @@ public partial class PurchaseReturnCreate
 
     [Parameter, EditorRequired] public IReadOnlyList<Item> Items { get; set; } = [];
 
+    [Parameter] public Guid? OrderPreselect { get; set; }
+
     [Parameter] public IReadOnlyDictionary<Guid, decimal> ReturnedQuantities { get; set; } = new Dictionary<Guid, decimal>();
 
     [Parameter] public EventCallback<PurchaseReturn> OnCreated { get; set; }
@@ -30,9 +32,16 @@ public partial class PurchaseReturnCreate
     private string _returnReason = "";
     private Guid? _returnLotId;
     private List<LotView> _returnLots = [];
-    private Guid? _returnSerialId;
+    private HashSet<Guid> _returnSerialIds = [];
     private List<SerialView> _returnSerials = [];
     private string? _returnKey;
+
+    private Item? SelectedItem =>
+        ReturnLines.FirstOrDefault(x => x.Id == _returnLineId) is { } line
+            ? Items.FirstOrDefault(x => x.Id == line.ItemId)
+            : null;
+
+    private string TrackingPolicy => SelectedItem?.TrackingPolicy ?? "none";
 
     private decimal Returned(Guid purchaseOrderLineId) =>
         ReturnedQuantities.TryGetValue(purchaseOrderLineId, out var quantity) ? quantity : 0m;
@@ -49,6 +58,14 @@ public partial class PurchaseReturnCreate
     protected override async Task OnInitializedAsync()
     {
         _returnWarehouseId = Warehouses.FirstOrDefault()?.Id;
+
+        if (OrderPreselect is { } orderId && Orders.Any(x => x.Id == orderId))
+        {
+            _returnOrderId = orderId;
+            await ReturnOrderChangedAsync();
+            return;
+        }
+
         await ReturnWarehouseChangedAsync();
     }
 
@@ -75,7 +92,7 @@ public partial class PurchaseReturnCreate
         _returnQuantity = line is null ? "" : Returnable(line).ToString("0.000000", CultureInfo.InvariantCulture);
         _returnLotId = null;
         _returnLots = [];
-        _returnSerialId = null;
+        _returnSerialIds.Clear();
         _returnSerials = [];
 
         if (line is null)
@@ -138,6 +155,29 @@ public partial class PurchaseReturnCreate
             return;
         }
 
+        var tracking = Items.FirstOrDefault(x => x.Id == line.ItemId)?.TrackingPolicy ?? "none";
+
+        if (tracking == "lot" && _returnLotId is null)
+        {
+            _actionProblem = Missing("lotId", "Choose the lot for this lot-tracked item.");
+            return;
+        }
+
+        if (tracking == "serial")
+        {
+            if (_returnSerialIds.Count == 0)
+            {
+                _actionProblem = Missing("serialIds", "Choose at least one serial number for this serial-tracked item.");
+                return;
+            }
+
+            if (parsedQuantity != _returnSerialIds.Count)
+            {
+                _actionProblem = Missing("quantity", "Choose one serial number per returned unit.");
+                return;
+            }
+        }
+
         _busy = true;
         _returnKey ??= NewKey("purchase_return");
 
@@ -151,8 +191,8 @@ public partial class PurchaseReturnCreate
                 reasonCode = _returnReason.Trim(),
                 warehouseId,
                 storageLocationId = locationId,
-                lotId = _returnLotId,
-                serialIds = _returnSerialId is { } serialId ? new[] { serialId } : null,
+                lotId = tracking == "lot" ? _returnLotId : null,
+                serialIds = tracking == "serial" ? _returnSerialIds.ToArray() : null,
             },
             idempotencyKey: _returnKey);
 
@@ -168,11 +208,23 @@ public partial class PurchaseReturnCreate
         _returnReason = "";
         _returnLotId = null;
         _returnLots = [];
-        _returnSerialId = null;
+        _returnSerialIds.Clear();
         _returnSerials = [];
         await OnCreated.InvokeAsync(result.Value);
         _returnOrderId = null;
         _returnLineId = null;
+    }
+
+    private void ToggleReturnSerial(Guid serialId, object? value)
+    {
+        if (value is true)
+        {
+            _returnSerialIds.Add(serialId);
+        }
+        else
+        {
+            _returnSerialIds.Remove(serialId);
+        }
     }
 
     private string ItemLabel(Guid itemId)

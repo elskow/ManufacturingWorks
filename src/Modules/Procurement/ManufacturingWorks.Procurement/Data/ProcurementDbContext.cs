@@ -109,6 +109,7 @@ public sealed class ProcurementDbContext(DbContextOptions<ProcurementDbContext> 
             entity.Property(x => x.SourceDocumentNumber).HasMaxLength(64);
             entity.Property(x => x.PaymentTermsCode).HasMaxLength(32);
             entity.Property(x => x.RejectionReason).HasMaxLength(500);
+            entity.Property(x => x.CloseReason).HasMaxLength(500);
             entity.Property(x => x.OrderedTotal).HasPrecision(19, 4);
         });
 
@@ -194,6 +195,7 @@ public sealed class ProcurementDbContext(DbContextOptions<ProcurementDbContext> 
             entity.HasIndex(x => new { x.TenantId, x.PurchaseOrderLineId });
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.ReasonCode).HasMaxLength(48);
+            entity.Property(x => x.Ownership).HasMaxLength(32).HasDefaultValue("owned");
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
             entity.HasOne<PurchaseReturn>().WithMany()
                 .HasForeignKey(x => x.PurchaseReturnId)
@@ -262,6 +264,7 @@ public sealed class ProcurementDbContext(DbContextOptions<ProcurementDbContext> 
             entity.HasIndex(x => new { x.TenantId, x.Operation, x.Key }).IsUnique();
             entity.Property(x => x.Operation).HasMaxLength(48);
             entity.Property(x => x.Key).HasMaxLength(200);
+            entity.Property(x => x.RequestFingerprint).HasMaxLength(64).HasDefaultValue("");
         });
 
         modelBuilder.Entity<GoodsReceipt>().HasIndex(x => new { x.TenantId, x.Id });

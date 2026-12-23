@@ -50,6 +50,18 @@ internal static partial class PurchaseOrderLifecycleEndpoints
 
         request.RequireVersion(order.Version);
 
+        if (await database.GoodsReceipts.AnyAsync(
+                x => x.TenantId == tenantId
+                    && x.PurchaseOrderId == order.Id
+                    && x.Status == GoodsReceiptStatuses.Posted,
+                cancellationToken))
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_RECEIPTS_EXIST,
+                "A purchase order with a goods receipt cannot be amended.",
+                new Dictionary<string, string> { ["purchaseOrderId"] = order.Id.ToString() });
+        }
+
         if (order.Status is not (PurchaseOrderStatuses.Approved
             or PurchaseOrderStatuses.Issued
             or PurchaseOrderStatuses.PartiallyReceived))
@@ -61,6 +73,18 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         }
 
         var lines = await PurchaseOrderQueries.LockLinesAsync(database, tenantId, order.Id, cancellationToken);
+        var lineIds = lines.Select(x => x.Id).ToList();
+        var returnedByLine = await database.PurchaseReturnLines
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && lineIds.Contains(x.PurchaseOrderLineId)
+                && database.PurchaseReturns.Any(header =>
+                    header.TenantId == tenantId
+                    && header.Id == x.PurchaseReturnId
+                    && header.Status == PurchaseReturnStatuses.Completed))
+            .GroupBy(x => x.PurchaseOrderLineId)
+            .Select(group => new { LineId = group.Key, Quantity = group.Sum(x => x.Quantity) })
+            .ToDictionaryAsync(x => x.LineId, x => x.Quantity, cancellationToken);
         var tracked = lines.ToDictionary(x => x.Id);
         var current = lines.ToDictionary(x => x.Id);
         var changed = new List<object>(body.Lines.Count);
@@ -95,16 +119,20 @@ internal static partial class PurchaseOrderLifecycleEndpoints
 
                 var accounted = Amounts.RoundQuantity(
                     line.ReceivedQuantity + line.CancelledQuantity + line.WaivedQuantity);
+                var returned = returnedByLine.GetValueOrDefault(line.Id);
+                var minimum = Amounts.RoundQuantity(Math.Max(accounted, returned));
 
-                if (quantity.Value < accounted)
+                if (quantity.Value < minimum)
                 {
                     throw new Rejection(
                         RejectionCodes.PROCUREMENT_QUANTITY_BELOW_RECEIVED,
-                        "The ordered quantity cannot fall below the received, cancelled, and waived quantity.",
+                        "The ordered quantity cannot fall below the received, returned, cancelled, and waived quantity.",
                         new Dictionary<string, string>
                         {
                             ["purchaseOrderLineId"] = line.Id.ToString(),
-                            ["minimum"] = accounted.ToString("0.000000"),
+                            ["minimum"] = minimum.ToString("0.000000"),
+                            ["received"] = line.ReceivedQuantity.ToString("0.000000"),
+                            ["returned"] = returned.ToString("0.000000"),
                         });
                 }
 

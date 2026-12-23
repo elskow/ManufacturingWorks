@@ -94,6 +94,7 @@ public static class WebhookCatalog
         [
             "GoodsReceiptRequested",
             "PurchaseOrderAmended",
+            "PurchaseOrderCancelled",
             "PurchaseOrderClosed",
             "PurchaseOrderIssued",
             "PurchaseRequisitionApproved",

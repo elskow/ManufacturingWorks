@@ -284,6 +284,14 @@ namespace ManufacturingWorks.Procurement.Migrations
                         .HasColumnType("character varying(48)")
                         .HasColumnName("operation");
 
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("")
+                        .HasColumnName("request_fingerprint");
+
                     b.Property<Guid>("ResourceId")
                         .HasColumnType("uuid")
                         .HasColumnName("resource_id");
@@ -419,6 +427,11 @@ namespace ManufacturingWorks.Procurement.Migrations
                     b.Property<int>("ApprovalInstanceNumber")
                         .HasColumnType("integer")
                         .HasColumnName("approval_instance_number");
+
+                    b.Property<string>("CloseReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("close_reason");
 
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1020,6 +1033,18 @@ namespace ManufacturingWorks.Procurement.Migrations
                     b.Property<Guid?>("LotId")
                         .HasColumnType("uuid")
                         .HasColumnName("lot_id");
+
+                    b.Property<Guid?>("OwnerPartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_party_id");
+
+                    b.Property<string>("Ownership")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("owned")
+                        .HasColumnName("ownership");
 
                     b.Property<Guid>("PurchaseOrderLineId")
                         .HasColumnType("uuid")

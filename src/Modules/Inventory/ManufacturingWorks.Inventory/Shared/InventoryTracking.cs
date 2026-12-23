@@ -113,14 +113,21 @@ internal static class InventoryTracking
     {
         if (create)
         {
-            await database.Database.ExecuteSqlInterpolatedAsync(
+            var inserted = await database.Database.ExecuteSqlInterpolatedAsync(
                 $"""
                  INSERT INTO inventory.serial_numbers (id, tenant_id, item_id, code, lot_id, created_at)
                  VALUES ({Guid.NewGuid()}, {tenantId}, {itemId}, {code}, {lotId}::uuid, {now})
-                 ON CONFLICT (tenant_id, item_id, code)
-                 DO UPDATE SET lot_id = COALESCE(serial_numbers.lot_id, EXCLUDED.lot_id)
+                 ON CONFLICT (tenant_id, item_id, code) DO NOTHING
                  """,
                 cancellationToken);
+
+            if (inserted == 0)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_SERIAL_DUPLICATE,
+                    "A serial number with this code already exists for the item.",
+                    new Dictionary<string, string> { ["serialCode"] = code });
+            }
         }
 
         return await database.SerialNumbers

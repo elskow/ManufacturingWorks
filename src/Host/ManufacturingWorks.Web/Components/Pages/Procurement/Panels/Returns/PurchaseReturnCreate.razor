@@ -45,8 +45,8 @@
                         </div>
                         <div class="min-w-0">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="return-lot">Lot / batch <span class="font-normal text-muted">existing lots for the item</span></label>
-                            <select id="return-lot" @bind="_returnLotId" disabled="@(_returnLots.Count == 0)">
-                                <option value="">No lot</option>
+                            <select id="return-lot" @bind="_returnLotId" required="@(TrackingPolicy == "lot")" disabled="@(TrackingPolicy != "lot" || _returnLots.Count == 0)">
+                                <option value="">@(TrackingPolicy == "lot" ? "Choose a lot" : "No lot")</option>
                                 @foreach (var lot in _returnLots)
                                 {
                                     <option value="@lot.Id">@lot.Code@(lot.ExpiresAt is null ? "" : $" · expires {lot.ExpiresAt:yyyy-MM-dd}")</option>
@@ -54,14 +54,35 @@
                             </select>
                         </div>
                         <div class="min-w-0">
-                            <label class="block mb-1 text-xs font-semibold text-ink" for="return-serial">Serial <span class="font-normal text-muted">existing serials for the item</span></label>
-                            <select id="return-serial" @bind="_returnSerialId" disabled="@(_returnSerials.Count == 0)">
-                                <option value="">No serial</option>
-                                @foreach (var serial in _returnSerials)
-                                {
-                                    <option value="@serial.Id">@serial.Code</option>
-                                }
-                            </select>
+                            @if (TrackingPolicy == "serial")
+                            {
+                                <fieldset id="return-serial" class="m-0 min-w-0 border-0 p-0">
+                                    <legend class="mb-1 block text-xs font-semibold text-ink">Serial numbers <span class="font-normal text-muted">select one per returned unit</span></legend>
+                                    @if (_returnSerials.Count == 0)
+                                    {
+                                        <p class="m-0 text-xs text-muted">No serials are available for this item.</p>
+                                    }
+                                    else
+                                    {
+                                        <div class="flex max-h-28 flex-wrap gap-x-3 gap-y-1 overflow-auto rounded-control border border-line p-2 text-xs">
+                                            @foreach (var serial in _returnSerials)
+                                            {
+                                                <label class="inline-flex items-center gap-1.5 font-medium text-ink">
+                                                    <input type="checkbox" checked="@_returnSerialIds.Contains(serial.Id)" @onchange="e => ToggleReturnSerial(serial.Id, e.Value)" />
+                                                    <span>@serial.Code</span>
+                                                </label>
+                                            }
+                                        </div>
+                                    }
+                                </fieldset>
+                            }
+                            else
+                            {
+                                <label class="block mb-1 text-xs font-semibold text-ink" for="return-serial">Serial <span class="font-normal text-muted">not serial-tracked</span></label>
+                                <select id="return-serial" disabled>
+                                    <option value="">No serial</option>
+                                </select>
+                            }
                         </div>
                         <div class="min-w-0">
                             <label class="block mb-1 text-xs font-semibold text-ink" for="return-quantity">Quantity</label>

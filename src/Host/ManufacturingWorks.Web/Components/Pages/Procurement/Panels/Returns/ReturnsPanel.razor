@@ -23,6 +23,7 @@
                 <PurchaseReturnCreate Orders="ReturnableOrders"
                                       Warehouses="WarehousesForEntity"
                                       Items="_items"
+                                      OrderPreselect="OrderPreselect"
                                       ReturnedQuantities="ReturnedByLine"
                                       OnCreated="ReturnCreatedAsync" />
             }
@@ -45,6 +46,7 @@
                                 <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Line</th>
                                 <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-right text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Quantity</th>
                                 <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Reason</th>
+                                <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Ownership</th>
                                 <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Status</th>
                                 <th scope="col" class="h-10 whitespace-nowrap border-b border-line-strong bg-surface-2/60 px-2.5 text-left text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted">Created</th>
                             </tr>
@@ -61,11 +63,12 @@
                                     </td>
                                     <td class="border-b border-line px-2.5 py-2.5 font-mono text-[0.82em] max-sm:block max-sm:border-0 max-sm:px-0 max-sm:pb-0 max-sm:pt-1">
                                         @OrderNumber(purchaseReturn.PurchaseOrderId)
-                                        <span class="mt-1 block font-sans text-xs text-muted sm:hidden">@Display.Quantity(purchaseReturn.Quantity) · @Display.Label(purchaseReturn.ReasonCode) · @Display.Timestamp(purchaseReturn.CreatedAt)</span>
+                                        <span class="mt-1 block font-sans text-xs text-muted sm:hidden">@Display.Quantity(purchaseReturn.Quantity) · @Display.Label(purchaseReturn.ReasonCode) · @purchaseReturn.Ownership · @Display.Timestamp(purchaseReturn.CreatedAt)</span>
                                     </td>
                                     <td class="border-b border-line px-2.5 py-2.5 font-mono text-[0.82em] max-sm:hidden">@ShortId(purchaseReturn.PurchaseOrderLineId)</td>
                                     <td class="border-b border-line px-2.5 py-2.5 text-right tabular-nums max-sm:hidden">@Display.Quantity(purchaseReturn.Quantity)</td>
                                     <td class="border-b border-line px-2.5 py-2.5 max-sm:hidden">@purchaseReturn.ReasonCode</td>
+                                    <td class="border-b border-line px-2.5 py-2.5 max-sm:hidden">@purchaseReturn.Ownership@(purchaseReturn.OwnerPartyId is { } owner ? $" · {ShortId(owner)}" : "")</td>
                                     <td class="border-b border-line px-2.5 py-2.5 max-sm:hidden"><span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap border-line bg-surface-2 text-muted @Display.BadgeClass(purchaseReturn.Status)">@Display.Label(purchaseReturn.Status)</span></td>
                                     <td class="border-b border-line px-2.5 py-2.5 max-sm:hidden">@Display.Timestamp(purchaseReturn.CreatedAt)</td>
                                 </tr>

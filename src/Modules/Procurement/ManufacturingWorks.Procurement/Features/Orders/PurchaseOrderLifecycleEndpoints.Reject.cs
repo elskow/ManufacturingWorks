@@ -45,15 +45,16 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 new Dictionary<string, string> { ["status"] = order.Status });
         }
 
-        if (order.ApprovalInstanceId is { } instanceId)
-        {
-            await approvalWorkflow.Reject(instanceId, reason, cancellationToken);
-        }
-        else if (order.CreatedBy == session.UserId)
+        if (order.CreatedBy == session.UserId)
         {
             throw new Rejection(
                 RejectionCodes.WORKFLOW_SELF_APPROVAL_FORBIDDEN,
                 "The creator cannot reject the own purchase order.");
+        }
+
+        if (order.ApprovalInstanceId is { } instanceId)
+        {
+            await approvalWorkflow.Reject(instanceId, reason, cancellationToken);
         }
 
         var updated = order with

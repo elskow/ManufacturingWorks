@@ -42,7 +42,7 @@
             <ReceiptsPanel @key="entityId" EntityId="entityId" OrderPreselect="ReceiptOrderPreselect" ReceiptPreselect="ReceiptDetailPreselect" />
             break;
         case "returns":
-            <ReturnsPanel @key="entityId" EntityId="entityId" />
+            <ReturnsPanel @key="entityId" EntityId="entityId" OrderPreselect="ReceiptOrderPreselect" />
             break;
         case "matching":
             <MatchingPanel @key="entityId" EntityId="entityId" InvoicePreselect="InvoicePreselect" />

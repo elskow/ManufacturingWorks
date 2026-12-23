@@ -31,6 +31,7 @@ internal static class GoodsReceiptsEndpoints
         IScopeAuthorizer scopeAuthorizer,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
+        IWarehouseDirectory warehouses,
         IExchangeRateReader fxRates,
         IStockMovementPostings stockMovements,
         IAccountingPosting accounting,
@@ -88,12 +89,14 @@ internal static class GoodsReceiptsEndpoints
         await scopeAuthorizer.DemandWarehouse(ProcurementPermissions.ReceiptPost, body.WarehouseId, cancellationToken);
 
         var idempotencyKey = request.IdempotencyKey();
-
-        var replay = await database.IdempotencyKeys
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Operation == "goods_receipt" && x.Key == idempotencyKey,
-                cancellationToken);
+        var fingerprint = ProcurementRequest.RequestFingerprint(body);
+        var replay = await ProcurementRequest.FindIdempotencyAsync(
+            database,
+            tenantId,
+            "goods_receipt",
+            idempotencyKey,
+            fingerprint,
+            cancellationToken);
 
         if (replay is not null)
         {
@@ -102,6 +105,7 @@ internal static class GoodsReceiptsEndpoints
 
         var entity = await legalEntities.Get(body.LegalEntityId, cancellationToken);
         ProcurementFormat.EnsureActive(entity);
+        await ProcurementScope.EnsureWarehouseAsync(warehouses, tenantId, body.LegalEntityId, body.WarehouseId, body.StorageLocationId, cancellationToken);
 
         var receivedAt = (body.ReceivedAt ?? now).ToUniversalTime();
         var receiptId = ProcurementRequest.DeterministicId(tenantId, idempotencyKey);
@@ -133,11 +137,25 @@ internal static class GoodsReceiptsEndpoints
                 new Dictionary<string, string> { ["status"] = order.Status });
         }
 
-        var concurrentReplay = await database.IdempotencyKeys
-            .AsNoTracking()
-            .FirstOrDefaultAsync(
-                x => x.TenantId == tenantId && x.Operation == "goods_receipt" && x.Key == idempotencyKey,
-                cancellationToken);
+        if (body.SupplierId is { } supplierId && supplierId != Guid.Empty && supplierId != order.SupplierId)
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_SUPPLIER_MISMATCH,
+                "The receipt supplier does not match the purchase order supplier.",
+                new Dictionary<string, string>
+                {
+                    ["supplierId"] = supplierId.ToString(),
+                    ["purchaseOrderSupplierId"] = order.SupplierId.ToString(),
+                });
+        }
+
+        var concurrentReplay = await ProcurementRequest.FindIdempotencyAsync(
+            database,
+            tenantId,
+            "goods_receipt",
+            idempotencyKey,
+            fingerprint,
+            cancellationToken);
 
         if (concurrentReplay is not null)
         {
@@ -150,6 +168,7 @@ internal static class GoodsReceiptsEndpoints
 
         var prepared = new List<PreparedReceiptLine>(body.Lines.Count);
         var acceptedByOrderLine = new Dictionary<Guid, decimal>();
+        var seenSerialIds = new HashSet<Guid>();
 
         foreach (var line in body.Lines)
         {
@@ -294,6 +313,14 @@ internal static class GoodsReceiptsEndpoints
                     new Dictionary<string, string> { ["lotCode"] = "Use a lot code or a lot identifier." });
             }
 
+            if (line.LotId is not null && !item.Tracking.LotTracked)
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_LOT_NOT_APPLICABLE,
+                    $"The item {item.Code} is not lot-tracked.",
+                    new Dictionary<string, string> { ["lotId"] = "The item is not lot-tracked." });
+            }
+
             if (!string.IsNullOrWhiteSpace(line.LotCode) && !item.Tracking.LotTracked)
             {
                 throw new Rejection(
@@ -312,6 +339,23 @@ internal static class GoodsReceiptsEndpoints
 
             var lotId = line.LotId;
 
+            if (line.LotId is { } explicitLotId)
+            {
+                var explicitLot = await tracking.FindLot(explicitLotId, cancellationToken)
+                    ?? throw new Rejection(
+                        RejectionCodes.INVENTORY_LOT_NOT_FOUND,
+                        "No lot matches the identifier.",
+                        new Dictionary<string, string> { ["lotId"] = explicitLotId.ToString() });
+
+                if (explicitLot.ItemId != orderLine.ItemId)
+                {
+                    throw new Rejection(
+                        RejectionCodes.INVENTORY_LOT_ITEM_MISMATCH,
+                        "The lot belongs to another item.",
+                        new Dictionary<string, string> { ["lotId"] = explicitLotId.ToString() });
+                }
+            }
+
             if (!string.IsNullOrWhiteSpace(line.LotCode))
             {
                 var lot = await tracking.ResolveLot(
@@ -324,7 +368,17 @@ internal static class GoodsReceiptsEndpoints
                 lotId = lot.Id;
             }
 
-            var serialIds = (line.SerialIds ?? []).Distinct().ToArray();
+            var suppliedSerialIds = line.SerialIds ?? [];
+
+            if (suppliedSerialIds.Count != suppliedSerialIds.Distinct().Count())
+            {
+                throw new Rejection(
+                    RejectionCodes.INVENTORY_SERIAL_DUPLICATE,
+                    "A serial number appears more than once on the receipt.",
+                    new Dictionary<string, string> { ["serialIds"] = "Duplicate serial number." });
+            }
+
+            var serialIds = suppliedSerialIds.Distinct().ToArray();
 
             if (!string.IsNullOrWhiteSpace(line.SerialCode) && serialIds.Length > 0)
             {
@@ -354,12 +408,61 @@ internal static class GoodsReceiptsEndpoints
                 serialIds = [serial.Id];
             }
 
-            if (serialIds.Length > 0 && acceptedOrdered != serialIds.Length)
+            foreach (var serialId in serialIds)
+            {
+                var serialReference = await tracking.FindSerial(serialId, cancellationToken)
+                    ?? throw new Rejection(
+                        RejectionCodes.INVENTORY_SERIAL_NOT_FOUND,
+                        "No serial number matches the identifier.",
+                        new Dictionary<string, string> { ["serialIds"] = serialId.ToString() });
+
+                if (serialReference.ItemId != orderLine.ItemId)
+                {
+                    throw new Rejection(
+                        RejectionCodes.INVENTORY_SERIAL_ITEM_MISMATCH,
+                        "A serial number belongs to another item.",
+                        new Dictionary<string, string> { ["serialIds"] = serialId.ToString() });
+                }
+
+                if (lotId is { } expectedLotId
+                    && serialReference.LotId is { } serialLotId
+                    && serialLotId != expectedLotId)
+                {
+                    throw new Rejection(
+                        RejectionCodes.INVENTORY_SERIAL_LOT_MISMATCH,
+                        "A serial number belongs to another lot.",
+                        new Dictionary<string, string> { ["serialIds"] = serialId.ToString() });
+                }
+
+                if (!seenSerialIds.Add(serialId))
+                {
+                    throw new Rejection(
+                        RejectionCodes.INVENTORY_SERIAL_DUPLICATE,
+                        "A serial number appears more than once on the receipt.",
+                        new Dictionary<string, string> { ["serialIds"] = serialId.ToString() });
+                }
+            }
+
+            if (item.Tracking.SerialTracked)
+            {
+                if (serialIds.Length != acceptedOrdered)
+                {
+                    throw new Rejection(
+                        RejectionCodes.PROCUREMENT_SERIAL_QUANTITY_INVALID,
+                        "The receipt quantity must equal the number of serial numbers.",
+                        new Dictionary<string, string>
+                        {
+                            ["quantity"] = acceptedOrdered.ToString("0.000000"),
+                            ["serialIds"] = serialIds.Length.ToString(),
+                        });
+                }
+            }
+            else if (serialIds.Length > 0)
             {
                 throw new Rejection(
-                    RejectionCodes.PROCUREMENT_SERIAL_QUANTITY_INVALID,
-                    "The receipt quantity must equal the number of serial numbers.",
-                    new Dictionary<string, string> { ["serialIds"] = serialIds.Length.ToString() });
+                    RejectionCodes.INVENTORY_SERIAL_NOT_APPLICABLE,
+                    $"The item {item.Code} is not serial-tracked.",
+                    new Dictionary<string, string> { ["serialIds"] = "The item is not serial-tracked." });
             }
 
             if (line.StorageLocationId == Guid.Empty)
@@ -371,6 +474,11 @@ internal static class GoodsReceiptsEndpoints
             }
 
             var storageLocationId = line.StorageLocationId ?? body.StorageLocationId;
+
+            if (storageLocationId is { } resolvedStorageLocationId)
+            {
+                await ProcurementScope.EnsureLocationAsync(warehouses, body.WarehouseId, resolvedStorageLocationId, cancellationToken);
+            }
 
             prepared.Add(new PreparedReceiptLine(
                 orderLine.Id,
@@ -501,15 +609,14 @@ internal static class GoodsReceiptsEndpoints
                     now,
                     requestCorrelationId));
         }
-        database.IdempotencyKeys.Add(new IdempotencyKey
-        {
-            Id = Guid.NewGuid(),
-            TenantId = tenantId,
-            Operation = "goods_receipt",
-            Key = idempotencyKey,
-            ResourceId = receiptId,
-            CreatedAt = now,
-        });
+        ProcurementRequest.AddIdempotencyKey(
+            database,
+            tenantId,
+            "goods_receipt",
+            idempotencyKey,
+            fingerprint,
+            receiptId,
+            now);
 
         try
         {
@@ -531,6 +638,7 @@ internal static class GoodsReceiptsEndpoints
                 throw;
             }
 
+            ProcurementRequest.EnsureIdempotencyFingerprint(existing, fingerprint);
             return Results.Ok(await GoodsReceiptQueries.ViewAsync(database, tenantId, existing.ResourceId, cancellationToken));
         }
 
@@ -538,6 +646,7 @@ internal static class GoodsReceiptsEndpoints
             database,
             stockMovements,
             legalEntities,
+            warehouses,
             fxRates,
             auditTrail,
             httpContextAccessor,
@@ -554,14 +663,17 @@ internal static class GoodsReceiptsEndpoints
         IScopeAuthorizer scopeAuthorizer,
         IStockMovementPostings stockMovements,
         ILegalEntityDirectory legalEntities,
+        IWarehouseDirectory warehouses,
         IExchangeRateReader fxRates,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
+        HttpRequest request,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
+        request.IdempotencyKey();
 
         var receipt = await GoodsReceiptQueries.FindAsync(database, tenantId, goodsReceiptId, cancellationToken)
             ?? throw new Rejection(
@@ -577,6 +689,7 @@ internal static class GoodsReceiptsEndpoints
             database,
             stockMovements,
             legalEntities,
+            warehouses,
             fxRates,
             auditTrail,
             httpContextAccessor,
@@ -591,6 +704,7 @@ internal static class GoodsReceiptsEndpoints
         ProcurementDbContext database,
         IStockMovementPostings stockMovements,
         ILegalEntityDirectory legalEntities,
+        IWarehouseDirectory warehouses,
         IExchangeRateReader fxRates,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
@@ -607,7 +721,7 @@ internal static class GoodsReceiptsEndpoints
                 cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No goods receipt matches the identifier.");
 
-        var receiptLines = await database.GoodsReceiptLines
+        var initialLines = await database.GoodsReceiptLines
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.GoodsReceiptId == goodsReceiptId)
             .OrderBy(x => x.LineNumber)
@@ -615,7 +729,7 @@ internal static class GoodsReceiptsEndpoints
 
         if (receipt.Status == GoodsReceiptStatuses.Posted)
         {
-            return GoodsReceiptQueries.View(receipt, receiptLines);
+            return GoodsReceiptQueries.View(receipt, initialLines);
         }
 
         if (receipt.Status != GoodsReceiptStatuses.Open)
@@ -626,57 +740,9 @@ internal static class GoodsReceiptsEndpoints
                 new Dictionary<string, string> { ["status"] = receipt.Status });
         }
 
-        var movementSourceLines = receiptLines;
-
-        if (receiptLines.Count > 0)
-        {
-            var entity = await legalEntities.Get(receipt.LegalEntityId, cancellationToken);
-            var receiptCurrency = receiptLines[0].Currency;
-
-            if (!string.IsNullOrWhiteSpace(receiptCurrency)
-                && !string.Equals(receiptCurrency, entity.BaseCurrency, StringComparison.OrdinalIgnoreCase))
-            {
-                var receivedOn = DateOnly.FromDateTime(receipt.ReceivedAt.UtcDateTime);
-                var rate = await fxRates.GetRateAsync(
-                    tenantId,
-                    receiptCurrency,
-                    entity.BaseCurrency,
-                    receivedOn,
-                    cancellationToken);
-
-                if (rate is null)
-                {
-                    throw new Rejection(
-                        RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
-                        $"No {receiptCurrency}->{entity.BaseCurrency} exchange rate is effective on or before {receivedOn:yyyy-MM-dd}; the receipt stays open until the rate is recorded.",
-                        new Dictionary<string, string>
-                        {
-                            ["currency"] = $"An exchange rate {receiptCurrency}->{entity.BaseCurrency}.",
-                        });
-                }
-
-                movementSourceLines = receiptLines
-                    .Select(line => line with
-                    {
-                        UnitCost = Amounts.ConvertCurrency(line.UnitCost, rate.Value),
-                        LandedCostAmount = Amounts.ConvertCurrency(line.LandedCostAmount, rate.Value),
-                    })
-                    .ToList();
-            }
-        }
-
-        var movementLines = BuildMovementLines(receipt.WarehouseId, movementSourceLines);
-
-        var movement = await stockMovements.PostGoodsReceipt(
-            new StockMovementRequest(
-                $"goods-receipt:{receipt.Id}",
-                receipt.LegalEntityId,
-                new DocumentReference("Procurement", "goods_receipt", receipt.Id),
-                movementLines,
-                receipt.Number),
-            cancellationToken);
-
+        var entity = await legalEntities.Get(receipt.LegalEntityId, cancellationToken);
         var now = DateTimeOffset.UtcNow;
+
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
         await database.Database.ExecuteSqlInterpolatedAsync(
@@ -712,12 +778,28 @@ internal static class GoodsReceiptsEndpoints
                 new Dictionary<string, string> { ["status"] = lockedReceipt.Status });
         }
 
+        await ProcurementScope.EnsureWarehouseAsync(
+            warehouses,
+            tenantId,
+            lockedReceipt.LegalEntityId,
+            lockedReceipt.WarehouseId,
+            lockedReceipt.StorageLocationId,
+            cancellationToken);
+
         var order = await PurchaseOrderQueries.LockAsync(
             database,
             tenantId,
             lockedReceipt.PurchaseOrderId,
             cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No purchase order matches the identifier.");
+
+        if (order.LegalEntityId != lockedReceipt.LegalEntityId)
+        {
+            throw new Rejection(
+                RejectionCodes.PROCUREMENT_LEGAL_ENTITY_MISMATCH,
+                "The purchase order belongs to another legal entity.",
+                new Dictionary<string, string> { ["legalEntityId"] = order.LegalEntityId.ToString() });
+        }
 
         if (order.Status is not (PurchaseOrderStatuses.Issued or PurchaseOrderStatuses.PartiallyReceived))
         {
@@ -733,16 +815,149 @@ internal static class GoodsReceiptsEndpoints
             order.Id,
             cancellationToken);
         var orderLineById = orderLines.ToDictionary(x => x.Id);
+        var trackedLines = await database.GoodsReceiptLines
+            .Where(x => x.TenantId == tenantId && x.GoodsReceiptId == goodsReceiptId)
+            .OrderBy(x => x.LineNumber)
+            .ToListAsync(cancellationToken);
+
+        if (trackedLines.Count == 0)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A goods receipt requires at least one line.",
+                new Dictionary<string, string> { ["lines"] = "At least one line." });
+        }
+
+        var plannedByOrderLine = new Dictionary<Guid, decimal>();
+
+        foreach (var line in trackedLines)
+        {
+            if (!orderLineById.TryGetValue(line.PurchaseOrderLineId, out var orderLine))
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                    "The purchase order line does not belong to this purchase order.",
+                    new Dictionary<string, string> { ["purchaseOrderLineId"] = line.PurchaseOrderLineId.ToString() });
+            }
+
+            if (line.ItemId != orderLine.ItemId)
+            {
+                throw new Rejection(
+                    RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                    "The goods receipt line item does not match the purchase order line.",
+                    new Dictionary<string, string>
+                    {
+                        ["purchaseOrderLineId"] = line.PurchaseOrderLineId.ToString(),
+                        ["itemId"] = line.ItemId.ToString(),
+                    });
+            }
+
+            if (!string.Equals(line.Uom, orderLine.Uom, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_UOM_MISMATCH,
+                    $"The receipt line is in {line.Uom} but the purchase order line is in {orderLine.Uom}.",
+                    new Dictionary<string, string> { ["uom"] = orderLine.Uom });
+            }
+
+            if (line.Quantity <= 0m || line.RejectedQuantity < 0m || line.RejectedQuantity > line.Quantity)
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_QUANTITY_INVALID,
+                    "The receipt line quantity must be positive and its rejected quantity must lie between zero and the quantity.",
+                    new Dictionary<string, string>
+                    {
+                        ["lineNumber"] = line.LineNumber.ToString(),
+                        ["quantity"] = line.Quantity.ToString("0.000000"),
+                        ["rejectedQuantity"] = line.RejectedQuantity.ToString("0.000000"),
+                    });
+            }
+
+            if (line.StorageLocationId is { } lineLocationId)
+            {
+                await ProcurementScope.EnsureLocationAsync(warehouses, lockedReceipt.WarehouseId, lineLocationId, cancellationToken);
+            }
+
+            var plannedAccepted = Amounts.RoundQuantity(line.Quantity - line.RejectedQuantity);
+            plannedByOrderLine[line.PurchaseOrderLineId] = Amounts.RoundQuantity(
+                plannedByOrderLine.GetValueOrDefault(line.PurchaseOrderLineId) + plannedAccepted);
+        }
+
         var receiptSettings = await database.ProcurementSettings
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 x => x.TenantId == tenantId && x.LegalEntityId == lockedReceipt.LegalEntityId,
                 cancellationToken);
         var overReceiptTolerancePercent = receiptSettings?.OverReceiptTolerancePercent ?? 0m;
-        var trackedLines = await database.GoodsReceiptLines
-            .Where(x => x.TenantId == tenantId && x.GoodsReceiptId == goodsReceiptId)
-            .OrderBy(x => x.LineNumber)
-            .ToListAsync(cancellationToken);
+
+        foreach (var (orderLineId, plannedAccepted) in plannedByOrderLine)
+        {
+            var orderLine = orderLineById[orderLineId];
+            var remaining = PurchaseOrderQueries.Remaining(orderLine);
+            var tolerance = ProcurementTolerances.OverReceiptAllowance(
+                orderLine.OrderedQuantity,
+                overReceiptTolerancePercent);
+            var allowed = Amounts.RoundQuantity(remaining + tolerance);
+
+            if (plannedAccepted > allowed)
+            {
+                throw new Rejection(
+                    RejectionCodes.PROCUREMENT_OVER_RECEIPT,
+                    "The accepted quantity exceeds the remaining quantity plus the legal-entity over-receipt tolerance of the purchase order line.",
+                    new Dictionary<string, string>
+                    {
+                        ["purchaseOrderLineId"] = orderLineId.ToString(),
+                        ["remaining"] = allowed.ToString("0.000000"),
+                        ["requested"] = plannedAccepted.ToString("0.000000"),
+                        ["overReceiptTolerancePercent"] = overReceiptTolerancePercent.ToString("0.0000"),
+                    });
+            }
+        }
+
+        var movementSourceLines = trackedLines;
+        var receiptCurrency = trackedLines[0].Currency;
+
+        if (!string.IsNullOrWhiteSpace(receiptCurrency)
+            && !string.Equals(receiptCurrency, entity.BaseCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            var receivedOn = DateOnly.FromDateTime(lockedReceipt.ReceivedAt.UtcDateTime);
+            var rate = await fxRates.GetRateAsync(
+                tenantId,
+                receiptCurrency,
+                entity.BaseCurrency,
+                receivedOn,
+                cancellationToken);
+
+            if (rate is null)
+            {
+                throw new Rejection(
+                    RejectionCodes.ACCOUNTING_CURRENCY_UNSUPPORTED,
+                    $"No {receiptCurrency}->{entity.BaseCurrency} exchange rate is effective on or before {receivedOn:yyyy-MM-dd}; the receipt stays open until the rate is recorded.",
+                    new Dictionary<string, string>
+                    {
+                        ["currency"] = $"An exchange rate {receiptCurrency}->{entity.BaseCurrency}.",
+                    });
+            }
+
+            movementSourceLines = trackedLines
+                .Select(line => line with
+                {
+                    UnitCost = Amounts.ConvertCurrency(line.UnitCost, rate.Value),
+                    LandedCostAmount = Amounts.ConvertCurrency(line.LandedCostAmount, rate.Value),
+                })
+                .ToList();
+        }
+
+        var movementLines = BuildMovementLines(lockedReceipt.WarehouseId, movementSourceLines);
+
+        var movement = await stockMovements.PostGoodsReceipt(
+            new StockMovementRequest(
+                $"goods-receipt:{lockedReceipt.Id}",
+                lockedReceipt.LegalEntityId,
+                new DocumentReference("Procurement", "goods_receipt", lockedReceipt.Id),
+                movementLines,
+                lockedReceipt.Number),
+            cancellationToken);
 
         var outcomes = new List<PostedLineOutcome>(trackedLines.Count);
         var acceptedByOrderLine = new Dictionary<Guid, decimal>();
@@ -752,6 +967,7 @@ internal static class GoodsReceiptsEndpoints
         foreach (var line in trackedLines)
         {
             var count = line.SerialIds.Length == 0 ? 1 : line.SerialIds.Length;
+
             if (movementIndex + count > movement.Lines.Count
                 || movementIndex + count > movement.StorageLocationIds.Count)
             {
@@ -764,6 +980,7 @@ internal static class GoodsReceiptsEndpoints
             var slice = movement.Lines.Skip(movementIndex).Take(count).ToList();
             var accepted = Amounts.RoundQuantity(slice.Sum(x => x.AcceptedQuantity));
             var rejected = Amounts.RoundQuantity(slice.Sum(x => x.RejectedQuantity));
+
             if (Amounts.RoundQuantity(accepted + rejected) != Amounts.RoundQuantity(line.Quantity))
             {
                 throw new Rejection(
@@ -782,6 +999,7 @@ internal static class GoodsReceiptsEndpoints
             var requestedLocation = line.StorageLocationId;
             var usesHeader = requestedLocation is null
                 || (lockedReceipt.StorageLocationId is { } headerId && requestedLocation == headerId);
+
             if (headerLocationId is null && usesHeader)
             {
                 headerLocationId = resolvedLocationId;
@@ -825,6 +1043,7 @@ internal static class GoodsReceiptsEndpoints
                     orderLine.OrderedQuantity,
                     overReceiptTolerancePercent);
                 var allowed = Amounts.RoundQuantity(remaining + tolerance);
+
                 if (accepted > allowed)
                 {
                     throw new Rejection(
@@ -875,13 +1094,15 @@ internal static class GoodsReceiptsEndpoints
         {
             Status = GoodsReceiptStatuses.Posted,
             StockPostingId = movement.PostingId,
-            StorageLocationId = headerLocationId
+            StorageLocationId = lockedReceipt.StorageLocationId
+                ?? headerLocationId
                 ?? outcomes.Select(x => x.ResolvedLocationId).FirstOrDefault(),
             PostedAt = now,
         };
         database.Entry(lockedReceipt).CurrentValues.SetValues(updatedReceipt);
 
         var postedLines = new List<GoodsReceiptLine>(outcomes.Count);
+
         foreach (var outcome in outcomes)
         {
             var updatedLine = outcome.Line with

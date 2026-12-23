@@ -25,6 +25,15 @@ internal static partial class RfqsEndpoints
     {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
+
+        if (body.LegalEntityId == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A legal entity is required.",
+                new Dictionary<string, string> { ["legalEntityId"] = "Required." });
+        }
+
         await scopeAuthorizer.Demand(ProcurementPermissions.RequisitionManage, body.LegalEntityId, cancellationToken);
         var now = DateTimeOffset.UtcNow;
 

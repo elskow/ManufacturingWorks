@@ -47,7 +47,9 @@ internal static class PurchaseReturnQueries
         purchaseReturn.StockPostingId is { } postingId ? [postingId] : [],
         purchaseReturn.AccountingReference,
         purchaseReturn.CreatedBy,
-        purchaseReturn.CreatedAt);
+        purchaseReturn.CreatedAt,
+        line.Ownership,
+        line.OwnerPartyId);
 
     internal static async Task<PurchaseReturnView> ViewAsync(
         ProcurementDbContext database,

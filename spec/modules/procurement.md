@@ -16,15 +16,16 @@ Queries, document reads, match reads, and delivery performance require `procurem
 - `PurchaseRequisitionLine`: item, base-UOM quantity, estimated unit price and currency, need date, and pegged demand reference.
 - `Rfq`: legal entity, status, response deadline, invited supplier ids, version, and document number. Lines hold requisition line, item, base-UOM quantity, and UOM.
 - `SupplierQuotation`: RFQ, supplier, status, and received time. Lines hold RFQ line, unit price, currency, UOM, delivery date, and payment terms code.
-- `PurchaseOrder`: legal entity, supplier, counterpart entity or sales order id, currency, source, promised date, total, status, approval instance id/number, version, number.
+- `PurchaseOrder`: legal entity, supplier, counterpart entity or sales order id, currency, source, promised date, total, status, approval instance id/number, rejection or short-close reason, timestamps, version, and document number.
 - `PurchaseOrderLine`: item, purchasing UOM, tax code, ordered, received, invoiced, cancelled, and waived quantities, invoiced unit price, unit price, price source and reference, and promised date.
 - `PurchaseOrderVersion`: snapshot of line quantities and prices, status, reason, actor, and time. `PurchaseOrderInvoiceLine`: invoice, order line, item, quantity, UOM, unit price, and date.
 - `ApprovalAction`: entity, version, action, actor, optional reason, and approval instance.
 - `GoodsReceipt`: number, legal entity, order, warehouse, location, received time, actor, stock posting id, status, and posted time. Lines hold order line, item, quantity, rejected quantity, UOM, unit cost and currency, lot id, serial ids, location, landed cost amount, ownership, owner party id.
-- `PurchaseReturn`: legal entity, purchase order, status, stock posting id, accounting reference, version, document number, creator, and posted time. Lines hold order line, item, quantity in order line UOM, reason code, warehouse, location, lot id, and serial ids.
+- `PurchaseReturn`: legal entity, purchase order, status, stock posting id, accounting reference, version, document number, creator, and posted time. Lines hold order line, item, quantity in order line UOM, reason code, warehouse, location, lot id, serial ids, ownership, and owner party id.
 - `ProcurementSettings`: one row per legal entity with `priceTolerance` decimal(18,4), `quantityTolerance` decimal(18,6), `overReceiptTolerancePercent` decimal(18,4), version, updated time, and updated-by user id. `overReceiptTolerancePercent` permits values from 0 to 100 and defaults to 0.
+- `IdempotencyKey`: tenant, operation, request key, request payload fingerprint, resource id, and creation time; unique per tenant, operation, and key.
 - `SupplierInvoiceMatch`: one row per supplier invoice with legal entity, order id, receipt id, invoice number, currency, status, compared time, and version. Lines hold status, ordered, received, and invoiced quantities, invoice and order prices, variances, tolerance flag, override reason, actor id, and time. A referenced receipt supplies the matched received quantity from its posted accepted lines.
-- `OutboxMessage` and `IdempotencyKey`.
+- `OutboxMessage`.
 
 Money rounds to four decimals, quantities to six decimals, and rates to eight decimals with midpoint away from zero.
 
@@ -100,11 +101,11 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 6. Buyer → closes `issued` RFQ with `If-Match` → system stores `closed` or returns a closed RFQ unchanged.
 
 ### Create, submit, approve, and issue a purchase order
-1. Buyer with `procurement.order.manage` → posts header and lines → system validates entity, supplier, currency, source, and lines.
+1. Buyer with `procurement.order.manage` → posts header and lines with optional `Idempotency-Key` → system validates entity, supplier, currency, source, and lines, rejects an already-converted requisition, and replays an identical idempotent conversion.
 2. System → resolves UOM, tax code, price source, and conversions → stores `draft` version 1 and source reference.
 3. Buyer → submits `draft` with `If-Match` → system stores `approved` or `pending_approval` from the threshold.
 4. Procurement manager with `procurement.order.approve` → approves `pending_approval` with `If-Match` → system stores `approved`.
-5. Buyer → issues `approved` order with `If-Match` → system stores `issued`, sets `issuedAt`, and emits `PurchaseOrderIssued`.
+5. Buyer → issues `approved` order with `If-Match` → system stores `issued`, sets `issuedAt`, and emits `PurchaseOrderIssued`; unapproved orders cannot issue.
 6. Procurement manager → rejects `submitted` or `pending_approval` with reason → system stores `rejected` and reason, clears the approval instance id, and keeps the instance number.
 
 ### Revise a purchase order
@@ -113,8 +114,8 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 3. System → stores `draft`, clears rejection, approval, issue, and close fields, increments version, records a `revised` approval action and version snapshot, and audits `revised`; the caller submits separately.
 
 ### Amend a purchase order
-1. Buyer with `procurement.po.amend` → posts reason, `If-Match`, and line edits on an amendable order → system validates membership.
-2. System → validates quantity floor, UOM, currency, and source remaining quantity → sets manual price source on price edits.
+1. Buyer with `procurement.po.amend` → posts reason, `If-Match`, and line edits on an amendable order → system validates membership and rejects any posted goods receipt with `PROCUREMENT_RECEIPTS_EXIST`.
+2. System → validates quantity floor against received, returned, cancelled, and waived quantity, UOM, currency, and source remaining quantity → sets manual price source on price edits.
 3. System → stores version snapshot and checks approval only when quantity or price increased → stores `pending_approval` when required.
 4. System → emits `PurchaseOrderAmended` with version, approval flags, and changed lines.
 
@@ -133,16 +134,16 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 5. Accounting → rejects `exception` before posting with `PROCUREMENT_MATCH_EXCEPTION_OPEN` → after posting calls `IPurchaseOrderInvoicing.RecordSupplierInvoice`.
 
 ### Return goods to a supplier
-1. Buyer with `procurement.return.manage` at the warehouse → posts order line, quantity, reason code, warehouse, location, lot, serials, and `Idempotency-Key`.
-2. System → checks received minus completed returns → stores `draft` and attempts completion.
-3. Completion → posts Inventory issue with key `purchase-return:{purchaseReturnId}` → stores posting id before Accounting credit.
-4. Completion → calls `IPurchaseReturnCrediting.CreditReturn` → stores accounting reference, `completed`, `postedAt`, and emits `PurchaseReturnPosted`.
+1. Buyer with `procurement.return.manage` at the warehouse → posts order line, quantity, reason code, warehouse, location, required lot or serials for tracked items, and `Idempotency-Key`.
+2. System → validates a posted receipt, matching receipt item, lot, serials, and ownership, and checks received minus completed returns → stores `draft` and attempts completion.
+3. Completion → posts Inventory issue with key `purchase-return:{purchaseReturnId}`, order line price, and receipt ownership → stores posting id before Accounting credit.
+4. Completion → calls `IPurchaseReturnCrediting.CreditReturn` with order currency → stores accounting reference, `completed`, `postedAt`, and emits `PurchaseReturnPosted`.
 
 ### Waive, cancel, or close a purchase order
 1. Procurement manager with `procurement.po.waive` → posts reason and positive quantities on received-status lines with `If-Match` → adds waived quantity.
-2. Buyer with `procurement.order.manage` → cancels an eligible `draft`, `rejected`, `submitted`, `approved`, `issued`, or `partially_received` order with `If-Match` → received lines require approval permission or reject `PROCUREMENT_WAIVE_REQUIRED`.
-3. Cancel → waives received-line remaining and cancels unreceived-line remaining → stores `cancelled`.
-4. Procurement manager with `procurement.order.approve` → closes when every line has no positive remaining → stores `closed` and emits `PurchaseOrderClosed`.
+2. Buyer with `procurement.order.manage` → cancels an eligible order before any goods receipt with `If-Match`; an open or posted receipt rejects `PROCUREMENT_RECEIPTS_EXIST`.
+3. Cancel → cancels all positive remaining line quantity and stores `cancelled`; version increments and `PurchaseOrderCancelled` is emitted.
+4. Procurement manager with `procurement.order.approve` → closes `partially_received` or `fully_received` when every line has no positive remaining, or with a documented short-close reason → stores `closed` and emits `PurchaseOrderClosed`.
 
 ### Link an intercompany sales order
 1. Buyer with `procurement.order.manage` → posts sales order and counterpart entity with `If-Match` → system validates status and supplier link.
@@ -188,9 +189,9 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 - Close requires `procurement.requisition.manage` and `If-Match`; `issued` moves to `closed` with version+1; a closed RFQ returns unchanged.
 
 ### Purchase orders
-- Create requires `procurement.order.manage`, active entity, three-letter currency, active supplier (`PROCUREMENT_SUPPLIER_REQUIRED`), promised date, and a line.
+-- Create requires `procurement.order.manage`, active entity, three-letter currency, active supplier (`PROCUREMENT_SUPPLIER_REQUIRED`), promised date, and a line. Optional `Idempotency-Key` stores the request fingerprint and replays the original order for the same payload or returns `PROCUREMENT_IDEMPOTENCY_KEY_REUSED` when the payload changes.
 - Source requires type `purchase_requisition` or `supplier_quotation` and non-empty document id (`PROCUREMENT_SOURCE_REQUIRED`).
-- A requisition source must belong to the legal entity, be `approved`, and cover every ordered item (`PROCUREMENT_SOURCE_REQUIRED`).
+-- A requisition source must belong to the legal entity, be `approved`, and cover every ordered item (`PROCUREMENT_SOURCE_REQUIRED`). A non-cancelled, non-rejected order already converted from the requisition rejects `PROCUREMENT_REQUISITION_ALREADY_CONVERTED`; an idempotent replay of the same create returns that original order.
 - A quotation source must belong to the supplier, be `received`, come from the same entity, and cover every ordered item (`PROCUREMENT_PRICE_NOT_FOUND`).
 - Base-UOM ordered totals must not exceed source quantity minus open non-cancelled non-rejected orders on the source (`PROCUREMENT_SOURCE_QUANTITY_EXCEEDED`).
 - Amendments recheck source remaining quantity for every final line and exclude the amended order.
@@ -205,19 +206,18 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 - Reject calls `IApprovalWorkflow.Reject` when an instance exists; without an instance, the creator cannot reject (`WORKFLOW_SELF_APPROVAL_FORBIDDEN`).
 - Revise via `PUT /api/v1/purchase-orders/{purchaseOrderId}` requires `procurement.order.manage`, `If-Match`, status `draft` or `rejected`, and the same legal entity; it reruns create validations including supplier, item company settings, UOM, tax code, price and currency, intercompany link, and source remaining quantity excluding this order, replaces lines, stores `draft`, clears rejection, approval, issued, and closed fields, increments version, records a `revised` version snapshot and approval action, and audits `revised`.
 - Reject stores `rejected`, `rejectionReason`, clears `approvalInstanceId`, keeps `approvalInstanceNumber`, increments version, and records a `rejected` approval action.
-- Issue requires `procurement.order.manage`, `If-Match`, and transition `approved` to `issued`; lines with received quantity store `partially_received` instead.
+-- Issue requires `procurement.order.manage`, `If-Match`, and transition `approved` to `issued`; lines with received quantity store `partially_received` instead. Unapproved orders cannot be issued.
 - Issue stores `issuedAt` when empty, increments version, and emits `PurchaseOrderIssued`.
 - Amend requires `procurement.po.amend`, `If-Match`, required reason ≤500, at least one line, and status `approved`, `issued`, or `partially_received`.
-- Amend rejects quantity below received plus cancelled plus waived (`PROCUREMENT_QUANTITY_BELOW_RECEIVED`) and mismatched UOM (`PROCUREMENT_UOM_MISMATCH`).
+- Amend when any posted goods receipt exists rejects `PROCUREMENT_RECEIPTS_EXIST` (409); otherwise it rejects quantity below received plus cancelled plus waived or below completed returned quantity, and mismatched UOM (`PROCUREMENT_QUANTITY_BELOW_RECEIVED`, `PROCUREMENT_UOM_MISMATCH`).
 - Amended unit price uses `priceSource` `manual` and clears `priceReferenceId`; its currency must match the order (`ACCOUNTING_CURRENCY_UNSUPPORTED`).
 - A quantity or unit-price increase evaluates `IApprovalWorkflow.Decide`; required approval opens an instance and stores `pending_approval`; other changes keep status.
 - Each amendment stores a version snapshot with reason and actor, increments version, and emits `PurchaseOrderAmended`.
-- Cancel requires `procurement.order.manage`, `If-Match`, and an allowed transition; `pending_approval` and `fully_received` reject `PROCUREMENT_PO_TRANSITION_INVALID`. A `rejected` order can be cancelled.
-- Cancel with any received quantity requires `procurement.order.approve` at the legal entity (`PROCUREMENT_WAIVE_REQUIRED`); otherwise it waives received lines and cancels unreceived lines.
+- Cancel requires `procurement.order.manage`, `If-Match`, no open or posted goods receipt and no received quantity for the order; a receipt rejects `PROCUREMENT_RECEIPTS_EXIST`. Other disallowed transitions reject `PROCUREMENT_PO_TRANSITION_INVALID`. A `rejected` order can be cancelled, and cancel increments version, cancels the positive remaining quantity on each line, and emits `PurchaseOrderCancelled`.
 - Waive requires `procurement.po.waive`, `If-Match`, required reason ≤500, status `partially_received` or `fully_received`, and positive quantity (`PROCUREMENT_WAIVE_EXCEEDS_REMAINING`).
 - Waive rejects UOM mismatch (`PROCUREMENT_UOM_MISMATCH`) and records an approval action with actor and reason.
-- Close requires `procurement.order.approve`, `If-Match`, status `partially_received` or `fully_received`, and no positive remaining on every line (`PROCUREMENT_PO_NOT_CLOSABLE`).
-- Close stores `closed` and `closedAt`, increments version, and emits `PurchaseOrderClosed` with ordered, received, cancelled, and waived totals.
+- Close requires `procurement.order.approve`, `If-Match`, and status `partially_received` or `fully_received`. Close with positive remaining on any line requires a documented short-close reason ≤500; absent reason rejects `PROCUREMENT_PO_NOT_CLOSABLE`.
+- Close stores `closed`, `closedAt`, and the optional `closeReason`, increments version, and emits `PurchaseOrderClosed` with ordered, received, cancelled, waived totals, and short-close facts.
 - Link sales order requires `procurement.order.manage`, `If-Match`, non-empty identifiers, and a non-cancelled, non-rejected, non-closed order.
 - Link rejects a different existing link or same legal entity (`PLATFORM_SETTING_VALUE_INVALID`) and stores version+1 with audit `intercompany.linked`.
 - Version listing returns all versions in ascending order with stored line snapshots.
@@ -237,17 +237,17 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 - Receipt unit cost defaults to order line `unitPrice`; supplied unit cost must match the order currency (`ACCOUNTING_CURRENCY_UNSUPPORTED`).
 
 ### Goods receipts
-- Create and retry require `procurement.receipt.post` at the warehouse and a valid `Idempotency-Key` (`PLATFORM_SETTING_VALUE_INVALID`).
-- The order must match the receipt legal entity (`PROCUREMENT_LEGAL_ENTITY_MISMATCH`) and be `issued` or `partially_received` (`PROCUREMENT_PO_TRANSITION_INVALID`).
+- Create and retry require `procurement.receipt.post` at the warehouse, an active warehouse and storage location belonging to the receipt legal entity, and a valid `Idempotency-Key` (`PLATFORM_SETTING_VALUE_INVALID`, `INVENTORY_WAREHOUSE_ENTITY_MISMATCH`).
+- The order must match the receipt legal entity (`PROCUREMENT_LEGAL_ENTITY_MISMATCH`), be `issued` or `partially_received` (`PROCUREMENT_PO_TRANSITION_INVALID`), and match a supplied receipt supplier (`PROCUREMENT_SUPPLIER_MISMATCH`).
 - Every line requires an order line, positive quantity, and non-negative rejected quantity not above quantity (`PROCUREMENT_QUANTITY_INVALID`).
 - Accepted quantity equals quantity minus rejected quantity. The legal-entity over-receipt allowance equals ordered quantity times `overReceiptTolerancePercent` divided by 100, rounded to quantity precision; accepted plus open-receipt accepted must not exceed remaining plus allowance (`PROCUREMENT_OVER_RECEIPT`).
-- Posting rechecks accepted quantity against remaining plus allowance (`PROCUREMENT_OVER_RECEIPT`); accepted quantity may exceed remaining only within that allowance and rejected quantity is not accepted or posted to stock.
+- Posting locks the purchase order and line rows, rechecks accepted quantity against remaining plus allowance (`PROCUREMENT_OVER_RECEIPT`), and updates received quantities and order status in the same transaction; accepted quantity may exceed remaining only within that allowance and rejected quantity is not accepted or posted to stock.
 - Receipt quantities convert to order line UOM; lines store UOM, currency, tracking, location, landed cost, ownership.
 - An omitted line location uses header location; an omitted header location uses warehouse default at posting; `Guid.Empty` rejects `PLATFORM_SETTING_VALUE_INVALID`.
-- A serial-tracked line must not store rejected quantity (`PROCUREMENT_SERIAL_QUANTITY_INVALID`); serial id count must equal accepted quantity.
+- A serial-tracked line must not store rejected quantity (`PROCUREMENT_SERIAL_QUANTITY_INVALID`); serial id count must equal accepted quantity. Duplicate serial ids reject `INVENTORY_SERIAL_DUPLICATE`; serials must exist in the tenant and match the item and lot (`INVENTORY_SERIAL_NOT_FOUND`, `INVENTORY_SERIAL_ITEM_MISMATCH`, `INVENTORY_SERIAL_LOT_MISMATCH`), and creating a new serial code that already exists for the item rejects `INVENTORY_SERIAL_DUPLICATE`.
 - A serial code requires accepted quantity one; lot id and code are exclusive; serial ids and code are exclusive (`PROCUREMENT_TRACKING_AMBIGUOUS`).
 - Lot code requires lot tracking (`INVENTORY_LOT_NOT_APPLICABLE`); serial code requires serial tracking (`INVENTORY_SERIAL_NOT_APPLICABLE`).
-- Lot codes resolve or create through `ITrackingDirectory.ResolveLot` with optional `lotExpiresAt`; serial codes resolve through `ResolveSerial`.
+- Explicit lot ids must exist for the same item (`INVENTORY_LOT_NOT_FOUND`, `INVENTORY_LOT_ITEM_MISMATCH`). Lot codes resolve or create through `ITrackingDirectory.ResolveLot` with optional `lotExpiresAt`, preserving expiry and ownership; serial codes resolve through `ResolveSerial`.
 - Ownership defaults to `owned`; `consignment` defaults `ownerPartyId` to the supplier; other values reject `INVENTORY_OWNERSHIP_INVALID`.
 - Landed cost must be non-negative in order currency; for serial lines each serial receives an equal share and the last receives the remainder.
 - Create stores `open`, emits one `GoodsReceiptRequested` per line, and calls `PostGoodsReceipt` with key `goods-receipt:{goodsReceiptId}` and source `Procurement/goods_receipt/{id}`.
@@ -256,8 +256,8 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 - If order currency differs from base currency, posting converts unit cost and landed cost using a rate effective on or before the received date (`ACCOUNTING_CURRENCY_UNSUPPORTED`).
 - Inventory movement must cover every line accepted plus rejected quantity (`INVENTORY_POSTING_REPLAY_FAILED`).
 - Posting stores `fully_received` when all lines have no positive remaining; otherwise `issued` becomes `partially_received` when total accepted is positive.
-- Retry posting replays the same posting key; a `posted` receipt returns unchanged and a failed receipt stays `open`.
-- Repeated create `Idempotency-Key` returns the original receipt; concurrent unique violation resolves to the existing receipt.
+- Retry posting requires `Idempotency-Key` and replays the same posting key; a `posted` receipt returns unchanged and a failed receipt stays `open`.
+- Repeated create `Idempotency-Key` with the same request fingerprint returns the original receipt; a changed payload for the same key rejects `PROCUREMENT_IDEMPOTENCY_KEY_REUSED` (409); concurrent unique violation resolves to the existing receipt after fingerprint verification.
 
 ### Three-way match and tolerances
 - `Evaluate` requires non-empty tenant, invoice, entity, supplier, invoice number ≤64, currency, and a line.
@@ -294,23 +294,25 @@ Money rounds to four decimals, quantities to six decimals, and rates to eight de
 - It accumulates `invoicedQuantity` and weighted average `invoicedUnitPrice` in line UOM and stores `PurchaseOrderInvoiceLine` rows.
 - Supplied invoice unit price must be non-negative and converts through base UOM to line UOM.
 - It does not clear prior match override evidence.
-- Return availability equals `receivedQuantity - sum(completed return quantities)` for the line (`PROCUREMENT_RETURN_EXCEEDS_RECEIVED`).
+- Return availability equals `receivedQuantity - sum(completed return quantities)` for the line (`PROCUREMENT_RETURN_EXCEEDS`).
 - Open order projection subtracts completed returns from posted accepted receipts and uses invoice lines and cancellation or waive timestamps.
 - Platform scope deactivation sees draft, submitted, and rejected requisitions, non-terminal orders, open receipts, and draft returns via `IOpenScopeTransactionReader`.
 
 ### Purchase returns
-- Create and complete require `procurement.return.manage` at the warehouse; create requires a valid `Idempotency-Key`.
+- Create and complete require `procurement.return.manage` at the warehouse; create and complete require a valid `Idempotency-Key`.
 - Create requires non-empty order, order line, warehouse, and storage location, positive quantity, and required reason code ≤48.
-- The line must belong to the order, and item company settings must exist.
-- Quantity must convert to positive order line UOM quantity and not exceed received minus completed returns (`PROCUREMENT_RETURN_EXCEEDS_RECEIVED`).
-- Supplied serial ids must equal the return quantity in line UOM (`PROCUREMENT_RETURN_SERIAL_COUNT`); the return stores lot id and serial ids.
+- The line must belong to the order, match an active legal-entity warehouse and storage location, and item company settings must exist.
+- Quantity must convert to positive order line UOM quantity and not exceed received minus completed returns (`PROCUREMENT_RETURN_EXCEEDS`, 422).
+- A posted goods receipt for the line is required (`PROCUREMENT_RECEIPT_NOT_POSTED`). A lot-tracked item requires an existing lot of the item that was received on a posted receipt for that line (`INVENTORY_LOT_REQUIRED`, `INVENTORY_LOT_NOT_FOUND`, `INVENTORY_LOT_ITEM_MISMATCH`, `INVENTORY_LOT_MISMATCH`).
+- A serial-tracked item requires one existing serial of the item per returned unit; serials must appear on posted receipt lines for the order line and match the lot (`INVENTORY_SERIAL_REQUIRED`, `PROCUREMENT_RETURN_SERIAL_COUNT`, `INVENTORY_SERIAL_DUPLICATE`, `INVENTORY_SERIAL_NOT_FOUND`, `INVENTORY_SERIAL_ITEM_MISMATCH`, `INVENTORY_SERIAL_LOT_MISMATCH`). Untracked items reject supplied lot or serials.
+- The return line inherits the single ownership and owner party of matching posted receipt lines; mixed ownership rejects `INVENTORY_OWNERSHIP_INVALID` and consignment requires an owner party.
 - Create stores `draft` with an allocated `purchase_return` number and completes it in the same request.
-- Completion posts one Inventory issue using key `purchase-return:{purchaseReturnId}` and order line `unitPrice`.
+- Completion posts one Inventory issue using key `purchase-return:{purchaseReturnId}`, order line `unitPrice`, matching ownership and owner party, and per-serial issue lines for serial returns.
 - Completion stores `stockPostingId` before calling credit; credit uses key `purchase-return-credit:{purchaseReturnId}`.
 - Completion stores `accountingReference`, `postedAt`, and `completed`, then emits `PurchaseReturnPosted`.
 - Accounting credit posts one journal crediting Inventory, debiting AP or GR/IR, and reversing input tax; Procurement stores its number.
-- Completion retry resumes at credit when `stockPostingId` exists; a `completed` return returns unchanged.
-- Repeated `Idempotency-Key` returns the original return or completes an existing draft.
+- Completion retry resumes at credit when `stockPostingId` exists; a `completed` return returns unchanged. Concurrent completion rechecks cumulative returned quantity under row locks (`PROCUREMENT_RETURN_EXCEEDS`).
+- Repeated create `Idempotency-Key` with the same request fingerprint returns the original return or completes an existing draft; changed payload rejects `PROCUREMENT_IDEMPOTENCY_KEY_REUSED` (409).
 
 ### Procurement settings
 - `GET` and `PUT /api/v1/procurement/settings` require `procurement.match.override` at the legal entity and an active legal entity.

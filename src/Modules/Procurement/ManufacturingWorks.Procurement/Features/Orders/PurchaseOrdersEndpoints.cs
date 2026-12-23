@@ -24,6 +24,7 @@ internal static class PurchaseOrdersEndpoints
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
+        HttpRequest request,
         HttpContext context,
         CreatePurchaseOrderRequest body,
         IUomConverter uomConverter,
@@ -32,6 +33,8 @@ internal static class PurchaseOrdersEndpoints
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
+        var idempotencyKey = ProcurementRequest.OptionalIdempotencyKey(request);
+        var fingerprint = idempotencyKey is null ? "" : ProcurementRequest.RequestFingerprint(body);
 
         if (body.LegalEntityId == Guid.Empty)
         {
@@ -42,6 +45,24 @@ internal static class PurchaseOrdersEndpoints
         }
 
         await scopeAuthorizer.Demand(ProcurementPermissions.OrderManage, body.LegalEntityId, cancellationToken);
+
+        if (idempotencyKey is not null)
+        {
+            var replay = await ProcurementRequest.FindIdempotencyAsync(
+                database,
+                tenantId,
+                "purchase_order",
+                idempotencyKey,
+                fingerprint,
+                cancellationToken);
+
+            if (replay is not null)
+            {
+                var replayView = await PurchaseOrderQueries.ViewAsync(database, tenantId, replay.ResourceId, cancellationToken);
+                context.SetVersionHeader(replayView.Version);
+                return Results.Ok(replayView);
+            }
+        }
 
         var prepared = await PrepareAsync(
             tenantId,
@@ -108,8 +129,47 @@ internal static class PurchaseOrdersEndpoints
         database.PurchaseOrders.Add(order);
         database.PurchaseOrderLines.AddRange(lines);
         database.PurchaseOrderVersions.Add(version);
-        await database.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+
+        if (idempotencyKey is not null)
+        {
+            ProcurementRequest.AddIdempotencyKey(
+                database,
+                tenantId,
+                "purchase_order",
+                idempotencyKey,
+                fingerprint,
+                order.Id,
+                now);
+        }
+
+        try
+        {
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+
+            if (idempotencyKey is not null)
+            {
+                var existing = await database.IdempotencyKeys
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        x => x.TenantId == tenantId && x.Operation == "purchase_order" && x.Key == idempotencyKey,
+                        cancellationToken);
+
+                if (existing is not null)
+                {
+                    ProcurementRequest.EnsureIdempotencyFingerprint(existing, fingerprint);
+                    var replayView = await PurchaseOrderQueries.ViewAsync(database, tenantId, existing.ResourceId, cancellationToken);
+                    context.SetVersionHeader(replayView.Version);
+                    return Results.Ok(replayView);
+                }
+            }
+
+            throw;
+        }
 
         await auditTrail.Append(
             new AuditEntry(
@@ -229,6 +289,7 @@ internal static class PurchaseOrdersEndpoints
             ApprovalInstanceId = null,
             ApprovalInstanceNumber = 0,
             RejectionReason = null,
+            CloseReason = null,
             IssuedAt = null,
             ClosedAt = null,
             UpdatedAt = now,
@@ -489,6 +550,10 @@ internal static class PurchaseOrdersEndpoints
                     });
             }
 
+            var linePromisedDate = line.PromisedDate is { } suppliedPromisedDate
+                ? Format.EnsureDate(suppliedPromisedDate, "lines.promisedDate")
+                : headerPromised;
+
             prepared.Add(new PreparedPurchaseOrderLine(
                 line.ItemId,
                 lineQuantity,
@@ -497,7 +562,7 @@ internal static class PurchaseOrdersEndpoints
                 unitPrice,
                 priceSource,
                 priceReferenceId,
-                line.PromisedDate ?? headerPromised));
+                linePromisedDate));
         }
 
         var orderedTotal = Amounts.RoundMoney(

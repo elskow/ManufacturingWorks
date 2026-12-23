@@ -14,6 +14,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         ProcurementDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
+        IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
         HttpRequest request,
         HttpContext context,
@@ -22,6 +23,7 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
+        var correlationId = ProcurementRequestContext.CorrelationId(httpContextAccessor.HttpContext);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -31,18 +33,22 @@ internal static partial class PurchaseOrderLifecycleEndpoints
         await scopeAuthorizer.Demand(ProcurementPermissions.OrderManage, order.LegalEntityId, cancellationToken);
 
         request.RequireVersion(order.Version);
-        PurchaseOrderLifecycle.EnsureTransition(order.Status, PurchaseOrderStatuses.Cancelled);
 
         var lines = await PurchaseOrderQueries.LockLinesAsync(database, tenantId, order.Id, cancellationToken);
-        var hasReceipts = lines.Any(x => x.ReceivedQuantity > 0);
+        var hasReceipts = lines.Any(x => x.ReceivedQuantity > 0)
+            || await database.GoodsReceipts.AnyAsync(
+                x => x.TenantId == tenantId && x.PurchaseOrderId == order.Id,
+                cancellationToken);
 
-        if (hasReceipts && !await scopeAuthorizer.Allows(ProcurementPermissions.OrderApprove, order.LegalEntityId, cancellationToken))
+        if (hasReceipts)
         {
             throw new Rejection(
-                RejectionCodes.PROCUREMENT_WAIVE_REQUIRED,
-                "Cancelling a purchase order that holds receipts requires the waive permission.",
-                new Dictionary<string, string> { ["permission"] = ProcurementPermissions.OrderApprove });
+                RejectionCodes.PROCUREMENT_RECEIPTS_EXIST,
+                "A purchase order with a goods receipt cannot be cancelled.",
+                new Dictionary<string, string> { ["purchaseOrderId"] = order.Id.ToString() });
         }
+
+        PurchaseOrderLifecycle.EnsureTransition(order.Status, PurchaseOrderStatuses.Cancelled);
 
         foreach (var line in lines)
         {
@@ -53,17 +59,11 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 continue;
             }
 
-            var updatedLine = line.ReceivedQuantity > 0
-                ? line with
-                {
-                    WaivedQuantity = Amounts.RoundQuantity(line.WaivedQuantity + remaining),
-                    WaivedAt = now,
-                }
-                : line with
-                {
-                    CancelledQuantity = Amounts.RoundQuantity(line.CancelledQuantity + remaining),
-                    CancelledAt = now,
-                };
+            var updatedLine = line with
+            {
+                CancelledQuantity = Amounts.RoundQuantity(line.CancelledQuantity + remaining),
+                CancelledAt = now,
+            };
 
             database.Entry(line).CurrentValues.SetValues(updatedLine);
         }
@@ -77,6 +77,27 @@ internal static partial class PurchaseOrderLifecycleEndpoints
 
         database.Entry(order).CurrentValues.SetValues(updated);
 
+        var eventId = Guid.NewGuid();
+
+        Outbox.Add(
+            database,
+            Outbox.Create(
+                tenantId,
+                eventId,
+                "PurchaseOrderCancelled",
+                new
+                {
+                    eventId,
+                    tenantId,
+                    occurredAt = now,
+                    purchaseOrderId = order.Id,
+                    order.DocumentNumber,
+                    cancelledAt = now,
+                    version = updated.Version,
+                },
+                now,
+                correlationId));
+
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -87,11 +108,10 @@ internal static partial class PurchaseOrderLifecycleEndpoints
                 order.Id,
                 order.LegalEntityId,
                 new { status = order.Status, version = order.Version },
-                new { status = updated.Status, version = updated.Version, waived = hasReceipts }),
+                new { status = updated.Status, version = updated.Version }),
             cancellationToken);
 
         context.SetVersionHeader(updated.Version);
         return Results.Ok(await PurchaseOrderQueries.ViewAsync(database, tenantId, order.Id, cancellationToken));
     }
-
 }

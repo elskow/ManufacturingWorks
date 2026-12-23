@@ -8,6 +8,8 @@ public partial class ReturnsPanel
 {
     [Parameter] public Guid EntityId { get; set; }
 
+    [Parameter] public Guid? OrderPreselect { get; set; }
+
     [Inject] private ApiClient Api { get; set; } = default!;
 
     [Inject] private SessionStore Session { get; set; } = default!;

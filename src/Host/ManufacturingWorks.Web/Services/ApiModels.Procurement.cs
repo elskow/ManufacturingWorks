@@ -9,7 +9,7 @@ public sealed record PurchaseRequisition(Guid Id, int Version, string DocumentNu
 
 public sealed record PurchaseRequisitionLine(Guid Id, int LineNumber, Guid ItemId, QuantityValue Quantity, MoneyValue EstimatedUnitPrice, DateOnly NeedDate, string? PeggedDemandRef);
 
-public sealed record PurchaseOrder(Guid Id, int Version, string DocumentNumber, string Status, Guid LegalEntityId, Guid SupplierId, string Currency, PurchaseOrderSource Source, string? PaymentTermsCode, DateOnly PromisedDate, MoneyValue OrderedTotal, Guid? ApprovalInstanceId, int ApprovalInstanceNumber, string? RejectionReason, DateTimeOffset? IssuedAt, DateTimeOffset? ClosedAt, Guid CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<PurchaseOrderLine> Lines, Guid? CounterpartLegalEntityId, Guid? IntercompanySalesOrderId);
+public sealed record PurchaseOrder(Guid Id, int Version, string DocumentNumber, string Status, Guid LegalEntityId, Guid SupplierId, string Currency, PurchaseOrderSource Source, string? PaymentTermsCode, DateOnly PromisedDate, MoneyValue OrderedTotal, Guid? ApprovalInstanceId, int ApprovalInstanceNumber, string? RejectionReason, DateTimeOffset? IssuedAt, DateTimeOffset? ClosedAt, Guid CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<PurchaseOrderLine> Lines, Guid? CounterpartLegalEntityId, Guid? IntercompanySalesOrderId, string? CloseReason = null);
 
 public sealed record PurchaseOrderSource(string Type, Guid DocumentId, string? DocumentNumber);
 
@@ -23,7 +23,7 @@ public sealed record GoodsReceipt(Guid Id, string Number, Guid LegalEntityId, Gu
 
 public sealed record GoodsReceiptLine(Guid Id, int LineNumber, Guid PurchaseOrderLineId, Guid ItemId, Guid? LotId, IReadOnlyList<Guid> SerialIds, QuantityValue Quantity, QuantityValue RejectedQuantity, MoneyValue UnitCost, Guid? StorageLocationId, MoneyValue LandedCostAmount, string Ownership, Guid? OwnerPartyId);
 
-public sealed record PurchaseReturn(Guid Id, string DocumentNumber, Guid PurchaseOrderId, Guid PurchaseOrderLineId, string Status, QuantityValue Quantity, string ReasonCode, Guid StorageLocationId, IReadOnlyList<Guid> InventoryMovementRefs, string? AccountingReference, Guid CreatedBy, DateTimeOffset CreatedAt);
+public sealed record PurchaseReturn(Guid Id, int Version, string DocumentNumber, Guid LegalEntityId, Guid PurchaseOrderId, Guid PurchaseOrderLineId, string Status, QuantityValue Quantity, string ReasonCode, Guid StorageLocationId, IReadOnlyList<Guid> InventoryMovementRefs, string? AccountingReference, Guid CreatedBy, DateTimeOffset CreatedAt, string Ownership = "owned", Guid? OwnerPartyId = null);
 
 public sealed record MatchResult(Guid Id, Guid SupplierInvoiceId, string SupplierInvoiceNumber, Guid LegalEntityId, Guid? PurchaseOrderId, Guid? GoodsReceiptId, string Currency, string Status, DateTimeOffset ComparedAt, IReadOnlyList<MatchResultLine> Lines);
 

@@ -223,6 +223,10 @@ public interface ITrackingDirectory
     Task<LotReference> ResolveLot(Guid itemId, string code, DateTimeOffset? expiresAt, bool create, CancellationToken cancellationToken);
 
     Task<SerialReference> ResolveSerial(Guid itemId, string code, Guid? lotId, bool create, CancellationToken cancellationToken);
+
+    Task<LotReference?> FindLot(Guid lotId, CancellationToken cancellationToken);
+
+    Task<SerialReference?> FindSerial(Guid serialId, CancellationToken cancellationToken);
 }
 
 public sealed record DispositionLine(

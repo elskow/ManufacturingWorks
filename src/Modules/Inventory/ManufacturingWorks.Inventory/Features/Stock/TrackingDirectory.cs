@@ -1,6 +1,7 @@
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.SharedKernel;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 
 namespace ManufacturingWorks.Inventory;
 
@@ -52,5 +53,33 @@ public sealed class TrackingDirectory(InventoryDbContext database, IHttpContextA
             cancellationToken);
 
         return new SerialReference(serial.Id, serial.ItemId, serial.Code, serial.LotId);
+    }
+
+    public async Task<LotReference?> FindLot(Guid lotId, CancellationToken cancellationToken)
+    {
+        var session = accessor.HttpContext?.User.Session()
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The call carries no session.");
+
+        var lot = await database.Lots
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == session.RequiredTenantId && x.Id == lotId,
+                cancellationToken);
+
+        return lot is null ? null : new LotReference(lot.Id, lot.ItemId, lot.Code, lot.ExpiresAt);
+    }
+
+    public async Task<SerialReference?> FindSerial(Guid serialId, CancellationToken cancellationToken)
+    {
+        var session = accessor.HttpContext?.User.Session()
+            ?? throw new Rejection(RejectionCodes.PLATFORM_TENANT_CONTEXT_MISSING, "The call carries no session.");
+
+        var serial = await database.SerialNumbers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == session.RequiredTenantId && x.Id == serialId,
+                cancellationToken);
+
+        return serial is null ? null : new SerialReference(serial.Id, serial.ItemId, serial.Code, serial.LotId);
     }
 }

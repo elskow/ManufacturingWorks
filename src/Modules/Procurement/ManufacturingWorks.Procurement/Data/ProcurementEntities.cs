@@ -108,6 +108,7 @@ public sealed record PurchaseOrder
     public Guid? ApprovalInstanceId { get; init; }
     public int ApprovalInstanceNumber { get; init; }
     public string? RejectionReason { get; init; }
+    public string? CloseReason { get; init; }
     public DateTimeOffset? IssuedAt { get; init; }
     public DateTimeOffset? ClosedAt { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
@@ -235,6 +236,8 @@ public sealed record PurchaseReturnLine
     public Guid StorageLocationId { get; init; }
     public Guid? LotId { get; init; }
     public Guid[] SerialIds { get; init; } = [];
+    public string Ownership { get; init; } = "owned";
+    public Guid? OwnerPartyId { get; init; }
 }
 
 public sealed record ApprovalAction
@@ -322,6 +325,7 @@ public sealed record IdempotencyKey
     public Guid TenantId { get; init; }
     public string Operation { get; init; } = "";
     public string Key { get; init; } = "";
+    public string RequestFingerprint { get; init; } = "";
     public Guid ResourceId { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 }

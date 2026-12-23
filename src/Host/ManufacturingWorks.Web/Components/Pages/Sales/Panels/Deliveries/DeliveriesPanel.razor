@@ -81,6 +81,7 @@
                             <th scope="col">Sales order</th>
                             <th scope="col">Status</th>
                             <th scope="col">Pick / pack</th>
+                            <th scope="col">Shipment</th>
                             <th scope="col">Ship date</th>
                             <th scope="col">Invoice</th>
                             <th scope="col">Stock posting</th>
@@ -107,6 +108,25 @@
                                     @if (delivery.PickTaskNumber is not null)
                                     {
                                         <span class="block font-mono text-[0.6875rem] text-muted">@delivery.PickTaskNumber · @Display.Label(delivery.PickTaskStatus ?? "open")</span>
+                                    }
+                                </td>
+                                <td class="text-xs whitespace-nowrap">
+                                    @if (delivery.Shipment is { } shipment)
+                                    {
+                                        <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(shipment.Status)">@Display.Label(shipment.Status)</span>
+                                        <span class="block font-mono text-[0.6875rem] text-muted">@shipment.ShipmentNumber · @shipment.Carrier</span>
+                                        @if (!string.IsNullOrWhiteSpace(shipment.TrackingNumber))
+                                        {
+                                            <span class="block font-mono text-[0.6875rem] text-muted">@shipment.TrackingNumber</span>
+                                        }
+                                        @if (shipment.ReceivedAt is { } receivedAt)
+                                        {
+                                            <span class="block text-[0.6875rem] text-muted">POD @Display.Timestamp(receivedAt)@(string.IsNullOrWhiteSpace(shipment.RecipientName) ? "" : $" · {shipment.RecipientName}")</span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">No shipment</span>
                                     }
                                 </td>
                                 <td>@delivery.ShipDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
@@ -157,6 +177,18 @@
                             @if (delivery.PickTaskNumber is not null)
                             {
                                 <span class="font-mono">@delivery.PickTaskNumber · @Display.Label(delivery.PickTaskStatus ?? "open")</span>
+                            }
+                            @if (delivery.Shipment is { } mobileShipment)
+                            {
+                                <span class="tabular-nums">Shipment @Display.Label(mobileShipment.Status) · @mobileShipment.Carrier@(string.IsNullOrWhiteSpace(mobileShipment.TrackingNumber) ? "" : $" · {mobileShipment.TrackingNumber}")</span>
+                                @if (mobileShipment.ReceivedAt is { } mobileReceivedAt)
+                                {
+                                    <span class="tabular-nums">POD @Display.Timestamp(mobileReceivedAt) · @mobileShipment.RecipientName</span>
+                                }
+                            }
+                            else
+                            {
+                                <span>No shipment</span>
                             }
                             <span class="font-mono">@(string.IsNullOrWhiteSpace(delivery.InvoiceNumber) ? "No invoice yet" : $"Invoice {delivery.InvoiceNumber}")</span>
                         </div>

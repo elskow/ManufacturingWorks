@@ -338,6 +338,15 @@
                                 {
                                     <span class="font-mono text-muted">@delivery.PickTaskNumber · @Display.Label(delivery.PickTaskStatus ?? "open")</span>
                                 }
+                                @if (ShipmentForDelivery(delivery.Id) is { } shipment)
+                                {
+                                    <span class="inline-flex items-center min-h-5 px-1.5 rounded border text-xs font-semibold whitespace-nowrap @Display.BadgeClass(shipment.Status)">@Display.Label(shipment.Status)</span>
+                                    <span class="font-mono text-muted">@shipment.ShipmentNumber · @shipment.Carrier@(string.IsNullOrWhiteSpace(shipment.TrackingNumber) ? "" : $" · {shipment.TrackingNumber}")</span>
+                                    @if (shipment.ProofOfDelivery is { } proof)
+                                    {
+                                        <span class="text-muted tabular-nums">POD @Display.Timestamp(proof.ReceivedAt) · @proof.RecipientName</span>
+                                    }
+                                }
                                 @if (delivery.GoodsIssueDate is { } goodsIssueDate)
                                 {
                                     <span class="text-muted tabular-nums">Issued @goodsIssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>

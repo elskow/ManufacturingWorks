@@ -881,6 +881,83 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.ToTable("pick_task_lines", "sales");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Sales.ProofOfDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DocumentReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("document_reference");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("PhotoReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("photo_reference");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<string>("RecipientName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("recipient_name");
+
+                    b.Property<Guid>("RecordedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<Guid>("ShipmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("shipment_id");
+
+                    b.Property<string>("SignatureText")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("signature_text");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_proofs_of_delivery");
+
+                    b.HasIndex("ShipmentId")
+                        .HasDatabaseName("ix_proofs_of_delivery_shipment_id");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_proofs_of_delivery_tenant_id_id");
+
+                    b.HasIndex("TenantId", "ShipmentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_proofs_of_delivery_shipment");
+
+                    b.ToTable("proofs_of_delivery", "sales");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Sales.Quotation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1989,6 +2066,240 @@ namespace ManufacturingWorks.Sales.Migrations
                     b.ToTable("sales_return_lines", "sales");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Sales.Shipment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Carrier")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("carrier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivered_at");
+
+                    b.Property<Guid>("DeliveryRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delivery_request_id");
+
+                    b.Property<DateTimeOffset?>("EstimatedDeliveryAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("estimated_delivery_at");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legal_entity_id");
+
+                    b.Property<string>("ShipmentNumber")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("shipment_number");
+
+                    b.Property<DateTimeOffset?>("ShippedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("shipped_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("TrackingNumber")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("tracking_number");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_shipments");
+
+                    b.HasIndex("DeliveryRequestId")
+                        .HasDatabaseName("ix_shipments_delivery_request_id");
+
+                    b.HasIndex("TenantId", "Carrier")
+                        .HasDatabaseName("ix_shipments_tenant_id_carrier");
+
+                    b.HasIndex("TenantId", "DeliveryRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_shipments_active_delivery")
+                        .HasFilter("status <> 'cancelled'");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_shipments_tenant_id_id");
+
+                    b.HasIndex("TenantId", "Carrier", "TrackingNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_shipments_tracking")
+                        .HasFilter("tracking_number IS NOT NULL AND tracking_number <> ''");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "ShipmentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_shipments_number");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "Status", "CreatedAt")
+                        .HasDatabaseName("ix_shipments_tenant_id_legal_entity_id_status_created_at");
+
+                    b.ToTable("shipments", "sales");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.ShipmentEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("location");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("RecordedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<Guid>("ShipmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("shipment_id");
+
+                    b.Property<int>("ShipmentVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("shipment_version");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_shipment_events");
+
+                    b.HasIndex("ShipmentId")
+                        .HasDatabaseName("ix_shipment_events_shipment_id");
+
+                    b.HasIndex("TenantId", "ShipmentId", "OccurredAt")
+                        .HasDatabaseName("ix_shipment_events_tenant_id_shipment_id_occurred_at");
+
+                    b.ToTable("shipment_events", "sales");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.ShipmentPackage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Dimensions")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("dimensions");
+
+                    b.Property<decimal?>("GrossWeight")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("gross_weight");
+
+                    b.Property<Guid>("PackRecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pack_record_id");
+
+                    b.Property<string>("PackageNumber")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("package_number");
+
+                    b.Property<string>("PackageType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("package_type");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("ShipmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("shipment_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_shipment_packages");
+
+                    b.HasIndex("PackRecordId")
+                        .HasDatabaseName("ix_shipment_packages_pack_record_id");
+
+                    b.HasIndex("ShipmentId")
+                        .HasDatabaseName("ix_shipment_packages_shipment_id");
+
+                    b.HasIndex("TenantId", "ShipmentId")
+                        .HasDatabaseName("ix_shipment_packages_tenant_id_shipment_id");
+
+                    b.HasIndex("TenantId", "ShipmentId", "PackRecordId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_shipment_packages_tenant_id_shipment_id_pack_record_id");
+
+                    b.ToTable("shipment_packages", "sales");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Sales.CustomerInvoiceRequest", b =>
                 {
                     b.HasOne("ManufacturingWorks.Sales.DeliveryRequest", null)
@@ -2090,6 +2401,16 @@ namespace ManufacturingWorks.Sales.Migrations
                         .HasConstraintName("fk_pick_task_lines_pick_tasks_pick_task_id");
                 });
 
+            modelBuilder.Entity("ManufacturingWorks.Sales.ProofOfDelivery", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Sales.Shipment", null)
+                        .WithMany()
+                        .HasForeignKey("ShipmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_proofs_of_delivery_shipments_shipment_id");
+                });
+
             modelBuilder.Entity("ManufacturingWorks.Sales.QuotationRevision", b =>
                 {
                     b.HasOne("ManufacturingWorks.Sales.Quotation", null)
@@ -2165,6 +2486,43 @@ namespace ManufacturingWorks.Sales.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_sales_return_lines_sales_returns_sales_return_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.Shipment", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Sales.DeliveryRequest", null)
+                        .WithMany()
+                        .HasForeignKey("DeliveryRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_shipments_delivery_requests_delivery_request_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.ShipmentEvent", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Sales.Shipment", null)
+                        .WithMany()
+                        .HasForeignKey("ShipmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_shipment_events_shipments_shipment_id");
+                });
+
+            modelBuilder.Entity("ManufacturingWorks.Sales.ShipmentPackage", b =>
+                {
+                    b.HasOne("ManufacturingWorks.Sales.PackRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PackRecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_shipment_packages_pack_records_pack_record_id");
+
+                    b.HasOne("ManufacturingWorks.Sales.Shipment", null)
+                        .WithMany()
+                        .HasForeignKey("ShipmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_shipment_packages_shipments_shipment_id");
                 });
 #pragma warning restore 612, 618
         }

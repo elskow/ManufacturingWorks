@@ -245,6 +245,16 @@ internal static partial class DeliveryRequestsEndpoints
             });
         }
 
+        var correlationId = SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext);
+        var cancelledShipments = await ShipmentWorkflow.CancelPlannedForDeliveryAsync(
+            database,
+            tenantId,
+            delivery,
+            session.UserId,
+            updated.CancellationReason,
+            now,
+            correlationId,
+            cancellationToken);
         var eventId = Guid.NewGuid();
 
         Outbox.Add(
@@ -269,6 +279,14 @@ internal static partial class DeliveryRequestsEndpoints
                     actorUserId = session.UserId,
                     cancelledAt = now,
                     releasedReservations = released,
+                    cancelledShipments = cancelledShipments.Select(x => new
+                    {
+                        shipmentId = x.Id,
+                        shipmentNumber = x.ShipmentNumber,
+                        x.Carrier,
+                        x.TrackingNumber,
+                        x.Version,
+                    }),
                     lines = deliveryLines.Select(x => new
                     {
                         x.SalesOrderLineId,
@@ -281,7 +299,7 @@ internal static partial class DeliveryRequestsEndpoints
                     }),
                 },
                 now,
-                SalesRequestContext.CorrelationId(httpContextAccessor.HttpContext)));
+                correlationId));
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -299,8 +317,27 @@ internal static partial class DeliveryRequestsEndpoints
                     updated.Version,
                     reason = updated.CancellationReason,
                     releasedReservations = released,
+                    cancelledShipments = cancelledShipments.Count,
                 }),
             cancellationToken);
+
+        foreach (var shipment in cancelledShipments)
+        {
+            await auditTrail.Append(
+                new AuditEntry(
+                    "cancelled",
+                    "Shipment",
+                    shipment.Id,
+                    shipment.LegalEntityId,
+                    new { status = ShipmentStatuses.Planned, version = shipment.Version - 1 },
+                    new
+                    {
+                        status = shipment.Status,
+                        shipment.Version,
+                        reason = updated.CancellationReason,
+                    }),
+                cancellationToken);
+        }
 
         var updatedProgress = await DeliveryFulfillmentQueries.ProgressAsync(
             database,

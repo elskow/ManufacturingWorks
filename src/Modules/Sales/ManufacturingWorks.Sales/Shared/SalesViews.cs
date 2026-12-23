@@ -284,6 +284,19 @@ internal sealed record CreateDeliveryRequestRequest(
     IReadOnlyList<CreateDeliveryRequestLinePayload>? Lines,
     ShipToSnapshotPayload? ShipTo = null);
 
+internal sealed record ShipmentSummaryView(
+    Guid Id,
+    string ShipmentNumber,
+    string Status,
+    string Carrier,
+    string? TrackingNumber,
+    DateTimeOffset? ShippedAt,
+    DateTimeOffset? EstimatedDeliveryAt,
+    DateTimeOffset? DeliveredAt,
+    string? RecipientName,
+    DateTimeOffset? ReceivedAt,
+    int Version);
+
 internal sealed record DeliveryRequestLineView(
     Guid Id,
     int LineNumber,
@@ -327,7 +340,90 @@ internal sealed record DeliveryRequestView(
     Guid? PickTaskId,
     string? PickTaskNumber,
     string? PickTaskStatus,
-    bool PackingComplete);
+    bool PackingComplete,
+    ShipmentSummaryView? Shipment);
+
+internal sealed record ShipmentPackageView(
+    Guid Id,
+    Guid PackRecordId,
+    string PackageNumber,
+    string PackageType,
+    QuantityView Quantity,
+    decimal? GrossWeight,
+    string? Dimensions);
+
+internal sealed record ShipmentEventView(
+    Guid Id,
+    DateTimeOffset OccurredAt,
+    string Status,
+    string? Location,
+    string? Description,
+    Guid RecordedBy,
+    int ShipmentVersion,
+    DateTimeOffset CreatedAt);
+
+internal sealed record ProofOfDeliveryView(
+    Guid Id,
+    Guid ShipmentId,
+    string RecipientName,
+    DateTimeOffset ReceivedAt,
+    string? SignatureText,
+    string? Note,
+    string? PhotoReference,
+    string? DocumentReference,
+    Guid RecordedBy,
+    int Version,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+internal sealed record ShipmentView(
+    Guid Id,
+    string ShipmentNumber,
+    Guid DeliveryRequestId,
+    string DeliveryRequestNumber,
+    Guid SalesOrderId,
+    string OrderNumber,
+    Guid LegalEntityId,
+    Guid WarehouseId,
+    string Status,
+    string Carrier,
+    string? TrackingNumber,
+    DateTimeOffset? ShippedAt,
+    DateTimeOffset? EstimatedDeliveryAt,
+    DateTimeOffset? DeliveredAt,
+    Guid CreatedBy,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    int Version,
+    IReadOnlyList<ShipmentPackageView> Packages,
+    IReadOnlyList<ShipmentEventView> Events,
+    ProofOfDeliveryView? ProofOfDelivery);
+
+internal sealed record CreateShipmentRequest(
+    string? Carrier,
+    string? TrackingNumber,
+    DateTimeOffset? EstimatedDeliveryAt);
+
+internal sealed record UpdateShipmentRequest(
+    string? Carrier,
+    string? TrackingNumber,
+    DateTimeOffset? EstimatedDeliveryAt);
+
+internal sealed record RecordShipmentEventRequest(
+    DateTimeOffset? OccurredAt,
+    string? Status,
+    string? Location,
+    string? Description);
+
+internal sealed record RecordProofOfDeliveryRequest(
+    string? RecipientName,
+    DateTimeOffset? ReceivedAt,
+    string? SignatureText,
+    string? Note,
+    string? PhotoReference,
+    string? DocumentReference);
+
+internal sealed record CancelShipmentRequest(string? Reason);
 
 internal sealed record CancelDeliveryRequest(string? Reason);
 

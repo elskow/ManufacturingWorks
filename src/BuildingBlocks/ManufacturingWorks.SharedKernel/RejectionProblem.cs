@@ -107,6 +107,9 @@ public static class RejectionProblem
             or RejectionCodes.SALES_DELIVERY_NOT_CONFIRMED or RejectionCodes.SALES_QUOTATION_NOT_ACCEPTED
             or RejectionCodes.SALES_QUOTATION_REVISION_SUPERSEDED or RejectionCodes.SALES_ORDER_AMENDMENT_BLOCKED
             or RejectionCodes.SALES_CREDIT_BLOCKED
+            or RejectionCodes.SALES_PROOF_OF_DELIVERY_EXISTS or RejectionCodes.SALES_SHIPMENT_DUPLICATE
+            or RejectionCodes.SALES_SHIPMENT_TERMINAL or RejectionCodes.SALES_SHIPMENT_TRACKING_DUPLICATE
+            or RejectionCodes.SALES_SHIPMENT_TRANSITION_INVALID
             or RejectionCodes.INVENTORY_RESERVATION_NOT_OPEN or RejectionCodes.INVENTORY_RESERVATION_EXCEEDS_OPEN
             or RejectionCodes.INVENTORY_IDEMPOTENCY_KEY_REUSED or RejectionCodes.SALES_RESERVATION_MISSING
             or RejectionCodes.ACCOUNTING_CONTROL_ACCOUNT_MISSING
@@ -175,7 +178,9 @@ public static class RejectionProblem
             or RejectionCodes.MASTERDATA_CONVERSION_MISSING or RejectionCodes.MASTERDATA_TAX_REGISTRATION_MISMATCH
             or RejectionCodes.PROCUREMENT_ITEM_SETTINGS_MISSING
             or RejectionCodes.PROCUREMENT_MATCH_OVERRIDE_REASON_REQUIRED
-            or RejectionCodes.SALES_ORDER_QUANTITY_BELOW_COMMITTED => StatusCodes.Status422UnprocessableEntity,
+            or RejectionCodes.SALES_ORDER_QUANTITY_BELOW_COMMITTED
+            or RejectionCodes.SALES_PROOF_OF_DELIVERY_INVALID
+            or RejectionCodes.SALES_SHIPMENT_EVENT_TIMESTAMP_INVALID => StatusCodes.Status422UnprocessableEntity,
         _ => StatusCodes.Status422UnprocessableEntity,
     };
 }

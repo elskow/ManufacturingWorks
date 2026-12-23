@@ -67,6 +67,25 @@ internal static class DeliveryFulfillmentQueries
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && ids.Contains(x.DeliveryRequestId))
             .ToListAsync(cancellationToken);
+        var shipments = await database.Shipments
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && ids.Contains(x.DeliveryRequestId))
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+        var shipmentByDelivery = shipments
+            .GroupBy(x => x.DeliveryRequestId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.LastOrDefault(x => x.Status != ShipmentStatuses.Cancelled) ?? group.Last());
+        var shipmentIds = shipmentByDelivery.Values.Select(x => x.Id).ToList();
+        var proofs = shipmentIds.Count == 0
+            ? []
+            : await database.ProofsOfDelivery
+                .AsNoTracking()
+                .Where(x => x.TenantId == tenantId && shipmentIds.Contains(x.ShipmentId))
+                .ToListAsync(cancellationToken);
+        var proofByShipment = proofs.ToDictionary(x => x.ShipmentId);
 
         foreach (var deliveryRequestId in ids)
         {
@@ -79,8 +98,15 @@ internal static class DeliveryFulfillmentQueries
             var packingComplete = lines.Count > 0
                 && lines.All(line => line.RequestedQuantity > 0
                     && Amounts.RoundQuantity(packed.GetValueOrDefault(line.Id)) >= Amounts.RoundQuantity(line.RequestedQuantity));
+            var shipment = shipmentByDelivery.GetValueOrDefault(deliveryRequestId);
 
-            result[deliveryRequestId] = new DeliveryFulfillmentProgress(task, picked, packed, packingComplete);
+            result[deliveryRequestId] = new DeliveryFulfillmentProgress(
+                task,
+                picked,
+                packed,
+                packingComplete,
+                shipment,
+                shipment is null ? null : proofByShipment.GetValueOrDefault(shipment.Id));
         }
 
         return result;

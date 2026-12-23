@@ -213,7 +213,77 @@ public sealed record DeliveryRequest(
     Guid? PickTaskId,
     string? PickTaskNumber,
     string? PickTaskStatus,
-    bool PackingComplete);
+    bool PackingComplete,
+    ShipmentSummary? Shipment);
+
+public sealed record ShipmentSummary(
+    Guid Id,
+    string ShipmentNumber,
+    string Status,
+    string Carrier,
+    string? TrackingNumber,
+    DateTimeOffset? ShippedAt,
+    DateTimeOffset? EstimatedDeliveryAt,
+    DateTimeOffset? DeliveredAt,
+    string? RecipientName,
+    DateTimeOffset? ReceivedAt,
+    int Version);
+
+public sealed record ShipmentPackage(
+    Guid Id,
+    Guid PackRecordId,
+    string PackageNumber,
+    string PackageType,
+    QuantityValue Quantity,
+    decimal? GrossWeight,
+    string? Dimensions);
+
+public sealed record ShipmentEvent(
+    Guid Id,
+    DateTimeOffset OccurredAt,
+    string Status,
+    string? Location,
+    string? Description,
+    Guid RecordedBy,
+    int ShipmentVersion,
+    DateTimeOffset CreatedAt);
+
+public sealed record ProofOfDelivery(
+    Guid Id,
+    Guid ShipmentId,
+    string RecipientName,
+    DateTimeOffset ReceivedAt,
+    string? SignatureText,
+    string? Note,
+    string? PhotoReference,
+    string? DocumentReference,
+    Guid RecordedBy,
+    int Version,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+public sealed record Shipment(
+    Guid Id,
+    string ShipmentNumber,
+    Guid DeliveryRequestId,
+    string DeliveryRequestNumber,
+    Guid SalesOrderId,
+    string OrderNumber,
+    Guid LegalEntityId,
+    Guid WarehouseId,
+    string Status,
+    string Carrier,
+    string? TrackingNumber,
+    DateTimeOffset? ShippedAt,
+    DateTimeOffset? EstimatedDeliveryAt,
+    DateTimeOffset? DeliveredAt,
+    Guid CreatedBy,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    int Version,
+    IReadOnlyList<ShipmentPackage> Packages,
+    IReadOnlyList<ShipmentEvent> Events,
+    ProofOfDelivery? ProofOfDelivery);
 
 public sealed record SalesPickTaskLine(
     Guid Id,

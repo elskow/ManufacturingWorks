@@ -28,6 +28,7 @@ internal static class DeliveryPosting
         ICustomerInvoicing invoicing,
         IStockMovementPostings movements,
         IStockReservations reservations,
+        IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -45,6 +46,7 @@ internal static class DeliveryPosting
             invoicing,
             movements,
             reservations,
+            numbering,
             auditTrail,
             httpContextAccessor,
             principal,
@@ -65,6 +67,7 @@ internal static class DeliveryPosting
         ICustomerInvoicing invoicing,
         IStockMovementPostings movements,
         IStockReservations reservations,
+        IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         IConfiguration configuration,
@@ -83,6 +86,7 @@ internal static class DeliveryPosting
             invoicing,
             movements,
             reservations,
+            numbering,
             auditTrail,
             httpContextAccessor,
             principal,
@@ -103,6 +107,7 @@ internal static class DeliveryPosting
         ICustomerInvoicing invoicing,
         IStockMovementPostings movements,
         IStockReservations reservations,
+        IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IHttpContextAccessor httpContextAccessor,
         ClaimsPrincipal principal,
@@ -122,6 +127,7 @@ internal static class DeliveryPosting
         List<DeliveryRequestLine> deliveryLines = null!;
         CustomerInvoicePreparation invoicePreparation = null!;
         ConfirmedDeliveryEvent confirmedEvent = null!;
+        ShipmentDispatchSync? shipmentSync = null;
         DateTimeOffset goodsIssueAt = default;
 
         await using (var transaction = await database.Database.BeginTransactionAsync(cancellationToken))
@@ -750,47 +756,25 @@ internal static class DeliveryPosting
                 cancellationToken,
                 targetStatus);
 
+            shipmentSync = await ShipmentWorkflow.SyncOnDeliveryPostAsync(
+                database,
+                numbering,
+                tenantId,
+                session.UserId,
+                delivery,
+                order,
+                deliveryLines,
+                movement.PostingId,
+                movement.DocumentNumber,
+                goodsIssueAt,
+                confirmedEvent.GoodsIssueDate,
+                now,
+                correlationId,
+                ship,
+                cancellationToken);
+
             if (ship)
             {
-                var shipEventId = Guid.NewGuid();
-                Outbox.Add(
-                    database,
-                    Outbox.Create(
-                        tenantId,
-                        shipEventId,
-                        "ShipmentDispatched",
-                        new
-                        {
-                            eventId = shipEventId,
-                            tenantId,
-                            occurredAt = now,
-                            deliveryRequestId = delivery.Id,
-                            deliveryNumber = delivery.DocumentNumber,
-                            salesOrderId = order.Id,
-                            orderNumber = order.DocumentNumber,
-                            delivery.LegalEntityId,
-                            customerId = order.CustomerId,
-                            delivery.WarehouseId,
-                            carrier = delivery.Carrier,
-                            trackingNumber = delivery.TrackingNumber,
-                            shippingInstructions = delivery.ShippingInstructions,
-                            specialHandling = delivery.SpecialHandling,
-                            status = targetStatus,
-                            stockPostingId = movement.PostingId,
-                            stockPostingNumber = movement.DocumentNumber,
-                            goodsIssueAt,
-                            goodsIssueDate = confirmedEvent.GoodsIssueDate,
-                            lines = deliveryLines.Select(line => new
-                            {
-                                deliveryRequestLineId = line.Id,
-                                line.SalesOrderLineId,
-                                line.ItemId,
-                                line.DeliveredQuantity,
-                                line.Uom,
-                            }),
-                        },
-                        now,
-                        correlationId));
                 database.IdempotencyKeys.Add(new IdempotencyKey
                 {
                     Id = Guid.NewGuid(),
@@ -827,6 +811,53 @@ internal static class DeliveryPosting
             correlationId,
             cancellationToken,
             confirmedEvent);
+
+        if (shipmentSync is not null)
+        {
+            if (shipmentSync.Created)
+            {
+                await auditTrail.Append(
+                    new AuditEntry(
+                        "created",
+                        "Shipment",
+                        shipmentSync.Shipment.Id,
+                        shipmentSync.Shipment.LegalEntityId,
+                        null,
+                        new
+                        {
+                            shipmentSync.Shipment.ShipmentNumber,
+                            shipmentSync.Shipment.DeliveryRequestId,
+                            shipmentSync.Shipment.Carrier,
+                            shipmentSync.Shipment.TrackingNumber,
+                            shipmentSync.Shipment.Status,
+                            shipmentSync.Shipment.Version,
+                        }),
+                    cancellationToken);
+            }
+
+            await auditTrail.Append(
+                new AuditEntry(
+                    "dispatched",
+                    "Shipment",
+                    shipmentSync.Shipment.Id,
+                    shipmentSync.Shipment.LegalEntityId,
+                    shipmentSync.Created
+                        ? null
+                        : new
+                        {
+                            status = ShipmentStatuses.Planned,
+                            version = shipmentSync.Shipment.Version - 1,
+                        },
+                    new
+                    {
+                        status = shipmentSync.Shipment.Status,
+                        shipmentSync.Shipment.Version,
+                        shipmentSync.Shipment.ShippedAt,
+                        shipmentSync.Shipment.Carrier,
+                        shipmentSync.Shipment.TrackingNumber,
+                    }),
+                cancellationToken);
+        }
 
         await auditTrail.Append(
             new AuditEntry(

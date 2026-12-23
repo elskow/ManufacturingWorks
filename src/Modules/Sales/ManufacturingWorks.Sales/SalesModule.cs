@@ -27,6 +27,7 @@ public static class SalesModule
         services.AddScoped<IReserveDemandSource, SalesReserveDemandSource>();
         services.AddScoped<ISalesOrderCommitmentReader, SalesOrderCommitmentReader>();
         services.AddScoped<IOpenSalesOrderLineReader, OpenSalesOrderLineReader>();
+        services.AddScoped<IShipmentReader, ShipmentReader>();
         services.AddScoped<IUomUsageReader, SalesUomUsageReader>();
         services.AddScoped<IBusinessPartnerUsageReader, SalesBusinessPartnerUsageReader>();
         services.AddScoped<ISalesDemandReader, SalesDemandReader>();
@@ -206,6 +207,47 @@ public static class SalesModule
             .WithETag();
         fulfillment.MapPost("/pick-tasks/{pickTaskId:guid}/cancel", PickTaskEndpoints.Cancel)
             .Produces<PickTaskView>()
+            .WithIfMatch()
+            .WithETag();
+
+        group.MapPost("/deliveries/{deliveryRequestId:guid}/shipments", ShipmentEndpoints.Create)
+            .Produces<ShipmentView>()
+            .Produces<ShipmentView>(StatusCodes.Status201Created)
+            .WithIfMatch()
+            .WithIdempotencyKey()
+            .WithETag();
+        group.MapGet("/shipments", ShipmentEndpoints.List)
+            .Produces<PageView<ShipmentView>>()
+            .WithPaging();
+        group.MapGet("/shipments/{shipmentId:guid}", ShipmentEndpoints.Get)
+            .Produces<ShipmentView>()
+            .WithETag();
+        group.MapPatch("/shipments/{shipmentId:guid}", ShipmentEndpoints.Update)
+            .Produces<ShipmentView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/shipments/{shipmentId:guid}/dispatch", ShipmentEndpoints.Dispatch)
+            .Produces<ShipmentView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/shipments/{shipmentId:guid}/deliver", ShipmentEndpoints.Deliver)
+            .Produces<ShipmentView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/shipments/{shipmentId:guid}/proof-of-delivery", ShipmentEndpoints.Deliver)
+            .Produces<ShipmentView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPatch("/shipments/{shipmentId:guid}/proof-of-delivery", ShipmentEndpoints.UpdateProofOfDelivery)
+            .Produces<ShipmentView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/shipments/{shipmentId:guid}/events", ShipmentEndpoints.RecordEvent)
+            .Produces<ShipmentView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPost("/shipments/{shipmentId:guid}/cancel", ShipmentEndpoints.Cancel)
+            .Produces<ShipmentView>()
             .WithIfMatch()
             .WithETag();
 

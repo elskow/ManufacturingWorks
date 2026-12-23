@@ -80,6 +80,18 @@ internal static class PickTaskLineStatuses
     internal const string Picked = "picked";
 }
 
+internal static class ShipmentStatuses
+{
+    internal const string Planned = "planned";
+    internal const string InTransit = "in_transit";
+    internal const string Delivered = "delivered";
+    internal const string Cancelled = "cancelled";
+
+    internal static bool IsTerminal(string status) => status is Delivered or Cancelled;
+
+    internal static bool IsValid(string status) => status is Planned or InTransit or Delivered or Cancelled;
+}
+
 internal static class SalesReturnStatuses
 {
     internal const string Draft = "draft";

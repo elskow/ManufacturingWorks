@@ -18,6 +18,10 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
     public DbSet<PickTaskLine> PickTaskLines => Set<PickTaskLine>();
     public DbSet<PackRecord> PackRecords => Set<PackRecord>();
     public DbSet<PackRecordLine> PackRecordLines => Set<PackRecordLine>();
+    public DbSet<Shipment> Shipments => Set<Shipment>();
+    public DbSet<ShipmentPackage> ShipmentPackages => Set<ShipmentPackage>();
+    public DbSet<ShipmentEvent> ShipmentEvents => Set<ShipmentEvent>();
+    public DbSet<ProofOfDelivery> ProofsOfDelivery => Set<ProofOfDelivery>();
     public DbSet<CustomerInvoiceRequest> CustomerInvoiceRequests => Set<CustomerInvoiceRequest>();
     public DbSet<CustomerInvoiceRequestLine> CustomerInvoiceRequestLines => Set<CustomerInvoiceRequestLine>();
     public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
@@ -251,6 +255,73 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<Shipment>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ShipmentNumber })
+                .IsUnique()
+                .HasDatabaseName("ux_shipments_number");
+            entity.HasIndex(x => new { x.TenantId, x.DeliveryRequestId })
+                .IsUnique()
+                .HasFilter("status <> 'cancelled'")
+                .HasDatabaseName("ux_shipments_active_delivery");
+            entity.HasIndex(x => new { x.TenantId, x.Carrier, x.TrackingNumber })
+                .IsUnique()
+                .HasFilter("tracking_number IS NOT NULL AND tracking_number <> ''")
+                .HasDatabaseName("ux_shipments_tracking");
+            entity.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Status, x.CreatedAt });
+            entity.HasIndex(x => new { x.TenantId, x.Carrier });
+            entity.Property(x => x.ShipmentNumber).HasMaxLength(64);
+            entity.Property(x => x.Status).HasMaxLength(32);
+            entity.Property(x => x.Carrier).HasMaxLength(128);
+            entity.Property(x => x.TrackingNumber).HasMaxLength(128);
+            entity.HasOne<DeliveryRequest>().WithMany()
+                .HasForeignKey(x => x.DeliveryRequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ShipmentPackage>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.ShipmentId });
+            entity.HasIndex(x => new { x.TenantId, x.ShipmentId, x.PackRecordId }).IsUnique();
+            entity.Property(x => x.PackageNumber).HasMaxLength(64);
+            entity.Property(x => x.PackageType).HasMaxLength(64);
+            entity.Property(x => x.Dimensions).HasMaxLength(128);
+            entity.Property(x => x.Quantity).HasPrecision(18, 6);
+            entity.Property(x => x.GrossWeight).HasPrecision(18, 6);
+            entity.HasOne<Shipment>().WithMany()
+                .HasForeignKey(x => x.ShipmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PackRecord>().WithMany()
+                .HasForeignKey(x => x.PackRecordId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ShipmentEvent>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.ShipmentId, x.OccurredAt });
+            entity.Property(x => x.Status).HasMaxLength(64);
+            entity.Property(x => x.Location).HasMaxLength(200);
+            entity.Property(x => x.Description).HasMaxLength(1000);
+            entity.HasOne<Shipment>().WithMany()
+                .HasForeignKey(x => x.ShipmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProofOfDelivery>(entity =>
+        {
+            entity.HasIndex(x => new { x.TenantId, x.ShipmentId })
+                .IsUnique()
+                .HasDatabaseName("ux_proofs_of_delivery_shipment");
+            entity.Property(x => x.RecipientName).HasMaxLength(200);
+            entity.Property(x => x.SignatureText).HasMaxLength(2000);
+            entity.Property(x => x.Note).HasMaxLength(1000);
+            entity.Property(x => x.PhotoReference).HasMaxLength(500);
+            entity.Property(x => x.DocumentReference).HasMaxLength(500);
+            entity.HasOne<Shipment>().WithMany()
+                .HasForeignKey(x => x.ShipmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<CustomerInvoiceRequest>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.DeliveryRequestId }).IsUnique();
@@ -366,6 +437,8 @@ public sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) : D
         modelBuilder.Entity<DeliveryRequest>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<PickTask>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<PackRecord>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<Shipment>().HasIndex(x => new { x.TenantId, x.Id });
+        modelBuilder.Entity<ProofOfDelivery>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<Quotation>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<SalesOrder>().HasIndex(x => new { x.TenantId, x.Id });
         modelBuilder.Entity<SalesReturn>().HasIndex(x => new { x.TenantId, x.Id });

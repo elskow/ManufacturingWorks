@@ -32,3 +32,29 @@ public interface ISalesDemandReader
         DateOnly horizonEnd,
         CancellationToken cancellationToken);
 }
+
+public sealed record ShipmentSummary(
+    Guid Id,
+    Guid TenantId,
+    Guid LegalEntityId,
+    Guid DeliveryRequestId,
+    Guid SalesOrderId,
+    string ShipmentNumber,
+    string Status,
+    string Carrier,
+    string? TrackingNumber,
+    DateTimeOffset? ShippedAt,
+    DateTimeOffset? EstimatedDeliveryAt,
+    DateTimeOffset? DeliveredAt,
+    string? RecipientName,
+    DateTimeOffset? ReceivedAt);
+
+public interface IShipmentReader
+{
+    Task<IReadOnlyList<ShipmentSummary>> ReadShipments(
+        Guid tenantId,
+        Guid legalEntityId,
+        DateTimeOffset? shippedFrom,
+        DateTimeOffset? shippedTo,
+        CancellationToken cancellationToken);
+}

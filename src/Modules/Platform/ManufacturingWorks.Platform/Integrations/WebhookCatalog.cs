@@ -146,6 +146,7 @@ public static class WebhookCatalog
             "PackRecorded",
             "PickCompleted",
             "PickTaskCreated",
+            "ProofOfDeliveryRecorded",
             "QuotationAccepted",
             "QuotationCreated",
             "QuotationIssued",
@@ -164,6 +165,7 @@ public static class WebhookCatalog
             "ShipmentCreated",
             "ShipmentDelivered",
             "ShipmentDispatched",
+            "ShipmentStatusChanged",
         ]),
     ];
 

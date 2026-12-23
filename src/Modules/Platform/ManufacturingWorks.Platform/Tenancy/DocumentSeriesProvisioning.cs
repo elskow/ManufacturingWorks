@@ -17,6 +17,7 @@ internal static class DocumentSeriesProvisioning
         ("Sales", "quotation", "QTN", false),
         ("Sales", "sales_order", "SO", false),
         ("Sales", "delivery", "DO", false),
+        ("Sales", "shipment", "SHP", false),
         ("Sales", "pick_task", "PICK", false),
         ("Sales", "pack_record", "PKG", false),
         ("Sales", "sales_return", "SRT", false),

@@ -279,6 +279,71 @@ public sealed record PackRecordLine
     public string Uom { get; init; } = "";
 }
 
+public sealed record Shipment
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public string ShipmentNumber { get; init; } = "";
+    public Guid DeliveryRequestId { get; init; }
+    public Guid LegalEntityId { get; init; }
+    public Guid WarehouseId { get; init; }
+    public string Status { get; init; } = "";
+    public string Carrier { get; init; } = "";
+    public string? TrackingNumber { get; init; }
+    public DateTimeOffset? ShippedAt { get; init; }
+    public DateTimeOffset? EstimatedDeliveryAt { get; init; }
+    public DateTimeOffset? DeliveredAt { get; init; }
+    public Guid CreatedBy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
+public sealed record ShipmentPackage
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid ShipmentId { get; init; }
+    public Guid PackRecordId { get; init; }
+    public string PackageNumber { get; init; } = "";
+    public string PackageType { get; init; } = "";
+    public decimal Quantity { get; init; }
+    public decimal? GrossWeight { get; init; }
+    public string? Dimensions { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record ShipmentEvent
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public Guid ShipmentId { get; init; }
+    public DateTimeOffset OccurredAt { get; init; }
+    public string Status { get; init; } = "";
+    public string? Location { get; init; }
+    public string? Description { get; init; }
+    public Guid RecordedBy { get; init; }
+    public int ShipmentVersion { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+}
+
+public sealed record ProofOfDelivery
+{
+    public Guid Id { get; init; }
+    public Guid TenantId { get; init; }
+    public int Version { get; init; }
+    public Guid ShipmentId { get; init; }
+    public string RecipientName { get; init; } = "";
+    public DateTimeOffset ReceivedAt { get; init; }
+    public string? SignatureText { get; init; }
+    public string? Note { get; init; }
+    public string? PhotoReference { get; init; }
+    public string? DocumentReference { get; init; }
+    public Guid RecordedBy { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public DateTimeOffset UpdatedAt { get; init; }
+}
+
 public sealed record CustomerInvoiceRequest
 {
     public Guid Id { get; init; }

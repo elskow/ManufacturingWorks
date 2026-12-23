@@ -23,6 +23,7 @@ public partial class OrdersPanel
     private List<SalesOrder> _orders = [];
     private List<Quotation> _quotations = [];
     private List<DeliveryRequest> _deliveries = [];
+    private List<Shipment> _shipments = [];
     private List<CustomerInvoiceRequest> _invoiceRequests = [];
     private List<Item> _items = [];
     private List<BusinessPartner> _partners = [];
@@ -130,6 +131,7 @@ public partial class OrdersPanel
         _orders = [];
         _quotations = [];
         _deliveries = [];
+        _shipments = [];
         _invoiceRequests = [];
         _items = [];
         _partners = [];
@@ -156,6 +158,7 @@ public partial class OrdersPanel
         var orders = await Api.GetAllAsync<SalesOrder>($"sales-orders?legalEntityId={entityId}");
         var quotations = await Api.GetAllAsync<Quotation>($"quotations?legalEntityId={entityId}");
         var deliveries = await Api.GetAllAsync<DeliveryRequest>($"delivery-requests?legalEntityId={entityId}");
+        var shipments = await Api.GetAllAsync<Shipment>($"shipments?legalEntityId={entityId}");
         var invoiceRequests = await Api.GetAllAsync<CustomerInvoiceRequest>($"customer-invoice-requests?legalEntityId={entityId}");
         var items = await Api.GetAllAsync<Item>($"items?legalEntityId={entityId}&sellable=true");
         var partners = await Api.GetAllAsync<BusinessPartner>($"business-partners?legalEntityId={entityId}&customer=true");
@@ -181,6 +184,12 @@ public partial class OrdersPanel
         if (!deliveries.Ok || deliveries.Value is null)
         {
             _pageProblem = deliveries.Problem;
+            return;
+        }
+
+        if (!shipments.Ok || shipments.Value is null)
+        {
+            _pageProblem = shipments.Problem;
             return;
         }
 
@@ -211,6 +220,7 @@ public partial class OrdersPanel
         _orders = orders.Value.OrderByDescending(x => x.OrderDate).ToList();
         _quotations = quotations.Value.OrderByDescending(x => x.QuotationDate).ToList();
         _deliveries = deliveries.Value.Where(x => x.LegalEntityId == entityId).OrderByDescending(x => x.ShipDate).ToList();
+        _shipments = shipments.Value.Where(x => x.LegalEntityId == entityId).OrderByDescending(x => x.CreatedAt).ToList();
         _invoiceRequests = invoiceRequests.Value.OrderByDescending(x => x.RequestedAt).ToList();
         _items = items.Value;
         _partners = partners.Value;
@@ -513,12 +523,32 @@ public partial class OrdersPanel
             ?? locations.FirstOrDefault(x => x.Status == "active")?.Id;
     }
 
+    private Shipment? LatestShipmentForDelivery(Guid deliveryId) =>
+        _shipments
+            .Where(x => x.DeliveryRequestId == deliveryId)
+            .OrderByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id)
+            .FirstOrDefault(x => x.Status != "cancelled")
+        ?? _shipments
+            .Where(x => x.DeliveryRequestId == deliveryId)
+            .OrderByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id)
+            .FirstOrDefault();
+
     private string FulfillmentProgress(Guid orderId)
     {
         var delivery = SalesPanelHelpers.LatestDeliveryFor(_deliveries, orderId);
-        return delivery is null
-            ? "No delivery"
-            : $"{delivery.DeliveryRequestNumber} · {SalesPanelHelpers.PickPackProgress(delivery)}";
+
+        if (delivery is null)
+        {
+            return "No delivery";
+        }
+
+        var shipment = LatestShipmentForDelivery(delivery.Id);
+        var progress = $"{delivery.DeliveryRequestNumber} · {SalesPanelHelpers.PickPackProgress(delivery)}";
+        return shipment is null
+            ? progress
+            : $"{progress} · {Display.Label(shipment.Status)}";
     }
 
     private string? FulfillmentTask(Guid orderId)

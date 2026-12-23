@@ -70,6 +70,10 @@ public partial class DeliveriesPanel
                     d.DeliveryRequestNumber.Contains(query, StringComparison.OrdinalIgnoreCase)
                     || OrderNumber(d.SalesOrderId).Contains(query, StringComparison.OrdinalIgnoreCase)
                     || (d.InvoiceNumber?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (d.Shipment?.ShipmentNumber.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (d.Shipment?.Carrier.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (d.Shipment?.TrackingNumber?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (d.Shipment?.RecipientName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
                     || Display.Label(d.Status).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
         }
     }

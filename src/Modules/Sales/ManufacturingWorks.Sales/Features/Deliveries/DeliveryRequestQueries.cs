@@ -130,7 +130,10 @@ internal static class DeliveryRequestQueries
         progress?.PickTask?.Id,
         progress?.PickTask?.Number,
         progress?.PickTask?.Status,
-        progress?.PackingComplete ?? false);
+        progress?.PackingComplete ?? false,
+        progress?.Shipment is { } shipment
+            ? ShipmentQueries.Summary(shipment, progress.ShipmentProof)
+            : null);
 
     internal static async Task<DeliveryRequestView> ViewAsync(
         SalesDbContext database,
@@ -155,4 +158,6 @@ internal sealed record DeliveryFulfillmentProgress(
     PickTask? PickTask,
     IReadOnlyDictionary<Guid, decimal> PickedQuantities,
     IReadOnlyDictionary<Guid, decimal> PackedQuantities,
-    bool PackingComplete);
+    bool PackingComplete,
+    Shipment? Shipment = null,
+    ProofOfDelivery? ShipmentProof = null);

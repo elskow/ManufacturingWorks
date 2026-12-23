@@ -28,6 +28,8 @@ public partial class OrderDetail
 
     [Parameter] public IReadOnlyList<DeliveryRequest> Deliveries { get; set; } = [];
 
+    [Parameter] public IReadOnlyList<Shipment> Shipments { get; set; } = [];
+
     [Parameter] public IReadOnlyList<CustomerInvoiceRequest> InvoiceRequests { get; set; } = [];
 
     [Parameter] public bool Busy { get; set; }
@@ -112,6 +114,18 @@ public partial class OrderDetail
     }
 
     private bool HasOrderDeliveries => Deliveries.Any(x => x.SalesOrderId == Order.Id);
+
+    private Shipment? ShipmentForDelivery(Guid deliveryId) =>
+        Shipments
+            .Where(x => x.DeliveryRequestId == deliveryId)
+            .OrderByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id)
+            .FirstOrDefault(x => x.Status != "cancelled")
+        ?? Shipments
+            .Where(x => x.DeliveryRequestId == deliveryId)
+            .OrderByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id)
+            .FirstOrDefault();
 
     private bool HasOrderInvoiceRequests => InvoiceRequests.Any(x => x.SalesOrderId == Order.Id);
 

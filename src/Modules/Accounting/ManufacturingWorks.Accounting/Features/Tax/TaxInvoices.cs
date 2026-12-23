@@ -19,7 +19,7 @@ internal static class TaxInvoiceStatuses
     };
 }
 
-internal static class TaxInvoiceRejectionCodes
+internal static partial class TaxInvoiceRejectionCodes
 {
     internal const string InvoiceInvalid = "ACCOUNTING_TAX_INVOICE_INVOICE_INVALID";
     internal const string ActiveExists = "ACCOUNTING_TAX_INVOICE_ACTIVE_EXISTS";

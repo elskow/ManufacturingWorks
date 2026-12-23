@@ -19,6 +19,31 @@ internal static partial class BankStatementsEndpoints
         BankStatementCreateRequest body,
         CancellationToken cancellationToken)
     {
+        var (statement, lines) = await CreateCoreAsync(
+            database,
+            scopeAuthorizer,
+            legalEntities,
+            auditTrail,
+            principal,
+            httpContext,
+            body,
+            cancellationToken);
+
+        return Results.Created(
+            $"/api/v1/bank-statements/{statement.Id}",
+            View(statement, lines));
+    }
+
+    internal static async Task<(BankStatement Statement, List<BankStatementLine> Lines)> CreateCoreAsync(
+        AccountingDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
+        ILegalEntityDirectory legalEntities,
+        IAuditTrail auditTrail,
+        ClaimsPrincipal principal,
+        HttpContext httpContext,
+        BankStatementCreateRequest body,
+        CancellationToken cancellationToken)
+    {
         var session = principal.Session();
         var tenantId = session.RequiredTenantId;
         var now = DateTimeOffset.UtcNow;
@@ -149,8 +174,11 @@ internal static partial class BankStatementsEndpoints
             cancellationToken);
 
         httpContext.SetVersionHeader(statement.Version);
-        return Results.Created(
-            $"/api/v1/bank-statements/{statement.Id}",
-            View(statement, lines));
+        return (statement, lines);
     }
+
+    internal static BankStatementView StatementView(
+        BankStatement statement,
+        IReadOnlyList<BankStatementLine> lines) =>
+        View(statement, lines);
 }

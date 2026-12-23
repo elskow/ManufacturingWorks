@@ -225,6 +225,8 @@ public static class AccountingModule
             .WithIfMatch()
             .WithIdempotencyKey()
             .WithETag();
+        group.MapGet("/customer-invoices/{customerInvoiceId:guid}/paynow", SingaporePaymentAdapters.PayNow)
+            .Produces<PayNowInstructionView>();
         group.MapGet("/customer-invoices/{customerInvoiceId:guid}/document", AccountingDocumentEndpoints.CustomerInvoiceDocument)
             .Produces<string>(StatusCodes.Status200OK, "text/html")
             .WithETag();
@@ -263,6 +265,11 @@ public static class AccountingModule
         group.MapPost("/bank-statements", BankStatementsEndpoints.Create)
             .Produces<BankStatementView>(StatusCodes.Status201Created)
             .WithETag();
+        group.MapPost("/integration/bank-statements", BankStatementsEndpoints.Intake)
+            .Produces<BankStatementView>(StatusCodes.Status201Created)
+            .Produces<BankStatementView>()
+            .WithIdempotencyKey()
+            .WithETag(StatusCodes.Status201Created);
         group.MapPost("/bank-statements/{bankStatementId:guid}/match", BankStatementsEndpoints.Match)
             .Produces<BankStatementView>()
             .WithIfMatch()
@@ -303,6 +310,10 @@ public static class AccountingModule
             .Produces<EfakturExportView>()
             .Produces<string>(StatusCodes.Status200OK, "text/csv")
             .WithQueryParameter("format", false, null, "json or csv; defaults to json.");
+        group.MapGet("/tax-invoices/{taxInvoiceId:guid}/invoice-now", TaxInvoicesEndpoints.InvoiceNow)
+            .Produces<InvoiceNowExportView>()
+            .Produces<string>(StatusCodes.Status200OK, "application/xml")
+            .WithQueryParameter("format", false, null, "json or xml; defaults to json.");
 
         group.MapGet("/tax-reports", TaxReportsEndpoints.Get)
             .Produces<TaxReportView>();
@@ -312,6 +323,13 @@ public static class AccountingModule
             .WithQueryParameter("legalEntityId", true, "uuid", "Legal entity identifier.")
             .WithQueryParameter("periodFrom", true, "date", "First day of the reporting period.")
             .WithQueryParameter("periodTo", true, "date", "Last day of the reporting period.")
+            .WithQueryParameter("format", false, null, "json or csv; defaults to json.");
+        group.MapGet("/tax-reports/sg-gst", SingaporeGstReportEndpoint.Get)
+            .Produces<SingaporeGstReportView>()
+            .Produces<string>(StatusCodes.Status200OK, "text/csv")
+            .WithQueryParameter("legalEntityId", true, "uuid", "Singapore legal entity identifier.")
+            .WithQueryParameter("periodFrom", true, "date", "First day of the GST reporting period.")
+            .WithQueryParameter("periodTo", true, "date", "Last day of the GST reporting period.")
             .WithQueryParameter("format", false, null, "json or csv; defaults to json.");
 
         return app;

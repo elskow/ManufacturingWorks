@@ -159,6 +159,11 @@ internal static class TaxInvoiceWriter
 
         var type = rawType?.Trim().ToUpperInvariant();
 
+        if (string.Equals(countryCode, "SG", StringComparison.OrdinalIgnoreCase))
+        {
+            return "UEN";
+        }
+
         if (type is "NPWP" or "NIK")
         {
             return type;

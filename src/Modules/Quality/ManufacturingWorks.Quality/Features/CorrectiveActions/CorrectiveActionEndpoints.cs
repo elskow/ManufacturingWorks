@@ -16,6 +16,7 @@ internal static class CorrectiveActionEndpoints
         QualityDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ILegalEntityDirectory legalEntities,
+        IMembershipDirectory memberships,
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
@@ -54,6 +55,8 @@ internal static class CorrectiveActionEndpoints
                 new Dictionary<string, string> { ["nonconformanceIds"] = "At least one identifier is required." });
         }
 
+        await EnsureOwnerMemberAsync(memberships, tenantId, body.OwnerId, cancellationToken);
+
         var nonconformanceIds = body.NonconformanceIds.Distinct().ToList();
         var existing = await database.Nonconformances
             .AsNoTracking()
@@ -67,6 +70,16 @@ internal static class CorrectiveActionEndpoints
                 RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
                 "One or more nonconformances do not exist for this legal entity.",
                 new Dictionary<string, string> { ["nonconformanceIds"] = string.Join(",", nonconformanceIds) });
+        }
+
+        if (existing.Any(x => x.Status != QualityStatuses.NonconformanceOpen
+            || x.VoidedAt is not null
+            || x.VoidReason is not null))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "Only open nonconformances can be linked to a corrective action.",
+                new Dictionary<string, string> { ["nonconformanceIds"] = "Only open nonconformances are valid." });
         }
 
         var rootCause = Format.Text(body.RootCause, "rootCause", 1024, false, "PLATFORM_SETTING_VALUE_INVALID");
@@ -188,6 +201,15 @@ internal static class CorrectiveActionEndpoints
         {
             query = query.Where(x => x.LegalEntityId == entity);
         }
+        else
+        {
+            var candidateIds = await query.Select(x => x.LegalEntityId).Distinct().ToListAsync(cancellationToken);
+            var allowedIds = (await scopeAuthorizer.AllowedLegalEntityIds(
+                QualityPermissions.Read,
+                candidateIds,
+                cancellationToken)).ToHashSet();
+            query = query.Where(x => allowedIds.Contains(x.LegalEntityId));
+        }
 
         if (ownerId is { } owner)
         {
@@ -238,7 +260,7 @@ internal static class CorrectiveActionEndpoints
         QualityDbContext database,
         IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
-        HttpRequest request,
+        HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
@@ -249,6 +271,7 @@ internal static class CorrectiveActionEndpoints
         await scopeAuthorizer.Demand(QualityPermissions.Read, action.LegalEntityId, cancellationToken);
 
         var links = await CorrectiveActionViews.LinksAsync(database, tenantId, [action.Id], cancellationToken);
+        context.SetVersionHeader(action.Version);
         return Results.Ok(CorrectiveActionViews.View(action, links.GetValueOrDefault(action.Id, [])));
     }
 
@@ -257,6 +280,7 @@ internal static class CorrectiveActionEndpoints
         UpdateCorrectiveActionRequest body,
         QualityDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IMembershipDirectory memberships,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -285,20 +309,22 @@ internal static class CorrectiveActionEndpoints
                 new Dictionary<string, string> { ["status"] = action.Status });
         }
 
-        if (body.OwnerId == Guid.Empty || body.DueDate == default(DateOnly))
+        var ownerId = body.OwnerId ?? action.OwnerId;
+        var dueDate = body.DueDate ?? action.DueDate;
+
+        if (ownerId == Guid.Empty || dueDate == default(DateOnly))
         {
             throw new Rejection(
                 RejectionCodes.QUALITY_CAPA_OWNER_REQUIRED,
                 "A corrective action requires an owner and a due date.",
                 new Dictionary<string, string>
                 {
-                    ["ownerId"] = body.OwnerId == Guid.Empty ? "Required." : "Present.",
-                    ["dueDate"] = body.DueDate == default(DateOnly) ? "Required." : "Present.",
+                    ["ownerId"] = ownerId == Guid.Empty ? "Required." : "Present.",
+                    ["dueDate"] = dueDate == default(DateOnly) ? "Required." : "Present.",
                 });
         }
 
-        var ownerId = body.OwnerId ?? action.OwnerId;
-        var dueDate = body.DueDate ?? action.DueDate;
+        await EnsureOwnerMemberAsync(memberships, tenantId, ownerId, cancellationToken);
         var rootCause = body.RootCause is null
             ? action.RootCause
             : NullIfEmpty(Format.Text(body.RootCause, "rootCause", 1024, false, "PLATFORM_SETTING_VALUE_INVALID"));
@@ -616,6 +642,7 @@ internal static class CorrectiveActionEndpoints
         CreateCorrectiveActionClosureRequest body,
         QualityDbContext database,
         IScopeAuthorizer scopeAuthorizer,
+        IMembershipDirectory memberships,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -642,14 +669,6 @@ internal static class CorrectiveActionEndpoints
         await scopeAuthorizer.Demand(QualityPermissions.CapaManage, action.LegalEntityId, cancellationToken);
         request.RequireVersion(action.Version);
 
-        if (action.OwnerId == Guid.Empty || action.DueDate == default)
-        {
-            throw new Rejection(
-                RejectionCodes.QUALITY_CAPA_OWNER_REQUIRED,
-                "A corrective action requires an owner and a due date before closure.",
-                new Dictionary<string, string> { ["ownerId"] = "Required.", ["dueDate"] = "Required." });
-        }
-
         if (action.Status != QualityStatuses.CorrectiveActionOpen)
         {
             throw new Rejection(
@@ -658,12 +677,54 @@ internal static class CorrectiveActionEndpoints
                 new Dictionary<string, string> { ["status"] = action.Status });
         }
 
+        if (action.OwnerId == Guid.Empty || action.DueDate == default)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_CAPA_OWNER_REQUIRED,
+                "A corrective action requires an owner and a due date before closure.",
+                new Dictionary<string, string> { ["ownerId"] = "Required.", ["dueDate"] = "Required." });
+        }
+
+        await EnsureOwnerMemberAsync(memberships, tenantId, action.OwnerId, cancellationToken);
+
         var links = await database.CorrectiveActionNonconformances
             .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.CorrectiveActionId == action.Id)
             .OrderBy(x => x.NonconformanceId)
             .Select(x => x.NonconformanceId)
             .ToListAsync(cancellationToken);
+
+        if (links.Count == 0)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "A corrective action requires at least one open nonconformance before closure.",
+                new Dictionary<string, string> { ["nonconformanceIds"] = "At least one open nonconformance is required." });
+        }
+
+        var linkedNonconformances = await database.Nonconformances
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && links.Contains(x.Id))
+            .ToListAsync(cancellationToken);
+
+        if (linkedNonconformances.Count != links.Count
+            || linkedNonconformances.Any(x => x.LegalEntityId != action.LegalEntityId))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                "One or more linked nonconformances do not exist for this legal entity.",
+                new Dictionary<string, string> { ["nonconformanceIds"] = string.Join(",", links) });
+        }
+
+        if (linkedNonconformances.Any(x => x.Status != QualityStatuses.NonconformanceOpen
+            || x.VoidedAt is not null
+            || x.VoidReason is not null))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_SETTING_VALUE_INVALID,
+                "Every linked nonconformance must be open before the corrective action closes.",
+                new Dictionary<string, string> { ["nonconformanceIds"] = "Only open nonconformances are valid." });
+        }
 
         var priorStatus = action.Status;
         var priorNote = action.VerificationNote;
@@ -719,5 +780,28 @@ internal static class CorrectiveActionEndpoints
 
         context.SetVersionHeader(updated.Version);
         return Results.Ok(CorrectiveActionViews.View(updated, links));
+    }
+
+    private static async Task EnsureOwnerMemberAsync(
+        IMembershipDirectory memberships,
+        Guid tenantId,
+        Guid ownerId,
+        CancellationToken cancellationToken)
+    {
+        if (ownerId == Guid.Empty)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_CAPA_OWNER_REQUIRED,
+                "A corrective action requires an owner.",
+                new Dictionary<string, string> { ["ownerId"] = "Required." });
+        }
+
+        if (await memberships.FindActiveMembershipIdAsync(tenantId, ownerId, cancellationToken) is null)
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND,
+                "No active tenant member matches the corrective action owner.",
+                new Dictionary<string, string> { ["ownerId"] = ownerId.ToString() });
+        }
     }
 }

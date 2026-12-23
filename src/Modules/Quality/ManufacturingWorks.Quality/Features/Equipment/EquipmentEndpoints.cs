@@ -42,6 +42,15 @@ internal static class EquipmentEndpoints
         {
             query = query.Where(x => x.LegalEntityId == entity);
         }
+        else
+        {
+            var candidateIds = await query.Select(x => x.LegalEntityId).Distinct().ToListAsync(cancellationToken);
+            var allowedIds = (await scopeAuthorizer.AllowedLegalEntityIds(
+                QualityPermissions.Read,
+                candidateIds,
+                cancellationToken)).ToHashSet();
+            query = query.Where(x => allowedIds.Contains(x.LegalEntityId));
+        }
 
         if (!string.IsNullOrWhiteSpace(status))
         {

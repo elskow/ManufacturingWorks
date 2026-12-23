@@ -104,7 +104,11 @@ internal static class InspectionViews
         {
             var ordered = group.OrderBy(x => x.DecidedAt).ThenBy(x => x.Id).ToList();
             var accepts = ordered.Where(x => x.Decision == QualityDecisions.Accept).ToList();
-            var active = accepts.LastOrDefault(x => x.ReversedAt is null);
+            var reversedReleaseIds = ordered
+                .Where(x => x.Decision == QualityDecisions.ReverseRelease && x.ReversalOfDispositionId is not null)
+                .Select(x => x.ReversalOfDispositionId!.Value)
+                .ToHashSet();
+            var active = accepts.LastOrDefault(x => x.ReversedAt is null && !reversedReleaseIds.Contains(x.Id));
 
             if (active is not null)
             {
@@ -122,15 +126,45 @@ internal static class InspectionViews
             }
 
             var reversal = ordered.LastOrDefault(x => x.Decision == QualityDecisions.ReverseRelease);
+            var legacyReversedAt = accepts
+                .Where(x => x.ReversedAt is not null)
+                .Select(x => x.ReversedAt)
+                .OrderByDescending(x => x)
+                .FirstOrDefault();
 
             releases[group.Key] = new InspectionReleaseState(
                 null,
                 null,
-                accepts.Where(x => x.ReversedAt is not null).Max(x => x.ReversedAt),
+                reversal?.DecidedAt ?? legacyReversedAt,
                 reversal is null ? [] : QualityDispositions.MovementReferences(reversal));
         }
 
         return releases;
+    }
+
+    internal static async Task<InspectionView> LoadViewAsync(
+        QualityDbContext database,
+        IItemCatalog items,
+        IUomConverter? converter,
+        Guid tenantId,
+        Inspection inspection,
+        CancellationToken cancellationToken)
+    {
+        var results = await ResultsAsync(database, tenantId, [inspection.Id], cancellationToken);
+        var equipmentCodes = await EquipmentCodesAsync(database, tenantId, results, cancellationToken);
+        var releaseContexts = await ReleaseContextAsync(tenantId, [inspection], items, converter, cancellationToken);
+        var releaseContext = releaseContexts.GetValueOrDefault(inspection.Id);
+        IReadOnlySet<Guid> fullyReleased = releaseContext?.FullyReleased == true
+            ? new HashSet<Guid> { inspection.Id }
+            : new HashSet<Guid>();
+        var releases = await ReleasesAsync(database, tenantId, [inspection.Id], fullyReleased, cancellationToken);
+
+        return View(
+            inspection,
+            results,
+            releases.GetValueOrDefault(inspection.Id),
+            releaseContext?.BaseUom,
+            equipmentCodes);
     }
 
     internal static async Task<Dictionary<Guid, InspectionReleaseContext>> ReleaseContextAsync(

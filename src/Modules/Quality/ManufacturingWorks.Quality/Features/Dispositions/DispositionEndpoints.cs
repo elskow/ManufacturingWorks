@@ -31,6 +31,15 @@ internal static class DispositionEndpoints
         var actorUserId = session.UserId;
         var correlationId = QualityRequestContext.CorrelationId(context);
         var idempotencyKey = request.IdempotencyKey();
+        var fingerprint = QualityRequest.Fingerprint(new
+        {
+            nonconformanceId,
+            decision = body.Decision,
+            appliesToStockStatus = body.AppliesToStockStatus,
+            inspectionId = body.InspectionId,
+            quantityValue = body.Quantity?.Value,
+            quantityUom = body.Quantity?.Uom,
+        });
         var now = DateTimeOffset.UtcNow;
 
         var replay = await database.Dispositions
@@ -48,6 +57,15 @@ internal static class DispositionEndpoints
                     RejectionCodes.QUALITY_DISPOSITION_REJECTED,
                     "The idempotency key is bound to another nonconformance.",
                     new Dictionary<string, string> { ["Idempotency-Key"] = "Reused for another nonconformance." });
+            }
+
+            if (!string.IsNullOrEmpty(replay.RequestFingerprint)
+                && !string.Equals(replay.RequestFingerprint, fingerprint, StringComparison.Ordinal))
+            {
+                throw new Rejection(
+                    RejectionCodes.QUALITY_DISPOSITION_REJECTED,
+                    "The idempotency key was reused with a different request payload.",
+                    new Dictionary<string, string> { ["Idempotency-Key"] = "Reused with a different request payload." });
             }
 
             var current = await NonconformanceViews.FindAsync(database, tenantId, nonconformanceId, cancellationToken)
@@ -156,11 +174,13 @@ internal static class DispositionEndpoints
                 });
         }
 
-        if (nonconformance.Status != QualityStatuses.NonconformanceOpen)
+        if (nonconformance.Status != QualityStatuses.NonconformanceOpen
+            || nonconformance.VoidedAt is not null
+            || nonconformance.VoidReason is not null)
         {
             throw new Rejection(
                 RejectionCodes.QUALITY_DISPOSITION_REJECTED,
-                "A closed nonconformance cannot receive another disposition.",
+                "A closed or voided nonconformance cannot receive another disposition.",
                 new Dictionary<string, string> { ["status"] = nonconformance.Status });
         }
 
@@ -203,6 +223,7 @@ internal static class DispositionEndpoints
             DecidedByUserId = actorUserId,
             DecidedAt = now,
             IdempotencyKey = idempotencyKey,
+            RequestFingerprint = fingerprint,
             CorrelationId = correlationId,
             InventoryDispositionId = movement.StockDispositionId,
             InventoryPostingId = movement.PostingId,
@@ -305,6 +326,15 @@ internal static class DispositionEndpoints
         var actorUserId = session.UserId;
         var correlationId = QualityRequestContext.CorrelationId(context);
         var idempotencyKey = request.IdempotencyKey();
+        var fingerprint = QualityRequest.Fingerprint(new
+        {
+            inspectionId,
+            decision = body.Decision,
+            appliesToStockStatus = body.AppliesToStockStatus,
+            inspectionBodyId = body.InspectionId,
+            quantityValue = body.Quantity?.Value,
+            quantityUom = body.Quantity?.Uom,
+        });
         var now = DateTimeOffset.UtcNow;
 
         var replay = await database.Dispositions
@@ -318,12 +348,29 @@ internal static class DispositionEndpoints
             await scopeAuthorizer.Demand(QualityPermissions.DispositionDecide, replay.LegalEntityId, cancellationToken);
             if (replay.InspectionId != inspectionId
                 || replay.NonconformanceId != Guid.Empty
-                || replay.Decision != QualityDecisions.Accept)
+                || replay.Decision != QualityDecisions.Accept
+                || replay.TargetStatus != StockStatuses.Available)
             {
                 throw new Rejection(
                     RejectionCodes.QUALITY_DISPOSITION_REJECTED,
                     "The idempotency key is bound to another disposition.",
                     new Dictionary<string, string> { ["Idempotency-Key"] = "Reused for another disposition." });
+            }
+
+            if (!string.IsNullOrEmpty(replay.RequestFingerprint)
+                && !string.Equals(replay.RequestFingerprint, fingerprint, StringComparison.Ordinal))
+            {
+                throw new Rejection(
+                    RejectionCodes.QUALITY_DISPOSITION_REJECTED,
+                    "The idempotency key was reused with a different request payload.",
+                    new Dictionary<string, string> { ["Idempotency-Key"] = "Reused with a different request payload." });
+            }
+
+            var currentInspection = await InspectionViews.FindAsync(database, tenantId, inspectionId, cancellationToken);
+
+            if (currentInspection is not null)
+            {
+                context.SetVersionHeader(currentInspection.Version);
             }
 
             return Results.Ok(QualityDispositions.View(replay));
@@ -365,6 +412,34 @@ internal static class DispositionEndpoints
                 RejectionCodes.QUALITY_INSPECTION_NOT_PASSED,
                 "Only a passed inspection can release held stock.",
                 new Dictionary<string, string> { ["status"] = inspection.Status });
+        }
+
+        var expectedCharacteristicIds = await database.InspectionCharacteristics
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.RevisionId == inspection.PlanRevisionId)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+        var recordedResults = await database.InspectionResults
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.InspectionId == inspection.Id)
+            .Select(x => new { x.CharacteristicId, x.Passed })
+            .ToListAsync(cancellationToken);
+        var recordedCharacteristicIds = recordedResults.Select(x => x.CharacteristicId).ToHashSet();
+        var completeResults = expectedCharacteristicIds.Count > 0
+            && recordedResults.Count == expectedCharacteristicIds.Count
+            && expectedCharacteristicIds.All(recordedCharacteristicIds.Contains)
+            && recordedResults.All(x => x.Passed);
+
+        if (!completeResults)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_INSPECTION_NOT_PASSED,
+                "The inspection must have passed every expected characteristic before release.",
+                new Dictionary<string, string>
+                {
+                    ["expectedResults"] = expectedCharacteristicIds.Count.ToString(),
+                    ["recordedResults"] = recordedResults.Count.ToString(),
+                });
         }
 
         var item = await items.Get(tenantId, inspection.ItemId, cancellationToken);
@@ -456,6 +531,7 @@ internal static class DispositionEndpoints
             DecidedByUserId = actorUserId,
             DecidedAt = now,
             IdempotencyKey = idempotencyKey,
+            RequestFingerprint = fingerprint,
             CorrelationId = correlationId,
             InventoryDispositionId = movement.StockDispositionId,
             InventoryPostingId = movement.PostingId,
@@ -550,6 +626,7 @@ internal static class DispositionEndpoints
         var actorUserId = session.UserId;
         var correlationId = QualityRequestContext.CorrelationId(context);
         var idempotencyKey = request.IdempotencyKey();
+        var fingerprint = QualityRequest.Fingerprint(new { inspectionId });
         var now = DateTimeOffset.UtcNow;
 
         var replay = await database.Dispositions
@@ -567,6 +644,22 @@ internal static class DispositionEndpoints
                     RejectionCodes.QUALITY_DISPOSITION_REJECTED,
                     "The idempotency key is bound to another disposition.",
                     new Dictionary<string, string> { ["Idempotency-Key"] = "Reused for another disposition." });
+            }
+
+            if (!string.IsNullOrEmpty(replay.RequestFingerprint)
+                && !string.Equals(replay.RequestFingerprint, fingerprint, StringComparison.Ordinal))
+            {
+                throw new Rejection(
+                    RejectionCodes.QUALITY_DISPOSITION_REJECTED,
+                    "The idempotency key was reused with a different request payload.",
+                    new Dictionary<string, string> { ["Idempotency-Key"] = "Reused with a different request payload." });
+            }
+
+            var currentInspection = await InspectionViews.FindAsync(database, tenantId, inspectionId, cancellationToken);
+
+            if (currentInspection is not null)
+            {
+                context.SetVersionHeader(currentInspection.Version);
             }
 
             return Results.Ok(QualityDispositions.View(replay));
@@ -587,16 +680,26 @@ internal static class DispositionEndpoints
                 new Dictionary<string, string> { ["status"] = inspection.Status });
         }
 
-        var release = await database.Dispositions
+        var accepts = await database.Dispositions
+            .AsNoTracking()
             .Where(x => x.TenantId == tenantId
                 && x.InspectionId == inspection.Id
                 && x.NonconformanceId == Guid.Empty
                 && x.Decision == QualityDecisions.Accept
-                && x.TargetStatus == StockStatuses.Available
-                && x.ReversedAt == null)
+                && x.TargetStatus == StockStatuses.Available)
             .OrderByDescending(x => x.DecidedAt)
             .ThenByDescending(x => x.Id)
-            .FirstOrDefaultAsync(cancellationToken)
+            .ToListAsync(cancellationToken);
+        var reversedReleaseIds = await database.Dispositions
+            .AsNoTracking()
+            .Where(x => x.TenantId == tenantId
+                && x.InspectionId == inspection.Id
+                && x.Decision == QualityDecisions.ReverseRelease
+                && x.ReversalOfDispositionId != null)
+            .Select(x => x.ReversalOfDispositionId!.Value)
+            .ToListAsync(cancellationToken);
+        var reversedSet = reversedReleaseIds.ToHashSet();
+        var release = accepts.FirstOrDefault(x => x.ReversedAt == null && !reversedSet.Contains(x.Id))
             ?? throw new Rejection(
                 RejectionCodes.QUALITY_INSPECTION_NOT_RELEASED,
                 "The inspection has no active release to reverse.",
@@ -612,6 +715,16 @@ internal static class DispositionEndpoints
                 new Dictionary<string, string> { ["lotId"] = "missing" });
         }
 
+        var remainingReleased = Math.Round(inspection.ReleasedQuantity, 6, MidpointRounding.AwayFromZero);
+
+        if (remainingReleased <= 0)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_INSPECTION_NOT_RELEASED,
+                "The inspection has no released quantity left to reverse.",
+                new Dictionary<string, string> { ["inspectionId"] = inspection.Id.ToString() });
+        }
+
         var releasedBase = await QualityQuantity.ConvertAsync(
             uomConverter,
             tenantId,
@@ -620,9 +733,19 @@ internal static class DispositionEndpoints
             release.Uom,
             item.BaseUom,
             cancellationToken);
+        var reverseQuantity = Math.Min(releasedBase, remainingReleased);
+
+        if (reverseQuantity <= 0)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_INSPECTION_NOT_RELEASED,
+                "The inspection has no released quantity left to reverse.",
+                new Dictionary<string, string> { ["inspectionId"] = inspection.Id.ToString() });
+        }
+
         var newReleased = Math.Max(
             0m,
-            Math.Round(inspection.ReleasedQuantity - releasedBase, 6, MidpointRounding.AwayFromZero));
+            Math.Round(remainingReleased - reverseQuantity, 6, MidpointRounding.AwayFromZero));
         var priorReleasedQuantity = inspection.ReleasedQuantity;
         var priorVersion = inspection.Version;
         var updatedInspection = inspection with
@@ -639,7 +762,7 @@ internal static class DispositionEndpoints
             cancellationToken);
         var lines = Allocate(
             availability,
-            releasedBase,
+            reverseQuantity,
             item.BaseUom,
             StockStatuses.QualityHold,
             inspection.ItemId,
@@ -655,9 +778,6 @@ internal static class DispositionEndpoints
                 null),
             cancellationToken);
 
-        var reversedRelease = release with { ReversedAt = now };
-        database.Entry(release).CurrentValues.SetValues(reversedRelease);
-
         var reversal = new Disposition
         {
             Id = Guid.NewGuid(),
@@ -667,11 +787,13 @@ internal static class DispositionEndpoints
             InspectionId = inspection.Id,
             Decision = QualityDecisions.ReverseRelease,
             TargetStatus = QualityStockTransitions.QualityHold,
-            Quantity = releasedBase,
+            Quantity = reverseQuantity,
             Uom = item.BaseUom,
             DecidedByUserId = actorUserId,
             DecidedAt = now,
             IdempotencyKey = idempotencyKey,
+            RequestFingerprint = fingerprint,
+            ReversalOfDispositionId = release.Id,
             CorrelationId = correlationId,
             InventoryDispositionId = movement.StockDispositionId,
             InventoryPostingId = movement.PostingId,
@@ -699,7 +821,7 @@ internal static class DispositionEndpoints
                     inspection.ItemId,
                     inspection.LegalEntityId,
                     inspection.LotId,
-                    quantity = releasedBase,
+                    quantity = reverseQuantity,
                     uom = item.BaseUom,
                     releasedQuantity = newReleased,
                     restoredStatus = QualityStockTransitions.QualityHold,
@@ -728,7 +850,7 @@ internal static class DispositionEndpoints
                 new
                 {
                     reversalDispositionId = reversal.Id,
-                    quantity = releasedBase,
+                    quantity = reverseQuantity,
                     uom = item.BaseUom,
                     releasedQuantity = newReleased,
                     restoredStatus = QualityStockTransitions.QualityHold,
@@ -798,7 +920,9 @@ internal static class DispositionEndpoints
                 baseUom,
                 targetStatus,
                 row.LotId,
-                row.SerialId));
+                row.SerialId,
+                row.Ownership,
+                row.OwnerPartyId));
 
             remaining = Math.Round(remaining - take, 6, MidpointRounding.AwayFromZero);
         }

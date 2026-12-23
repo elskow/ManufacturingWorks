@@ -2,6 +2,7 @@ using ManufacturingWorks.Contracts;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using ManufacturingWorks.Contracts.Inventory;
 using ManufacturingWorks.Contracts.MasterData;
 using ManufacturingWorks.Contracts.Platform;
@@ -233,10 +234,32 @@ internal static class QualityRequestContext
 
 internal static class QualityRequest
 {
+    private static readonly JsonSerializerOptions FingerprintOptions = new(JsonSerializerDefaults.Web);
+
     internal static string DeterministicKey(Guid tenantId, Guid nonconformanceId, string idempotencyKey)
     {
         var digest = SHA256.HashData(Encoding.UTF8.GetBytes(idempotencyKey));
         return $"quality:disposition:{tenantId:N}:{nonconformanceId:N}:{Convert.ToHexString(digest.AsSpan(0, 12))}";
+    }
+
+    internal static string Fingerprint(object? payload)
+    {
+        var json = JsonSerializer.Serialize(payload, FingerprintOptions);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
+    }
+
+    internal static int ReadVersion(HttpRequest request)
+    {
+        var raw = request.Headers.IfMatch.ToString().Trim().Trim('"');
+
+        if (!int.TryParse(raw, out var version))
+        {
+            throw new Rejection(
+                RejectionCodes.PLATFORM_PRECONDITION_REQUIRED,
+                "If-Match is required and must carry the current version.");
+        }
+
+        return version;
     }
 }
 
@@ -348,6 +371,54 @@ internal static class QualityLots
                 RejectionCodes.QUALITY_SOURCE_INVALID,
                 "The lot is not recorded for this item and legal entity.",
                 new Dictionary<string, string> { [field] = lotId.ToString() });
+        }
+    }
+
+    internal static async Task EnsureStockQuantityAsync(
+        ILotContextReader lotContexts,
+        IUomConverter? converter,
+        Guid tenantId,
+        Guid legalEntityId,
+        Guid itemId,
+        Guid lotId,
+        decimal quantity,
+        string uom,
+        string field,
+        CancellationToken cancellationToken)
+    {
+        var context = await lotContexts.GetLotContext(lotId, legalEntityId, cancellationToken);
+
+        if (context is null
+            || context.ItemId != itemId
+            || context.LegalEntityId != legalEntityId)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_SOURCE_INVALID,
+                "The lot is not recorded for this item and legal entity.",
+                new Dictionary<string, string> { [field] = lotId.ToString() });
+        }
+
+        var baseQuantity = await QualityQuantity.ConvertAsync(
+            converter,
+            tenantId,
+            itemId,
+            quantity,
+            uom,
+            context.Uom,
+            cancellationToken);
+
+        var onHand = Math.Round(context.OnHand, 6, MidpointRounding.AwayFromZero);
+
+        if (baseQuantity > onHand)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_SOURCE_INVALID,
+                "The lot does not hold enough stock for the inspected quantity.",
+                new Dictionary<string, string>
+                {
+                    [field] = lotId.ToString(),
+                    ["quantity"] = $"{QualityFormat.Plain(onHand)} {context.Uom}",
+                });
         }
     }
 }

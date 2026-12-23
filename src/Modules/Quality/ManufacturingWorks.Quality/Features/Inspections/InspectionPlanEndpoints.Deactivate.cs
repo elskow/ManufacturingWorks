@@ -38,6 +38,22 @@ internal static partial class InspectionPlanEndpoints
             return Results.Ok(await ViewAsync(database, tenantId, plan, context, cancellationToken));
         }
 
+        var activeInspection = await database.Inspections
+            .AsNoTracking()
+            .AnyAsync(
+                x => x.TenantId == tenantId
+                    && x.InspectionPlanId == plan.Id
+                    && (x.Status == QualityStatuses.InspectionPending || x.Status == QualityStatuses.InspectionInProgress),
+                cancellationToken);
+
+        if (activeInspection)
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_PLAN_IN_USE,
+                "The inspection plan is referenced by active inspections.",
+                new Dictionary<string, string> { ["inspectionPlanId"] = plan.Id.ToString() });
+        }
+
         var priorStatus = plan.Status;
         var priorVersion = plan.Version;
         var updated = plan with

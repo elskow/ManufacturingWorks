@@ -264,6 +264,18 @@ namespace ManufacturingWorks.Quality.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("quantity");
 
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("")
+                        .HasColumnName("request_fingerprint");
+
+                    b.Property<Guid?>("ReversalOfDispositionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reversal_of_disposition_id");
+
                     b.Property<DateTimeOffset?>("ReversedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("reversed_at");
@@ -290,6 +302,11 @@ namespace ManufacturingWorks.Quality.Migrations
                     b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique()
                         .HasDatabaseName("ix_dispositions_idempotency");
+
+                    b.HasIndex("TenantId", "ReversalOfDispositionId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_dispositions_reversal_of")
+                        .HasFilter("reversal_of_disposition_id IS NOT NULL");
 
                     b.HasIndex("TenantId", "NonconformanceId", "DecidedAt")
                         .HasDatabaseName("ix_dispositions_nonconformance");

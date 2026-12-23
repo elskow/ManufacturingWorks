@@ -46,13 +46,16 @@ public sealed class InspectionGate(
         var session = QualityRequestContext.Session(httpContextAccessor);
         var tenantId = session.RequiredTenantId;
         var source = QualitySourceTypes.FromContract(request.SourceType);
+        var sourceEventId = Guid.TryParse(request.SourceEventId, out var parsedEventId)
+            ? parsedEventId.ToString()
+            : request.SourceEventId;
 
         var existing = await database.Inspections
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 x => x.TenantId == tenantId
                     && x.SourceType == source
-                    && x.SourceEventId == request.SourceEventId,
+                    && x.SourceEventId == sourceEventId,
                 cancellationToken);
 
         if (existing is not null)
@@ -62,7 +65,7 @@ public sealed class InspectionGate(
 
         try
         {
-            var inspection = await InspectionOpener.OpenAsync(
+            var opened = await InspectionOpener.OpenAsync(
                 database,
                 items,
                 legalEntities,
@@ -76,7 +79,7 @@ public sealed class InspectionGate(
                     request.LegalEntityId,
                     request.ItemId,
                     source,
-                    request.SourceEventId,
+                    sourceEventId,
                     request.SourceDocumentId,
                     request.LotId,
                     request.Quantity is { } quantity
@@ -87,7 +90,7 @@ public sealed class InspectionGate(
                     request.InspectionPlanId),
                 cancellationToken);
 
-            return inspection.Id;
+            return opened.Inspection.Id;
         }
         catch (Rejection rejection) when (rejection.Code is
             "QUALITY_PLAN_NOT_ACTIVE"

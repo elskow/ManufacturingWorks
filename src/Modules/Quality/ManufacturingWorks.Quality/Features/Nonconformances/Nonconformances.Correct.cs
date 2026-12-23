@@ -41,43 +41,45 @@ internal static partial class NonconformanceEndpoints
             cancellationToken);
         request.RequireVersion(nonconformance.Version);
 
-        if (nonconformance.Status != QualityStatuses.NonconformanceOpen)
+        if (nonconformance.Status != QualityStatuses.NonconformanceOpen
+            || nonconformance.VoidedAt is not null
+            || nonconformance.VoidReason is not null)
         {
             throw new Rejection(
-                RejectionCodes.QUALITY_NONCONFORMANCE_CORRECTION_INVALID,
+                RejectionCodes.QUALITY_NONCONFORMANCE_CLOSED,
                 "Only an open nonconformance can be corrected.",
                 new Dictionary<string, string> { ["status"] = nonconformance.Status });
         }
 
         var reasonCode = QualityReasonCodes.NormalizeCode(body.ReasonCode, "reasonCode");
+        Guid? successorId = null;
 
-        if (body.SuccessorNonconformanceId is not { } successorId || successorId == Guid.Empty)
+        if (body.SuccessorNonconformanceId is { } suppliedSuccessor && suppliedSuccessor != Guid.Empty)
         {
-            throw new Rejection(
-                RejectionCodes.QUALITY_NONCONFORMANCE_CORRECTION_INVALID,
-                "A correction requires a successor nonconformance.",
-                new Dictionary<string, string> { ["successorNonconformanceId"] = "Required." });
-        }
+            if (suppliedSuccessor == nonconformance.Id)
+            {
+                throw new Rejection(
+                    RejectionCodes.QUALITY_NONCONFORMANCE_CORRECTION_INVALID,
+                    "A nonconformance cannot be its own successor.",
+                    new Dictionary<string, string> { ["successorNonconformanceId"] = "Must not be the corrected nonconformance." });
+            }
 
-        if (successorId == nonconformance.Id)
-        {
-            throw new Rejection(
-                RejectionCodes.QUALITY_NONCONFORMANCE_CORRECTION_INVALID,
-                "A nonconformance cannot be its own successor.",
-                new Dictionary<string, string> { ["successorNonconformanceId"] = "Must not be the corrected nonconformance." });
-        }
+            var successor = await database.Nonconformances
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == suppliedSuccessor, cancellationToken)
+                ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No successor nonconformance matches the identifier.");
 
-        var successor = await database.Nonconformances
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == successorId, cancellationToken)
-            ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No successor nonconformance matches the identifier.");
+            if (successor.Status != QualityStatuses.NonconformanceOpen
+                || successor.VoidedAt is not null
+                || successor.VoidReason is not null)
+            {
+                throw new Rejection(
+                    RejectionCodes.QUALITY_NONCONFORMANCE_CORRECTION_INVALID,
+                    "The successor nonconformance must be open.",
+                    new Dictionary<string, string> { ["successorNonconformanceId"] = suppliedSuccessor.ToString() });
+            }
 
-        if (successor.LegalEntityId != nonconformance.LegalEntityId || successor.ItemId != nonconformance.ItemId)
-        {
-            throw new Rejection(
-                RejectionCodes.QUALITY_NONCONFORMANCE_CORRECTION_INVALID,
-                "The successor nonconformance must cover the same legal entity and item.",
-                new Dictionary<string, string> { ["successorNonconformanceId"] = successorId.ToString() });
+            successorId = suppliedSuccessor;
         }
 
         await QualityReasonCodes.RequireActiveAsync(database, tenantId, reasonCode, cancellationToken);

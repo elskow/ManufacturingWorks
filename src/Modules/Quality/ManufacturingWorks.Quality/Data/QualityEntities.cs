@@ -173,8 +173,10 @@ public sealed record Disposition
     public Guid DecidedByUserId { get; init; }
     public DateTimeOffset DecidedAt { get; init; }
     public string IdempotencyKey { get; init; } = "";
+    public string RequestFingerprint { get; init; } = "";
     public string CorrelationId { get; init; } = "";
     public DateTimeOffset? ReversedAt { get; init; }
+    public Guid? ReversalOfDispositionId { get; init; }
     public Guid? InventoryDispositionId { get; init; }
     public Guid? InventoryPostingId { get; init; }
 }

@@ -140,12 +140,17 @@ public sealed class QualityDbContext(DbContextOptions<QualityDbContext> options)
         modelBuilder.Entity<Disposition>(entity =>
         {
             entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique().HasDatabaseName("ix_dispositions_idempotency");
+            entity.HasIndex(x => new { x.TenantId, x.ReversalOfDispositionId })
+                .IsUnique()
+                .HasFilter("reversal_of_disposition_id IS NOT NULL")
+                .HasDatabaseName("ix_dispositions_reversal_of");
             entity.HasIndex(x => new { x.TenantId, x.NonconformanceId, x.DecidedAt }).HasDatabaseName("ix_dispositions_nonconformance");
             entity.Property(x => x.Decision).HasMaxLength(32);
             entity.Property(x => x.TargetStatus).HasMaxLength(32);
             entity.Property(x => x.Quantity).HasPrecision(18, 6);
             entity.Property(x => x.Uom).HasMaxLength(16);
             entity.Property(x => x.IdempotencyKey).HasMaxLength(Limits.IdempotencyKeyMaxLength);
+            entity.Property(x => x.RequestFingerprint).HasMaxLength(64).HasDefaultValue("");
             entity.Property(x => x.CorrelationId).HasMaxLength(128);
         });
 

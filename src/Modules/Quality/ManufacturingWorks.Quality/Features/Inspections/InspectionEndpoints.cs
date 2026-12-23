@@ -26,7 +26,8 @@ internal static partial class InspectionEndpoints
             .AsNoTracking()
             .Where(
                 x => x.TenantId == tenantId
-                    && x.InspectionId == inspection.Id)
+                    && x.InspectionId == inspection.Id
+                    && x.CharacteristicId == characteristic.Id)
             .OrderBy(x => x.CreatedAt)
             .ThenBy(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);

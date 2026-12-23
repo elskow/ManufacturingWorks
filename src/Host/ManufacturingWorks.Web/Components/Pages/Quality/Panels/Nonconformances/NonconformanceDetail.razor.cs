@@ -27,6 +27,8 @@ public partial class NonconformanceDetail
 
     [Parameter] public EventCallback<Nonconformance> OnDispose { get; set; }
 
+    [Parameter] public EventCallback<Nonconformance> OnEdit { get; set; }
+
     [Parameter] public EventCallback<Nonconformance> OnCorrect { get; set; }
 
     [Parameter] public EventCallback<Nonconformance> OnVoid { get; set; }

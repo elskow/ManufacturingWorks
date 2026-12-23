@@ -59,6 +59,7 @@ internal static class NonconformanceViews
         nonconformance.LegalEntityId,
         nonconformance.InspectionId,
         nonconformance.LotId,
+        nonconformance.CharacteristicId,
         Format.Quantity(nonconformance.QuantityAffected, nonconformance.Uom),
         Format.Quantity(nonconformance.RemainingQuantity, nonconformance.Uom),
         nonconformance.ReasonCode,
@@ -135,13 +136,14 @@ internal static partial class NonconformanceEndpoints
         }
 
         var effectiveLotId = body.LotId;
+        Inspection? linkedInspection = null;
 
         if (body.InspectionId is { } inspectionId)
         {
-            var inspection = await InspectionViews.FindAsync(database, tenantId, inspectionId, cancellationToken)
+            linkedInspection = await InspectionViews.FindAsync(database, tenantId, inspectionId, cancellationToken)
                 ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection matches the identifier.");
 
-            if (inspection.ItemId != body.ItemId || inspection.LegalEntityId != body.LegalEntityId)
+            if (linkedInspection.ItemId != body.ItemId || linkedInspection.LegalEntityId != body.LegalEntityId)
             {
                 throw new Rejection(
                     RejectionCodes.QUALITY_NONCONFORMANCE_SOURCE_REQUIRED,
@@ -150,7 +152,7 @@ internal static partial class NonconformanceEndpoints
             }
 
             if (body.LotId is { } providedLot
-                && inspection.LotId is { } inspectionLot
+                && linkedInspection.LotId is { } inspectionLot
                 && providedLot != inspectionLot)
             {
                 throw new Rejection(
@@ -163,7 +165,42 @@ internal static partial class NonconformanceEndpoints
                     });
             }
 
-            effectiveLotId ??= inspection.LotId;
+            effectiveLotId ??= linkedInspection.LotId;
+        }
+
+        Guid? characteristicId = null;
+
+        if (body.CharacteristicId is { } suppliedCharacteristic && suppliedCharacteristic != Guid.Empty)
+        {
+            if (linkedInspection is null)
+            {
+                throw new Rejection(
+                    RejectionCodes.QUALITY_NONCONFORMANCE_SOURCE_REQUIRED,
+                    "A characteristic reference requires an inspection.",
+                    new Dictionary<string, string> { ["characteristicId"] = "Requires inspectionId." });
+            }
+
+            var characteristicExists = await database.InspectionCharacteristics
+                .AsNoTracking()
+                .AnyAsync(
+                    x => x.TenantId == tenantId
+                        && x.RevisionId == linkedInspection.PlanRevisionId
+                        && x.Id == suppliedCharacteristic,
+                    cancellationToken);
+
+            if (!characteristicExists)
+            {
+                throw new Rejection(
+                    RejectionCodes.QUALITY_SOURCE_INVALID,
+                    "The characteristic does not belong to the inspection plan revision.",
+                    new Dictionary<string, string>
+                    {
+                        ["characteristicId"] = suppliedCharacteristic.ToString(),
+                        ["inspectionId"] = linkedInspection.Id.ToString(),
+                    });
+            }
+
+            characteristicId = suppliedCharacteristic;
         }
 
         if (effectiveLotId is { } effectiveLot)
@@ -212,7 +249,7 @@ internal static partial class NonconformanceEndpoints
             ItemId = body.ItemId,
             InspectionId = body.InspectionId,
             LotId = effectiveLotId,
-            CharacteristicId = null,
+            CharacteristicId = characteristicId,
             NonconformanceNumber = number,
             QuantityAffected = quantity,
             RemainingQuantity = quantity,
@@ -255,6 +292,7 @@ internal static partial class NonconformanceEndpoints
                     nonconformance.NonconformanceNumber,
                     nonconformance.InspectionId,
                     nonconformance.LotId,
+                    nonconformance.CharacteristicId,
                     nonconformance.ItemId,
                     nonconformance.LegalEntityId,
                     nonconformance.QuantityAffected,
@@ -288,6 +326,7 @@ internal static partial class NonconformanceEndpoints
                     nonconformance.ItemId,
                     nonconformance.InspectionId,
                     nonconformance.LotId,
+                    nonconformance.CharacteristicId,
                     nonconformance.QuantityAffected,
                     nonconformance.ReasonCode,
                     nonconformance.Severity,
@@ -351,6 +390,15 @@ internal static partial class NonconformanceEndpoints
         if (legalEntityId is { } entity)
         {
             query = query.Where(x => x.LegalEntityId == entity);
+        }
+        else
+        {
+            var candidateIds = await query.Select(x => x.LegalEntityId).Distinct().ToListAsync(cancellationToken);
+            var allowedIds = (await scopeAuthorizer.AllowedLegalEntityIds(
+                QualityPermissions.Read,
+                candidateIds,
+                cancellationToken)).ToHashSet();
+            query = query.Where(x => allowedIds.Contains(x.LegalEntityId));
         }
 
         if (itemId is { } item)

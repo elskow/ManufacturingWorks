@@ -22,6 +22,8 @@ public partial class CorrectiveActionDetail
 
     [Parameter] public EventCallback<CorrectiveAction> OnCloseAction { get; set; }
 
+    [Parameter] public EventCallback<CorrectiveAction> OnLinkNonconformance { get; set; }
+
     [Inject] private SessionStore Session { get; set; } = default!;
 
     private bool _canCapaManage => Session.HasPermission("quality.capa.manage");

@@ -38,10 +38,12 @@ internal static partial class NonconformanceEndpoints
             cancellationToken);
         request.RequireVersion(nonconformance.Version);
 
-        if (nonconformance.Status != QualityStatuses.NonconformanceOpen)
+        if (nonconformance.Status != QualityStatuses.NonconformanceOpen
+            || nonconformance.VoidedAt is not null
+            || nonconformance.VoidReason is not null)
         {
             throw new Rejection(
-                RejectionCodes.QUALITY_NONCONFORMANCE_CORRECTION_INVALID,
+                RejectionCodes.QUALITY_NONCONFORMANCE_CLOSED,
                 "Only an open nonconformance can be voided.",
                 new Dictionary<string, string> { ["status"] = nonconformance.Status });
         }

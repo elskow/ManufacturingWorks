@@ -16,9 +16,11 @@ internal sealed record OpenInspectionCommand(
     QuantityPayload? Quantity,
     Guid? InspectionPlanId);
 
+internal sealed record OpenedInspection(Inspection Inspection, bool Created);
+
 internal static class InspectionOpener
 {
-    internal static async Task<Inspection> OpenAsync(
+    internal static async Task<OpenedInspection> OpenAsync(
         QualityDbContext database,
         IItemCatalog items,
         ILegalEntityDirectory legalEntities,
@@ -33,6 +35,9 @@ internal static class InspectionOpener
     {
         Format.EnsureIdentifier(command.ItemId, "itemId");
         Format.EnsureIdentifier(command.LegalEntityId, "legalEntityId");
+        var sourceEventId = Guid.TryParse(command.SourceEventId, out var parsedEventId)
+            ? parsedEventId.ToString()
+            : command.SourceEventId;
 
         var entity = await legalEntities.Get(command.LegalEntityId, cancellationToken);
         QualityFormat.EnsureActive(entity);
@@ -65,6 +70,19 @@ internal static class InspectionOpener
         }
 
         var (quantity, uom) = QualityFormat.ParsePositiveQuantity(quantityPayload, "quantity");
+
+        var existing = await database.Inspections
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId
+                    && x.SourceType == command.SourceType
+                    && x.SourceEventId == sourceEventId,
+                cancellationToken);
+
+        if (existing is not null)
+        {
+            return new OpenedInspection(existing, false);
+        }
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
 
@@ -108,7 +126,7 @@ internal static class InspectionOpener
             InspectionPlanId = plan.Id,
             PlanRevisionId = revision.Id,
             SourceType = command.SourceType,
-            SourceEventId = command.SourceEventId,
+            SourceEventId = sourceEventId,
             SourceDocumentId = command.SourceDocumentId,
             LotId = command.LotId,
             Quantity = quantity,
@@ -140,7 +158,7 @@ internal static class InspectionOpener
                     inspectionId = inspection.Id,
                     inspection.InspectionNumber,
                     inspection.SourceType,
-                    inspection.SourceEventId,
+                    sourceEventId,
                     inspection.SourceDocumentId,
                     inspection.LegalEntityId,
                     inspection.ItemId,
@@ -161,10 +179,26 @@ internal static class InspectionOpener
         }
         catch (DbUpdateException exception) when (DatabaseErrors.IsUniqueViolation(exception))
         {
+            await transaction.RollbackAsync(cancellationToken);
+            database.ChangeTracker.Clear();
+
+            var replay = await database.Inspections
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    x => x.TenantId == tenantId
+                        && x.SourceType == command.SourceType
+                        && x.SourceEventId == sourceEventId,
+                    cancellationToken);
+
+            if (replay is not null)
+            {
+                return new OpenedInspection(replay, false);
+            }
+
             throw new Rejection(
                 RejectionCodes.QUALITY_DUPLICATE_INSPECTION,
                 "An inspection already exists for this source event or document.",
-                new Dictionary<string, string> { ["sourceEventId"] = command.SourceEventId });
+                new Dictionary<string, string> { ["sourceEventId"] = sourceEventId });
         }
 
         await auditTrail.Append(
@@ -184,7 +218,7 @@ internal static class InspectionOpener
                 }),
             cancellationToken);
 
-        return inspection;
+        return new OpenedInspection(inspection, true);
     }
 
     private static async Task<InspectionPlan> ResolvePlanAsync(

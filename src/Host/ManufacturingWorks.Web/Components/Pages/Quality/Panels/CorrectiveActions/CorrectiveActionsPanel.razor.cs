@@ -27,6 +27,8 @@ public partial class CorrectiveActionsPanel
     private string? _correctiveActionStatusFilter;
     private CorrectiveAction? _selectedAction;
     private CorrectiveAction? _closingAction;
+    private CorrectiveAction? _linkingAction;
+    private Guid? _linkNonconformanceId;
     private CorrectiveActionCreate? _correctiveActionCreate;
     private string _capaVerificationNote = "";
     private Guid? _defaultOwnerId;
@@ -46,6 +48,8 @@ public partial class CorrectiveActionsPanel
         _actionProblem = null;
         _success = null;
         _closingAction = null;
+        _linkingAction = null;
+        _linkNonconformanceId = null;
         _selectedAction = null;
         _correctiveActionStatusFilter = null;
         _correctiveActionFilter = "";
@@ -120,6 +124,65 @@ public partial class CorrectiveActionsPanel
     }
 
     private void CancelClose() => _closingAction = null;
+
+    private IReadOnlyList<Nonconformance> LinkableNonconformances(CorrectiveAction action) =>
+        _nonconformances
+            .Where(nonconformance => nonconformance.Status == "open"
+                && !nonconformance.IsVoided
+                && nonconformance.LegalEntityId == action.LegalEntityId
+                && !action.NonconformanceIds.Contains(nonconformance.Id))
+            .OrderBy(nonconformance => nonconformance.NonconformanceNumber, StringComparer.Ordinal)
+            .ToArray();
+
+    private void StartLink(CorrectiveAction action)
+    {
+        _actionProblem = null;
+        _selectedAction = null;
+        _closingAction = null;
+        _linkingAction = action;
+        _linkNonconformanceId = null;
+    }
+
+    private void CancelLink()
+    {
+        _linkingAction = null;
+        _linkNonconformanceId = null;
+    }
+
+    private async Task LinkNonconformanceAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_linkingAction is not { } action)
+        {
+            return;
+        }
+
+        if (_linkNonconformanceId is not { } nonconformanceId)
+        {
+            _actionProblem = QualitySupport.Missing("nonconformanceId", "Choose a nonconformance to link.");
+            return;
+        }
+
+        _busy = true;
+        var result = await Api.PostAsync<CorrectiveAction>(
+            $"corrective-actions/{action.Id}/nonconformances",
+            new { nonconformanceId },
+            ifMatch: action.Version);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Nonconformance linked to {result.Value.ActionNumber}.";
+        CancelLink();
+        await LoadAsync();
+        _selectedAction = _correctiveActions.FirstOrDefault(candidate => candidate.Id == action.Id);
+    }
 
     private async Task CloseCorrectiveActionAsync()
     {

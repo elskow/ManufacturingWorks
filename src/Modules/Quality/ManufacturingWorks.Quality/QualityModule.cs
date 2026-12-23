@@ -27,6 +27,7 @@ public static class QualityModule
         services.AddScoped<IQualityReferenceReader>(provider => provider.GetRequiredService<QualityReferenceReader>());
         services.AddScoped<IManufacturingQualityGate, ManufacturingQualityGate>();
         services.AddScoped<IOpenScopeTransactionReader, QualityScopeTransactionReader>();
+        services.AddScoped<IAttachmentEntityValidator, QualityAttachmentEntityValidator>();
         services.AddOutboxFeed<QualityDbContext, OutboxMessage>("Quality");
 
         return services;
@@ -75,6 +76,7 @@ public static class QualityModule
         group.MapGet("/inspections/source-events", InspectionEndpoints.ListSourceEvents)
             .Produces<PageView<InspectionSourceEventView>>();
         group.MapPost("/inspections", InspectionEndpoints.Create)
+            .Produces<InspectionView>()
             .Produces<InspectionView>(StatusCodes.Status201Created)
             .WithETag();
         group.MapGet("/inspections/{inspectionId:guid}", InspectionEndpoints.Get)
@@ -125,7 +127,8 @@ public static class QualityModule
             .Produces<QualityReasonCodeView>(StatusCodes.Status201Created)
             .WithETag();
         group.MapGet("/quality-reason-codes/{reasonCodeId:guid}", QualityReasonCodeEndpoints.Get)
-            .Produces<QualityReasonCodeView>();
+            .Produces<QualityReasonCodeView>()
+            .WithETag();
         group.MapPut("/quality-reason-codes/{reasonCodeId:guid}", QualityReasonCodeEndpoints.Update)
             .Produces<QualityReasonCodeView>()
             .WithIfMatch()
@@ -138,6 +141,14 @@ public static class QualityModule
             .WithETag();
         group.MapGet("/nonconformances/{nonconformanceId:guid}", NonconformanceEndpoints.Get)
             .Produces<NonconformanceView>()
+            .WithETag();
+        group.MapPut("/nonconformances/{nonconformanceId:guid}", NonconformanceEndpoints.Update)
+            .Produces<NonconformanceView>()
+            .WithIfMatch()
+            .WithETag();
+        group.MapPatch("/nonconformances/{nonconformanceId:guid}", NonconformanceEndpoints.Update)
+            .Produces<NonconformanceView>()
+            .WithIfMatch()
             .WithETag();
         group.MapPost(
             "/nonconformances/{nonconformanceId:guid}/correct",
@@ -166,7 +177,8 @@ public static class QualityModule
             .Produces<CorrectiveActionView>(StatusCodes.Status201Created)
             .WithETag();
         group.MapGet("/corrective-actions/{correctiveActionId:guid}", CorrectiveActionEndpoints.Get)
-            .Produces<CorrectiveActionView>();
+            .Produces<CorrectiveActionView>()
+            .WithETag();
         group.MapPut("/corrective-actions/{correctiveActionId:guid}", CorrectiveActionEndpoints.Update)
             .Produces<CorrectiveActionView>()
             .WithIfMatch()

@@ -30,6 +30,7 @@ public static class ProcurementModule
         services.AddScoped<IProcurementSupplyReader, PurchaseOrderSupplyReader>();
         services.AddScoped<IPurchaseRequisitionSuggester, PurchaseRequisitionSuggester>();
         services.AddScoped<IOpenScopeTransactionReader, ProcurementScopeTransactionReader>();
+        services.AddScoped<IAttachmentEntityValidator, ProcurementAttachmentEntityValidator>();
         services.AddOutboxFeed<ProcurementDbContext, OutboxMessage>("Procurement");
 
         return services;

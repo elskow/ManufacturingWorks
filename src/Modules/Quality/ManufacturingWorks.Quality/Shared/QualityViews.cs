@@ -173,6 +173,7 @@ internal sealed record NonconformanceView(
     Guid LegalEntityId,
     Guid? InspectionId,
     Guid? LotId,
+    Guid? CharacteristicId,
     QuantityView QuantityAffected,
     QuantityView RemainingQuantity,
     string ReasonCode,
@@ -225,7 +226,14 @@ internal sealed record CreateNonconformanceRequest(
     string? SourceType = null,
     Guid? OwnerId = null,
     DateOnly? DueDate = null,
-    string? Containment = null);
+    string? Containment = null,
+    Guid? CharacteristicId = null);
+
+internal sealed record UpdateNonconformanceRequest(
+    string? Severity,
+    Guid? OwnerId,
+    DateOnly? DueDate,
+    string? Containment);
 
 internal sealed record CreateDispositionRequest(
     string? Decision,

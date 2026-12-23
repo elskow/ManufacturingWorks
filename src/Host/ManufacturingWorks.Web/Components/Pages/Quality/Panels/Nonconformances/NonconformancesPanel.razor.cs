@@ -44,6 +44,11 @@ public partial class NonconformancesPanel
     private Dictionary<Guid, string> _dispositionWarehouseCodes = [];
     private Dictionary<Guid, string> _dispositionLocationCodes = [];
 
+    private Nonconformance? _editingNonconformance;
+    private string _editSeverity = "major";
+    private Guid? _editOwnerId;
+    private string _editDueDate = "";
+    private string _editContainment = "";
     private Nonconformance? _correctingNonconformance;
     private string _correctionReasonCode = "";
     private Guid? _correctionSuccessorId;
@@ -69,6 +74,7 @@ public partial class NonconformancesPanel
             _actionProblem = null;
             _success = null;
             _selectedNonconformance = null;
+            _editingNonconformance = null;
             _dispositionNonconformance = null;
             _correctingNonconformance = null;
             _voidingNonconformance = null;
@@ -321,10 +327,89 @@ public partial class NonconformancesPanel
     private IReadOnlyList<Nonconformance> SuccessorOptions(Nonconformance nonconformance) =>
         _nonconformances
             .Where(candidate => candidate.Id != nonconformance.Id
-                && candidate.LegalEntityId == nonconformance.LegalEntityId
-                && candidate.ItemId == nonconformance.ItemId)
+                && candidate.Status == "open"
+                && !candidate.IsVoided
+                && candidate.LegalEntityId == nonconformance.LegalEntityId)
             .OrderBy(candidate => candidate.NonconformanceNumber, StringComparer.Ordinal)
             .ToArray();
+
+    private void StartEdit(Nonconformance nonconformance)
+    {
+        _actionProblem = null;
+        _selectedNonconformance = null;
+        _dispositionNonconformance = null;
+        _correctingNonconformance = null;
+        _voidingNonconformance = null;
+        _editingNonconformance = nonconformance;
+        _editSeverity = nonconformance.Severity;
+        _editOwnerId = nonconformance.OwnerId;
+        _editDueDate = nonconformance.DueDate?.ToString("yyyy-MM-dd") ?? "";
+        _editContainment = nonconformance.Containment ?? "";
+    }
+
+    private void CancelEdit()
+    {
+        _editingNonconformance = null;
+        _editSeverity = "major";
+        _editOwnerId = null;
+        _editDueDate = "";
+        _editContainment = "";
+    }
+
+    private async Task UpdateNonconformanceAsync()
+    {
+        _actionProblem = null;
+        _success = null;
+
+        if (_editingNonconformance is not { } nonconformance)
+        {
+            return;
+        }
+
+        DateOnly? dueDate = null;
+
+        if (!string.IsNullOrWhiteSpace(_editDueDate))
+        {
+            if (!QualitySupport.TryDate(_editDueDate, out var parsedDueDate))
+            {
+                _actionProblem = QualitySupport.Missing("dueDate", "Enter the due date as yyyy-MM-dd.");
+                return;
+            }
+
+            dueDate = parsedDueDate;
+        }
+
+        var containment = string.IsNullOrWhiteSpace(_editContainment) ? null : _editContainment.Trim();
+
+        if (containment is not null && containment.Length > 1024)
+        {
+            _actionProblem = QualitySupport.Missing("containment", "Containment may not exceed 1024 characters.");
+            return;
+        }
+
+        _busy = true;
+        var result = await Api.PutAsync<Nonconformance>(
+            $"nonconformances/{nonconformance.Id}",
+            new
+            {
+                severity = _editSeverity,
+                ownerId = _editOwnerId,
+                dueDate,
+                containment,
+            },
+            ifMatch: nonconformance.Version);
+        _busy = false;
+
+        if (!result.Ok || result.Value is null)
+        {
+            _actionProblem = result.Problem;
+            return;
+        }
+
+        _success = $"Nonconformance {result.Value.NonconformanceNumber} updated.";
+        CancelEdit();
+        await LoadAsync();
+    }
 
     private void StartVoid(Nonconformance nonconformance)
     {
@@ -387,6 +472,7 @@ public partial class NonconformancesPanel
         _actionProblem = null;
         _selectedNonconformance = null;
         _dispositionNonconformance = null;
+        _editingNonconformance = null;
         _voidingNonconformance = null;
         _voidReason = "";
         _dispositionStockRows = [];
@@ -423,10 +509,10 @@ public partial class NonconformancesPanel
             return;
         }
 
-        if (_correctionSuccessorId is not { } successorId
-            || !SuccessorOptions(nonconformance).Any(candidate => candidate.Id == successorId))
+        if (_correctionSuccessorId is { } successorId
+            && !SuccessorOptions(nonconformance).Any(candidate => candidate.Id == successorId))
         {
-            _actionProblem = QualitySupport.Missing("successorNonconformanceId", "Choose a successor nonconformance for the same legal entity and item.");
+            _actionProblem = QualitySupport.Missing("successorNonconformanceId", "Choose an open successor nonconformance.");
             return;
         }
 
@@ -436,7 +522,7 @@ public partial class NonconformancesPanel
             new
             {
                 reasonCode = _correctionReasonCode.Trim(),
-                successorNonconformanceId = successorId,
+                successorNonconformanceId = _correctionSuccessorId,
             },
             ifMatch: nonconformance.Version);
         _busy = false;

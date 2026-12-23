@@ -45,15 +45,7 @@ internal static partial class InspectionEndpoints
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No inspection matches the identifier.");
 
         await scopeAuthorizer.Demand(QualityPermissions.InspectionRecord, inspection.LegalEntityId, cancellationToken);
-        request.RequireVersion(inspection.Version);
-
-        if (inspection.Status is QualityStatuses.InspectionPassed or QualityStatuses.InspectionFailed)
-        {
-            throw new Rejection(
-                RejectionCodes.QUALITY_INSPECTION_CLOSED,
-                "A completed inspection cannot receive further results.",
-                new Dictionary<string, string> { ["status"] = inspection.Status });
-        }
+        var expectedVersion = QualityRequest.ReadVersion(request);
 
         var revision = await QualityPlans.FindRevisionAsync(
             database,
@@ -79,8 +71,31 @@ internal static partial class InspectionEndpoints
                 new Dictionary<string, string> { ["characteristicCode"] = characteristicCode });
 
         var existing = await database.InspectionResults
+            .AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.InspectionId == inspection.Id)
             .ToListAsync(cancellationToken);
+
+        if (expectedVersion != inspection.Version)
+        {
+            var replay = await TryReplayResultAsync(
+                database,
+                items,
+                tenantId,
+                inspection,
+                characteristic,
+                existing,
+                body,
+                expectedVersion,
+                context,
+                cancellationToken);
+
+            if (replay is not null)
+            {
+                return replay;
+            }
+
+            request.RequireVersion(inspection.Version);
+        }
 
         if (existing.Any(x => x.CharacteristicId == characteristic.Id))
         {
@@ -88,6 +103,14 @@ internal static partial class InspectionEndpoints
                 RejectionCodes.QUALITY_RESULT_ALREADY_RECORDED,
                 "A result already exists for this characteristic.",
                 new Dictionary<string, string> { ["characteristicCode"] = characteristicCode });
+        }
+
+        if (inspection.Status is not (QualityStatuses.InspectionPending or QualityStatuses.InspectionInProgress))
+        {
+            throw new Rejection(
+                RejectionCodes.QUALITY_INSPECTION_CLOSED,
+                "A completed inspection cannot receive further results.",
+                new Dictionary<string, string> { ["status"] = inspection.Status });
         }
 
         var (measuredValue, uom, observation, failed) = ValidateMeasurement(body, characteristic);
@@ -192,6 +215,7 @@ internal static partial class InspectionEndpoints
                         failureNonconformance.NonconformanceNumber,
                         failureNonconformance.InspectionId,
                         failureNonconformance.LotId,
+                        failureNonconformance.CharacteristicId,
                         failureNonconformance.ItemId,
                         failureNonconformance.LegalEntityId,
                         failureNonconformance.QuantityAffected,
@@ -247,6 +271,7 @@ internal static partial class InspectionEndpoints
                     inspectorId = actorUserId,
                     completedAt = updated.CompletedAt,
                     nonconformanceId = failureNonconformance?.Id,
+                    nonconformanceCharacteristicId = failureNonconformance?.CharacteristicId,
                     equipmentId = equipment?.Id,
                     equipmentCode = equipment?.Code,
                 },
@@ -298,6 +323,58 @@ internal static partial class InspectionEndpoints
         return Results.Ok(InspectionViews.View(
             updated,
             resultRows,
+            baseUom: item.BaseUom,
+            equipmentCodes: equipmentCodes));
+    }
+
+    private static async Task<IResult?> TryReplayResultAsync(
+        QualityDbContext database,
+        IItemCatalog items,
+        Guid tenantId,
+        Inspection inspection,
+        InspectionCharacteristic characteristic,
+        IReadOnlyList<InspectionResult> existing,
+        CreateInspectionResultRequest body,
+        int expectedVersion,
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        if (expectedVersion != inspection.Version - 1
+            || inspection.Version != existing.Count + 1
+            || expectedVersion != existing.Count)
+        {
+            return null;
+        }
+
+        var recorded = existing.FirstOrDefault(x => x.CharacteristicId == characteristic.Id);
+
+        if (recorded is null)
+        {
+            return null;
+        }
+
+        var (measuredValue, uom, observation, failed) = ValidateMeasurement(body, characteristic);
+        var matches = recorded.MeasuredValue == measuredValue
+            && string.Equals(recorded.Uom, uom, StringComparison.Ordinal)
+            && string.Equals(recorded.Observation, observation, StringComparison.Ordinal)
+            && recorded.Passed == !failed
+            && recorded.EquipmentId == body.EquipmentId;
+
+        if (!matches)
+        {
+            return null;
+        }
+
+        var item = await items.Get(tenantId, inspection.ItemId, cancellationToken);
+        var equipmentCodes = await InspectionViews.EquipmentCodesAsync(
+            database,
+            tenantId,
+            existing,
+            cancellationToken);
+        context.SetVersionHeader(inspection.Version);
+        return Results.Ok(InspectionViews.View(
+            inspection,
+            existing,
             baseUom: item.BaseUom,
             equipmentCodes: equipmentCodes));
     }

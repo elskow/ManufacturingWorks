@@ -153,6 +153,7 @@ public sealed record Nonconformance(
     Guid LegalEntityId,
     Guid? InspectionId,
     Guid? LotId,
+    Guid? CharacteristicId,
     QuantityValue QuantityAffected,
     QuantityValue RemainingQuantity,
     string ReasonCode,

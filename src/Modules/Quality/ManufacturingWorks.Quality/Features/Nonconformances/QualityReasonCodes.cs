@@ -118,12 +118,14 @@ internal static class QualityReasonCodeEndpoints
     internal static async Task<IResult> Get(
         Guid reasonCodeId,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
+        HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Read);
         var tenantId = session.RequiredTenantId;
+        await scopeAuthorizer.DemandScope(QualityPermissions.Read, ScopeType.Tenant, tenantId, cancellationToken);
         await QualityReasonCodes.EnsureSeededAsync(database, tenantId, cancellationToken);
 
         var reasonCode = await database.QualityReasonCodes
@@ -131,6 +133,7 @@ internal static class QualityReasonCodeEndpoints
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == reasonCodeId, cancellationToken)
             ?? throw new Rejection(RejectionCodes.PLATFORM_RESOURCE_NOT_FOUND, "No quality reason code matches the identifier.");
 
+        context.SetVersionHeader(reasonCode.Version);
         return Results.Ok(QualityReasonCodes.View(reasonCode));
     }
 
@@ -138,6 +141,7 @@ internal static class QualityReasonCodeEndpoints
         Guid reasonCodeId,
         UpdateQualityReasonCodeRequest body,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpRequest request,
@@ -145,8 +149,8 @@ internal static class QualityReasonCodeEndpoints
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.PlanManage);
         var tenantId = session.RequiredTenantId;
+        await scopeAuthorizer.DemandScope(QualityPermissions.PlanManage, ScopeType.Tenant, tenantId, cancellationToken);
         await QualityReasonCodes.EnsureSeededAsync(database, tenantId, cancellationToken);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -203,13 +207,14 @@ internal static class QualityReasonCodeEndpoints
 
     internal static async Task<IResult> List(
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         ClaimsPrincipal principal,
         HttpRequest request,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.Read);
         var tenantId = session.RequiredTenantId;
+        await scopeAuthorizer.DemandScope(QualityPermissions.Read, ScopeType.Tenant, tenantId, cancellationToken);
         await QualityReasonCodes.EnsureSeededAsync(database, tenantId, cancellationToken);
         var limit = request.Limit();
         var cursor = request.Cursor();
@@ -238,14 +243,15 @@ internal static class QualityReasonCodeEndpoints
     internal static async Task<IResult> Create(
         CreateQualityReasonCodeRequest body,
         QualityDbContext database,
+        IScopeAuthorizer scopeAuthorizer,
         IAuditTrail auditTrail,
         ClaimsPrincipal principal,
         HttpContext context,
         CancellationToken cancellationToken)
     {
         var session = principal.Session();
-        session.Demand(QualityPermissions.PlanManage);
         var tenantId = session.RequiredTenantId;
+        await scopeAuthorizer.DemandScope(QualityPermissions.PlanManage, ScopeType.Tenant, tenantId, cancellationToken);
         var code = QualityReasonCodes.NormalizeCode(body.Code, "code");
         var description = Format.Text(
             body.Description,

@@ -21,7 +21,8 @@ internal static partial class InspectionEndpoints
         IDocumentNumbering numbering,
         IAuditTrail auditTrail,
         IQualitySourceEventReader sourceEvents,
-        IStockAvailabilityReader stockAvailability,
+        ILotContextReader lotContexts,
+        IUomConverter uomConverter,
         ClaimsPrincipal principal,
         HttpContext context,
         CancellationToken cancellationToken)
@@ -42,10 +43,60 @@ internal static partial class InspectionEndpoints
             128,
             true,
             RejectionCodes.QUALITY_SOURCE_INVALID);
+        var selectedEventId = Guid.TryParse(sourceEventId, out var parsedEventId) ? parsedEventId : (Guid?)null;
+
+        if (selectedEventId is { } canonicalEventId)
+        {
+            sourceEventId = canonicalEventId.ToString();
+        }
+
         var sourceDocumentId = body.SourceDocumentId;
         var lotId = body.LotId;
         var quantity = body.Quantity;
-        var selectedEventId = Guid.TryParse(sourceEventId, out var parsedEventId) ? parsedEventId : (Guid?)null;
+
+        var existing = await database.Inspections
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.TenantId == tenantId
+                    && x.SourceType == sourceType
+                    && x.SourceEventId == sourceEventId,
+                cancellationToken);
+
+        if (existing is not null)
+        {
+            var matchesScope = existing.ItemId == body.ItemId
+                && existing.LegalEntityId == body.LegalEntityId
+                && (body.InspectionPlanId is null || body.InspectionPlanId == existing.InspectionPlanId)
+                && (sourceDocumentId is null || sourceDocumentId == existing.SourceDocumentId)
+                && (lotId is null || lotId == existing.LotId);
+
+            if (matchesScope && quantity is not null)
+            {
+                var (suppliedQuantity, suppliedUom) = QualityFormat.ParsePositiveQuantity(quantity, "quantity");
+                matchesScope = existing.Quantity is { } existingQuantity
+                    && Math.Round(existingQuantity, 6, MidpointRounding.AwayFromZero) == suppliedQuantity
+                    && (suppliedUom.Length == 0
+                        || string.Equals(existing.Uom, suppliedUom, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!matchesScope)
+            {
+                throw new Rejection(
+                    RejectionCodes.QUALITY_DUPLICATE_INSPECTION,
+                    "An inspection already exists for this source event with different values.",
+                    new Dictionary<string, string> { ["sourceEventId"] = sourceEventId });
+            }
+
+            await scopeAuthorizer.Demand(QualityPermissions.InspectionRecord, existing.LegalEntityId, cancellationToken);
+            context.SetVersionHeader(existing.Version);
+            return Results.Ok(await InspectionViews.LoadViewAsync(
+                database,
+                items,
+                uomConverter,
+                tenantId,
+                existing,
+                cancellationToken));
+        }
 
         if (selectedEventId is { } resolvedEventId)
         {
@@ -122,32 +173,26 @@ internal static partial class InspectionEndpoints
 
             var (legacyQuantity, legacyUom) = QualityFormat.ParsePositiveQuantity(quantity, "quantity");
             quantity = new QuantityPayload(QualityFormat.Plain(legacyQuantity), legacyUom);
-            await QualityLots.EnsureOwnedAsync(
-                stockAvailability,
+        }
+
+        var (checkedQuantity, checkedUom) = QualityFormat.ParsePositiveQuantity(quantity, "quantity");
+
+        if (lotId is { } checkedLot)
+        {
+            await QualityLots.EnsureStockQuantityAsync(
+                lotContexts,
+                uomConverter,
+                tenantId,
                 body.LegalEntityId,
                 body.ItemId,
-                lotId.Value,
+                checkedLot,
+                checkedQuantity,
+                checkedUom,
                 "lotId",
                 cancellationToken);
         }
 
-        var duplicate = await database.Inspections
-            .AsNoTracking()
-            .AnyAsync(
-                x => x.TenantId == tenantId
-                    && x.SourceType == sourceType
-                    && x.SourceEventId == sourceEventId,
-                cancellationToken);
-
-        if (duplicate)
-        {
-            throw new Rejection(
-                RejectionCodes.QUALITY_DUPLICATE_INSPECTION,
-                "An inspection already exists for this source event.",
-                new Dictionary<string, string> { ["sourceEventId"] = sourceEventId });
-        }
-
-        var inspection = await InspectionOpener.OpenAsync(
+        var opened = await InspectionOpener.OpenAsync(
             database,
             items,
             legalEntities,
@@ -168,6 +213,29 @@ internal static partial class InspectionEndpoints
                 body.InspectionPlanId),
             cancellationToken);
 
+        if (!opened.Created)
+        {
+            var replay = opened.Inspection;
+
+            if (replay.ItemId != body.ItemId || replay.LegalEntityId != body.LegalEntityId)
+            {
+                throw new Rejection(
+                    RejectionCodes.QUALITY_DUPLICATE_INSPECTION,
+                    "An inspection already exists for this source event with different values.",
+                    new Dictionary<string, string> { ["sourceEventId"] = sourceEventId });
+            }
+
+            context.SetVersionHeader(replay.Version);
+            return Results.Ok(await InspectionViews.LoadViewAsync(
+                database,
+                items,
+                uomConverter,
+                tenantId,
+                replay,
+                cancellationToken));
+        }
+
+        var inspection = opened.Inspection;
         var item = await items.Get(tenantId, inspection.ItemId, cancellationToken);
         context.SetVersionHeader(inspection.Version);
         return Results.Created(

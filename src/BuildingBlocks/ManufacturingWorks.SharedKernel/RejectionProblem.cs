@@ -87,8 +87,9 @@ public static class RejectionProblem
             or RejectionCodes.ACCOUNTING_JOURNAL_NUMBER_CONFLICT or RejectionCodes.ACCOUNTING_POSTING_CONFLICT
             or RejectionCodes.QUALITY_PLAN_CONFLICT or RejectionCodes.QUALITY_DUPLICATE_INSPECTION
             or RejectionCodes.QUALITY_DISPOSITION_TRANSITION_INVALID or RejectionCodes.QUALITY_PLAN_REVISION_LOCKED
+            or RejectionCodes.QUALITY_PLAN_IN_USE or RejectionCodes.QUALITY_NONCONFORMANCE_CLOSED
             or RejectionCodes.QUALITY_RESULT_ALREADY_RECORDED or RejectionCodes.QUALITY_INSPECTION_CLOSED
-            or RejectionCodes.QUALITY_INSPECTION_ALREADY_RELEASED
+            or RejectionCodes.QUALITY_INSPECTION_ALREADY_RELEASED or RejectionCodes.QUALITY_INSPECTION_NOT_RELEASED
             or RejectionCodes.QUALITY_CAPA_ALREADY_CLOSED
             or RejectionCodes.QUALITY_EQUIPMENT_RETIRED
             or RejectionCodes.INVENTORY_ACCOUNTING_PENDING
